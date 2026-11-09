@@ -1,4 +1,4 @@
-//◆ Forwards real candidate reads or supplies a selected answer, then stimulates after return.
+//◆ Scope: Forwards real candidate reads or supplies a selected answer, then stimulates after return.
 //◆ Best-known arts: observational decorator; explicit fault injection.
 //◇ Minimal sufficiency: records calls without changing real returned bytes.
 using System;
@@ -8,8 +8,9 @@ using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentat
 
 namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
 {
-    //◆ the stimulus only moves logical time or cancels after the read returned; it never chooses the
-    //◆  read's answer, so a case places a lapse or a withdrawal exactly between the read and the next step.
+    //◇ Reason:
+    //◇   Choice:     Invoke the stimulus after the read outcome is fixed.
+    //◇   Because:    The case can change logical time or cancel between the read and the next protocol step.
     internal sealed class ForwardingCandidateBytes : ICandidateBytes
     {
         private readonly ICandidateBytes _real;

@@ -1,4 +1,4 @@
-//◆ Logs scripted provider/page calls and holds selected answers for Unit cases.
+//◆ Scope: Log scripted provider/page calls and hold selected answers for Unit cases.
 //◆ Best-known arts: scripted test double; ordered interaction testing.
 //◇ Minimal sufficiency: No provider or Pair behavior is inferred from the script.
 using System;
@@ -13,7 +13,6 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    //◆ the one ordered record of every scripted provider call in a case.
     internal sealed class CallLog
     {
         private readonly object _gate = new object();
@@ -71,8 +70,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         internal int Index { get; }
     }
 
-    //◆ Owner-unit Substitute of the private IChromeProvider Port. Open hands out the next prepared page, or
-    //◆  a fresh default one, only when it answers Done; every opened page is kept in Opened.
     internal sealed class ScriptedChromeProvider : IChromeProvider
     {
         private readonly object _gate = new object();
@@ -98,12 +95,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         internal ProviderCloseOutcome RetireOutcome { get; set; }
         internal ProviderDiagnostics OpenDiagnostics { get; set; } = new ProviderDiagnostics(ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.NotCollected);
 
-        //◆ when set, Retire answers through it (for example after waiting out its cut) instead of
-        //◆  RetireOutcome.
         internal Func<MonotonicCut, CancellationToken, ProviderCloseOutcome> OnRetire { get; set; }
-        //◆ what the composition handed this provider's last retirement: the scope and the owned-process
-        //◆  answer, exactly as relayed, and how many retirements have been asked for. A case uses them to require
-        //◆  that the real answer and the matching scope reached the provider, instead of trusting that they did.
+        //◆ Invariant:    Record the exact relayed scope and answer references, including null, to test the real
+        //◆               composition’s relay.
         internal OwnedScope LastRelayedScope { get { lock (_gate) return _lastRelayedScope; } }
         internal RetireOwnedResult LastRelayedResult { get { lock (_gate) return _lastRelayedResult; } }
         internal int Relays { get { lock (_gate) return _relays; } }
@@ -118,9 +112,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         internal ImmutableArray<BrowserProfileCleanup> Profiles { get; set; } = ImmutableArray<BrowserProfileCleanup>.Empty;
         internal Func<ImmutableArray<BrowserProfileCleanup>> OnRemoveProfiles { get; set; }
 
-        //◆ the retained session diagnostics a case scripted, released by the caller's cursor exactly as the
-        //◆  real provider releases them, so a case can show that reading alone keeps an unacknowledged event and
-        //◆  that acknowledging it lets it go. Standing values are the case's own; nothing is inferred here.
+        //◆ Invariant:    Script standing, retaining diagnostics until acknowledged by the caller’s cursor.
         internal List<SessionDiagnosticEvent> SessionDiagnostics { get; } = new List<SessionDiagnosticEvent>();
         internal DiagnosticsCollection SessionDiagnosticsCollection { get; set; } = DiagnosticsCollection.Observed;
         internal long SessionDiagnosticsReceived { get; set; }
@@ -191,10 +183,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return status;
         }
 
-        //◆ records exactly the scope and owned-process answer it was handed, by reference and without
-        //◆  substituting, defaulting or normalising either, so a case reads what the composition actually relayed
-        //◆  rather than what it meant to relay. A null is kept as a null, because "no fact was relayed" is one of
-        //◆  the values that has to be observable.
         public ProviderCloseOutcome Retire(OwnedScope retiredScope, RetireOwnedResult retired, MonotonicCut cut, CancellationToken cancellation)
         {
             Log.Add("Retire");
@@ -219,8 +207,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
     }
 
-    //◆ Owner-unit Substitute of IProviderPage; defaults: Execute Completed and delivered, Observe one
-    //◆  Observed detail with one Observed cell "ready", Subscribe/Unsubscribe/Close Done with no callback running.
     internal sealed class ScriptedPage : IProviderPage
     {
         private int _executes;
@@ -267,8 +253,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return new ProviderObservation(status, ImmutableArray.Create(detail), ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.Observed, null);
         }
 
-        //◆ One settled detail with ONE cell the provider reports as positively Absent and holding no text: the
-        //◆  answer a real element whose named attribute is not set produces. Scripted, never inferred.
+        //◆ Meaning:
+        //◆   From:       AbsentCell
+        //◆   Warrants:   An existing element’s unset attribute, no text.
+        //◆   Excludes:   A missing target.
         internal static ProviderObservation AbsentCell(string column)
         {
             var cell = new ComparisonCell(0, column, null,
@@ -280,8 +268,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.Observed, null);
         }
 
-        //◆ One settled detail with NO cell at all, under the stage a real provider names for it: the answer a
-        //◆  target that is not there produces, which carries no observation of any value.
         internal static ProviderObservation NoCell(string stage)
         {
             var detail = new CommandDetail("target", null, stage,

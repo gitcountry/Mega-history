@@ -1,4 +1,4 @@
-//◆ Owns the real Browser, Capture, native video and later-writer owners over one record course's own binding.
+//◆ Scope: Owns the real browser, capture and video fixtures over one bound record.
 //◆ Best-known arts: real-owner composition; owner-confirmed release; interposition without substitution.
 //◇ Minimal sufficiency: one owned profile root beside the course's root; no runner child and no scheduler.
 using System;
@@ -24,23 +24,14 @@ using Mega.TestExecutionReview.Serves_ReviewReads;
 
 namespace Mega.Tests.CooperationGuarantees
 {
-    //◆ What is REAL here: the pinned Chrome image and its screencast delivery, the frame ingress queue and its
-    //◆  own loss accounting, Capture and its temporary pool, the durable v4 Record, the native encode, its
-    //◆  qualification, the later-writer recovery with its no-replace publication and its input reclamation, and
-    //◆  the public review. Every one is composed through its own public box factory over the course's own root
-    //◆  and binding, so one execution identity runs the whole slice.
-    //◆ What this owner DECLARES instead of measuring, for the ENCODER'S capacity port only: one healthy machine
-    //◆  reading. A first observation of the real sampler can establish no CPU share at all, so a single-pass
-    //◆  encode cannot admit through it without a timed wait. The admission DECISION and the encoder exclusion
-    //◆  acting on that reading are the real ones, and nothing here claims real resource admission was proved.
-    //◆  Capture's own resource series and the later writer both receive the REAL host observation instead.
-    //◆ Lifetime: every native owner is retired from construction onwards. Run attempts the browser, frame,
-    //◆  acquisition, video, qualification, recovery and dispatch retirements on every path including a failed
-    //◆  body, retains each failure beside the body's, and deletes nothing the course owns.
+    //◆ Scope:
+    //◆   Owns:       Uses pinned Chrome, real ingress and frame retention, Capture, Record, native video, qualification
+    //◆               and a later writer.
+    //◆   Excludes:   Issues authorization from a substitute, declares the encoder capacity reading, and interposes a
+    //◆               held frame delivery.
     internal sealed class CapturedFootageParticipants : IDisposable, IHostObservation
     {
-        //◆ The one pinned local proof image, verified by its own SHA-256 before anything is composed; never a
-        //◆  system Chrome, a substitute or a download.
+        //◆ Precondition: Verify the local Chrome image by SHA-256 before composing any owner.
         private const string ChromeImage = @"C:\MegaTools\ms-playwright\chromium-1228\chrome-win64\chrome.exe";
         private const string ChromeSha256 =
             "b798f9e53a98d29eb7f36f8c409f905d3184780a04d2bcb56989067194784bd1";
@@ -69,23 +60,16 @@ namespace Mega.Tests.CooperationGuarantees
             Scope = new OwnedScope("scope-" + course.Binding.ExecutionId, OwnedScopeKind.Execution);
             Stream = new HeldDeliveryFrameStream(browser.Frames);
             Records = course.Records();
-            //◆ The capacity port is this owner's own declared reading, for the reason stated above; the framing
-            //◆  rule and both containment roots are the real ones.
-            //◆ The encoder's attempt-scratch SCOPE is this record's own root namespace, which is what the
-            //◆  shipping composition supplies and why: WorkFiles names every attempt locator under
-            //◆  <root>/<execution>, and the encoder refuses a job whose locator is not under the scope it was
-            //◆  given. A separate folder here is not a smaller scope, it is a disjoint one, so no recovery-named
-            //◆  attempt could ever be encodable. The qualifier's allowed candidate root is that same root, for
-            //◆  the same reason. This composition supplies only roots, and creates and reserves nothing.
+            //◇ Reason:
+            //◇   Choice:     Declare only the encoder admission capacity.
+            //◇   Because:    Host load would make admission variable. Framing and qualification still use the
+            //◇               production rule.
             EncoderScratchRoot = course.RootPath;
             _videos = EvidenceVideosBox.Create(new EvidenceVideosOptions(course.Root, EncoderScratchRoot,
                 exclusion, course.Clock), this, EvidenceBytesBox.CreateJpegRules());
             _bytes = EvidenceBytesBox.Create(new EvidenceBytesOptions(course.RootPath, course.Clock),
                 EvidenceBytesBox.CreateJpegRules());
             var worker = new WorkerOptions(course.Root, _exclusion, 16, course.PublicationRoot, course.Clock);
-            //◆ The later writer receives the real encode, the real qualification, the real shared window union,
-            //◆  the real selective input reclamation, this assessor's own real completeness and the real host
-            //◆  observation. Nothing on this path is controlled.
             _worker = ExecutionObligationsBox.CreateWorker(worker, Records.Courses, Records.Read, Records.Outcome,
                 CaptureBox.CreateWindowUnion(), CaptureBox.CreateCleanup(CaptureOptions()), _videos.Processing,
                 _videos.Retirement, _bytes.Qualification, _bytes.Retirement, ReviewReadsBox.CreateCompleteness(),
@@ -94,8 +78,6 @@ namespace Mega.Tests.CooperationGuarantees
                 EvidenceBytesBox.CreateJpegRules());
         }
 
-        //◆ The exact scope the encoder was composed with, so a case can witness that a recovery-named attempt
-        //◆  could be in scope at all rather than discover an out-of-scope refusal as a status.
         internal string EncoderScratchRoot { get; }
 
         internal OwnedProcessesOffer Owned { get; }
@@ -105,11 +87,11 @@ namespace Mega.Tests.CooperationGuarantees
         internal CaptureOffer Capture { get; }
         internal IRecovery Recovery { get { return _worker.Recovery; } }
 
-        //◆ The interposed stream: the real delivery, with exactly one real offer held before it is forwarded.
         internal HeldDeliveryFrameStream Stream { get; }
 
-        //◆ A page this process serves to itself as a data document and which repaints on its own, so the real
-        //◆  screencast keeps producing frames while one delivery is held. No listener, server or asset is used.
+        //◇ Reason:
+        //◇   Choice:     Use a self-repainting data page.
+        //◇   Because:    Native screencast traffic continues while a delivery is held.
         internal static string ChangingPage()
         {
             const string html = "<style>@keyframes m{from{transform:translateX(0)}to{transform:translateX(600px)}}"
@@ -118,7 +100,6 @@ namespace Mega.Tests.CooperationGuarantees
             return "data:text/html," + Uri.EscapeDataString(html);
         }
 
-        //◆ Composes every real owner over this course's own root and binding, after the image pin is verified.
         internal static CapturedFootageParticipants Compose(ReadSelectionRecordCourse course)
         {
             string actual = ImageSha256();
@@ -130,10 +111,7 @@ namespace Mega.Tests.CooperationGuarantees
             Directory.CreateDirectory(exclusion);
             OwnedProcessesOffer owned = OwnedProcessesBox.Create(
                 new OwnedProcessesOptions(course.Clock, null));
-            //◆ ONE real host observation serves the browser, Capture's own resource series and the later writer.
-            //◆  The provider stamps every delivered frame from this same clock reading, so the frames, the
-            //◆  capture boundaries taken through Now() and the window bounds all carry one clock domain -- which
-            //◆  is what lets the real pool select a real frame into a real window at all.
+            //◆ Invariant:    Browser, Capture resource sampling and the later writer share the real host observation.
             IHostObservation realHost = HostMachineBox.Create(
                 new HostMachineOptions(course.Clock, Guid.NewGuid()));
             BrowserSessionsOffer browser = BrowserSessionsBox.Create(
@@ -142,8 +120,10 @@ namespace Mega.Tests.CooperationGuarantees
             return new CapturedFootageParticipants(course, profiles, exclusion, owned, realHost, browser);
         }
 
-        //◆ One real reading of the host clock the provider itself stamps frames from; a reading that establishes
-        //◆  no observation is an arrangement failure rather than an invented coordinate.
+        //◆ Meaning:
+        //◆   From:       A reading of the same host clock used to stamp frames.
+        //◆   Warrants:   A comparable coordinate for the retained window and loss extent. An unestablished read fails
+        //◆               setup.
         internal ObservationTime Now()
         {
             ClockReading reading = _realHost.ReadClock();
@@ -152,8 +132,11 @@ namespace Mega.Tests.CooperationGuarantees
             return reading.Observed;
         }
 
-        //◆ Composes, runs the body, then always attempts every owned retirement. A body failure and a cleanup
-        //◆  failure are both retained and reported together rather than one replacing the other.
+        //◆ Duty:
+        //◆   When:       After composition or a body failure.
+        //◆   Actor:      This fixture
+        //◆   Do:         Attempt every owned retirement, retaining body and cleanup failures. Leave the case’s record
+        //◆               root to its owner.
         internal static void Run(ReadSelectionRecordCourse course, Action<CapturedFootageParticipants> body)
         {
             if (body == null) throw new ArgumentNullException(nameof(body));
@@ -182,10 +165,7 @@ namespace Mega.Tests.CooperationGuarantees
                 sequence), attemptId, EffectReason.First, null);
         }
 
-        //◆ This execution's frozen promise: a required failure video for a blocking failure beside the resource
-        //◆  series every run owes, the ordinary ten-second lead-in and a real frame cadence, and a video
-        //◆  specification matching the browser's own launch extent so the real framing rule reads a
-        //◆  representation inside its own bounds.
+        //◆ Invariant:    The frozen blocking-failure video and resource promises govern the same execution.
         internal ActivationSnapshot Activation()
         {
             ImmutableArray<EvidenceObligation> obligations = ImmutableArray.Create(
@@ -206,9 +186,7 @@ namespace Mega.Tests.CooperationGuarantees
                 _course.Observed(12000000L), 1L, "meaning-captured-footage");
         }
 
-        //◆ The frame cadence and the per-execution frame bound are the ordinary frozen ones. The two-slot
-        //◆  ingress queue is the real bound this case's held delivery actually presses against; no bound here is
-        //◆  widened or narrowed to manufacture a loss.
+        //◆ Invariant:    Uses production frame cadence and the frozen frame bound.
         internal CaptureTerms CaptureTerms()
         {
             return new CaptureTerms(TimeSpan.FromMilliseconds(200), Width, Height, 60, 4194304L,
@@ -216,8 +194,6 @@ namespace Mega.Tests.CooperationGuarantees
                 TimeSpan.FromSeconds(5), 64);
         }
 
-        //◆ The absolute path any execution-relative recorded path names under this record's own root: the frame
-        //◆  layout the pool writes and the published-output name WorkFiles returns are both resolved this way.
         internal string ExecutionPath(string relativePath)
         {
             return Path.Combine(_course.RootPath, _course.Binding.ExecutionId.ToLowerInvariant(), relativePath);
@@ -306,8 +282,6 @@ namespace Mega.Tests.CooperationGuarantees
             return new MonotonicCut(_course.Clock.GetTimestamp(), bound);
         }
 
-        //◆ One declared healthy capacity for the encoder's own admission port only, for the reason stated on
-        //◆  this owner. It measures nothing about this machine.
         public MachineSampleResult SampleMachine(MachineSampleRequest request, CancellationToken cancellation)
         {
             var sample = new MachineSample(new Measured<double>(Disposition.Observed, 7.0),
@@ -320,7 +294,6 @@ namespace Mega.Tests.CooperationGuarantees
             return new MachineSampleResult(ReadingStatus.Found, sample);
         }
 
-        //◆ The process and clock ports stay the real host's: only the capacity reading above is declared.
         public ObserveProcessesResult ObserveProcesses(ObserveProcessesRequest request,
             CancellationToken cancellation)
         {
@@ -352,13 +325,10 @@ namespace Mega.Tests.CooperationGuarantees
         }
     }
 
-    //◆ The real frame stream with ONE real delivery held before it is forwarded. It substitutes for nothing:
-    //◆  StartFrames, ReadAdmitted and RetireFrames are the real owner's, and every offer reaches the actual
-    //◆  Capture sink unchanged and in order. Holding the delivery activity is what the ingress queue's own
-    //◆  documented backpressure answers, so the frames lost while it is held are lost by the real two-slot
-    //◆  queue at its own bound and reported in its own final summaries.
-    //◇ The hold is this case's FAULT, not its observation: nothing is concluded from its duration. The loss is
-    //◇ whatever the real producer reports, and a hold that produced none fails the case rather than passing it.
+    //◆ Scope:        Interposes one real frame delivery without altering frame content or forwarded answers.
+    //◇ Reason:
+    //◇   Choice:     Hold a real offer to induce loss.
+    //◇   Because:    Read the loss from the producer. Hold duration alone does not establish it.
     internal sealed class HeldDeliveryFrameStream : IFrameStreamControl
     {
         private readonly IFrameStreamControl _real;
@@ -374,7 +344,6 @@ namespace Mega.Tests.CooperationGuarantees
             _real = real;
         }
 
-        //◆ The real source observation of the one delivery that was held; null while none has been.
         internal ObservationTime HeldAt { get; private set; }
 
         internal long Forwarded { get { return Interlocked.Read(ref _forwarded); } }
@@ -387,8 +356,6 @@ namespace Mega.Tests.CooperationGuarantees
 
         public long ReadAdmitted(ExecutionBinding binding) { return _real.ReadAdmitted(binding); }
 
-        //◆ The real owner's own answer, retained exactly as it was returned and passed on unchanged, so a case
-        //◆  can read the typed loss summaries the stream actually published rather than infer them.
         internal FrameRetireAnswer Retirement { get; private set; }
 
         public FrameRetireAnswer RetireFrames(RetireFramesRequest request)
@@ -398,17 +365,20 @@ namespace Mega.Tests.CooperationGuarantees
             return answer;
         }
 
-        //◆ Arms the hold, so the delivery that is held is the first one AFTER this call. Until then every real
-        //◆  offer is forwarded at once and retained as ordinary accepted footage.
-        //◇ A caller arms this once its own window is protected, so the frames the queue then refuses fall
-        //◇ inside that window's extent by construction rather than by relying on the lead-in to cover them.
+        //◆ Invariant:    Once armed, the next real offer is the only one held.
+        //◇ Reason:
+        //◇   Choice:     Arm the hold after the window is protected.
+        //◇   Because:    The case can then compare the producer loss with that window.
         internal void ArmHold() { Interlocked.Exchange(ref _armed, 1); }
 
-        //◆ True once a real delivery is actually being held, so a case never assumes its own fault landed.
+        //◆ Meaning:
+        //◆   From:       Hold confirmation.
+        //◆   Warrants:   An actual delivery is blocked.
         internal bool AwaitHeldDelivery(TimeSpan bound) { return _held.Wait(bound); }
 
-        //◆ Releases the held delivery. Idempotent, and called by the owner's cleanup on every path so a held
-        //◆  delivery can never outlive the case.
+        //◆ Duty:
+        //◆   Actor:      The fixture
+        //◆   Do:         Release the held delivery on every cleanup path. Repeated release is safe.
         internal void Release() { _release.Set(); }
 
         private sealed class HoldingSink : IFrameSink

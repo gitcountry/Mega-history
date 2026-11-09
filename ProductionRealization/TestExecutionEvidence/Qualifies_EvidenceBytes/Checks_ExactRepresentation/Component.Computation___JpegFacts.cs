@@ -1,4 +1,4 @@
-//◆ Admits JPEGs from bounded headers, measured decoder facts and exact binding.
+//◆ Scope: Admits JPEGs from bounded headers, measured decoder facts and exact binding.
 //◆ Best-known arts: validate before allocation; explicit uncertainty.
 //◇ Minimal sufficiency: one JPEG qualification path; no generic image validator.
 
@@ -6,12 +6,11 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
 {
     internal static class JpegFacts
     {
-        //◆ the container format DecodedImage reports when the platform decoder identified JPEG.
         internal const string DecodedFormat = "jpeg";
 
-        //◆ After RequestShape and ExactBinding admit the bytes, null when the received framing (IJpegFramingRules.
-        //◆  Inspect owns that grammar) also refuses nothing; otherwise framing's own refusal, translated to this
-        //◆  request's QualificationResult. BeforeDecode owns only this admission order and translation.
+        //◆ Scope:
+        //◆   Owns:       Admission order and translation of the framing answer.
+        //◆   Excludes:   The JPEG marker grammar belongs to IJpegFramingRules.
         internal static QualificationResult BeforeDecode(CandidateRead read, QualificationRequest request, JpegFrameCheck framing)
         {
             QualificationResult refused = RequestShape.Check(request);
@@ -22,11 +21,10 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             return null;
         }
 
-        //◆ BeforeDecode's answer when it has one; otherwise, from the decoder's facts:
-        //◆  - none or Unavailable answers Unavailable; Busy (no decode ran) answers Unavailable; Expired or
-        //◆    Unfinished (the cut lapsed before the facts were measured) answers Expired; Undecodable is Malformed;
-        //◆    a format other than DecodedFormat is UnsupportedLayout;
-        //◆  - measured dimensions below 1 are Malformed; above Bounds.MaxWidth or MaxHeight, OverBound.
+        //◆ Meaning:
+        //◆   From:       Decoder facts after admission.
+        //◆   Warrants:   Undecodable establishes Malformed. An unavailable or unfinished decode establishes no
+        //◆               representation defect.
         internal static QualificationResult Decide(CandidateRead read, ImageDecodeFacts decoded, QualificationRequest request, JpegFrameCheck framing)
         {
             QualificationResult before = BeforeDecode(read, request, framing);

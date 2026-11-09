@@ -1,4 +1,4 @@
-//◆ Carries one correlated fixture exchange over authenticated transport.
+//◆ Scope: Carries one correlated fixture exchange over authenticated transport.
 //◆ Best-known arts: request-reply; explicit uncertainty.
 //◇ Minimal sufficiency: no automatic replay after a lost answer.
 using System.Threading;
@@ -8,27 +8,38 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
 {
     public interface IChannelClient
     {
-        //◆ once before Send, connect this launch's endpoint with its actual host identity and credential,
-        //◆  within the original cut/token. Partial setup remains the transport's own and is joined by Close, even when
-        //◆  no application frame was sent. Failure never resends an uncertain application request or relaunches the
-        //◆  host.
+        //◆ Duty:
+        //◆   When:       Before the first Send.
+        //◆   Actor:      Fixture.
+        //◆   Do:         Connect to this launch's endpoint using the actual host identity and credential under the
+        //◆               original cut and token. Close observes any partial setup, even if no application frame was
+        //◆               sent.
+        //◆ Scope:
+        //◆   Owns:       This connection attempt and its correlated exchanges.
+        //◆   Excludes:   Automatic replay of uncertain requests or relaunch of the host.
         ChannelConnectAnswer Connect(ChannelBinding binding, MonotonicCut cut, CancellationToken cancellation);
 
-        //◆ Precondition: Connected; one request in flight per fixture; a request whose send may have
-        //◆  reached the host is never resent.
-        //◆ A Retire frame is one-way: Send writes it within the cut and reads nothing. A completed write
-        //◆  answers Disconnected, meaning this client ended the channel by declaration; the host treats it exactly as
-        //◆  the peer's end. A failed or prevented write (Expired, Cancelled, Disconnected) is the same channel loss for
-        //◆  the host once the transport ends, so a caller need not tell the two apart. Either way every later Send
-        //◆  answers Disconnected without writing. Every other frame kind is answered by its reply.
+        //◆ Precondition: Connected and one outstanding request per fixture.
+        //◆ Duty:
+        //◆   When:       A request may have reached the host.
+        //◆   Actor:      Fixture.
+        //◆   Do:         Leave the request unreplayed.
+        //◆ Duty:
+        //◆   When:       Sending Retire.
+        //◆   Actor:      Channel client.
+        //◆   Do:         Write under the cut without reading a reply. Return Disconnected for a completed write and
+        //◆               close further Send admission even if the write expires, is cancelled or fails.
+        //◆ Meaning:
+        //◆   From:       Retire written or transport subsequently ends.
+        //◆   Warrants:   The host treats the declaration or transport end as peer-channel loss.
         ChannelReply Send(ChannelFrame request, MonotonicCut cut, CancellationToken cancellation);
 
-        //◆ Precondition: the fixture is a serial owner: Close is never called concurrently with its own
-        //◆  Send.
-        //◆ the connection's exit through ITransport.Close within the caller's own cut and token: Closed
-        //◆  when the transport answers Closed, Owed when it answers Acting (a native operation an earlier Send left at
-        //◆  its cut still acts; the transport releases it by itself). A later Send answers Disconnected. Idempotent: a
-        //◆  repeated Close observes again.
+        //◆ Precondition: The fixture calls Close serially with Send.
+        //◆ Meaning:
+        //◆   From:       Close returning Closed or Owed.
+        //◆   Warrants:   Closed reflects the transport's completed close. Owed reflects an acting transport that
+        //◆               retains its own cleanup duty. Repeated Close observes again under its new cut and token.
+        //◆ Invariant:    After Close, later Send answers Disconnected.
         ChannelCloseAnswer Close(MonotonicCut cut, CancellationToken cancellation);
     }
 }

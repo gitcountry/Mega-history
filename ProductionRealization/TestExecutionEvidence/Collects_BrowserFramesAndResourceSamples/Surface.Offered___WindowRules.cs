@@ -1,4 +1,4 @@
-//◆ Calculate protected failure extents and deterministic closed-window union without I/O.
+//◆ Scope: Calculate protected failure extents and deterministic closed-window union without I/O.
 //◆ Best-known arts: functional core; interval union; stable canonical identifiers.
 //◇ Minimal sufficiency: one pure capture/recovery rule; no private-factory reach-through.
 using System;
@@ -12,30 +12,37 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
     public interface IWindowRules
     {
         ProtectionSpec OnStart(CaptureTerms terms, TimeSpan lineTimeout, ObservationTime operationStart);
-        //◆ OnEnd reports a candidate Window for EndFailed/NotPerformed and a Release for EndSucceeded; it never
-        //◆ qualifies whether footage is actually requested. That qualification (trigger class and resolved
-        //◆ obligation) belongs to the caller, CaptureLifecycle, not this rule.
+        //◆ Meaning:
+        //◆   From:       An authored ending.
+        //◆   Warrants:   EndFailed and NotPerformed yield candidate Window. EndSucceeded yields Release.
+        //◆   Excludes:   The caller decides whether trigger class and resolved obligation request footage.
         WindowDecision OnEnd(CaptureTerms terms, ProtectionSpec protection, BoundaryPhase phase, ObservationTime end);
-        //◆ OnExecutionBoundary reports the candidate Window of an execution-level boundary no authored command
-        //◆ caused: a recent lead-in before the caller's own observation, extended earlier ONLY to a physically
-        //◆ held same-domain protection whose own From+Cap still covers that observation. It fabricates no
-        //◆ execution start, so a long run's deadline extent is its last lead-in and never its first seconds; a
-        //◆ covering protection lends physical context only, never a claim that its command caused this event.
-        //◆ To is the caller's own observation unchanged and Clamped is false. Which boundaries actually qualify,
-        //◆ and whether footage is requested for them, belongs to the caller, not this rule.
-        //◆ Caller obligation: `held` is what Capture actually holds now. This rule reads no liveness and no
-        //◆ resolution state, so an already-ended extent still covering the observation is deliberately
-        //◆ applicable, while a stale one whose own coverage ended is not.
+        //◆ Meaning:
+        //◆   From:       An execution-level boundary observation.
+        //◆   Warrants:   The candidate covers its recent lead-in and may extend to an earlier physically held,
+        //◆               same-domain protection whose From plus Cap still covers it. To keeps the caller's observation
+        //◆               and Clamped stays false.
+        //◆   Excludes:   A fabricated execution start or an inference that a covering command caused the boundary.
+        //◆ Precondition:
+        //◆   Requires:   Supply the extents Capture physically holds. An ended command's held extent applies if its
+        //◆               coverage reaches the observation. A stale extent does not apply.
+        //◆   By:         Capture.
+        //◆ Scope:
+        //◆   Owns:       Candidate extent arithmetic.
+        //◆   Excludes:   The caller decides whether the cause qualifies and footage is requested.
         WindowDecision OnExecutionBoundary(CaptureTerms terms, ImmutableArray<ProtectionSpec> held,
             ObservationTime observed);
     }
     public interface IWindowUnion
     {
-        //◆ Merge touching/overlapping windows only within one domain/profile; each selected source observation occurs
-        //◆ once.
-        //◆ Caller precondition: closedWindows is one execution's complete closed-window set from its owning
-        //◆ Capture or Recovery record; each record calls Merge on its own set. A detectably invalid or conflicting
-        //◆ input returns default (unestablished), never a healthy Empty; a genuinely empty set returns Empty.
+        //◆ Precondition:
+        //◆   Requires:   Supply one execution's complete closed-window set from its own Capture or Recovery record.
+        //◆   By:         The caller.
+        //◆ Meaning:
+        //◆   From:       Window union.
+        //◆   Warrants:   Touching or overlapping windows in one domain and profile merge. Detectably invalid or
+        //◆               conflicting input returns default; a genuinely empty set returns Empty.
+        //◆   Excludes:   Deduplication of source observations, which belongs to the encoder.
         ImmutableArray<VideoJob> Merge(ImmutableArray<WindowFact> closedWindows);
     }
 }

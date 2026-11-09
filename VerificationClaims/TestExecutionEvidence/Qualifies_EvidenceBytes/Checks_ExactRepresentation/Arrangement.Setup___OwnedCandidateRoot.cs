@@ -1,4 +1,4 @@
-//◆ Owns an isolated candidate directory and reports refused teardown deletion.
+//◆ Scope: Owns an isolated candidate directory and reports refused teardown deletion.
 //◆ Best-known arts: per-case filesystem isolation; fail-visible cleanup.
 //◇ Minimal sufficiency: removes only its own root, never a shared deployment tree.
 using System;
@@ -9,7 +9,6 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
 {
-    //◇ As OwnedEvidenceRoot: anything left here also fails the acceptance run's before/after hash of out-x\bin.
     internal sealed class OwnedCandidateRoot : IDisposable
     {
         private const string Prefix = "candidates-";
@@ -26,8 +25,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
 
         internal string Path { get; }
 
-        //◆ the beside-the-root sibling whose name extends the root's, for the prefix-containment case;
-        //◆  created under the same isolated output and removed with this root.
+        //◇ Reason:
+        //◇   Choice:     Use an outside sibling whose name extends the root's name.
+        //◇   Because:    A naive string prefix would admit this sibling as an inside path.
         internal string Sibling { get { return Path + "x"; } }
 
         internal string Write(string name, byte[] bytes)
@@ -37,14 +37,17 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             return file;
         }
 
-        //◆ A successful exclusive open establishes that no earlier file handle remains.
+        //◆ Meaning:
+        //◆   From:       An exclusive read/write open after the candidate read.
+        //◆   Warrants:   No conflicting candidate-reader handle remains.
         internal void RequireExclusiveOpen(string file)
         {
             using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
         }
 
-        //◆ a sparse file whose declared length is `length` with no allocated data, so a case can offer a
-        //◆  multi-gigabyte candidate without writing it.
+        //◇ Reason:
+        //◇   Choice:     Set the large candidate's length on a sparse file.
+        //◇   Because:    The case can exercise declared length without writing a multi-gigabyte payload.
         internal string WriteSparse(string name, long length)
         {
             string file = System.IO.Path.Combine(Path, name);
@@ -70,8 +73,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             return file;
         }
 
-        //◇ Windows finishes deleting a file only when its last handle closes (a scanner can hold one for a
-        //◇  moment), so removal is retried for at most 2 s; a hold that outlasts it is reported, never ignored.
+        //◇ Reason:
+        //◇   Choice:     Retry removal after transient sharing failures.
+        //◇   Because:    A Windows sharing hold can outlast a single deletion attempt.
         public void Dispose()
         {
             if (_disposed) return;

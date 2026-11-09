@@ -1,4 +1,4 @@
-//◆ Own read admission and closure without charging a speculative CLR object graph.
+//◆ Scope: Own read admission and closure without charging a speculative CLR object graph.
 //◆ Best-known arts: bounded concurrency; state encapsulation.
 //◇ Minimal sufficiency: one call slot owner, not per-view reservations or a global memory allocator.
 using System;
@@ -8,8 +8,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 {
     internal sealed class ReadAdmission
     {
-        //◆ The whole critical section is these counters and the retained reader handles: no native call and no
-        //◆ allocation beyond one snapshot happens inside it. This owner holds the readers and never calls them.
+        //◆ Invariant:    The admission gate guards counters and retained reader handles. Native calls run outside it.
         private readonly object gate = new object();
         private readonly List<ICommandFactReader> owedCommandReaders = new List<ICommandFactReader>();
         private readonly List<IEvidenceFactReader> owedEvidenceReaders = new List<IEvidenceFactReader>();
@@ -28,8 +27,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         {
             lock (this.gate)
             {
-                //◆ No read starts while admission is closed, every slot is taken, or a previous reader's close is
-                //◆ still owed: a stacked open would hide that retained native custody.
+                //◆ Invariant:    Admission refuses when closed, at its slot limit or while an earlier reader still owes
+                //◆               close.
                 if (this.closed || this.active >= this.maximumConcurrentReads) return false;
                 if (this.owedCommandReaders.Count > 0 || this.owedEvidenceReaders.Count > 0) return false;
                 this.active = this.active + 1;
@@ -44,10 +43,11 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         {
             lock (this.gate) { this.closed = true; }
         }
-        //◆ A reader whose Close did not answer Retired keeps its native custody, so the handle itself is retained
-        //◆ and retirement can ask it again. Never dropped: losing a handle is the one failure this owner exists to
-        //◆ prevent. Growth is bounded by the admitted slots, because the first retained handle makes TryEnter
-        //◆ refuse every later entrant and each admitted read opens at most one reader per stream.
+        //◆ Duty:
+        //◆   Actor:      ReadAdmission.
+        //◆   Do:         Keep the exact owed reader for retirement to retry.
+        //◆ Invariant:    Once a reader is retained, later entrants cannot add custody. Each already-admitted call opens
+        //◆               at most one reader per stream.
         public void RetainOwedReader(ICommandFactReader reader)
         {
             if (reader == null) return;
@@ -58,8 +58,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             if (reader == null) return;
             lock (this.gate) { this.owedEvidenceReaders.Add(reader); }
         }
-        //◆ Handed out one at a time so the caller retries each close outside this critical section, and so no
-        //◆ collection of handles leaves the owner. The handles stay retained until an actual Retired comes back.
+        //◆ Invariant:    Retirement takes one handle at a time so it calls Close outside the admission gate.
         public int OwedCommandReaderCount()
         {
             lock (this.gate) { return this.owedCommandReaders.Count; }
@@ -76,7 +75,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         {
             lock (this.gate) { return index >= 0 && index < this.owedEvidenceReaders.Count ? this.owedEvidenceReaders[index] : null; }
         }
-        //◆ Released on the one observed fact that ends the custody: that exact handle answered Retired.
+        //◆ Precondition: Release requires Retired from this exact reader.
         public void ReleaseOwedReader(ICommandFactReader reader)
         {
             lock (this.gate)

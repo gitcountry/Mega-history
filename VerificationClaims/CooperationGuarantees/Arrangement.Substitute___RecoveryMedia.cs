@@ -1,4 +1,4 @@
-//◆ Write known bytes where the real WorkFiles named the scratch; answer host identity, clock and departed producer.
+//◆ Scope: Supplies controlled host readings, producer absence and scratch bytes for real recovery.
 //◆ Best-known arts: controlled producer at one seam; real artefact under test; explicit substitution boundary.
 //◇ Minimal sufficiency: one produced file and three read-only facts; no frame is decoded and no encoder runs.
 using System;
@@ -17,20 +17,16 @@ using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 
 namespace Mega.Tests.CooperationGuarantees
 {
-    //◆ What is real here: the scratch locator the production WorkFiles named, the file this producer actually
-    //◆  writes at it, and the content binding of exactly those bytes. The real no-replace publication then moves
-    //◆  that real file, so what recovery records names bytes that genuinely stand on disk.
-    //◆ What is NOT real: the encode. No frame is read and no media timeline is produced. The eight bytes it
-    //◆  writes are NOT an MP4 and are no claim to be one: nothing here decodes, frames or qualifies them, and
-    //◆  a Verified answer certifies only that these known bytes were written where the encoder's output would
-    //◆  go. Encoder capacity, per-attempt native exclusion and native tails are all outside this substitute.
+    //◆ Scope:
+    //◆   Owns:       Writes known bytes at the real WorkFiles scratch locator and supplies controlled host, clock and
+    //◆               departure observations.
+    //◆   Excludes:   No native encoding or independently measured host identity.
     internal sealed class ControlledEncoder : IVideoProcessing
     {
         private readonly byte[] _bytes;
 
         internal ControlledEncoder(byte[] bytes) { _bytes = bytes; }
 
-        //◆ The exact scratch locators this producer was asked to write, in order.
         internal System.Collections.Generic.IList<string> Wrote { get; } =
             new System.Collections.Generic.List<string>();
 
@@ -50,10 +46,9 @@ namespace Mega.Tests.CooperationGuarantees
                 null, null);
         }
 
-        //◆ Reached by a pass that has a raw input actually eligible for reclamation against a completed job,
-        //◆  and by an unexpected resume. Unavailable is an UNESTABLISHED answer, so it disproves nothing: it
-        //◆  neither grants nor withdraws the accepted completion's own authority, and no deletion follows from
-        //◆  it. The count is the only claim here — that this confirmation was asked, and how often.
+        //◆ Meaning:
+        //◆   From:       Scripted verification count.
+        //◆   Warrants:   An eligible pass reached VerifyExisting or confirmation after a completed job was folded.
         public VideoProcessingAnswer VerifyExisting(VideoVerificationRequest request,
             CancellationToken cancellation)
         {
@@ -79,7 +74,9 @@ namespace Mega.Tests.CooperationGuarantees
         }
     }
 
-    //◇ Lapse at the first monotonic read after the real input disappears, independent of call order.
+    //◇ Reason:
+    //◇   Choice:     Lapse on the first timestamp read after observed input disappearance.
+    //◇   Because:    Ties the lapse to the real file transition without counting intervening calls.
     internal sealed class LapseAfterInputDeletion : TimeProvider
     {
         private string _input;
@@ -95,9 +92,9 @@ namespace Mega.Tests.CooperationGuarantees
         }
     }
 
-    //◆ The two global native retirements this unit's own Retire ALWAYS asks, whatever a case's bodies reached:
-    //◆  with no encoder session and no decode ever started here, Retired is the truthful standing of both, and
-    //◆  the counts are the only claim. Neither ends anything, because neither owns anything in this claim.
+    //◆ Duty:
+    //◆   Actor:      The retirement stand-ins
+    //◆   Do:         Answer both native owner retirements even when the scenario never starts media work.
     internal sealed class ControlledVideoRetirement : IVideoRetirement
     {
         internal int Retirements { get; private set; }
@@ -120,15 +117,10 @@ namespace Mega.Tests.CooperationGuarantees
         }
     }
 
-    //◆ The media surfaces a case composes without starting any of their native work. Construction requires
-    //◆  them because the shipping composition always supplies them, and these cases still claim that the pass
-    //◆  folds truthfully and then answers Pending naming the arm it could not finish.
-    //◆ So each answers its own UNESTABLISHED standing: never Verified, never Qualified, nothing written,
-    //◆  nothing published and no native session started. An unestablished answer cannot make any arm succeed,
-    //◆  so it can carry no false green — and it is the same standing a real surface gives when it cannot act.
-    //◇ Deliberately NOT a loud refusal: these surfaces ARE reached here. The course's own activation freezes
-    //◇ resolved policy terms, so a rebuilt job really does reach the encode request, and a port that threw
-    //◇ would fail a claim this composition legitimately makes rather than disclosing anything.
+    //◆ Scope:        Supplies inactive media owners required by public worker composition.
+    //◇ Reason:
+    //◇   Choice:     Return an unestablished answer from reachable inactive media.
+    //◇   Because:    These cases can reach the surface without making an encode or qualification claim.
     internal sealed class UnstartedEncoder : IVideoProcessing
     {
         internal int Requests { get; private set; }
@@ -161,8 +153,9 @@ namespace Mega.Tests.CooperationGuarantees
         }
     }
 
-    //◆ A FIXED controlled worker identity for one scope, not an actual host observation: this named pid and
-    //◆  birth, distinct from the scenario's departed host (pid 4120). No OS process is launched or probed.
+    //◇ Assumption:
+    //◇   Source:     Fixture declaration.
+    //◇   Fact:       One fixed worker identity. No host identity was measured.
     internal sealed class ControlledProcessRead : IOwnedProcessRead
     {
         public OwnedMembers ReadMembers(OwnedScope scope)
@@ -173,11 +166,9 @@ namespace Mega.Tests.CooperationGuarantees
         }
     }
 
-    //◆ One clock reading in this test's own named domain, so a fact this worker authors carries a persisted
-    //◆  observation of its own rather than an absent one.
-    //◆ And the host's standing of the one producer the course departed: the activation's runtime host, whose
-    //◆  exact pid and birth no process on this host holds, so it reads NotPresent, as the real exact-identity
-    //◆  reader would answer it. Any other identity is not this claim's and is refused loudly.
+    //◇ Assumption:
+    //◇   Source:     Fixture clock.
+    //◇   Fact:       Worker facts use a fixed persisted receipt in the declared domain.
     internal sealed class ControlledHostClock : IHostObservation
     {
         private readonly ParticipantIdentity _departed;
@@ -203,7 +194,9 @@ namespace Mega.Tests.CooperationGuarantees
                 if (asked == null || asked.Pid != _departed.Pid
                     || asked.StartTime.UtcTicks != _departed.StartTime.UtcTicks)
                     throw new InvalidOperationException("recovery observes only the departed producer in this claim");
-                //◆ Nonpresence carries no exit code and no occurrence; only this reading's own finding.
+                //◆ Meaning:
+                //◆   From:       Observed nonpresence.
+                //◆   Warrants:   Neither an exit code nor an exit occurrence was established.
                 ObservationTime found = this.ReadClock().Observed;
                 standings[i] = new ProcessStanding(asked, ProcessState.NotPresent,
                     new Measured<int>(Disposition.Unavailable, 0),

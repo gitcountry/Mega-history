@@ -1,4 +1,4 @@
-//◆ Checks retained, unissued processes and their reservation until native cleanup settles.
+//◆ Scope: Checks retained, unissued processes and their reservation until native cleanup settles.
 //◆ Best-known arts: fault injection; real-process lifecycle observations.
 //◇ Minimal sufficiency: one failed-creation course per case; no fabricated cleanup.
 using System;
@@ -14,10 +14,12 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◆ The allocation fault itself is not forced: KeepUnissued (internal for this unit's own test) places a real
-    //◆  process exactly where Create's fault course leaves it, through a handle the case opened, so the kept course
-    //◆  after the fault runs on real processes.
-    //◇ Each child's own Job tells a kill (137) from its own end (23).
+    //◆ Scope:        The allocation fault itself is not forced: KeepUnissued (internal for this unit's own test) places
+    //◆               a real process exactly where Create's fault course leaves it, through a handle the case opened, so
+    //◆               the kept course after the fault runs on real processes.
+    //◇ Reason:
+    //◇   Choice:     Use each child’s own test Job to distinguish termination from natural exit.
+    //◇   Because:    Each child's own Job tells a kill (137) from its own end (23).
     public sealed class UnissuedCreationUnitTest : IDisposable
     {
         private const int KillExitCode = 137;
@@ -46,9 +48,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(KillExitCode, job.ExitCode);
         }
 
-        //◇ The decisive case: a kill refused through the kept handle never closes it while the process may
-        //◇  live. Stop and Continue answer Owed with the handle open; only after the process ended by itself (23, not a
-        //◇  kill) does Continue observe the exit and close the handle.
+        //◇ Reason:
+        //◇   Choice:     Refuse termination through the actual kept handle, then let the child end itself.
+        //◇   Because:    The decisive case: a kill refused through the kept handle never closes it while the process
+        //◇               may live. Stop and Continue answer Owed with the handle open; only after the process ended by
+        //◇               itself (23, not a kill) does Continue observe the exit and close the handle.
         [Fact]
         public void SettleUnissued_ARefusedKill_KeepsTheLiveProcessOwnedAndOpen_UntilItsExitIsObserved()
         {
@@ -159,9 +163,12 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(new[] { "SettleUnissued:Continue" }, Courses(o));
         }
 
-        //◇ The contained fault course on a real tree: a created root kept with its Job is never released
-        //◇  (Release leaves both kept and open, the tree running); Stop terminates the Job, reads it empty, observes
-        //◇  the root's exit through its kept handle and only then closes both; the root and its grandchild show 137.
+        //◇ Reason:
+        //◇   Choice:     Exercise the held contained creation against a real root and grandchild.
+        //◇   Because:    The contained fault course on a real tree: a created root kept with its Job is never released
+        //◇               (Release leaves both kept and open, the tree running); Stop terminates the Job, reads it
+        //◇               empty, observes the root's exit through its kept handle and only then closes both; the root
+        //◇               and its grandchild show 137.
         [Fact]
         public void SettleUnissued_AKeptContainedRoot_IsNeverReleased_AndStopEndsItsJobBeforeClosingBoth()
         {
@@ -219,8 +226,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(new[] { "SettleUnissued:Stop", "SettleUnissued:Continue", "SettleUnissued:Continue" }, Courses(o));
         }
 
-        //◇ A Create is held at its last check before CreateProcess (the caller withdrawing at that reading), and a
-        //◇  CreateContained at its check after its Job was created, so a settlement meets an in-flight keeper.
+        //◇ Reason:
+        //◇   Choice:     Hold each creation at a native boundary while settlement observes its keeper.
+        //◇   Because:    A Create is held at its last check before CreateProcess (the caller withdrawing at that
+        //◇               reading), and a CreateContained at its check after its Job was created, so a settlement meets
+        //◇               an in-flight keeper.
         [Fact]
         public void SettleUnissued_ACreationInFlight_IsOwedUntilItsKeeperIsVacated_ForCreateAndCreateContained()
         {
@@ -281,9 +291,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             host.Release(created.Process);
         }
 
-        //◇ Exactly one scope retirement requests cleanup and no public retirement or root closure follows, so only the
-        //◇  idle slot's paced Continue retries can end the reservation; a still-owed retry must re-arm. The test
-        //◇  releases its fault duty even on red.
+        //◇ Reason:
+        //◇   Choice:     Request scope retirement once and let only idle-slot retry end the reservation.
+        //◇   Because:    Exactly one scope retirement requests cleanup and no public retirement or root closure
+        //◇               follows, so only the idle slot's paced Continue retries can end the reservation; a still-owed
+        //◇               retry must re-arm. The test releases its fault duty even on red.
         [Fact]
         public void Launch_FaultAfterCreation_TheIdleSlotRetriesTheKeptCreation_AndEndsTheReservationOnceSettled()
         {
@@ -356,7 +368,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return child;
         }
 
-        //◆ Polls a condition the slot's activity establishes, under this test's real-time watchdog.
+        //◆ Duty:
+        //◆   Actor:      The test arrangement
+        //◆   Do:         Polls a condition the slot's activity establishes, under this test's real-time watchdog.
         private static bool Until(Func<bool> condition)
         {
             var waited = System.Diagnostics.Stopwatch.StartNew();
@@ -371,7 +385,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return tree;
         }
 
-        //◆ A handle that only waits and reads the exit code (never terminates), opened while it is alive.
+        //◆ Scope:        A handle that only waits and reads the exit code (never terminates), opened while it is alive.
         private SafeWaitHandle Watch(int pid)
         {
             SafeWaitHandle watched = LaunchedChild.OpenWithoutTerminate(pid);

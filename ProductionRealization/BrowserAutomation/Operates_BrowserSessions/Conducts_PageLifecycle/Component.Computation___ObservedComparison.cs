@@ -1,4 +1,4 @@
-//◆ Compares provider observations with authored expectations in cell order, under one closed rule set.
+//◆ Scope: Compare provider observations with authored expectations in cell order.
 //◆ Best-known arts: pure functions; explicit comparison policy.
 //◇ Minimal sufficiency: four measured literal rules over code units; no pattern engine or provider-side policy.
 using System;
@@ -8,17 +8,11 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    //◆ the provider observes and never compares; this is the one place a comparison happens. Cells are taken
-    //◆  in the provider's detail-then-cell order and paired with ExpectedValues by position.
-    //◆ This owner also holds the one negation. A caller never negates a verdict: an operation that asserts a
-    //◆  comparison does NOT hold states that polarity here, and it is applied to each genuinely observed value.
-    //◆  Negating the whole verdict instead would turn "nothing was observed" into a pass, so a missing target, an
-    //◆  attribute that is not set and an unreadable page would each satisfy a negative check.
+    //◆ Invariant:    Only this owner compares and applies negation to each genuinely observed paired cell, in detail
+    //◆               then cell order. Never invert a whole verdict; unread, missing and unpaired values satisfy neither
+    //◆               polarity.
     internal static class ObservedComparison
     {
-        //◆ The matcher name a cell records for each rule and polarity, so a recorded comparison says which rule
-        //◆  actually decided it. Matcher stays the ordinal-equality name, which is what every operation that
-        //◆  states no rule still records.
         internal const string Matcher = "ordinal-equals";
         internal const string ContainsMatcher = "contains";
         internal const string StartsWithMatcher = "starts-with";
@@ -27,14 +21,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         internal const string NotContainsMatcher = "not-contains";
         internal const string NotStartsWithMatcher = "not-starts-with";
         internal const string NotAsciiEqualsMatcher = "not-equals-ascii-ignore-case";
-        //◆ A pattern cell records that a pattern decided it, not which literal rule it would have used: the
-        //◆  authored spelling alone cannot say whether it was read as a pattern, so the recorded matcher does.
+        //◆ Meaning:
+        //◆   From:       PatternMatcher
+        //◆   Warrants:   A pattern decided the cell, independent of the same spelling as literal.
         internal const string PatternMatcher = "pattern-matches";
         internal const string NotPatternMatcher = "not-pattern-matches";
         private static readonly ImmutableArray<string> Visible = ImmutableArray.Create("true");
 
-        //◆ Null text or an undeclared rule matches nothing. Empty expected text is literal and matches any
-        //◆  non-null text under Contains or StartsWith. Literal chooses the separate table-cell rule.
+        //◆ Invariant:    Null or undeclared rule matches nothing. Empty literal text under Contains or StartsWith
+        //◆               matches any non-null text, subject to the table-cell rule.
         internal static bool Matches(MatchRule rule, string observed, string expected)
         {
             if (observed == null || expected == null) return false;
@@ -45,16 +40,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return false;
         }
 
-        //◆ Whether a rule code is one this comparison declares, so a request carrying any other is refused
-        //◆  before it reaches an operation. A value outside the closed set is no comparison, not a default one.
         internal static bool Declared(MatchRule rule)
         {
             return rule == MatchRule.OrdinalEquals || rule == MatchRule.Contains
                 || rule == MatchRule.StartsWith || rule == MatchRule.EqualsAsciiIgnoreCase;
         }
 
-        //◆ Equal length and every code unit equal after folding A-Z to a-z and nothing else, so no other
-        //◆  alphabet's case, no dotless i and no single-character expansion takes part.
+        //◆ Invariant:    Only ASCII A–Z folds; all other code units and lengths must match exactly.
         private static bool AsciiEquals(string observed, string expected)
         {
             if (observed.Length != expected.Length) return false;
@@ -68,8 +60,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return unit >= 'A' && unit <= 'Z' ? (char)(unit - 'A' + 'a') : unit;
         }
 
-        //◆ One literal name per rule and polarity, so a recorded cell says which comparison decided it without
-        //◆  a reader composing the name from two fields.
         private static string MatcherOf(MatchRule rule, bool negated)
         {
             if (rule == MatchRule.Contains) return negated ? NotContainsMatcher : ContainsMatcher;
@@ -84,7 +74,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return negated ? NotPatternMatcher : PatternMatcher;
         }
 
-        //◆ Visibility and both text probes use the owner's fixed true expectation.
         internal static ImmutableArray<string> Expected(BrowserReadSelection selection, ImmutableArray<string> authored)
         {
             return selection.Kind == BrowserReadKind.Visibility
@@ -92,10 +81,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 || selection.Kind == BrowserReadKind.TextProbePartial ? Visible : authored;
         }
 
-        //◆ Preserve the provider observations and record the rule actually applied to each paired cell.
-        //◆ No expectations means no comparison. Unread, unpaired and undecided cells satisfy neither polarity.
-        //◆ Pattern decisions come from the Protocol and align by expectation index.
-        //◇ Selection is explicit because omitting it would lose the table-cell rule. Null leaves the rule as authored.
+        //◆ Invariant:    Preserve provider observations and the matcher actually applied. Pattern decisions come from
+        //◆               Protocol by expectation index. A null selection keeps the authored literal rule.
         internal static ImmutableArray<CommandDetail> Compare(ImmutableArray<CommandDetail> observed,
             ImmutableArray<string> expected, BrowserReadSelection selection,
             MatchRule rule = MatchRule.OrdinalEquals, bool negated = false,
@@ -135,10 +122,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return ImmutableArray.Create(details);
         }
 
-        //◆ The observed text paired to each expected value by this owner's one pairing rule -- cells in the
-        //◆  provider's detail-then-cell order -- or null where that position is unpaired or carries no read
-        //◆  text. The Protocol asks for this so it can evaluate only the pattern positions, without a second
-        //◆  pairing rule anywhere and without copying any observed text.
+        //◇ Reason:
+        //◇   Choice:     Pair observed text here for Protocol pattern evaluation.
+        //◇   Because:    Both branches use the same pairing and no observed text is copied.
         internal static ImmutableArray<string> PairedValues(ImmutableArray<CommandDetail> observed,
             ImmutableArray<string> expected)
         {
@@ -166,8 +152,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return !flags.IsDefault && at < flags.Length && flags[at];
         }
 
-        //◆ Whether this pattern position's own decision was settled at all, and whether it held. An absent
-        //◆  decision is Undecided by construction, so a missing vector can never read as a match.
         private static bool Settled(ImmutableArray<TextPatternDecision> decisions, int at)
         {
             return !decisions.IsDefault && at < decisions.Length
@@ -180,8 +164,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 && decisions[at] == TextPatternDecision.Matched;
         }
 
-        //◆ A blank expected table cell under Contains uses ordinal equality. Scalar rows keep Contains.
-        //◇ Literal containment of an empty string would let every observed table cell pass.
+        //◆ Invariant:    A blank expected table cell under Contains uses ordinal equality. Scalar Contains remains
+        //◆               literal.
         private static MatchRule Literal(MatchRule rule, string wanted, BrowserReadSelection selection)
         {
             return rule == MatchRule.Contains && wanted != null && wanted.Length == 0
@@ -189,8 +173,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 ? MatchRule.OrdinalEquals : rule;
         }
 
-        //◆ A pure read needs one cell with observed text, including empty text, or an explicit absent attribute.
-        //◆ A missing element has no cell and cannot establish absence of its attribute.
+        //◆ Meaning:
+        //◆   From:       Qualified pure read
+        //◆   Warrants:   One observed cell with text, including empty, or explicit absent attribute.
+        //◆   Excludes:   A missing element establishing an absent attribute.
         internal static bool Qualified(ImmutableArray<CommandDetail> observed, BrowserReadSelection selection)
         {
             if (observed.IsDefault || observed.Length != 1 || selection == null) return false;
@@ -202,8 +188,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return cell.Observation == Disposition.Absent && selection.Kind == BrowserReadKind.Attribute;
         }
 
-        //◆ Every expected value is paired with a matched cell and no cell is unpaired. Visibility's
-        //◆  fixed expected true is supplied by Expected, never inferred from the presence of a detail.
         internal static bool Satisfied(ImmutableArray<CommandDetail> compared, ImmutableArray<string> expected)
         {
             if (compared.IsDefault || expected.IsDefault) return false;

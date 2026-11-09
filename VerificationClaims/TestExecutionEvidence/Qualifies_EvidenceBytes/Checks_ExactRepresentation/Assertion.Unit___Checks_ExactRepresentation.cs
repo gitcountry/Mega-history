@@ -1,4 +1,4 @@
-//◆ Checks read/decode order, one snapshot, elapsed-first answers and retirement.
+//◆ Scope: Checks read and decode order, single-snapshot custody, elapsed-first answers and retirement.
 //◆ Best-known arts: controlled-time protocol tests; real reader where named.
 //◇ Minimal sufficiency: scripted decoder facts do not establish native decode behavior.
 using System;
@@ -16,7 +16,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
     {
         private static readonly TimeSpan Bound = TimeSpan.FromSeconds(5);
         private static readonly TimeSpan OneTick = TimeSpan.FromTicks(1);
-        //◇ this unit's one candidate shape: a hand-built JPEG whose facts the scripted decoder supplies.
         private static readonly byte[] Sample = Jpeg(64, 40);
 
         [Fact]
@@ -33,7 +32,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 QualificationResult result = new RepresentationQualification(read, decoder,
                     framing, clock).QualifyRepresentation(request, CancellationToken.None);
                 Assert.Equal(QualificationStatus.Qualified, result.Status);
-                //◆ One read of exactly this request's own ceiling and original cut, then one decode of those bytes.
                 Assert.Equal(1, read.Calls);
                 Assert.Equal(request.Bounds.MaxBytes, read.LastCeiling);
                 Assert.Equal(request.Cut.EntryTimestamp, read.LastCut.EntryTimestamp);
@@ -59,8 +57,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 var qualification = new RepresentationQualification(read, decoder, new ScriptedJpegFraming(), clock);
                 ContentBinding binding = QualificationSpecimen.BindingOf(Sample);
                 string locator = root.Write("shape.jpg", Sample);
-                //◆ An impossible ceiling, impossible image bounds and a non-canonical digest are each refused
-                //◆  before any read: the retained request-shape controls of this protocol.
                 AssertRefused(QualificationRefusal.OverBound, qualification.QualifyRepresentation(Request(locator, clock, binding, null), CancellationToken.None));
                 AssertRefused(QualificationRefusal.OverBound, qualification.QualifyRepresentation(Request(locator, clock, binding, new RepresentationBounds(Sample.Length - 1, 0, 0)), CancellationToken.None));
                 AssertRefused(QualificationRefusal.BindingMismatch, qualification.QualifyRepresentation(Request(locator, clock, new ContentBinding(Sample.Length, binding.Sha256.ToUpperInvariant()), QualificationSpecimen.Roomy), CancellationToken.None));
@@ -160,7 +156,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        //◇ one tick less is the exactly sufficient twin.
+        //◇ Reason:
+        //◇   Choice:     Use a twin with one less elapsed tick after reading.
+        //◇   Because:    It distinguishes the expiry boundary from a general refusal of the candidate.
         [Fact]
         public void Qualify_AnswersExpired_WhenTheCutLapsesExactlyAfterTheRead()
         {
@@ -179,7 +177,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        //◇ one tick less qualifies.
+        //◇ Reason:
+        //◇   Choice:     Use a twin with one less elapsed tick after decoding.
+        //◇   Because:    It distinguishes the expiry boundary from refusal of the decoder's facts.
         [Fact]
         public void Qualify_AnswersExpired_WhenTheCutLapsesExactlyAfterTheDecode()
         {
@@ -328,8 +328,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             return new MonotonicCut(clock.GetTimestamp(), Bound);
         }
 
-        //◆ The candidate this request names: exactly these bytes, written once under the case's own root, so
-        //◆  the reader under test opens a real rooted file instead of receiving bytes through the request.
+        //◇ Reason:
+        //◇   Choice:     Write the exact request bytes under the case's root.
+        //◇   Because:    The protocol exercises its candidate-reader port over a real file.
         private static QualificationRequest Request(OwnedCandidateRoot root, string name, byte[] bytes, TimeProvider clock)
         {
             return Request(root.Write(name, bytes), clock, QualificationSpecimen.BindingOf(bytes), QualificationSpecimen.Roomy);
@@ -340,8 +341,10 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             return new QualificationRequest(locator, binding, bounds, Cut(clock));
         }
 
-        //◆ SOI, one baseline frame header declaring width x height, SOS with one scan byte, EOI;
-        //◆  hand-built, not decodable: the scripted decoder supplies the facts.
+        //◆ Meaning:
+        //◆   From:       Hand-built SOI, baseline dimensions, one scan byte and EOI.
+        //◆   Warrants:   The stimulus supplies framing for cases with a scripted decoder.
+        //◆   Excludes:   Native decodability.
         private static byte[] Jpeg(int width, int height)
         {
             return QualificationSpecimen.Bytes(

@@ -1,4 +1,4 @@
-//◆ Keep the exact one native attempt and session until observed physical retirement.
+//◆ Scope: Keep the exact one native attempt and session until observed physical retirement.
 //◆ Best-known arts: linear resource ownership; explicit state transitions.
 //◇ Minimal sufficiency: one actual slot replaces multi-job custody arrays and fictional managed-byte reservations.
 using System;
@@ -6,10 +6,14 @@ using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    //◆ Free admitted this caller's new attempt; SameAttempt admitted it to the attempt this slot already
-    //◆  holds, with whatever native session that attempt actually left; OtherAttempt and InCall admitted nothing
-    //◆  (another attempt holds the slot, or this attempt's own native call still acts); Retiring admitted nothing
-    //◆  because admission is closed, whether or not an attempt is still held. Only Free and SameAttempt enter.
+    //◆ Meaning:
+    //◆   From:       Free or SameAttempt.
+    //◆   Warrants:   This caller entered. Free admits a new attempt and SameAttempt gives the already held attempt and
+    //◆               its established session.
+    //◆ Meaning:
+    //◆   From:       OtherAttempt, InCall or Retiring.
+    //◆   Warrants:   The caller did not enter. A different attempt is held, a turn is entered, or admission is closed,
+    //◆               respectively.
     internal enum SlotStanding { Free, SameAttempt, OtherAttempt, InCall, Retiring }
 
     internal sealed class EncodeJobSlot
@@ -20,20 +24,17 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         private bool _entered;
         private bool _closed;
 
-        //◆ Claims the slot for one caller's turn and returns what that turn may act on. An entered turn
-        //◆  ends exactly once, through Retain (custody kept) or ReleaseAfterRetirement (custody ended); until it
-        //◆  does, every other caller, this attempt's own included, is told InCall, so one native session is never
-        //◆  handed to two callers.
-        //◆ Once admission is closed NOTHING enters, the held attempt's own owner included. Closure is the
-        //◆  beginning of this native owner's own lifetime retirement, and no offered promise lets native work
-        //◆  start or resume past it: only retirement itself observes and drains what that owner still holds, and
-        //◆  it reads this slot directly rather than entering it. Entering to "finish the tail" would be new or
-        //◆  resumed native work on an owner already closed for good.
-        //◆ Closure changes nothing it finds: the held attempt, its session and any turn already entered all
-        //◆  survive untouched. A turn that entered BEFORE closure still owns its custody and still ends exactly
-        //◆  once through its own Retain or ReleaseAfterRetirement; closure neither stops it nor abandons it.
-        //◆ Precondition: job and its binding, job and attempt identities are the request the caller already
-        //◆  accepted; an attempt this slot cannot identify enters nothing and is told OtherAttempt.
+        //◆ Precondition:
+        //◆   Requires:   The request's accepted binding, job and attempt identities. An unidentifiable request receives
+        //◆               OtherAttempt.
+        //◆   By:         The caller.
+        //◆ Duty:
+        //◆   Actor:      The caller that entered.
+        //◆   Do:         End the turn exactly once through Retain to keep custody or ReleaseAfterRetirement to end
+        //◆               custody.
+        //◆ Invariant:    An entered turn excludes every other caller, including callers of the same attempt, from
+        //◆               borrowing its session. After closure only retirement reads the held attempt to observe or
+        //◆               drain it.
         internal SlotStanding TryEnter(EncodeJob job, out IEncodeSession session)
         {
             session = null;
@@ -55,11 +56,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             }
         }
 
-        //◆ Ends this caller's turn while the attempt keeps the slot, and records the native session it
-        //◆  actually established. An already retained session is never replaced, so a lapsed wait, a withdrawn
-        //◆  caller or a repeated Begin cannot swap the session the native owner still acts on; a turn that
-        //◆  established none leaves the attempt held with no session, to be resumed or retired.
-        //◆ A foreign or already released attempt retains nothing.
+        //◆ Invariant:    Retain ends the exact held attempt's turn and records any established session while keeping
+        //◆               custody. An existing session stays bound. A foreign or released attempt cannot retain custody.
         internal void Retain(EncodeJob job, IEncodeSession session)
         {
             lock (_gate)
@@ -70,11 +68,13 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             }
         }
 
-        //◆ Ends this caller's turn and the attempt's custody together. Precondition: the caller has
-        //◆  actually observed this attempt's native work ended and its scratch resolved; no cut, cancellation or
-        //◆  unobserved reply establishes that.
-        //◆ Only the exact held attempt releases: a stale, repeated or foreign release clears nothing, so it
-        //◆  can never admit another job over native work that still acts.
+        //◆ Precondition:
+        //◆   Requires:   An observed native ending and resolved scratch for the exact attempt. An elapsed wait,
+        //◆               cancellation or a missing reply supplies neither.
+        //◆   By:         The releasing caller.
+        //◆ Meaning:
+        //◆   From:       ReleaseAfterRetirement for the exact held attempt.
+        //◆   Warrants:   The turn and its custody end together. Stale, repeated or foreign releases clear nothing.
         internal void ReleaseAfterRetirement(EncodeJob job)
         {
             lock (_gate)
@@ -86,33 +86,34 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             }
         }
 
-        //◆ Refuses every later entrance, the held attempt's own included. It joins nothing and releases
-        //◆  nothing: the held attempt, its session and any turn already entered all survive untouched until an
-        //◆  actual ReleaseAfterRetirement, which retirement performs by reading this slot rather than entering it.
+        //◆ Invariant:    CloseAdmission bars all later entry, including the held attempt's caller. The held attempt,
+        //◆               its session and any entered turn remain in custody until an observed release.
         internal void CloseAdmission()
         {
             lock (_gate) _closed = true;
         }
 
-        //◆ The exact attempt still holding custody, as it was first admitted, or null when the slot holds
-        //◆  none. A resumed request never rebinds it, so the retained windows, specification, scratch locator and
-        //◆  attempt identity stay the ones the native owner was given.
+        //◆ Meaning:
+        //◆   From:       ReadActive.
+        //◆   Warrants:   The first-admitted attempt with its retained windows, specification, scratch locator and
+        //◆               identity, or null when free.
         internal EncodeJob ReadActive()
         {
             lock (_gate) return _held;
         }
 
-        //◆ True while a turn this slot admitted has not ended, whatever that turn is waiting in: its own
-        //◆  caller may still submit native work or release a hold after any one collaborator has returned. It
-        //◆  claims and ends nothing, and reads the same memory under the same gate as TryEnter's InCall standing.
+        //◆ Meaning:
+        //◆   From:       InCall.
+        //◆   Warrants:   An admitted turn may still submit native work or release a hold after a collaborator returns.
+        //◆               It reads the same state as TryEnter's InCall standing.
+        //◆   Excludes:   A custody change or a claim of native completion.
         internal bool InCall
         {
             get { lock (_gate) return _entered; }
         }
 
-        //◆ One attempt: the same storage root, execution (the accepted ASCII digest spelling, so case
-        //◆  alone never separates one execution), activation, merged job and native attempt. Any absent identity
-        //◆  is not a match, so nothing is admitted on an unidentifiable pair.
+        //◆ Invariant:    Attempt identity includes the exact storage root, activation, merged job and attempt.
+        //◆               Execution matches without regard to ASCII digest case. An absent identity cannot match.
         private static bool Same(EncodeJob held, EncodeJob asked)
         {
             if (held == null || asked == null) return false;

@@ -1,4 +1,4 @@
-//◆ Runs one settlement arm in a child that owns a real pinned Chrome, the cached SDK driver and one request.
+//◆ Scope: Run one provider-settlement arm in a child with pinned Chrome and SDK driver.
 //◆ Best-known arts: cross-process provider probe; owned containment; exact process identity.
 //◇ Minimal sufficiency: the public SDK's own Task is observed in a child whose Job proves its tree is gone.
 using System;
@@ -17,11 +17,8 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
 {
-    //◆ This control's own proof profile, declared here rather than taken from another arrangement: the exact
-    //◆  pinned browser image, its hash, and the staged driver image this assembly's own output carries. Nothing
-    //◆  product-owned is imported, and the product's own driver startup witness is deliberately not used.
-    //◆ PLAYWRIGHT_BROWSERS_PATH is honoured only when the run explicitly sets it, as the local route does; an
-    //◆  explicitly empty value is refused rather than replaced by the default root.
+    //◆ Precondition: Use this control’s own pinned browser/hash and staged driver. Honor PLAYWRIGHT_BROWSERS_PATH only
+    //◆               when set; explicit empty is refused. No product startup witness.
     internal static class PinnedProof
     {
         private const string Leaf = @"chromium-1228\chrome-win64\chrome.exe";
@@ -54,8 +51,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
         }
     }
 
-    //◆ What one arm observed, written by the child as its own record and read back by the assertion. Every
-    //◆  field is an observation that child actually made; an absent line stays null and is never read as a fact.
+    //◆ Invariant:    The child records only actual observations. Missing record fields stay null.
     internal sealed class SettlementRecord
     {
         private readonly Dictionary<string, string> _lines = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -89,7 +85,6 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
         }
     }
 
-    //◆ One arm's whole result: the contained child's own Job observation and the record it wrote.
     internal sealed class SettlementRun
     {
         internal SettlementRun(JobLaunchResult job, SettlementRecord record, string evidenceRoot)
@@ -110,8 +105,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
         }
     }
 
-    //◆ The one owner of this child's SDK instance: the arm disposes it at its own exact moment and nothing
-    //◆  disposes it twice, so a second disposal never appears in the record as a fault that did not happen.
+    //◆ Invariant:    The arm owns the one SDK disposal and never disposes twice.
     internal sealed class OwnedDriver
     {
         private IPlaywright _playwright;
@@ -148,31 +142,26 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
         }
     }
 
-    //◆ The child entry and its parent-side launch. The child owns every live thing it creates: it launches the
-    //◆  pinned Chrome itself, connects the cached SDK over that browser's own loopback endpoint, keeps one public
-    //◆  page request outstanding, performs the arm's loss and disposal, and ends. The outer Job the launcher owns
-    //◆  contains the child, the SDK driver and the whole Chrome tree, so the deciding observation - never a
-    //◆  process sweep - is what says that tree is gone; a forced cleanup is a failure here and never a pass.
-    //◇ Running each arm in its own child also means a request the SDK never settles cannot outlive the arm: it
-    //◇ dies with that process, so no test host is ever left holding an inert task.
+    //◆ Scope:
+    //◆   Owns:       Real public SDK and owned Chrome/driver inside a fresh child Job. Observe ordinary clean exit;
+    //◆               forced cleanup fails.
+    //◆   Excludes:   Mega provider, product witness or the production process owner.
+    //◇ Reason:
+    //◇   Choice:     Use one child per arm.
+    //◇   Because:    An unsettled SDK task cannot survive its owner process.
     internal static class DriverSettlementChild
     {
-        //◆ the subject: this owner disposes its own driver while BOTH peers are still alive and one request is
-        //◆  still outstanding. It replaces the earlier own-dispose arm, which killed the browser root first and
-        //◆  therefore could never reach its own premise: the request had already faulted by then.
         internal const string DisposeAliveArm = "settlement-dispose-alive";
-        //◆ that earlier arrangement, kept as the positive control of the settlement it actually observed.
         internal const string RootLossArm = "settlement-root-loss";
         internal const string DriverLossArm = "settlement-driver-loss";
         internal const string HealthyArm = "settlement-healthy";
 
         private const string Marker = "mega-settlement-admitted";
-        //◆ the driver bundle and the verb this exact cached SDK stages and declares in its own bundle, so the
-        //◆  argument vector is matched against the SDK's own words rather than an assumed shape.
         private const string DriverBundleRelative = @".playwright\package\cli.js";
         private const string DriverVerb = "run-driver";
-        //◆ one microsecond: the documented resolution of a WMI datetime, which is the coarser of the two
-        //◆  births being compared. Not the held handle's own 100 ns tick, which this control cannot require.
+        //◇ Assumption:
+        //◇   Source:     WMI datetime
+        //◇   Fact:       Creation time resolution is one microsecond, coarser than the retained handle’s 100 ns ticks.
         private const long WmiBirthToleranceTicks = 10;
         private const int UsageExit = 2;
         private const int PremiseExit = 3;
@@ -184,9 +173,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
         private const int SettleWaitMs = 10000;
         private const int PollMs = 25;
 
-        //◆ the arm runs here, in its own process, and the record is written whatever happened. A premise the
-        //◆  child could not establish ends it with its own exit code and the record names which one, so an unmet
-        //◆  premise can never be read as an observation of the SDK.
+        //◆ Invariant:    Record each unmet premise and return its own failed exit. It is not an SDK observation.
         private static int Main(string[] args)
         {
             if (args.Length != 2) return UsageExit;
@@ -247,13 +234,10 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
                 IPage page = context.NewPageAsync().GetAwaiter().GetResult();
                 page.SetContentAsync("<html><body><p id='mega'>settlement</p></body></html>").GetAwaiter().GetResult();
 
-                //◆ the admission witness is the browser's own console event for this exact text, so the
-                //◆  request is established as EXECUTED by Chrome rather than merely created here. The request is
-                //◆  the public page evaluate; the declared SDK offers no options or timeout overload for it, so
-                //◆  nothing shortens it and a never-resolving promise keeps it outstanding by construction.
-                //◇ The signal outlives this block and is released only once no further callback can reach it,
-                //◇ which is after the driver is gone; releasing it earlier would set a disposed event in the SDK's
-                //◇ own delivery.
+                //◇ Reason:
+                //◇   Choice:     Await the exact browser console marker.
+                //◇   Because:    It proves Chrome executed the request before stimulus. A pending public Evaluate has
+                //◇               no timeout option. Keep the signal until callbacks can no longer reach it.
                 admitted = new ManualResetEventSlim(false);
                 ManualResetEventSlim signal = admitted;
                 page.Console += (sender, message) => { if (message != null && message.Text == Marker) signal.Set(); };
@@ -278,12 +262,8 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             }
         }
 
-        //◆ the subject: this owner disposes its own driver while BOTH its peers are still alive and one of its
-        //◆  requests is still outstanding. All three facts are recorded positively immediately before the call,
-        //◆  and any one of them missing refuses the premise rather than producing an observation of something
-        //◆  else.
-        //◆ The browser root is killed only AFTER those observations, through the handle this child retained;
-        //◆  this arm never uses a root loss as its stimulus.
+        //◆ Invariant:    Establish both peers alive and the request pending immediately before owner disposal. Root
+        //◆               loss occurs only afterward as cleanup.
         private static int DisposeAlive(StringBuilder record, Task<string> request, OwnedDriver owned, Process chrome, Process driver)
         {
             bool rootAlive = !chrome.HasExited;
@@ -303,8 +283,6 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             return 0;
         }
 
-        //◆ the positive control for the settlement this arrangement actually observed. That ordering is
-        //◆  recorded as its own fact, not inferred from the record's order.
         private static int RootLoss(StringBuilder record, Task<string> request, OwnedDriver owned, Process chrome, Process driver)
         {
             bool pending = !request.IsCompleted;
@@ -342,11 +320,11 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             return 0;
         }
 
-        //◆ the task's own reported state after this arm's own bounded wait, read and never awaited: a request
-        //◆  the SDK does not settle must not block this child, and its final state is the observation. The
-        //◆  exception is read here as well, so a faulted task is observed rather than left unobserved.
-        //◆ The bound is this control's own and is recorded with the answer: an unsettled task at the end of it
-        //◆  is "not settled within that bound", never "never settles".
+        //◆ Meaning:
+        //◆   From:       Settlement reading
+        //◆   Warrants:   Observe task state and any exception within the arm’s bound without awaiting an unsettled
+        //◆               task.
+        //◆   Excludes:   A permanent non-settlement claim.
         private static void Settled(StringBuilder record, Task<string> request)
         {
             Stopwatch wall = Stopwatch.StartNew();
@@ -360,9 +338,8 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             record.Append("faultType=").Append(Kind(failure == null ? null : failure.GetBaseException())).Append('\n');
         }
 
-        //◆ a fixed category for a record line, from resolved types only: this control never reads a type name
-        //◆  at runtime, and no category here decides an arm's outcome. An internal SDK exception arrives as its
-        //◆  public PlaywrightException base, which is what "playwright" names.
+        //◆ Invariant:    Classify from resolved exception types only; internal SDK errors surface as the public
+        //◆               PlaywrightException base.
         internal static string Kind(Exception failure)
         {
             if (failure == null) return "none";
@@ -375,19 +352,9 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             return "other";
         }
 
-        //◆ the SDK driver this child's own SDK call started, identified positively and never guessed. Exactly
-        //◆  one candidate must satisfy every clause: it is a DIRECT child of THIS process (the parent identifier
-        //◆  is read back and compared, not only asked for in the query); its image is exactly this assembly's own
-        //◆  staged node payload; and its argument vector carries this assembly's own staged cli.js immediately
-        //◆  followed by the driver verb, split by the standard Windows split rather than searched as text.
-        //◆ The handle is then opened and RETAINED before anything is required of it, and the birth the query
-        //◆  reported is compared with the birth that held handle reports. That comparison is what bounds identifier
-        //◆  reuse between the query and the open; without it the pid could belong to another process by then.
-        //◇ The query's birth is a WMI datetime, whose documented resolution is microseconds, so the two are
-        //◇ required to agree within one microsecond rather than to the handle's own 100 ns tick.
-        //◆ Anything short of all of that - no candidate, several, an unreadable birth, a parent that is not
-        //◆  this process, or a main module that contradicts the expected image - refuses the premise before any
-        //◆  kill. There is no weaker fallback: no image-name search, no global snapshot difference, no adoption.
+        //◆ Precondition: Require one direct child with the exact staged node image, cli.js and driver argument. Retain
+        //◆               its handle and compare WMI birth with held birth within WMI precision; a contradictory image
+        //◆               rejects the premise. No PID/name fallback.
         private static Process IdentifiedDriver(string driverImage, StringBuilder record)
         {
             int own = Process.GetCurrentProcess().Id;
@@ -455,9 +422,6 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             }
         }
 
-        //◆ the argument vector, split the standard Windows way by the shared launcher facility: the staged
-        //◆  node image as written, then this assembly's own staged cli.js immediately followed by the driver verb
-        //◆  the cached bundle itself declares. Position, never a substring of raw text.
         private static bool DrivesTheBundle(string command, string driverImage, string bundle)
         {
             if (command == null) return false;
@@ -469,8 +433,10 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             return false;
         }
 
-        //◆ an additional pin when the platform gives one: the held process's own main module. Unavailable is
-        //◆  recorded as such and refuses nothing; a module that is not the expected image refuses the premise.
+        //◆ Meaning:
+        //◆   From:       Main module reading
+        //◆   Warrants:   Unavailable remains a disclosed absence of additional evidence. A conflicting module rejects
+        //◆               the premise.
         private static string MainModuleOf(Process driver, string driverImage)
         {
             try
@@ -484,8 +450,8 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             catch (NotSupportedException) { return "unavailable"; }
         }
 
-        //◆ terminates exactly the retained identity, after re-reading its own birth through that same handle,
-        //◆  and records only what it positively observed: exited means this handle's own exit was seen.
+        //◆ Invariant:    Revalidate birth through the retained handle before stopping. Exit requires that handle’s
+        //◆               signal.
         private static void Kill(Process process, StringBuilder record, string which)
         {
             try
@@ -505,9 +471,6 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             catch (System.ComponentModel.Win32Exception) { record.Append(which).Append("Killed=unestablished-refused\n"); }
         }
 
-        //◆ a POSITIVE exit witness or nothing: only this handle's own observed exit answers true. A handle
-        //◆  that cannot be waited on - invalid, disposed, never associated - establishes nothing at all and is
-        //◆  recorded as unestablished, never read as an exit.
         private static bool Exited(Process process, StringBuilder record, string which)
         {
             try
@@ -528,8 +491,9 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             }
         }
 
-        //◆ this child's own cleanup, run whatever the arm did: anything of its own still alive is ended
-        //◆  through its retained handle and recorded, so the outer Job never has to force it.
+        //◆ Duty:
+        //◆   Actor:      Child
+        //◆   Do:         End and observe all owned live processes through retained handles on every path.
         private static void Release(Process chrome, Process driver, OwnedDriver owned, StringBuilder record)
         {
             if (owned != null && owned.Held)
@@ -549,7 +513,6 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             }
         }
 
-        //◆ the never-resolving or resolving public request, with the admission marker Chrome itself logs.
         private static string Script(bool resolves)
         {
             return resolves
@@ -557,17 +520,13 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
                 : "() => { console.log('" + Marker + "'); return new Promise(() => {}); }";
         }
 
-        //◆ this control's own browser command line: a fresh profile, a loopback port the browser chooses and
-        //◆  publishes in that profile, headless and no first-run work. It is this arrangement's own launch and
-        //◆  carries no claim about the product's.
         private static string Arguments(string profile)
         {
             return "--user-data-dir=\"" + profile + "\" --remote-debugging-port=0 --headless=new --no-first-run"
                 + " --no-default-browser-check --disable-extensions --disable-component-update about:blank";
         }
 
-        //◆ the browser's own published endpoint, read only from the profile this child created, bounded, and
-        //◆  abandoned at once if that browser exits first.
+        //◆ Invariant:    Read only the child-owned profile’s endpoint, within bound and while its exact browser lives.
         private static string Endpoint(string profile, Process chrome)
         {
             string file = Path.Combine(profile, "DevToolsActivePort");
@@ -603,9 +562,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             return (text ?? "").Replace('\n', ' ').Replace('\r', ' ');
         }
 
-        //◆ the parent side: one fresh child per arm inside the launcher's own Job, with its own evidence root
-        //◆  as that child's whole TEMP, and the child's record read back. The Job's own deciding observation is
-        //◆  what the assertion reads for containment; this method asserts nothing and retains the evidence.
+        //◆ Invariant:    Use one owned Job and TEMP per arm; retain its record and Job observation for the assertion.
         internal static SettlementRun Run(string arm)
         {
             string evidence = Path.Combine(Path.GetTempPath(), "mega-settlement-run-" + Guid.NewGuid().ToString("N"));
@@ -618,11 +575,8 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             return new SettlementRun(job, written, evidence);
         }
 
-        //◆ this run's COMPLETE inherited environment, with this arm's own TEMP and TMP replacing the
-        //◆  launcher's and nothing else changed: whatever the route gave this process - PATH, DOTNET_ROOT, every
-        //◆  PLAYWRIGHT_ variable - reaches the child unchanged. No allowlist and no environment policy here.
-        //◇ A name the facility's own block contract cannot carry (empty, or holding '=' or NUL, as Windows's
-        //◇ hidden per-drive entries do) is left out rather than refusing the launch; nothing else is filtered.
+        //◆ Invariant:    Inherit the full environment except for owned TEMP/TMP overrides and names the
+        //◆               environment-block contract cannot encode.
         private static IDictionary<string, string> ChildEnvironment(string evidence)
         {
             var block = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -639,8 +593,6 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             return block;
         }
 
-        //◆ this assembly's own executable, found through the bound .exe configuration of this run, as the
-        //◆  existing child arrangements find theirs.
         private static string BoundEntry()
         {
             string configuration = AppDomain.CurrentDomain.SetupInformation.ConfigurationFile;

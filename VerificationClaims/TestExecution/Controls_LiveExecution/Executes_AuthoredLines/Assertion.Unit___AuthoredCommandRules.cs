@@ -1,4 +1,4 @@
-//◆ Checks authored meaning, timeout and classification before command admission.
+//◆ Scope: Checks prepared authored meaning, timeout and classification before admission.
 //◆ Best-known arts: equivalence partitions; independent literal digest oracle.
 //◇ Minimal sufficiency: One pure preparation step needs no runner, record files or browser.
 using System;
@@ -40,14 +40,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 expectedPatternFlags);
         }
 
-        //◆ A pattern vector states one entry per expected value and marks at least one of them. Any other
-        //◆ present vector is refused HERE, so nothing of it is dispatched -- and the refused vector is still
-        //◆ frozen into the meaning verbatim, exactly as a refused timeout's requested number is, because the
-        //◆ record's job is to say what was asked for and what was refused.
-        //◇ The all-literal vector is the one that matters beyond tidiness: it is well-framed everywhere -- the
-        //◇ wire carries it and the record frames it -- so nothing downstream will stop it. This rule is the
-        //◇ only thing between it and a dispatched read that marks no pattern at all. The record's own half of
-        //◇ that claim, that the refused vector still reads back verbatim, is asserted in RecordCourseUnitTest.
+        //◆ Meaning:
+        //◆   From:       Empty, all-literal, short and long supplied pattern vectors.
+        //◆   Warrants:   Each refuses while retaining the exact frozen input. The all-literal vector is well framed, so
+        //◆               this refusal matters before dispatch.
+        //◆   Excludes:   A browser dispatch or durable readback witness. Record owns its separate readback case.
         [Fact]
         public void Prepare_RefusesAnyPatternVectorThatIsNotOneMarkedEntryPerExpectedValue_AndStillFreezesIt()
         {
@@ -59,13 +56,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(RefusalExplanation.None, admitted.Refusal);
             Assert.Equal(new[] { true }, admitted.Meaning.ExpectedPatternFlags);
 
-            //◆ No vector at all is the ordinary literal line, which this rule says nothing about.
             Assert.Equal(RefusalExplanation.None, AuthoredCommandRules.Prepare(
                 Line(CommandIntent.VerifyProperty, expectedValues: one, singleObservationRequested: true),
                 "s", TimeSpan.FromSeconds(10), "src", currentPoint: false).Refusal);
 
-            //◆ Present but empty, all literal, too short and too long are each refused -- and each is still
-            //◆ frozen exactly as stated, so the record can hold the refused shape.
             foreach (ImmutableArray<bool> unusable in new[]
             {
                 ImmutableArray<bool>.Empty,
@@ -101,7 +95,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                     ImmutableArray.Create("C1", "C2")), singleObservation, match, negated);
         }
 
-        //◆ Typed intent and current session are explicit inputs; original command spelling/fields remain exact.
+        //◆ Meaning:
+        //◆   From:       Typed intent and explicitly supplied current session.
+        //◆   Warrants:   Prepared meaning uses those inputs while preserving authored spelling and fields.
         [Fact]
         public void Prepare_PreservesVerbatimFieldsAndActualCurrentSession()
         {
@@ -119,7 +115,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal("EnterText", prepared.Meaning.OriginalCommand);
             Assert.Equal("#field", prepared.Meaning.OriginalTarget);
             Assert.Equal("GroupA", prepared.Meaning.Group);
-            //◆ Session comes from the current-session parameter, never from the line itself.
             Assert.Equal("session-42", prepared.Meaning.SessionId);
             Assert.Equal("PageA", prepared.Meaning.Page);
             Assert.True(originalFields.SequenceEqual(prepared.Meaning.OriginalFields));
@@ -131,8 +126,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(EffectiveClassification.Blocking, prepared.Classification);
         }
 
-        //◆ Keep legal intent/wait combinations, selectors, column order, missing/null collections and
-        //◆ targeted-input cases.
+        //◆ Meaning:
+        //◆   From:       Typed intent, wait, read selection and collection partitions.
+        //◆   Warrants:   The preparation rules admit and classify the declared combinations.
         [Fact]
         public void Prepare_ValidatesTypedIntentWaitAndReadSelectionPartitions()
         {
@@ -155,13 +151,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(BrowserReadKind.TextContent, verificationWait.Meaning.ReadSelection.Kind);
             Assert.Equal(EffectiveClassification.ContinuationPermitted, verificationWait.Classification);
 
-            //◆ A counted wait is classified by its WaitIntent and nothing else, exactly as every other wait
-            //◆ shape is: Neutral is neutral and Verification is continuation-permitted, over the same authored
-            //◆ count. What an expiry means for the caller is therefore this line's own WaitIntent, decided here;
-            //◆ the browser box carries no wait intent and reports only that the wait expired.
-            //◇ Asserted over a count because the classification rule reads the intent pair and never the read
-            //◇ kind: a later change that made it kind-sensitive would fail here rather than silently reclassify
-            //◇ the converted company waits.
+            //◇ Reason:
+            //◇   Choice:     Exercise both wait intents over the same counted shape.
+            //◇   Because:    Changing shape must not silently reclassify neutral and verification waits.
             foreach (WaitIntent intent in new[] { WaitIntent.Neutral, WaitIntent.Verification })
             {
                 CommandPreparation countedWait = AuthoredCommandRules.Prepare(
@@ -176,8 +168,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                     ? EffectiveClassification.Neutral : EffectiveClassification.ContinuationPermitted,
                     countedWait.Classification);
                 Assert.Equal(RefusalExplanation.None, countedWait.Refusal);
-                //◆ A wait is not frozen single by its own shape or by the ambient point, so a counted wait
-                //◆ polls: that is what lets the browser box observe a changing number at all.
+                //◆ Invariant:    A counted wait keeps polling even with the ambient verification point.
                 Assert.False(countedWait.Meaning.SingleObservation);
                 Assert.False(AuthoredCommandRules.Prepare(
                     Line(CommandIntent.WaitCondition, wait: intent,
@@ -218,8 +209,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal("42", verifyCollection.Meaning.CollectionRowKey);
             Assert.Equal(EffectiveClassification.ContinuationPermitted, verifyCollection.Classification);
 
-            //◆ An ordinary targeted action has no wait and no read selector; its collections are empty, never
-            //◆ null/default.
             CommandPreparation enterText = AuthoredCommandRules.Prepare(
                 Line(CommandIntent.EnterText, target: "#field", protectedValue: "typed"),
                 "s", TimeSpan.FromSeconds(10), "src", currentPoint: false);
@@ -230,8 +219,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.False(enterText.Meaning.OriginalFields.IsDefault);
             Assert.Equal(EffectiveClassification.Blocking, enterText.Classification);
 
-            //◆ A replacement is an acting line like the typing it is built from: Blocking, no wait, no read
-            //◆ selector, and not frozen single. A page whose field could not be replaced does not go on.
             CommandPreparation replaceText = AuthoredCommandRules.Prepare(
                 Line(CommandIntent.ReplaceText, target: "#field", protectedValue: "typed"),
                 "s", TimeSpan.FromSeconds(10), "src", currentPoint: false);
@@ -239,26 +226,25 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(CommandIntent.ReplaceText, replaceText.Meaning.Intent);
             Assert.Equal(BrowserReadKind.None, replaceText.Meaning.ReadSelection.Kind);
             Assert.False(replaceText.Meaning.SingleObservation);
-            //◆ The ambient verification point reaches verifications alone, so it does not make an acting
-            //◆ replacement observe once.
             Assert.False(AuthoredCommandRules.Prepare(
                 Line(CommandIntent.ReplaceText, target: "#field", protectedValue: "typed"),
                 "s", TimeSpan.FromSeconds(10), "src", currentPoint: true).Meaning.SingleObservation);
         }
 
-        //◆ Use independently justified literals for ordinary values, timeout settings and session-line empty
-        //◆ payload.
+        //◆ Meaning:
+        //◆   From:       Independent expected digest literals.
+        //◆   Warrants:   Canonical consumed input order for ordinary values and empty session payload.
         [Fact]
         public void Prepare_DigestsOnlyConsumedValuesInCanonicalOrder()
         {
-            //◆ Independently derived from ValueDigest.Of's own documented byte encoding, computed by hand
-            //◆ outside this production code -- never by calling AuthoredCommandRules/ValueDigest to derive
-            //◆ its own expectation.
+            //◇ Assumption:
+            //◇   Source:     ValueDigest.Of's documented canonical byte encoding.
+            //◇   Fact:       The expected literals were calculated outside the production code.
             const string ConsumedValuesDigest = "a6570934b8102ebfeab8f9f9067ebedcb01bf6cb9d8c8909740f229bf1c3c9e7";
-            //◆ The one-element array [""] (an unused but present ProtectedValue) and the zero-element empty
-            //◆ sequence are different canonical byte layouts under that same encoding -- a leading count of 1
-            //◆ versus 0; both literals below are independently derived from it the same way, never by calling
-            //◆ production code to derive its own expectation.
+            //◇ Reason:
+            //◇   Choice:     Keep the one-element empty string and zero-element sequence controls.
+            //◇   Because:    Their leading counts differ, so an unused value cannot pass as the canonical session
+            //◇               digest.
             const string EmptyPayloadDigest = "c1a55026080627649a9e5f2226e3ce91f2c1b7959d429a312a0c96339108b6c9";
             const string EmptySequenceDigest = "df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119";
 
@@ -268,9 +254,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 "s", TimeSpan.FromSeconds(10), "src", currentPoint: false);
             Assert.Equal(ConsumedValuesDigest, consumed.Meaning.ProtectedInputDigest);
 
-            //◆ EstablishSession/EndSession consume no authored value at all -- Conducts_PageLifecycle's own
-            //◆ OperationBinding digests the empty sequence for both, regardless of whatever ProtectedValue
-            //◆ the line happens to author (proved with a nonempty, genuinely unused value below).
+            //◆ Invariant:    EstablishSession and EndSession consume no authored value. A nonempty unused value
+            //◆               discriminates this.
             foreach (CommandIntent sessionIntent in new[] { CommandIntent.EstablishSession, CommandIntent.EndSession })
             {
                 CommandPreparation sessionLine = AuthoredCommandRules.Prepare(
@@ -282,9 +267,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 Assert.Equal(EmptySequenceDigest, sessionLineWithUnusedValue.Meaning.ProtectedInputDigest);
             }
 
-            //◆ The numeric timeout setting is never folded into the digest, only ProtectedValue/ExpectedValues;
-            //◆ SetOperationTimeout is not a session intent, so its present-but-empty ProtectedValue still
-            //◆ digests as the one-element empty-payload sequence, not the session's empty sequence.
+            //◆ Invariant:    Numeric timeout is outside the digest. A non-session empty ProtectedValue remains one
+            //◆               element.
             CommandPreparation timeoutLine = AuthoredCommandRules.Prepare(
                 Line(CommandIntent.SetOperationTimeout, operationTimeout: TimeSpan.FromSeconds(5),
                     protectedValue: ""),
@@ -292,7 +276,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(EmptyPayloadDigest, timeoutLine.Meaning.ProtectedInputDigest);
         }
 
-        //◆ 100ms and90s are legal endpoints;99ms/90001ms refuse; reset uses the documented default.
         [Fact]
         public void Prepare_EnforcesTimeoutBoundsAndResetUsingFrozenDefaults()
         {
@@ -320,8 +303,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(TimeSpan.FromMilliseconds(90001), aboveMaximum.Meaning.EffectiveTimeout);
             Assert.Equal(RefusalExplanation.Invalid, aboveMaximum.Refusal);
 
-            //◆ Reset restores exactly the documented 10-second default, never the caller's differing ambient
-            //◆ value.
             CommandPreparation reset = AuthoredCommandRules.Prepare(
                 Line(CommandIntent.ResetOperationTimeout),
                 "s", TimeSpan.FromSeconds(5), "src", currentPoint: false);
@@ -329,14 +310,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(RefusalExplanation.None, reset.Refusal);
         }
 
-        //◆ A verification wait that states its own operation timeout freezes exactly that value as this command's
-        //◆ effective timeout, with its own line as the winning source -- the same provenance an authored setting
-        //◆ gets -- and is judged by the same inclusive 100 ms to 90 s range, a value outside it staying in the
-        //◆ frozen meaning while the preparation is refused.
-        //◆ Neutral visibility waits and unrelated intents keep the ambient timeout and its source.
-        //◇ Both halves matter. The source is what shows the value was admitted as THIS line's own rather than
-        //◇ coincidentally equal to the ambient one, and the unchanged intents are what show the rule is narrow:
-        //◇ a condition that admitted any present timeout, or any wait, fails one of them.
+        //◆ Meaning:
+        //◆   From:       A stated verification timeout compared with a distinct ambient value.
+        //◆   Warrants:   The accepted line's budget and source are local, with the same inclusive bounds. A refused
+        //◆               value stays frozen. Neutral visibility and unrelated intents keep ambient meaning.
         [Fact]
         public void Prepare_FreezesTheVerificationWaitTimeout_AndKeepsAmbientForUnrelatedLines()
         {
@@ -350,13 +327,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(TimeSpan.FromSeconds(60), stated.Meaning.EffectiveTimeout);
             Assert.Equal("22", stated.Meaning.TimeoutSource);
             Assert.Equal(RefusalExplanation.None, stated.Refusal);
-            //◆ It stays a wait, and it is still continuation-permitted: only its budget came from its own line.
             Assert.Equal(CommandIntent.WaitCondition, stated.Meaning.Intent);
             Assert.Equal(WaitIntent.Verification, stated.Meaning.WaitIntent);
             Assert.Equal(EffectiveClassification.ContinuationPermitted, stated.Classification);
 
-            //◆ Both ends of the range are accepted, and either side of them is refused with the requested number
-            //◆ still frozen, exactly as a refused authored setting's is.
             foreach (TimeSpan accepted in new[] { TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(90) })
             {
                 CommandPreparation edge = AuthoredCommandRules.Prepare(With(waiting, accepted), "s",
@@ -374,14 +348,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 Assert.Equal(RefusalExplanation.Invalid, outside.Refusal);
             }
 
-            //◆ A verification wait stating nothing keeps the ambient setting and the ambient source.
             CommandPreparation silent = AuthoredCommandRules.Prepare(With(waiting, null), "s",
                 TimeSpan.FromSeconds(5), "ambient-src", currentPoint: false);
             Assert.Equal(TimeSpan.FromSeconds(5), silent.Meaning.EffectiveTimeout);
             Assert.Equal("ambient-src", silent.Meaning.TimeoutSource);
             Assert.Equal(RefusalExplanation.None, silent.Refusal);
 
-            //◆ Neutral visibility waits and these other intents retain the ambient setting.
             foreach (AuthoredLine ambient in new[]
             {
                 Line(CommandIntent.WaitCondition, WaitIntent.Neutral, TimeSpan.FromSeconds(60),
@@ -396,8 +368,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                     protectedValue: "text",
                     readSelection: new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
                         ImmutableArray<string>.Empty)),
-                //◆ Out of range on an intent that does not admit one is not refused either: that line's
-                //◆ carried number has never meant anything, and this rule does not give it a meaning.
+                //◆ Invariant:    An out-of-range value on an intent with no local override remains unused rather than
+                //◆               refusing.
                 Line(CommandIntent.ActivateTarget, operationTimeout: TimeSpan.Zero, authoredId: "29")
             })
             {
@@ -408,14 +380,15 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 Assert.Equal(RefusalExplanation.None, kept.Refusal);
             }
 
-            //◆ A stated override is part of the frozen meaning, so a re-ask stating a different one is a
-            //◆ different request and never re-drives the accepted operation.
+            //◆ Invariant:    A changed local timeout changes exact frozen request meaning.
             Assert.False(AuthoredCommandRules.SameRequest(stated.Meaning,
                 AuthoredCommandRules.Prepare(With(waiting, TimeSpan.FromSeconds(30)), "s",
                     TimeSpan.FromSeconds(5), "ambient-src", currentPoint: false).Meaning));
         }
 
-        //◆ A neutral selector-count wait can set its own cut and invert the count without becoming a verification.
+        //◆ Meaning:
+        //◆   From:       A neutral selector-count wait with its own cut and polarity.
+        //◆   Warrants:   Local budget and inverted comparison without reclassification.
         [Fact]
         public void Prepare_AdmitsACountWaitsPolarityAndKeepsItsNeutralTimeoutLocal()
         {
@@ -477,7 +450,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                     "ambient", currentPoint: false).Refusal);
         }
 
-        //◆ The same authored line with one stated operation timeout, or none; nothing else about it moves.
         private static AuthoredLine With(AuthoredLine line, TimeSpan? stated)
         {
             return new AuthoredLine(line.AuthoredId, line.Row, line.Command, line.Intent, line.WaitIntent,
@@ -486,11 +458,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 line.SingleObservationRequested, line.Match, line.Negated);
         }
 
-        //◆ An EstablishSession line creates the session it will own and selects none, so its frozen meaning binds
-        //◆ the canonical empty session whatever the execution's current session is; every other intent, the
-        //◆ authored end of that same session included, consumes the actually selected one.
-        //◇ Conducts_PageLifecycle builds its establishment's own OperationBinding with an empty session id, so a
-        //◇ prior id or a null here could never match the receiver that must authorise that effect.
+        //◇ Reason:
+        //◇   Choice:     Compare establishment against an already active session and authored ending.
+        //◇   Because:    Only establishment uses the canonical empty session binding expected at issuance.
         [Fact]
         public void Prepare_BindsTheCanonicalEmptySessionForAnEstablishmentOnly()
         {
@@ -503,7 +473,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 Line(CommandIntent.EstablishSession, command: "EstablishSession",
                     target: "https://start.example"), "S1", TimeSpan.FromSeconds(10), "product-default", currentPoint: false);
             Assert.Equal("", afterEarlierSession.Meaning.SessionId);
-            //◆ Only the consumed session meaning is canonical; the authored fields stay exactly as authored.
             Assert.Equal("https://start.example", afterEarlierSession.Meaning.OriginalTarget);
             Assert.Equal("EstablishSession", afterEarlierSession.Meaning.OriginalCommand);
 
@@ -518,8 +487,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal("S1", acting.Meaning.SessionId);
         }
 
-        //◆ A changed session/selector/input/order/classification meaning cannot become an exact existing
-        //◆ request.
+        //◆ Meaning:
+        //◆   From:       Single-field changes to frozen request meaning.
+        //◆   Warrants:   An equal request cannot ignore a changed session, selector, input, order or classification.
         [Fact]
         public void SameRequest_DistinguishesEveryFrozenMeaningField()
         {
@@ -540,7 +510,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.False(AuthoredCommandRules.SameRequest(accepted, Meaning(page: "P2")));
             Assert.False(AuthoredCommandRules.SameRequest(accepted,
                 Meaning(originalFields: ImmutableArray.Create("F1", "F3"))));
-            //◆ Column/field order is part of the frozen meaning, not just set membership.
             Assert.False(AuthoredCommandRules.SameRequest(accepted,
                 Meaning(originalFields: ImmutableArray.Create("F2", "F1"))));
             Assert.False(AuthoredCommandRules.SameRequest(accepted, Meaning(collectionRowKey: "Row2")));
@@ -559,8 +528,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.False(AuthoredCommandRules.SameRequest(accepted,
                 Meaning(readSelection: new BrowserReadSelection(BrowserReadKind.TableRow, "Key", "Row1",
                     ImmutableArray.Create("C2", "C1")))));
-            //◆ The attribute name and the single-observation rule are frozen meaning too, so a re-ask that
-            //◆ changed either is a different request and never re-drives the accepted one.
             Assert.False(AuthoredCommandRules.SameRequest(accepted, Meaning(singleObservation: true)));
             Assert.False(AuthoredCommandRules.SameRequest(accepted,
                 Meaning(readSelection: new BrowserReadSelection(BrowserReadKind.Attribute, null, null,
@@ -573,9 +540,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.True(AuthoredCommandRules.SameRequest(named,
                 Meaning(readSelection: new BrowserReadSelection(BrowserReadKind.Attribute, null, null,
                     ImmutableArray<string>.Empty, "data-a"))));
-            //◆ Both probe sides are frozen meaning as well: the predicate a row asked for is part of what makes
-            //◆ it that row, and the input digest covers only the consumed value and expected values, so without
-            //◆ this a re-ask probing for different text would re-drive the accepted operation.
+            //◇ Reason:
+            //◇   Choice:     Vary each predicate side independently of consumed value digest.
+            //◇   Because:    The same digest must not equate different requested predicates.
             ProtectedCommandMeaning probing = Meaning(readSelection: new BrowserReadSelection(
                 BrowserReadKind.TextProbeFull, null, null, ImmutableArray<string>.Empty, null, "v", "t"));
             Assert.True(AuthoredCommandRules.SameRequest(probing,
@@ -587,16 +554,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.False(AuthoredCommandRules.SameRequest(probing,
                 Meaning(readSelection: new BrowserReadSelection(BrowserReadKind.TextProbeFull, null, null,
                     ImmutableArray<string>.Empty, null, "v", "other"))));
-            //◆ The two sides are not interchangeable: swapping them is a different predicate, not the same one.
             Assert.False(AuthoredCommandRules.SameRequest(probing,
                 Meaning(readSelection: new BrowserReadSelection(BrowserReadKind.TextProbeFull, null, null,
                     ImmutableArray<string>.Empty, null, "t", "v"))));
-            //◆ And neither is the partial predicate the full one.
             Assert.False(AuthoredCommandRules.SameRequest(probing,
                 Meaning(readSelection: new BrowserReadSelection(BrowserReadKind.TextProbePartial, null, null,
                     ImmutableArray<string>.Empty, null, "v", "t"))));
-            //◆ The comparison and its polarity are frozen meaning too: two rows alike in every other field but
-            //◆ one of these are different requests, so neither re-drives the other's accepted proposal.
             foreach (MatchRule rule in new[] { MatchRule.Contains, MatchRule.StartsWith,
                 MatchRule.EqualsAsciiIgnoreCase })
                 Assert.False(AuthoredCommandRules.SameRequest(accepted, Meaning(match: rule)));
@@ -607,11 +570,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 Meaning(match: MatchRule.Contains, negated: true)));
         }
 
-        //◆ Property verification inputs do not leak to unrelated lines. Refused requests retain their values.
-        //◆ The frozen single-observation rule is the line's own request OR the execution's ambient point, so a
-        //◆ converted check observes once with no point set, and the point keeps covering a collection.
-        //◇ Each pair differs only in the intent or in the one input, so an admission that leaked to another
-        //◆ operation, or a request that never reached the frozen meaning, shows here.
+        //◆ Meaning:
+        //◆   From:       Property-verification twins that vary one input or ambient point.
+        //◆   Warrants:   Only supported input affects preparation. Refused input remains frozen, and either the
+        //◆               explicit request or the ambient point may select a single observation.
         [Fact]
         public void Prepare_AdmitsPropertyVerificationInputs_AndRefusesThemOnUnrelatedLines()
         {
@@ -625,17 +587,14 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.True(verifying.Meaning.SingleObservation);
             Assert.Equal(MatchRule.Contains, verifying.Meaning.Match);
             Assert.True(verifying.Meaning.Negated);
-            //◆ The budget and its source are untouched by any of the three.
             Assert.Equal(TimeSpan.FromSeconds(7), verifying.Meaning.EffectiveTimeout);
             Assert.Equal("ambient", verifying.Meaning.TimeoutSource);
             Assert.Equal(EffectiveClassification.ContinuationPermitted, verifying.Classification);
 
-            //◆ The request alone makes it single, with no ambient point anywhere.
             Assert.True(AuthoredCommandRules.Prepare(Line(CommandIntent.VerifyProperty,
                 expectedValues: ImmutableArray.Create("x"), readSelection: text,
                 singleObservationRequested: true), "s", TimeSpan.FromSeconds(7), "ambient",
                 currentPoint: false).Meaning.SingleObservation);
-            //◆ And the ambient point alone still makes a property or collection verification single.
             Assert.True(AuthoredCommandRules.Prepare(Line(CommandIntent.VerifyCollection), "s",
                 TimeSpan.FromSeconds(7), "ambient", currentPoint: true).Meaning.SingleObservation);
             Assert.False(AuthoredCommandRules.Prepare(Line(CommandIntent.VerifyProperty,
@@ -657,33 +616,25 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 Assert.Equal(RefusalExplanation.Invalid, AuthoredCommandRules.Prepare(Line(other,
                     operationTimeout: TimeSpan.FromSeconds(1), negated: true), "s", TimeSpan.FromSeconds(7),
                     "ambient", currentPoint: false).Refusal);
-                //◆ The defaults are admitted on every operation, so nothing ordinary is refused by this rule.
                 Assert.Equal(RefusalExplanation.None, AuthoredCommandRules.Prepare(Line(other,
                     operationTimeout: TimeSpan.FromSeconds(1)), "s", TimeSpan.FromSeconds(7), "ambient",
                     currentPoint: true).Refusal);
             }
 
-            //◆ A refused line's own requested comparison still crosses into the frozen meaning, so the record
-            //◆ shows what was asked for rather than a substituted default.
             ProtectedCommandMeaning refused = AuthoredCommandRules.Prepare(
                 Line(CommandIntent.ActivateTarget, match: MatchRule.StartsWith, negated: true), "s",
                 TimeSpan.FromSeconds(7), "ambient", currentPoint: false).Meaning;
             Assert.Equal(MatchRule.StartsWith, refused.Match);
             Assert.True(refused.Negated);
-            //◆ It is still not single: the request is admitted on a property verification only.
             Assert.False(AuthoredCommandRules.Prepare(
                 Line(CommandIntent.ActivateTarget, singleObservationRequested: true), "s",
                 TimeSpan.FromSeconds(7), "ambient", currentPoint: false).Meaning.SingleObservation);
         }
 
-        //◆ The verification point is an authored setting that leaves the budget alone: its line keeps the ambient
-        //◆ timeout and the source that won it, and it is refused by nothing of its own. A valid timeout set or a
-        //◆ reset carries its own number and source, as before.
-        //◆ Under that ambient point only VerifyProperty and VerifyCollection freeze the single-observation rule; a
-        //◆ wait, an act, Navigate, End and the setting rows themselves are unchanged by it. A pure read is single
-        //◆ by its own intent whether the point stands or not.
-        //◇ Each pair differs only in the ambient point, so a mode derived from a zero budget, or applied to every
-        //◇ intent, would show here.
+        //◆ Meaning:
+        //◆   From:       Equal requests with and without the ambient verification point.
+        //◆   Warrants:   Only property and collection verification use the point. Pure reads observe once by intent.
+        //◆               The setting does not change the budget or winning source.
         [Fact]
         public void Prepare_FreezesTheVerificationPointOnlyWhereItApplies_AndNeverAsABudget()
         {
@@ -704,7 +655,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 CommandPreparation single = AuthoredCommandRules.Prepare(Line(verification), "s",
                     TimeSpan.FromSeconds(7), "ambient", currentPoint: true);
                 Assert.True(single.Meaning.SingleObservation);
-                //◆ The budget the row runs under is untouched by the rule.
                 Assert.Equal(TimeSpan.FromSeconds(7), single.Meaning.EffectiveTimeout);
                 Assert.Equal("ambient", single.Meaning.TimeoutSource);
             }
@@ -716,8 +666,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 Assert.False(AuthoredCommandRules.Prepare(Line(unaffected), "s", TimeSpan.FromSeconds(7),
                     "ambient", currentPoint: true).Meaning.SingleObservation);
 
-            //◆ A pure read observes once by intent, whatever the ambient point, and is continuation-permitted so
-            //◆ its own failures count toward the existing soft limit.
             foreach (bool ambient in new[] { false, true })
             {
                 CommandPreparation getter = AuthoredCommandRules.Prepare(
@@ -730,8 +678,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 Assert.Equal(TimeSpan.FromSeconds(7), getter.Meaning.EffectiveTimeout);
             }
 
-            //◆ REQ-021's bound is untouched: a zero operation timeout is still refused, so the point is never
-            //◆ reached by setting a budget to zero.
+            //◆ Invariant:    Zero operation timeout still refuses under REQ-021. The point is independent of that
+            //◆               budget.
             Assert.Equal(RefusalExplanation.Invalid, AuthoredCommandRules.Prepare(
                 Line(CommandIntent.SetOperationTimeout, operationTimeout: TimeSpan.Zero, target: ""), "s",
                 TimeSpan.FromSeconds(7), "ambient", currentPoint: true).Refusal);

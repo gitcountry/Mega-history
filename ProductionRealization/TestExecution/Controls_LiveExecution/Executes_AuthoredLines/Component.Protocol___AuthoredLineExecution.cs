@@ -1,4 +1,4 @@
-//◆ Order protection, admission, fresh effect issuance and the immutable result settlement for one line.
+//◆ Scope: Orders line admission, protection, fresh issuance and settlement of the original result.
 //◆ Best-known arts: functional core with imperative shell; explicit uncertainty; commit before acknowledgement.
 //◇ Minimal sufficiency: no effect replay, store-side classification, or dependency on media completion.
 using System;
@@ -18,8 +18,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
     internal sealed class AuthoredLineExecution : ILineExecution
     {
-        //◆ What a provider established about one authored line, and nothing this owner decided: either an objective
-        //◆ conclusion or an explicit uncertainty, with the provider's own observations and closing reading.
+        //◆ Scope:
+        //◆   Owns:       Carries the provider's objective conclusion or uncertainty and its own observations.
+        //◆   Excludes:   An outcome decided by this line owner.
         private sealed class LineWork
         {
             internal ObjectiveResult Result;
@@ -30,21 +31,25 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             internal long LossSequence;
             internal bool Performed;
             internal bool BudgetExpired;
-            //◆ False only when a stored result for this exact attempt already settles the command, so nothing of
-            //◆ this owner's is written over it.
+            //◆ Meaning:
+            //◆   From:       SettlesCommand false.
+            //◆   Warrants:   A stored result already settles this exact attempt. This owner writes nothing over it.
             internal bool SettlesCommand;
-            //◆ True when the provider never answered a state-changing call, so this fact's attempt provenance must
-            //◆ be established from the one bounded probe before it is submitted.
+            //◆ Meaning:
+            //◆   From:       An unanswered state-changing call.
+            //◆   Warrants:   The bounded probe must establish attempt provenance before submission.
             internal bool AttemptUnresolved;
-            //◆ True when the record already holds this exact command's result and its actual stored conclusion is
-            //◆ what this row must present.
+            //◆ Meaning:
+            //◆   From:       PresentStoredConclusion.
+            //◆   Warrants:   Return the exact stored result without redoing the operation.
             internal bool PresentStoredConclusion;
             internal string Note;
         }
 
-        //◆ What the one bounded probe established about this command from one complete prefix: Observed with its
-        //◆ stored facts, Absent only after a complete read without it, Unavailable for any failed, changed or
-        //◆ partial reading. The issued attempt is the issuance the record stored, absent when none.
+        //◆ Meaning:
+        //◆   From:       A complete named-command probe.
+        //◆   Warrants:   Stored facts on Observed, or established absence only after a complete prefix without them.
+        //◆               Other readings are Unavailable. The issued attempt is the record's own.
         private sealed class NamedCommand
         {
             internal Disposition Standing;
@@ -53,17 +58,19 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             internal TerminalSnapshot Terminal;
         }
 
-        //◇ REQ-021 names no polling interval; 50ms is this owner's own design value, not a product default, kept
-        //◇ under the 100ms minimum timeout so even the shortest budget admits more than one observation.
+        //◇ Reason:
+        //◇   Choice:     Use a 50 ms polling interval.
+        //◇   Because:    REQ-021 sets a 100 ms minimum timeout and leaves cadence to this owner.
         private static readonly TimeSpan VerificationPollInterval = TimeSpan.FromMilliseconds(50);
-        //◆ REQ-036 permits one attempt per admitted state-changing command, so its name is derived from the
-        //◆ admission and is stable: an exact re-ask converges on Issue instead of minting a second attempt.
+        //◆ Invariant:    REQ-036 permits one state-changing attempt per admitted command. Derive its stable name from
+        //◆               the admission.
         private const string AttemptSuffix = "-attempt1";
         private const string FirstAttempt = "first attempt for this admitted command";
-        //◆ The only role this owner can establish for a browser loss's own reported process: a member of the
-        //◆ browser the loss concerns, never a main-process or root identity it did not observe.
+        //◆ Meaning:
+        //◆   From:       The process identity in a browser loss.
+        //◆   Warrants:   A reported browser member.
+        //◆   Excludes:   Main-process or root identity.
         private const string BrowserMemberRole = "browser-member";
-        //◆ One bounded read-back of one complete prefix; this owner never scans a whole history or keeps one.
         private const int ProbeFacts = 256;
         private const long ProbeBytes = 1048576L;
         private const int ProbePages = 4096;
@@ -75,7 +82,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         private readonly TimeProvider _time;
         private readonly LineStanding _state;
 
-        //◆ Read only the one bounded unanswered-provider read-back; ordinary new lines do not rescan history.
         internal AuthoredLineExecution(IRecordRead read,
             IBrowserSessions sessions, IBrowserEffects effects, ICaptureControl capture, TimeProvider time)
         {
@@ -88,13 +94,12 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 AuthoredCommandRules.DefaultTimeoutSource);
         }
 
-        //◆ Precondition: the caller serializes requests for one execution, so one line is in flight at a time.
-        //◆ Order: exact-replay standing, an earlier line's still-owed facts, admission, protection, one provider
-        //◆ operation, then the one settling fact. Nothing is dispatched before the admission is acknowledged, and
-        //◆ an admitted command always receives either a result or an explicit uncertainty.
-        //◆ Before admission the line answers Expired, Cancelled or Refused and nothing is proposed; after it the
-        //◆ answer comes from its own accepted fact, so a withdrawn or lapsed dispatch answers Unestablished rather
-        //◆ than a status this owner did not establish.
+        //◆ Precondition: The caller serializes authored requests for this execution.
+        //◆ Duty:
+        //◆   Actor:      Line owner.
+        //◆   Do:         Check exact replay and older owed facts, then acknowledge admission, arrange protection, and
+        //◆               perform the single provider operation. Retain its result or explicit uncertainty. Refuse or
+        //◆               end before admission without proposing when the input or original cut does not allow it.
         public LineAnswer Run(ExecutionBinding binding,
             string requestId,
             AuthoredLine line,
@@ -119,15 +124,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
             _state.RetainRecording(facts);
             CommandWriteAnswer settled;
-            //◆ Persistence runs on the already received original execution cut, never on this line's own provider
-            //◆ budget: an expired provider cut is no permission to append, and the execution cut is never
-            //◆ restamped. The frozen line cut still bounds every provider dispatch, poll and the start boundary's
-            //◆ own protected extent, so no retry gains fresh provider budget; the post-work evidence boundary is
-            //◆ an observation of what this same persistence just settled, so it rides this cut with it. SettleOwed
-            //◆ keeps taking its own caller's storage wait cut.
-            //◇ One value for every storage submission of this call, a first attempt included: this owner has no
-            //◇ second persistence budget to choose from, and the provider budget is reached only through the
-            //◇ frozen request.
+            //◆ Invariant:    Use the original execution cut for this call's storage submissions and post-work evidence
+            //◆               boundary. The frozen line cut bounds provider calls, polling and initial protection.
+            //◆               SettleOwed receives its own storage wait cut.
             MonotonicCut storageCut = executionCut;
             LineWork performed = null;
             if (!redrive)
@@ -138,8 +137,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 if (!_state.TryBegin(requestId))
                     return Answer(LineStatus.Unestablished, "an earlier line is still unsettled");
 
-                //◆ The original execution cut is read elapsed first and bounds this line, so a lapsed or withdrawn
-                //◆ execution admits no new command at all.
+                //◆ Invariant:    Read original elapsed time first. A lapsed or withdrawn execution admits no new line.
                 TimeSpan sinceExecution = _time.GetElapsedTime(executionCut.EntryTimestamp, arrival.Timestamp);
                 CutEnd end = executionCut.End(sinceExecution, cancellation.IsCancellationRequested);
                 if (end == CutEnd.Expired)
@@ -149,10 +147,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
                 CommandPreparation prepared = AuthoredCommandRules.Prepare(line, _state.CurrentSessionId,
                     _state.CurrentTimeout, _state.CurrentTimeoutSource, _state.CurrentPoint);
-                //◆ One cut for this line, stamped from its own arrival with the operational budget and never
-                //◆ restarted; the execution cut's remaining budget bounds it, so no provider dispatch or poll of
-                //◆ this line outlives the original deadline. A refused authored setting keeps its requested number
-                //◆ in the frozen meaning but cannot be that budget: the valid ambient setting is.
+                //◆ Invariant:    Stamp the line cut at its own arrival, with its operational budget capped by the
+                //◆               execution remainder. Use valid ambient budget when a requested setting refused.
                 MonotonicCut lineCut = new MonotonicCut(arrival.Timestamp,
                     Shorter(OperationalBudget(prepared), executionCut.Remaining(sinceExecution)));
 
@@ -163,13 +159,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                     lineCut, arrival);
             }
 
-            //◆ The provider step runs once, only after this exact admission is actually acknowledged. A re-drive
-            //◆ resubmits that identical admission and, once acknowledged, continues from the same frozen values.
+            //◆ Invariant:    Perform once after acknowledgement of this exact admission. Re-drive reuses the original
+            //◆               proposal and frozen values.
             if (!_state.PendingAdmitted)
             {
                 CommandWriteAnswer admitted = facts.Admit(_state.PendingAdmission, storageCut, cancellation);
                 if (admitted == null || !Accepted(admitted.Write)) return UnadmittedLine(admitted);
-                //◆ The reserved ordinal is consumed once here, on an actually acknowledged admission.
+                //◆ Invariant:    Consume the ordinal once on acknowledged admission.
                 _state.AdvanceSequenceOnAcknowledgement();
                 _state.MarkPendingAdmitted();
                 _state.RetainUnsettled(_state.PendingAdmission.Reference);
@@ -177,17 +173,16 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             }
 
             OwedLineFacts owed = Settle(storageCut, cancellation, out settled);
-            //◆ An owed standing answers Unestablished without rewriting any accepted fact. Reader-close debt alone
-            //◆ is not an unsettled fact, so it never understates a row whose own fact is acknowledged.
+            //◆ Meaning:
+            //◆   From:       Owed line fact or reader close.
+            //◆   Warrants:   An owed fact yields Unestablished. Reader-only close debt leaves an acknowledged line
+            //◆               answer intact.
             if (owed != OwedLineFacts.None && owed != OwedLineFacts.ReaderOwed)
                 return Answer(LineStatus.Unestablished,
                     (performed == null ? null : performed.Note) ?? "this line's facts are not yet recorded");
 
-            //◆ The record already holds this command's result, so its actual stored conclusion is this row's
-            //◆ answer; an unavailable or partial prefix leaves it honestly unestablished and the frozen request
-            //◆ standing, so a later equal request re-reads that same stored command rather than being answered
-            //◆ unestablished forever. Any participant duty of this line was settled just above and a reader duty
-            //◆ stays retained on its own.
+            //◆ Invariant:    Present the record's exact stored result. An unavailable prefix keeps the frozen request
+            //◆               for another equal read. Retain reader and participant custody separately.
             if (_state.PendingPresentsStoredConclusion)
                 return StoredConclusion(storageCut, cancellation, performed == null ? null : performed.Note);
 
@@ -195,14 +190,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 return Answer(LineStatus.Unestablished,
                     (performed == null ? null : performed.Note) ?? "this line's facts are not yet recorded");
 
-            //◆ Settling an acknowledged command fact is what completes the pending request, so this is that one
-            //◆ established answer rather than a second presentation of the same fact.
             return _state.LastAnswer;
         }
 
-        //◆ Present the record's own stored conclusion for this exact command, read once through the one bounded
-        //◆ probe. Nothing is written and no provider is called; an unavailable or partial prefix stays
-        //◆ unestablished and the frozen request remains, so a later re-ask can read it again.
+        //◆ Invariant:    A stored conclusion is read from the complete exact prefix without writing or calling the
+        //◆               provider. An unavailable read keeps the request eligible for exact retry.
         private LineAnswer StoredConclusion(MonotonicCut cut, CancellationToken cancellation, string note)
         {
             NamedCommand probed = ProbeNamedCommand(_state.PendingBinding, _state.PendingAdmission.Reference,
@@ -216,9 +208,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return answer;
         }
 
-        //◆ Perform this frozen request's one provider operation and retain its raw facts. Every provider value
-        //◆ comes from the frozen request, so a re-drive that reaches here after a lost admission acknowledgement
-        //◆ uses the original meaning, arrival, start and line cut, never newer ones.
+        //◆ Invariant:    Use only the frozen meaning, arrival, start and cut for the one provider operation and retain
+        //◆               its own facts.
         private LineWork PerformPendingLine(ExecutionBinding binding, AuthoredLine line, MonotonicCut storageCut,
             CancellationToken cancellation)
         {
@@ -241,24 +232,21 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 work.Result = null;
                 work.Note = "the execution deadline ended this operation";
             }
-            //◆ A standalone wait's own expiry is neutral even when the condition remained undecided (REQ-023).
+            //◆ Invariant:    REQ-023 treats a standalone wait's own undecided expiry as neutral.
             else if (work.BudgetExpired && work.Result == null && work.Performed && work.Observed != null
                 && work.LossSequence == 0 && prepared.Classification == EffectiveClassification.Neutral)
             {
                 work.Result = new ObjectiveResult(ObjectiveResultKind.WaitExpired, work.Observations);
             }
 
-            //◆ The ending is observed on the received persistence cut, the one this command's own settling fact is
-            //◆ submitted under: an operation that legitimately concluded AT its own provider expiry must still be
-            //◆ able to request the failure footage its frozen obligation requires, and notifying the evidence
-            //◆ owner is no provider work. Nothing is restamped or extended, so an already lapsed or withdrawn
-            //◆ execution still reaches this boundary with that exact ended value and records nothing.
+            //◆ Invariant:    Use the original storage cut for the end evidence boundary. The line can request owed
+            //◆               failure footage after its provider cut lapses without extending either cut.
             RecordBoundary(reference, Phase(work, prepared.Classification),
                 executionExpired ? null : Trigger(work, prepared.Classification), verification, budget,
                 work.Observed ?? arrival.Observed, storageCut, cancellation);
 
-            //◆ Attribution comes from this command's own provider answer naming the loss that ended its call; it is
-            //◆ retained even when the boundary detail cannot be read, and no other sequence is ever claimed.
+            //◆ Invariant:    Retain the provider's positively named exact loss sequence even when the boundary details
+            //◆               cannot be read.
             _state.RetainAttribution(reference, work.LossSequence);
             if (work.LossSequence > 0)
             {
@@ -275,34 +263,31 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return work;
         }
 
-        //◆ This line's provider budget: its accepted authored setting, or the valid ambient setting when its own
-        //◆ requested setting was refused. The refused number stays in the frozen meaning for the record and never
-        //◆ becomes a budget. Persistence does not use it; storage submissions run on the execution cut.
+        //◆ Invariant:    Use accepted authored timeout or valid ambient timeout after refusal. Preserve a refused value
+        //◆               in meaning. Persistence uses the original execution cut.
         private TimeSpan OperationalBudget(CommandPreparation prepared)
         {
             return prepared.Refusal == RefusalExplanation.None
                 ? prepared.Meaning.EffectiveTimeout : _state.CurrentTimeout;
         }
 
-        //◆ Resubmit the retained payload and observed times exactly, under the supplied wait cut; no provider is
-        //◆ called again, no later clock is read and no continuation, count or terminal is recomputed here.
-        //◆ It also re-drives any retained record reader's own close. Once every fact is settled and only that close
-        //◆ remains, it answers ReaderOwed, so an unobserved native reader never passes as settled and is never
-        //◆ reported as an unsettled fact.
+        //◆ Duty:
+        //◆   Actor:      Line owner.
+        //◆   Do:         Resubmit the original payload and observations on the received wait cut without replay or new
+        //◆               outcome election. Re-drive the retained reader separately and report ReaderOwed only after
+        //◆               every fact settled.
         public OwedLineFacts SettleOwed(MonotonicCut cut, CancellationToken cancellation)
         {
             CommandWriteAnswer ignored;
             return Settle(cut, cancellation, out ignored);
         }
 
-        //◆ Only a loss positively named by an answered command's own provider call is attributed; every other
-        //◆ sequence, and an unread or partial boundary, stays unknown rather than borrowing the latest line.
         public CommandReference AttributedCommand(long lossSequence)
         {
             return _state.ReadAttributedCommand(lossSequence);
         }
 
-        //◆ A returned terminal requires Stop even when the accepted immutable command payload originally said Continue.
+        //◆ Invariant:    An accepted terminal forces returned control to Stop without rewriting the accepted payload.
         internal LineAnswer PresentAcknowledgedLine(CommandWriteAnswer acknowledged)
         {
             if (acknowledged == null) return Answer(LineStatus.Unestablished, "the fact owner gave no answer");
@@ -317,11 +302,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 ObservedValue(fact, status));
         }
 
-        //◆ The value a pure read line returns, read from that line's own accepted fact and nowhere else: the one
-        //◆ Observed cell's exact text, or null for the Absent cell of an attribute the element does not set. No
-        //◆ provider is called again, no message text is parsed and no earlier reading is reused.
-        //◆ Null for every other intent and for any status but Passed, where this owner established no value at
-        //◆ all: the row's own status carries that, and this field never stands in for it.
+        //◆ Meaning:
+        //◆   From:       A passed pure read's accepted observed cell.
+        //◆   Warrants:   Its exact text, including empty, or null for a missing attribute.
+        //◆   Excludes:   A value inferred from text messages, other rows or nonpassing status.
         private static string ObservedValue(CommandFact fact, LineStatus status)
         {
             if (status != LineStatus.Passed || fact == null || fact.Admission == null
@@ -336,16 +320,16 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return cell == null ? null : cell.ProtectedObserved;
         }
 
-        //◆ The accepted fact alone decides the authored row's status; this owner never recomputes the continuation,
-        //◆ soft count or terminal the fact owner elected.
+        //◆ Invariant:    Present the accepted fact's row status. Leave continuation, soft count and terminal election
+        //◆               to the fact owner.
         private static LineStatus Status(CommandFact fact, ContinuationKind continuation)
         {
             if (fact == null || fact.Uncertainty != UncertaintyKind.None || fact.Result == null
                 || fact.Result.Kind == ObjectiveResultKind.Unobservable)
                 return LineStatus.Unestablished;
             if (fact.Result.Kind == ObjectiveResultKind.Succeeded) return LineStatus.Passed;
-            //◆ REQ-023: a pure standalone wait's expiry is neutral and elects nothing; a verification-only wait's
-            //◆ expiry is an ordinary continuation-permitted failure.
+            //◆ Invariant:    REQ-023 keeps standalone expiry neutral and verification-only expiry
+            //◆               continuation-permitted.
             if (fact.Result.Kind == ObjectiveResultKind.WaitExpired && fact.Admission != null
                 && fact.Admission.Classification == EffectiveClassification.Neutral)
                 return LineStatus.Neutral;
@@ -364,13 +348,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             out CommandWriteAnswer acknowledged)
         {
             acknowledged = null;
-            //◆ Native reader custody is re-driven first: it needs no fact owner, and this line's own facts can be
-            //◆ fully accepted while an unretired reader still owns native work.
+            //◆ Invariant:    Re-drive reader close first without requiring a fact owner.
             DriveOwedReader(cut, cancellation);
             if (!_state.HasOwedFacts)
             {
-                //◆ Every fact is settled; only this owner's native close debt can remain, and it is reported as
-                //◆ exactly that so its consumer names the record-close blocker rather than an unsettled fact.
                 if (_state.OwedReader != null) return OwedLineFacts.ReaderOwed;
                 _state.EndAfterSettlement();
                 return OwedLineFacts.None;
@@ -378,9 +359,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             ILineFactRecording facts = _state.Recording;
             if (facts == null) return OwedLineFacts.Owed;
 
-            //◆ A fact whose provider never answered is submitted only once its attempt provenance is established
-            //◆ from the one bounded probe: the exact stored issuance, or its complete absence. An unavailable or
-            //◆ partial prefix stays unresolved and is re-driven later, with no second provider call.
+            //◆ Invariant:    For an unanswered call, keep settlement owed until the exact stored issuance or its
+            //◆               complete absence is established. An unread prefix permits neither a submission nor replay.
             if (_state.CommandFactOwed && _state.OwedAttemptUnresolved)
             {
                 NamedCommand probed = ProbeNamedCommand(_state.PendingBinding, _state.OwedCommand, cut,
@@ -390,8 +370,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             }
 
             bool participantRefused = false;
-            //◆ The observed cause is submitted before the command's own fact: it is that fact's cause, and it
-            //◆ admits no new command.
+            //◆ Invariant:    Submit the observed cause before the command fact without admitting a new command.
             if (_state.OwedParticipant != null)
             {
                 FactWriteAnswer written = facts.RecordParticipant(_state.OwedParticipant, cut, cancellation);
@@ -410,9 +389,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 if (acknowledged != null && Accepted(acknowledged.Write))
                 {
                     _state.SettleCommandFact();
-                    //◆ The authored row's own fact is acknowledged here, so the frozen request completes into this
-                    //◆ owner's one stable answer even while a participant fact or reader custody stays owed. A
-                    //◆ previously unestablished response therefore becomes that actual fact, not a fresh attempt.
+                    //◆ Invariant:    An acknowledged command fact can become the stable answer while participant or
+                    //◆               reader custody remains owed.
                     _state.RememberPendingAnswer(PresentAcknowledgedLine(acknowledged));
                 }
                 else if (acknowledged != null && acknowledged.Write != null
@@ -421,8 +399,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
             if (!_state.HasOwedFacts)
             {
-                //◆ Accepted facts close this line's fact custody; an unretired reader then leaves only this owner's
-                //◆ native close debt, reported distinctly so it blocks final release and nothing else.
                 _state.EndAfterSettlement();
                 return _state.OwedReader == null ? OwedLineFacts.None : OwedLineFacts.ReaderOwed;
             }
@@ -439,12 +415,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 || line.Intent == CommandIntent.ResetOperationTimeout)
                 return Setting(prepared, arrival);
             if (line.Intent == CommandIntent.SetVerificationPoint) return Point(arrival);
-            //◆ The pure rules refuse a verification input on an operation that does not accept one. Like a
-            //◆ refused setting it is an admitted, recorded local failure: no session is needed for it, no browser
-            //◆ is called and no issuance is fabricated, so a misplaced input can never reach an act or a
-            //◆ collection verification and be performed with the input quietly dropped.
-            //◆ A wait that stated its own out-of-range timeout is refused for that, and says so in the same
-            //◆ words a refused authored setting uses, so one recorded reason never stands in for the other.
+            //◆ Invariant:    Admit and record misplaced verification inputs and out-of-range authored timeouts as local
+            //◆               refusals with their own reasons. They require no session, browser call or issuance.
             if (prepared.Refusal != RefusalExplanation.None)
                 return Local(RefusalResult(line),
                     AuthoredCommandRules.TimeoutOverrideRefused(line)
@@ -462,11 +434,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return Performed(binding, line, reference, current, lineCut, arrival, prepared.Meaning, cancellation);
         }
 
-        //◆ REQ-021 and the root authored-timeout ruling: a representable setting outside the accepted bounds is
-        //◆ still admitted and recorded as a local failure, with no browser dispatch, no fabricated issuance and no
-        //◆ ambient update. An accepted setting wins the ambient value for later authored lines.
-        //◇ The accepted value is applied at its local conclusion rather than at acknowledgement: no later line is
-        //◇ admitted while this line's fact stays owed or refused, so the setting cannot outlive an unrecorded line.
+        //◆ Duty:
+        //◆   Actor:      Line owner.
+        //◆   Do:         Record a representable out-of-range REQ-021 setting as local failure without browser work or
+        //◆               ambient change. Apply a valid setting at local conclusion. Its owed or refused fact bars later
+        //◆               authored admission.
         private LineWork Setting(CommandPreparation prepared, ClockReading arrival)
         {
             if (prepared.Refusal != RefusalExplanation.None)
@@ -476,19 +448,16 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return Local(ObjectiveResultKind.Succeeded, null, arrival);
         }
 
-        //◆ The verification point is an authored setting like the operation timeout: a local success with no
-        //◆ browser dispatch and no fabricated issuance, which raises the ambient point and leaves the ambient
-        //◆ budget and its winning source untouched. It is in range by construction, so it has no refusal of its
-        //◆ own; a later valid timeout set or reset clears it.
+        //◆ Invariant:    Verification point succeeds locally, without dispatch or issuance, and preserves the ambient
+        //◆               budget and source. A valid timeout set or reset clears it.
         private LineWork Point(ClockReading arrival)
         {
             _state.AcceptPoint();
             return Local(ObjectiveResultKind.Succeeded, null, arrival);
         }
 
-        //◆ A local conclusion involves no provider at all: its one established reading is the line's own arrival,
-        //◆ and no provider code, detail, diagnostic, poll, delivery or completion is invented for it. Its result
-        //◆ names no effect issuance, so its attempt stays absent.
+        //◆ Invariant:    A local conclusion uses the line's arrival reading, with no provider facts or attempt
+        //◆               invented.
         private LineWork Local(ObjectiveResultKind kind, string note, ClockReading arrival)
         {
             CommandObservations observations = new CommandObservations(null,
@@ -504,8 +473,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return work;
         }
 
-        //◆ The browser performs the establishment and asks the record for issuance itself; only its own answer's
-        //◆ confirmed Established changes the one active session, by the exact observed pair it reports.
+        //◆ Invariant:    The browser obtains establishment issuance. Only confirmed Established installs the returned
+        //◆               exact session pair.
         private LineWork Established(ExecutionBinding binding, AuthoredLine line, CommandReference reference,
             MonotonicCut lineCut, ClockReading arrival, CancellationToken cancellation)
         {
@@ -526,8 +495,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 answer.Observed, answer.Started != null, answer.BudgetExpired);
         }
 
-        //◆ Ending one exact session ends neither another session nor the execution; only its own confirmed Ended
-        //◆ answer clears the active session.
+        //◆ Invariant:    Only confirmed Ended clears the exact active session. Ending one session ends neither another
+        //◆               nor the execution.
         private LineWork Ended(ExecutionBinding binding, AuthoredLine line, CommandReference reference,
             ObservedSession current, MonotonicCut lineCut, ClockReading arrival, CancellationToken cancellation)
         {
@@ -545,13 +514,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 answer.Observed, answer.Started != null, answer.BudgetExpired);
         }
 
-        //◆ A read-only verification or wait asks for no issuance, so its attempt stays null while it does perform
-        //◆ the provider's reads and polls; a state-changing operation supplies the one attempt the browser offers to
-        //◆ IEffectAuthorization, where only its own FreshIssued answer permits a dispatch.
-        //◆ The single-observation rule, the comparison and its polarity all come from this row's own frozen
-        //◆ meaning and reach the browser once, on the one request: a row that observes once carries no poll
-        //◆ interval, and every polling row keeps the interval below. None of them changes the line cut, which
-        //◆ stays this row's whole finite budget, and none is read from the authored line again here.
+        //◆ Invariant:    Read-only work asks for no issuance and retains its real read and poll observations. State
+        //◆               changes supply one attempt, with dispatch allowed only on FreshIssued. Carry the frozen
+        //◆               comparison and polarity, and omit polling for a single observation.
         private LineWork Performed(ExecutionBinding binding, AuthoredLine line, CommandReference reference,
             ObservedSession current, MonotonicCut lineCut, ClockReading arrival, ProtectedCommandMeaning meaning,
             CancellationToken cancellation)
@@ -577,7 +542,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 answer.Ended, answer.Started != null, answer.BudgetExpired, RefusalResult(line));
         }
 
-        //◆ A refused property or count check establishes no comparison. The record owns the admitted failure.
+        //◆ Invariant:    A refused property or count check establishes no comparison. Record its admitted failure.
         private static ObjectiveResultKind RefusalResult(AuthoredLine line)
         {
             return line.Intent == CommandIntent.VerifyProperty
@@ -585,25 +550,23 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 ? ObjectiveResultKind.Unobservable : ObjectiveResultKind.Failed;
         }
 
-        //◆ R1: the settlement fact names an attempt only where the record's own issuance receipt establishes one.
-        //◆ The EffectAttempt id carried on the request is a request for issuance, never a claim that one exists.
+        //◆ Invariant:    Name an attempt only from the record's own issuance receipt. A requested EffectAttempt
+        //◆               establishes no stored attempt.
         private static string IssuedAttempt(EffectIssuance issued)
         {
             return issued == null ? null : issued.AttemptId;
         }
 
-        //◆ R10: a missing authored collection crosses as present-and-empty, matching the canonical consumed
-        //◆ meaning the pure preparation already froze; a real nonempty list is never reinterpreted here.
+        //◆ Invariant:    Carry a missing expected-value collection as present and empty to match canonical consumed
+        //◆               meaning.
         private static ImmutableArray<string> ExpectedValuesOf(AuthoredLine line)
         {
             return line.ExpectedValues.IsDefault ? ImmutableArray<string>.Empty : line.ExpectedValues;
         }
 
-        //◆ One settling fact for the admitted command. Only an actual provider conclusion, or the provider's own
-        //◆ definite refusal of the authored operation before any effect, supports an objective result; every other
-        //◆ ending stays an explicit uncertainty carrying the actual observations, so a withdrawal, a lapse before
-        //◆ issuance or an unknown grant is never counted as an authored failure and no effect is inferred from a
-        //◆ grant. A possible or existing issuance never permits another state-changing effect.
+        //◆ Invariant:    Settle the admitted command once. Only an actual conclusion or definite pre-effect refusal
+        //◆               supports an objective result. Otherwise retain explicit uncertainty with actual observations.
+        //◆               A possible or existing issuance cannot authorize a second effect.
         private LineWork Settlement(ProviderOutcome outcome, ObjectiveResultKind? conclusion, bool delivery,
             long loss, IssueStatus? issue, string issuedAttempt, bool askedIssuance,
             CommandObservations observations, ObservationTime observed, bool performed, bool budgetExpired,
@@ -629,8 +592,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 work.Note = "the provider refused this authored operation before any effect";
                 return work;
             }
-            //◆ The record already holds this exact command's result: its actual stored conclusion is presented from
-            //◆ the one bounded probe, and nothing of this owner's is written over it.
             if (outcome == ProviderOutcome.NotStarted && issue.HasValue
                 && issue.Value == IssueStatus.ExistingResult)
             {
@@ -643,9 +604,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return work;
         }
 
-        //◆ A named loss that ended this operation's own call is ProviderLost; otherwise an asked-for state-changing
-        //◆ issuance whose delivery was never confirmed is DeliveryUnconfirmed, and a confirmed delivery or a
-        //◆ read-only operation leaves the completion unobserved.
+        //◆ Invariant:    Use ProviderLost for this operation's own named loss. An unconfirmed state-changing delivery
+        //◆               uses DeliveryUnconfirmed. Confirmed delivery and read-only work without a conclusion remain
+        //◆               completion-unobserved.
         private static UncertaintyKind Uncertainty(long loss, bool askedIssuance, bool delivery)
         {
             if (loss > 0) return UncertaintyKind.ProviderLost;
@@ -653,9 +614,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 ? UncertaintyKind.DeliveryUnconfirmed : UncertaintyKind.CompletionUnobserved;
         }
 
-        //◆ Why THIS attempt established nothing. Every branch states only that no effect was issued here and no
-        //◆  conclusion was reached; none of them says the command never acted, because a negative issuance answer
-        //◆  proves no historical absence.
+        //◆ Meaning:
+        //◆   From:       A negative issuance answer for this attempt.
+        //◆   Warrants:   No effect issued here and no conclusion reached.
+        //◆   Excludes:   Historical absence of effect.
         private static string UnestablishedNote(ProviderOutcome outcome, IssueStatus? issue)
         {
             if (outcome == ProviderOutcome.Unknown)
@@ -668,9 +630,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return "no effect was issued and no conclusion was established";
         }
 
-        //◆ A missing provider answer establishes nothing at all. The fact keeps the uncertainty its own facts
-        //◆ support, and where a state-changing issuance was asked for its attempt provenance stays unresolved until
-        //◆ the one bounded probe establishes it, so no unknown grant is written as an issuance or as its absence.
+        //◆ Invariant:    A missing provider answer establishes neither issuance nor absence. Use the bounded probe to
+        //◆               resolve attempt provenance for a requested effect.
         private LineWork Unanswered(bool askedIssuance, ClockReading arrival)
         {
             LineWork work = new LineWork();
@@ -687,13 +648,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return work;
         }
 
-        //◆ The one bounded probe of this exact command over one complete prefix, used for its two actual purposes:
-        //◆ the issued-attempt provenance of a lost provider reply, and the stored conclusion of an existing result.
-        //◆ Observed carries the stored facts, Absent follows only a complete read without them, and every failed,
-        //◆ changed or partial reading stays Unavailable. No history is cached and no other command is examined.
-        //◆ No reader is opened while this owner still owns an unretired one, so a retained reader is never
-        //◆ displaced; an unestablished close keeps that exact reader owed without making the facts it already read
-        //◆ unknown, because the prefix itself was complete and authenticated.
+        //◆ Invariant:    Use one complete authenticated prefix to probe exact attempt provenance or stored conclusion.
+        //◆               Unread or partial means unavailable. Never open over retained reader custody. An owed close
+        //◆               cannot erase a completed read.
         private NamedCommand ProbeNamedCommand(ExecutionBinding binding, CommandReference reference,
             MonotonicCut cut, CancellationToken cancellation)
         {
@@ -733,8 +690,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return probed;
         }
 
-        //◆ Acts: it requests this exact reader's close, then answers only from that reader's own reply. Retired
-        //◆ alone ends its native custody; Owed, a lapse, a withdrawal or an absent answer leaves it owning work.
+        //◆ Meaning:
+        //◆   From:       The exact reader's close answer.
+        //◆   Warrants:   Only Retired clears custody. Lapse, withdrawal, Owed or absence keeps it held.
         private static bool RequestCloseAndObserveRetired(ICommandFactReader reader, MonotonicCut cut,
             CancellationToken cancellation)
         {
@@ -742,8 +700,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return closed != null && closed.Status == ReaderCloseStatus.Retired;
         }
 
-        //◆ Re-drive the retained reader's own close under the supplied wait cut. It needs no fact owner, so an
-        //◆ expired or withdrawn caller never skips it, and no second reader is opened or substituted for it.
+        //◆ Duty:
+        //◆   Actor:      Line owner.
+        //◆   Do:         Re-drive the retained reader's close under the supplied cut without needing a fact owner or
+        //◆               substituting a reader.
         private void DriveOwedReader(MonotonicCut cut, CancellationToken cancellation)
         {
             ICommandFactReader reader = _state.OwedReader;
@@ -751,9 +711,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             if (RequestCloseAndObserveRetired(reader, cut, cancellation)) _state.SettleReaderAfterRetirement();
         }
 
-        //◆ Read exactly the loss this command's own answer named and forward it unchanged: its received and source
-        //◆ times, its exact session, its own closure scope/target/began, and the process identity the loss itself
-        //◆ reported. An unavailable or absent reading forwards nothing rather than inventing an observation.
+        //◆ Invariant:    Forward only the exact named loss, preserving received and source times, session, closure
+        //◆               context and reported process identity. An unavailable or absent read forwards nothing.
         private LifecycleFact ObservedCause(ExecutionBinding binding, CommandReference command, long lossSequence,
             MonotonicCut cut, CancellationToken cancellation)
         {
@@ -774,10 +733,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return null;
         }
 
-        //◆ The boundary names the layer that was lost and the observation names which kind of event, so a confirmed
-        //◆ member exit, a browser-control connection loss and an observed page closure stay distinct facts. A
-        //◆ control loss is a browser-control boundary, not a page-lifecycle one, and per PRODUCT642 it never
-        //◆ establishes which process died, so its observation is never rewritten into a process exit.
+        //◆ Invariant:    Keep control disconnection, member exit and page closure distinct. Control disconnection
+        //◆               establishes no process exit.
         private static BoundaryKind Boundary(BrowserLossKind kind)
         {
             return kind == BrowserLossKind.PageClosed ? BoundaryKind.PageLifecycle : BoundaryKind.Chrome;
@@ -802,21 +759,19 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return session == null ? null : new ObservedSession(session.SessionId, session.Occurrence);
         }
 
-        //◆ Forward the exact process identity the loss itself reported, by PID and start time, so an established
-        //◆ identity is not erased; absent it the participant stays unknown and none is invented. The label stays
-        //◆ null because the source supplies no participant token.
+        //◆ Invariant:    Preserve reported PID and birth. Keep absent identity and an unsupplied participant token
+        //◆               absent.
         private static ParticipantIdentity Participant(ProcessRef participant)
         {
             return participant == null
                 ? null : new ParticipantIdentity(participant.Pid, participant.StartTime, BrowserMemberRole);
         }
 
-        //◆ A capture failure is evidence degradation, never an authored line's outcome, so its answer elects
-        //◆ nothing here.
-        //◆ REQ-047: a thrown capture boundary is contained to this one ordered call, so it can neither hold back
-        //◆ this admitted command's one provider operation at the start nor discard an already performed
-        //◆ operation's attribution and owed facts at the end. Nothing is replayed and no answer becomes a line
-        //◆ failure; the frozen request's own retained fact owner is notified of the defect instead.
+        //◆ Duty:
+        //◆   Actor:      Line owner.
+        //◆   Do:         Contain a capture boundary fault to the reached call and notify the original sink. REQ-047
+        //◆               keeps evidence degradation from blocking the admitted provider operation or discarding its
+        //◆               original settlement or attribution.
         private void RecordBoundary(CommandReference command, BoundaryPhase phase, TriggerClass? trigger,
             bool verification, TimeSpan lineTimeout, ObservationTime observed, MonotonicCut cut,
             CancellationToken cancellation)
@@ -826,14 +781,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 _capture.RecordCommandBoundary(command, phase, trigger, verification, lineTimeout, observed, cut,
                     cancellation);
             }
-            //◆ Only this call is guarded: the provider work and the whole run stay unguarded. A filter keeps an
-            //◆ exhausted-memory failure uncaught rather than unwinding it here, and claims nothing about fatal CLR
-            //◆ failures, which no filter observes. A cancelling capture port is an ordinary contained fault, since
-            //◆ an admitted command must still be answered.
+            //◆ Invariant:    Only the capture call is guarded. Capture cancellation is contained. Exhausted-memory
+            //◆               failure propagates, and the filter makes no claim about fatal CLR failures.
             catch (Exception error) when (!(error is OutOfMemoryException))
             {
-                //◆ The sink is this pending request's own frozen one, so the fault reaches the fact owner that
-                //◆ received the request; this owner never classifies the error or keeps one of its own.
+                //◆ Invariant:    Notify the pending request's original sink without classifying the error here.
                 ILineFactRecording facts = _state.Recording;
                 if (facts != null) facts.RememberFault(error, LifecycleFaultStep.CaptureBoundary);
             }
@@ -848,19 +800,16 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         private static TriggerClass? Trigger(LineWork work, EffectiveClassification classification)
         {
             if (Succeeding(work, classification)) return null;
-            //◆ A request answered from the record's own already stored result performed nothing here and has no
-            //◆ local conclusion, so this call requests no footage: that command's own failure boundaries belong to
-            //◆ the execution that actually performed it, and inventing them again would duplicate its footage.
+            //◆ Invariant:    A stored-result presentation requests no footage. The owner that performed the command
+            //◆               owns its failure boundaries.
             if (work.PresentStoredConclusion) return null;
             if (work.LossSequence > 0) return TriggerClass.InterruptionOrBoundaryLoss;
             return classification == EffectiveClassification.Blocking
                 ? TriggerClass.BlockingFailure : TriggerClass.ContinuedFailure;
         }
 
-        //◆ REQ-023: only a standalone Neutral wait's expiry is neutral, so it alone ends succeeding and requests no
-        //◆ footage. Every other expiry is the failure its own classification describes, which is the same reading
-        //◆ the presented row and the accepted outcome rule use; this is a local capture description, not a second
-        //◆ outcome policy.
+        //◆ Invariant:    REQ-023 makes only a standalone Neutral wait's expiry neutral. Other expiries request footage
+        //◆               according to their own failure classification without electing an outcome here.
         private static bool Succeeding(LineWork work, EffectiveClassification classification)
         {
             if (work.Result == null) return false;
@@ -869,8 +818,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 && classification == EffectiveClassification.Neutral;
         }
 
-        //◆ A session operation reports no comparison detail or poll of its own; its total elapsed duration is
-        //◆ measured from this line's own arrival timestamp, never derived back from a persisted observation.
+        //◆ Invariant:    Session operations report no comparison or poll. Measure duration from this line's arrival
+        //◆               timestamp.
         private CommandObservations SessionObservations(string providerCode,
             ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection collection, ObservedSession session,
             ObservationTime started, bool delivery, bool completion, ObservationTime observed, ClockReading arrival)
@@ -892,7 +841,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return ProviderOutcome.Unknown;
         }
 
-        //◆ Establishment and end retain the browser's conclusion. Settlement separates an original execution lapse.
+        //◆ Invariant:    Keep the browser's actual establish/end conclusion and distinguish an original execution lapse
+        //◆               at settlement.
         private static ObjectiveResultKind? Conclusion(SessionStatus status)
         {
             if (status == SessionStatus.Established) return ObjectiveResultKind.Succeeded;
@@ -928,11 +878,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return ProviderOutcome.Unknown;
         }
 
-        //◆ A provably unaccepted admission. A definitive refusal or conflict establishes that nothing was admitted
-        //◆ and nothing ever will be, so it becomes this request's own stable answer: an exact re-ask reports it
-        //◆ again with no provider work, its reserved ordinal stays free, and a distinct request may proceed.
-        //◆ Busy, unavailable, uncertain, expired or withdrawn acknowledgement establishes no such thing and keeps
-        //◆ the frozen proposal for a re-drive.
+        //◆ Meaning:
+        //◆   From:       Definitive refusal or conflict on admission.
+        //◆   Warrants:   That proposal was not admitted. Its exact retry is stable, permits no provider work and leaves
+        //◆               the ordinal free.
+        //◆   Excludes:   Busy, unavailable, uncertain, expired or withdrawn replies keep the original proposal owed.
         private LineAnswer UnadmittedLine(CommandWriteAnswer admitted)
         {
             FactWriteStatus status = admitted == null || admitted.Write == null
@@ -997,8 +947,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return command.AdmissionId + "-loss-" + Digits(lossSequence);
         }
 
-        //◇ Invariant decimal text without a culture-dependent provider or an ambient culture getter, which this
-        //◇ kind does not acquire.
+        //◇ Reason:
+        //◇   Choice:     Form invariant decimal text locally.
+        //◇   Because:    This kind cannot acquire a culture provider or ambient culture.
         private static string Digits(long value)
         {
             char[] digits = new char[20];

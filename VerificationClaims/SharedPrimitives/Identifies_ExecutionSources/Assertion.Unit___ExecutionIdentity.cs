@@ -1,4 +1,4 @@
-//◆ Tests BindInvocation's stable, domain-separated, location-independent tagged identifiers.
+//◆ Scope: Tests BindInvocation's stable, domain-separated, location-independent tagged identifiers.
 //◆ Best-known arts: independent oracle; representation boundary testing.
 //◇ Minimal sufficiency: External literal digests avoid calculating expectations with the subject.
 using System.Collections.Generic;
@@ -7,7 +7,6 @@ using Xunit;
 
 namespace Mega.Tests.SharedPrimitives.Identifies_ExecutionSources
 {
-    //◇ Every expected digest is a literal computed outside Mega, never from ExecutionIdentity/ValueDigest.
     public sealed class ExecutionIdentityUnitTest
     {
         [Fact]

@@ -1,4 +1,4 @@
-//◆ Proves origin-bound handoff validity, exact host-exit observation and the order of the two reads.
+//◆ Scope: Proves origin-bound handoff validity, exact host-exit observation and the order of the two reads.
 //◆ Best-known arts: state-transition testing; controlled observation partitions.
 //◇ Minimal sufficiency: One read-only settlement route needs no writer epoch or publication lookup.
 using System;
@@ -16,10 +16,9 @@ using Mega.TestExecution.Settles_ExecutionObligations.Observes_LiveRelease;
 
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRelease
 {
-    //◆ Composition limit: both ports are scripted here, so no fact below claims a real file exclusion, an
-    //◆ operating-system process observation or a cross-process release. They establish what this observer does
-    //◆ with the answers those ports offer; the actual native join is its own later Pair and Product proof.
-    //◆ The observer receives only the two read ports, so no writer, dispatcher or worker state can reach it.
+    //◆ Scope:
+    //◆   Owns:       Exercise the observer's port order and treatment of scripted origin and host answers.
+    //◆   Excludes:   Actual exclusion, native process observation, writer actions and cross-process release.
     public sealed class OriginalLiveReleaseTest
     {
         private const string ExecutionId = "exec-7";
@@ -27,8 +26,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
         private const int HostPid = 4242;
         private const long HostBirth = 637000000000000000L;
 
-        //◆ An accepted handoff alone is insufficient; use exact host exit then reread or origin-strict
-        //◆ deny-writer hold.
+        //◇ Reason:
+        //◇   Choice:     Give the observer both an accepted handoff and exact host exit while the origin still has a
+        //◇               writer.
+        //◇   Because:    It must reread the original extent after the host observation, and settle only after the
+        //◇               origin excludes the writer.
         [Fact]
         public void ReadSettlement_RequiresValidHandoffAndExactOriginRelease()
         {
@@ -44,14 +46,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             var request = new SettlementRequest(binding, TerminalId, true, host, cut);
             using (var withdrawal = new CancellationTokenSource())
             {
-                //◆ The handoff is bound in the origin's Commands and the exact host has exited, yet a writer
-                //◆ still holds that source: an accepted handoff is not a release.
                 SettlementAnswer held = subject.ReadSettlement(request, withdrawal.Token);
                 Assert.Equal(SettlementStatus.Owed, held.Status);
                 Assert.Equal(SettlementBasis.None, held.Basis);
                 Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(held.Blockers));
-                //◆ The origin reread comes after the exact host observation, which is what makes an observed
-                //◆ exit precede it, and it is given exactly the extent the first read bound, at the origin.
                 Assert.Equal(new[] { "sources", "host", "release" }, ports.Calls);
                 Assert.Same(bound, Assert.Single(ports.RereadExtents));
                 Assert.Same(binding, Assert.Single(ports.RereadBindings));
@@ -63,8 +61,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
                 });
                 Assert.All(ports.Tokens, taken => Assert.Equal(withdrawal.Token, taken));
 
-                //◆ Healthy progress on the same subject: once the origin excludes the writer, the same arranged
-                //◆ facts settle on the durable terminal the caller expects.
                 ports.Calls.Clear();
                 ports.ReleaseStatus = ReleaseReadStatus.WriterExcluded;
                 SettlementAnswer settled = subject.ReadSettlement(request, withdrawal.Token);
@@ -73,7 +69,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
                 Assert.Empty(settled.Blockers);
                 Assert.Equal(new[] { "sources", "host", "release" }, ports.Calls);
 
-                //◆ A live exact host can append again whatever the origin answers, so the origin is not read.
                 ports.Calls.Clear();
                 ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.Alive));
                 SettlementAnswer live = subject.ReadSettlement(request, withdrawal.Token);
@@ -82,7 +77,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
                 Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(live.Blockers));
                 Assert.Equal(new[] { "sources", "host" }, ports.Calls);
 
-                //◇ A subject matching the PID alone would read this reused identity as the same exited host.
+                //◇ Reason:
+                //◇   Choice:     Report the same PID with a different birth identity.
+                //◇   Because:    A PID-only check would treat the reused identity as the exited original host.
                 ports.Calls.Clear();
                 ports.Standings = ImmutableArray.Create(
                     Standing(Host(HostPid, HostBirth + 1L), ProcessState.Exited));
@@ -92,8 +89,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
                 Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(reused.Blockers));
                 Assert.Equal(new[] { "sources", "host" }, ports.Calls);
 
-                //◆ The extent moved between the two reads, so the origin refuses the stale one it was given and
-                //◆ that late publication cannot be settled.
+                //◆ Meaning:
+                //◆   From:       The origin refuses the stale extent after it changes between reads.
+                //◆   Warrants:   The observer cannot settle against that older extent.
                 ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.Exited));
                 ports.ReleaseStatus = ReleaseReadStatus.Refused;
                 ports.MovedExtent = new RecordPrefix(binding, RecordStream.Commands, "commands-source-7", 640L,
@@ -103,8 +101,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
                 Assert.Equal(SettlementBasis.None, moved.Basis);
                 Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(moved.Blockers));
 
-                //◆ An excluded writer that bound no handoff, a handoff with no durable terminal basis, and one
-                //◆ handing over another terminal are each unsettled with their own blocker.
+                //◆ Scope:        Distinguish missing handoff, missing durable terminal basis and wrong terminal after
+                //◆               the held-writer gate has passed.
                 ports.ReleaseStatus = ReleaseReadStatus.WriterExcluded;
                 ports.BoundHandoff = null;
                 SettlementAnswer unbound = subject.ReadSettlement(request, withdrawal.Token);
@@ -124,20 +122,20 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
                 Assert.Equal(SettlementBasis.None, mismatched.Basis);
                 Assert.Equal(SettlementBlocker.TerminalMismatch, Assert.Single(mismatched.Blockers));
 
-                //◆ The record admits a handoff on a nonnull basis alone, so a basis naming no terminal fact
-                //◆ reaches this comparison and is no durable terminal.
-                //◇ Every case below keeps the writer excluded and the exact host exited, so each really reaches
-                //◇ the terminal decision instead of being refused earlier by the origin read.
+                //◇ Reason:
+                //◇   Choice:     Keep the exact host exited and writer excluded for each terminal comparison.
+                //◇   Because:    The cases reach the intended terminal decision, including a nonnull basis naming no
+                //◇               actual terminal.
                 ports.BoundHandoff = Handoff(string.Empty, Evidence(binding));
                 SettlementAnswer unnamed = subject.ReadSettlement(request, withdrawal.Token);
                 Assert.Equal(SettlementStatus.Owed, unnamed.Status);
                 Assert.Equal(SettlementBasis.None, unnamed.Basis);
                 Assert.Equal(SettlementBlocker.TerminalNotDurable, Assert.Single(unnamed.Blockers));
 
-                //◆ An acknowledged activation with no expected terminal identity is a legitimate request, and
-                //◆ two unestablished identities are never a match: nothing settles without one.
-                //◇ A subject comparing the two identities directly would settle here on null equal to null, and
-                //◇ on empty equal to empty, with no terminal identity established on either side.
+                //◇ Reason:
+                //◇   Choice:     Test absent and empty expected identities against matching absence.
+                //◇   Because:    A null-equals-null or empty-equals-empty check could incorrectly settle without an
+                //◇               established terminal identity.
                 ports.BoundHandoff = Handoff(null, Evidence(binding));
                 foreach (string absent in new[] { null, string.Empty })
                 {
@@ -148,8 +146,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
                     Assert.Equal(SettlementBlocker.TerminalNotDurable, Assert.Single(nameless.Blockers));
                 }
 
-                //◆ The same absent expectation against a handoff that does name its durable terminal cannot
-                //◆ settle either; the caller named no terminal to match.
                 ports.BoundHandoff = Handoff(TerminalId, Evidence(binding));
                 foreach (string absent in new[] { null, string.Empty })
                 {
@@ -160,8 +156,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
                     Assert.Equal(SettlementBlocker.TerminalMismatch, Assert.Single(unexpected.Blockers));
                 }
 
-                //◇ Control that these refusals are the terminal decision and not a dead arrangement: the exact
-                //◇ expected identity on the same ports still settles.
+                //◇ Reason:
+                //◇   Choice:     Retry with the exact expected terminal through the same ports.
+                //◇   Because:    A healthy control shows the prior refusal belongs to terminal identity.
                 SettlementAnswer again = subject.ReadSettlement(request, withdrawal.Token);
                 Assert.Equal(SettlementStatus.Settled, again.Status);
                 Assert.Equal(SettlementBasis.Discharged, again.Basis);
@@ -169,13 +166,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             }
         }
 
-        //◆ Keep origin writer live while its exact copied pair is readable; settlement must remain
-        //◆ unestablished.
+        //◇ Reason:
+        //◇   Choice:     Arrange a copied pair with the original binding and digest and leave the origin host live.
+        //◇   Because:    A readable copy cannot establish origin release. The strict origin probe must distinguish it.
         [Fact]
         public void ReadSettlement_DoesNotInferOriginReleaseFromAnUnlockedCopy()
         {
-            //◇ A faithful copy keeps the original binding, source identity and chain digest, so nothing in a
-            //◇ readable prefix distinguishes the copy from the origin and only the origin probe can tell.
             ExecutionBinding binding = Binding();
             ProcessRef host = Host(HostPid, HostBirth);
             var ports = new ScriptedReleasePorts();
@@ -186,14 +182,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             ILiveHandoff subject = UnitFactory.Create(ports, ports);
             var request = new SettlementRequest(binding, TerminalId, true, host, Cut());
 
-            //◆ Both sources of the copied pair read cleanly while the exact origin host is live: no release.
             SettlementAnswer unlocked = subject.ReadSettlement(request, CancellationToken.None);
             Assert.Equal(SettlementStatus.Owed, unlocked.Status);
             Assert.Equal(SettlementBasis.None, unlocked.Basis);
             Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(unlocked.Blockers));
 
-            //◆ A probe the port refuses as foreign, which is what a binding rooted at a copy is answered, is no
-            //◆ release either.
             ports.Calls.Clear();
             ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.NotPresent));
             ports.ReleaseStatus = ReleaseReadStatus.Refused;
@@ -203,10 +196,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(refused.Blockers));
             Assert.Equal(new[] { "sources", "host", "release" }, ports.Calls);
 
-            //◆ Discharge rests on the origin-strict exclusion, so an identity no process holds now does not
-            //◆ block it; only the never-activated shortcut needs a true observed exit.
-            //◇ Control for the two refusals above: the same readable pair and bound handoff do settle once the
-            //◇ origin itself excludes the writer, so neither refusal is an arrangement that could never settle.
+            //◆ Meaning:
+            //◆   From:       The exact origin excludes its writer and supplies the accepted handoff while the host is
+            //◆               not present.
+            //◆   Warrants:   The ordinary handoff route may discharge. The unacknowledged never-activated shortcut
+            //◆               still needs an actually observed exit.
             ports.ReleaseStatus = ReleaseReadStatus.WriterExcluded;
             SettlementAnswer released = subject.ReadSettlement(request, CancellationToken.None);
             Assert.Equal(SettlementStatus.Settled, released.Status);
@@ -214,8 +208,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             Assert.Empty(released.Blockers);
         }
 
-        //◆ Absent activation while the host is live or activation was acknowledged is not a harmless
-        //◆ never-started case.
+        //◆ Scope:        Separate a true observed exit and absent activation from a live host, an acknowledged
+        //◆               activation and unknown source evidence.
         [Fact]
         public void ReadSettlement_NeverActivatedRequiresNoExpectationAndObservedHostExit()
         {
@@ -226,18 +220,16 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             ILiveHandoff subject = UnitFactory.Create(ports, ports);
             var unexpected = new SettlementRequest(binding, null, false, host, Cut());
 
-            //◆ A true exit of the exact host and then a source holding no activation row: never activated.
             SettlementAnswer never = subject.ReadSettlement(unexpected, CancellationToken.None);
             Assert.Equal(SettlementStatus.Settled, never.Status);
             Assert.Equal(SettlementBasis.NeverActivated, never.Basis);
             Assert.Empty(never.Blockers);
-            //◆ The exit precedes that second read, and neither the source pair nor the origin probe is used.
             Assert.Equal(new[] { "host", "activation" }, ports.Calls);
 
-            //◆ An absent source states only that no record is there now: with the same true exit it stays
-            //◆ unavailable and claims no never-started execution.
-            //◇ A removed, relocated or not-yet-visible origin folder reads exactly like one that never
-            //◇ activated, so a subject treating absence as proof would publish a positive basis from nothing.
+            //◇ Reason:
+            //◇   Choice:     Use the same true exit with an absent source rather than an existing source without an
+            //◇               activation.
+            //◇   Because:    A missing folder cannot prove the execution never activated.
             ports.Calls.Clear();
             ports.ActivationStatus = RecordReadStatus.Absent;
             SettlementAnswer missing = subject.ReadSettlement(unexpected, CancellationToken.None);
@@ -246,7 +238,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             Assert.Empty(missing.Blockers);
             Assert.Equal(new[] { "host", "activation" }, ports.Calls);
 
-            //◆ Nonpresence carries no exit, so it opens no shortcut and the activation is not even read.
             ports.Calls.Clear();
             ports.ActivationStatus = RecordReadStatus.NoActivation;
             ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.NotPresent));
@@ -256,7 +247,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(unheld.Blockers));
             Assert.Equal(new[] { "host" }, ports.Calls);
 
-            //◆ A live host may still activate.
             ports.Calls.Clear();
             ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.Alive));
             SettlementAnswer live = subject.ReadSettlement(unexpected, CancellationToken.None);
@@ -265,8 +255,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(live.Blockers));
             Assert.Equal(new[] { "host" }, ports.Calls);
 
-            //◆ An acknowledged activation and an expected terminal identity each forbid the shortcut: both take
-            //◆ the discharge route, which starts at the source pair, whatever the activation read would answer.
+            //◆ Meaning:
+            //◆   From:       An acknowledged activation or an expected terminal identity.
+            //◆   Warrants:   The ordinary discharge route applies, starting with the source pair regardless of the
+            //◆               activation shortcut's possible answer.
             ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.Exited));
             SettlementRequest[] expecting =
             {
@@ -283,7 +275,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
                 Assert.DoesNotContain("activation", ports.Calls);
             }
 
-            //◆ An activation that did land is no never-started case; its release stays owed.
             ports.Calls.Clear();
             ports.ActivationStatus = RecordReadStatus.Read;
             ports.Activation = Activated(binding);
@@ -294,8 +285,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             Assert.Equal(new[] { "host", "activation" }, ports.Calls);
         }
 
-        //◆ Unavailable clock/source/process evidence stays unknown and cannot become confirmed native
-        //◆ retirement.
+        //◆ Scope:
+        //◆   Owns:       Observe unavailable source, clock and process evidence through scripted ports.
+        //◆   Excludes:   An inferred exit, exclusion or physical retirement from an unknown observation.
         [Fact]
         public void ReadSettlement_PreservesUnknownProcessAndSourceObservations()
         {
@@ -307,8 +299,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             ILiveHandoff subject = UnitFactory.Create(ports, ports);
             var request = new SettlementRequest(binding, TerminalId, true, host, Cut());
 
-            //◆ A damaged source is unavailable knowledge: no host or origin read follows, and nothing is
-            //◆ asserted about a handoff that was never read.
             ports.SourceStatus = RecordReadStatus.Unavailable;
             ports.SourceFault = RecordFault.Corrupt;
             SettlementAnswer damaged = subject.ReadSettlement(request, CancellationToken.None);
@@ -317,7 +307,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             Assert.Empty(damaged.Blockers);
             Assert.Equal(new[] { "sources" }, ports.Calls);
 
-            //◆ A torn tail is equally unavailable, never a complete source.
             ports.Calls.Clear();
             ports.SourceStatus = RecordReadStatus.Incomplete;
             ports.SourceFault = RecordFault.IncompleteTail;
@@ -325,7 +314,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
                 subject.ReadSettlement(request, CancellationToken.None).Status);
             Assert.Equal(new[] { "sources" }, ports.Calls);
 
-            //◆ An unreadable process identity stays unknown: it is no death, so the origin is not read.
             ports.Calls.Clear();
             ports.SourceStatus = RecordReadStatus.Read;
             ports.SourceFault = RecordFault.None;
@@ -336,14 +324,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(unknown.Blockers));
             Assert.Equal(new[] { "sources", "host" }, ports.Calls);
 
-            //◆ An unavailable reading carries no standing at all, which is equally unknown.
             ports.Calls.Clear();
             ports.HostStatus = ReadingStatus.Unavailable;
             Assert.Equal(SettlementStatus.Unavailable,
                 subject.ReadSettlement(request, CancellationToken.None).Status);
             Assert.Equal(new[] { "sources", "host" }, ports.Calls);
 
-            //◆ An unestablished origin probe is unavailable, never an excluded writer.
             ports.HostStatus = ReadingStatus.Found;
             ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.Exited));
             ports.ReleaseStatus = ReleaseReadStatus.Unavailable;
@@ -353,17 +339,18 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             Assert.Equal(SettlementBasis.None, unestablished.Basis);
             Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(unestablished.Blockers));
 
-            //◆ An unreadable exit code or occurrence never erases an established exit, and no finding is
-            //◆ compared against a wall clock: the scripted clock read would throw if one were taken.
-            //◇ Control against an always-unknown subject: the same unknown values settle once the writer is
-            //◇ excluded, so the unavailable answers above are the ports' and not a subject that never settles.
+            //◇ Reason:
+            //◇   Choice:     Use an actual scripted exit with unavailable exit code and occurrence, and a clock port
+            //◇               that throws if read.
+            //◇   Because:    An established exit remains usable without a wall-clock comparison. A healthy
+            //◇               origin-exclusion control rules out an always-unknown observer.
             ports.ReleaseStatus = ReleaseReadStatus.WriterExcluded;
             SettlementAnswer settled = subject.ReadSettlement(request, CancellationToken.None);
             Assert.Equal(SettlementStatus.Settled, settled.Status);
             Assert.Equal(SettlementBasis.Discharged, settled.Basis);
             Assert.Empty(settled.Blockers);
 
-            //◆ Each port's own elapsed-first end stays itself and becomes neither an observation nor a release.
+            //◆ Scope:        Preserve each port's elapsed-first stop without inventing an observation or release.
             ports.SourceStatus = RecordReadStatus.Expired;
             Assert.Equal(SettlementStatus.Expired,
                 subject.ReadSettlement(request, CancellationToken.None).Status);
@@ -376,7 +363,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             Assert.Equal(SettlementStatus.Expired,
                 subject.ReadSettlement(request, CancellationToken.None).Status);
 
-            //◆ Without an exact host identity nothing is observed about further writing.
             ports.ReleaseStatus = ReleaseReadStatus.WriterExcluded;
             SettlementAnswer nameless = subject.ReadSettlement(
                 new SettlementRequest(binding, TerminalId, true, null, Cut()), CancellationToken.None);
@@ -410,7 +396,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
                 "evidence-chain-1");
         }
 
-        //◆ One finding of this case's own scripted clock domain, claiming no source occurrence.
         private static ObservationTime Found(long tick)
         {
             return new ObservationTime("mega-clock-case", false, 0L, tick, Disposition.Observed,
@@ -418,15 +403,16 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
                 TimeShape.Point, TimeSpan.FromTicks(10L));
         }
 
-        //◆ A finding whose UTC bracket and clock domain were never established; its ticks stay its own.
         private static ObservationTime WithoutClock(long tick)
         {
             return new ObservationTime(null, false, 0L, tick, Disposition.Unavailable, default(DateTimeOffset),
                 default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(10L));
         }
 
-        //◆ A handoff as the origin's Commands holds it: its own row identity, the durable terminal basis it hands
-        //◆ over, and a declared Evidence degradation when it bound no Evidence prefix.
+        //◆ Meaning:
+        //◆   From:       The scripted origin handoff.
+        //◆   Warrants:   Its own row and durable terminal basis, plus declared Evidence degradation if no prefix was
+        //◆               bound.
         private static HandoffFact Handoff(string terminalFactId, RecordPrefix evidence)
         {
             return new HandoffFact("handoff-7",
@@ -437,8 +423,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
                 WithoutClock(7000L));
         }
 
-        //◆ An exit code is Observed only for an established exit and Absent while alive; here neither the code
-        //◆ nor the occurrence was independently established, which is Unavailable and never a zero code.
+        //◆ Meaning:
+        //◆   From:       The scripted absent occurrence and unreadable exit code.
+        //◆   Warrants:   Unavailable independent facts, not a zero exit code.
         private static ProcessStanding Standing(ProcessRef process, ProcessState state)
         {
             return new ProcessStanding(process, state,
@@ -446,7 +433,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
                 WithoutClock(5000L), Found(5000L));
         }
 
-        //◆ An activation that landed, with the frozen policy this observer never reads left unresolved.
         private static ActivationSnapshot Activated(ExecutionBinding binding)
         {
             return new ActivationSnapshot(binding, "invocation-7",

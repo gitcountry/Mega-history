@@ -1,4 +1,4 @@
-//◆ Observes inherited and requested TEMP/TMP inside the stock FitSharp runner.
+//◆ Scope: Observes inherited and requested TEMP/TMP inside the stock FitSharp runner.
 //◆ Best-known arts: provider contract testing; differential environment checks.
 //◇ Minimal sufficiency: Actual child and parent values avoid a replacement runner.
 using System;

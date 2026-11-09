@@ -1,4 +1,4 @@
-//◆ Checks retirement whose caller wait ends before its independently budgeted cleanup.
+//◆ Scope: Checks retirement whose caller wait ends before its independently budgeted cleanup.
 //◆ Best-known arts: controlled interleavings; real-child cleanup observations.
 //◇ Minimal sufficiency: separate caller and cleanup budgets; no global timing harness.
 using System;
@@ -14,8 +14,10 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◇ Waits for the cleanup's later progress poll an actual condition (released pins) under this test's
-    //◇  real-time watchdog; no case relies on a sleep to establish progress.
+    //◇ Reason:
+    //◇   Choice:     Poll for actual release under a test-owned watchdog.
+    //◇   Because:    Waits for the cleanup's later progress poll an actual condition (released pins) under this test's
+    //◇               real-time watchdog; no case relies on a sleep to establish progress.
     public sealed class ScopeCleanupUnitTest : IDisposable
     {
         private const int KillExitCode = 137;
@@ -123,7 +125,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
         }
 
-        //◇ No timer is delivered, even though the earlier attempt released nothing and would pause.
+        //◇ Reason:
+        //◇   Choice:     Withhold timer delivery after the first attempt that releases nothing.
+        //◇   Because:    No timer is delivered, even though the earlier attempt released nothing and would pause.
         [Fact]
         public void Request_DuringAHeldAttempt_IsNotLostToItsFollowingPause_AndTheNextAttemptProgresses()
         {
@@ -233,7 +237,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
         }
 
-        //◇ On a real adopted child, its Job sees exit 137 from the kill through the retained handle.
+        //◇ Reason:
+        //◇   Choice:     Observe the real adopted child’s exit through its containing test Job.
+        //◇   Because:    On a real adopted child, its Job sees exit 137 from the kill through the retained handle.
         [Fact]
         public void Retire_RealChild_EntryLapsedCaller_AnswersExpired_AndTheCleanupStillKillsAndReleasesIt()
         {

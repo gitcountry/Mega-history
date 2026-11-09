@@ -1,28 +1,22 @@
-//◆ Private frame extents, authentication outcomes and decoded payload answers of the two record streams.
+//◆ Scope: Private frame extents, authentication outcomes and decoded payload answers of the two record streams.
 using System.Collections.Immutable;
 
 namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 {
-    //◆ Frame: one complete authenticated frame. End: no bytes remain. Incomplete: fewer bytes than the frame the
-    //◆  head declares, so an append did not finish. Corrupt: the declared bytes are all present but their framing or
-    //◆  chain digest does not hold, which is committed damage and never a repairable tail.
+    //◆ Meaning:
+    //◆   From:       Frame, End, Incomplete and Corrupt.
+    //◆   Warrants:   Frame is complete and authenticated. End has no remaining bytes. Incomplete is short of the frame
+    //◆               extent. Corrupt fails framing or authentication.
+    //◆   Excludes:   Repair authority from a corrupt frame.
     internal enum FrameScanOutcome { Frame, End, Incomplete, Corrupt }
 
-    //◆ The canonical compatibility rule of the five frame formats this cut establishes, each stated in its own
-    //◆  stream's authenticated head. V7 is written for every new stream. V6, V5, V4 and V3 are read, and
-    //◆  appended to in their own shape, so an existing stream's bytes and digest chain are never re-encoded.
-    //◆  Only the gap family differs between V3 and V4, so a V3 gap retains no origin; V5 adds the command
-    //◆  meaning's own single-observation rule and the read selection's own attribute name, and the wider codes
-    //◆  those admit; V6 adds that selection's two probe texts, present only where its own kind is a text probe,
-    //◆  and the probe, selector-count and replacing codes, which add no field; V7 adds the command meaning's own
-    //◆  pattern vector, which marks by position which of a row's expected values were authored as patterns and
-    //◆  is the one field that states its own length, because a recorded meaning holds nothing to derive it from.
-    //◆ No older layout can hold the fields or the codes of a newer one -- a V5 stream's own kind bound stops at
-    //◆  ChildElementCount, so a counted or probing row there is damage, and a V6 or earlier row carries no
-    //◆  vector at all and therefore reads back all-literal from its own bytes -- and any other stated version
-    //◆  establishes no format and is refused.
-    //◇ Per stream, not per record, and internal: the two streams of one execution may differ, the shape decides how
-    //◇ the rows it precedes are decoded, and no consumer outside this unit has any use for the number.
+    //◆ Invariant:    Format belongs to the authenticated head of each stream. New streams write V7. V6 through V3 read
+    //◆               and extend only in their stated shape, without re-encoding accepted bytes or their chain.
+    //◆ Invariant:    V3 gaps carry no origin. V4 adds origin. V5 adds single observation, attribute name and the
+    //◆               associated codes. V6 adds conditional probe texts and the probe, selector-count and replacement
+    //◆               codes. V7 adds the length-framed expected pattern vector.
+    //◆ Invariant:    A field or code beyond the stated layout is damage. V6 and earlier carry no pattern vector and
+    //◆               read as all-literal. Unknown versions are refused.
     internal enum RecordFormat { V3, V4, V5, V6, V7 }
 
     internal sealed class FrameHeadScan
@@ -47,7 +41,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
         internal FrameScanOutcome Outcome { get; }
         internal long Sequence { get; }
-        //◆ The chain through this frame and this frame's own payload identity; both null unless Outcome is Frame.
+        //◆ Invariant:    Frame alone establishes both the chain digest and payload identity.
         internal string ChainDigest { get; }
         internal string PayloadDigest { get; }
         internal ImmutableArray<byte> Payload { get; }
@@ -62,8 +56,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         internal string PayloadDigest { get; }
     }
 
-    //◆ The binding a stream's own first frame states. Valid is false for any payload this format does not establish;
-    //◆  the caller compares the stated identity against the binding it asked for.
+    //◆ Meaning:
+    //◆   From:       A valid decoded head.
+    //◆   Warrants:   It states its own binding. The caller compares it to the requested binding.
     internal sealed class StreamHeadDecode
     {
         internal StreamHeadDecode(bool valid, RecordFormat format, RecordStream stream, string rootIdentity,
@@ -78,7 +73,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             UnsupportedFormat = unsupportedFormat;
         }
         internal bool Valid { get; }
-        //◆ The format this head states, meaningful only when Valid.
         internal RecordFormat Format { get; }
         internal RecordStream Stream { get; }
         internal string RootIdentity { get; }
@@ -87,8 +81,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         internal bool UnsupportedFormat { get; }
     }
 
-    //◆ What a row's fixed preamble states, read without decoding its body: its kind, the identity it is keyed by and
-    //◆  the terminal it proposed. Valid is false for any payload this format does not establish.
+    //◆ Meaning:
+    //◆   From:       A valid Commands preamble.
+    //◆   Warrants:   It identifies the row kind, key and proposed terminal without decoding the rest of the body.
     internal sealed class RowIdentityDecode
     {
         internal RowIdentityDecode(bool valid, CommandFactKind kind, string identity, TerminalSnapshot terminal)
@@ -104,14 +99,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         internal TerminalSnapshot Terminal { get; }
     }
 
-    //◆ The facts one forward pass decoded in full because an answer needs their bodies: the execution's activation,
-    //◆  its bound handoff and its finalized fact. Every other row contributes its locator only, so a replay never
-    //◆  materialises a result.
-    //◆ FinalizedCommands is that walk's own extent immediately after the finalized frame, built while passing it.
-    //◆  It is how a reader learns the stable finalized boundary without a second pass and without the operational
-    //◆  Publication tail that may follow it; null whenever no finalized row was passed.
-    //◆ Format is what this walk's own head frame stated, or what a new stream's appended head was written with. It
-    //◆  is how a writer and a locator read learn their stream's shape without a second scan or a public field.
+    //◆ Invariant:    A forward walk decodes activation, handoff and finalized facts and keeps locators for other rows.
+    //◆               FinalizedCommands is the post-finalized extent with no operational tail. No passed finalized row
+    //◆               leaves that extent null.
     internal sealed class ScanFacts
     {
         internal ScanFacts(RecordFormat format, ActivationSnapshot activation, HandoffFact handoff,
@@ -138,9 +128,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         internal RecordedCommand Fact { get; }
     }
 
-    //◆ What an Evidence row's own preamble states: its family and the identity it is keyed by. Valid is false for a
-    //◆  head frame, for a Commands payload and for an Evidence family this cut does not write, so a replay keys
-    //◆  nothing it cannot decode. Evidence rows propose no terminal, so none is read here.
+    //◆ Meaning:
+    //◆   From:       A valid Evidence preamble.
+    //◆   Warrants:   It establishes a supported family and row key.
+    //◆   Excludes:   A head frame, Commands payload or proposed terminal.
     internal sealed class EvidenceRowDecode
     {
         internal EvidenceRowDecode(bool valid, EvidenceFactKind kind, string identity)

@@ -1,4 +1,4 @@
-//◆ Checks public process control and independent launch on real owned waitfor processes.
+//◆ Scope: Checks public process control and independent launch on real owned waitfor processes.
 //◆ Best-known arts: public-contract integration tests; owned native effects.
 //◇ Minimal sufficiency: each case observes its own launch/retirement, not foreign processes.
 using System;
@@ -48,7 +48,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses
             Assert.Equal(RetireOwnedStatus.Retired, _box.Offer.Control.Retire(new RetireOwnedRequest(_box.Scope, ControlsOwnedProcessesSetup.Cut()), CancellationToken.None).Status);
         }
 
-        //◇ Disabled stdio is the exactly permitted twin, and the same member then retires normally.
+        //◇ Reason:
+        //◇   Choice:     Run the supported Disabled stdio twin and inspect the watched member.
+        //◇   Because:    The box witnesses the refusal, the admitted member still alive and normal retirement. The
+        //◇               controlled unit separately observes that the native port was never called for the refusals.
         [Fact]
         public void Stop_AndOwnedPipes_AreRefusedUnsupported_BeforeAnyNativeCall()
         {
@@ -69,7 +72,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses
             Assert.True(ControlsOwnedProcessesSetup.Ends(watched));
         }
 
-        //◇ The box never ends the independent process, so this case ends it itself through its own test handle.
+        //◇ Reason:
+        //◇   Choice:     End the independently launched child through a test-owned handle.
+        //◇   Because:    The box never ends the independent process, so this case ends it itself through its own test
+        //◇               handle.
         [Fact]
         public void LaunchIndependent_StartsTheConfiguredImageUnowned_AndNoScopeHoldsIt()
         {
@@ -87,7 +93,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses
             Assert.True(ControlsOwnedProcessesSetup.Ends(watched));
         }
 
-        //◇ Control: a box never used retires the same way.
         [Fact]
         public void Retirement_JoinsTheAcquisitionActivity_LeavesTheMemberToItsScope_AndClosesLaunches()
         {

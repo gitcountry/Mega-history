@@ -1,4 +1,4 @@
-//◆ Tests real stream, queue and delivery thread through their own UnitFactory offers.
+//◆ Scope: Check real frame stream, queue and delivery thread through UnitFactory.
 //◆ Best-known arts: narrow integration testing; controlled time.
 //◇ Minimal sufficiency: A recording sink avoids provider and encoding machinery.
 using System;
@@ -13,9 +13,9 @@ using Xunit;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames
 {
-    //◆ Proof limit: provider callbacks and the passage of the cadence are driven by the test; real Chrome
-    //◆  source/cutoff ordering, real wall-clock cadence and the page lifecycle's subscription are commissioning,
-    //◆  not substituted here.
+    //◆ Scope:
+    //◆   Owns:       Real composed delivery and queue with test-driven callbacks and cadence.
+    //◆   Excludes:   Real Chrome, wall-clock cadence or native page subscription.
     public sealed class Delivers_ScreencastFramesUnitTest : IDisposable
     {
         private static readonly TimeSpan WaitBound = TimeSpan.FromSeconds(10);
@@ -32,9 +32,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
 
         private int _reservations;
 
-        //◆ cleanup whatever the case did: release any held sink call, end the reservations the case still
-        //◆  holds, retire the stream and confirm Retired (delivery thread joined) within the bound; otherwise the case
-        //◆  fails visibly.
+        //◆ Duty:
+        //◆   Actor:      Arrangement
+        //◆   Do:         Release held sink calls, end owned reservations and require the delivery thread to join within
+        //◆               the bound.
         public void Dispose()
         {
             _sink.Dispose();
@@ -56,7 +57,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             _ingress.EndSubscription();
         }
 
-        //◆ bounded polling of RetireFrames, a nonblocking and repeatable status read, until `reached`.
         private FrameRetireAnswer RetireUntil(long cutoff, Func<FrameRetireAnswer, bool> reached)
         {
             var elapsed = Stopwatch.StartNew();
@@ -102,8 +102,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.False(_ingress.BeginSubscription());
         }
 
-        //◇ Trailing exclusion is the consumer's window membership, so the sequence sampled after the cutoff (3000)
-        //◇ still drains inside the published mark once it was admitted.
+        //◇ Reason:
+        //◇   Choice:     Admit the trailing sample before latching the cutoff.
+        //◇   Because:    It must still drain; excluding it from frozen footage membership belongs to Capture.
         [Fact]
         public void Stream_IsOwedDeliveryWhileTheSinkIsHeld_AndDrainsEveryAdmittedSequenceOfThePublishedMark()
         {
@@ -136,10 +137,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(2, _control.ReadAdmitted(FrameSamples.Binding()));
         }
 
-        //◇ The discriminating difference from oversampling: the held sink keeps the activity past a second
-        //◇ cadence point, so the sample given up there can no longer be served by the claim still pending and
-        //◇ that point has no frame at all. The summary must say so, while the samples inside one point still
-        //◇ must not be counted.
+        //◇ Reason:
+        //◇   Choice:     Hold the sink beyond a second cadence point.
+        //◇   Because:    One witnessed overdue point is lost, whereas extra repaints within one point are not.
         [Fact]
         public void Stream_RecordsAnHonestGap_WhenASlowSinkLetsADueSelectionGoBy()
         {
@@ -173,8 +173,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(3, _control.ReadAdmitted(FrameSamples.Binding()));
         }
 
-        //◇ A page that stops repainting after the last command sends no further callback, and the evidence video's
-        //◇ last frame is the page's final state, so the cutoff must end the last interval by itself.
+        //◇ Reason:
+        //◇   Choice:     Send no more callback or time advance.
+        //◇   Because:    Only cutoff can select the quiet page’s last repaint.
         [Fact]
         public void Stream_DeliversTheFinalRepaintAtRetirement_WhenNoFurtherCallbackArrives()
         {

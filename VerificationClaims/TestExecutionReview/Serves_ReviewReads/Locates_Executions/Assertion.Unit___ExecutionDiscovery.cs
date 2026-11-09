@@ -1,4 +1,4 @@
-//◆ Checks bounded folder discovery and partial-read observations.
+//◆ Scope: Checks bounded folder discovery and partial-read observations.
 //◆ Best-known arts: counted-work testing; controlled failure injection.
 //◇ Minimal sufficiency: The actual folder port needs no catalog, global fixture or public counter.
 using System;
@@ -31,12 +31,12 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
                 new LifecycleSettings(TimeSpan.FromMinutes(5), false, 3, false), null, null, null, null, At(1), 1L, "meaning-1");
         }
 
-        //◆ Count the reached folder/read port; healthy admitted traversal and over-limit/failing input stay distinct.
+        //◆ Scope:        Count the folder and header asks through controlled ports, including a refusal before any ask.
         [Fact]
         public void LocateExecutions_BoundsFolderWorkAndPreservesActualPartialTraversal()
         {
-            //◆ Two native pages: the configured profile's own SourcePageFacts/SourcePageBytes bound each ask,
-            //◆ never the caller's larger MaximumItems/MaximumBytes.
+            //◆ Invariant:    The configured source limits bound each ask even when the caller's output limits are
+            //◆               larger.
             FolderPage first = new FolderPage(RecordReadStatus.Read,
                 ImmutableArray.Create("exec-a", "exec-b"), "exec-b", false, ImmutableArray<string>.Empty);
             FolderPage second = new FolderPage(RecordReadStatus.Read,
@@ -63,8 +63,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             LocateRequest request = new LocateRequest(Root(), anyAttempt, 10, 65536, null, Cut());
             LocateAnswer answer = discovery.LocateExecutions(request, CancellationToken.None);
 
-            //◆ Both matching occurrences are found, in traversal order; the unreadable one is disclosed, not
-            //◆ silently absent, and the overall answer is Partial because of it.
             Assert.Equal(LocateStatus.Partial, answer.Status);
             Assert.Equal(2, answer.Items.Length);
             Assert.Equal("exec-a", answer.Items[0].Binding.ExecutionId);
@@ -75,16 +73,12 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             Assert.True(answer.TraversalComplete);
             Assert.Null(answer.After);
 
-            //◆ The native folder port was asked exactly twice -- once per configured page -- and never with a
-            //◆ bound larger than the configured profile itself states.
             Assert.Equal(2, folders.Reads);
             Assert.True(folders.LargestItemsAsked <= limits.SourcePageFacts);
             Assert.True(folders.LargestBytesAsked <= limits.SourcePageBytes);
             Assert.Equal(3, record.DiscoverCalls);
             Assert.Equal(2, review.OpenReviewCalls);
 
-            //◆ Over-limit/failing input is refused outright and never reaches the folder port at all, staying
-            //◆ distinct from the healthy admitted traversal above.
             CountedExecutionFolders untouched = new CountedExecutionFolders();
             ExecutionDiscovery invalid = new ExecutionDiscovery(Root(), untouched, record, review, limits);
             LocateAnswer refused = invalid.LocateExecutions(
@@ -94,8 +88,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             Assert.Equal(0, untouched.Reads);
         }
 
-        //◆ A per-name cut-ended read never advances the cursor past that name: the prior cursor is retained so a
-        //◆ fresh retry still reaches it, distinct from the native page-level Expired/Cancelled case above.
+        //◆ Scope:
+        //◆   Owns:       Expire one header read after a valid prior cursor. Feed back the cursor on a fresh cut.
+        //◆   Excludes:   Expiry of the native folder page itself.
         [Fact]
         public void LocateExecutions_RetainsCursorOnCutEndedNameAndRetryReachesIt()
         {
@@ -120,8 +115,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             ExecutionDiscovery discovery = new ExecutionDiscovery(Root(), folders, record, review, limits);
             ExecutionSelector anyAttempt = new ExecutionSelector(null, new ExternalReferences("run-1", "test-1", null));
 
-            //◆ The first read's own cut ends exactly on exec-b: the answer discloses Expired, matches exec-a, and
-            //◆ the returned cursor is still exec-a -- never exec-b, which was never actually examined to completion.
             LocateAnswer firstAnswer = discovery.LocateExecutions(
                 new LocateRequest(Root(), anyAttempt, 10, 65536, null, Cut()), CancellationToken.None);
             Assert.Equal(LocateStatus.Expired, firstAnswer.Status);
@@ -130,8 +123,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             Assert.NotNull(firstAnswer.After);
             Assert.Equal("exec-a", firstAnswer.After.AfterFolder);
 
-            //◆ A fresh retry from that exact cursor, with exec-b's own read now actually surviving the cut, still
-            //◆ reaches exec-b -- the earlier cut-ended attempt never made it permanently unreachable.
             record.Set("exec-b", new ActivationRead(RecordReadStatus.Read, RecordFault.None,
                 Activation("exec-b", "run-1", "test-1", "attempt-2"), null));
             LocateAnswer retried = discovery.LocateExecutions(
@@ -142,9 +133,10 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             Assert.True(retried.TraversalComplete);
         }
 
-        //◆ A leading-dot folder is this host's own private namespace, never a recorded execution: it must
-        //◆  never surface in a page, while an ordinary, differently-invalid name is still retained so a later
-        //◆  stage can disclose it as an honest unreadable gap, not silently dropped here too.
+        //◆ Scope:
+        //◆   Owns:       Through the native folder mechanism, omit private leading-dot folders and retain an invalid
+        //◆               ordinary name.
+        //◆   Excludes:   A protocol retry from that invalid name.
         [Fact]
         public void Read_OmitsLeadingDotPrivateNamespaceFoldersButRetainsOtherNames()
         {
@@ -157,8 +149,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
                 Directory.CreateDirectory(Path.Combine(root, "not a valid execution id"));
 
                 ExecutionFolders folders = new ExecutionFolders(TimeProvider.System);
-                //◆ This native case's cut must read elapsed from the SAME TimeProvider.System folders itself
-                //◆  uses, not the controlled-clock cases' fixed zero entry timestamp.
+                //◆ Precondition: Use a cut from the same system clock as the native folder owner.
                 MonotonicCut cut = new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30));
                 FolderPage page = folders.Read(new StorageRoot(root), null, 10, 65536, cut, CancellationToken.None);
 
@@ -173,8 +164,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             }
         }
 
-        //◆ é and ê cost two UTF-8 bytes per character, so only a name built from them -- never a plain ASCII
-        //◆  one, where each character is already one byte -- can tell a byte bound from a character bound apart.
+        //◇ Reason:
+        //◇   Choice:     Use accented folder names in the byte-bound control.
+        //◇   Because:    Their two-byte UTF-8 encoding distinguishes a byte allowance from a character count.
         [Fact]
         public void Read_BoundsByUtf8BytesNotCharactersAndRetryReachesEachNameWhole()
         {

@@ -1,4 +1,4 @@
-//◆ Checks that failed assertions preserve their cause while the arrangement releases real Record and Review custody.
+//◆ Scope: Checks that fixture cleanup releases Record and Review while preserving assertion failure.
 //◆ Best-known arts: exception-safe teardown; independent native custody checks.
 //◇ Minimal sufficiency: One activated Record and its Review use the ordinary arrangement and filesystem.
 using System;
@@ -54,7 +54,9 @@ namespace Mega.Tests.CooperationGuarantees
             Assert.Equal(ReviewStatus.Refused, retired.Status);
             Assert.Equal(ReviewFault.Capacity, retired.Fault);
 
-            //◇ The arrangement deliberately retains failure diagnostics. This test consumes only its own copy.
+            //◇ Reason:
+            //◇   Choice:     Consume only this fixture’s retained diagnostic copy.
+            //◇   Because:    The arrangement leaves diagnostics for its failure caller.
             string retained = Path.GetFullPath(course.OwnedRoot);
             string parent = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "mi31-coop-read"));
             Assert.Equal(parent, Path.GetDirectoryName(retained), ignoreCase: true);

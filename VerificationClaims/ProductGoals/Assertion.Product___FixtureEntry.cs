@@ -1,4 +1,4 @@
-//◆ Checks real fixture refusal, forwarding and live-host facts through shipping review.
+//◆ Scope: Checks real fixture refusal, forwarding and live-host facts through shipping review.
 //◆ Best-known arts: public-entry acceptance; independent authored inputs.
 //◇ Minimal sufficiency: Neutral refusal cases need no browser or evidence store.
 using System;
@@ -10,32 +10,29 @@ using Xunit;
 
 namespace Mega.Tests.ProductGoals
 {
-    //◆ Composition: the public Mega type in a fresh process per run (FixtureEntryChild) over the shipped
-    //◆  runner composition, fixture execution, private-host launch and owned processes. In those cases no runtime host
-    //◆  serves: the image the fixture derives from its own package is the real host, which refuses its own startup
-    //◆  and exits at once because none of its configuration is in that child's environment. The two
-    //◆  ThroughTheLiveHost cases instead run the stock FitSharp 2022.11.13 runner over stdio Slim (StockRunnerCase)
-    //◆  with the staged runtime package as the private host; only they prove a crossing.
+    //◆ Scope:
+    //◆   Owns:       The public fixture in a fresh neutral child, and separately the stock FitSharp 2022.11.13/Slim
+    //◆               live-host crossings.
+    //◆   Excludes:   A serving runtime on the neutral route. Its real sibling image can launch and then refuse startup
+    //◆               on its own missing deployment inputs.
     public sealed class FixtureEntryProductTest
     {
         private const string Refusal = "System.ArgumentException";
         private const string RowsStopped = "Mega row refused: an earlier row was refused, so the script stopped; nothing was sent.";
         private const string NotStarted = "Mega runtime did not start: ";
 
-        //◆ The runtime Entry project's own package folder name, the name the shipping stage and this build's
-        //◆  output both give it beside the fixture's package.
         private const string RuntimePackage = "Runs_RuntimeCommands.Entry";
 
-        //◇ Refusal caching (one refused startup cached for the runner process) has no hermetic arrangement
-        //◇  here: HostImage composes a path without probing it, so an absent file constructs fine and the
-        //◇  absence surfaces at Begin, already proved by FixtureEntryBegin_FailsVisiblyAndLaunchesNoHost_...
+        //◆ Scope:
+        //◆   Owns:       The deployed image's absent-file failure at Begin.
+        //◆   Excludes:   Observing cached construction refusal. HostImage derives its path without checking file
+        //◆               presence.
 
 
-        //◆ The root is created once and kept for the runner process. A retired setting name present in the
-        //◆  environment changes nothing at all: it is ignored, never aliased, translated or honoured as a
-        //◆  surviving override, so a stale deployment script cannot steer this fixture.
-        //◇ Each planted value is one a reader would have REFUSED as Malformed or OutOfRange, so an ignored name
-        //◇  is told apart from a tolerated one: were any of these still read, construction would throw.
+        //◇ Reason:
+        //◇   Choice:     Plant retired variables with values a retained reader would reject.
+        //◇   Because:    Successful construction distinguishes ignoring those names from tolerating those test values.
+        //◇               It does not count private acquisitions.
         [Fact]
         public void FixtureEntry_KeepsTheFirstRootAndIgnoresEveryRetiredSettingName_WhenTheEnvironmentChangesAfterConstruction()
         {
@@ -62,26 +59,11 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◇ RETIRED with the capability, not re-pointed at another name (see D13's identity map):
-        //◇   FixtureEntry_RefusesEachMalformedSettingByName_WithoutPrintingItsValue
-        //◇   FixtureEntry_RefusesTheEarliestMissingSettingInDeclaredOrder_WhenALaterOneIsMissingToo
-        //◇   FixtureEntry_ConstructsAtEachExactBound_AndRefusesOnePastTheBudgetBound
-        //◇ This entry reads no setting, so there is no value to be Missing, Malformed or OutOfRange, no declared
-        //◇ read order to refuse in, and no operator-supplied bound to sit at or pass. What those cases genuinely
-        //◇ promised is kept elsewhere: the by-name refusal that never prints its value is now proved by the
-        //◇ deployed-image Fact above; that a retired name cannot still steer this entry is proved by the
-        //◇ ignored-names Fact above; and the one surviving numeric bound, the 65,536 wire frame, is the channel
-        //◇ box's own published value, proved where both sides meet it rather than at a reader that is gone.
 
-        //◆ The pinned stock runner maps the fixture assembly from the very package folder the fixture was
-        //◆  deployed to, and from one path only: no shadow copy, cache or second closure stands between the loaded
-        //◆  fixture and that folder, so that folder is a sound basis for locating anything beside it. The runtime
-        //◆  Entry package staged as its sibling then carries a live private host: the image named relative to the
-        //◆  fixture's own package folder is the exact image the host runs and exits 0 from.
-        //◆ No name supplies that image: the fixture itself derives it from the package it was loaded from, and
-        //◆  the path this case computes independently is the one the host actually runs. Stage-ShippingFolders owns
-        //◆  the real stage layout and its manifest; this case stages the same sibling shape, so it proves the
-        //◆  carriage of a deployment-relative image, not the manifest.
+        //◆ Scope:
+        //◆   Owns:       One observed stock fixture assembly path in its deployed package and the independently derived
+        //◆               sibling image launched by the real private host.
+        //◆   Excludes:   The shipping manifest or a general claim that the binder never shadow copies.
         [Fact]
         public void FixtureEntry_MapsTheFixtureFromItsOwnPackageFolder_AndRunsTheSiblingDerivedHostImage()
         {
@@ -218,15 +200,11 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ A start that reaches a real host which cannot serve expires honestly: the parent's own connect
-        //◆  attempt never observes a host that already refused its own startup and exited, one start is spent
-        //◆  whatever the outcome, the fixture never claims an activation, and its abandonment exit still returns.
-        //◆  The host child is created inside this run's own Job and is observed ended, so nothing of it outlives
-        //◆  the case.
-        //◇ This deployment's derived image is the real host package beside the child's own, and this child's
-        //◇  environment is none of that host's own configuration, so the host refuses its own startup and exits
-        //◇  at once, before the parent's own handshake notices. A deployment with no host package beside it at
-        //◇  all is the separate staged case below.
+        //◆ Scope:
+        //◆   Owns:       A real image starts inside the owned Job but refuses its own startup on the neutral
+        //◆               environment, so connect expires and activation remains unacknowledged. The fixture cannot
+        //◆               repeat Start and its abandonment returns.
+        //◆   Excludes:   The separate absent host package condition.
         [Fact]
         public void FixtureEntryBegin_ThrowsTheExpiredStartAndRefusesASecondBegin_WhenTheDerivedHostCannotServe()
         {
@@ -322,7 +300,8 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ The live host records exact caller labels, runner birth and the effective default or override.
+        //◆ Scope:        Exact caller labels, runner birth and the effective duration default or override in the live
+        //◆               host record.
         [Fact]
         public void FixtureEntryBegin_CarriesInvocationLabelsDurationAndTheExactRunner_ThroughTheLiveHost()
         {
@@ -406,10 +385,8 @@ namespace Mega.Tests.ProductGoals
             Assert.Contains("no Activated answer", refused.Answers[2]);
         }
 
-        //◆ A deployment with no host package beside its own fixture package: the derived image cannot exist, so
-        //◆  the start fails visibly, one start is still spent, the fixture's abandonment exit returns, and no host
-        //◆  process is created at all. Isolated in this case's own 1.3 MB fixture deployment; nothing of the
-        //◆  105 MB host package is staged for it.
+        //◆ Scope:        A wholly absent sibling host package. Derived-image start visibly fails, consumes the
+        //◆               fixture's attempt, and leaves no host process in the owned Job.
         [Fact]
         public void FixtureEntryBegin_FailsVisiblyAndLaunchesNoHost_WhenNoHostPackageIsDeployedBesideTheFixture()
         {
@@ -436,8 +413,8 @@ namespace Mega.Tests.ProductGoals
                 m => string.Equals(m.Image, derived, StringComparison.OrdinalIgnoreCase));
         }
 
-        //◆ Exact authored cells survive the real host, including empty cells and significant whitespace.
-        //◆ A supported failure continues; the rejected row and its successor never enter the record.
+        //◆ Scope:        Real-host carriage of exact authored cells including empty fields and significant whitespace.
+        //◆               A supported failure continues. The rejected row and successor remain absent from the record.
         [Fact]
         public void FixtureEntryRow_CarriesCommandAndTabSeparatedFieldsExactly_ThroughTheLiveHost()
         {
@@ -447,8 +424,6 @@ namespace Mega.Tests.ProductGoals
             var runner = new StockRunnerCase();
             string[][] rows =
             {
-                //◇ The normal product-owned AuthoredCommandRules.DefaultOperationTimeout (10 s), not a startup
-                //◇ guarantee: this row's subject is exact cell carriage, never how fast a real browser starts.
                 new[] { "SetOperationTimeout", "", "10000" },
                 new[] { "EstablishSession", runner.Page },
                 new[] { "VerifyProperty", "#greeting", "text", value },
@@ -538,15 +513,14 @@ namespace Mega.Tests.ProductGoals
                     .GetProperty("terminal").GetProperty("outcome").GetString());
         }
 
-        //◆ One near-bound authored row actually crosses both real processes; one past the bound is refused by
-        //◆  the codec's own payload ceiling before any write - never a host-side oversize or reply-bound fact.
-        //◆  The script then stops, End still runs, and a fresh fixture of the same runner makes healthy
-        //◆  progress without the stop ever being reset.
-        //◆ Size, from raw UTF-16 and the published framing alone: 32,000 code units give AT LEAST
-        //◆  4 + 2 x 32,000 + 9 + 2 = 64,015 of the published 65,536 bytes - a conservative lower bound, never
-        //◆  exactly the bound.
-        //◇ Every row is a pure SetOperationTimeout inside the accepted range, so this needs no browser, no URL
-        //◇  and no credential.
+        //◆ Scope:
+        //◆   Owns:       One near-bound row crosses the real processes, one over-bound payload is refused before
+        //◆               writing, and a fresh fixture progresses on the same runner after the stopped one ends.
+        //◆   Excludes:   Host-side oversize or reply-bound behavior. The authored timeout rows require no browser.
+        //◇ Reason:
+        //◇   Choice:     Use 32,000 UTF-16 units for the near-bound control.
+        //◇   Because:    Field framing alone gives at least 64,015 bytes against the 65,536-byte limit. The case does
+        //◇               not claim an exact-bound crossing.
         [Fact]
         public void FixtureEntryRow_CarriesANearBoundRequestFrameThroughTheLiveHost_AndRefusesOneBeyondTheBoundBeforeDispatch()
         {
@@ -657,25 +631,24 @@ namespace Mega.Tests.ProductGoals
         private const string Void = "/__VOID__/";
         private const string SlimException = "__EXCEPTION__:";
 
-        //◆ Exactly this many UTF-16 code units, in groups of four: one ASCII, one non-ASCII BMP and one
-        //◆  astral character, so the text's code-unit count is known exactly here while its character count is
-        //◆  smaller and its UTF-8 byte count larger. Only multiples of four are asked for.
+        //◇ Reason:
+        //◇   Choice:     Build the mixed text in groups of four UTF-16 units.
+        //◇   Because:    ASCII, BMP and an astral pair give independent code-unit, character and UTF-8 byte counts.
         private static string Units(int codeUnits)
         {
             const string group = "pé\U0001D11E";
             return string.Concat(Enumerable.Repeat(group, codeUnits / group.Length));
         }
 
-        //◆ The row answer's leading LineStatus name: a returned Message, or the one an exception carries
-        //◆  ("<status>: " follows the exception's type text).
         private static string Status(string answer)
         {
             string text = answer.StartsWith(SlimException, StringComparison.Ordinal) ? answer.Substring(answer.IndexOf("ArgumentException: ", StringComparison.Ordinal) + "ArgumentException: ".Length) : answer;
             return text.Substring(0, text.IndexOf(':'));
         }
 
-        //◆ The whole message of the ArgumentException a Slim exception answer carries (FitSharp prints
-        //◆  "<type>: <message>" then the stack on the next line); null for any other answer.
+        //◇ Assumption:
+        //◇   Source:     Pinned Slim exception shape.
+        //◇   Fact:       The first matching line contains ArgumentException's own message before the stack.
         private static string Thrown(string answer)
         {
             const string Marker = "System.ArgumentException: ";
@@ -686,9 +659,6 @@ namespace Mega.Tests.ProductGoals
             return end < 0 ? text : text.Substring(0, end);
         }
 
-        //◆ The stock run completed normally: the Slim child's owned Job ended with no live member, the
-        //◆  child exited Completed, the handshake was Slim V0.5, no transport fault, the runner exited 0 after bye, the
-        //◆  Job drained to the child alone, and there is exactly one answer per make or call step.
         private static void AssertSlimRan(SlimRun run, int answers)
         {
             Assert.True(run.Launch.NormalCompletion && run.Launch.ExitCode == FixtureEntryChild.Completed, run.Describe());
@@ -697,16 +667,15 @@ namespace Mega.Tests.ProductGoals
         }
 
 
-        //◆ The four launch arguments after the image (endpoint, runner PID, runner creation ticks,
-        //◆  digest); the image is quoted when it holds a space.
+        //◇ Assumption:
+        //◇   Source:     The live launch command line.
+        //◇   Fact:       Expect four positional values after the image, which may be quoted.
         private static string[] HostArguments(string commandLine)
         {
             string tail = commandLine.StartsWith("\"") ? commandLine.Substring(commandLine.IndexOf('"', 1) + 1) : commandLine.Substring(commandLine.IndexOf(' ') + 1);
             return tail.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
         }
 
-        //◆ The runtime Entry image named from the fixture's own deployed package folder: its parent holds one
-        //◆  package folder per Entry project, exactly as the shipping stage lays them out beside each other.
         private static string SiblingPackageImage(string fixturePackage)
         {
             return System.IO.Path.GetFullPath(System.IO.Path.Combine(fixturePackage, "..", RuntimePackage,
@@ -714,10 +683,10 @@ namespace Mega.Tests.ProductGoals
         }
 
 
-        //◆ Every file the runner mapped whose name is a file of the deployed closure was mapped from the
-        //◆  deployment folder and from one path only, the fixture assembly among them, so no second or conflicting copy
-        //◆  (System.Runtime.CompilerServices.Unsafe 4.0.4.1 here, against the host's own 6.0.0.0) is in the runner
-        //◆  process. Mapped paths are device paths, so the folder is matched without its drive.
+        //◇ Reason:
+        //◇   Choice:     Check the observed device paths for each mapped deployed assembly name.
+        //◇   Because:    One deployment path per name distinguishes the pinned runner closure from a conflicting copy
+        //◇               without conflating the host's dependency versions.
         private static void AssertClosureLoadedOnce(SlimObservation observed, string deployment)
         {
             Assert.DoesNotContain(null, observed.Mapped);
@@ -730,16 +699,12 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(loaded.Count, loaded.Select(m => System.IO.Path.GetFileName(m).ToUpperInvariant()).Distinct().Count());
         }
 
-        //◆ The run's one valid begin reached a real host child: at least that child joined this run's own Job,
-        //◆  and no member of it was left live. The refused calls launch nothing, which their own messages establish.
         private static void AssertTheOneStartLaunchedAHostThatEnded(FixtureRun run)
         {
             Assert.True(run.Launch.TotalProcesses >= 2, run.Describe());
             Assert.Equal(0, run.Launch.LiveMembers);
         }
 
-        //◆ The child ran every step to completion: its owned Job completed normally, it exited Completed,
-        //◆  and it reported exactly one outcome per step.
         private static void AssertRan(FixtureRun run, int steps)
         {
             Assert.True(run.Launch.NormalCompletion, run.Describe());

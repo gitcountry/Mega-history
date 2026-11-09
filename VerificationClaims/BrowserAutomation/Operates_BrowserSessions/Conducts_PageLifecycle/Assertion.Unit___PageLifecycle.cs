@@ -1,4 +1,4 @@
-//◆ Tests real PageLifecycle, OutstandingOperations and BoundaryLosses with scripted neighbour ports.
+//◆ Scope: Check real PageLifecycle, OutstandingOperations and BoundaryLosses with scripted neighboring ports.
 //◆ Best-known arts: test scope isolation; causal regression controls.
 //◇ Minimal sufficiency: Unit evidence does not claim Box, Pair or real-browser behavior.
 using System;
@@ -53,8 +53,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             SessionAnswer missing = world.Pages.EstablishSession(world.Establish(Budget), CancellationToken.None);
             Assert.Null(missing);
             Assert.Equal(0, world.Log.Count("page1.Execute:Navigate"));
-            //◇ The arrangement's normal teardown still retires the actually returned page and operation
-            //◇ activity.
         }
 
         [Fact]
@@ -279,7 +277,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Same(idle, facts.Diagnostics[0]);
             Assert.Equal("log line", facts.Diagnostics[1].Message);
             Assert.Same(tail, facts.Diagnostics[2]);
-            //◇ the establishment had its own final snapshot.
             Assert.Equal(2, page.EndSpanCalls);
             Assert.Equal(IssueStatus.FreshIssued, facts.IssueAnswer);
             page.Prefix = ImmutableArray<DiagnosticEntry>.Empty;
@@ -331,19 +328,15 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal("console.warn", read.Events[0].Kind);
             Assert.Same(received, read.Events[0].Observed);
             Assert.Same(session, read.Events[0].Session);
-            //◆ an unobtained clock reading stays absent rather than becoming an invented time.
             Assert.Null(read.Events[1].Observed);
             Assert.Equal(5, read.LastSequence);
-            //◆ the drop accounting and the acting-callback tail are disclosed, not summarised away.
             Assert.Equal(9, read.Received);
             Assert.Equal(3, read.Dropped);
             Assert.Equal(48, read.DroppedBytes);
             Assert.False(read.CountsExact);
             Assert.Equal(1, read.CallbacksActing);
-            //◆ the caller's cursor reached the provider unchanged.
             Assert.Equal(3, Assert.Single(world.Chrome.SessionDiagnosticsCursors));
 
-            //◆ every refusal: cursor unmoved, events unestablished, no coverage asserted.
             SessionDiagnosticsReading foreign = world.Pages.ReadSessionDiagnostics(
                 new ReadSessionDiagnosticsRequest(new ExecutionBinding(new StorageRoot("root-1"), "exec-2", "activation-1"),
                     7, world.Cut(Budget)), CancellationToken.None);
@@ -363,7 +356,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(SessionDiagnosticsReadingStatus.Cancelled, cancelled.Status);
                 Assert.True(cancelled.Events.IsDefault);
             }
-            //◆ no refusal reached the provider's retention at all.
             Assert.Equal(1, world.Chrome.SessionDiagnosticsCursors.Count);
         }
 
@@ -540,10 +532,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.False(Assert.Single(facts.Polls).Satisfied);
         }
 
-        //◇ Each case differs from its neighbour in one scripted fact, so a qualification that collapsed empty into
-        //◇ absent, read a missing target as an absence, or accepted a cell count it never asked for would show
-        //◇ here. The target-missing case is the one the provider itself reports as Completed, which is why
-        //◇ "status Completed" alone cannot be the rule.
+        //◇ Reason:
+        //◇   Choice:     Vary one observation fact at a time.
+        //◇   Because:    Provider Completed alone cannot qualify a missing target, a wrong cell count or an unread
+        //◇               value.
         [Fact]
         public void PageLifecycle_QualifiesAPureReadOnItsOwnShape_KeepingEmptyAbsentAndMissingDistinct()
         {
@@ -564,7 +556,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             ComparisonCell observed = Assert.Single(Assert.Single(empty.Details).Cells);
             Assert.Equal("", observed.ProtectedObserved);
             Assert.Equal(Disposition.Observed, observed.Observation);
-            //◆ No expectation was authored, so no matcher and no match claim is attached to a getter's cell.
             Assert.Null(observed.ProtectedExpected);
             Assert.Null(observed.Matcher);
             Assert.False(observed.Matched);
@@ -575,14 +566,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(ObjectiveResultKind.Succeeded, absent.Conclusion);
             Assert.Null(Assert.Single(Assert.Single(absent.Details).Cells).ProtectedObserved);
 
-            //◆ The same Absent cell under a kind that has no such answer qualifies nothing: only an attribute can
-            //◆ be positively not set.
             EffectFacts absentText = world.Pages.Perform(world.Getter(session, "#cell", text, Budget),
                 CancellationToken.None);
             Assert.Equal(ObjectiveResultKind.Failed, absentText.Conclusion);
 
-            //◆ A target that is not there is settled, and settled Failed: no cell was observed, so no value and no
-            //◆ absence of one was established, and the uncertainty of an unreadable page is not borrowed for it.
             page.OnObserve = call => ScriptedPage.NoCell("target-missing");
             EffectFacts missing = world.Pages.Perform(world.Getter(session, "#cell", attribute, Budget),
                 CancellationToken.None);
@@ -591,19 +578,16 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.False(missing.BudgetExpired);
             Assert.Empty(Assert.Single(missing.Details).Cells);
 
-            //◆ Two cells is a shape this read never asked for, so it is refused rather than read as the first.
             page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "a", "b");
             Assert.Equal(ObjectiveResultKind.Failed,
                 world.Pages.Perform(world.Getter(session, "#cell", attribute, Budget),
                     CancellationToken.None).Conclusion);
 
-            //◆ A provider refusal -- an ambiguous target or an unsupported control -- stays its own Failed.
             page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Failed, "x");
             Assert.Equal(ObjectiveResultKind.Failed,
                 world.Pages.Perform(world.Getter(session, "#cell", attribute, Budget),
                     CancellationToken.None).Conclusion);
 
-            //◆ An unreadable page established nothing at all, so the read is unknown, never a false absence.
             page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.CompletionUnknown, "x");
             EffectFacts unknown = world.Pages.Perform(world.Getter(session, "#cell", attribute, Budget),
                 CancellationToken.None);
@@ -611,8 +595,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Null(unknown.Conclusion);
         }
 
-        //◇ The repoll mutant and a hardcoded short fallback both show here: an unknown answer is the one a
-        //◇ polling read would retry, and the scripted call advances the clock past 100 ms before answering.
+        //◇ Reason:
+        //◇   Choice:     Advance beyond 100 ms before the first unknown answer.
+        //◇   Because:    Re-polling or silently shortening the budget must change the result.
         [Fact]
         public void PageLifecycle_ReadsAPureReadExactlyOnce_WhateverItFindsAndHoweverSlowly()
         {
@@ -644,8 +629,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(2, world.Log.Count("page1.Observe:Attribute"));
         }
 
-        //◇ This is the one difference the mode makes, and it is exactly the scripted later-true value: a mode that
-        //◇ did not reach the read, or that shortened the cut instead of ending the loop, would show here.
+        //◇ Reason:
+        //◇   Choice:     Arm a later true read.
+        //◇   Because:    The mode ends the read loop without shortening the original cut.
         [Fact]
         public void PageLifecycle_FailsASingleVerificationOnItsFirstFalseObservation_WithoutASecondRead()
         {
@@ -664,7 +650,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(1, world.Log.Count("page1.Observe:TextContent"));
             Assert.False(Assert.Single(Assert.Single(facts.Details).Cells).Matched);
 
-            //◆ A first observation that already matches is that same single read's success.
             page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "ready");
             EffectFacts passed = world.Pages.Perform(world.SingleVerification(session, "#status",
                 ImmutableArray.Create("ready"), TimeSpan.FromSeconds(5)), CancellationToken.None);
@@ -672,9 +657,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Single(passed.Polls);
         }
 
-        //◇ The caller-side negation mutant lives here: it would turn the first two of these into passes, because
-        //◇ neither carries a matched cell. The same scripted answers under the positive polarity show the
-        //◇ difference is the polarity's placement and not the provider's answer.
+        //◇ Reason:
+        //◇   Choice:     Keep the provider answer fixed under both polarities.
+        //◇   Because:    Only per-observation negation can keep unread cells from passing.
         [Fact]
         public void PageLifecycle_NeverPassesANegatedVerification_OnAValueItNeverRead()
         {
@@ -686,7 +671,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             var attribute = new BrowserReadSelection(BrowserReadKind.Attribute, null, null,
                 ImmutableArray<string>.Empty, "value");
 
-            //◆ A read value that does not contain the expected text is the one case the negative passes.
             page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "Something else");
             EffectFacts held = world.Pages.Perform(world.SingleVerification(session, "#combo", expected, Budget,
                 MatchRule.Contains, true, attribute), CancellationToken.None);
@@ -710,8 +694,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(EffectStatus.CompletionUnknown, unknown.Status);
             Assert.Null(unknown.Conclusion);
 
-            //◆ Under the positive polarity the same three answers are the same negatives, so the polarity decides
-            //◆ only what a READ value must be, never whether an unread one counts.
             foreach (ProviderObservation answer in new[] { ScriptedPage.NoCell("target-missing"),
                 ScriptedPage.AbsentCell("value") })
             {
@@ -722,11 +704,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◇ Each rule gets its own world and page because ScriptedPage's call index counts that PAGE's whole life,
-        //◇ not one operation: sharing a page would leave only the very first operation looking like a first
-        //◇ observation, and every later rule would arm its matching answer immediately. With a fresh page per
-        //◇ rule, each rule's own first observation really is the mismatch and its second really would have
-        //◇ matched, so a repoll or a lapse-then-retry is what this case kills.
+        //◆ Invariant:    Use a fresh page per rule because its call index spans that page’s lifetime. The first
+        //◆               observation must be a mismatch and only the next could pass.
         [Fact]
         public void PageLifecycle_SettlesASingleVerificationOnItsFirstObservation_UnderEveryRule()
         {
@@ -750,12 +729,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(ObjectiveResultKind.Failed, failed.Conclusion);
                 Assert.False(failed.BudgetExpired);
                 Assert.False(Assert.Single(failed.Polls).Satisfied);
-                //◆ Exactly one provider read for that settled failure: the matching answer was already armed for
-                //◆ a second one, so a repoll would have found it.
                 Assert.Equal(1, world.Log.Count("page1.Observe:TextContent"));
 
-                //◆ The healthy follow-up on the same page: the value this rule would have matched does pass, on
-                //◆ its own single observation.
                 EffectFacts passed = world.Pages.Perform(world.SingleVerification(session, "#status",
                     ImmutableArray.Create(expectations[at]), TimeSpan.FromSeconds(5), rules[at]),
                     CancellationToken.None);
@@ -765,8 +740,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◇ A typed request can carry such a code, so this is a reachable contract gap, not a proven external one.
-        //◇ Its own expected values are written out here and the comparison is never used as its own oracle.
+        //◆ Scope:
+        //◆   Owns:       A directly supplied undeclared rule reaches the typed boundary.
+        //◆   Excludes:   External vocabulary or wire reachability.
         [Fact]
         public void PageLifecycle_RefusesAnUndeclaredComparisonRule_BeforeAnyProviderUse()
         {
@@ -781,7 +757,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             {
                 Assert.Equal(EffectStatus.Refused, world.Pages.Perform(world.SingleVerification(session,
                     "#greeting", expected, Budget, undeclared), CancellationToken.None).Status);
-                //◆ Refused on an ordinary polling verification and on a pure read too, not only on this one.
                 Assert.Equal(EffectStatus.Refused, world.Pages.Perform(new PerformRequest(session,
                     CommandIntent.VerifyProperty, "#greeting", null, expected, null,
                     TimeSpan.FromMilliseconds(50), world.Cut(Budget),
@@ -790,8 +765,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
             Assert.Equal(0, world.Log.Count("page1.Observe:TextContent"));
 
-            //◆ A declared rule on the same page still performs and still passes, so the refusal is the code's
-            //◆ own and not this arrangement failing to work at all.
             EffectFacts healthy = world.Pages.Perform(world.SingleVerification(session, "#greeting", expected,
                 Budget, MatchRule.OrdinalEquals), CancellationToken.None);
             Assert.Equal(ObjectiveResultKind.Succeeded, healthy.Conclusion);
@@ -821,8 +794,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Budget), CancellationToken.None).Status);
             Assert.Equal(EffectStatus.Refused, world.Pages.Perform(world.Getter(session, "", attribute, Budget),
                 CancellationToken.None).Status);
-            //◆ A read that observes once carries no poll interval, and a polling read requires one: neither is
-            //◆ admitted with the other's shape.
             Assert.Equal(EffectStatus.Refused, world.Pages.Perform(new PerformRequest(session,
                 CommandIntent.ObserveValue, "#cell", null, ImmutableArray<string>.Empty, null,
                 TimeSpan.FromMilliseconds(50), world.Cut(Budget), attribute, true),
@@ -836,9 +807,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(0, world.Log.Count("page1.Observe:TextContent"));
         }
 
-        //◇ The blank set is XML whitespace, which is what normalize-space collapses; U+00A0 and U+2003 are
-        //◇ separately admitted in the same case, so a member using Char.IsWhiteSpace would fail here rather than
-        //◇ silently refuse a real one-character probe.
+        //◇ Reason:
+        //◇   Choice:     Admit U+00A0 and U+2003 controls.
+        //◇   Because:    Char.IsWhiteSpace would silently refuse text the XPath whitespace rule preserves.
         [Fact]
         public void PageLifecycle_RefusesAHalfBlankOrComparedTextProbe_AndAdmitsANonBreakingSpaceAsRealText()
         {
@@ -849,7 +820,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
             foreach (BrowserReadKind kind in new[] { BrowserReadKind.TextProbeFull, BrowserReadKind.TextProbePartial })
             {
-                //◆ Required there: neither side may be absent, empty or XML whitespace alone.
                 foreach (string[] sides in new[]
                 {
                     new[] { (string)null, "t" }, new[] { "v", (string)null }, new[] { null, (string)null },
@@ -859,11 +829,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     Assert.Equal(EffectStatus.Refused, world.Pages.Perform(Probing(world, session, kind,
                         sides[0], sides[1], ImmutableArray<string>.Empty), CancellationToken.None).Status);
 
-                //◆ An authored expected value is refused rather than ignored: the fixed true is this box's own.
                 Assert.Equal(EffectStatus.Refused, world.Pages.Perform(Probing(world, session, kind, "v", "t",
                     ImmutableArray.Create("true")), CancellationToken.None).Status);
 
-                //◆ No rule and no polarity attach to a probe.
                 Assert.Equal(EffectStatus.Refused, world.Pages.Perform(new PerformRequest(session,
                     CommandIntent.VerifyProperty, "#cell", null, ImmutableArray<string>.Empty, null,
                     TimeSpan.FromMilliseconds(50), world.Cut(Budget),
@@ -875,7 +843,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     new BrowserReadSelection(kind, null, null, ImmutableArray<string>.Empty, null, "v", "t"),
                     false, MatchRule.OrdinalEquals, true), CancellationToken.None).Status);
 
-                //◆ And a probe is a property verification alone: no pure read and no wait admits one.
                 foreach (CommandIntent intent in new[] { CommandIntent.ObserveValue, CommandIntent.WaitCondition,
                     CommandIntent.VerifyCollection })
                     Assert.Equal(EffectStatus.Refused, world.Pages.Perform(new PerformRequest(session,
@@ -885,7 +852,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                         CancellationToken.None).Status);
             }
 
-            //◆ Refused elsewhere: a probe side on any other kind is never carried as an unread field.
             foreach (BrowserReadKind kind in new[] { BrowserReadKind.TextContent, BrowserReadKind.ControlValue,
                 BrowserReadKind.ChildElementCount })
             {
@@ -897,12 +863,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     Budget), CancellationToken.None).Status);
             }
 
-            //◆ Nothing above reached the provider.
             Assert.Equal(0, world.Log.Count("page1.Observe:TextProbeFull"));
             Assert.Equal(0, world.Log.Count("page1.Observe:TextProbePartial"));
         }
 
-        //◆ One polling text-probe request of the kind the authored probe shape produces.
         private static PerformRequest Probing(PageLifecycleWorld world, SessionRef session, BrowserReadKind kind,
             string probeValue, string probeText, ImmutableArray<string> expected)
         {
@@ -912,7 +876,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     probeText));
         }
 
-        //◆ EnterText is unchanged beside it, so the two are different acts over identical authored input.
         [Fact]
         public void PageLifecycle_IssuesAReplacementAsItsOwnActingIntent_RequiringAnAttemptAndNoReadSelection()
         {
@@ -928,12 +891,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(1, world.Log.Count("page1.Execute:ReplaceText"));
             Assert.Equal(0, world.Log.Count("page1.Execute:EnterText"));
 
-            //◆ An acting line with no attempt of its own is refused with nothing dispatched.
             Assert.Equal(EffectStatus.Refused, world.Pages.Perform(new PerformRequest(session,
                 CommandIntent.ReplaceText, "#field", "Ada", ImmutableArray<string>.Empty, null,
                 TimeSpan.FromMilliseconds(100), world.Cut(Budget), BrowserReadSelection.None),
                 CancellationToken.None).Status);
-            //◆ And a replacement selects nothing to read: a supplied selection is refused, not ignored.
             Assert.Equal(EffectStatus.Refused, world.Pages.Perform(new PerformRequest(session,
                 CommandIntent.ReplaceText, "#field", "Ada", ImmutableArray<string>.Empty,
                 world.Attempt("replace-2"), TimeSpan.FromMilliseconds(100), world.Cut(Budget),
@@ -942,10 +903,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(1, world.Log.Count("page1.Execute:ReplaceText"));
         }
 
-        //◇ The real local mechanism runs here, not a substitute: a pattern that cannot compile, one that matches
-        //◇ and one that does not are the engine's own answers. The scripted page counts what the browser was
-        //◇ asked, which is how "no engine call for a literal" and "no provider call for an invalid pattern" are
-        //◇ told apart from each other.
+        //◆ Scope:
+        //◆   Owns:       Actual local text-pattern engine over scripted page observations.
+        //◆   Excludes:   A real browser evaluation.
         [Fact]
         public void PageLifecycle_DecidesAFlaggedValueByTheEngine_RefusingAnInvalidPatternBeforeAnyProviderCall()
         {
@@ -957,7 +917,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ImmutableArray<string>.Empty);
             page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "Order 10423");
 
-            //◆ A pattern that holds of the read value passes, and the recorded cell says a pattern decided it.
             EffectFacts held = world.Pages.Perform(Patterned(world, session, text,
                 ImmutableArray.Create("^Order [0-9]+$"), false), CancellationToken.None);
             Assert.Equal(ObjectiveResultKind.Succeeded, held.Conclusion);
@@ -967,7 +926,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(ObservedComparison.PatternMatcher, cell.Matcher);
             Assert.True(cell.Matched);
 
-            //◆ One that does not hold is a settled mismatch, and the negated polarity of the same pattern passes.
             Assert.Equal(ObjectiveResultKind.Failed, world.Pages.Perform(Patterned(world, session, text,
                 ImmutableArray.Create("^Invoice"), false), CancellationToken.None).Conclusion);
             EffectFacts denied = world.Pages.Perform(Patterned(world, session, text,
@@ -976,21 +934,16 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(ObservedComparison.NotPatternMatcher,
                 Assert.Single(Assert.Single(denied.Details).Cells).Matcher);
 
-            //◆ The same spelling as a LITERAL does not hold of that value, so the flag is what decided it.
             Assert.Equal(ObjectiveResultKind.Failed, world.Pages.Perform(world.SingleVerification(session,
                 "#status", ImmutableArray.Create("^Order [0-9]+$"), Budget, selection: text),
                 CancellationToken.None).Conclusion);
             int dispatched = world.Log.Count("page1.Observe:TextContent");
 
-            //◆ An invalid pattern is refused with NO provider call at all: the engine was asked whether it
-            //◆ compiles before the page was taken into use.
             foreach (string invalid in new[] { "(", "[a-", "a{2,1}", "(?<", "\\" })
                 Assert.Equal(EffectStatus.Refused, world.Pages.Perform(Patterned(world, session, text,
                     ImmutableArray.Create(invalid), false), CancellationToken.None).Status);
             Assert.Equal(dispatched, world.Log.Count("page1.Observe:TextContent"));
 
-            //◆ And a wrong vector shape is refused rather than read as all-literal: a length that disagrees with
-            //◆ the expected values, and a present vector marking nothing.
             foreach (ImmutableArray<bool> shape in new[]
             {
                 ImmutableArray.Create(true, false), ImmutableArray<bool>.Empty, ImmutableArray.Create(false)
@@ -999,13 +952,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     CommandIntent.VerifyProperty, "#status", null, ImmutableArray.Create("^Order"), null,
                     TimeSpan.Zero, world.Cut(Budget), text, true, MatchRule.OrdinalEquals, false, shape),
                     CancellationToken.None).Status);
-            //◆ A flagged value that is empty names no pattern and is refused before the engine.
             Assert.Equal(EffectStatus.Refused, world.Pages.Perform(Patterned(world, session, text,
                 ImmutableArray.Create(""), false), CancellationToken.None).Status);
             Assert.Equal(dispatched, world.Log.Count("page1.Observe:TextContent"));
 
-            //◆ A pattern reaches text, a control value and a named attribute, and nothing that is not text: a
-            //◆ count, either fixed boolean probe and a visibility answer each refuse one.
             foreach (BrowserReadKind carried in new[] { BrowserReadKind.ControlValue, BrowserReadKind.Attribute })
             {
                 var reading = new BrowserReadSelection(carried, null, null, ImmutableArray<string>.Empty,
@@ -1023,8 +973,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(EffectStatus.Refused, world.Pages.Perform(Patterned(world, session, refused,
                     ImmutableArray.Create("^Order"), false), CancellationToken.None).Status);
 
-            //◆ A searching literal rule cannot carry a pattern on a scalar verification: the pattern already
-            //◆ occupies the match slot.
             foreach (MatchRule rule in new[] { MatchRule.Contains, MatchRule.StartsWith,
                 MatchRule.EqualsAsciiIgnoreCase })
                 Assert.Equal(EffectStatus.Refused, world.Pages.Perform(new PerformRequest(session,
@@ -1062,18 +1010,14 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Null(unknown.Conclusion);
             }
 
-            //◆ `.*` holds of every string, so each leg above would have passed had an unread value been handed
-            //◆ to the engine or read as the empty one -- and under negation it would have passed as a false.
             page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "anything");
             Assert.Equal(ObjectiveResultKind.Succeeded, world.Pages.Perform(Patterned(world, session, text,
                 ImmutableArray.Create(".*"), false), CancellationToken.None).Conclusion);
         }
 
-        //◆ The operation still concludes, and the page is healthy after it: the next ordinary verification runs
-        //◆  and passes.
-        //◇ The pattern is a real catastrophic backtracker against a real non-matching value, so the engine's own
-        //◇ ceiling is what ends it. No sleep and no clock ordinal is used, and the assertion is on the OUTCOME
-        //◇ class rather than on a wall-clock number, because the exact elapsed time is not this case's claim.
+        //◇ Reason:
+        //◇   Choice:     Use real catastrophic backtracking and require healthy follow-up.
+        //◇   Because:    The intended evidence is the result partition, not an elapsed-time benchmark.
         [Fact]
         public void PageLifecycle_LeavesASlowPatternUndecided_WithoutAFalsePositiveAndWithAHealthyFollowUp()
         {
@@ -1091,23 +1035,17 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             {
                 EffectFacts slow = world.Pages.Perform(Patterned(world, session, text,
                     ImmutableArray.Create(Catastrophic), negated), CancellationToken.None);
-                //◆ Whatever the engine did with its ceiling, the one thing that must never happen is a pass:
-                //◆ not under the positive polarity, where nothing matched, and not under the negated one,
-                //◆ where an unestablished reading is not a proven mismatch.
                 Assert.NotEqual(ObjectiveResultKind.Succeeded, slow.Conclusion);
             }
 
-            //◆ Healthy afterwards: the same page answers an ordinary literal verification.
             page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "ready");
             Assert.Equal(ObjectiveResultKind.Succeeded, world.Pages.Perform(world.SingleVerification(session,
                 "#status", ImmutableArray.Create("ready"), Budget, selection: text),
                 CancellationToken.None).Conclusion);
         }
 
-        //◇ The real engine's own ceiling ends the evaluation while the operation cut is still wide open, so the
-        //◇ unestablished answer is the engine's cap rather than the operation's expiry -- which is exactly the
-        //◇ state in which a settled negative would have been wrong. The pattern is a real catastrophic
-        //◇ backtracker against a real non-matching value; no sleep and no clock ordinal is used.
+        //◆ Invariant:    The pattern engine ceiling expires while the operation budget stays open; no sleep or clock
+        //◆               ordinal selects the boundary.
         [Fact]
         public void PageLifecycle_LeavesOneObservationUnestablished_WhenItsOwnPatternWasNeverDecided()
         {
@@ -1125,25 +1063,19 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             {
                 EffectFacts undecided = world.Pages.Perform(Patterned(world, session, text,
                     ImmutableArray.Create(Catastrophic), negated), CancellationToken.None);
-                //◆ Unestablished, not a settled negative: no conclusion at all, and the budget did not expire.
                 Assert.Equal(EffectStatus.CompletionUnknown, undecided.Status);
                 Assert.Null(undecided.Conclusion);
                 Assert.False(undecided.BudgetExpired);
-                //◆ The provider's own part of the read did complete, which is what makes the old rule's
-                //◆ settled-negative tempting and wrong.
                 Assert.True(undecided.CompletionObserved);
                 Assert.False(Assert.Single(Assert.Single(undecided.Details).Cells).Matched);
             }
 
-            //◆ The literal law is untouched: one observation of a real mismatch is still a settled Failed.
             page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "loading");
             EffectFacts literal = world.Pages.Perform(world.SingleVerification(session, "#status",
                 ImmutableArray.Create("ready"), Budget, selection: text), CancellationToken.None);
             Assert.Equal(EffectStatus.Concluded, literal.Status);
             Assert.Equal(ObjectiveResultKind.Failed, literal.Conclusion);
 
-            //◆ And a flagged position whose cell read no text was never asked, so it keeps the unread cell's own
-            //◆ law: one observation of it is still settled, under both polarities.
             page.OnObserve = call => ScriptedPage.AbsentCell("text");
             foreach (bool negated in new[] { false, true })
             {
@@ -1153,7 +1085,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(ObjectiveResultKind.Failed, unread.Conclusion);
             }
 
-            //◆ Healthy afterwards: the same page answers an ordinary literal verification and a decided pattern.
             page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "ready");
             Assert.Equal(ObjectiveResultKind.Succeeded, world.Pages.Perform(world.SingleVerification(session,
                 "#status", ImmutableArray.Create("ready"), Budget, selection: text),
@@ -1162,17 +1093,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ImmutableArray.Create("^rea.y$"), false), CancellationToken.None).Conclusion);
         }
 
-        //◆ A WAIT is not exempt from an undecided pattern at expiry either: WaitExpired is not neutral on its
-        //◆ own, and under every WaitIntent but Neutral the authored line's own policy reduces it to a definite
-        //◆ failure -- so an engine that answered nothing would arrive there as a proven negative.
-        //◆ The literal expiry law beside it is untouched, which is the behaviour real runs depend on: a literal
-        //◆ verification that expired is Failed whether its value mismatched OR would have matched, and a
-        //◆ literal wait that expired is still WaitExpired. Every leg still states the expired budget itself,
-        //◆ because the caller's own execution-deadline rule reads that fact.
-        //◇ The clock is advanced INSIDE the observe call, so the budget ends after the page was read and before
-        //◇ the comparison -- the one ordering in which the old rule turned an unestablished reading into a
-        //◇ settled failure. The pattern used here genuinely MATCHES the observed value, so neither a mismatch
-        //◇ nor a bad pattern can account for the outcome: only the fact that it was never asked.
+        //◇ Reason:
+        //◇   Choice:     Advance inside Observe with a pattern that genuinely matches.
+        //◇   Because:    The page reads before expiry but evaluation is unasked. A non-neutral WaitExpired can become a
+        //◇               definite authored failure, so unknown is required. Literal controls keep normal expiry and all
+        //◇               legs preserve the budget fact.
         [Fact]
         public void PageLifecycle_ConcludesNothingForAnUndecidedPattern_WhenTheBudgetEndedBeforeItWasAsked()
         {
@@ -1194,15 +1119,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     ImmutableArray.Create("^ready$"), negated), CancellationToken.None);
                 Assert.Equal(EffectStatus.CompletionUnknown, expired.Status);
                 Assert.Null(expired.Conclusion);
-                //◆ The expired budget is still stated: it is a fact about the budget, not about the objective.
                 Assert.True(expired.BudgetExpired);
-                //◆ The page WAS read, and the one cell matched under neither polarity.
                 Assert.True(expired.CompletionObserved);
                 Assert.False(Assert.Single(Assert.Single(expired.Details).Cells).Matched);
             }
 
-            //◆ A literal verification expiring the same way is Failed, exactly as it always was -- both when its
-            //◆ value mismatched and when it would have matched, because the cut is read elapsed-first.
             foreach (string observedText in new[] { "loading", "ready" })
             {
                 page.OnObserve = call =>
@@ -1217,10 +1138,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.True(literal.BudgetExpired);
             }
 
-            //◆ A WAIT whose pattern was never asked concludes nothing either. Its own flags make it a typed
-            //◆ regex wait, which this box's accepted layout admits on TextContent, and WaitExpired there is not
-            //◆ a neutral statement: the authored line reduces it to a definite failure under every WaitIntent
-            //◆ but Neutral, so an engine that answered nothing must not reach that reduction.
             page.OnObserve = call =>
             {
                 world.Clock.Advance(Budget + TimeSpan.FromSeconds(1));
@@ -1233,9 +1150,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Null(waited.Conclusion);
             Assert.True(waited.BudgetExpired);
 
-            //◆ The same wait with no flags at all is a LITERAL wait, and it keeps WaitExpired exactly as it
-            //◆ always had. One variable differs between this leg and the one above -- whether the row's value is
-            //◆ read as a pattern -- so the change above cannot be reaching ordinary waits.
             EffectFacts literalWait = world.Pages.Perform(PatternWait(world, session, text,
                 ImmutableArray.Create("^ready$"), default(ImmutableArray<bool>), TimeSpan.FromMilliseconds(10),
                 Budget), CancellationToken.None);
@@ -1244,7 +1158,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.True(literalWait.BudgetExpired);
         }
 
-        //◆ One polling wait on a text read, with or without a pattern vector.
         private static PerformRequest PatternWait(PageLifecycleWorld world, SessionRef session,
             BrowserReadSelection selection, ImmutableArray<string> expected, ImmutableArray<bool> flags,
             TimeSpan interval, TimeSpan bound)
@@ -1253,11 +1166,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 interval, world.Cut(bound), selection, false, MatchRule.OrdinalEquals, false, flags);
         }
 
-        //◇ Only the reading after the engine is scripted unreadable, and the threshold is calibrated from the
-        //◇ count observed INSIDE the observe call, so the case does not depend on counting the reads this
-        //◇ Protocol makes before it. The pattern genuinely matches the observed value, so the same request with
-        //◇ every reading available concludes Succeeded -- which is exactly what the old fallback would have
-        //◇ concluded here, from a clock that no longer stood for when the comparison happened.
+        //◇ Reason:
+        //◇   Choice:     Calibrate the unreadable closing read inside the actual Observe call.
+        //◇   Because:    Reusing the pre-engine clock would falsely pass the matching pattern; the healthy leg makes
+        //◇               that error visible.
         [Fact]
         public void PageLifecycle_KeepsNoReadingAtAll_WhenTheClockAfterThePatternEngineCannotBeRead()
         {
@@ -1280,22 +1192,18 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Null(unread.Conclusion);
             Assert.Null(unread.Ended);
             Assert.False(unread.BudgetExpired);
-            //◆ The observation it did make is still carried: this is an unknown about the clock, not about the page.
             Assert.Single(Assert.Single(unread.Details).Cells);
 
-            //◆ The discriminator: with every reading available the same request concludes Succeeded.
             world.Host.Unreadable = null;
             page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "ready");
             Assert.Equal(ObjectiveResultKind.Succeeded, world.Pages.Perform(Patterned(world, session, text,
                 ImmutableArray.Create("^ready$"), false), CancellationToken.None).Conclusion);
         }
 
-        //◇ Three legs over one arrangement, each ending by the cut and differing in ONE thing. The timeout is a
-        //◇ real catastrophic backtracker against a real non-matching value under the engine's own ceiling, with
-        //◇ the operation cut still wide open -- so it is the engine that failed to answer, not the budget that
-        //◇ ran out before it was asked, which is the other case and has its own Fact above. The budget then ends
-        //◇ while the operation waits between polls, so the provider use is refused rather than re-read, and the
-        //◇ answer rests on the last poll that actually happened. No sleep and no clock ordinal is used.
+        //◇ Reason:
+        //◇   Choice:     Run the engine ceiling before the operation cut, then expire between polls.
+        //◇   Because:    The answer must come from the last actual poll, not a refused re-read. A later settled
+        //◇               mismatch is the discriminating control.
         [Fact]
         public void PageLifecycle_ConcludesNothingForATimedOutRegexWait_AndStillExpiresOneThatWasAnswered()
         {
@@ -1306,8 +1214,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             TimeSpan interval = TimeSpan.FromMilliseconds(100);
             TimeSpan bound = TimeSpan.FromSeconds(1);
 
-            //◆ Every poll's engine times out, and the budget ends between polls: unestablished, with the expired
-            //◆ budget still stated and no conclusion of any kind.
             {
                 var world = World();
                 var page = new ScriptedPage(world.Log, "page1");
@@ -1323,14 +1229,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(EffectStatus.CompletionUnknown, timedOut.Status);
                 Assert.Null(timedOut.Conclusion);
                 Assert.True(timedOut.BudgetExpired);
-                //◆ The page was read and the value observed; what the row asked about it was never decided.
                 Assert.True(timedOut.CompletionObserved);
                 Assert.False(Assert.Single(Assert.Single(timedOut.Details).Cells).Matched);
                 Assert.Equal(undecidable, Assert.Single(Assert.Single(timedOut.Details).Cells).ProtectedObserved);
             }
 
-            //◆ One variable changed: a LATER poll settles a real mismatch. The wait expires as it always did,
-            //◆ because a settled read followed by the budget ending is a known negative.
             {
                 var world = World();
                 var page = new ScriptedPage(world.Log, "page1");
@@ -1341,7 +1244,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 var run = new Background<EffectFacts>(() => world.Pages.Perform(PatternWait(world, session, text,
                     ImmutableArray.Create(Catastrophic), ImmutableArray.Create(true), interval, bound),
                     CancellationToken.None));
-                //◆ The first advance leaves the cut open, so a second poll really happens; the second ends it.
                 world.Clock.AwaitArmed(interval, 1);
                 world.Clock.Advance(interval);
                 world.Clock.AwaitArmed(interval, 2);
@@ -1350,14 +1252,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(EffectStatus.Concluded, settled.Status);
                 Assert.Equal(ObjectiveResultKind.WaitExpired, settled.Conclusion);
                 Assert.True(settled.BudgetExpired);
-                //◆ Two real polls, neither satisfied, and the last one's own observed value is the recorded one.
                 Assert.Equal(2, settled.Polls.Length);
                 Assert.All(settled.Polls, poll => Assert.False(poll.Satisfied));
                 Assert.Equal("b", Assert.Single(Assert.Single(settled.Details).Cells).ProtectedObserved);
             }
 
-            //◆ And the literal wait this change must not reach: the same spelling, read as text rather than as a
-            //◆ pattern, never matching, ending the same way. WaitExpired, exactly as before.
             {
                 var world = World();
                 var page = new ScriptedPage(world.Log, "page1");
@@ -1376,11 +1275,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◇ The first position is the catastrophic pattern, so the engine's own cap ends it unestablished; the
-        //◇ other two are patterns that genuinely DO match their values, so the row's failure to pass can only
-        //◇ come from the first. This is also the shape in which a decision vector left at its own default would
-        //◇ have been dangerous: a position the evaluation never reached still read text, so `read` is true for
-        //◇ it and a default asserting a match would have become real match evidence.
+        //◇ Reason:
+        //◇   Choice:     Make later positions genuinely match.
+        //◇   Because:    An unasked but observed position still has default Undecided; that default cannot become match
+        //◇               evidence.
         [Fact]
         public void PageLifecycle_RecordsNoMatchForAPositionItNeverAsked_WhenEvaluationStopsPartway()
         {
@@ -1399,14 +1297,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 world.Cut(Budget), row, true, MatchRule.OrdinalEquals, false,
                 ImmutableArray.Create(true, true, true)), CancellationToken.None);
 
-            //◆ The row is not satisfied, and it is not a settled negative either: its own evaluation did not
-            //◆ finish, so nothing about it was established.
             Assert.NotEqual(ObjectiveResultKind.Succeeded, partial.Conclusion);
             Assert.Equal(EffectStatus.CompletionUnknown, partial.Status);
             Assert.Null(partial.Conclusion);
         }
 
-        //◆ One single-observation property verification whose one expected value is a pattern.
         private static PerformRequest Patterned(PageLifecycleWorld world, SessionRef session,
             BrowserReadSelection selection, ImmutableArray<string> expected, bool negated)
         {
@@ -1415,8 +1310,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ImmutableArray.Create(true));
         }
 
-        //◇ Every refusal is checked against the scripted port, so one admitted and quietly ignored would show
-        //◇ as a dispatch here rather than as a passing assertion.
+        //◆ Invariant:    Require each refusal to avoid dispatch; ignoring an invalid input after admission would fail.
         [Fact]
         public void PageLifecycle_AdmitsASelectorCountOnItsThreeReadingIntents_AndRefusesANoncanonicalCount()
         {
@@ -1427,7 +1321,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             var counting = new BrowserReadSelection(BrowserReadKind.SelectorMatchCount, null, null,
                 ImmutableArray<string>.Empty);
 
-            //◆ Admitted: a comparing verification, a wait and a pure read, each with its own expected count.
             page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "3");
             Assert.Equal(ObjectiveResultKind.Succeeded, world.Pages.Perform(world.SingleVerification(session,
                 "#rows", ImmutableArray.Create("3"), Budget, selection: counting),
@@ -1436,7 +1329,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 counting, Budget), CancellationToken.None).Conclusion);
             Assert.Equal(2, world.Log.Count("page1.Observe:SelectorMatchCount"));
 
-            //◆ The negated polarity is this count's own condition on its comparing intents.
             page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "2");
             Assert.Equal(ObjectiveResultKind.Succeeded, world.Pages.Perform(new PerformRequest(session,
                 CommandIntent.VerifyProperty, "#rows", null, ImmutableArray.Create("0"), null, TimeSpan.Zero,
@@ -1445,10 +1337,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
             int dispatched = world.Log.Count("page1.Observe:SelectorMatchCount");
 
-            //◆ A pure read compares nothing, so neither a rule nor a polarity attaches to it.
             foreach (PerformRequest refused in new[]
             {
-                //◆ The three searching rules mean nothing over a number, on either comparing intent.
                 Counted(world, session, counting, CommandIntent.VerifyProperty, ImmutableArray.Create("3"),
                     MatchRule.Contains, false),
                 Counted(world, session, counting, CommandIntent.VerifyProperty, ImmutableArray.Create("3"),
@@ -1457,8 +1347,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     MatchRule.EqualsAsciiIgnoreCase, false),
                 Counted(world, session, counting, CommandIntent.ObserveValue, ImmutableArray<string>.Empty,
                     MatchRule.OrdinalEquals, true),
-                //◆ And each intent's own expected-count arity stands: a comparing one needs exactly one, a pure
-                //◆ read none, and a collection verification does not admit this kind at all.
                 Counted(world, session, counting, CommandIntent.VerifyProperty, ImmutableArray<string>.Empty,
                     MatchRule.OrdinalEquals, false),
                 Counted(world, session, counting, CommandIntent.WaitCondition,
@@ -1471,13 +1359,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(EffectStatus.Refused,
                     world.Pages.Perform(refused, CancellationToken.None).Status);
 
-            //◆ Only the canonical spelling crosses; everything else is refused before any provider call.
             foreach (string noncanonical in new[] { "", " ", "0 ", " 0", "00", "01", "+1", "-1", "1.0", "1,0",
                 "1e3", "one", "١", "2147483648", "99999999999999999999" })
                 Assert.Equal(EffectStatus.Refused, world.Pages.Perform(world.SingleVerification(session, "#rows",
                     ImmutableArray.Create(noncanonical), Budget, selection: counting),
                     CancellationToken.None).Status);
-            //◆ Zero, one and the largest Int32 are canonical.
             foreach (string canonical in new[] { "0", "1", "2147483647" })
             {
                 page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, canonical);
@@ -1486,11 +1372,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     CancellationToken.None).Conclusion);
             }
 
-            //◆ Not one of the refusals above reached the browser.
             Assert.Equal(dispatched + 3, world.Log.Count("page1.Observe:SelectorMatchCount"));
 
-            //◆ The negated polarity is still refused for the wait shapes that are not counts, so nothing else
-            //◆ gained it: this admission is the counting kind's own.
             foreach (BrowserReadKind other in new[] { BrowserReadKind.Visibility, BrowserReadKind.TextContent })
                 Assert.Equal(EffectStatus.Refused, world.Pages.Perform(new PerformRequest(session,
                     CommandIntent.WaitCondition, "#rows", null,
@@ -1501,10 +1384,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     MatchRule.OrdinalEquals, true), CancellationToken.None).Status);
         }
 
-        //◆ Zero is a counted value rather than an absence, and an absence is never read as a zero.
-        //◇ The two completed-but-countless shapes answer the existing unestablished path rather than Failed.
-        //◇ They were asserted as Failed when only the provider's status was consulted; a completed call that
-        //◇ answered no count supports neither "this many" nor "not this many".
         [Fact]
         public void PageLifecycle_SettlesASelectorCountOnlyOnACompletedObservation_NeverOnAnUnreadOne()
         {
@@ -1515,7 +1394,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             var counting = new BrowserReadSelection(BrowserReadKind.SelectorMatchCount, null, null,
                 ImmutableArray<string>.Empty);
 
-            //◆ Zero is an observed count, and it satisfies an authored zero.
             page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "0");
             EffectFacts none = world.Pages.Perform(world.SingleVerification(session, "#rows",
                 ImmutableArray.Create("0"), Budget, selection: counting), CancellationToken.None);
@@ -1525,14 +1403,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal("0", counted.ProtectedExpected);
             Assert.True(counted.Matched);
 
-            //◆ A different count is a settled mismatch, not an expiry.
             EffectFacts other = world.Pages.Perform(world.SingleVerification(session, "#rows",
                 ImmutableArray.Create("1"), Budget, selection: counting), CancellationToken.None);
             Assert.Equal(ObjectiveResultKind.Failed, other.Conclusion);
             Assert.False(other.BudgetExpired);
 
-            //◆ Under negation an observed zero is the one thing that does NOT pass, and any other observed
-            //◆ count does.
             Assert.Equal(ObjectiveResultKind.Failed, world.Pages.Perform(Counted(world, session, counting,
                 CommandIntent.VerifyProperty, ImmutableArray.Create("0"), MatchRule.OrdinalEquals, true),
                 CancellationToken.None).Conclusion);
@@ -1541,10 +1416,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 CommandIntent.VerifyProperty, ImmutableArray.Create("0"), MatchRule.OrdinalEquals, true),
                 CancellationToken.None).Conclusion);
 
-            //◆ No cell at all, a cell carrying no text, and an unreadable evaluation each establish NO count,
-            //◆ under BOTH polarities: none is read as a number, so none passes a negated check and none is this
-            //◆ operation's negative either. The first two are COMPLETED calls, which is the point: the provider
-            //◆ finishing is not the same as the count being answered.
             foreach (Func<PageCall, ProviderObservation> countless in new Func<PageCall, ProviderObservation>[]
             {
                 call => ScriptedPage.NoCell("target-missing"),
@@ -1564,9 +1435,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 }
             }
 
-            //◆ And the ordinary text verification beside them is untouched: a completed read of a value that
-            //◆ does not match IS that row's settled negative, because a text read's negative rests on the text
-            //◆ it read and this narrowing is the counting kind's alone.
             var text = new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
                 ImmutableArray<string>.Empty);
             page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "loading");
@@ -1576,22 +1444,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(ObjectiveResultKind.Failed, literal.Conclusion);
         }
 
-        //◆ A count's expiry answer depends on whether a count was ever READ, not on how the time ran out. Four
-        //◆ shapes establish no count and each answers the existing unestablished path with the expired budget
-        //◆ still stated: the cut ending before the operation was even registered, so no read was attempted at
-        //◆ all; one single observation that answered no count; every poll of a polling wait answering none; and
-        //◆ a poll that DID observe a count followed by a later attempted read that established none.
-        //◆ That last one is the distinction this Fact exists for. A prior miss is not this operation's current
-        //◆ answer: a later attempted read that came back unresolved leaves the comparison unestablished, because
-        //◆ the count it may conclude from is the one its last attempted read established.
-        //◆ Expiry merely BETWEEN polls after a miss observed WITHIN the cut, with no later attempted read, keeps
-        //◆ P29's WaitExpired and its recorded count -- asserted here beside the others so the two are told
-        //◆ apart in one place. A count whose number first arrives AT expiry is the other side of that same
-        //◆ line: it is retained as evidence and establishes neither polarity, match or miss.
-        //◇ Every leg ends by the same cut and differs in ONE thing: whether a count was read, and when. The
-        //◇ unresolved polls take the two shapes a real provider gives -- a settled-looking cell under an
-        //◇ unsettled status, and an answer carrying no cell -- so neither the status gate nor the observed-cell
-        //◇ gate can be the only thing holding. No sleep and no clock ordinal is used.
+        //◇ Reason:
+        //◇   Choice:     Compare expiry between polls with a later unresolved attempted read.
+        //◇   Because:    An earlier in-budget miss is retained only if no later read superseded it. A count arriving at
+        //◇               expiry remains visible but establishes neither polarity. Exercise both unsettled and
+        //◇               missing-cell shapes so neither gate alone suffices.
         [Fact]
         public void PageLifecycle_ConcludesNothingForACountItNeverRead_AndStillExpiresOneItDid()
         {
@@ -1600,7 +1457,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             TimeSpan interval = TimeSpan.FromMilliseconds(100);
             TimeSpan bound = TimeSpan.FromSeconds(1);
 
-            //◆ Expired before registration: no read was attempted, so there is no number to be wrong about.
             {
                 var world = World();
                 var page = new ScriptedPage(world.Log, "page1");
@@ -1611,12 +1467,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(EffectStatus.CompletionUnknown, unregistered.Status);
                 Assert.Null(unregistered.Conclusion);
                 Assert.True(unregistered.BudgetExpired);
-                //◆ Nothing was read, and the browser was never asked.
                 Assert.Empty(unregistered.Polls);
                 Assert.Equal(0, world.Log.Count("page1.Observe:SelectorMatchCount"));
             }
 
-            //◆ One single observation that answered no count, with the budget ending in the same read.
             {
                 var world = World();
                 var page = new ScriptedPage(world.Log, "page1");
@@ -1635,7 +1489,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Single(once.Polls);
             }
 
-            //◆ Every poll answers no count: two real attempts, neither establishing one.
             {
                 var world = World();
                 var page = new ScriptedPage(world.Log, "page1");
@@ -1655,8 +1508,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(2, unreadable.Polls.Length);
             }
 
-            //◆ An observed miss followed by a later attempted read that established nothing. The later read
-            //◆ carries a count-shaped cell under an UNSETTLED status, which establishes no count at all.
             {
                 var world = World();
                 var page = new ScriptedPage(world.Log, "page1");
@@ -1675,13 +1526,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(EffectStatus.CompletionUnknown, overtaken.Status);
                 Assert.Null(overtaken.Conclusion);
                 Assert.True(overtaken.BudgetExpired);
-                //◆ The earlier miss was real and is still recorded; it is simply not this operation's answer.
                 Assert.Equal(2, overtaken.Polls.Length);
                 Assert.All(overtaken.Polls, poll => Assert.False(poll.Satisfied));
             }
 
-            //◆ P29's case, unchanged: an observed miss and then expiry BETWEEN polls, with no later attempted
-            //◆ read. One real count was read, nothing later put it in doubt, and the budget ran out.
             {
                 var world = World();
                 var page = new ScriptedPage(world.Log, "page1");
@@ -1700,10 +1548,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal("3", Assert.Single(Assert.Single(expired.Details).Cells).ProtectedObserved);
             }
 
-            //◆ And a count whose number first arrives AT expiry establishes NEITHER polarity. The operation was
-            //◆ already over, so "this many" and "not this many" are both claims about a page state nobody was
-            //◆ still entitled to read -- and that holds whether the late number matches or misses. It is kept as
-            //◆ evidence: the cell, its observed value and the match it would have made all read back.
             foreach (string authored in new[] { "0", "1" })
             {
                 var world = World();
@@ -1720,7 +1564,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(EffectStatus.CompletionUnknown, late.Status);
                 Assert.Null(late.Conclusion);
                 Assert.True(late.BudgetExpired);
-                //◆ Retained, not discarded: the number that arrived is still this fact's own observation.
                 ComparisonCell lateCell = Assert.Single(Assert.Single(late.Details).Cells);
                 Assert.Equal("0", lateCell.ProtectedObserved);
                 Assert.Equal(authored, lateCell.ProtectedExpected);
@@ -1728,12 +1571,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◆ The conclusion is Unobservable, carrying the observations the read did make. The same provider
-        //◆ answer must not mean one thing inside the budget and another at its edge, which is what it did when
-        //◆ the expiry branch reached it first.
-        //◇ Three legs, one variable: whether the cut had lapsed when the failure was answered, and whether the
-        //◇ read is a count at all. The expired leg advances the clock inside the observe call, so the failure
-        //◇ and the expiry are coincident rather than ordered -- the case in which the old answer flipped.
+        //◇ Reason:
+        //◇   Choice:     Make provider failure and cut lapse coincide inside Observe.
+        //◇   Because:    A definite failed selector-count evaluation stays Unobservable at either side of the cut. Text
+        //◇               failure is the control.
         [Fact]
         public void PageLifecycle_ConcludesACountUnobservable_WhenItsProviderDefinitelyFailed()
         {
@@ -1742,7 +1583,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             var text = new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
                 ImmutableArray<string>.Empty);
 
-            //◆ Inside the budget: Unobservable, with the budget's own fact false.
             {
                 var world = World();
                 var page = new ScriptedPage(world.Log, "page1");
@@ -1754,13 +1594,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(EffectStatus.Concluded, failed.Status);
                 Assert.Equal(ObjectiveResultKind.Unobservable, failed.Conclusion);
                 Assert.False(failed.BudgetExpired);
-                //◆ The observations the read did make are carried, and the provider's own completion fact stands.
                 Assert.True(failed.CompletionObserved);
                 Assert.Single(failed.Polls);
                 Assert.Single(failed.Details);
             }
 
-            //◆ Coincident with expiry: the SAME conclusion, with the budget's own fact true.
             {
                 var world = World();
                 var page = new ScriptedPage(world.Log, "page1");
@@ -1780,8 +1618,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Single(expired.Polls);
             }
 
-            //◆ And the control: a text read's provider failure is still that row's Failed, inside the budget and
-            //◆ at its edge alike. One variable differs from the legs above -- the read kind.
             foreach (bool advance in new[] { false, true })
             {
                 var world = World();
@@ -1801,12 +1637,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◆ Both directions are proved on real observed numbers -- a removal awaiting zero, and an appearance
-        //◆  awaiting not-zero -- because a count wait that only ever settled on its first read, or that read the
-        //◆  clock instead of the page, would show as one poll here.
-        //◇ The whole cut is this world's own budget and the clock is advanced exactly once, by the authored
-        //◇ interval, so the second read happens because the interval elapsed and not because anything slept.
-        //◇ The expected numbers are literals authored here; nothing computes them from the subject.
+        //◇ Reason:
+        //◇   Choice:     Advance one authored interval in each count direction.
+        //◇   Because:    Second poll requires actual elapsed cadence; a first-read-only or clock-only result cannot
+        //◇               pass.
         [Fact]
         public void PageLifecycle_SettlesACountWaitOnTheLaterPoll_AfterWitnessingTheFirstNumberUnsatisfied()
         {
@@ -1814,7 +1648,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ImmutableArray<string>.Empty);
             TimeSpan interval = TimeSpan.FromMilliseconds(100);
 
-            //◆ A removal: three matches, then none, awaiting zero.
             var world = World();
             var page = new ScriptedPage(world.Log, "page1");
             world.Chrome.Prepare(page);
@@ -1834,7 +1667,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.False(facts.Polls[0].Satisfied);
             Assert.True(facts.Polls[1].Satisfied);
             Assert.Equal(2, world.Log.Count("page1.Observe:SelectorMatchCount"));
-            //◆ The settling observation is the changed count, compared against the authored one.
             ComparisonCell settled = Assert.Single(Assert.Single(facts.Details).Cells);
             Assert.Equal("0", settled.ProtectedObserved);
             Assert.Equal("0", settled.ProtectedExpected);
@@ -1842,8 +1674,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.True(facts.CompletionObserved);
             Assert.False(facts.DeliveryObserved);
 
-            //◆ An appearance: none, then two, awaiting NOT zero. The negated polarity is this wait's whole
-            //◆ condition, and an observed zero is what must leave it unsatisfied on the first poll.
             var appearing = World();
             var second = new ScriptedPage(appearing.Log, "page1");
             appearing.Chrome.Prepare(second);
@@ -1866,11 +1696,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.True(appearedCell.Matched);
         }
 
-        //◆ What an expiry MEANS for the caller is the authored line's own WaitIntent rule, which this request
-        //◆  does not carry and this box never decides.
-        //◇ The clock is advanced by the whole bound exactly once, so the expiry is the cut's and the recorded
-        //◇ poll is a real completed read of a real number -- a wait that expired without observing anything, or
-        //◇ one that turned the mismatch into a settled failure, would each differ here.
+        //◆ Scope:
+        //◆   Owns:       One completed numeric mismatch followed by expiry on the supplied cut.
+        //◆   Excludes:   The authored WaitIntent interpretation of expiry.
         [Fact]
         public void PageLifecycle_ExpiresACountWaitOnAPersistentMismatch_KeepingItsObservedCount()
         {
@@ -1880,7 +1708,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             {
                 var world = World();
                 var page = new ScriptedPage(world.Log, "page1");
-                //◆ The one number this page ever reports, and the authored one it never equals.
                 page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed,
                     negated ? "0" : "3");
                 world.Chrome.Prepare(page);
@@ -1894,7 +1721,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(EffectStatus.Concluded, facts.Status);
                 Assert.Equal(ObjectiveResultKind.WaitExpired, facts.Conclusion);
                 Assert.True(facts.BudgetExpired);
-                //◆ The mismatch was observed: one completed poll, unsatisfied, over a real counted cell.
                 Assert.False(Assert.Single(facts.Polls).Satisfied);
                 Assert.True(facts.CompletionObserved);
                 ComparisonCell mismatched = Assert.Single(Assert.Single(facts.Details).Cells);
@@ -1905,7 +1731,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◆ One polling selector-count wait with the stated authored count, polarity, interval and whole bound.
         private static PerformRequest CountWait(PageLifecycleWorld world, SessionRef session,
             BrowserReadSelection counting, ImmutableArray<string> expected, bool negated, TimeSpan interval,
             TimeSpan bound)
@@ -1914,7 +1739,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 interval, world.Cut(bound), counting, false, MatchRule.OrdinalEquals, negated);
         }
 
-        //◆ One selector-count request on the stated intent, expectation, rule and polarity.
         private static PerformRequest Counted(PageLifecycleWorld world, SessionRef session,
             BrowserReadSelection counting, CommandIntent intent, ImmutableArray<string> expected,
             MatchRule match, bool negated)
@@ -1925,10 +1749,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 match, negated);
         }
 
-        //◇ Frozen single here, which is how the ambient verification point issues this row, so each outcome is one
-        //◇ observation's own and no clock choreography is needed to attribute it. The sides are a non-breaking
-        //◇ space and an em space, which are real text to this boundary, so a member refusing them as blank would
-        //◇ fail here rather than quietly refusing a legitimate probe.
+        //◇ Reason:
+        //◇   Choice:     Use real non-breaking and em-space probe sides on a frozen single observation.
+        //◇   Because:    Rejecting them as XML blank would fail before observation.
         [Fact]
         public void PageLifecycle_SettlesATextProbeOnlyOnACompletedFalse_KeepingMissingAbsentAndUnknownDistinct()
         {
@@ -1943,12 +1766,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
                 page.OnObserve = call =>
                 {
-                    //◆ The provider receives this selection whole, including both sides: the predicate it is
-                    //◆ asked for is the one the row authored, not a kind alone.
                     Assert.Equal(kind, call.ReadSelection.Kind);
                     Assert.Equal(" ", call.ReadSelection.ProbeValue);
                     Assert.Equal(" ", call.ReadSelection.ProbeText);
-                    //◆ And no expected value crosses: comparison is this box's.
                     return ScriptedPage.Observation(ProviderOperationStatus.Completed, "true");
                 };
                 EffectFacts held = world.Pages.Perform(world.SingleVerification(session, "#cell",
@@ -1960,7 +1780,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal("true", passed.ProtectedObserved);
                 Assert.True(passed.Matched);
 
-                //◆ A completed false is the settled negative, and it is settled rather than expired.
                 page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "false");
                 EffectFacts denied = world.Pages.Perform(world.SingleVerification(session, "#cell",
                     ImmutableArray<string>.Empty, Budget, selection: probe), CancellationToken.None);
@@ -1971,27 +1790,23 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal("false", refused.ProtectedObserved);
                 Assert.False(refused.Matched);
 
-                //◆ A target that is not there carries no cell, and is Failed WITHOUT an observed false.
                 page.OnObserve = call => ScriptedPage.NoCell("target-missing");
                 EffectFacts missing = world.Pages.Perform(world.SingleVerification(session, "#cell",
                     ImmutableArray<string>.Empty, Budget, selection: probe), CancellationToken.None);
                 Assert.Equal(ObjectiveResultKind.Failed, missing.Conclusion);
                 Assert.Empty(Assert.Single(missing.Details).Cells);
 
-                //◆ A cell with no text establishes no boolean, so it matches nothing and is never read as false.
                 page.OnObserve = call => ScriptedPage.AbsentCell(kind.ToString());
                 EffectFacts absent = world.Pages.Perform(world.SingleVerification(session, "#cell",
                     ImmutableArray<string>.Empty, Budget, selection: probe), CancellationToken.None);
                 Assert.Equal(ObjectiveResultKind.Failed, absent.Conclusion);
                 Assert.Null(Assert.Single(Assert.Single(absent.Details).Cells).ProtectedObserved);
 
-                //◆ A provider refusal -- an ambiguous target -- stays its own Failed, with no boolean claimed.
                 page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Failed, "false");
                 Assert.Equal(ObjectiveResultKind.Failed, world.Pages.Perform(world.SingleVerification(session,
                     "#cell", ImmutableArray<string>.Empty, Budget, selection: probe),
                     CancellationToken.None).Conclusion);
 
-                //◆ An unreadable page established nothing: unknown, never a false, however the query failed.
                 page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.CompletionUnknown, "false");
                 EffectFacts unknown = world.Pages.Perform(world.SingleVerification(session, "#cell",
                     ImmutableArray<string>.Empty, Budget, selection: probe), CancellationToken.None);
@@ -2000,8 +1815,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◇ Copied choreography from the visibility case on purpose: the clock is advanced exactly once, so a
-        //◇ member that settled on the first false, or that re-cut per poll, would fail here.
+        //◆ Invariant:    Advance the clock once so premature false settlement or a fresh cut per poll changes the
+        //◆               result.
         [Fact]
         public void PageLifecycle_PollsATextProbeUnderOneOriginalCut_ThenPassesOnTheSatisfyingRead()
         {
@@ -2141,7 +1956,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(BrowserRefusal.SessionClosed, after.Refusal);
         }
 
-        //◇ Its twin with Exact membership is the case above.
         [Fact]
         public void PageLifecycle_RetireStaysOwed_WhenBrowserLaunchContainmentIsPartial()
         {
@@ -2215,7 +2029,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(1, world.Log.Count("page1.Close"));
         }
 
-        //◇ The clock moves between each request and its call, so a substitute cut would differ.
+        //◇ Reason:
+        //◇   Choice:     Advance time between request construction and execution.
+        //◇   Because:    A substituted cut cannot match the original one.
         [Fact]
         public void PageLifecycle_RequestsProcessRetirementUnderTheOriginalCut_WhenTheCallerHadAlreadyLapsedOrWithdrawn()
         {
@@ -2330,7 +2146,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return new EstablishSessionRequest(world.Binding, world.Scope, startLocation, world.Attempt("establish"), world.Cut(Budget));
         }
 
-        //◆ Only the expected origin context changes; the real protocol still reaches the issuance port.
+        //◆ Invariant:    Change only the expected origin context; the real protocol still reaches issuance.
         [Fact]
         public void PageLifecycle_PerformsNothingWhenAdmittedExecutionBindingDiffers()
         {
@@ -2355,8 +2171,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return new OperationBinding(binding, intent, sessionId, authoredTarget, ValueDigest.Of(ImmutableArray<string>.Empty));
         }
 
-        //◇ Each line authors a nonempty "remember-me" the provider never consumes, so a digest of the authored value
-        //◇ would differ from the empty consumed sequence.
+        //◇ Reason:
+        //◇   Choice:     Author a nonempty value the provider never consumes.
+        //◇   Because:    A digest of raw authored text differs from the consumed empty sequence.
         [Fact]
         public void PageLifecycle_BindsTheEmptyConsumedPayload_ForBothSessionLines_WhateverValueTheLineAuthored()
         {
@@ -2442,8 +2259,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(1, world.Log.Count("page1.Close"));
         }
 
-        //◇ Under a lapsed cut B1 submits no termination, so a close that waits out its whole cut must not leave the
-        //◇ owned-process stop to be requested after it.
+        //◇ Reason:
+        //◇   Choice:     Drive the B1 stop while the original cut is live.
+        //◇   Because:    A page close spending that cut cannot leave termination until afterward.
         [Fact]
         public void PageLifecycle_RequestsProcessRetirementUnderTheLiveCut_WhenAPageCloseWaitsItsWholeCut()
         {
@@ -2452,8 +2270,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             var page = new ScriptedPage(world.Log, "page1");
             page.OnClose = call =>
             {
-                //◇ This fault spends only the public caller's close cut, not an independent cleanup
-                //◇ attempt's own budget. A nonzero caller close would still lapse its later B1 request.
                 if (Thread.CurrentThread.ManagedThreadId == caller)
                     world.Clock.Advance(call.Cut.Remaining(world.Clock.GetElapsedTime(call.Cut.EntryTimestamp)));
                 return new ProviderCloseOutcome(ProviderStatus.Expired, 1);
@@ -2466,7 +2282,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.InRange(provider, 0, world.Log.IndexOf("page1.Close") - 1);
         }
 
-        //◇ The request pass gives the owned-process stop no budget of its own, so it must not be left to a lapsed cut.
+        //◆ Invariant:    The request pass grants no independent B1 budget.
         [Fact]
         public void PageLifecycle_RequestsProcessRetirementUnderTheLiveCut_WhenTheProviderRetireWaitsItsWholeCut()
         {
@@ -2522,7 +2338,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(session.SessionId, loss.Session.SessionId);
         }
 
-        //◇ Its twin with Done is Retired.
         [Fact]
         public void PageLifecycle_RetireStaysOwed_WhenTheProviderRetireIsNotDone()
         {
@@ -2583,13 +2398,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.NotNull(disconnect.ClosureBegan);
         }
 
-        //◆ Direct on BoundaryLosses, not through PageLifecycle: two sessions share an ExecutionId and a
-        //◆  SessionId but differ only by Occurrence, so ExactIdentity.SameSession tells them apart only on that
-        //◆  field. Both are begun, one Begin is repeated, their page closures are recorded in the opposite order,
-        //◆  and one RecordPageClosed is repeated, so a row selected by position or by a partial identity match
-        //◆  (e.g. always the first row, or SessionId alone) returns the wrong sequence, target or began for one of
-        //◆  the two -- which the Assert.Same identity checks below catch, since both sessions' SessionId string is
-        //◆  identical and cannot itself distinguish them.
+        //◇ Reason:
+        //◇   Choice:     Use the same execution and session id with different occurrences, then close in reverse order
+        //◇               and repeat.
+        //◇   Because:    Exact references distinguish rows that a partial identity or positional lookup would collapse.
         [Fact]
         public void BoundaryLosses_SelectsTheMatchingRow_AmongTwoSessionsSharingAnExecutionAndSessionId()
         {

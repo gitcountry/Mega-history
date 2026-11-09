@@ -1,4 +1,4 @@
-//◆ Records offers and can hold, fault or probe inside one offer.
+//◆ Scope: Record offers and hold, fault or probe one call.
 //◆ Best-known arts: recording test double; deterministic rendezvous.
 //◇ Minimal sufficiency: One consumer port avoids image processing or a second delivery queue.
 using System;
@@ -9,8 +9,8 @@ using Mega.BrowserAutomation.Operates_BrowserSessions;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames
 {
-    //◆ A held offer waits at most HoldBound, and Dispose releases it, so a failed case never strands the
-    //◆  delivery thread. Concurrency is counted to observe that offers never overlap.
+    //◆ Invariant:    A held offer is bounded by HoldBound and released by Dispose. Track simultaneous offers to observe
+    //◆               overlap.
     internal sealed class RecordingFrameSink : IFrameSink, IDisposable
     {
         internal static readonly TimeSpan HoldBound = TimeSpan.FromSeconds(30);
@@ -25,7 +25,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
 
         internal SinkAnswer Answer { get; set; } = SinkAnswer.Accepted;
 
-        //◆ runs inside the next offer only, on the delivery thread.
+        //◆ Invariant:    The probe runs once inside the next offer on the delivery thread.
         internal Action DuringNextOffer { get; set; }
 
         internal int MostActing { get { lock (_gate) return _mostActing; } }
@@ -43,7 +43,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
 
         internal void Release() { _release.Set(); }
 
-        //◆ the n-th offer (1-based) throws after it was recorded.
+        //◆ Invariant:    The configured one-based offer throws after it is recorded.
         internal void FaultOn(int offer) { lock (_gate) _faultOn = offer; }
 
         public SinkAnswer Offer(FrameOffer offer)
@@ -80,7 +80,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             }
         }
 
-        //◆ true once at least `count` offers have entered the sink, within the wait bound.
+        //◆ Meaning:
+        //◆   From:       AwaitOffers
+        //◆   Warrants:   Return true once at least the requested number of offers entered within the wait bound.
         internal bool AwaitOffers(int count)
         {
             var elapsed = Stopwatch.StartNew();

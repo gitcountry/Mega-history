@@ -1,4 +1,4 @@
-//◆ Scripts the foreground cleanup participants' stop requests and their separate observed-join standings.
+//◆ Scope: Scripts separate foreground stop requests and cleanup join answers.
 //◆ Best-known arts: request distinct from observed join; explicit resource ownership.
 //◇ Minimal sufficiency: it scripts standings only; no real Chrome, capture or owned process is involved here.
 using System;
@@ -15,8 +15,10 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    //◆ A stop request and an observed join are separate recorded facts here, so a case can arrange a requested
-    //◆ stop whose join is still owed and observe that no release follows.
+    //◆ Meaning:
+    //◆   From:       Scripted stop and retirement.
+    //◆   Warrants:   The request and observed join are independent.
+    //◆   Excludes:   Physical browser, capture or process cleanup.
     internal sealed class ScriptedCleanupParticipants : ICaptureControl, IBrowserSessions, IBrowserEffects,
         IOwnedProcessControl, IOwnedProcessRead
     {
@@ -41,33 +43,27 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal BrowserInterveneStatus Intervention { get; set; } = BrowserInterveneStatus.ClosedBeforeAdmission;
         internal CaptureClosure Closure { get; set; }
         internal bool CaptureStartThrows { get; set; }
-        //◆ A scripted throw establishes the fault entry point positively; the participant still records that the
-        //◆ call reached it, so an assertion can tell a reached fault from a call that never happened.
+        //◆ Invariant:    Record the reached fault entry before throwing.
         internal bool BrowserRetireThrows { get; set; }
         internal bool CaptureStopThrows { get; set; }
-        //◆ The browser's own retained loss ledger and the sequences each read asked to start after.
         internal List<BrowserLoss> Losses { get; } = new List<BrowserLoss>();
         internal List<long> BoundaryReads { get; } = new List<long>();
         internal BoundaryReadingStatus BoundaryReading { get; set; } = BoundaryReadingStatus.Read;
-        //◆ One ordered journal of this capture owner's own lifetime calls, so a case can observe the required
-        //◆ order of stop, execution boundary and retirement instead of only their counts.
+        //◆ Meaning:
+        //◆   From:       Capture call journal.
+        //◆   Warrants:   Relative order of stop, execution boundary and retirement.
         internal List<string> CaptureJournal { get; } = new List<string>();
-        //◆ The exact cause facts the producer asked windows for, in order, kept as received.
         internal List<LifecycleFact> BoundaryCauses { get; } = new List<LifecycleFact>();
         internal List<MonotonicCut> BoundaryCuts { get; } = new List<MonotonicCut>();
-        //◆ The standing a recorded window answers with while this capture is still admitting.
         internal CaptureStanding BoundaryStanding { get; set; } = CaptureStanding.Recorded;
         private bool _retired;
         internal List<SessionDiagnosticEvent> SessionDiagnostics { get; } = new List<SessionDiagnosticEvent>();
         internal List<long> DiagnosticReads { get; } = new List<long>();
         internal SessionDiagnosticsReadingStatus DiagnosticsReading { get; set; } = SessionDiagnosticsReadingStatus.Read;
-        //◆ The collection standing and the count of callbacks still inside the producer at the reading, scripted
-        //◆ so a case can hand back an explicitly incomplete span and show it is carried rather than flattened.
         internal DiagnosticsCollection Collection { get; set; } = DiagnosticsCollection.Observed;
         internal int CallbacksActing { get; set; }
-        //◆ The observer's own running totals and exactness, scripted so a case can report a real budget-refused
-        //◆ omission. Received defaults to null meaning "as many as this ledger holds"; a case that wants a
-        //◆ total differing from the retained count, as a real producer's would after a drop, sets it.
+        //◆ Invariant:    Script running totals and exactness independently of retained events. An absent Received
+        //◆               override uses ledger length.
         internal long? Received { get; set; }
         internal long Dropped { get; set; }
         internal long DroppedBytes { get; set; }
@@ -84,12 +80,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             return new CaptureAnswer(CaptureStanding.Started, null, RecordFault.None, null);
         }
 
-        //◆ Records a window for the cause this producer owns. A stopped-but-unretired capture still admits one;
-        //◆ once this capture has actually retired it refuses truthfully rather than accepting late footage, so a
-        //◆ producer that asked out of order is visible instead of silently green.
-        //◆ A received cut already lapsed against this arranged clock is refused the same way a real capture
-        //◆ owner refuses a late admission: a nonzero EntryTimestamp alone is never accepted as proof that the
-        //◆ caller handed over a live budget rather than a stale or foreign one.
+        //◆ Invariant:    A stopped but unretired capture still admits a window on a live cut. Retirement or an ended
+        //◆               cut refuses it. Record the exact cause received.
         public CaptureAnswer RecordExecutionBoundary(LifecycleFact cause, MonotonicCut cut,
             CancellationToken cancellation)
         {
@@ -119,8 +111,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             return new CaptureAnswer(CaptureStanding.StopRequested, null, RecordFault.None, null);
         }
 
-        //◆ A stop request is not a physical join: only an answered Retired standing actually retires this
-        //◆ capture, and only then does it stop admitting a boundary window.
+        //◆ Invariant:    Only a Retired answer closes capture window admission. A stop request leaves it open.
         public CaptureAnswer RetireCapture(TerminalSnapshot terminal, ObservationTime sourceCutoff,
             MonotonicCut cut, CancellationToken cancellation)
         {
@@ -137,9 +128,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         public SessionEndAnswer EndSession(EndSessionRequest request, CancellationToken cancellation)
         { throw new NotSupportedException("Session ending belongs to the authored-line owner."); }
 
-        //◆ A retained diagnostic ledger with its OWN cursor, deliberately separate from the loss ledger above:
-        //◆ a case can then show that reading one order never moves the other's. This substitute's scope stays a
-        //◆ scripted ledger; it infers no collection standing of its own.
+        //◆ Invariant:    Diagnostic and loss ledgers have separate cursors. Scripted diagnostics supply their own
+        //◆               collection standing.
         public SessionDiagnosticsReading ReadSessionDiagnostics(ReadSessionDiagnosticsRequest request, CancellationToken cancellation)
         {
             DiagnosticReads.Add(request.AfterSequence);
@@ -160,8 +150,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Dropped, DroppedBytes, CountsExact, CallbacksActing, Retired);
         }
 
-        //◆ A retained loss ledger in first-observed order, read from after the caller's own sequence exactly as
-        //◆ the real reading promises. It keeps every loss readable after retirement and drops none.
+        //◆ Invariant:    Read losses after the caller's cursor in retained order, even after retirement.
         public BrowserBoundaryReading ReadBoundary(ReadBoundaryRequest request, CancellationToken cancellation)
         {
             BoundaryReads.Add(request.AfterSequence);

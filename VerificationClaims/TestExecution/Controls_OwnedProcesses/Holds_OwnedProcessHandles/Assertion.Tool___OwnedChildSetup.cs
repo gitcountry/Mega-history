@@ -1,4 +1,4 @@
-//◆ Calibrates owned-child cleanup against a real Windows deletion refusal.
+//◆ Scope: Calibrates owned-child cleanup against a real Windows deletion refusal.
 //◆ Best-known arts: positive/negative tool calibration.
 //◇ Minimal sufficiency: proves arrangement cleanup only, not product ownership.
 using System;
@@ -10,9 +10,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 {
     public sealed class OwnedChildSetupToolTest
     {
-        //◇ A file this test holds open without delete sharing makes the root's removal fail for real; the
-        //◇  refusal is reported and the root stays. Once the file is closed, the same Dispose completes and the root is
-        //◇  gone. The child itself ended normally first, alone in its Job.
+        //◇ Reason:
+        //◇   Choice:     Hold an actual file open without delete sharing.
+        //◇   Because:    A file this test holds open without delete sharing makes the root's removal fail for real; the
+        //◇               refusal is reported and the root stays. Once the file is closed, the same Dispose completes
+        //◇               and the root is gone. The child itself ended normally first, alone in its Job.
         [Fact]
         public void Dispose_ReportsDirectoryCleanupFailure_AndCanFinishAfterFileReleased()
         {

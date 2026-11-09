@@ -1,4 +1,4 @@
-//◆ Checks reservations, retained processes, exclusive native use and elapsed-first ownership answers.
+//◆ Scope: Checks reservations, retained processes, exclusive native use and elapsed-first ownership answers.
 //◆ Best-known arts: state-transition tests over the own-unit process port.
 //◇ Minimal sufficiency: scripted host facts; no OS-handle claim.
 using System;
@@ -11,8 +11,10 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◇ A script runs inside the port call, so a Retire, ReleaseExited or Intervene it makes is exactly
-    //◇  concurrent with that native call. Retirements and releases made by the cases use fresh live cuts.
+    //◇ Reason:
+    //◇   Choice:     Execute the conflicting call inside the recorded port call.
+    //◇   Because:    A script runs inside the port call, so a Retire, ReleaseExited or Intervene it makes is exactly
+    //◇               concurrent with that native call. Retirements and releases made by the cases use fresh live cuts.
     public sealed class OwnedProcessOwnershipUnitTest
     {
         [Fact]
@@ -201,9 +203,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(launched.Process.Pid, o.Host.Released.Single().Pid);
         }
 
-        //◇ Created but unidentified: the native answer carries the exact capability without a start time.
-        //◆ These cases check logical ownership over controlled native answers; no Windows identity-read failure is
-        //◆  claimed here.
+        //◇ Reason:
+        //◇   Choice:     Script a created capability with no start identity.
+        //◇   Because:    Created but unidentified: the native answer carries the exact capability without a start time.
+        //◆ Scope:        These cases check logical ownership over controlled native answers; no Windows identity-read
+        //◆               failure is claimed here.
         [Fact]
         public void Launch_CreatedWithoutIdentity_PublishesNoReference_AndObservedCleanupLeavesNothingOwed()
         {
@@ -293,7 +297,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
         }
 
-        //◇ The cut lapses or the caller withdraws while this call's own cleanup completes.
+        //◇ Reason:
+        //◇   Choice:     Move the cut or token inside the cleanup call.
+        //◇   Because:    The cut lapses or the caller withdraws while this call's own cleanup completes.
         [Fact]
         public void Launch_UnidentifiedCreation_CutLapsesDuringCleanup_AnswersExpired_AndReleasesOnce()
         {
@@ -359,8 +365,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        //◇ The cut lapses inside the cleanup of a delivered known process refused by its scope's closure. The follow-up
-        //◇  retirement runs under its own fresh, unexpired cut: no further time advance, so it observes Owed.
+        //◇ Reason:
+        //◇   Choice:     Move the cut during cleanup of the known process refused by closed scope admission.
+        //◇   Because:    The cut lapses inside the cleanup of a delivered known process refused by its scope's closure.
+        //◇               The follow-up retirement runs under its own fresh, unexpired cut: no further time advance, so
+        //◇               it observes Owed.
         [Fact]
         public void Launch_KnownUnpublishedProcess_CutLapsesDuringCleanup_AnswersExpired_AndStaysRetainedAndListed()
         {
@@ -390,8 +399,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Empty(o.Host.Released);
         }
 
-        //◇ The cut lapses or the caller withdraws while the never-owned pin is released after the registration
-        //◇  decision.
+        //◇ Reason:
+        //◇   Choice:     Move the cut or token while releasing the never-owned pin.
+        //◇   Because:    The cut lapses or the caller withdraws while the never-owned pin is released after the
+        //◇               registration decision.
         [Fact]
         public void Register_ForeignPin_CutLapsesDuringItsRelease_AnswersExpired_WithoutTerminationOrAdoption()
         {
@@ -445,7 +456,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        //◇ The caller's cut lapses during the first exit wait, after both stops were requested.
+        //◇ Reason:
+        //◇   Choice:     Lapse the caller in the first exit wait.
+        //◇   Because:    The caller's cut lapses during the first exit wait, after both stops were requested.
         [Fact]
         public void Retire_LapseDuringTheWait_StillRequestsEveryStop_AndAnswersExpiredWithBothListed()
         {

@@ -1,4 +1,4 @@
-//◆ Tests the predecode byte bound, the standard decode grammar and the pixel size read from the decoded bytes.
+//◆ Scope: Check the predecode bound, framework decode and dimensions read from selected bytes.
 //◆ Best-known arts: boundary-value testing; equivalence partitioning over the RFC 4648 grammar.
 //◇ Minimal sufficiency: the pure sample owner needs no queue, activity or provider to be decided.
 using System;
@@ -9,8 +9,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
 {
     public sealed class EncodedFrameSampleUnitTest
     {
-        //◇ The framework decoder skips the standard whitespace, so a quad of it decodes to nothing: the count a
-        //◇ length alone can give is then larger than the actual image, which is why it binds "at most".
+        //◇ Assumption:
+        //◇   Source:     Framework decoder
+        //◇   Fact:       Whitespace-only quad decodes to no bytes although a length-only bound can be higher.
         private const string WhitespaceQuad = " \r\n\t";
 
         [Fact]
@@ -27,9 +28,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(64, EncodedFrameSample.DecodedByteCountAtMost(FrameSamples.Image(64, 640, 480)));
         }
 
-        //◇ The bound may only overstate, never understate: a skipped whitespace quad loses three bytes while a
-        //◇ padding misread can add at most two, so an admitted sample's image never exceeds the bound that admitted
-        //◇ it.
         [Fact]
         public void DecodedByteCountAtMost_BindsAboveTheActualSize_ForAWhitespaceBearingQuadLengthText()
         {
@@ -57,8 +55,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.True(spaced.Image.Length == 16 && spaced.Width == 320 && spaced.Height == 240, "the whitespace-bearing sample");
         }
 
-        //◇ Each of these passes the length gate and is refused by the decoder itself, so the refusal grammar is
-        //◇ the framework's and not a second grammar of ours.
         [Fact]
         public void Decoded_AnswersTheInvalidSample_ForAnInvalidCharacterInteriorPaddingOrAllPadding()
         {
@@ -70,8 +66,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             }
         }
 
-        //◆ Proof limit: the answer, not the absence of the call, is observable here; that an unselected sample is
-        //◆  never decoded at all is the queue's and the activity's obligation.
+        //◆ Scope:
+        //◆   Owns:       Observable refusal and output shape.
+        //◆   Excludes:   Whether the decoder was invoked; queue and delivery own selection.
         [Fact]
         public void Decoded_AnswersTheInvalidSample_ForAnEmptyOrNonQuadTextWithoutPartialBytes()
         {
@@ -82,8 +79,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             }
         }
 
-        //◇ A frame marker whose size fields are cut off, and bytes with no marker at all, must not be read as a
-        //◇ pixel size; the image itself is still the sample's own bytes.
         [Fact]
         public void Decoded_AnswersNoPixelSize_WhenNoCompleteStartOfFrameMarkerIsPresent()
         {

@@ -1,4 +1,4 @@
-//◆ Checks fixture primary-failure preservation beside every real idle-owner cleanup.
+//◆ Scope: Checks fixture primary-failure preservation beside every real idle-owner cleanup.
 //◆ Best-known arts: adversarial teardown; independent cleanup observations.
 //◇ Minimal sufficiency: An exact self handle exercises failed pin validation without launching a browser.
 using System;

@@ -1,4 +1,4 @@
-//◆ Construct browser lifecycle, native provider and bounded frame delivery.
+//◆ Scope: Construct browser lifecycle, native provider and bounded frame delivery.
 //◆ Best-known arts: composition root; explicit capabilities.
 //◇ Minimal sufficiency: one session owner and one frame stream need no outcome policy.
 using System;
@@ -8,7 +8,7 @@ using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions
 {
-    //◆ Does not admit commands, decide outcomes or keep frames. Construction is inert.
+    //◆ Invariant:    Construction is inert.
     public sealed class BrowserSessionsOptions
     {
         public BrowserSessionsOptions(BrowserLaunchTerms launch, TimeProvider time) { Launch = launch; Time = time; }

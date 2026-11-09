@@ -1,4 +1,4 @@
-//◆ Counts unexpected frame offers in binding-only cases with no provider or image.
+//◆ Scope: Counts unexpected frame offers in binding-only cases with no provider or image.
 //◆ Best-known arts: recording test double; forbidden-interaction checks.
 //◇ Minimal sufficiency: An offer counter avoids a media pipeline.
 using System;

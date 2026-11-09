@@ -1,4 +1,4 @@
-//◆ Owns fixture host launch and exact-pin cleanup without supervising host work.
+//◆ Scope: Owns fixture host launch and exact-pin cleanup without supervising host work.
 //◆ Best-known arts: exact resource ownership; separation of responsibilities.
 //◇ Minimal sufficiency: launch and release only; no private-host supervisor.
 using System;
@@ -13,35 +13,35 @@ using Mega.TestExecution.Controls_OwnedProcesses;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_PrivateRuntimeHost
 {
-    //◆ Lifetime: reserve pending Start and an autonomous cleanup continuation before launching. Setup that
-    //◆  loses to Retire never publishes late; if cleanup cannot be established, launch nothing. Before Started
-    //◆  publication, failed setup cleans only its own exact child and joins the existing late-acquisition cleanup,
-    //◆  never a shared scope kill. Every non-Launched result of a launch call that may have reached creation keeps that
-    //◆  own-scope cleanup duty, even with a null Process (a created process whose identity could not be read); a scope
-    //◆  with no resource retires on its first attempt. After Started publication retain the actual ProcessRef and
-    //◆  passively drive ReleaseExited until Released/NoPin, even for the last/abandoned fixture. NoPin closes only this
-    //◆  pin duty, never asserts the host exited. Caller withdrawal, channel closure, activation failure and Retire
-    //◆  never turn a published healthy host into a kill target. Each paced cleanup attempt gets its own bounded cut
-    //◆  from the supplied TimeProvider; never reuse the spent Start cut, busy-spin or extend a caller's bound. Keep one
-    //◆  owned continuation per launch, no shared watcher registry. Actual completion disposes its wake resources
-    //◆  without requiring a future call. Retire observes this real join and closes admission but does not destroy the
-    //◆  only continuation while the pin remains owed. No gate spans native/control or callback/disposal calls. No
-    //◆  finalizer, assumed Dispose hook or next-fixture opportunism owns the last cleanup. A live/unknown host retains
-    //◆  its pin; this never gates durable release or the next test. The host's own lifecycle decides its exit.
-    //◆  Runner-process exit ends these local resources without asserting the host's outcome.
-    //◆ Protocol: Self comes from read.ReadMembers(this launch scope).Self; while the caller remains
-    //◆  eligible, unavailable => Failed, no child launched. Elapsed/withdrawn precedes that no-child answer.
-    //◆  Bootstrap is the Entry's immutable input, not platform randomness drawn here. Launch arguments are
-    //◆  exactly LaunchBootstrap's argument vector (its ArgumentCount positions: endpoint, invariant runner PID/start
-    //◆  ticks and Bootstrap.AuthenticationDigest computed by its Entry), filled by those named positions. The unique
-    //◆  per-launch endpoint supplies the launch scope key, never a reused external script label. Started returns
-    //◆  ChannelBinding of that same Bootstrap and the actual launched Host. This is input/dataflow design, not a claim
-    //◆  of executed transport/security proof.
+    //◆ Duty:
+    //◆   Actor:      Private host launch.
+    //◆   Do:         Reserve a pending Start and establish one autonomous cleanup continuation before launching. Refuse
+    //◆               late publication after Retire. If creation might have occurred without publication, retain the
+    //◆               exact launch-scope duty even when the Process identity is absent.
+    //◆ Duty:
+    //◆   When:       Started has been published.
+    //◆   Actor:      Private host launch.
+    //◆   Do:         Keep the actual ProcessRef and drive passive ReleaseExited until Released or NoPin. Retire
+    //◆               observes cleanup without dismantling the sole continuation. Do not hold the state lock across
+    //◆               native, control, callback or disposal work.
+    //◆ Meaning:
+    //◆   From:       NoPin.
+    //◆   Warrants:   Only the local pin duty is closed.
+    //◆   Excludes:   Host exit or outcome. Runner exit ends local resources and makes no host outcome claim.
+    //◆ Precondition:
+    //◆   Requires:   Exact Self from ReadMembers for this launch scope, while the original cut and caller still allow
+    //◆               Start.
+    //◆   By:         Check elapsed and withdrawal before treating unavailable Self as Failed without launching.
+    //◆ Invariant:    The Entry's immutable bootstrap supplies the positional launch vector. The unique endpoint keys
+    //◆               the scope, independent of external script labels. Started returns that same bootstrap bound to the
+    //◆               actual launched Host.
     internal sealed class PrivateHostLaunch : IRuntimeLaunch
     {
-        //◆ private cleanup pace and per-attempt bound, not product/VM admission settings. One wake and one
-        //◆  attempt at a time; a later attempt gets a fresh cut, never a busy spin or an extension of the caller's
-        //◆  original bound.
+        //◆ Invariant:    At most one wake and cleanup attempt act at a time. Every paced cleanup attempt gets a fresh
+        //◆               supplied-clock cut without extending the caller's cut.
+        //◆ Scope:
+        //◆   Owns:       Internal cleanup pacing and bounds.
+        //◆   Excludes:   Product or VM admission settings.
         private static readonly TimeSpan ExitReleasePace = TimeSpan.FromSeconds(1);
         private static readonly TimeSpan ExitReleaseAttemptBound = TimeSpan.FromSeconds(2);
         private readonly IOwnedProcessControl _processes;
@@ -59,9 +59,13 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
         private bool _scopeOwed;
         private OwnedScope _scope;
         private ProcessRef _published;
-        //◆ Original wake-completion failure retains unjoined standing, never a successful join.
-        //◆  Arbitrary-provider resource settlement after that fault cannot be established by these inputs.
-        //◇ Retire must be able to observe a failed timer bind using only a framework interface.
+        //◆ Meaning:
+        //◆   From:       A failed wake disposal join.
+        //◆   Warrants:   The original wake remains unjoined.
+        //◆   Excludes:   Resource settlement inferred from an arbitrary provider.
+        //◇ Reason:
+        //◇   Choice:     Hold the failed wake through a framework interface.
+        //◇   Because:    Retire must see its standing even if timer binding fails.
         private IDisposable _unjoinedWake;
         private long _wakes;
 
@@ -182,7 +186,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
                 ? RuntimeLaunchRetireAnswer.Retired : RuntimeLaunchRetireAnswer.Owed;
         }
 
-        //◆ Keep the thread entry free of timer types so a bind failure during JIT reaches this boundary.
+        //◇ Reason:
+        //◇   Choice:     Keep timer types out of the thread entry.
+        //◇   Because:    A JIT bind failure must reach this boundary before any host starts.
         private void CleanupEntry()
         {
             try { Cleanup(); }
@@ -297,8 +303,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
             catch (Exception) { PauseAfterWakeFailure(); }
         }
 
-        //◆ An unarmed or throwing wake must not discard ownership or turn repeated failures into a spin.
-        //◆  This real-time backoff neither restamps a caller's cut nor establishes any resource as joined.
+        //◇ Reason:
+        //◇   Choice:     Use real-time pacing when the wake fails or cannot arm.
+        //◇   Because:    Repeated failure must retain the cleanup duty without spinning, restamping a caller cut or
+        //◇               claiming a join.
         private void PauseAfterWakeFailure()
         {
             lock (_backoffGate) Monitor.Wait(_backoffGate, ExitReleasePace);

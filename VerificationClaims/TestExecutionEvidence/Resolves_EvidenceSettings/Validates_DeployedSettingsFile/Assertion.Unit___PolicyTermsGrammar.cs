@@ -1,4 +1,4 @@
-//◆ Checks typed settings, raw digests, cadence defaults, obligation rules and rejected schemas/numbers.
+//◆ Scope: Checks typed settings, raw digests, cadence defaults, obligation rules and rejected schemas/numbers.
 //◆ Best-known arts: literal grammar tests; independently expected digests.
 //◇ Minimal sufficiency: pure parsing cases; no file deployment required.
 using System;
@@ -16,7 +16,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
     {
         private const string Schema = "mega-evidence-terms/v1";
 
-        //◆ The same complete profile resolves; each obsolete key is an unknown field, never ignored/defaulted.
         [Fact]
         public void Validate_RefusesRemovedVideoQueueAndJobKeys()
         {
@@ -132,7 +131,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             Assert.Equal(PolicyResolutionStatus.Resolved, Validate(S.Lf(S.Plus(S.Minimal, "obligation=BrowserDiagnostics,Required,EvidenceDegradation"))).Status);
         }
 
-        //◇ Twins: the same source for a class resolves, and so do per-run lines of the other per-run sources.
         [Fact]
         public void Validate_RefusesPerRunFailureVideo_AndAcceptsItForAClass()
         {
@@ -148,7 +146,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             Assert.Equal(4, scoped.Terms.Obligations.Length);
         }
 
-        //◇ Twin: the Required run line is accepted.
         [Fact]
         public void Validate_RefusesOptionalOrClassScopedResourceSeries()
         {
@@ -164,7 +161,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             AssertMalformed(Validate(S.Lf(S.Plus(S.Minimal, "obligation=BrowserFrames,Required,BlockingFailure"))), "frames per class");
         }
 
-        //◇ Twins: the same source for another class, or another source for the same class, is accepted.
         [Fact]
         public void Validate_RefusesARepeatedSourceAndClass_EvenWithAnotherRequirement()
         {
@@ -175,8 +171,9 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             Assert.Equal(3, distinct.Terms.Obligations.Length);
         }
 
-        //◇ the repeated pair is placed apart: separated by another obligation, or by a scalar line, and with
-        //◇  conflicting requirements; the same lines with distinct keys resolve in written order.
+        //◇ Reason:
+        //◇   Choice:     Separate duplicate obligation keys with unrelated lines.
+        //◇   Because:    The duplicate rule must apply beyond adjacent declarations.
         [Fact]
         public void Validate_RefusesARepeatedSourceAndClass_WhereverTheLinesStand()
         {
@@ -211,7 +208,9 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             Assert.Equal(320, result.Terms.Video.Width);
         }
 
-        //◇ C2 80 is well formed but U+0080 is a control character, so it is refused by the text rule.
+        //◇ Reason:
+        //◇   Choice:     Use the valid UTF-8 C2 80 sequence.
+        //◇   Because:    It establishes refusal of the decoded control character independently of UTF-8 validity.
         [Fact]
         public void Validate_DecodesTextStrictly_AtEveryUtf8Edge()
         {
@@ -230,7 +229,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             Assert.Equal("a b", Resolved(ScopeBytes(new[] { 0xC2, 0xA0 })).Terms.Admission.ExclusionScope);
         }
 
-        //◇ LF and CR are line structure, tested elsewhere.
         [Fact]
         public void Validate_RefusesControlCharacters_ExactlyAtTheirBoundaries()
         {
@@ -358,7 +356,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             Assert.Equal("a b=c", Resolved(S.Lf(S.With(S.Typical, "admission-exclusion-scope=", "admission-exclusion-scope=a b=c"))).Terms.Admission.ExclusionScope);
         }
 
-        //◇ Twin: malformed terms with another schema stay Malformed.
         [Fact]
         public void Validate_AnswersIncompatible_OnlyForValidTermsOfAnotherSchema()
         {
@@ -373,7 +370,8 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             Assert.Equal(PolicyResolutionStatus.Resolved, PolicyTermsGrammar.Validate(new SettingsSnapshot(SettingsReadStatus.Read, other), new PolicyResolutionRequest("mega-evidence-terms/v2", new MonotonicCut(0, TimeSpan.FromSeconds(1)))).Status);
         }
 
-        //◇ SETTINGS-FILE-V1.md is located from this assembly's isolated output, which lies under the source root.
+        //◆ Precondition: The isolated assembly output sits under the source root containing the settings format
+        //◆               document.
         [Fact]
         public void Validate_ResolvesTheDocumentedExample()
         {
@@ -430,8 +428,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             return all;
         }
 
-        //◆ replaces the UTF-8 of `find` with the UTF-8 of `with`, then, when `tail` is given, replaces the
-        //◆  last character's bytes with `tail` (an ill-formed or cut-off sequence).
         private static byte[] Replace(byte[] bytes, string find, string with, byte[] tail)
         {
             string text = Encoding.UTF8.GetString(bytes);

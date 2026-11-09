@@ -1,4 +1,4 @@
-//◆ Compose foreground execution with narrow record ports, capture, browser and recovery settlement.
+//◆ Scope: Composes foreground execution with narrow record ports, capture, browser and recovery settlement.
 //◆ Best-known arts: composition root; single policy owner; capability segregation.
 //◇ Minimal sufficiency: one immutable root and original clock replace holder, epoch and catalog configuration.
 using System;
@@ -16,10 +16,8 @@ namespace Mega.TestExecution.Controls_LiveExecution
 {
     public static class LiveExecutionBox
     {
-        //◆ captureFacts is this execution's Evidence append port on the same record course as record/commands/read.
-        //◆ The lifecycle needs it declared here because it carries the browser's session-time console and
-        //◆ page-error observations into their own Evidence slot; a port reached any other way would be a
-        //◆ second, undeclared writer to that course.
+        //◆ Precondition: captureFacts is the same record course's Evidence append port. Lifecycle uses it for
+        //◆               session-time console and page-error observations, with no undeclared writer.
         public static IRunControl Create(StorageRoot root, TimeProvider time, IRecordControl record,
             IRecordCommands commands, IRecordCapture captureFacts, IRecordRead read,
             IExecutionOutcomeRules outcomes, IPolicyResolutionRead policy,

@@ -1,4 +1,4 @@
-//◆ The disclosures FrameDisclosure decides for one encoded sample.
+//◆ Scope: The disclosures FrameDisclosure decides for one encoded sample.
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
     internal enum DisclosureCard { None, Gap, Between }

@@ -1,34 +1,53 @@
-//◆ What one observation of a scope's own OwnedJob established: exact members, an honest disposition and coverage.
+//◆ Scope: Reports what one OwnedJob membership observation established.
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 
 namespace Mega.TestExecution.Controls_OwnedProcesses
 {
-    //◆ Observed: one round over the scope's own Job ran to its end and its closing reading returned
-    //◆  before the cut ended and before the caller withdrew. NoContainment: positively no OwnedJob launch ever
-    //◆  reserved containment in the scope, so it has no Job; never for a pending, failed or unknown contained
-    //◆  acquisition. Failed: a native read of the scope's Job was refused (Win32Error); nothing about membership
-    //◆  follows. Refused: refused before any native work (Refusal Invalid for a malformed request or scope,
-    //◆  RetiredScope once the scope's retirement closed it, AcquisitionBusy while another round holds the scope's Job
-    //◆  or the box's one acquisition acts, AcquisitionClosed once the box's acquisitions are closed). Expired /
-    //◆  Cancelled: the cut lapsed or the caller withdrew before the answer, elapsed first. Unknown: an OwnedJob launch
-    //◆  reserved containment in the scope but no Job is established for it now (pending, failed, refused after its
-    //◆  reservation, or of unknown outcome); never an empty observation.
+    //◆ Meaning:
+    //◆   From:       Observed
+    //◆   Warrants:   The round reached its closing reading in time, before lapse or withdrawal. Coverage can remain
+    //◆               Unknown if that final accounting was refused or a listed member was unestablished.
+    //◆ Meaning:
+    //◆   From:       NoContainment
+    //◆   Warrants:   No OwnedJob launch was ever reserved in this scope.
+    //◆   Excludes:   A pending, failed, refused-after-reservation or otherwise unestablished contained acquisition.
+    //◆ Meaning:
+    //◆   From:       Failed
+    //◆   Warrants:   The Job read could not begin with usable handles, or its first accounting or listing was refused.
+    //◆               The answer carries Win32Error.
+    //◆   Excludes:   Membership of the Job.
+    //◆ Meaning:
+    //◆   From:       Refused
+    //◆   Warrants:   No native work began. Invalid names a malformed request or scope, RetiredScope names closed scope
+    //◆               admission, AcquisitionBusy names a held Job claim or busy acquisition, and AcquisitionClosed names
+    //◆               closed root acquisition.
+    //◆ Meaning:
+    //◆   From:       Expired or Cancelled
+    //◆   Warrants:   The request cut lapsed or the caller withdrew before the answer, elapsed first.
+    //◆ Meaning:
+    //◆   From:       Unknown
+    //◆   Warrants:   A contained launch was reserved, but no Job is established now, including pending, failed, refused
+    //◆               after reservation, or an unknown launch result.
+    //◆   Excludes:   An empty membership observation.
     public enum ContainedMembersStatus { Observed, NoContainment, Failed, Refused, Expired, Cancelled, Unknown }
 
-    //◆ Partial: the round finished in time and every member it listed was established, already held, or
-    //◆  found gone or outside the Job; members that joined after the listing, or ended before it, are still not
-    //◆  covered. Unknown: anything less. There is no Complete.
+    //◆ Meaning:
+    //◆   From:       Partial coverage
+    //◆   Warrants:   The round completed in time and every listed member was established, already held, gone or outside
+    //◆               the Job. Lesser coverage is Unknown. There is no Complete.
+    //◆   Excludes:   Members joining after the listing or ending before it.
     public enum ContainedMembersCoverage { Partial, Unknown }
 
-    //◆ Members: the established exact members of the scope's Job that this box holds and admitted in time
-    //◆  (the root and every member pinned so far), each with the scope; also ordinary ReadMembers members. Present with
-    //◆  every status, Empty when none is held; never a claim that no other process is in the Job. A member pinned
-    //◆  after the cut ended or the caller withdrew is never in Members, but stays owned by this box until its exit
-    //◆  is observed and its pin released (by the scope's Retire, or ReleaseExited for its exact identity).
-    //◆  ObservedAt: the round's answer time as a UTC point, Unavailable when no round ran. Win32Error: with Failed,
-    //◆  the refused read's error, else 0. Refusal: with Refused only, else None. No raw count, handle or Job leaves
-    //◆  this box.
+    //◆ Meaning:
+    //◆   From:       Members
+    //◆   Warrants:   All established and in-time admitted exact members still held in this scope, including the root.
+    //◆               Each is also an ordinary ReadMembers member. Every status carries Members, empty when none is
+    //◆               held. A late pin stays owned and unpublished until observed exit and release through Retire or
+    //◆               ReleaseExited.
+    //◆   Excludes:   Any claim that the Job has no other member. No raw count, handle or Job leaves the box.
+    //◆ Invariant:    ObservedAt is the round’s UTC answer point or Unavailable when no round ran. Win32Error is the
+    //◆               refused read’s error with Failed only, else zero. Refusal is present with Refused only, else None.
     public sealed class ContainedMembersResult
     {
         public ContainedMembersResult(ContainedMembersStatus status, ImmutableArray<ProcessRef> members, ContainedMembersCoverage coverage, int win32Error, OwnedRefusal refusal, ObservationTime observedAt)

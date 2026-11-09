@@ -1,4 +1,4 @@
-//◆ Tests pre-binding retirement and a fresh healthy stream's start/join through the Box.
+//◆ Scope: Check pre-binding retirement and a fresh healthy stream’s start and join through the Box.
 //◆ Best-known arts: concurrency rendezvous; healthy-successor control.
 //◇ Minimal sufficiency: Provider callbacks, admitted frames and post-binding races need separate cases.
 using System;
@@ -8,9 +8,10 @@ using Xunit;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
 {
-    //◆ This Fact covers before-Bind closure and a fresh, empty delivery lifetime. Still owed: capture's
-    //◆  early stop before RetireBrowser/provider end, held provider reservations/callbacks or sink calls, actual
-    //◆  frame/cutoff membership, and post-Bind pending start. No native browser or visual result is claimed here.
+    //◆ Scope:
+    //◆   Owns:       Before-Bind closure and a fresh empty delivery lifetime.
+    //◆   Excludes:   Native browser and visual results. Capture early stop, held reservation/callback/sink, actual
+    //◆               cutoff membership and post-Bind pending start remain owed here.
     public sealed class FrameStreamControlBoxTest
     {
         [Fact]
@@ -46,8 +47,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
                 FrameControlAnswer late = owned.ReleaseAndJoinStart();
                 Assert.Equal(expected, late.Status);
                 Assert.Equal(refusal, late.Refusal);
-                //◇ a late, incorrectly adopted binding can still return Refused because delivery stopped.
-                //◇ The never-bound public contract must still permit this DIFFERENT binding's retirement afterward.
+                //◇ Reason:
+                //◇   Choice:     Probe retirement with a different binding.
+                //◇   Because:    A late wrong Bind can also answer Refused if delivery stopped. Only the never-bound
+                //◇               path allows a foreign retirement.
                 AssertRetired(owned.Frames.RetireFrames(owned.ForeignRetirement));
                 Assert.Equal(0, owned.Frames.ReadAdmitted(owned.Binding));
                 Assert.Equal(0, owned.Frames.ReadAdmitted(owned.Other));

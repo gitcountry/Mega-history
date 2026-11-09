@@ -1,4 +1,4 @@
-//◆ Carry runner activation, authored line, boundary, ending and release facts.
+//◆ Scope: Carries runner activation, authored line, boundary, ending and release values.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -146,8 +146,8 @@ namespace Mega.TestExecution.Controls_LiveExecution
         public string Command { get; }
         public CommandIntent Intent { get; }
         public WaitIntent WaitIntent { get; }
-        //◆ Set changes the ambient timeout. Verification and selector-count waits may state a line-local timeout.
-        //◆ Other operations and neutral non-count waits keep the ambient budget.
+        //◆ Invariant:    Set changes ambient timeout. Verifications and selector-count waits can carry a line-local
+        //◆               timeout. Other operations and neutral non-count waits keep the ambient budget.
         public TimeSpan? OperationTimeout { get; }
         public string Target { get; }
         public string ProtectedValue { get; }
@@ -157,19 +157,15 @@ namespace Mega.TestExecution.Controls_LiveExecution
         public ImmutableArray<string> OriginalFields { get; }
         public string CollectionRowKey { get; }
         public BrowserReadSelection ReadSelection { get; }
-        //◆ VerifyProperty may request a single observation, comparison or polarity. A selector-count wait may
-        //◆  also negate its ordinal count comparison. Other nondefault requests are refused before dispatch.
-        //◆ Asking is not the frozen rule: the execution's own ambient verification point also makes a property or
-        //◆  collection verification single, so the request is one of two inputs to the one frozen decision.
+        //◆ Invariant:    VerifyProperty admits an explicit single observation, comparison or polarity. A selector-count
+        //◆               wait may negate count comparison. Other nondefault inputs refuse before dispatch. The ambient
+        //◆               point independently makes property and collection verification single.
         public bool SingleObservationRequested { get; }
         public MatchRule Match { get; }
         public bool Negated { get; }
-        //◆ Which expected values are patterns rather than literals, aligned to ExpectedValues by position. The
-        //◆  pattern text itself stays in the expected value it belongs to; this says only how to read it, and
-        //◆  the untouched authored cells are still in OriginalFields.
-        //◆ Default means every value is a literal, which is every existing line. A nondefault vector must have
-        //◆  exactly as many entries as there are expected values and at least one true, so it always changes a
-        //◆  meaning; a wrong shape is refused rather than read as all-literal.
+        //◆ Invariant:    Pattern flags align with ExpectedValues and leave OriginalFields unchanged. Default means all
+        //◆               values are literal. A supplied vector must align exactly and contain at least one true, or it
+        //◆               refuses.
         public ImmutableArray<bool> ExpectedPatternFlags { get; }
     }
 
@@ -214,10 +210,11 @@ namespace Mega.TestExecution.Controls_LiveExecution
         public ContinuationKind Continuation { get; }
         public TerminalSnapshot Terminal { get; }
         public TerminalPersistence Persistence { get; }
-        //◆ The value a pure read line observed, taken from its own accepted fact: the attribute's or property's
-        //◆  exact text, the empty string when that is what was there, or null for an attribute the element does
-        //◆  not set. Null for every other line and for any status but Passed, where Status alone carries the
-        //◆  outcome: a null here is never a read result on its own.
+        //◆ Meaning:
+        //◆   From:       ObservedValue on a passed pure read.
+        //◆   Warrants:   The accepted fact's exact text, including empty, or null for an absent attribute. Other
+        //◆               intents and statuses carry null.
+        //◆   Excludes:   A value or pass established by null alone.
         public string ObservedValue { get; }
     }
 
@@ -265,24 +262,24 @@ namespace Mega.TestExecution.Controls_LiveExecution
         public ExecutionBinding Binding { get; }
         public string RequestId { get; }
         public MonotonicCut Cut { get; }
-        //◆ This field's whole meaning, and the caller duty on both sides of it.
-        //◆ True states that at least one operation of this execution, authored for an ALREADY ACTIVATED execution
-        //◆  and accepted by the caller's supported vocabulary, either was answered as completed-failed or reached
-        //◆  no established completion. Both ways that happens are included: the answer did not arrive or did not
-        //◆  decode -- the line exceeded the transport frame, the send was undelivered, the transport refused it,
-        //◆  the exchange ended without an answer, or the reply was undecodable -- OR the answer arrived and stated
-        //◆  that the completion itself was not established, which the runtime answers for its own reasons,
-        //◆  including before the operation was ever admitted.
-        //◆ A caller states it for its own execution only, once, and never withdraws it.
-        //◆ False states the absence of that witness, never that every operation succeeded. These leave it false
-        //◆  and a caller may not report any of them here: an authored row the caller's own vocabulary refused, a
-        //◆  row attempted with no activation, a row refused because an earlier row already stopped the script, and
-        //◆  an answer stating the runtime's OWN deadline or withdrawal, whether it arrives as the typed deadline
-        //◆  notice or as a decoded line answer, because each of those carries its own cause and terminal.
-        //◆ Required, so an end never omits what its caller observed; a receiver may not default it.
-        //◇ Needed because the caller observes answers the runtime never receives, while the runtime's accepted
-        //◇ command summary is what the ending reads. Without this one bit an execution whose only supported
-        //◇ operation never reached the runtime at all elects a clean normal end.
+        //◆ Duty:
+        //◆   Actor:      Ending caller.
+        //◆   Do:         Supply this field for the caller's own activated execution. Latch true once witnessed and
+        //◆               never withdraw it. The receiver must require the field.
+        //◆ Meaning:
+        //◆   From:       True.
+        //◆   Warrants:   A supported operation of this already activated execution completed-failed or had no
+        //◆               established completion. This includes overbound or refused transport, undelivered or missing
+        //◆               reply, undecodable reply and an explicit unestablished completion before or after admission.
+        //◆ Meaning:
+        //◆   From:       False.
+        //◆   Warrants:   The caller has no such witness.
+        //◆   Excludes:   A claim all operations passed. Keep vocabulary refusals, attempts without activation, rows
+        //◆               stopped by earlier work and the runtime's own deadline or withdrawal out of this field.
+        //◇ Reason:
+        //◇   Choice:     Carry the caller's observed failure into End.
+        //◇   Because:    The accepted runtime summary cannot report a supported operation that never reached the
+        //◇               runtime.
         public bool SupportedCompletionFailed { get; }
     }
 

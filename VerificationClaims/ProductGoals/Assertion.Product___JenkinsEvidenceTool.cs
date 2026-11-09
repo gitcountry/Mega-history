@@ -1,4 +1,4 @@
-//◆ Real Query/Report/Compare invocations of the standalone Invoke-JenkinsEvidence.ps1 front door.
+//◆ Scope: Invokes the standalone Jenkins evidence tool through Query, Report and Compare.
 //◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
 //◇ Minimal sufficiency: reuses TestFacilities' JobLaunch Job-contained launcher; no new helper file or tool.
 using System;
@@ -29,8 +29,9 @@ namespace Mega.Tests.ProductGoals
         private static readonly string OracleSha256 = new string('b', 64);
         private static readonly string ParametersSha256 = new string('c', 64);
 
-        //◆ A reserved HTTP500 payload, a repeated plain name and a lone-surrogate tagged name all survive
-        //◆ Query unchanged; a console line that merely contains "500" text never becomes an HTTP row.
+        //◇ Reason:
+        //◇   Choice:     Mix reserved HTTP500 with repeated plain and surrogate-bearing names and a console 500 decoy.
+        //◇   Because:    Query must preserve their identities without inventing HTTP evidence from console text.
         [Fact]
         public void PublicExports_KeepExactRepeatedNamesAndUtf16Int64_WhileOnlyReservedHttpKindsBecomeQueryable()
         {
@@ -112,8 +113,10 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ A reserved kind missing its required status and a clone kind that is never promoted both land in
-        //◆ raw rejections with their own reason, retaining the original message; zero responses are invented.
+        //◇ Reason:
+        //◇   Choice:     Mix an incomplete reserved kind with an unpromoted clone kind.
+        //◇   Because:    Both must retain their original text and distinct rejection reasons without inventing
+        //◇               responses.
         [Fact]
         public void ControlledMalformedHttpAndConsoleClones_KeepRawProvenanceAndUnknownCollectionWithoutInventing500s()
         {
@@ -146,9 +149,8 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ A changed export hash, a duplicate manifest property, a foreign execution binding, a
-        //◆ traversal path and an unsupported envelope schema version are all refused before
-        //◆ mega-run.json is ever written for that output.
+        //◆ Scope:        Refusal before mega-run.json for changed export hash, duplicate manifest field, foreign
+        //◆               binding, traversal path or unsupported envelope version.
         [Fact]
         public void ChangedHashDuplicatePropertyBindingAndTraversal_AreRefusedBeforeAFrontDoorCanClaimTheRun()
         {
@@ -187,10 +189,10 @@ namespace Mega.Tests.ProductGoals
             }, "unsupported-public-export");
         }
 
-        //◆ A bound build context renders the index's own recorded jenkinsResult standing as one concise,
-        //◆ HTML-escaped Build/API link, never a claim that this static page later learns or states the
-        //◆ final result; the canonical facts' jenkinsResult field itself is untouched by rendering, and
-        //◆ no sibling verdict file/link is introduced.
+        //◆ Scope:
+        //◆   Owns:       Rendering the archived jenkinsResult standing as an escaped Build/API link while leaving
+        //◆               canonical facts unchanged.
+        //◆   Excludes:   Learning a later final result or adding a sibling verdict file/link.
         [Fact]
         public void JenkinsFinalResult_LinksTheAuthoritativeBuildRecord_AndNeverClaimsItsOwnFinalResult()
         {
@@ -218,7 +220,6 @@ namespace Mega.Tests.ProductGoals
                 }
 
                 string indexHtml = File.ReadAllText(Path.Combine(runRoot, "index.html"));
-                //◇ Never the old permanent-pending wording, and never a claim that a final result is known now.
                 Assert.DoesNotContain("pending its completed build API", indexHtml);
                 Assert.DoesNotContain("unknown until the completed build API confirms it", indexHtml);
                 Assert.Contains("Archived during the build", indexHtml);
@@ -231,15 +232,14 @@ namespace Mega.Tests.ProductGoals
                     "<a href=\"" + System.Net.WebUtility.HtmlEncode(apiUrl) + "\">API</a>", indexHtml);
                 Assert.Contains("job&amp;real", indexHtml);
                 Assert.DoesNotContain("job&real/", indexHtml);
-                //◇ No new sibling verdict file/link: this run's own output tree carries nothing else new.
                 Assert.False(File.Exists(Path.Combine(runRoot, "jenkins-result.json")));
             });
         }
 
-        //◆ An Available MP4 evidence item shows the already-recorded, byte-checked reference digest/length
-        //◆ (never a hash freshly computed by rendering) plus a compact download/open note, and the text
-        //◆ never claims independent decode/container media qualification merely from extension, role,
-        //◆ Available status or a hash -- that remains the live producer's own separate, unobserved fact.
+        //◆ Scope:
+        //◆   Owns:       Rendering the archived, byte-checked MP4 digest and length and a compact download/open note.
+        //◆   Excludes:   Independent decode or container qualification. Role, extension, Available and digest do not
+        //◆               establish it.
         [Fact]
         public void Mp4Evidence_ShowsRecordedDigestAndLength_WithCspSafeGuidance_NeverClaimingDecodeQualification()
         {
@@ -328,7 +328,6 @@ namespace Mega.Tests.ProductGoals
                 Assert.Contains(
                     "Download video; if Jenkins blocks playback, save it and open locally.", dossierHtml);
                 Assert.Contains("Not a decode/container check.", dossierHtml);
-                //◇ Never a bare, unqualified decode/verification claim for this role/extension/status/hash alone.
                 Assert.DoesNotContain("has been verified for playback", dossierHtml);
             });
         }
@@ -338,15 +337,18 @@ namespace Mega.Tests.ProductGoals
             return new JsonObject { ["sha256"] = sha256, ["length"] = length, ["executionId"] = executionId };
         }
 
-        //◇ The real Series() reason text (ReviewRetrieval.cs) for its two paged, non-stalled fault branches.
+        //◇ Assumption:
+        //◇   Source:     ReviewRetrieval.Series.
+        //◇   Fact:       The literals match its two paged, non-stalled reason texts.
         private const string CapacityPageReason =
             "the page byte bound ended the fold early, and the continuation names the next unscanned address";
         private const string IoFailurePageReason =
             "a source reader close was not observed; its native custody is retained until retirement";
 
-        //◆ A mid-page Partial/Capacity answer with a nonempty After is the producer's own legitimate paging
-        //◆ signal (ReviewRetrieval.cs Series), never loss; only a Found/None page with After null closes the
-        //◆ chain, so a Capacity page's clean fault alone never establishes wholeness by itself.
+        //◇ Reason:
+        //◇   Choice:     Use a Partial/Capacity page with a nonempty cursor followed by Found/None with no cursor.
+        //◇   Because:    Clean capacity alone cannot establish a complete prefix. Only the latter closes this page
+        //◇               chain.
         [Fact]
         public void SeriesLaw_MidPageCapacityWithNonemptyAfterThenFoundNoneTerminal_QualifiesTheWholeChain()
         {
@@ -381,10 +383,8 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ Five owned variants a correct wholeness check must still reject: real damage (IoFailure) surfacing
-        //◆ only on the page after a clean Capacity page; Capacity claiming After null as a terminal page;
-        //◆ a produced After value reused rather than advanced (undetected by adjacent-only chaining); a
-        //◆ source-pin change on the claimed terminal page; and a Found status whose own fault is not None.
+        //◆ Scope:        Reject late I/O damage, Capacity claiming terminal, repeated cursor, changed source pin and a
+        //◆               terminal Found with a non-None fault.
         [Fact]
         public void SeriesLaw_RejectsDamagedCapacityWithoutAfterRepeatedCursorAndSourceChange()
         {
@@ -394,8 +394,6 @@ namespace Mega.Tests.ProductGoals
                 {
                     SeriesPageEnvelope("exec-series-io", "act-series-io", "A", null, "Partial", "Capacity",
                         CapacityPageReason, "cursor-io-1", new JsonArray()),
-                    //◇ Damage surfaces only on this claimed-terminal page; page 1's own clean Capacity fault
-                    //◇ could not have shown it.
                     SeriesPageEnvelope("exec-series-io", "act-series-io", "A", "cursor-io-1", "Partial", "IoFailure",
                         IoFailurePageReason, null, new JsonArray())
                 });
@@ -404,7 +402,6 @@ namespace Mega.Tests.ProductGoals
                 {
                     SeriesPageEnvelope("exec-series-cn", "act-series-cn", "A", null, "Found", "None", null,
                         "cursor-cn-1", new JsonArray(RealShapedResourceSample("tick-cn-1"))),
-                    //◇ Capacity claiming After null: never a valid terminal page, regardless of its own After.
                     SeriesPageEnvelope("exec-series-cn", "act-series-cn", "A", "cursor-cn-1", "Partial", "Capacity",
                         CapacityPageReason, null, new JsonArray())
                 });
@@ -413,9 +410,9 @@ namespace Mega.Tests.ProductGoals
                 {
                     SeriesPageEnvelope("exec-series-rc", "act-series-rc", "A", null, "Partial", "Capacity",
                         CapacityPageReason, "cursor-rc-A", new JsonArray()),
-                    //◇ Page 2 reuses the exact cursor it was just given instead of advancing: adjacent
-                    //◇ request/After chaining matches perfectly at every step, so only a seen-After set (not
-                    //◇ compared one page back) distinguishes this from real progress.
+                    //◇ Reason:
+                    //◇   Choice:     Make each adjacent request/After pair match while reusing the cursor.
+                    //◇   Because:    Only remembering seen cursor values rejects this apparent progress.
                     SeriesPageEnvelope("exec-series-rc", "act-series-rc", "A", "cursor-rc-A", "Partial", "Capacity",
                         CapacityPageReason, "cursor-rc-A", new JsonArray()),
                     SeriesPageEnvelope("exec-series-rc", "act-series-rc", "A", "cursor-rc-A", "Found", "None", null,
@@ -426,8 +423,6 @@ namespace Mega.Tests.ProductGoals
                 {
                     SeriesPageEnvelope("exec-series-sc", "act-series-sc", "A", null, "Partial", "Capacity",
                         CapacityPageReason, "cursor-sc-1", new JsonArray()),
-                    //◇ A different source pin on the claimed terminal page, caught by the pin-consistency
-                    //◇ check alone, independent of the page's own status/fault.
                     SeriesPageEnvelope("exec-series-sc", "act-series-sc", "B", "cursor-sc-1", "Found", "None", null,
                         null, new JsonArray(RealShapedResourceSample("tick-sc-1")))
                 });
@@ -436,8 +431,6 @@ namespace Mega.Tests.ProductGoals
                 {
                     SeriesPageEnvelope("exec-series-fc", "act-series-fc", "A", null, "Partial", "Capacity",
                         CapacityPageReason, "cursor-fc-1", new JsonArray()),
-                    //◇ Found alone is not enough: a nonNone fault on the claimed terminal page, with an
-                    //◇ otherwise consistent pin and chain, must still reject it.
                     SeriesPageEnvelope("exec-series-fc", "act-series-fc", "A", "cursor-fc-1", "Found", "Corrupt",
                         "the retained record disagreed with its own recorded identity on this page",
                         null, new JsonArray(RealShapedResourceSample("tick-fc-1")))
@@ -498,9 +491,10 @@ namespace Mega.Tests.ProductGoals
             };
         }
 
-        //◇ Real ReviewSource/RecordPrefix shape (ReviewOutput.cs JReviewSource/JRecordPrefix): end/lastSequence
-        //◇ as Int64 text, operationalCommands legitimately null. pinTag differentiates the one source-change
-        //◇ negative variant; every other call reuses the one tag so pages compare pinned-identical.
+        //◇ Assumption:
+        //◇   Source:     ReviewOutput ReviewSource and RecordPrefix.
+        //◇   Fact:       End and lastSequence are Int64 text. operationalCommands may be null. The pinTag changes only
+        //◇               in the source-pin negative.
         private static JsonObject SeriesSourcePin(string pinTag, string executionId, string activationId)
         {
             JsonObject RecordPrefix(string stream, string end, string lastSequence) => new JsonObject
@@ -526,8 +520,10 @@ namespace Mega.Tests.ProductGoals
             };
         }
 
-        //◇ Real ResourceSample shape (ReviewOutput.cs JResourceSample): each measured field carries its own
-        //◇ Observed disposition and unit, own is legitimately null, observed is a full real ObservationTime.
+        //◇ Assumption:
+        //◇   Source:     ReviewOutput ResourceSample.
+        //◇   Fact:       Each measured field carries disposition and unit. The own field may be null and the
+        //◇               observation is a complete ObservationTime.
         private static JsonObject RealShapedResourceSample(string tickId)
         {
             JsonObject Measured(string unit, string recordedValue) => new JsonObject
@@ -559,10 +555,10 @@ namespace Mega.Tests.ProductGoals
             };
         }
 
-        //◆ Matching is by comparisonKey alone: two "Alpha" occurrences with different case profiles stay in
-        //◆ separate MissingOrUnselectedUnknown groups, while the true same-profile pair groups correctly
-        //◆ despite sitting at different array positions; a prior-only occurrence also stays Unknown.
-        //◆ Compare also refuses invented or altered archived overview fields.
+        //◇ Reason:
+        //◇   Choice:     Use repeated names with different profiles and a same-profile pair at different positions.
+        //◇   Because:    Only comparisonKey should pair them. Missing/unselected occurrences stay Unknown, and altered
+        //◇               archived overview fields refuse.
         [Fact]
         public void ComparisonRetainsMissingOccurrencesAsUnknown_AndRejectsTamperedArchivedOverviews()
         {
@@ -663,14 +659,12 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ A real admitted/issued/Uncertain/Completed sequence from the shipping Record/Review path (one
-        //◆ reserved CommandReference reused across every fact) merges into one queryable command whose
-        //◆ representative is the later observed Result, while the earlier Uncertain stays retained in
-        //◆ "phases" beside it, raw, per RecordUncertainty_RetainsTheUnknownBesideALaterObservedResult.
-        //◆ A same-phase duplicate that differs is still refused even when it arrives AFTER a higher phase
-        //◇ was already kept (the one prior order blind spot), and a byte-identical same-phase duplicate
-        //◇ (e.g. overlapping export pages) stays healthy. No existing Setup exposes a bare admission-only
-        //◇ write, so the healthy-duplicate case is source-derived synthetic, not real-CLI output.
+        //◆ Scope:
+        //◆   Owns:       Real shipping Record/Review admitted, issued, Uncertain and Completed phases with the same
+        //◆               command reference. The observed Result represents the row while the earlier Uncertain stays
+        //◆               raw. Different same-phase duplicates refuse after a later phase too.
+        //◆   Excludes:   Native CLI generation of the healthy admission-only duplicate. That control is source-derived
+        //◆               synthetic.
         [Fact]
         public void RealPhaseSequence_MergesIntoOneQueryableCommand_WhileSamePhaseConflictRefusesAndNoResultStaysHealthy()
         {
@@ -722,9 +716,10 @@ namespace Mega.Tests.ProductGoals
                     Assert.Equal(JsonValueKind.Null, retainedUncertain.GetProperty("result").ValueKind);
                 }
 
-                //◇ Out-of-order: a higher phase (Completed) is kept first, then two differing "Admitted"
-                //◇ duplicates arrive; the second must still be checked against the first, not the
-                //◇ already-kept Completed, so this is refused despite arrival order.
+                //◇ Reason:
+                //◇   Choice:     Send Completed first, then two different Admitted phases.
+                //◇   Because:    Duplicate checking must compare the second Admitted with the first, independently of
+                //◇               the representative phase.
                 JsonObject orderBlindEnvelope = CommandRowsEnvelope("exec-c", "act-c",
                     CommandPhase("exec-c", "admission-c", "1", "Completed",
                         new JsonObject { ["kind"] = "Failed", ["observations"] = null }),
@@ -745,8 +740,6 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(orderBlindRun.Stderr.Contains("conflicting-command-reference"),
                     "expected reason 'conflicting-command-reference' not found; " + orderBlindRun.Describe());
 
-                //◇ A healthy matching duplicate (e.g. overlapping export pages) and the no-result-yet case
-                //◇ together: two byte-identical "Admitted" phases for one reference stay one healthy row.
                 JsonObject noResultEnvelope = CommandRowsEnvelope("exec-n", "act-n",
                     CommandPhase("exec-n", "admission-n", "1", "Admitted", null),
                     CommandPhase("exec-n", "admission-n", "1", "Admitted", null));
@@ -770,10 +763,10 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◇ Case-local setup below is owned by this one assertion file only; no other test imports it.
 
-        //◇ Combines a primary assertion failure with a later cleanup failure rather than letting either
-        //◇ silently replace or hide the other (S5): cleanup only fails the case when it was otherwise green.
+        //◆ Duty:
+        //◆   Actor:      Case cleanup.
+        //◆   Do:         Combine cleanup failure with any primary assertion failure.
         private static void RunInOwnedWork(Action<string> body)
         {
             string work = OwnedWorkDirectory();
@@ -872,11 +865,6 @@ namespace Mega.Tests.ProductGoals
             return JsonDocument.Parse(run.Stdout);
         }
 
-        //◆ Confirmed cause (Root's actual run, full Describe): the test host's own inherited PSModulePath
-        //◆ omits the Windows PowerShell 5 system Modules path, so Microsoft.PowerShell.Utility's
-        //◆ Get-FileHash is unrecognized inside the tool's own script. An explicit child environment fixes
-        //◆ exactly that one variable; the earlier bare-name/-NonInteractive change left the same failure
-        //◇ and is withdrawn as a cause (kept only because it still matches this repo's proven launches).
         private static ToolRun RunToolRaw(string work, string arguments)
         {
             if (!File.Exists(ToolScriptPath))
@@ -894,9 +882,10 @@ namespace Mega.Tests.ProductGoals
             return new ToolRun(launch, stdout, stderr, commandLine);
         }
 
-        //◇ Copies this process's own environment (TEMP/TMP/SystemRoot/PATH/etc reach the child unchanged)
-        //◇ and overrides only PSModulePath to the one absolute Windows PowerShell 5 system Modules path,
-        //◇ so Get-FileHash resolves regardless of what this test host's own PSModulePath happens to hold.
+        //◇ Reason:
+        //◇   Choice:     Override only the Windows PowerShell 5 child PSModulePath.
+        //◇   Because:    The system Modules path lets Microsoft.PowerShell.Utility resolve Get-FileHash even when the
+        //◇               test host lacks that path. Other child variables are inherited.
         private static IDictionary<string, string> ChildEnvironment()
         {
             var environment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -1076,9 +1065,9 @@ namespace Mega.Tests.ProductGoals
             };
         }
 
-        //◆ A real V2 row carries HTTP diagnostics on its own sibling unassigned-diagnostics record, not
-        //◆ nested inside a fabricated command (FORMAT-JSON-V2.md's UnassignedDiagnostics/TimelineEntry
-        //◇ shape; ReviewOutput.cs's JUnassignedDiagnostics/JTimelineEntry are its real source).
+        //◇ Assumption:
+        //◇   Source:     The ReviewOutput V2 unassigned-diagnostics and timeline shape.
+        //◇   Fact:       HTTP diagnostics can be sibling records without a fabricated command.
         private static JsonObject RowsEnvelope(string executionId, string activationId, JsonArray diagnostics,
             string wrongBindingExecutionId = null, int schemaVersion = 2)
         {
@@ -1122,8 +1111,9 @@ namespace Mega.Tests.ProductGoals
             };
         }
 
-        //◆ The real CommandFact shape (ReviewOutput.cs's JCommandFact/JCommandAdmission): one row per given
-        //◆ phase, each a command-carried timeline entry sharing whatever reference its own phase names.
+        //◇ Assumption:
+        //◇   Source:     ReviewOutput CommandFact and CommandAdmission.
+        //◇   Fact:       Each phase is a command-carried entry using that phase's reference.
         private static JsonObject CommandRowsEnvelope(string executionId, string activationId,
             params JsonObject[] commandPhases)
         {
@@ -1261,9 +1251,10 @@ namespace Mega.Tests.ProductGoals
                 "packages");
         }
 
-        //◇ The standalone tool needs its eight pinned dependencies beside each other; this copies the same
-        //◇ already-restored packages (System.Text.Json is already a PackageReference here) into one folder
-        //◇ owned by, and cleaned up with, the caller's own work directory (no suite-global shared cache).
+        //◇ Reason:
+        //◇   Choice:     Stage the eight restored dependencies beside the standalone tool under the case's work
+        //◇               directory.
+        //◇   Because:    The child resolves its pinned packages without a shared suite cache.
         private static string PrepareJsonLibraryDirectory(string work)
         {
             string root = NugetPackagesRoot();

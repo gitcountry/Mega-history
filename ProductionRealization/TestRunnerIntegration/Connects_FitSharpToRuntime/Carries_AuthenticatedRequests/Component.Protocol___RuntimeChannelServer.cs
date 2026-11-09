@@ -1,4 +1,4 @@
-//◆ Dispatches typed requests and independently budgets delivery of their actual answers.
+//◆ Scope: Dispatches typed requests and independently budgets delivery of their actual answers.
 //◆ Best-known arts: boundary validation; explicit time budgets.
 //◇ Minimal sufficiency: one run-control dispatch path; no routing framework.
 using System;
@@ -26,7 +26,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         private readonly TimeProvider _time;
         private readonly int _maxFrameBytes;
 
-        //◆ maxFrameBytes: the same whole-frame bound the connection reads with and the codec's ceiling.
+        //◆ Invariant:    The connection's whole-frame read limit and the codec's ceiling use the same maxFrameBytes.
         internal RuntimeChannelServer(IRunControl run, IHostObservation observation, ITransport transport, OutstandingRequests requests, IRunnerConnection connection, IPayloadCodec codec, int maxFrameBytes, string endpoint, TimeSpan exchangeBudget, TimeProvider time)
         {
             _maxFrameBytes = maxFrameBytes;
@@ -41,10 +41,15 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             _time = time;
         }
 
-        //◆ Accept exact peer/credential under one exchange cut, then start the connection before any dispatch.
-        //◆ First Refused stays Refused; other setup failure is Unavailable. Close admission, retain cleanup.
-        //◆ Exceptions close admission before propagating; duplicate Start refuses without closing healthy serving.
-        //◆ Transport owns authentication; failed startup proves neither runner loss nor death.
+        //◆ Duty:
+        //◆   Actor:      Runtime channel server.
+        //◆   Do:         Accept the exact peer and credential under one cut, then start the connection before dispatch.
+        //◆               On failed initial setup close admission and retain cleanup. Propagate exceptions after
+        //◆               closure. Duplicate Start refuses without closing healthy serving.
+        //◆ Meaning:
+        //◆   From:       An initial serving failure.
+        //◆   Warrants:   A transport Refused stays Refused. Other setup failure is Unavailable.
+        //◆   Excludes:   Runner loss or death.
         public ServeAnswer StartServing(ServeRequest request, CancellationToken cancellation)
         {
             if (!_standing.TryBegin(request == null ? null : request.ExpectedPeer)) return ServeAnswer.Refused;
@@ -63,10 +68,14 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             }
         }
 
-        //◆ Healthy connected peer means Owed, no closure; an unused admission may instead be atomically retired.
-        //◆ Closed admission permits a connection join before run retirement, under one shared cut.
-        //◆ Retired requires both controller retirement and connection join; later attempts use new cuts.
-        //◆ Quiescence belongs to the controller, process exit to Entry; silence is neither loss nor delivery.
+        //◆ Duty:
+        //◆   Actor:      Runtime channel server.
+        //◆   Do:         Leave a healthy connected peer alone and return Owed. Retire unused admission atomically. Once
+        //◆               admission is closed, join the connection before asking run control to retire under the same
+        //◆               cut. A later Retire uses a new cut.
+        //◆ Scope:
+        //◆   Owns:       Connection quiescence and the run-control retirement observation.
+        //◆   Excludes:   Deciding process exit, which belongs to Entry.
         public ServeRetireAnswer Retire(ServeRetireRequest request, CancellationToken cancellation)
         {
             var cut = new MonotonicCut(_time.GetTimestamp(), request.Budget);
@@ -78,8 +87,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return retired.Status == RunRetireStatus.Retired ? ServeRetireAnswer.Retired : ServeRetireAnswer.Owed;
         }
 
-        //◆ Stamp a fresh exchange cut for the timeout notice; first answer wins without waiting for dispatch/storage.
-        //◆ Notify outside the State gate; late dispatch answers lose. Undeliverable payload follows the same course.
+        //◆ Duty:
+        //◆   When:       A timeout notice is offered for a request ID.
+        //◆   Actor:      Runtime channel server.
+        //◆   Do:         Give it a fresh write cut and offer it as the first answer for that exact ID without waiting
+        //◆               for dispatch or storage. Wake outside the state lock only if it won. Apply the same envelope
+        //◆               bound and Undelivered rule.
         public ScriptStopAnswer AnswerTimeout(ScriptStopRequest request)
         {
             var cut = new MonotonicCut(_time.GetTimestamp(), _exchangeBudget);
@@ -93,43 +106,45 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return admitted == AnswerAdmission.ChannelGone ? ScriptStopAnswer.ChannelGone : ScriptStopAnswer.NoOutstanding;
         }
 
-        //◆ Dispatch once under the existing operation budget; Execute keeps its runtime-owned line/execution cut.
-        //◆ Receipt-bounded control calls keep that cut; never extend an operation budget to improve delivery.
-        //◆ After the actual answer is ready, stamp one fresh bounded write cut for first-answer admission and queuing.
-        //◆ First answer still wins; notify outside the State gate. No effect replay or new request is introduced.
-        //◆ Malformed Activate is Refused/Invalid; Execute is Refused/Stop with no terminal/NotApplicable.
-        //◆ Malformed End is Refused/ReleaseOwed with no blockers; AwaitRelease is Refused; Observe is undispatched
-        //◆ with an empty undecodable payload. Preserve every typed predecessor and authored-line field exactly.
-        //◆ First Activate Refused/Failed latches the exact answer: later activations are undispatched, never activated.
-        //◆ Execute/End/AwaitRelease remain available for a failed binding's delivery exit; the latch activates nothing.
-        //◇ The reader owns the dispatch slot: RunnerConnection takes TryBeginDispatch before calling this and
-        //◇  FinishDispatch after it returns, so this body neither claims nor frees that slot and is reached only for a
-        //◇  request whose dispatch legitimately began. An answer that won first means it was never called at all.
+        //◆ Precondition: The connection owns a begun dispatch slot. It skips dispatch if an answer already won and
+        //◆               finishes the slot after this callback returns.
+        //◆ Invariant:    Receipt-bounded control calls retain their receipt cut. Execute retains its runtime-owned line
+        //◆               and execution limits. Never extend the operation to buy reply delivery.
+        //◆ Invariant:    Malformed Activate is Refused/Invalid. Malformed Execute is Refused/Stop with no terminal and
+        //◆               NotApplicable persistence. Malformed End is Refused with release owed and no blockers.
+        //◆               Malformed AwaitRelease is Refused. Observe dispatches no operation and supplies an empty
+        //◆               undecodable payload.
+        //◆ Invariant:    Preserve typed predecessor and authored-line fields. The first Refused or Failed activation
+        //◆               answer is replayed as the same answer without dispatching later Activate. Execute, End and
+        //◆               AwaitRelease remain available for the failed binding's exit.
         private void OnRequest(ChannelFrame frame, long receiptTimestamp)
         {
-            //◆ the operation's own budget, stamped from the frame's actual receipt: a control call keeps the
-            //◆  cut it was received under, and no dispatch budget is extended to make delivery more likely.
             ImmutableArray<byte> payload = Answer(frame, new MonotonicCut(receiptTimestamp, _exchangeBudget));
-            //◆ one fresh write cut, stamped only now that the actual answer is ready, because this cut is the
-            //◆  writer's own deadline for this reply. Stamping it at receipt would hand the writer a cut a long
-            //◆  dispatch had already spent, and the answer would die undelivered through no fault of the peer.
+            //◇ Reason:
+            //◇   Choice:     Stamp a separate write cut after the actual answer is ready.
+            //◇   Because:    Long dispatch may already have spent the receipt cut. The writer needs its own bounded
+            //◇               opportunity without extending the operation.
             AnswerAdmission admitted = _requests.TryAnswerFirst(frame.RequestId, Reply(frame.RequestId, payload),
                 new MonotonicCut(_time.GetTimestamp(), _exchangeBudget));
-            //◆ first answer still wins, and the writer is woken outside the State's gate. A lost race adds
-            //◆  nothing, replays no effect and introduces no second request.
+            //◆ Duty:
+            //◆   When:       First-answer admission succeeds.
+            //◆   Actor:      Runtime channel server.
+            //◆   Do:         Wake the writer outside the state lock. Losing the race does not replay an effect or add a
+            //◆               request.
             if (admitted == AnswerAdmission.First) _connection.NotifyReplyQueued();
         }
 
-        //◆ Missing/unencodable payload or over-bound whole envelope becomes Undelivered, same id, no payload.
-        //◆ Never truncate or fabricate a typed answer; OverBound remains the undispatched Busy refusal.
-        //◆ Undelivered does not claim whether dispatch occurred; first-answer and retirement rules are unchanged.
+        //◆ Duty:
+        //◆   When:       The typed payload is missing, unencodable or makes the envelope over-bound.
+        //◆   Actor:      Runtime channel server.
+        //◆   Do:         Form Undelivered for the same request ID with an absent payload, subject to first-answer
+        //◆               admission. Reserve OverBound for undispatched Busy refusal.
         private ChannelReply Reply(string requestId, ImmutableArray<byte> payload)
         {
             if (payload.IsDefault || ChannelEnvelope.Length(requestId, payload) > _maxFrameBytes) return Undelivered(requestId);
             return new ChannelReply(ChannelReplyStatus.Answered, requestId, payload);
         }
 
-        //◆ the one place the Undelivered course's reply is made.
         private static ChannelReply Undelivered(string requestId)
         {
             return new ChannelReply(ChannelReplyStatus.Undelivered, requestId, default(ImmutableArray<byte>));
@@ -166,15 +181,24 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             }
         }
 
-        //◆ Retire or definitive channel loss reports Runner/Disconnected once, naming relayed invocation and binding.
-        //◆ ReadClock supplies receipt time; null remains unknown. The controller latches loss without its attempt slot.
-        //◆ Close admission even when clock/report throws; timeout or silence never proves loss or delivery.
+        //◆ Duty:
+        //◆   When:       Retire or definitive channel loss.
+        //◆   Actor:      Runtime channel server.
+        //◆   Do:         Report Runner/Disconnected once with the relayed invocation and named binding. Use ReadClock
+        //◆               for observed time, or leave it unknown. Close admission even when observation or reporting
+        //◆               throws.
+        //◆ Meaning:
+        //◆   From:       Timeout or silence.
+        //◆   Warrants:   The exchange has no established loss or delivery from this observation alone.
         private void OnLoss(ConnectionLoss loss)
         {
             if (!_standing.TryClaimLoss()) return;
             try
             {
-                //◆ A broken transport can arrive before the native exit signal. Retire never needs to wait.
+                //◇ Assumption:
+                //◇   Source:     Native process observation.
+                //◇   Fact:       The broken pipe can precede the process exit signal. A declared Retire need not await
+                //◇               that signal.
                 var lossCut = new MonotonicCut(loss.ReceiptTimestamp, _exchangeBudget);
                 TimeSpan remaining = lossCut.Remaining(_time.GetElapsedTime(loss.ReceiptTimestamp, _time.GetTimestamp()));
                 uint wait = loss.Kind == ConnectionLossKind.TransportLost

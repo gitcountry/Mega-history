@@ -1,4 +1,4 @@
-//◆ Tests profile ownership/removal over real filesystem Mechanism and Lifetime.
+//◆ Scope: Check profile removal and ownership over real filesystem Mechanism and Lifetime.
 //◆ Best-known arts: real-effect testing; resource lifecycle testing.
 //◇ Minimal sufficiency: A refusing process port avoids launching a browser.
 using System.IO;
@@ -9,7 +9,9 @@ using Xunit;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    //◆ Native-slot only. These cases never launch Chrome; fake process retirement is not B1 proof.
+    //◆ Scope:
+    //◆   Owns:       Native filesystem and profile-slot behavior.
+    //◆   Excludes:   Chrome launch or shipping B1 retirement.
     public sealed class ProfileStorageUnitTest
     {
         [Fact]
@@ -60,11 +62,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             });
         }
 
-        //◆ Two distinct latches, proved separately. The Lifetime's own terminal is cached once retired and
-        //◆  never asks the Mechanism again, which the second `storage.Retire()` shows but cannot prove the
-        //◆  Mechanism's own per-leaf latch with, since that call never reaches it. The direct
-        //◆  `provider.RemoveOwnedProfiles()` after the handle closes does: the leaf is now free, yet the same
-        //◆  settled (non-Pending) fact is returned unchanged.
+        //◇ Reason:
+        //◇   Choice:     Probe both Lifetime retirement and direct Mechanism removal.
+        //◇   Because:    A cached Lifetime terminal never reaches the Mechanism. Re-query the now-free leaf directly to
+        //◇               establish its independent settled latch.
         [Fact]
         public void Profile_RetainsTheLeafAfterSharingRefusal_WithoutRetryAfterTheHandleCloses()
         {
@@ -85,11 +86,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     firstReason = retired.Profiles[0].Reason;
                 }
 
-                //◆ the Lifetime's cached terminal: unchanged scope, kept as-is.
                 Assert.Equal(BrowserProfileCleanupStatus.Retained, Assert.Single(storage.Retire().Profiles).Status);
 
-                //◆ the real latch proof: the handle is closed and the leaf is free, but the Mechanism's own
-                //◆  settled fact is returned unchanged rather than reattempted.
                 BrowserProfileCleanup settled = Assert.Single(storage.Provider.RemoveOwnedProfiles());
                 Assert.Equal(leafId, settled.LeafId);
                 Assert.Equal(BrowserProfileCleanupStatus.Retained, settled.Status);

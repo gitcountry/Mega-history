@@ -1,4 +1,4 @@
-//◆ Owns one real Record course, seeded directly through the public Record box offers, for review by the real CLI.
+//◆ Scope: Seeds a real Record course through public offers for the shipping review CLI.
 //◆ Best-known arts: public-box composition; owner-driven confirmed close.
 //◇ Minimal sufficiency: one small scenario-specific seed; no internal cross-assembly import or second fixture.
 using System;
@@ -15,8 +15,9 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.ProductGoals
 {
-    //◇ This arranges persisted input through the Record box's own public offers only (BUILD-PLAYBOOK.md
-    //◇ Test design standards, S1); it imports no other test assembly and reaches no unit factory.
+    //◆ Scope:
+    //◆   Owns:       Seed persisted input through the public Record box offers.
+    //◆   Excludes:   Internal unit factories or cross-assembly test helpers.
     internal sealed class RecordedExecutionSeed
     {
         private static readonly TimeSpan Budget = TimeSpan.FromMinutes(2);
@@ -45,10 +46,10 @@ namespace Mega.Tests.ProductGoals
             return offer.Commands.Activate(Activation(external), Cut(), CancellationToken.None);
         }
 
-        //◆ One admitted command whose own authored fields carry raw UTF16 content (non-ASCII and, separately,
-        //◆ a lone surrogate), then one Failed result over it so the read side has an actual human failure
-        //◆ item, not a declarative count. Sequence is an ordinary small value: a durable row coordinate is
-        //◆ never fabricated to an unreachable size.
+        //◇ Reason:
+        //◇   Choice:     Record one admitted command with non-ASCII and lone-surrogate fields, then its failed result.
+        //◇   Because:    Review gets independent raw-text and human failure input without an invented extreme row
+        //◇               coordinate.
         internal CommandReference AdmitAndFail(string admissionId, string originalCommand, string originalTarget,
             long tick)
         {
@@ -72,10 +73,9 @@ namespace Mega.Tests.ProductGoals
             return reference;
         }
 
-        //◆ One admitted, issued command records an Uncertain outcome in its own slot, then a genuinely
-        //◆ observed Result for the same reference and attempt — the real sequence
-        //◆ Assertion.Unit___RecordCourse.cs proves retains the unknown beside the later result, rather than
-        //◇ overwriting it. No assertion here; the caller judges the read side's own projection.
+        //◆ Scope:
+        //◆   Owns:       One real admitted/issued/Uncertain/Result sequence for the same reference and attempt.
+        //◆   Excludes:   Judging Review's projection or rerunning the Record owner's retention proof.
         internal CommandReference AdmitIssueUncertainThenResult(string admissionId, string attemptId, long tick)
         {
             CommandReference reference = new CommandReference(Binding.ExecutionId, admissionId, 1L);
@@ -106,10 +106,10 @@ namespace Mega.Tests.ProductGoals
             return reference;
         }
 
-        //◆ Execution-wide cumulative loss, inexact (droppedBytes legitimately above 2^53 over a long-running
-        //◆ console: a counter that accumulates is a real reachable magnitude, unlike a fabricated row
-        //◆ coordinate). Evidence's own independent sequence space: Rows must report this row's Stream as
-        //◆ Evidence, never fold it into the Commands admission above.
+        //◇ Reason:
+        //◇   Choice:     Place a cumulative loss over 2^53 on Evidence's own sequence space.
+        //◇   Because:    A long-running byte count can reach that magnitude. This independently checks exact text and
+        //◇               preservation of the Evidence stream.
         internal FactWriteAnswer SessionDiagnosticsLossy(long tick)
         {
             UnassignedDiagnostics diagnostics = new UnassignedDiagnostics("diag-lossy",
@@ -120,14 +120,11 @@ namespace Mega.Tests.ProductGoals
             return offer.Capture.RecordSessionDiagnostics(diagnostics, Cut(), CancellationToken.None);
         }
 
-        //◆ A reading with zero known loss and a null Session: all five coverage fields still report real,
-        //◆ durable knowledge rather than an invented default.
         internal FactWriteAnswer SessionDiagnosticsClean(long tick)
         {
             return SessionDiagnosticsClean("diag-clean", null, tick);
         }
 
-        //◆ Record the caller's exact diagnostic and session identities with zero known loss.
         internal FactWriteAnswer SessionDiagnosticsClean(string identity, ObservedSession session, long tick)
         {
             UnassignedDiagnostics diagnostics = new UnassignedDiagnostics(identity, session,
@@ -136,11 +133,10 @@ namespace Mega.Tests.ProductGoals
             return offer.Capture.RecordSessionDiagnostics(diagnostics, Cut(), CancellationToken.None);
         }
 
-        //◆ Writes actual bytes at the artifact's own relative path under this execution's real folder, then
-        //◆ accepts it through the public IRecordWork offer with a ContentBinding over those same bytes. This
-        //◆ is an accepted prequalified-input claim, as test setup is allowed to assert; it proves nothing
-        //◆ about a real native qualifier. JobId is null: ReadIndex's own ProjectArtifact treats a nonempty
-        //◆ JobId as a video job's output, and this seed's own identity (artifactId) is the still's real one.
+        //◆ Scope:
+        //◆   Owns:       Write still bytes to the real relative path and use public Record acceptance with a binding
+        //◆               over those bytes. Keep the still's artifact ID and null JobId.
+        //◆   Excludes:   A real native JPEG qualifier. This is accepted prequalified input.
         internal FactWriteAnswer DefineArtifact(string artifactId, string relativePath, byte[] bytes,
             out QualifiedArtifact artifact)
         {
@@ -151,29 +147,27 @@ namespace Mega.Tests.ProductGoals
             string sha256;
             using (var sha = new SHA256Managed()) { sha256 = Hex(sha.ComputeHash(bytes)); }
             ContentBinding content = new ContentBinding(bytes.Length, sha256);
-            //◆ "jpeg" matches JpegFacts.DecodedFormat (the real decoded-format constant); the rule name is
-            //◆ a plausible accepted-still rule, not the placeholder it replaces. This is an accepted
-            //◆ prequalified-input claim; the native qualifier stays owed.
+            //◇ Assumption:
+            //◇   Source:     The production JPEG decoded-format constant and a representative still rule.
+            //◇   Fact:       The seed supplies jpeg and a plausible rule without claiming the native qualifier ran.
             artifact = new QualifiedArtifact(artifactId, null, null, "jpeg", "jpeg-baseline-admitted-still",
                 relativePath, content, "source-digest-seed", Observed(80000000L));
             return offer.Work.RecordArtifact(artifact, Cut(), CancellationToken.None);
         }
 
-        //◆ Appends the supplied lifecycle fact through the public Record port.
         internal FactWriteAnswer RecordLifecycle(LifecycleFact fact)
         {
             return offer.Commands.RecordLifecycle(fact, null, Cut(), CancellationToken.None);
         }
 
-        //◆ One literal ResourceSample appended through the real public Evidence capture port; every field
-        //◆ value and Disposition is the caller's own, including the ObservationTime pairing — this seed
-        //◆ licenses no fabricated nonzero SourceTick for an unknown source and asserts no scenario truth.
+        //◆ Scope:
+        //◆   Owns:       Append the exact caller-supplied ResourceSample and observation through public Evidence.
+        //◆   Excludes:   Asserting scenario truth or fabricating a SourceTick for an unknown source.
         internal FactWriteAnswer RecordSample(ResourceSample sample)
         {
             return offer.Capture.RecordSample(sample, Cut(), CancellationToken.None);
         }
 
-        //◆ Preserve the caller's missing interval as a distinct published fact.
         internal FactWriteAnswer RecordGap(GapFact gap)
         {
             return offer.Capture.RecordGap(gap, Cut(), CancellationToken.None);

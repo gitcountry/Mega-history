@@ -1,4 +1,4 @@
-//◆ Checks --mega-review views, paging, corrupt sources and bounded output.
+//◆ Scope: Checks --mega-review views, paging, corrupt sources and bounded output.
 //◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
 //◇ Minimal sufficiency: One exact selected source pair avoids cached republished bundles.
 using System;
@@ -17,13 +17,12 @@ namespace Mega.Tests.ProductGoals
 {
     public sealed class ReviewTimelineProductTest
     {
-        //◆ The program's own output working-buffer size, stated here independently of source rather than read
-        //◆  back from an environment that no longer carries it. The claims below need a role string longer than
-        //◆  one buffer, so what matters is that this is the real value; a drift makes those cases fail, and the
-        //◆  staging generator separately checks the shipped profile's own values against source.
+        //◇ Assumption:
+        //◇   Source:     The shipped output-buffer profile.
+        //◇   Fact:       The literal buffer size is an independent expectation used to force output across more than
+        //◇               one buffer.
         private const string OutputBufferBytes = "65536";
 
-        //◆ A malformed output format refuses before rendering. The same source can still answer a valid empty query.
         [Fact]
         public void OfflineReview_RefusesInvalidFormatAndStillReturnsValidEmptyJson()
         {
@@ -49,7 +48,6 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ Distinguish absent selection from damaged bytes, then restore the exact record for a healthy follow-up.
         [Fact]
         public void OfflineReview_DistinguishesAbsentAndMalformedSourceAndReadsTheRestoredSource()
         {
@@ -145,7 +143,6 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ An empty locate still returns a typed V2 answer and echoes the exact requested selector.
         [Fact]
         public void OfflineReview_LocateEchoesExactSelectorAndAnEmptyArray_WhenNoExecutionMatches()
         {
@@ -176,7 +173,6 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ A bounded public Locate follows its exact continuation and keeps same-name executions distinct.
         [Fact]
         public void OfflineReview_LocatePaginatesExactRepeatedEscapedNames()
         {
@@ -228,8 +224,9 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ With only the whole-root copy, use the test name to retrieve its failure and exact artifact bytes.
-        //◇ The fixture uses prequalified bytes to isolate retrieval from native qualification.
+        //◆ Scope:
+        //◆   Owns:       Read a failure and exact referenced bytes from the whole-root copy by its test name.
+        //◆   Excludes:   Native artifact qualification. The case supplies prequalified bytes.
         [Fact]
         public void OfflineReview_FindsFailureAndQualifiedArtifactByTestNameInCopiedDataRoot()
         {
@@ -443,8 +440,10 @@ namespace Mega.Tests.ProductGoals
                     Assert.Equal("Written", answer.GetProperty("output").GetProperty("writeStatus").GetString());
                 }
 
-                //◆ Challenges the shared binding resolver directly: the discovered header names this real
-                //◆ execution but a different activation, so it must be refused rather than served as Found.
+                //◇ Assumption:
+                //◇   Source:     The copied source header.
+                //◇   Fact:       It names the selected execution with a different activation. That mismatch must refuse
+                //◇               rather than return Found.
                 CommandRun wrongActivation = command.Run(environment, 30000,
                     "--mega-review", "overview", "--execution", seed.Binding.ExecutionId, "--activation",
                     seed.Binding.ActivationId + "-wrong", "--format", "json");
@@ -478,9 +477,9 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◇ SOI + a real APP0/JFIF marker segment + EOI: genuine JPEG marker framing, not arbitrary ASCII
-        //◇ text falsely labeled as a qualified image. No SOF0/DHT/SOS/scan data, so this is not a fully
-        //◇ decodable image; the native qualifier is still owed and decodability is never asserted.
+        //◆ Scope:
+        //◆   Owns:       JPEG marker framing from SOI, APP0/JFIF and EOI.
+        //◆   Excludes:   Decodability or native qualification. These bytes omit the frame and scan data.
         private static byte[] MinimalJpegBytes()
         {
             return new byte[]
@@ -508,7 +507,6 @@ namespace Mega.Tests.ProductGoals
                 CopyDirectory(directory, Path.Combine(destination, Path.GetFileName(directory)));
         }
 
-        //◆ Follow the returned cursor through an empty page and retain both matching rows from the same source.
         [Fact]
         public void OfflineReview_RowsFollowsTheReturnedContinuationAcrossAnEmptyFilteredPage()
         {
@@ -528,10 +526,10 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
 
                 Dictionary<string, string> environment = command.CompleteEnvironment();
-                //◇ The per-request source fact count is the review's own private bound with no public flag; a
-                //◇  nonmatching row consuming its own page is exercised at the owner's scope by the small-fold
-                //◇  case named above. What this case claims is the public one: filtering never reports a
-                //◇  nonmatching row and never loses a matching one across continuations.
+                //◆ Scope:
+                //◆   Owns:       Public filtering across continuations, with no omitted match or extraneous row.
+                //◆   Excludes:   The configured per-request source fact count. Its small-fold control belongs at the
+                //◆               review owner.
                 var seenContinuations = new HashSet<string>(StringComparer.Ordinal);
                 var identities = new List<string>();
                 var occurrences = new List<int>();
@@ -587,16 +585,14 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ Series and Failures carry the overview's capacity refusal and read when the bound is restored.
-        //◆ The refusal is driven by the CALLER's own public byte bound (--max-bytes), which is the half of this
-        //◆  law that remains representable: a caller may still ask for a page too small to hold one fact, and
-        //◆  every bounded metadata view must refuse it the same way and then read once the ask is adequate.
-        //◇ The other half - a CONFIGURED source page below a legal row - is intentionally unrepresentable now:
-        //◇  the supported profile derives the source page from the accepted record row maximum, so it cannot be
-        //◇  set under one, and the staging generator independently refuses a profile where that relation fails.
-        //◇  That branch's behaviour is kept at the owner's own scope instead, in
-        //◇  Assertion.Box___BoundReviewReads.ReadReview_StopsWithCapacity_WhenTheConfiguredSourcePageCannotHoldOneFact,
-        //◇  rather than left here as a Product case that could only ever pass.
+        //◆ Scope:
+        //◆   Owns:       Public --max-bytes too small for one fact. Series, Failures and Overview refuse and then read
+        //◆               with a larger ask.
+        //◆   Excludes:   A configured source page below an admitted record row. The shipped profile derives the source
+        //◆               page from the row maximum.
+        //◇ Reason:
+        //◇   Choice:     Keep the source-page capacity twin in Assertion.Box___BoundReviewReads.
+        //◇   Because:    The Product entry cannot configure that invalid source profile.
         [Fact]
         public void OfflineReview_SeriesAndFailuresPreserveTheOverviewCapacityRefusal()
         {
@@ -610,7 +606,6 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
 
                 Dictionary<string, string> environment = command.CompleteEnvironment();
-                //◆ One byte: below any stored fact, so the caller's own ask is what cannot hold one.
                 string askBytes = "1";
                 string reason;
                 using (JsonDocument overview = Read("overview", 2))
@@ -656,7 +651,6 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ The shipping fold limit refuses excess filtered metadata and returns a cursor that advances.
         [Fact]
         public void OfflineReview_RowsRefusesExcessFoldMetadataAndResumesWithinConfiguredLimit()
         {
@@ -687,11 +681,11 @@ namespace Mega.Tests.ProductGoals
                     source = answer.GetProperty("source").GetRawText();
                 }
 
-                //◆ The fold bound is the review's own retained-entry ceiling and has no public flag, so its
-                //◆  law moved to Assertion.Box___BoundReviewReads.
-                //◆  ReadReview_PagesWithoutRepeatingOrLosingARow_WhenTheFoldIsSmallerThanTheSource. What this
-                //◆  case still owns is the PUBLIC continuation contract: paging a real review command on its
-                //◆  own --max-items reaches every retained row exactly once and ends with a null continuation.
+                //◆ Scope:
+                //◆   Owns:       Follow --max-items continuations until every retained row appears once and the final
+                //◆               cursor is null.
+                //◆   Excludes:   The internal fold ceiling, which has no public flag and is checked at the review
+                //◆               owner's Box.
                 var seen = new HashSet<string>(StringComparer.Ordinal);
                 string after = null;
                 for (int page = 0; page < 8; page++)
@@ -735,12 +729,10 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ Seeds one real execution (RecordedExecutionSeed), then paginates Rows to completion (--after
-        //◆ until status != Partial: Evidence is not guaranteed on page 1) and locates rows by their own
-        //◆ AdmissionId/Identity, never a raw substring (RecordPrefix also has its own "stream" key).
-        //◆ Checks the admitted command's current fields, its two UTF16 fields round-tripping exactly (one
-        //◆ non-ASCII, one a lone surrogate), and both Evidence coverage rows; Series/Failures/Overview
-        //◆ check their own typed status and established source identity, not just process exit.
+        //◇ Reason:
+        //◇   Choice:     Follow typed Rows pages and identify admission and evidence by their own keys.
+        //◇   Because:    A key like stream can also appear on RecordPrefix. Round-trip both UTF-16 cases and check each
+        //◇               view's typed status and source independently of exit.
         [Fact]
         public void OfflineReview_RowsPrintEveryCommandField_OverARealRecord()
         {
@@ -792,8 +784,6 @@ namespace Mega.Tests.ProductGoals
 
                 JsonElement admissionRow = FindByAdmissionId(timeline, "admission-seed");
                 JsonElement command1 = admissionRow.GetProperty("command");
-                //◇ RecordResult commits CommandStage.Completed over the admission (Component.Protocol__
-                //◇ _ExecutionFactRecord.cs RecordResult), not Admitted; Admitted is only the pre-result row.
                 Assert.Equal("Completed", command1.GetProperty("stage").GetString());
                 Assert.Equal("None", command1.GetProperty("uncertainty").GetString());
                 Assert.Equal("Continue", command1.GetProperty("continuation").GetString());
@@ -871,7 +861,7 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ A stored lifecycle participant spans output chunks and retains two independent clock domains.
+        //◆ Scope:        A stored lifecycle participant across output chunks, with independent clock domains.
         [Fact]
         public void OfflineReview_PreservesLongLifecycleTextAndIndependentSourceClockCoordinates()
         {
@@ -942,9 +932,10 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ One field far past the configured output buffer whose trailing lone surrogate makes the whole
-        //◆ field ill-formed, so the raw UTF16 fallback carries all of it over several bounded chunk flushes.
-        //◆ The oracle decodes those bytes itself, so normalization, truncation or a reordered chunk fails.
+        //◇ Reason:
+        //◇   Choice:     Use an over-buffer field ending in an unpaired surrogate and decode its raw UTF-16
+        //◇               independently.
+        //◇   Because:    Normalization, omission and chunk reordering must alter the original code-unit sequence.
         [Fact]
         public void OfflineReview_RowsPreservesLongMixedUtf16FieldAcrossBufferChunks()
         {
@@ -1003,7 +994,6 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ Repeated ASCII plus two control units, then one supplementary pair and one unpaired high surrogate.
         private static string LongMixedUtf16Field()
         {
             var text = new StringBuilder();
@@ -1013,7 +1003,6 @@ namespace Mega.Tests.ProductGoals
             return text.ToString();
         }
 
-        //◆ Compares every original code unit, by ordinal, against the raw little-endian bytes actually carried.
         private static void AssertExactUtf16Roundtrip(string original, string base64)
         {
             byte[] bytes = Convert.FromBase64String(base64);
@@ -1027,8 +1016,9 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ Preserve typed machine and process readings, raw clock coordinates and a missing interval across pages.
-        //◇ Controlled Record input exercises the formatter independently of machine load and sampling cadence.
+        //◆ Scope:
+        //◆   Owns:       Formatting typed machine/process readings, clock coordinates and a gap across pages.
+        //◆   Excludes:   Real load, sampling cadence or resource behavior. The Record input is controlled.
         [Fact]
         public void OfflineReview_SeriesPreservesLiteralDispositionsAndSourceCoordinatesAbove2Pow53()
         {
@@ -1065,8 +1055,9 @@ namespace Mega.Tests.ProductGoals
                     null, null, new MissingExtent(from, to, "one missed sample"),
                     new EvidenceObligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null), from);
                 Assert.Equal(FactWriteStatus.Committed, seed.RecordGap(gap).Status);
-                //◆ A second gap whose producer established no origin at all. A v4 stream records that explicitly,
-                //◆ so the published rows below must distinguish a stated origin from an explicitly unknown one.
+                //◇ Assumption:
+                //◇   Source:     The current Record seed with no established producer origin.
+                //◇   Fact:       The public row must distinguish explicitly unknown origin from a stated origin.
                 var unknownOrigin = new GapFact("series-unknown-origin", "resource", null,
                     GapKind.Unknown, "the source of this shortfall was not established",
                     null, null, new MissingExtent(from, to, "one unattributed span"),
@@ -1132,10 +1123,10 @@ namespace Mega.Tests.ProductGoals
                     Assert.Equal("Missing", missing.GetProperty("kind").GetString());
                     Assert.Equal("sample not available", missing.GetProperty("reason").GetString());
                     Assert.Equal("resource", missing.GetProperty("source").GetString());
-                    //◆ The typed origin is published as its own declared field beside the producer's raw text, by
-                    //◆ the producer's own value and not derived from that text. Its declared shape is a JSON
-                    //◆ STRING of the source's own name, never its ordinal, so the raw text is pinned here with an
-                    //◆ expectation written out rather than taken from the formatter.
+                    //◇ Reason:
+                    //◇   Choice:     Compare the exact declared JSON origin string with a literal expectation.
+                    //◇   Because:    The producer's typed origin appears beside its raw text and must remain
+                    //◇               independent of that text or an enum ordinal.
                     Assert.Equal("ResourceSeries", missing.GetProperty("origin").GetString());
                     Assert.Equal("\"ResourceSeries\"", missing.GetProperty("origin").GetRawText());
                     Assert.Equal(JsonValueKind.Null, missing.GetProperty("command").ValueKind);
@@ -1159,10 +1150,10 @@ namespace Mega.Tests.ProductGoals
                 Assert.Contains("samples: 0 gaps: 1", textPage.Output);
                 Assert.Contains("gap: series-missing-tick kind: Missing origin: ResourceSeries", textPage.Output);
 
-                //◆ The unestablished origin is published as an explicit JSON null, which means UNKNOWN: the row
-                //◆ exists and states that its source was never established. It is not an absent field, not an
-                //◆ empty string and not a claim that the origin went unrecorded, which is a different fact this
-                //◆ reader cannot establish.
+                //◆ Meaning:
+                //◆   From:       The row's explicit JSON null origin.
+                //◆   Warrants:   The producer origin is unknown.
+                //◆   Excludes:   An absent field, empty string or evidence that the origin went unrecorded.
                 string thirdAfter;
                 using (JsonDocument document = ReadPage(secondAfter))
                 {
@@ -1180,7 +1171,6 @@ namespace Mega.Tests.ProductGoals
                     Assert.Equal("null", unknown.GetProperty("origin").GetRawText());
                 }
 
-                //◆ Plain text says the word unknown for that same row, and never 'unrecorded'.
                 CommandRun unknownText = command.Run(environment, 30000, "--mega-review", "series", "--execution",
                     seed.Binding.ExecutionId, "--activation", seed.Binding.ActivationId, "--format", "text",
                     "--max-items", "1", "--max-bytes", "1048576", "--after", secondAfter);
@@ -1224,10 +1214,10 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ A real create prohibition on the one directory this root stages into; TEMP stays an existing,
-        //◆ readable leaf, so startup admits it. Attribution rests on the setup's own positive create probe
-        //◆ plus the restored run repeating the same command on the same leaf, not on exit 2/empty stdout
-        //◆ alone (that same pair also fits an output-budget expiry after a Written payload).
+        //◇ Reason:
+        //◇   Choice:     Prove the create denial on the staged leaf and repeat there after restoring permissions.
+        //◇   Because:    Exit 2 and empty stdout could also result from output-budget expiry. The positive denial probe
+        //◇               and restored same-leaf twin identify the intended fault.
         [Fact]
         public void OfflineReview_FailedStageCreationPreservesParentAndAllowsHealthyFollowup()
         {
@@ -1244,7 +1234,6 @@ namespace Mega.Tests.ProductGoals
                 RecordCloseAnswer closed = seed.Close();
                 Assert.True(closed.CommandsClosed && closed.EvidenceClosed, "course did not close cleanly");
 
-                //◆ The seeded record bytes live outside the denied leaf and must survive both runs untouched.
                 string source = Path.Combine(command.DataRoot, seed.Binding.ExecutionId.ToLowerInvariant(),
                     "stills\\stage-fault.jpg");
                 byte[] sentinel = File.ReadAllBytes(source);
@@ -1270,19 +1259,18 @@ namespace Mega.Tests.ProductGoals
                         "--offset", "0", "--max-bytes", maxBytes, "--out-file", deniedOut, "--format", "json");
                     Assert.True(denied.Launch.NormalCompletion && denied.Launch.SingleProcess,
                         denied.Describe());
-                    //◆ Everything before the stage actually succeeded, in this very process.
                     Assert.True(File.Exists(deniedOut), "the evidence extraction never reached its destination");
                     Assert.Equal(payload, File.ReadAllBytes(deniedOut));
                     Assert.Equal(2, denied.Launch.ExitCode);
                     Assert.Equal("", denied.Output);
-                    //◆ The stage's own parent survives, holding no orphan stage file.
                     Assert.True(Directory.Exists(leaf), "the refusal must not remove its own stage parent");
                     string[] leftover = Directory.GetFileSystemEntries(leaf);
                     Assert.True(leftover.Length == 0, "the refused stage left " + string.Join(", ", leftover));
                 });
 
-                //◆ Same leaf, permissions restored: a fresh destination, since CreateNew would answer
-                //◆ AlreadyExists on the deniedOut name already present — a separate, untested path.
+                //◇ Reason:
+                //◇   Choice:     Use a fresh destination after restoring the same leaf.
+                //◇   Because:    Reusing the denied output name could exercise CreateNew's AlreadyExists path.
                 Dictionary<string, string> healthy = command.CompleteEnvironment();
                 healthy["TEMP"] = stageRoot;
                 healthy["TMP"] = stageRoot;
@@ -1321,9 +1309,10 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◇ Whether Admission and Result fold into one Timeline row or stay separate rows under the same
-        //◇ AdmissionId is a Review-owner read detail; this specifically finds the one carrying a settled
-        //◇ Result, never an earlier Admitted-only row that happens to share the AdmissionId.
+        //◆ Scope:
+        //◆   Owns:       Find the selected settled Result for the admission ID.
+        //◆   Excludes:   Whether Review folds Admission and Result together. An earlier Admitted-only row is
+        //◆               insufficient.
         private static JsonElement FindByAdmissionId(List<JsonElement> timeline, string admissionId)
         {
             foreach (JsonElement entry in timeline)

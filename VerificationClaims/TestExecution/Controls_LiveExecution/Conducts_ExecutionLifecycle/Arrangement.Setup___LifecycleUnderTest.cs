@@ -1,4 +1,4 @@
-//◆ Composes this unit's own internal classes over scripted ports and owns their unconditional retirement.
+//◆ Scope: Composes real lifecycle internals over case-local scripted ports and observes their retirement.
 //◆ Best-known arts: direct composition of the owning unit; case-local mutable instances; owner-driven exit.
 //◇ Minimal sufficiency: the unit's own generated friendship composes the real classes, with no shared fixture.
 using System;
@@ -10,25 +10,25 @@ using Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    //◇ Every resource here is in-memory and case-local, so no case can reach another's state and a leaked timer
-    //◇ cannot outlive its own case.
-    //◆ Each instance owns its own clock, ports and standing. Dispose always asks the composed lifecycle to
-    //◆ retire and records what that attempt actually observed, even when an assertion already failed; the
-    //◆ retirement claim itself is asserted by the retirement fact, not by this helper.
-    //◇ A case that leaves its execution live is answered Owed and keeps its owners, which is the subject of
-    //◇ the retirement fact rather than a leak here: this clock's timers are its own case-local fakes that only
-    //◇ a deliberate FireEnabledTimers delivers, so an undisposed one can neither fire nor outlive its case.
+    //◆ Meaning:
+    //◆   From:       Disposal of this arrangement.
+    //◆   Warrants:   The actual retirement answer even after an assertion failure. A retained timer is a case-local
+    //◆               fake and only explicit delivery can wake it.
+    //◆   Excludes:   An established join merely because disposal was requested.
     internal sealed class LifecycleUnderTest : IDisposable
     {
         internal LifecycleUnderTest()
         {
             Time = new ControlledTime();
-            //◆ A deliberately nonzero raw origin, so a body that stamps zero or default cannot match a reading.
+            //◇ Reason:
+            //◇   Choice:     Choose a nonzero raw origin.
+            //◇   Because:    A fabricated zero/default cannot match it.
             Time.StartAt(7000L);
             Host = new ScriptedHostFacts(Time);
             Record = new ScriptedRecordCourse(LifecycleValues.Binding());
-            //◆ The Evidence append stream of the same scripted course, as its own instance: the independence of
-            //◆ that slot from the Commands course is itself under test, so one object cannot answer for both.
+            //◇ Reason:
+            //◇   Choice:     Script the Evidence append port separately from Commands.
+            //◇   Because:    A blocked optional append must be distinguishable from a working command course.
             Evidence = new ScriptedEvidenceCourse();
             Outcomes = new ScriptedOutcomeRules();
             Lines = new ScriptedLineExecution();
@@ -56,34 +56,37 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal RunRetireAnswer Retirement { get; private set; }
         internal bool TimersDisposedAtExit { get; private set; }
 
-        //◆ Install the activation an accepted Activate would have retained, for a case whose subject is a later
-        //◆ protocol step. It arranges this unit's own standing and is never the oracle for activation itself.
+        //◆ Meaning:
+        //◆   From:       A seeded activation.
+        //◆   Warrants:   Standing for a later protocol step.
+        //◆   Excludes:   Proof of activation admission.
         internal ActivationSnapshot SeedActivation(TimeSpan duration, int softFailureMaximum)
         { return SeedActivation(duration, softFailureMaximum, true); }
 
-        //◆ acknowledged false installs the proposal alone, which is what an Activate whose own append was
-        //◆ refused or left unknown retains: the standing's own distinction, with no judgement of it here.
+        //◆ Meaning:
+        //◆   From:       Acknowledged false when seeding.
+        //◆   Warrants:   The proposal alone is retained, as on an unacknowledged activation.
         internal ActivationSnapshot SeedActivation(TimeSpan duration, int softFailureMaximum, bool acknowledged)
         {
             long raw = Time.GetTimestamp();
             Activation = LifecycleValues.Activation(PersistedTickOf(raw), duration, softFailureMaximum);
-            //◆ The retained live cut keeps this process's raw timestamp, as an accepted Activate would, while the
-            //◆ snapshot carries only the persisted coordinate.
+            //◆ Invariant:    Seed raw time into the live cut and persisted time into the snapshot.
             Standing.RetainProposedActivation(Activation, new MonotonicCut(raw, duration));
             if (acknowledged) Standing.AcknowledgeActivation();
             return Activation;
         }
 
-        //◆ The same instant in persisted 100 ns units, through the real shared conversion the host reading uses.
+        //◆ Invariant:    Use the actual shared conversion to obtain the persisted 100 ns coordinate.
         internal long PersistedTickOf(long rawTimestamp)
         {
             return Mega.SharedPrimitives.Derives_ObservationTiming.ObservedDuration.ToPersistedUnits(rawTimestamp,
                 Time.TimestampFrequency);
         }
 
-        //◆ Drive the unit's real Activate, which derives its binding through the actual shared identity helper.
-        //◇ One neutral proposal is scripted because the activation append asks the outcome rule for its decision
-        //◇ like every other append; the real rule's own answer for a null pending cause is its own unit's fact.
+        //◆ Meaning:
+        //◆   From:       The real Activate with a neutral scripted proposal.
+        //◆   Warrants:   The lifecycle's binding and use of the outcome port.
+        //◆   Excludes:   The real outcome rule's policy decision.
         internal RunActivationAnswer Activate(RunnerPredecessor predecessor)
         {
             Outcomes.Script(LifecycleValues.Decision(ContinuationKind.Continue,
@@ -95,12 +98,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             return answered;
         }
 
-        //◆ The live cut this owner actually retained, read back from its own standing. It is never rebuilt from
-        //◆ the snapshot's persisted coordinate, which is exactly what the unit must not do either.
+        //◆ Meaning:
+        //◆   From:       Retained live cut.
+        //◆   Warrants:   The value read from standing without reconstructing it from persisted coordinates.
         internal MonotonicCut ExecutionCut()
         { return Standing.ReadLiveExecutionCut().Value; }
 
-        //◆ The one proposal this owner's Propose calls received that carried an ending cause.
         internal ProposalCall EndingProposal()
         {
             for (int index = 0; index < Outcomes.Proposals.Count; index++)

@@ -1,4 +1,4 @@
-//◆ Drives GIGA's real external-runner walking scenarios and retains the independent pinned-wiki oracle.
+//◆ Scope: Drives GIGA's real external-runner courses and retains their observations for the pinned-wiki oracle.
 //◆ Best-known arts: independent business oracle; external-runner isolation.
 //◇ Minimal sufficiency: the driver carries observations, never expected business verdicts.
 using System;
@@ -13,21 +13,21 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.ProductGoals
 {
-    //◆ The driver never reads GIGA oracle truth or judges expected business results; the outer Fact owns
-    //◆  every business verdict. Every process stays inside nested owned Jobs with an explicit complete
-    //◆  child environment; diagnostic roots are kept so an incomplete transcript stays inconclusive.
+    //◆ Scope:
+    //◆   Owns:       A real external-runner transcript, explicit child environment, owned nested Jobs and retained
+    //◆               diagnostic roots.
+    //◆   Excludes:   Business verdicts or reading GIGA's oracle truth. The outer Fact owns those.
     internal static class GigaWalkingCourse
     {
         internal const string Schema = "mega-giga-walking-course/v1";
         internal const string Transcript = "giga-walking-course.txt";
-        //◆ The raw per-step Slim report, retained in caseRoot like every other named file here; its own
-        //◆  "observe-clock" lines are read directly by DriverClockObservation, the established real-elapsed-time
-        //◆  proof, never duplicated into the CourseRecord transcript above.
+        //◇ Assumption:
+        //◇   Source:     The retained raw Slim report.
+        //◇   Fact:       DriverClockObservation reads its observe-clock lines directly, separate from the course
+        //◇               transcript.
         internal const string RawReport = "slim-report.txt";
         internal const string LocateRead = "giga-course-locate.txt";
         internal const string RowsRead = "giga-course-rows.txt";
-        //◆ CaptureLifecycle starts the resource series unconditionally on every run; this is its own
-        //◆  separate public read, never folded into rows' own JSONL.
         internal const string SeriesRead = "giga-course-series.txt";
         internal const string OverviewRead = "giga-course-overview.txt";
         internal const string FinalWaitRead = "giga-course-final.txt";
@@ -35,21 +35,22 @@ namespace Mega.Tests.ProductGoals
         internal const string Page = "GigaWalkingGreen";
         internal const string Group = "Walking";
 
-        //◆ This course's one own exit signal, distinct from FixtureEntryChild's Completed/Usage/Faulted:
-        //◆  NotEstablished when the arrangement, the Slim transport, the owned child's exit, the actual owned cleanup
-        //◆  or the recorded observation set was not established. There is deliberately no signal for an expected
-        //◆  business outcome: this exit certifies driver and envelope completion only, never the course's verdict.
+        //◆ Meaning:
+        //◆   From:       Driver completion or NotEstablished.
+        //◆   Warrants:   The signal concerns arrangement, Slim transport, owned exit and cleanup, and the recorded
+        //◆               envelope.
+        //◆   Excludes:   A business verdict.
         internal const int NotEstablished = 7;
 
         private const int SessionBoundMs = 45000;
         private const int RowBoundMs = 8000;
 
-        //◆ Fit the Slim run, shipping reads and final wait within GIGA's 200s child bound.
         private const int SlimRunBoundMs = 90000;
-        //◆ Soft adds a real 60s confirmation wait; only its Slim bound increases, not GIGA's or the outer watchdog's.
         private const int SoftSlimRunBoundMs = 120000;
-        //◆ Poll the real confirmation for 60s; WaitExpired/ContinuationPermitted opens the ContinuedFailure window
-        //◆ with 10s lead-in. No sleep or padded step supplies its active extent.
+        //◇ Reason:
+        //◇   Choice:     Poll actual confirmation for 60 seconds.
+        //◇   Because:    A real WaitExpired/ContinuationPermitted drives the ContinuedFailure window with its 10-second
+        //◇               lead-in. No artificial sleep supplies the window.
         private const int SoftConfirmationOperationTimeoutMs = 60000;
         private const int ReviewBoundMs = 10000;
         private const int RowsPageBoundMs = 10000;
@@ -57,15 +58,14 @@ namespace Mega.Tests.ProductGoals
         private const int FinalWaitTimeoutSeconds = 20;
         private const int FinalWaitBoundMs = 25000;
 
-        //◆ Acknowledgement/debounce readiness is visible only as a disabled attribute outside Mega vocabulary.
-        //◆ These fixed idles are timing assumptions, never supported wait-until-interactive or independent evidence.
-        //◆ An insufficient idle must fail the independent post-run business oracle; do not extend vocabulary for the
-        //◆ fixture.
+        //◇ Assumption:
+        //◇   Source:     The external application's disabled-attribute readiness.
+        //◇   Fact:       Fixed acknowledgement/debounce idles are timing assumptions outside Mega vocabulary. Only the
+        //◇               independent post-run business oracle validates the effects.
         private const int AcknowledgementIdleMs = 1500;
         private const int DraftIdleMs = 1500;
         private static readonly Regex RunIdentity = new Regex("^[A-Za-z0-9_-]{1,40}$", RegexOptions.CultureInvariant);
 
-        //◆ Validate GIGA's application URI and run identity; retain observations and answer only driver completion.
         internal static int Run(string applicationUri, string runIdentity)
         {
             string profile;
@@ -76,9 +76,8 @@ namespace Mega.Tests.ProductGoals
                 return NotEstablished;
             }
             string caseRoot = Path.Combine(Path.GetTempPath().TrimEnd('\\'), "mega-giga-" + runIdentity);
-            //◆ A pre-existing case root is refused, never recursively discarded: a fresh runIdentity owns no
-            //◆  history to destroy, and an actual collision is this course's own refusal to investigate rather
-            //◆  than a silent overwrite.
+            //◆ Invariant:    Refuse a pre-existing case root. A new run identity grants no custody over existing
+            //◆               history.
             if (Directory.Exists(caseRoot))
             {
                 Console.Error.WriteLine("giga walking course refused: a case root already exists and is never discarded: " + caseRoot);
@@ -102,10 +101,11 @@ namespace Mega.Tests.ProductGoals
                     string runnerImage = Path.Combine(VerifiedRunnerFolder(), "Runner.exe");
                     string fixtureAssembly;
                     string stage = StageOwnedFixture(out fixtureAssembly);
-                    //◆ Green keeps the default no-capture profile; only soft adds required ContinuedFailure evidence.
                     WriteOwnedPolicy(profile, stage);
-                    //◆ ReadRoot is the destination's parent, never a doubled execution ID; the outer Fact owns cleanup.
-                    //◇ A short TEMP parent leaves room for the producer's full execution/activation namespace.
+                    //◇ Reason:
+                    //◇   Choice:     Use a short owned TEMP publication parent as ReadRoot.
+                    //◇   Because:    The producer needs room for its execution/activation namespace. The outer Fact
+                    //◇               owns cleanup.
                     string publicationParent = AllocatePublicationParent();
                     File.WriteAllText(Path.Combine(caseRoot, PublicationParentFile), publicationParent, new UTF8Encoding(false));
                     Dictionary<string, string> environment = CompleteEnvironment(caseRoot, publicationParent);
@@ -164,9 +164,9 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ Reverifies every pinned stock-runner file by SHA-256 in place; this course never copies or
-        //◆  deploys a separate runner folder, since GIGA's own external-runner contract supplies this process no
-        //◆  working-directory or deployment-root choice of its own.
+        //◇ Reason:
+        //◇   Choice:     Recheck every stock-runner file's SHA-256 in place.
+        //◇   Because:    GIGA's external-runner contract gives the child no separate runner deployment choice.
         private static string VerifiedRunnerFolder()
         {
             string folder = PinnedStockRunner.Folder;
@@ -192,7 +192,6 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ Create a fresh short TEMP directory; refuse collisions and retain its owned path for diagnostics.
         private static string AllocatePublicationParent()
         {
             string parent = Path.GetTempPath().TrimEnd('\\');
@@ -206,14 +205,10 @@ namespace Mega.Tests.ProductGoals
             throw new IOException("could not allocate a fresh short publication parent after name collisions");
         }
 
-        //◆ Soft's fixture-row and exchange budgets must exceed its 60s operation cut with headroom; otherwise
-        //◆ transport may expire before the row reply. Green retains its existing profile.
-        //◆ The Live-mode environment this course's own private host and browser receive: this launcher's
-        //◆  own actual Windows/user context (so the real external GIGA target sees real profile/machine identity,
-        //◆  for example ALLUSERSPROFILE, instead of only a hand-picked subset) plus this course's own run-owned
-        //◆  overrides below, GIGA's fixed caller-selected child profile.
-        //◇ Indexer assignment, not a collection initializer, so an inherited name that collides with a later
-        //◇  override (there are none today, but a future addition must stay safe) replaces rather than throws.
+        //◆ Scope:
+        //◆   Owns:       The actual inherited Windows/user context for the GIGA target and explicit case-owned
+        //◆               overrides, including replacement of TEMP and TMP.
+        //◆   Excludes:   Claiming the 60-second soft cut as a configurable runner transport budget.
         internal static Dictionary<string, string> CompleteEnvironment(string caseRoot, string publicationParent)
         {
             string temp = Path.Combine(caseRoot, "temp");
@@ -222,19 +217,19 @@ namespace Mega.Tests.ProductGoals
                 environment[(string)inherited.Key] = (string)inherited.Value;
             environment["TEMP"] = temp;
             environment["TMP"] = temp;
-            //◆ The three supported deployment inputs; every budget, capacity and the initial viewport is now
-            //◆  the runtime's and the fixture's own internal profile, and both derived locations come from this
-            //◆  stage's layout. This course no longer configures any of them, including the soft profile: a
-            //◆  soft run differs by its own slower application and script, not by budgets handed to the runtime.
-            //◆  The soft profile's larger review page is asked for publicly with --max-bytes instead.
+            //◆ Scope:
+            //◆   Owns:       The three supported deployment inputs and public review byte allowance.
+            //◆   Excludes:   Setting fixture or runtime transport budgets, capacities, viewport or derived
+            //◆               package/policy locations.
             environment["MEGA_DATA_ROOT"] = Path.Combine(caseRoot, "data");
             environment["MEGA_PUBLICATION_ROOT"] = publicationParent;
             environment["MEGA_BROWSER_EXECUTABLE"] = PinnedBrowserImage.Image;
             return environment;
         }
 
-        //◆ Locates the one execution BeginExecution created by its own run/test/attempt references,
-        //◆  never an assumed first same-name occurrence; LocateRead always receives the raw answer.
+        //◇ Reason:
+        //◇   Choice:     Locate by exact run/test/attempt and keep the raw answer.
+        //◇   Because:    A repeated same-name occurrence cannot supply this execution's identity.
         private static void LocateExecution(string caseRoot, string runIdentity, Dictionary<string, string> environment,
             CourseRecord record, out string executionId, out string activationId)
         {
@@ -266,8 +261,9 @@ namespace Mega.Tests.ProductGoals
             catch (JsonException) { executionId = null; activationId = null; }
         }
 
-        //◆ Retain complete shipping rows, overview and final-wait observations; rows follow every --after page.
-        //◆ These reads establish Mega review availability, not the business verdict.
+        //◆ Scope:
+        //◆   Owns:       Complete public rows, overview and final-wait observations across all continuations.
+        //◆   Excludes:   The independent business verdict.
         private static void ReadShippingReview(string caseRoot, Dictionary<string, string> environment, string executionId, string activationId, CourseRecord record)
         {
             var rowsPages = new StringBuilder();
@@ -350,8 +346,6 @@ namespace Mega.Tests.ProductGoals
             record.Add("final-wait-exit " + (finalLaunch.NormalCompletion ? Number(finalLaunch.ExitCode) : "none"));
         }
 
-        //◆ A child's output file read while a contained descendant may still hold an inherited handle to
-        //◆  it; empty when absent.
         private static string Shared(string path)
         {
             if (!File.Exists(path)) return "";
@@ -360,11 +354,10 @@ namespace Mega.Tests.ProductGoals
                 return reader.ReadToEnd();
         }
 
-        //◆ Precondition: GIGA's two arguments are this course's own application. The run identity is
-        //◆  GIGA's own pattern, and the URI is exactly the walking-green OR walking-soft application URI its
-        //◆  launcher builds for this identity (both map to readyDelayMs=0; walking-delay's own nonzero delay is
-        //◆  deliberately not admitted here), so a changed profile mapping or delay refuses here instead of driving
-        //◆  a path this truth was not transcribed from. null when accepted; the matched profile is returned.
+        //◆ Precondition:
+        //◆   Requires:   GIGA supplies this course's run identity and the exact walking-green or walking-soft URI at
+        //◆               readyDelayMs=0.
+        //◆   By:         Reject other profiles or mapping changes before driving a path outside the transcribed truth.
         private static string Refusal(string applicationUri, string runIdentity, out string profile)
         {
             profile = null;
@@ -387,33 +380,26 @@ namespace Mega.Tests.ProductGoals
             return "the application URI is not this transcription's walking-green or walking-soft query: " + applicationUri;
         }
 
-        //◆ The query GIGA's launcher builds for a named profile and this proving run: that profile, the run
-        //◆  identity it was given and that mapping's own zero ready delay, in that order.
         internal static string ApplicationQuery(string profile, string runIdentity)
         {
             return "?profile=" + profile + "&runIdentity=" + runIdentity + "&readyDelayMs=0";
         }
 
-        //◆ The walking-green query, kept as the pre-existing one-argument overload every green caller used.
         internal static string ApplicationQuery(string runIdentity)
         {
             return ApplicationQuery(GigaWalkingTruth.RuntimeProfile, runIdentity);
         }
 
-        //◆ The walking-soft query, this course's own counterpart for the soft Product Fact.
         internal static string SoftApplicationQuery(string runIdentity)
         {
             return ApplicationQuery(GigaWalkingTruth.SoftRuntimeProfile, runIdentity);
         }
 
-        //◆ The green healthy control's unmodified StockRunnerCase default (no FailureVideo obligation, so no
-        //◆  frame buffer ever begins), or the soft course's own copy with exactly one inserted obligation line —
-        //◆  EvidenceCostComparison's own RequiredFailureVideoSettings pattern, reused rather than duplicated.
-        //◆ This course mutates policy (soft adds one required-evidence obligation), and the active policy is now
-        //◆  a property of the stage the fixture was deployed into. So it writes the policy of a stage it OWNS,
-        //◆  never a shared one: the build output's own parent is shared by every in-place case, and editing the
-        //◆  file beside it would change the policy of unrelated runs. The stage is staged here with the same
-        //◆  plain copy StockRunnerCase uses, and the default file published with it is overwritten in place.
+        //◇ Reason:
+        //◇   Choice:     Keep the default green policy and insert one required failure-video obligation for soft on a
+        //◇               private stage.
+        //◇   Because:    The deployed stage owns the active policy. Editing the build output's shared sibling file
+        //◇               would change unrelated runs.
         private static void WriteOwnedPolicy(string profile, string stage)
         {
             var lines = new List<string>(StockRunnerCase.EvidenceSettings);
@@ -423,9 +409,9 @@ namespace Mega.Tests.ProductGoals
                 new UTF8Encoding(false));
         }
 
-        //◆ This course's own private stage: the shipping host package plus this build's fixture package beside
-        //◆  it, so the fixture derives exactly that host and the policy file is this course's own to edit. The
-        //◆  pinned stock runner itself still runs in place from its verified package, unchanged.
+        //◆ Scope:
+        //◆   Owns:       Private sibling fixture and shipping-host packages and their case-owned policy.
+        //◆   Excludes:   Copying or changing the in-place verified stock runner.
         private static string StageOwnedFixture(out string fixtureAssembly)
         {
             string stage = StockRunnerCase.StageOwnHostPackage();
@@ -439,10 +425,10 @@ namespace Mega.Tests.ProductGoals
             return stage;
         }
 
-        //◆ Transcribe pinned wiki order/expected values:28business rows plus11arrangement rows, total39.
-        //◆ Drop only HSAC css= prefix; use text for non-control wiki value checks.
-        //◆ Viewport follows open session; real visible commit conditions precede dependent rows; EndSession owns
-        //◆ teardown.
+        //◇ Assumption:
+        //◇   Source:     Pinned green wiki order and values.
+        //◇   Fact:       28 business rows and 11 arrangement rows. Drop only the HSAC css= prefix. Open the session
+        //◇               before viewport, synchronize on visible commits and use EndSession for teardown.
         internal static CourseScript Script(string applicationUri, string runIdentity)
         {
             var build = new Builder();
@@ -496,17 +482,14 @@ namespace Mega.Tests.ProductGoals
             return new CourseScript(build.Rows, build.Steps, build.Calls, References(runIdentity));
         }
 
-        //◆ Transcribe pinned WalkingSoft.wiki order/expected values literally, plus one real business
-        //◆  requirement WalkingSoft.wiki itself never states: a genuine Quick Entry confirmation. The soft
-        //◆  profile's own save handler (public/vs1-walking.js) sets the toast to GigaWalkingTruth.SoftToast the
-        //◆  instant the save commits and never revises it, so the real confirmation never arrives.
-        //◆ A Neutral readiness wait on the save-effect-count signal first establishes the save actually
-        //◆  committed, so the one business-failing row below can never be mistaken for a timing or locator
-        //◆  artifact. That one row -- WaitCondition save-toast Verification text_equals Toast, under a real
-        //◆  60000ms operation cut -- is both the first and only failure: its own WaitExpired/ContinuationPermitted
-        //◆  conclusion is what opens the one required ContinuedFailure video window (LeadIn 10s + this row's own
-        //◆  60000ms), never a sleep or padded step. observe-clock marks bound it so the outer Fact can assert
-        //◆  the real elapsed driver time independently of anything the video pipeline itself reports.
+        //◇ Assumption:
+        //◇   Source:     Pinned WalkingSoft.wiki and public/vs1-walking.js.
+        //◇   Fact:       The save commits and sets SoftToast without the real confirmation the additional business
+        //◇               check requires.
+        //◇ Reason:
+        //◇   Choice:     Observe save commitment before the Verification wait and bracket it with driver-clock marks.
+        //◇   Because:    The one real 60-second timeout must be the first and only ContinuedFailure trigger. The outer
+        //◇               Fact measures elapsed independently of video extent.
         internal static CourseScript SoftScript(string applicationUri, string runIdentity)
         {
             var build = new Builder();
@@ -526,13 +509,14 @@ namespace Mega.Tests.ProductGoals
             build.Row("ActivateTarget", Css("open-payroll"));
             build.Row("WaitCondition", LoadPayRun, "Verification", "visible/v1");
             build.Row("ActivateTarget", LoadPayRun);
-            //◆ Not a literal WalkingSoft.wiki check (soft never asserts loaded-pay-run-id's text): pure
-            //◆  readiness synchronization on the same real async boundary GreenScript's own Verification wait
-            //◆  already names, authored Neutral here since soft makes no business claim on it.
+            //◇ Reason:
+            //◇   Choice:     Use Neutral on loaded-pay-run-id readiness.
+            //◇   Because:    The soft wiki gives no business expectation for the text.
             build.Row("WaitCondition", Css("loaded-pay-run-id"), "Neutral", "text_equals/v1", GigaWalkingTruth.PayRun);
             build.Row("ActivateTarget", Css("open-quick-entry"));
-            //◆ Not a literal WalkingSoft.wiki check: pure readiness synchronization (no asserted business
-            //◆  value), so it is authored Neutral rather than Verification.
+            //◇ Reason:
+            //◇   Choice:     Keep readiness synchronization Neutral.
+            //◇   Because:    This row carries no wiki business assertion.
             build.Row("WaitCondition", Css("quick-entry-form"), "Neutral", "visible/v1");
             build.Row("ActivateTarget", InQuickEntry(Css("choose-employee") + "[data-employee-id='" + GigaWalkingTruth.Employee + "']"));
             build.Row("WaitCondition", Css("selected-employee"), "Neutral", "text_equals/v1", GigaWalkingTruth.Employee);
@@ -541,20 +525,18 @@ namespace Mega.Tests.ProductGoals
             build.Row("EnterText", InQuickEntry(Css("hours-input")), GigaWalkingTruth.Hours);
             build.Idle(DraftIdleMs);
             build.Row("ActivateTarget", InQuickEntry(Css("quick-entry-save")));
-            //◆ Readiness only, on the real save-commit signal: establishes the save actually took effect
-            //◆  before any confirmation claim is made.
             build.Row("WaitCondition", Css("save-effect-count"), "Neutral", "text_equals/v1", GigaWalkingTruth.SaveEffects);
             build.Row("VerifyProperty", Css("grid-row-count"), "text", GigaWalkingTruth.GridRows);
             build.Row("VerifyProperty", Css("save-effect-count"), "text", GigaWalkingTruth.SaveEffects);
             build.ObserveClock("soft-confirmation-wait-start");
             build.Row("SetOperationTimeout", "", Number(SoftConfirmationOperationTimeoutMs));
-            //◆ The one real business failure: the save actually committed (just established above), but the
-            //◆  real confirmation literal never arrives for this profile.
             build.Row("WaitCondition", Css("save-toast"), "Verification", "text_equals/v1", GigaWalkingTruth.Toast);
             build.ObserveClock("soft-confirmation-wait-elapsed");
             build.Row("ResetOperationTimeout", "");
-            //◆ WalkingSoft.wiki's own literal remaining checks: the actual mismatch toast it accepts, and the
-            //◆  business facts a real failed confirmation does not erase.
+            //◇ Assumption:
+            //◇   Source:     WalkingSoft.wiki's remaining literal checks.
+            //◇   Fact:       Its mismatch toast and later business facts remain independently asserted after the real
+            //◇               confirmation failure.
             build.Row("VerifyProperty", Css("save-toast"), "text", GigaWalkingTruth.SoftToast);
             build.Row("VerifyProperty", Css("grid-run-identity"), "text", runIdentity);
             build.Row("ActivateTarget", Css("logout"));
@@ -566,7 +548,6 @@ namespace Mega.Tests.ProductGoals
             return new CourseScript(build.Rows, build.Steps, build.Calls, References(runIdentity));
         }
 
-        //◆ The references text the shipping locate prints for this course's own execution.
         internal static string References(string runIdentity)
         {
             return "run giga-runner-" + runIdentity + ", test giga-script-" + runIdentity + ", attempt giga-attempt-" + runIdentity;
@@ -597,8 +578,10 @@ namespace Mega.Tests.ProductGoals
             return value.ToString(CultureInfo.InvariantCulture);
         }
 
-        //◆ The transcript file, created new and shared for reading; every line is written and flushed at
-        //◆  once, so an outer end keeps each fact established before it.
+        //◇ Reason:
+        //◇   Choice:     Create the transcript exclusively and flush each shared-readable line.
+        //◇   Because:    An outer interruption must retain already established facts without calling the transcript
+        //◇               complete.
         private sealed class CourseRecord : IDisposable
         {
             private readonly StreamWriter _writer;
@@ -642,8 +625,6 @@ namespace Mega.Tests.ProductGoals
                 Steps.Add(StockRunnerCase.Step("observe"));
             }
 
-            //◆ A real driver-clock mark, read back by DriverClockObservation; never counted as a Call, like
-            //◆  Observe() above.
             internal void ObserveClock(string label)
             {
                 Steps.Add(StockRunnerCase.Step("observe-clock", label));
@@ -662,7 +643,6 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    //◆ Authored rows are [command, target, ...cells]; Calls counts answering Slim steps, not clock markers.
     internal sealed class CourseScript
     {
         internal CourseScript(List<string[]> rows, List<string> steps, int calls, string references)
@@ -679,9 +659,9 @@ namespace Mega.Tests.ProductGoals
         internal string References { get; }
     }
 
-    //◆ Read the retained key/value transcript: text uses ChildText; counts and truth use plain tokens.
-    //◆ Repeated answers and observed members preserve order; missing/duplicate scalar keys or misordered
-    //◆ answer indexes throw. Expected verdicts belong only to the outer Fact.
+    //◆ Invariant:    Decode ChildText and plain scalar tokens from the transcript. Keep repeated answers and members in
+    //◆               order. Refuse missing/duplicate scalars or out-of-order answer indices. The outer Fact alone
+    //◆               judges outcomes.
     internal sealed class CourseTranscript
     {
         private readonly Dictionary<string, string> _facts = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -692,7 +672,10 @@ namespace Mega.Tests.ProductGoals
         {
         }
 
-        //◆ An empty retained read means this course did not reach it, never a certified empty result.
+        //◆ Meaning:
+        //◆   From:       An empty retained read.
+        //◆   Warrants:   This course did not reach the read.
+        //◆   Excludes:   An established empty public result.
         internal static CourseTranscript Read(string caseRoot)
         {
             var transcript = new CourseTranscript();
@@ -736,8 +719,10 @@ namespace Mega.Tests.ProductGoals
         internal List<string> Answers { get { return _answers; } }
         internal List<string> MemberImages { get { return _memberImages; } }
 
-        //◆ "complete" when the course recorded its own end, the faulted text when it recorded a primary
-        //◆  failure, and null when it recorded no end at all, which is the outer-end case.
+        //◆ Meaning:
+        //◆   From:       The recorded driver end.
+        //◆   Warrants:   complete is the observed driver end. Fault text is its primary failure. Null leaves the end
+        //◆               unrecorded.
         internal string End
         {
             get
@@ -748,7 +733,6 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ The one listed execution's identities, or null when the course recorded none.
         internal string[] Execution
         {
             get

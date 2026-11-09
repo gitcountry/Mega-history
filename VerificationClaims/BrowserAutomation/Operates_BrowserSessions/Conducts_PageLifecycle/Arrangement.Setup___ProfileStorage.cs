@@ -1,4 +1,4 @@
-//◆ Owns profile roots and junction stimuli; the process port refuses before child creation.
+//◆ Scope: Own profile roots and junction stimuli with child launch refused.
 //◆ Best-known arts: real-filesystem testing; explicit resource ownership.
 //◇ Minimal sufficiency: No browser is needed to test profile storage.
 using System;
@@ -15,9 +15,13 @@ using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    //◆ Filesystem/native-slot cases only. No Chrome or B1 process-creation proof. Each instance owns a
-    //◆  unique test root; an optional shared profile parent belongs to its supplying arrangement. Subject absence
-    //◆  assertions precede teardown. Cleanup preserves both primary and cleanup failures and refuses a reparse root.
+    //◆ Scope:
+    //◆   Owns:       Filesystem and native-slot cases over a unique root; the supplier owns any shared parent.
+    //◆   Excludes:   Chrome launch or B1 process-creation proof.
+    //◆ Duty:
+    //◆   Actor:      Arrangement
+    //◆   Do:         Keep subject absence checks ahead of teardown. Preserve both primary and cleanup failures and
+    //◆               refuse a reparse root.
     internal sealed class ProfileStorage : IDisposable
     {
         private readonly List<string> _junctions = new List<string>();

@@ -1,4 +1,4 @@
-//◆ Derives visible disclosure cards, borders and bands for represented intervals.
+//◆ Scope: Derives visible disclosure cards, borders and bands for represented intervals.
 //◆ Best-known arts: pure presentation policy; explicit provenance.
 //◇ Minimal sufficiency: disclosures follow the timeline; no separate rendering state.
 using System.Collections.Immutable;
@@ -8,24 +8,21 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 {
     internal static class FrameDisclosure
     {
-        //◆ The presentation policy: a Between interval is a plain near-black card with no held border and
-        //◆  no Missing band (unrequested time is not lost footage); a Gap is the striped no-footage card; a held Frame
-        //◆  keeps an amber border; a Frame or Gap that a known Missing extent of ANY covering window, or an attempt's
-        //◆  own authored loss, overlaps (compared at ReceiptTick, inclusive end, regardless of SourceKnown), and every
-        //◆  Frame or Gap covered by a window with an uncomparable extent (absent, another clock domain) or missing
-        //◆  (default) extents, carries the red Missing band; any interval with UnestablishedBoundary, a Between
-        //◆  included, carries the magenta boundary band, and otherwise the first Frame or Gap after a membership
-        //◆  transition carries the blue boundary band. Separate cyan marks unestablished image selection; it never
-        //◆  claims a temporal boundary. No text and no fabricated image.
-        //◆ `losses` is this attempt's own frozen ProcessVideoRequest.Losses: the observed envelopes of known
-        //◆  BrowserFrames frame losses, retained with the job and not filtered to any window. An envelope WARNS,
-        //◆  on every represented interval its own receipt span reaches, that this displayed span's coverage is
-        //◆  not established as complete over footage that remains visible. It never asserts the footage shown is
-        //◆  absent - that is the Gap card - nor that every time in the interval was lost, so the whole reached
-        //◆  interval is the envelope's own granularity and no narrower claim is withheld. An envelope this
-        //◆  comparison cannot make at all warns conservatively instead, as below.
-        //◆ A default `losses` is unestablished and conservatively Missing on every interval of a covering
-        //◆  window, exactly like a default window.Missing; empty is an observed "none of those" and warns nothing.
+        //◆ Invariant:    Between uses a near-black card and carries no held or Missing mark. Gap uses the striped
+        //◆               no-footage card. A held Frame keeps its amber border.
+        //◆ Invariant:    Every interval with UnestablishedBoundary gets magenta, including Between. Otherwise blue
+        //◆               marks the first Frame or Gap after a membership transition. Cyan marks unestablished image
+        //◆               selection separately. The presentation carries no text or fabricated image.
+        //◆ Meaning:
+        //◆   From:       A red Missing band on a Frame or Gap.
+        //◆   Warrants:   Some established window or attempt loss reaches that interval, or extent comparison is
+        //◆               unestablished. Coverage may be incomplete at the interval's granularity while accepted footage
+        //◆               remains visible.
+        //◆   Excludes:   A claim that footage is absent or that every point in the interval was lost.
+        //◆ Meaning:
+        //◆   From:       Default or empty loss extents for a covered window.
+        //◆   Warrants:   Default warns conservatively. Empty means no established extent of this kind and adds no
+        //◆               warning.
         internal static Disclosures For(TimelineInterval interval, ImmutableArray<WindowFact> windows,
             ImmutableArray<MissingExtent> losses, bool firstOfWindow)
         {
@@ -40,8 +37,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return Shown(interval, missing, firstOfWindow);
         }
 
-        //◆ One mapping from the interval's own facts and that one Missing answer, so the Between card, the
-        //◆  held border and the two boundary bands are decided in exactly one place for every interval.
         private static Disclosures Shown(TimelineInterval interval, bool missing, bool firstOfWindow)
         {
             DisclosureBoundary unestablished = interval.UnestablishedBoundary
@@ -55,11 +50,12 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 interval.UnestablishedSelection);
         }
 
-        //◆ A known extent of this window, or an attempt's own authored loss, overlaps the interval when the
-        //◆  interval begins at or before the extent's last covered ReceiptTick and ends after its first; an extent
-        //◆  this window cannot compare at all (absent, another clock domain) or missing (default) extents cover the
-        //◆  whole window instead. ReceiptTick is this process's own received time and is meaningful independently of
-        //◆  SourceKnown, so SourceKnown is never consulted here.
+        //◆ Invariant:    For every covering window and the attempt's own authored loss, a known extent overlaps when
+        //◆               the interval starts at or before the last covered ReceiptTick and ends after the first. The
+        //◆               receipt axis remains comparable regardless of SourceKnown.
+        //◆ Meaning:
+        //◆   From:       Missing, absent or another-domain extents that cannot be compared.
+        //◆   Warrants:   A conservative Missing warning throughout the covering window.
         private static bool Missing(TimelineInterval interval, WindowFact window, ImmutableArray<MissingExtent> losses)
         {
             if (window == null) return true;
@@ -73,9 +69,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return false;
         }
 
-        //◆ True when `extent` is comparable in `domain` and its own ReceiptTick span reaches `interval`;
-        //◆  an extent this comparison cannot make at all (absent, another clock domain) answers true (conservative),
-        //◆  never false.
         private static bool Overlaps(TimelineInterval interval, MissingExtent extent, string domain)
         {
             if (extent == null || extent.From == null || extent.To == null) return true;
@@ -84,8 +77,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return interval.Start <= extent.To.ReceiptTick && interval.End > extent.From.ReceiptTick;
         }
 
-        //◆ For each interval: whether it is the first Frame or Gap of its window after a transition (a
-        //◆  different covering-window membership, or a Between, precedes it); never the timeline's first interval.
+        //◆ Meaning:
+        //◆   From:       The first Frame or Gap after changed covering-window membership or a Between interval.
+        //◆   Warrants:   A membership transition. The timeline's first interval has no preceding transition.
         internal static ImmutableArray<bool> FirstOfWindow(ImmutableArray<TimelineInterval> timeline)
         {
             var first = new bool[timeline.Length];

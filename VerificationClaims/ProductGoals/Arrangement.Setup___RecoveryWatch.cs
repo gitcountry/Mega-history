@@ -1,4 +1,4 @@
-//◆ Observes the exact launched recovery child and its owned process cohort through actual exit.
+//◆ Scope: Observes the exact launched recovery child and its owned process cohort through actual exit.
 //◆ Best-known arts: native process accounting; explicit resource lifetime.
 //◇ Minimal sufficiency: One Job and finite watch replace PID-name polling.
 using System;
@@ -14,10 +14,14 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.ProductGoals
 {
-    //◆ Launch with explicit environment/windowless console; pin exact identity before observing every owned Job member.
-    //◆ Record observed birth/parent/image/command line and exit; Settled covers observed members only.
-    //◆ Total native creation accounting separately gates complete observation/no-replay; absence is never exit.
-    //◆ At expiry, launching Job containment owns cleanup; this observer never terminates product work.
+    //◆ Scope:
+    //◆   Owns:       An explicit child environment, one Job and exact native identity pins, observed process properties
+    //◆               and exit.
+    //◆   Excludes:   Treating absence as exit or observed members as total creation accounting.
+    //◆ Duty:
+    //◆   Actor:      Recovery watch.
+    //◆   Do:         Report observed facts only. Leave expiry cleanup to the launching Job's containment and do not
+    //◆               terminate product work.
     internal static class RecoveryWatch
     {
         internal const int Settled = 0;
@@ -98,8 +102,10 @@ namespace Mega.Tests.ProductGoals
             return left <= 0 ? 0 : left > int.MaxValue ? int.MaxValue : (int)left;
         }
 
-        //◆ JobObjectBasicProcessIdList of this process's own (innermost) Job: a null Job handle names it.
-        //◆  The buffer grows until the list is complete; a failed query throws (the root then exits Faulted).
+        //◇ Assumption:
+        //◇   Source:     Windows JobObjectBasicProcessIdList.
+        //◇   Fact:       A null Job handle names the innermost current Job. Grow the buffer to a complete result and
+        //◇               fail the watch on native query error.
         private static int[] JobProcessIds()
         {
             int capacity = 16;
@@ -121,10 +127,11 @@ namespace Mega.Tests.ProductGoals
             throw new InvalidOperationException("the Job's process identifier list kept growing");
         }
 
-        //◆ One observed member. Its identity is the pid, confirmed by a listing of this Job taken after the
-        //◆  handle was opened (the held handle keeps the pid from reuse), plus its creation time. State: live, exited
-        //◆  (exit code and time read after the wait established the end), gone (no longer listed or no longer existing:
-        //◆  ended, exit facts unknown) or unknown (not openable). A fact that could not be read stays absent ("~").
+        //◆ Meaning:
+        //◆   From:       A watched member's standing.
+        //◆   Warrants:   Confirm PID with a Job listing after opening the handle, and read its creation time. Exited
+        //◆               requires a waited exit, code and time when readable. Gone leaves exit facts unknown. An
+        //◆               unopenable process stays Unknown.
         private sealed class Member
         {
             private IntPtr _handle;
@@ -143,8 +150,9 @@ namespace Mega.Tests.ProductGoals
             internal static Member Open(int pid, string image)
             {
                 var member = new Member { _pid = pid, State = "unknown" };
-                //◇ SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION: enough to identify, read and await;
-                //◇  nothing that acts on the process.
+                //◇ Reason:
+                //◇   Choice:     Request only synchronize and limited process query rights.
+                //◇   Because:    The observer can identify, read and wait without intervening.
                 IntPtr handle = OpenProcess(0x00100000 | 0x1000, false, pid);
                 if (handle == IntPtr.Zero)
                 {
@@ -194,8 +202,10 @@ namespace Mega.Tests.ProductGoals
                 _handle = IntPtr.Zero;
             }
 
-            //◆ "member <pid> <parent> <created> <started image 1|0> <state> <exit code> <exited>
-            //◆  <command line> <detail> <queried image>", times as UTC FILETIME ticks, text in ChildText form.
+            //◇ Assumption:
+            //◇   Source:     The neutral member report format.
+            //◇   Fact:       PID, parent, creation, started-image flag, standing, exit code/time, command line, detail
+            //◇               and queried image. Encode times as UTC FILETIME ticks and text as ChildText.
             internal string Line()
             {
                 return "member " + _pid.ToString(CultureInfo.InvariantCulture) + " " + _parent.ToString(CultureInfo.InvariantCulture) + " " +
@@ -204,8 +214,10 @@ namespace Mega.Tests.ProductGoals
                     (_exited == 0 ? "~" : _exited.ToString(CultureInfo.InvariantCulture)) + " " + ChildText.Encode(_commandLine) + " " + ChildText.Encode(_detail) + " " + ChildText.Encode(_image);
             }
 
-            //◇ ProcessCommandLineInformation (60): a UNICODE_STRING whose buffer follows it in the same
-            //◇  output; null when it could not be read.
+            //◇ Assumption:
+            //◇   Source:     ProcessCommandLineInformation (60).
+            //◇   Fact:       The UNICODE_STRING references bytes in its returned output. Unreadable command line
+            //◇               remains null.
             private static string CommandLineOf(IntPtr handle)
             {
                 int size;
@@ -245,9 +257,10 @@ namespace Mega.Tests.ProductGoals
         [DllImport("ntdll")] private static extern int NtQueryInformationProcess(IntPtr process, int cls, IntPtr info, int size, out int returned);
     }
 
-    //◆ Test side: owns nothing beyond this run's files in the given case folder, which its case owns. Runs
-    //◆  the recovery-watch root in an owned Job with the case's complete explicit environment, bounded by the watch
-    //◆  bound plus a margin, and reads back what the root reported.
+    //◆ Duty:
+    //◆   Actor:      The recovery-watch case.
+    //◆   Do:         Run the watch root under its owned Job with the explicit environment and bounded margin. Own only
+    //◆               the report files and read the observations the root published.
     internal static class RecoveryWatchLaunch
     {
         private const int Margin = 60000;
@@ -262,8 +275,9 @@ namespace Mega.Tests.ProductGoals
             return RunImage(caseFolder, environment, boundMs, ShippingRuntimeCommand.ExecutablePath, arguments);
         }
 
-        //◇ The calibration may name an ordinary process instead of recovery, through the identical
-        //◇  watch/Job path, so a short-lived child which disappears before observation can be challenged faithfully.
+        //◇ Reason:
+        //◇   Choice:     Allow an ordinary process through the same watch path for calibration.
+        //◇   Because:    A short-lived child can escape observation without the watch inventing its exit.
         internal static WatchedRecovery RunImage(string caseFolder, IDictionary<string, string> environment, int boundMs, string image, params string[] arguments)
         {
             string name = "watch-" + Guid.NewGuid().ToString("N");
@@ -281,8 +295,6 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    //◆ One watch as reported: the Job's facts, the started recovery (pid, exit code when it ended, its
-    //◆  output) and every other member the root observed. Nothing here decides an outcome.
     internal sealed class WatchedRecovery
     {
         internal WatchedRecovery(JobLaunchResult launch, string[] report, string rootError)
@@ -350,9 +362,9 @@ namespace Mega.Tests.ProductGoals
         internal string Detail { get; }
         internal string Image { get; }
 
-        //◆ The raw command line split by the neutral process mechanics' shared parser (CommandLineToArgvW,
-        //◆  the Windows split the CLR's own argument split follows); element 0 is the image as written. Null
-        //◆  when no command line was read.
+        //◇ Assumption:
+        //◇   Source:     The shared CommandLineToArgvW parser.
+        //◇   Fact:       Element zero is the image as written. No observed command line means null.
         internal string[] Arguments()
         {
             return JobLaunch.Arguments(CommandLine);

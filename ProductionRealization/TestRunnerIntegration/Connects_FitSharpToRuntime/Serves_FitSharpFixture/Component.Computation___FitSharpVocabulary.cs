@@ -1,4 +1,4 @@
-//◆ Translates supported FitSharp rows and typed line answers at the fixture boundary.
+//◆ Scope: Translates supported FitSharp rows and typed line answers at the fixture boundary.
 //◆ Best-known arts: anti-corruption layer; explicit vocabulary.
 //◇ Minimal sufficiency: unknown and extra fields are refused; no free-form command language.
 using System;
@@ -8,24 +8,21 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpFixture
 {
-    //◆ Refusal defines the accepted row shapes. Translate preserves the original command, cells and coordinates
-    //◆ as authored (REQ-022), independently of any typed normalization. Alias admission is explicit.
-    //◆ A representable duration outside the product range crosses intact for the runtime's admission decision.
-    //◆ Five-cell VerifyProperty comparison requests one observation under either polarity. Its probe form
-    //◆ carries separate value and text candidates for the browser's fixed predicate under ambient verification.
-    //◆ VerifyCollectionMatches alone interprets REGEX(p) per expected cell. Blank literal expectations remain
-    //◆ equality. ObserveValue treats property spellings outside its reserved aliases as DOM attribute names.
-    //◆ A reply's typed status and continuation govern the script. Message text stays opaque, and a missing
-    //◆ or unestablished reply stops the script.
+    //◆ Invariant:    Refusal defines exact admitted shapes. Translation preserves authored command, cells and
+    //◆               coordinates (REQ-022). Representable durations outside the product range still cross for runtime
+    //◆               admission.
+    //◆ Invariant:    Five-cell VerifyProperty comparison asks for one observation under either polarity. Its probe
+    //◆               variant uses separate value and text under ambient verification. Only VerifyCollectionMatches
+    //◆               interprets REGEX(p). Blank literal expectations stay equality.
+    //◆ Invariant:    Typed answer status and continuation govern rows. An absent or unestablished answer stops.
+    //◆               Diagnostic text stays opaque.
     internal static class FitSharpVocabulary
     {
         private const string RequireVisibleCommand = "RequireVisibleWithin";
         private const long MaximumMilliseconds = long.MaxValue / TimeSpan.TicksPerMillisecond;
 
-        //◆ null when the row crosses; otherwise why it is refused, naming the command or field. Every
-        //◆  company-only row is refused by its own owner before this unit's own Target-bearing check below
-        //◆  ever runs (the order trap: a missing Target field for a company row is still that owner's own
-        //◆  message, not this one's).
+        //◆ Invariant:    Delegate a company-only row to its owner before the generic Target-bearing check. A missing
+        //◆               Target therefore retains the company's refusal.
         internal static string Refusal(ScriptRowRequest row)
         {
             if (row == null || row.Cells.IsDefault || row.Cells.Length == 0) return "no command cell";
@@ -66,16 +63,13 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             {
                 string required = ScriptRowFields.Required(target, command);
                 if (required != null) return required;
-                //◆ Five cells is the comparing shape over the closed Property set; four is the existing
-                //◆  text|value shape. Any other count is refused, never trimmed or padded into one of them.
+                //◆ Invariant:    VerifyProperty admits the five-cell closed-property comparison or four-cell text/value
+                //◆               form, without padding or trimming other arities.
                 if (cells.Length == 5)
                 {
                     if (string.IsNullOrEmpty(cells[2])) return "missing Property field for VerifyProperty";
-                    //◆ A probe alias in the Property cell selects the probe shape, whose last two cells are the
-                    //◆  predicate's two sides rather than a Rule and an Expected value. Each side must be text
-                    //◆  the predicate can ask for: XML-whitespace-only normalizes away to nothing, so it is
-                    //◆  refused here rather than sent to settle as a negative. A non-breaking space is not XML
-                    //◆  whitespace and is a real side.
+                    //◆ Invariant:    The probe alias uses the final cells as predicate sides. Refuse a side that
+                    //◆               normalizes to empty under XML whitespace. NBSP remains text.
                     if (ProbeKind(cells[2]).HasValue)
                         return ScriptRowFields.XmlBlank(cells[3]) || ScriptRowFields.XmlBlank(cells[4])
                             ? "blank probe field for VerifyProperty" : null;
@@ -110,8 +104,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 }
                 if (ScriptRowFields.Is(command, "VerifyCollectionMatches"))
                     for (int at = 5; at < cells.Length; at += 2)
-                        //◆ Length alone tells "REGEX()" apart from a real pattern; no substring is built just
-                        //◆  to check it here, and Translate below decodes the real one exactly once.
+                        //◇ Reason:
+                        //◇   Choice:     Use the wrapper length to detect REGEX() during refusal.
+                        //◇   Because:    Translation can decode a nonempty pattern once, after shape admission.
                         if (IsPatternCell(cells[at]) && cells[at].Length == PatternCellMinimumLength)
                             return "empty pattern field for VerifyCollectionMatches";
                 return null;
@@ -134,10 +129,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return "unsupported command " + command;
         }
 
-        //◆ Precondition: Refusal(row) is null. The row's typed line. Every company-only row, including the
-        //◆  no-Target Close/HResetPollingTimeout shapes, is translated by its own owner before this unit's
-        //◆  own cells[1] (Target) access below ever runs; the Login spelling never reaches here at all
-        //◆  (FixtureEndpoint routes it to the bounded course instead).
+        //◆ Precondition: Refusal returned null and the row does not take the login course.
+        //◆ Invariant:    Delegate company-only rows, including no-Target forms, before reading the generic Target cell.
         internal static AuthoredLine Translate(ScriptRowRequest row)
         {
             ImmutableArray<string> cells = row.Cells;
@@ -164,9 +157,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 ImmutableArray<bool> waitFlags = ScriptRowFields.Is(cells[3], "text_matches/v1") ? ImmutableArray.Create(true) : default(ImmutableArray<bool>);
                 return ScriptRowFields.Line(row, authoredId, CommandIntent.WaitCondition, wait, null, target, cells[3], Tail(cells, 4), null, ScriptRowFields.Selection(kind), waitFlags);
             }
-            //◆ The probe shape polls like the legacy retry it replaces, so it asks for no single observation of
-            //◆  its own; the execution's ambient verification point still makes it one read. It supplies no
-            //◆  expected value and no rule: its expected result is the fixed true the browser box states.
+            //◆ Invariant:    A probe follows ambient verification rather than requesting one observation. It carries no
+            //◆               expected value or rule and asks the browser for the fixed true predicate.
             if (ScriptRowFields.Is(command, "VerifyProperty") && cells.Length == 5 && ProbeKind(cells[2]).HasValue)
                 return ScriptRowFields.Line(row, authoredId, CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, target,
                     cells[2], ImmutableArray<string>.Empty, null,
@@ -193,9 +185,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 return ScriptRowFields.Line(row, authoredId, CommandIntent.SetVerificationPoint, WaitIntent.NotAWait, null, target, "", none, null, ScriptRowFields.Selection(BrowserReadKind.None));
             if (ScriptRowFields.Is(command, "VerifyCollection") || ScriptRowFields.Is(command, "VerifyCollectionMatches"))
             {
-                //◆ One shared row construction for the literal command and its pattern-decoding alias: the
-                //◆  literal fast path hands its own Alternating result straight through, untouched and with
-                //◆  no flags, exactly as before this alias existed; only VerifyCollectionMatches decodes.
+                //◆ Invariant:    Only VerifyCollectionMatches decodes pattern cells and supplies flags. The literal
+                //◆               command passes its expected cells through unchanged.
                 ImmutableArray<string> expectedRaw = Alternating(cells, 5);
                 ImmutableArray<string> expectedValues = expectedRaw;
                 ImmutableArray<bool> patternFlags = default(ImmutableArray<bool>);
@@ -239,9 +230,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return ScriptRowFields.Line(row, authoredId, CommandIntent.ResetOperationTimeout, WaitIntent.NotAWait, null, target, "", none, null, ScriptRowFields.Selection(BrowserReadKind.None));
         }
 
-        //◆ True only for the one authored spelling FixtureEndpoint's row latch must force to stop on a
-        //◆  non-Passed reply (the login prerequisite), regardless of this shape's own ordinarily
-        //◆  continuing Verification classification.
+        //◆ Meaning:
+        //◆   From:       A recognized RequireVisibleWithin command.
+        //◆   Warrants:   The endpoint treats its non-Passed reply as a login prerequisite stop, even when the
+        //◆               verification shape permits continuation.
         internal static bool IsRequireVisibleCommand(string command)
         {
             return ScriptRowFields.Is(command, RequireVisibleCommand);
@@ -271,10 +263,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             }
         }
 
-        //◆ The closed alias set of the Rule field: the one comparison that spelling names, and absent for every
-        //◆ other text, which is what makes an unsupported spelling a refusal rather than a default. Matches and
-        //◆ NotMatches ask for a pattern decision (PatternRule), not a different MatchRule; nothing here is
-        //◆ trimmed, folded or defaulted.
+        //◆ Invariant:    Resolve exact closed Rule aliases without trimming, folding or defaulting. An unsupported
+        //◆               spelling refuses. Matches and NotMatches select the pattern flag without a new MatchRule.
         private static MatchRule? RuleOf(string field)
         {
             if (ScriptRowFields.Is(field, "Equals") || ScriptRowFields.Is(field, "NotEquals") || ScriptRowFields.Is(field, "Matches") || ScriptRowFields.Is(field, "NotMatches")) return MatchRule.OrdinalEquals;
@@ -284,7 +274,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return null;
         }
 
-        //◆ These spellings invert the result of their selected comparison.
         private static bool NegatedBy(string field)
         {
             return ScriptRowFields.Is(field, "NotEquals") || ScriptRowFields.Is(field, "NotContains") || ScriptRowFields.Is(field, "NotMatches");
@@ -310,19 +299,14 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return ScriptRowFields.Is(command, "HVerifyElementAttributeNotEquals") || ScriptRowFields.Is(command, "HVerifyElementAttributeNotContains");
         }
 
-        //◆ Matches/NotMatches keep the OrdinalEquals rule above but ask for a pattern decision instead of a
-        //◆  literal one; this names only that intent, not a new MatchRule member.
         private static bool PatternRule(string field)
         {
             return ScriptRowFields.Is(field, "Matches") || ScriptRowFields.Is(field, "NotMatches");
         }
 
-        //◆ "REGEX(" + ")" wrapping nothing: the shortest a pattern cell can be, so Refusal tells that empty
-        //◆  case apart from a real pattern by length alone, with no substring built just to check it.
         private const int PatternCellMinimumLength = 7;
         private const string PatternCellPrefix = "REGEX(";
 
-        //◆ Recognizes the exact REGEX(p) wrapper. Refusal rejects an empty pattern before translation.
         private static bool IsPatternCell(string cell)
         {
             if (cell == null || cell.Length < PatternCellMinimumLength || cell[cell.Length - 1] != ')') return false;
@@ -330,21 +314,20 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return true;
         }
 
-        //◆ Precondition: IsPatternCell(cell). The bare pattern between the fixed wrapper, built one code
-        //◆  unit at a time into a fresh local buffer (a pure Computation kind admits no Substring).
+        //◆ Precondition: The cell carries the exact recognized pattern wrapper.
+        //◇ Reason:
+        //◇   Choice:     Copy the pattern into a fresh buffer.
+        //◇   Because:    The pure Computation kind does not admit Substring.
         private static string PatternOf(string cell)
         {
             int prefixLength = PatternCellPrefix.Length;
             return ScriptRowFields.CopyText(cell, prefixLength, cell.Length - prefixLength - 1);
         }
 
-        //◆ The closed alias set of the Property field: the three named reads select their own kind
-        //◆ and carry no attribute name, and every other spelling is the DOM attribute of that exact name.
-        //◆ Precondition: the field is non-empty (Refusal).
-        //◆ The two probe aliases, closed and exact, or null for a spelling that is not one. Each names the actual
-        //◆  predicate -- the node's own @value OR its text -- and carries the /v1 suffix every condition spelling
-        //◆  at this boundary carries, which also makes it impossible to confuse with a DOM attribute name, since
-        //◆  no attribute name may contain a solidus.
+        //◇ Reason:
+        //◇   Choice:     Reserve two exact probe aliases with a /v1 suffix.
+        //◇   Because:    Their two-sided predicate must remain distinct from the ordinary attribute fallback. A DOM
+        //◇               attribute name cannot contain a solidus.
         private static BrowserReadKind? ProbeKind(string field)
         {
             if (ScriptRowFields.Is(field, "selfOrChildValueOrTextFull/v1")) return BrowserReadKind.TextProbeFull;
@@ -371,8 +354,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return string.IsNullOrEmpty(target) ? null : "unused Target field for " + command + " is not empty";
         }
 
-        //◆ This unit's own alias-specific wrapper: only SetOperationTimeout and RequireVisibleWithin need a
-        //◆  milliseconds reading, so ScriptRowFields keeps just the shared Digits primitive and its bound.
         private static long Milliseconds(string field)
         {
             return ScriptRowFields.Digits(field, MaximumMilliseconds);

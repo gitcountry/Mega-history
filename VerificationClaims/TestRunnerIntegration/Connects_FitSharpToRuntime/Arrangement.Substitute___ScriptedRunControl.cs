@@ -1,4 +1,4 @@
-//◆ Records server-side run requests and supplies case-selected answers.
+//◆ Scope: Records server-side run requests and supplies case-selected answers.
 //◆ Best-known arts: consumer-local run-control substitute.
 //◇ Minimal sufficiency: runs no execution; the adjacent observation reads no clock.
 using System;
@@ -12,9 +12,11 @@ using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 {
-    //◆ Execute answers the queued line answers in order (Unestablished when none is queued); every other
-    //◆  operation answers its single setting. Recording happens under one lock, because the server dispatches on its
-    //◆  connection's own thread.
+    //◆ Invariant:    Execute consumes queued answers in order, defaulting to Unestablished. Other operations use their
+    //◆               single configured answers.
+    //◇ Reason:
+    //◇   Choice:     Record under one lock.
+    //◇   Because:    The server dispatches on the connection's thread.
     internal sealed class ScriptedRunControl : IRunControl
     {
         internal static readonly ExecutionBinding Binding = new ExecutionBinding(new StorageRoot("box-root"), "box-e1", "box-a1");

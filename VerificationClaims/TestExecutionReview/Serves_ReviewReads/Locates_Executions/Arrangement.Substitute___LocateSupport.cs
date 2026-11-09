@@ -1,4 +1,4 @@
-//◆ Controlled folder/record/review ports that count the native folder work one Locate call actually asks for.
+//◆ Scope: Control folder, record and review answers while counting the Locate protocol's asks.
 //◆ Best-known arts: counting test double; forward-only reader protocol.
 //◇ Minimal sufficiency: these are managed source-bound ports; actual native enumeration is proved at its own scope.
 using System;
@@ -12,8 +12,9 @@ using Mega.TestExecutionReview.Serves_ReviewReads;
 
 namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
 {
-    //◆ One canned sequence of folder pages, served in order and counted by call. Enumeration asks beyond the
-    //◆  configured native page bound reveal themselves here, exactly as the real port's own bound would.
+    //◆ Scope:
+    //◆   Owns:       Serve counted, predetermined folder pages.
+    //◆   Excludes:   Actual native enumeration.
     internal sealed class CountedExecutionFolders :
         Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions.IExecutionFolders
     {
@@ -45,8 +46,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
         }
     }
 
-    //◆ One canned activation answer per folder name, so a single case can mix a matching header, an unreadable
-    //◆  one and a valid never-activated one in the same bounded traversal.
+    //◆ Scope:        Supply a predetermined activation answer for each folder name.
     internal sealed class CannedActivationRecord : IRecordRead
     {
         private readonly Dictionary<string, ActivationRead> byName = new Dictionary<string, ActivationRead>();
@@ -81,8 +81,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             close = null; throw new NotSupportedException("Locate never opens an Evidence reader"); }
     }
 
-    //◆ Readiness for a matched execution, from a canned verdict keyed by the exact ExecutionId: a rows read or a
-    //◆  failure page reached here would be Locate reading beyond its own actual claim.
+    //◆ Scope:        Return canned readiness for the exact execution ID. Unexpected rows and failures reads fail the
+    //◆               case.
     internal sealed class CannedReadiness : IReviewRead
     {
         private readonly Dictionary<string, Readiness> byExecutionId = new Dictionary<string, Readiness>();

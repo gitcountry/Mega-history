@@ -1,4 +1,4 @@
-//◆ Checks real Run/Waiter native exclusion and bounded execution-folder observation on actual files.
+//◆ Scope: Checks real Run/Waiter native exclusion and bounded execution-folder observation on actual files.
 //◆ Best-known arts: native exclusion integration tests; keyset pagination; controlled admission time.
 //◇ Minimal sufficiency: one owned temp root and two real instances; no scripted sharing port or child process.
 using System;
@@ -12,14 +12,12 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
 {
-    //◇ Every Busy here is established by a second real DispatchFiles instance on the same exclusion file, or
-    //◇  by a real oplock stalling this unit's own native open, never by a scripted port: an instance's own
-    //◇  memory alone cannot prove the OS refuses a competing open or holds one in flight.
+    //◇ Reason:
+    //◇   Choice:     Use a second real instance or a real oplock for each Busy observation.
+    //◇   Because:    This discriminates OS sharing refusal or a stalled native open from a private state flag.
     public sealed class DispatchFilesUnitTest : IDisposable
     {
         private static readonly TimeSpan Long = TimeSpan.FromHours(1);
-        //◆ This case's own bound for observing the held native open arrive. It bounds the observation, never
-        //◆  the mechanism's own work, and no case treats its lapse as an acting step.
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(30);
         private readonly DispatchFilesRootSetup _root = new DispatchFilesRootSetup();
 
@@ -121,15 +119,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.False(third.Partial);
         }
 
-        //◆ The reserved private namespace is omitted, and nothing else is: a dot-prefixed name can never be an
-        //◆ execution identity, so observing one makes an ordinary root's every pass disclose a refused read
-        //◆ instead of a complete healthy listing. This root holds this unit's own exclusion directory when it
-        //◆ is configured under the root, two further dot-prefixed names standing for this product's other
-        //◆ reserved namespaces, and two real executions. Only the executions come back, the page is positively
-        //◆ complete, and the cursor is a real name rather than a private one.
-        //◇ A name that is malformed for any other reason is deliberately still enumerated: "has space" is not
-        //◇ a lawful execution identity either, but hiding it here would hide a genuinely wrong folder instead
-        //◇ of leaving it to be read, refused and disclosed by its own validator.
+        //◇ Reason:
+        //◇   Choice:     Put the private dot-prefixed folders and two actual executions under the root, and include a
+        //◇               separate malformed ordinary name.
+        //◇   Because:    The page must omit only the private namespace. A bad ordinary name remains visible for its
+        //◇               validator to disclose.
         [Fact]
         public void Read_OmitsTheReservedPrivateNamespace_AndStillShowsOtherUnlawfulNames()
         {
@@ -146,8 +140,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.False(page.Partial);
             Assert.Null(page.Reason);
 
-            //◇ The omission is not a page-capacity side effect either: one private folder alone leaves a root
-            //◇ that is positively complete and empty, which is the only answer a worker can call idle.
+            //◇ Reason:
+            //◇   Choice:     List a root containing only a private folder.
+            //◇   Because:    A positive complete empty page rules out the private omission being a page-capacity
+            //◇               effect.
             string onlyPrivate = _root.Sub("executions-only-reserved");
             Directory.CreateDirectory(Path.Combine(onlyPrivate, ".worker-exclusion"));
             ExecutionFolderPage quiet = files.Read(new StorageRoot(onlyPrivate), null, 10, Cut(),
@@ -184,8 +180,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.False(noBudget.Complete);
         }
 
-        //◇ A zero-bound cut is lapsed at its own first reading (MonotonicCut.Lapsed), so this needs no scripted
-        //◇  clock to prove the read never claims a healthy Complete once its own cut already ended.
         [Fact]
         public void Read_LapsedCutIsPartialAndNeverEnumerates()
         {
@@ -201,8 +195,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal("expired", page.Reason);
         }
 
-        //◇ A zero-bound cut is lapsed at its own first reading (MonotonicCut.Lapsed); a generous cut with an
-        //◇  already-cancelled token is withdrawn at that same first reading. Neither needs a scripted clock.
         [Fact]
         public void AcquireRun_PreExpiredCutAnswersExpiredAndCreatesNothing()
         {
@@ -252,8 +244,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(ReaderCloseStatus.Retired, retired.Status);
             Assert.Equal(RecordFault.None, retired.Fault);
 
-            //◇ Proof the handles actually left this process rather than only this owner's memory: a second real
-            //◇ owner on the same two files takes both.
+            //◇ Reason:
+            //◇   Choice:     Acquire both files with a second real owner after retirement.
+            //◇   Because:    This observes OS release rather than a first owner's internal slot clearing.
             var successor = new DispatchFiles(locks, TimeProvider.System);
             Assert.Equal(WorkerExclusionStanding.Held, successor.AcquireRun(Cut(), CancellationToken.None));
             Assert.Equal(WorkerExclusionStanding.Held, successor.AcquireWaiter(Cut(), CancellationToken.None));
@@ -276,27 +269,19 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.False(page.Complete);
             Assert.True(page.Partial);
             Assert.Equal("retired", page.Reason);
-            //◇ A refused acquisition submits nothing, so a retired owner never even creates its directory.
             Assert.False(Directory.Exists(locks));
-            //◇ Repeating the retirement of an owner that holds nothing stays Retired, never an invented hold.
             Assert.Equal(ReaderCloseStatus.Retired, files.Retire(Cut(), CancellationToken.None).Status);
         }
 
-        //◆ A retirement may not report a handle retired while this owner's own native open of that exact file
-        //◆  is physically acting. The slot still holds no stream at that moment, so only the acting claim
-        //◆  distinguishes an empty slot from one an unfinished open can still come to own: custody stays Owed
-        //◆  with the fault that establishes it. The acquisition that was already in flight then closes the
-        //◆  handle it opened instead of issuing a place, and only after that actual call ended is the
-        //◆  retirement physically Retired and the real file free for an independent owner.
-        //◆ One slot is representative: AcquireRun/AcquireWaiter and CloseRun/CloseWaiter are the same
-        //◆  Acquire/Close bodies over a slot and a file name, so the Run slot establishes this law for both.
-        //◇ The hold is a real unacknowledged Windows oplock on the Run file; its break shows some real
-        //◇  native open arrived, never which one. This exact acquisition's own completion signal
-        //◇  independently confirms it has not returned while this body still holds the oplock, and no
-        //◇  collaborator of this unit is reached inside Acquire/Close at all, so what Retire met is this
-        //◇  call's own native step. An open that was not actually held would return before the concurrent
-        //◇  retirement, which then answers Retired and fails this case loudly rather than passing on an
-        //◇  unobserved window.
+        //◇ Reason:
+        //◇   Choice:     Stall a real native Run open under an unacknowledged oplock and check the exact acquisition's
+        //◇               own completion signal separately.
+        //◇   Because:    The oplock only identifies a conflicting open. The signal positively distinguishes the
+        //◇               in-flight acquisition with no stream from an empty slot. A call that was already done would
+        //◇               allow Retired and fail the case.
+        //◆ Scope:
+        //◆   Owns:       Check Owed through the held Run call, then physical retirement after actual release and join.
+        //◆   Excludes:   A second separate held Waiter run. Run and Waiter share the Acquire and Close bodies.
         [Fact]
         public void Retire_KeepsOwnRunCustodyOwedWhileItsNativeOpenActs_AndIssuesNoPlaceAfterwards()
         {
@@ -308,9 +293,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 Assert.True(_root.AwaitHeldRunOpen(Watchdog),
                     "no conflicting open reached the held run.lock within the bound");
                 acting = files.Retire(Cut(), CancellationToken.None);
-                //◇ The second half of the window: a conflicting open arrived at the held file, and this
-                //◇  exact acquisition's own completion signal, read independently of that break, shows it
-                //◇  had still not come back when the retirement answered.
                 Assert.True(_root.HeldRunUnreturned,
                     "the acquisition's completion signal was already set, so this retirement met no "
                         + "outstanding acquisition");
@@ -321,22 +303,19 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(ReaderCloseStatus.Owed, acting.Status);
             Assert.Equal(RecordFault.Busy, acting.Fault);
 
-            //◆ No place is issued to an acquisition retirement closed admission under: a handle it opened is
-            //◆  closed, and a refusal the released break resolved as a live sharing conflict is equally
-            //◆  lawful here. Held is not, and neither is a lapsed cut: this call's own budget was ample.
+            //◆ Meaning:
+            //◆   From:       The acquisition returns after retirement closed admission underneath it.
+            //◆   Warrants:   The port issues no Held place. Cleanup or a live sharing refusal is allowed, and this
+            //◆               call's ample cut rules out expiry.
             Assert.True(_root.HeldRunStanding.HasValue, "the held acquisition answered no standing at all");
             WorkerExclusionStanding resumed = _root.HeldRunStanding.Value;
             Assert.True(resumed == WorkerExclusionStanding.Unavailable || resumed == WorkerExclusionStanding.Busy,
                 "the in-flight acquisition answered " + resumed + " after retirement closed admission");
 
-            //◆ Repeating the retirement of the same owner, now that its own call actually ended, settles it
-            //◆  physically Retired rather than keeping an answered obligation owed for ever.
             ReaderCloseAnswer settled = files.Retire(Cut(), CancellationToken.None);
             Assert.Equal(ReaderCloseStatus.Retired, settled.Status);
             Assert.Equal(RecordFault.None, settled.Fault);
 
-            //◇ Proof the file left this process rather than only this owner's memory: a second real owner
-            //◇  takes the same run.lock, which a retained in-flight handle would refuse at the OS.
             var successor = new DispatchFiles(locks, TimeProvider.System);
             Assert.Equal(WorkerExclusionStanding.Held, successor.AcquireRun(Cut(), CancellationToken.None));
             Assert.Equal(ReaderCloseStatus.Retired, successor.CloseRun(Cut(), CancellationToken.None).Status);

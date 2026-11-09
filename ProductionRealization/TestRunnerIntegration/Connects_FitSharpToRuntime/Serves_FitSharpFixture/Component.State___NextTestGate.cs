@@ -1,4 +1,4 @@
-//◆ Owns the originating runner's next-test admission across fixture objects.
+//◆ Scope: Owns the originating runner's next-test admission across fixture objects.
 //◆ Best-known arts: monotonic admission; exact predecessor identity.
 //◇ Minimal sufficiency: runner-local state; no machine-wide scheduler.
 using System;
@@ -8,34 +8,24 @@ using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpFixture
 {
-    //◆ Closed by the invocation id before a fixture's first Activate frame is sent (only while open: a
-    //◆  closed gate keeps its earlier predecessor, which the new Activate names), then refined to the execution binding
-    //◆  once an answer names it. Opened only by a Released answer for that exact execution. ReleaseOwed, Expired,
-    //◆  Cancelled, RuntimeGone, Refused, a fixture retired before Released, a channel that failed before any answer, or
-    //◆  a fixture object FitSharp replaced all leave it Closed: none of them establishes cleanup or a durable handoff.
-    //◆ Activation acknowledgement, latched per exact retained predecessor: a past fact that the fixture
-    //◆  received this predecessor's own successful activation, never a probe of whether it is active now.
-    //◆  RecordActivationAcknowledged sets it only for the predecessor the gate holds for that exact binding (anything
-    //◆  else changes nothing). Once set it survives a later Failed or Unavailable reply, a channel loss, a fixture
-    //◆  object FitSharp replaced and any repeated unknown input; Read reports it in RunnerPredecessor's
-    //◆  ActivationAcknowledged. It starts false whenever the held predecessor changes to a different invocation or
-    //◆  binding, by whichever path, and is kept only while the same invocation is refined from its invocation id to
-    //◆  its binding (CloseFor), so an earlier execution's true never carries into a new one. False means unknown,
-    //◆  never that activation did not happen.
-    //◆ Lost-activation hold: a second fact beside the held predecessor. It records the invocation whose
-    //◆  first Activate reply was lost or unknown while an older predecessor was held, so that a newer invocation may
-    //◆  have started that no answer ever named. The older predecessor is neither replaced nor discharged by it, and the
-    //◆  gate is not opened or closed by it. It is cleared only when a later Activate for that same invocation id has an
-    //◆  answer that names its binding (CloseFor): nothing else clears it, not the older predecessor's release, not time
-    //◆  and not another invocation. Until then the fixture refuses every other invocation's activation. If that outcome
-    //◆  cannot be learned with the supported operations, the runner process stays blocked.
-    //◆ State: every member reads or changes the held predecessor under this gate's own short lock and
-    //◆  calls nothing. Two bindings are the same execution when their storage root identities match exactly, their
-    //◆  execution ids match under this gate's own OrdinalIgnoreCase comparison (ExecutionBinding is a plain data
-    //◆  holder and declares no equality rule of its own) and their activation ids match exactly; a binding naming
-    //◆  no root or execution id is never the held one.
-    //◆ Lifetime: one per runner process (IRunnerGate states its creation and carriage). The acknowledgement adds
-    //◆  no owner, store or lifetime: it lives in this gate's held predecessor.
+    //◆ Invariant:    An open gate closes for the first invocation before dispatch. A closed gate preserves its
+    //◆               predecessor for a successor request and changes only when an answer names the binding or a
+    //◆               Released answer discharges the exact held binding. A refused, owed, expired, cancelled or gone
+    //◆               answer, fixture replacement or retirement without release never discharges it.
+    //◆ Meaning:
+    //◆   From:       ActivationAcknowledged for the exact held predecessor.
+    //◆   Warrants:   True records that its own successful activation answer reached the fixture. False leaves
+    //◆               acknowledgement unknown.
+    //◆   Excludes:   Current liveness or proof that activation never occurred.
+    //◆ Invariant:    Acknowledgement survives fixture replacement, failure and unknown input for the same exact
+    //◆               predecessor. A different invocation or binding starts false. The same invocation can retain its
+    //◆               latch through binding refinement.
+    //◆ Invariant:    The first lost invocation is retained separately from the older predecessor. Only a later answer
+    //◆               naming that same invocation's binding clears the hold. Time, older release and other invocations
+    //◆               leave the hold intact.
+    //◆ Invariant:    One short lock protects state without calling out. Exact execution uses ordinal root and
+    //◆               activation IDs and an ordinal case-insensitive execution ID. Missing root or execution ID never
+    //◆               matches.
     internal sealed class NextTestGate : IRunnerGate
     {
         private readonly object _gate = new object();
@@ -47,9 +37,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private bool _acknowledged;
         private string _lostInvocation;
 
-        //◆ Open reads Standing None with nothing named and ActivationAcknowledged false; Closed reads
-        //◆  Unreleased with the held invocation, host, binding (null until an answer named it), reported terminal and
-        //◆  latch.
+        //◆ Meaning:
+        //◆   From:       The gate snapshot.
+        //◆   Warrants:   Open is Standing None with no predecessor and false acknowledgement. Closed reports the held
+        //◆               invocation, host, optional binding, reported terminal and latch.
         internal RunnerPredecessor Read()
         {
             lock (_gate)
@@ -59,8 +50,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             }
         }
 
-        //◆ true when the gate was open and is now closed for this invocation and host (nothing else held,
-        //◆  latch false); false when it was already closed, which leaves the earlier predecessor unchanged.
+        //◆ Meaning:
+        //◆   From:       TryCloseForInvocation.
+        //◆   Warrants:   True closed an open gate for this invocation and host with false acknowledgement. False leaves
+        //◆               the earlier predecessor unchanged.
         internal bool TryCloseForInvocation(string invocationId, ProcessRef host)
         {
             lock (_gate)
@@ -76,10 +69,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             }
         }
 
-        //◆ an answer for this invocation named its binding. The same held invocation, not yet bound or
-        //◆  bound to that same execution, is refined and keeps its latch and reported terminal. Any other held
-        //◆  predecessor (another invocation, or the same invocation bound to a different execution) is replaced by
-        //◆  this one, closed, with nothing reported and its latch false. A null binding changes nothing.
+        //◆ Invariant:    A non-null binding refines the same held invocation if it was unbound or already matched.
+        //◆               Refinement keeps the latch and terminal. A different predecessor replaces it and clears both.
+        //◆               Null changes nothing.
         internal void CloseFor(string invocationId, ProcessRef host, ExecutionBinding activated)
         {
             if (activated == null) return;
@@ -102,10 +94,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             }
         }
 
-        //◆ the invocation id of the first activation whose reply was lost or unknown while an older
-        //◆  predecessor was held, or null. The older predecessor is not touched and the gate is not closed for the lost
-        //◆  invocation (it cannot be bound); the two facts live side by side. The first lost invocation is kept: a
-        //◆  later call changes nothing while one is held.
         internal void HoldAfterLostActivation(string invocationId)
         {
             lock (_gate)
@@ -122,7 +110,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             }
         }
 
-        //◆ latches the acknowledgement only when the held predecessor is this exact execution.
+        //◆ Invariant:    Only acknowledgement for the exact held binding sets the latch.
         internal void RecordActivationAcknowledged(ExecutionBinding activated)
         {
             lock (_gate)
@@ -131,7 +119,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             }
         }
 
-        //◆ records the terminal End reported for the held execution only.
+        //◆ Invariant:    Record the reported End terminal only for the exact held binding.
         internal void RecordReportedTerminal(ExecutionBinding execution, string terminalIdentity)
         {
             lock (_gate)
@@ -140,8 +128,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             }
         }
 
-        //◆ opens the gate only for a Released answer naming the held execution exactly; anything else
-        //◆  leaves it as it is.
+        //◆ Invariant:    Only a release for the exact held binding opens the gate.
         internal void OpenAfterRelease(ExecutionBinding released)
         {
             lock (_gate)

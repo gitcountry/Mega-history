@@ -1,4 +1,4 @@
-//◆ Literal frame, loss-report, cutoff and binding values for the screencast unit cases, in one local clock domain.
+//◆ Scope: Supply literal frame, loss, cutoff and binding data in one test clock domain.
 using System;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -11,14 +11,14 @@ using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames
 {
-    //◆ Every tick has precision one unit, so two points are ordered only when more than two units apart
-    //◆  (ObservedOrder); 1000 and 1001 are deliberately unordered.
+    //◇ Assumption:
+    //◇   Source:     ObservedOrder
+    //◇   Fact:       Precision is one tick on each point, so 1000 and 1001 remain unordered.
     internal static class FrameSamples
     {
         internal const string Domain = "frames-domain";
         internal const string Execution = "execution-1";
         internal const string Activation = "activation-1";
-        //◆ the sample size of an ordinary frame: enough bytes to carry a start-of-frame marker.
         internal const int SampleBytes = 16;
         internal static readonly TimeSpan Cadence = TimeSpan.FromMilliseconds(100);
         internal static readonly DateTimeOffset ImageUtc = new DateTimeOffset(2026, 10, 25, 9, 0, 0, TimeSpan.Zero);
@@ -31,8 +31,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
 
         internal static ExecutionBinding Binding(string root, string executionId, string activationId) { return new ExecutionBinding(new StorageRoot(root), executionId, activationId); }
 
-        //◆ a sampled frame: receipt is the local sample point; the image's own production time is a known
-        //◆  tick with an observed UTC, or unknown when imageTick is null.
+        //◆ Invariant:    Receipt is the local sample point; nullable imageTick independently sets image provenance.
         internal static ObservationTime Sampled(long receiptTick, long? imageTick)
         {
             bool known = imageTick.HasValue;
@@ -51,20 +50,17 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
 
         internal static FrameEvent Held(long receiptTick, long imageTick) { return Frame(Execution, FrameEventKind.HeldFrame, receiptTick, imageTick, SampleBytes, 100, 100); }
 
-        //◆ the same sample as Frame, taken from another provider session of the same execution.
         internal static FrameEvent FrameOfOtherSession(long receiptTick)
         {
             return new FrameEvent(FrameEventKind.Frame, Execution, OtherSession, Image(SampleBytes, 100, 100), Sampled(receiptTick, null), null, null);
         }
 
-        //◆ a sample whose encoded length is a whole base64 quad but whose characters are not base64, so its
-        //◆  byte count is known before any decode and the decode itself then fails.
+        //◆ Invariant:    The unreadable sample passes the quad-length gate but cannot decode.
         internal static FrameEvent Unreadable(long receiptTick)
         {
             return new FrameEvent(FrameEventKind.Frame, Execution, Session, "!!!!", Sampled(receiptTick, null), null, null);
         }
 
-        //◆ a sample whose encoded length is not a whole base64 quad, refused before any decode.
         internal static FrameEvent Ragged(long receiptTick)
         {
             return new FrameEvent(FrameEventKind.Frame, Execution, Session, "abc", Sampled(receiptTick, null), null, null);
@@ -80,9 +76,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             return new FrameEvent(kind, executionId, Session, bytes < 0 ? null : Image(bytes, width, height), source, null, null);
         }
 
-        //◆ the base64 text of a JPEG of exactly `bytes` decoded bytes whose first start-of-frame marker
-        //◆  carries `width` x `height`. Fewer than eleven bytes cannot hold that marker, so such a sample decodes to
-        //◆  an image of no pixel size; zero bytes is the empty text.
+        //◆ Invariant:    Fewer than eleven decoded bytes cannot contain the size marker. Zero bytes produces empty
+        //◆               text.
         internal static string Image(int bytes, int width, int height)
         {
             var jpeg = new byte[bytes];
@@ -113,21 +108,18 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             return new FrameEvent(FrameEventKind.Degradation, executionId, Session, null, Point(notifiedTick), stage, loss);
         }
 
-        //◆ a provider report of `count` lost frames whose complete source extent is first..last.
         internal static FrameLoss Reported(long count, long first, long last)
         {
             return new FrameLoss(FrameLossStage.Provider, FrameLossGroup.Ordinary, FrameLossReason.Provider, count, true, 1, 0, count, true,
                 Point(first), Point(last), null, null, 0);
         }
 
-        //◆ a report with a partially known extent: sources given but SourceComplete false.
         internal static FrameLoss PartlyReported(long count, long first, long last)
         {
             return new FrameLoss(FrameLossStage.Provider, FrameLossGroup.Ordinary, FrameLossReason.Provider, count, true, 1, 0, 1, false,
                 Point(first), Point(last), null, null, 0);
         }
 
-        //◆ a report with no count and no source.
         internal static FrameLoss Countless()
         {
             return new FrameLoss(FrameLossStage.Provider, FrameLossGroup.Ordinary, FrameLossReason.Provider, 0, false, 1, 1, 0, false,
@@ -143,7 +135,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
 
         internal static RetireFramesRequest Retire(long cutoffTick) { return new RetireFramesRequest(Binding(), Point(cutoffTick)); }
 
-        //◆ every field of a summary as one comparable line, for equality across retries.
         internal static string Describe(FrameLoss loss)
         {
             var text = new StringBuilder();

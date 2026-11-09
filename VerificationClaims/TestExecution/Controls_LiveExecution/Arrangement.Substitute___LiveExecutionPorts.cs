@@ -1,4 +1,4 @@
-//◆ Small scenario-local substitutes for every LiveExecutionBox port except the real Record ports.
+//◆ Scope: Scripts the live box's case-local ports around the real Record course.
 //◆ Best-known arts: capability substitution over public contracts; honest minimal answers.
 //◇ Minimal sufficiency: one call-counted answer per port; issuance and durability stay the real Record's.
 using System;
@@ -29,11 +29,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         }
     }
 
-    //◆ Answer host readings from the one clock this case injected, so the reading, the cuts a case stamps and
-    //◆ the owner's own deadline and ending timers all share a single clock domain.
-    //◇ Production builds the execution cut from this reading's raw timestamp and judges every lapse as elapsed
-    //◇ time between that cut and a later reading, so a reading from another clock would make elapsed time
-    //◇ garbage and answer Expired from nothing.
+    //◆ Precondition: Host observation, caller cuts and owner timers share this case's single clock domain.
     internal sealed class HostObservationSubstitute : IHostObservation
     {
         private readonly TimeProvider _clock;
@@ -48,9 +44,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         public MachineSampleResult SampleMachine(MachineSampleRequest request, CancellationToken cancellation)
         { return new MachineSampleResult(ReadingStatus.Unavailable, null); }
 
-        //◆ One reading, shaped as the real host observer shapes a clock finding: this read's own raw timestamp,
-        //◆ its persisted coordinate in this clock's own frequency, the UTC bracket of the same read, and a
-        //◆ precision never finer than one unit of that frequency. It claims no source occurrence.
+        //◆ Meaning:
+        //◆   From:       A scripted host reading.
+        //◆   Warrants:   Raw timestamp, its persisted coordinate, UTC bracket and precision from the same read.
+        //◆   Excludes:   A source occurrence.
         public ClockReading ReadClock()
         {
             DateTimeOffset before = _clock.GetUtcNow();
@@ -79,8 +76,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         private int _oweRetirement;
         private int _retireCalls;
 
-        //◆ Hold this box's owned native custody open until a case releases it. Thread-safe: the owner's own
-        //◆  autonomous pass calls this port too.
+        //◆ Invariant:    Hold process retirement owed until the case releases it, including calls from autonomous
+        //◆               passes.
         internal void OweRetirementUntilReleased() { Interlocked.Exchange(ref _oweRetirement, 1); }
         internal void ReleaseRetirement() { Interlocked.Exchange(ref _oweRetirement, 0); }
         internal int RetireCalls { get { return Volatile.Read(ref _retireCalls); } }
@@ -118,10 +115,16 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
     internal sealed class WorkKickSubstitute : IWorkKick
     {
         private int _calls;
-        //◆ How many times the owner handed its remaining durable work over. A case proving the timeout answer
-        //◆  does not wait for dispatch reads this at the moment that answer arrived.
+        //◆ Meaning:
+        //◆   From:       Kick call count.
+        //◆   Warrants:   Requests to dispatch remaining durable work. A case can sample it at the observed stop-port
+        //◆               call.
+        //◆   Excludes:   Completed or accepted media.
         internal int Calls { get { return Volatile.Read(ref _calls); } }
-        //◆ Busy admits nothing and settles nothing: the standing of queued work that is still pending.
+        //◆ Meaning:
+        //◆   From:       Scripted Busy.
+        //◆   Warrants:   No kick admission and no settlement.
+        //◆   Excludes:   A real worker, accepted video or observed queue occupancy.
         internal KickStatus Standing { get; set; } = KickStatus.Admitted;
 
         public KickAnswer Kick(KickRequest request)
@@ -135,8 +138,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
     {
         private readonly object _gate = new object();
         private readonly List<ScriptStopRequest> _requests = new List<ScriptStopRequest>();
-        //◆ Raised as soon as the runner's timeout response actually arrives, so a case can wait for it rather
-        //◆  than sleeping, and observe what else had NOT happened by then.
+        //◆ Meaning:
+        //◆   From:       Answered signalled.
+        //◆   Warrants:   The stop port received its request. It returns NoOutstanding.
+        //◆   Excludes:   Runner receipt or a first-answer race.
         internal ManualResetEventSlim Answered { get; } = new ManualResetEventSlim(false);
 
         internal ImmutableArray<ScriptStopRequest> Requests
@@ -150,12 +155,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         }
     }
 
-    //◆ Forward every Record commands call to the real port and lose exactly one durable acknowledgement: the
-    //◆ real RecordLifecycle call is made first, so its row is genuinely committed and flushed, and only that one
-    //◆ reply is degraded to Uncertain. Later calls for the same fact return the real port's own answer.
-    //◇ A caller cannot distinguish a lost acknowledgement from an unwritten row, which is the condition the End
-    //◇ case needs. Nothing here writes, fabricates or scripts an accepted fact, and the retained real statuses
-    //◇ are the record's own words about whether a second physical append happened.
+    //◇ Reason:
+    //◇   Choice:     Forward to the real Commands owner before withholding one reply.
+    //◇   Because:    The case distinguishes an accepted append from whether the caller saw it.
     internal sealed class LostAckRecordCommands : IRecordCommands
     {
         private readonly IRecordCommands _real;
@@ -167,27 +169,33 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
 
         internal LostAckRecordCommands(IRecordCommands real) { _real = real; }
 
-        //◆ Arm the one loss; until this is called the port is an exact pass-through.
+        //◆ Invariant:    Before arming, every real answer passes through unchanged.
         internal void LoseNextLifecycleAcknowledgement() { lock (_gate) { _armed = true; } }
 
-        //◆ Hold every lifecycle append inside this port, so a case can prove what the owner answers WITHOUT
-        //◆  waiting for record I/O. Entered is raised once an append is actually blocked here.
+        //◆ Meaning:
+        //◆   From:       Entered signalled.
+        //◆   Warrants:   A lifecycle append reached the hold barrier before the real port.
         internal ManualResetEventSlim Held { get; } = new ManualResetEventSlim(true);
         internal ManualResetEventSlim Entered { get; } = new ManualResetEventSlim(false);
 
-        //◆ The lifecycle fact identity whose acknowledgement was lost, exactly as production built it; null
-        //◆ while no armed append has been forwarded.
+        //◆ Meaning:
+        //◆   From:       Target identity.
+        //◆   Warrants:   The real lifecycle fact whose acknowledgement the wrapper targets, or null before it reaches
+        //◆               the wrapper.
         internal string TargetIdentity { get { lock (_gate) return _targetIdentity; } }
 
         internal bool LostAckDelivered { get { lock (_gate) return _lost; } }
 
-        //◆ How many handoff rows this course actually bound: the sealing step a case checks did not happen
-        //◆  while a foreground join was still owed.
+        //◆ Meaning:
+        //◆   From:       BoundHandoffCount.
+        //◆   Warrants:   The number of Committed or Existing replies from the real handoff port.
+        //◆   Excludes:   A count of distinct physical rows.
         internal int BoundHandoffCount { get { return Volatile.Read(ref _boundHandoffs); } }
         private int _boundHandoffs;
 
-        //◆ The real port's own answers for that identity in call order: the first is its actual append, and a
-        //◆ later Existing is the record stating it converged on those same bytes rather than appending again.
+        //◆ Meaning:
+        //◆   From:       The real statuses for the target identity.
+        //◆   Warrants:   The port's answers in call order. Existing establishes convergence rather than another append.
         internal ImmutableArray<FactWriteStatus> TargetRealStatuses
         { get { lock (_gate) return ImmutableArray.Create(_targetStatuses.ToArray()); } }
 
@@ -278,8 +286,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         { Interlocked.Increment(ref _calls); return new CaptureAnswer(CaptureStanding.Retired, null, RecordFault.None, null); }
     }
 
-    //◆ Standing for the real BrowserAutomation unit: it must itself ask the real Record for issuance before
-    //◆  reporting any effect, exactly as IBrowserEffects.Perform's own contract requires.
+    //◆ Precondition: Ask the real Record for issuance before reporting a scripted browser effect.
     internal sealed class BrowserEffectsSubstitute : IBrowserEffects
     {
         private readonly IRecordCommands _commands;
@@ -291,8 +298,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         { _commands = commands; _binding = binding; }
 
         internal int PerformCalls { get { return _performCalls; } }
-        //◇ Counts only invocations the real Record actually answered FreshIssued; never incremented from this
-        //◇  substitute's own say-so, so a retried uncertain effect cannot look like a second dispatch.
+        //◆ Meaning:
+        //◆   From:       Effect dispatch counter.
+        //◆   Warrants:   Only calls that received the real Record's FreshIssued answer.
+        //◆   Excludes:   A real provider effect.
         internal int DispatchCount { get { return _dispatchCount; } }
 
         public EffectFacts Perform(PerformRequest request, CancellationToken cancellation)
@@ -304,9 +313,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                     DiagnosticsCollection.NotApplicable, ImmutableArray<PollRecord>.Empty, null, null,
                     BrowserRefusal.Invalid, null, null, 0L);
 
-            //◇ The real admission's own ProtectedInputDigest is ValueDigest.Of(ProtectedValue then each
-            //◇  ExpectedValue, in authored order); matching it here is what lets the real Record recognise this
-            //◇  as the exact admitted operation rather than refusing a foreign one.
+            //◇ Reason:
+            //◇   Choice:     Use the consumed protected and expected values in authored order.
+            //◇   Because:    The digest must match the admitted operation's exact binding.
             var operation = new OperationBinding(_binding, request.Intent, request.Session.SessionId,
                 request.AuthoredTarget, ConsumedDigest(request.Value, request.ExpectedValues));
             IssueAnswer issued = _commands.Issue(request.Attempt.Command, operation, request.Attempt.AttemptId,
@@ -319,9 +328,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                     BrowserRefusal.None, issued.Status, null, 0L);
 
             Interlocked.Increment(ref _dispatchCount);
-            //◇ Lost reply: the dispatch, and its genuine Record issuance write, actually happened; only the
-            //◇  caller's answer is uncertain here, matching a dropped FitSharp reply rather than a fabricated
-            //◇  success.
+            //◆ Meaning:
+            //◆   From:       A scripted lost effect reply.
+            //◆   Warrants:   The real issuance write occurred and the substitute leaves the caller's completion
+            //◆               uncertain.
+            //◆   Excludes:   Actual FitSharp transport or browser execution.
             return new EffectFacts(EffectStatus.CompletionUnknown, null, true, false, "substitute-provider",
                 ImmutableArray<CommandDetail>.Empty, ImmutableArray<DiagnosticEntry>.Empty,
                 DiagnosticsCollection.NotCollected, ImmutableArray<PollRecord>.Empty, null, null,
@@ -331,8 +342,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         public BrowserInterveneAnswer Intervene(BrowserInterveneRequest request, CancellationToken cancellation)
         { return new BrowserInterveneAnswer(BrowserInterveneStatus.NothingOutstanding, null); }
 
-        //◆ AuthoredCommandRules.Digest(line): the consumed protected value then each expected value, in
-        //◆  authored order; never an unused field.
         private static string ConsumedDigest(string protectedValue, ImmutableArray<string> expectedValues)
         {
             int expectedCount = expectedValues.IsDefault ? 0 : expectedValues.Length;
@@ -343,8 +352,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         }
     }
 
-    //◆ Standing for the real BrowserAutomation unit's own session establishment: it too must ask the real
-    //◆  Record for issuance before reporting Established, never an invented session.
+    //◆ Precondition: Ask the real Record for issuance before reporting scripted session establishment.
     internal sealed class BrowserSessionsSubstitute : IBrowserSessions
     {
         private readonly IRecordCommands _commands;
@@ -360,21 +368,26 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         private int _owedRetirementDelivered;
         private int _retireBrowserCalls;
 
-        //◆ Calls that could change this browser: session establishment, session ending and retirement. A case
-        //◆  asking whether an invalid request caused an effect asks this one.
+        //◆ Meaning:
+        //◆   From:       Session work count.
+        //◆   Warrants:   Only establishment, ending and retirement calls that could mutate browser state.
         internal int MutatingCalls { get { return Volatile.Read(ref _calls); } }
-        //◆ Read-only observations of what the browser already holds: the boundary ledger and the diagnostics
-        //◆  ledger. Counted apart because they change nothing, and because this owner's own autonomous pace
-        //◆  makes them on a real clock, so their number is not something a case can pin down or need to.
+        //◆ Meaning:
+        //◆   From:       Separate observation count.
+        //◆   Warrants:   Read-only ledger calls, whose count may change with autonomous pacing.
         internal int Observations { get { return Volatile.Read(ref _observations); } }
-        //◇ Counts only invocations the real Record actually answered FreshIssued for EstablishSession.
+        //◆ Meaning:
+        //◆   From:       Establishment counter.
+        //◆   Warrants:   FreshIssued answers from the real Record.
         internal int EstablishDispatchCount { get { return _establishDispatchCount; } }
         internal int RetireBrowserCalls { get { return Volatile.Read(ref _retireBrowserCalls); } }
-        //◇ True once the one armed Owed answer was actually delivered, not merely armed and unused.
+        //◆ Meaning:
+        //◆   From:       Owed delivered.
+        //◆   Warrants:   The armed retirement answer actually reached the caller.
         internal bool OwedRetirementDelivered { get { return Volatile.Read(ref _owedRetirementDelivered) != 0; } }
 
-        //◆ Arm exactly one Owed answer for the next RetireBrowser call; every other call, before or after,
-        //◆  keeps the default Retired. Thread-safe: the owner's own autonomous pass calls this port too.
+        //◆ Invariant:    Arm one Owed retirement answer, including when an autonomous pass consumes it. Other calls use
+        //◆               Retired.
         internal void OweNextRetirement() { Interlocked.Exchange(ref _oweNextRetirement, 1); }
 
         public SessionAnswer EstablishSession(EstablishSessionRequest request, CancellationToken cancellation)
@@ -385,8 +398,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                     null, null, false, false, null, BrowserRefusal.Invalid, null,
                     null, 0L);
 
-            //◇ AuthoredCommandRules: EstablishSession always consumes the canonical empty session and the
-            //◇  empty-sequence digest, whatever the authored line's own unused fields hold.
+            //◆ Invariant:    EstablishSession uses the canonical empty session and empty-sequence digest.
             var operation = new OperationBinding(_binding, CommandIntent.EstablishSession, "",
                 request.StartLocation, ValueDigest.Of(ImmutableArray<string>.Empty));
             IssueAnswer issued = _commands.Issue(request.Attempt.Command, operation, request.Attempt.AttemptId,
@@ -418,8 +430,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                 request.AfterSequence);
         }
 
-        //◆ this substitute's existing scope is an empty, always-readable browser: the diagnostics reading
-        //◆  answers the same way, with nothing retained and its own cursor returned unmoved.
+        //◆ Meaning:
+        //◆   From:       The substitute's diagnostic read.
+        //◆   Warrants:   An empty readable ledger with its cursor unchanged.
+        //◆   Excludes:   Browser collection evidence.
         public SessionDiagnosticsReading ReadSessionDiagnostics(ReadSessionDiagnosticsRequest request, CancellationToken cancellation)
         {
             Interlocked.Increment(ref _observations);

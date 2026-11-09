@@ -1,4 +1,4 @@
-//◆ Checks readiness from recorded source, terminal, work and publication facts.
+//◆ Scope: Checks readiness from recorded source, terminal, work and publication facts.
 //◆ Best-known arts: decision-table testing; explicit uncertainty partitions.
 //◇ Minimal sufficiency: Passive facts need no publication store, background work or filesystem fixture.
 using System;
@@ -89,8 +89,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
         private static StorageRoot Origin() { return new StorageRoot("C:/MW/t/rr33/origin"); }
         private static StorageRoot Elsewhere() { return new StorageRoot("C:/MW/t/rr33/published"); }
 
-        //◆ An activation actually bound to a root, so the persisted provenance a copy carries is present to
-        //◆  compare against. The default Activation() binds none, which is why it is not reused here.
+        //◆ Precondition: Use an activation with an original binding root so the copy comparison is exercised.
         private static ActivationSnapshot ActivationAt(StorageRoot root)
         {
             FrozenPolicyResolution policy = new FrozenPolicyResolution(FrozenPolicyKind.Resolved, "d", null,
@@ -99,7 +98,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 policy, null, null, null, At(1), 1, "digest-1");
         }
 
-        //◆ Everything a finalized execution owes, satisfied, except the publication report itself.
+        //◆ Invariant:    All finalization duties except publication are established in this arrangement.
         private static ReadinessFacts AwaitingPublication(StorageRoot origin, StorageRoot readRoot,
             PublicationFact localPublication = null, ObservedEffect cleanup = ObservedEffect.Observed)
         {
@@ -116,36 +115,32 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(ReadinessUnavailable.AcceptanceUnknown, copy.Unavailable);
             Assert.DoesNotContain(PendingWorkReason.PublishOwed, copy.Pending);
 
-            //◆ The origin itself: the identical facts, read where the binding says they were persisted. Nothing
-            //◆ is unknown here, so the missing report is this execution's own outstanding publishing work.
             Readiness origin = _subject.Derive(AwaitingPublication(Origin(), Origin()));
             Assert.Equal(ReadinessKind.TerminalPendingWork, origin.Kind);
             Assert.Equal(PendingWorkReason.PublishOwed, Assert.Single(origin.Pending));
 
-            //◆ An unsupplied read root leaves every existing answer exactly as it was.
             Readiness unstated = _subject.Derive(AwaitingPublication(Origin(), null));
             Assert.Equal(PendingWorkReason.PublishOwed, Assert.Single(unstated.Pending));
 
-            //◆ A report that IS recorded stays evidence at either location: the copy reads it and is published.
             Readiness carried = _subject.Derive(AwaitingPublication(Origin(), Elsewhere(),
                 localPublication: Publication(PublicationScope.Local, PublicationStanding.Verified)));
             Assert.Equal(ReadinessKind.Published, carried.Kind);
 
-            //◆ Precedence: another genuinely unsatisfied duty still answers ahead of the unknown acceptance, and
-            //◆ publication is not reported owed beside it, because at this root it is not known to be owed.
+            //◆ Invariant:    A different outstanding duty takes precedence over the copy's unknown acceptance without
+            //◆               inventing PublishOwed.
             Readiness alsoOwed = _subject.Derive(AwaitingPublication(Origin(), Elsewhere(),
                 cleanup: ObservedEffect.None));
             Assert.Equal(ReadinessKind.TerminalPendingWork, alsoOwed.Kind);
             Assert.Equal(PendingWorkReason.CleanupOwed, Assert.Single(alsoOwed.Pending));
 
-            //◆ A genuine read failure outranks both, at either root: this is not a route around real damage.
             Readiness damaged = _subject.Derive(Facts(activation: ActivationAt(Origin()),
                 commandsStatus: RecordReadStatus.Expired, terminal: Terminal(TerminalOutcome.Succeeded),
                 handoff: Handoff(), captureClosed: Capture(), finalized: Finalized(), readRoot: Elsewhere()));
             Assert.Equal(ReadinessUnavailable.ReadFailed, damaged.Unavailable);
         }
 
-        //◆ Canonical origin roots retain PublishOwed despite trailing separators or ordinal case differences.
+        //◆ Scope:        Vary case and trailing separators on either canonical root. Compare with a genuinely different
+        //◆               path.
         [Fact]
         public void Derive_TreatsATrailingDirectorySeparatorAloneAsTheSameOrigin()
         {
@@ -156,15 +151,12 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Readiness sameNoTrailing = _subject.Derive(AwaitingPublication(bare, bare));
             Assert.Equal(PendingWorkReason.PublishOwed, Assert.Single(sameNoTrailing.Pending));
 
-            //◆ The persisted binding carries the separator; the read root does not. Still the same origin.
             Readiness bindingSlashed = _subject.Derive(AwaitingPublication(slashed, bare));
             Assert.Equal(PendingWorkReason.PublishOwed, Assert.Single(bindingSlashed.Pending));
 
-            //◆ The read root carries it instead; the binding does not. Still the same origin.
             Readiness readRootSlashed = _subject.Derive(AwaitingPublication(bare, slashed));
             Assert.Equal(PendingWorkReason.PublishOwed, Assert.Single(readRootSlashed.Pending));
 
-            //◆ Both carry it, and the two separator characters themselves differ. Still the same origin.
             Readiness bothSlashedDifferentChar = _subject.Derive(AwaitingPublication(slashed, backslashed));
             Assert.Equal(PendingWorkReason.PublishOwed, Assert.Single(bothSlashedDifferentChar.Pending));
 
@@ -176,9 +168,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 new StorageRoot("C:\\MW\\t\\rr33\\origin"), new StorageRoot("C:\\MW\\t\\rr33\\origin2\\")));
             Assert.Equal(ReadinessUnavailable.AcceptanceUnknown, sibling.Unavailable);
 
-            //◆ A genuinely different path, trailing separator aside, stays genuinely unknown: this is a
-            //◆ same-origin exemption, never a general tolerance for any two paths that merely resemble each
-            //◆ other.
             Readiness genuinelyForeign = _subject.Derive(AwaitingPublication(bare, Elsewhere()));
             Assert.Equal(ReadinessUnavailable.AcceptanceUnknown, genuinelyForeign.Unavailable);
         }
@@ -189,7 +178,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 finalized: Finalized(), localPublication: Publication(PublicationScope.Local, PublicationStanding.Verified));
         }
 
-        //◆ Independently vary terminal, closure, jobs, cleanup, finalization and publication; a path is not proof.
+        //◆ Scope:        Vary terminal, closure, jobs, cleanup, finalization and publication independently.
         [Fact]
         public void Derive_DistinguishesRunningTerminalPendingPublishedAndFinalizationFailure()
         {
@@ -216,14 +205,13 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Readiness published = _subject.Derive(PublishedFacts(TerminalOutcome.Succeeded));
             Assert.Equal(ReadinessKind.Published, published.Kind);
 
-            //◆ A typed local Failed publication wins even though every other step already resolved.
             Readiness finalizationFailed = _subject.Derive(Facts(terminal: Terminal(TerminalOutcome.Succeeded),
                 handoff: Handoff(), captureClosed: Capture(), finalized: Finalized(),
                 localPublication: Publication(PublicationScope.Local, PublicationStanding.Failed, "disk full")));
             Assert.Equal(ReadinessKind.FinalizationFailed, finalizationFailed.Kind);
         }
 
-        //◆ Unused absence and lost promised data differ; no published marker masks missing required source facts.
+        //◆ Scope:        Distinguish unused absence and lost source facts even beside a verified publication.
         [Fact]
         public void Derive_PreservesMissingCorruptChangingAndAcceptanceUnknownSources()
         {
@@ -240,7 +228,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Readiness acceptanceUnknown = _subject.Derive(Facts(evidenceFault: RecordFault.Unestablished));
             Assert.Equal(ReadinessUnavailable.AcceptanceUnknown, acceptanceUnknown.Unavailable);
 
-            //◆ A verified local publication cannot mask a missing required evidence source.
             Readiness notMasked = _subject.Derive(Facts(evidenceStatus: RecordReadStatus.Absent,
                 terminal: Terminal(TerminalOutcome.Succeeded), handoff: Handoff(), captureClosed: Capture(),
                 finalized: Finalized(), localPublication: Publication(PublicationScope.Local, PublicationStanding.Verified)));
@@ -248,46 +235,34 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(ReadinessUnavailable.ExpectedRecordMissing, notMasked.Unavailable);
         }
 
-        //◆ A positively Absent execution is NotLocated, never ExpectedRecordMissing: the real producer
-        //◆ (ReviewRetrieval.Standing) mirrors the same Absent/Missing source answer into BOTH Commands and
-        //◆ Evidence when no fold ran, so an unguarded Evidence-first check can never let CommandsStatus ==
-        //◆ Absent's own NotLocated branch be reached at all. A genuinely located Commands prefix with its own
-        //◆ missing Evidence prefix is a materially different fact and must still answer ExpectedRecordMissing,
-        //◆ and every genuine read failure ahead of both in the stated priority order must still win over either.
+        //◆ Scope:        Feed the classifier the mirrored Absent and Missing source shape used when no fold ran.
+        //◆               Contrast it with a located Commands source missing Evidence and with higher-priority read
+        //◆               failures.
         [Fact]
         public void Derive_DistinguishesNotLocatedFromExpectedRecordMissingByCommandsStatus()
         {
-            //◆ The real producer shape for an execution that was never found at all: both streams answer the
-            //◆ identical Absent/Missing pair, because no fold ever ran to tell them apart.
             Readiness absent = _subject.Derive(Facts(commandsStatus: RecordReadStatus.Absent,
                 commandsFault: RecordFault.Missing, evidenceStatus: RecordReadStatus.Absent,
                 evidenceFault: RecordFault.Missing));
             Assert.Equal(ReadinessKind.NotLocated, absent.Kind);
             Assert.Equal(ReadinessUnavailable.None, absent.Unavailable);
 
-            //◆ A located Commands prefix (Read) whose own Evidence prefix is genuinely missing is the materially
-            //◆ different, already-covered case above: still ExpectedRecordMissing, unaffected by the guard.
             Readiness located = _subject.Derive(Facts(evidenceStatus: RecordReadStatus.Absent,
                 evidenceFault: RecordFault.Missing));
             Assert.Equal(ReadinessKind.Unavailable, located.Kind);
             Assert.Equal(ReadinessUnavailable.ExpectedRecordMissing, located.Unavailable);
 
-            //◆ A genuine read failure on the absent execution's own Commands stream must still win over NotLocated:
-            //◆ Expired is broken-read, checked before the Absent guard is ever reached, and nothing here invents
-            //◆ a NotLocated out of a cut-short or damaged read.
             Readiness expiredOverAbsent = _subject.Derive(Facts(commandsStatus: RecordReadStatus.Expired,
                 evidenceStatus: RecordReadStatus.Expired));
             Assert.Equal(ReadinessUnavailable.ReadFailed, expiredOverAbsent.Unavailable);
 
-            //◆ An incomplete tail on the absent execution's own Commands stream must still win over NotLocated too,
-            //◆ by the same existing priority, now exercised on an Absent-shaped pair rather than a Read one.
             Readiness incompleteOverAbsent = _subject.Derive(Facts(commandsStatus: RecordReadStatus.Incomplete,
                 commandsFault: RecordFault.IncompleteTail, evidenceStatus: RecordReadStatus.Absent,
                 evidenceFault: RecordFault.Missing));
             Assert.Equal(ReadinessUnavailable.Incomplete, incompleteOverAbsent.Unavailable);
         }
 
-        //◆ Handoff, capture, jobs, cleanup, finalize and publish remain separate reasons with actual job identities.
+        //◆ Invariant:    Pending reasons remain distinct and retain actual job identities.
         [Fact]
         public void Derive_PreservesEveryActualPendingReasonWithoutInventedProgress()
         {
@@ -305,13 +280,11 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 PendingWorkReason.HandoffOwed, PendingWorkReason.CaptureOwed, PendingWorkReason.JobsPending,
                 PendingWorkReason.CleanupOwed, PendingWorkReason.FinalizeOwed
             }, fiveOwed.Pending);
-            //◆ Only the genuinely outstanding job is reported, with its own real identity and reason.
             PendingJob onlyPending = Assert.Single(fiveOwed.PendingJobs);
             Assert.Equal("job-outstanding", onlyPending.JobId);
             Assert.Equal(JobStanding.Pending, onlyPending.Standing);
             Assert.Equal("encoding", onlyPending.Reason);
 
-            //◆ Finalize already owed takes precedence; publish is not separately claimed owed on top of it.
             Assert.DoesNotContain(PendingWorkReason.PublishOwed, fiveOwed.Pending);
 
             Readiness publishOwed = _subject.Derive(Facts(terminal: Terminal(TerminalOutcome.Succeeded),
@@ -319,7 +292,10 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(PendingWorkReason.PublishOwed, Assert.Single(publishOwed.Pending));
         }
 
-        //◆ Published evidence does not imply automation success; Failed/Interrupted may still be inspectable.
+        //◆ Meaning:
+        //◆   From:       Published evidence after Failed or Interrupted automation.
+        //◆   Warrants:   The result may still be inspectable.
+        //◆   Excludes:   Automation success.
         [Fact]
         public void Derive_CanPublishEvidenceForFailedOrInterruptedAutomation()
         {

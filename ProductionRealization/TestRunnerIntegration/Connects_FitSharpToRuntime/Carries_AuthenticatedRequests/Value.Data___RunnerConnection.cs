@@ -1,4 +1,4 @@
-//◆ The runner connection's start, loss and stop answers, and the outstanding-request admission facts.
+//◆ Scope: The runner connection's start, loss and stop answers, and the outstanding-request admission facts.
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
@@ -7,8 +7,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
 
     internal enum ConnectionLossKind { RetireFrame, TransportLost, WriteFailed, PeerOverrun }
 
-    //◆ one definitive end of the peer's channel, with the receipt timestamp of the frame or failed
-    //◆  operation that showed it.
+    //◆ Meaning:
+    //◆   From:       A connection loss.
+    //◆   Warrants:   One definitive peer-channel end at the receipt timestamp of the revealing frame or failed
+    //◆               operation.
     internal sealed class ConnectionLoss
     {
         internal ConnectionLoss(ConnectionLossKind kind, long receiptTimestamp) { Kind = kind; ReceiptTimestamp = receiptTimestamp; }
@@ -16,9 +18,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         internal long ReceiptTimestamp { get; }
     }
 
-    //◆ Setup is pending Start/resource publication; Cancellation is in-flight source/control/disposal work.
-    //◆  These name actual joined work, not synthetic reader/transport counts. None only when the whole connection
-    //◆  joined.
+    //◆ Meaning:
+    //◆   From:       The stop answer's named work.
+    //◆   Warrants:   Setup identifies pending Start or resource publication. Cancellation identifies source, control or
+    //◆               disposal work still acting. None means the whole connection joined.
     internal enum ConnectionActivity { None, Reader, Dispatch, Writer, Transport, Setup, Cancellation }
 
     internal sealed class ConnectionStop
@@ -28,17 +31,21 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         internal ConnectionActivity Acting { get; }
     }
 
-    //◆ Admitted: this id is now the one open request. Busy: another request is open (answered OverBound,
-    //◆  never dispatched). Closed: admission is closed after a loss or retirement. Full: the fixed send queue cannot
-    //◆  take even the refusal (a peer overrun).
+    //◆ Meaning:
+    //◆   From:       An admission result.
+    //◆   Warrants:   Admitted opens this ID. Busy reports another open request and is refused before dispatch as
+    //◆               OverBound. Closed reports closure after loss or retirement. Full means the fixed queue could not
+    //◆               take even the refusal.
     internal enum RequestAdmission { Admitted, Busy, Closed, Full }
 
-    //◆ First: this answer won and is queued with its own cut. AlreadyAnswered: another answer for the id
-    //◆  won first. NoOutstanding: no request with that id is open. ChannelGone: admission closed after the peer's
-    //◆  channel ended.
+    //◆ Meaning:
+    //◆   From:       A first-answer admission result.
+    //◆   Warrants:   First queued this winner with its own cut. AlreadyAnswered means another answer won for the ID.
+    //◆               NoOutstanding means no request with the ID is open. ChannelGone means admission closed after
+    //◆               peer-channel loss.
     internal enum AnswerAdmission { First, AlreadyAnswered, NoOutstanding, ChannelGone }
 
-    //◆ one queued answer and the cut its write must meet (the request's cut, or the timeout answer's own).
+    //◆ Invariant:    The stored cut governs this queued answer's write.
     internal sealed class QueuedReply
     {
         internal QueuedReply(ChannelReply reply, MonotonicCut cut) { Reply = reply; Cut = cut; }

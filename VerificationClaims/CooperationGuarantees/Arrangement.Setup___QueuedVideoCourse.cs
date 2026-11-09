@@ -1,4 +1,4 @@
-//◆ Owns this case's authored JPEG inputs, its frozen profile and the real video box over the record's own root.
+//◆ Scope: Owns authored JPEG inputs, the frozen profile and the native video box over one record.
 //◆ Best-known arts: real-file native scenario; owned temporary resources; owner-confirmed release.
 //◇ Minimal sufficiency: one media owner beside the existing record course; no shared corpus and no second root.
 using System;
@@ -22,40 +22,25 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.CooperationGuarantees
 {
-    //◆ What is real here: the JPEG files are real JPEGs this owner writes with the framework encoder, the box is
-    //◆  the public EvidenceVideosBox over the record's OWN storage root, the framing port is the real
-    //◆  Checks_JpegFraming rule, and the native encode, its exclusion and its qualification are the real ones.
-    //◆ What this owner DECLARES instead of measuring: the machine capacity reading. A first observation of the
-    //◆  real sampler can establish no CPU share at all — HostObservation answers UnavailableShare when its
-    //◆  request carries no previous sample and "owns no cache or durable state", the only retainer of that
-    //◆  previous sample is the consuming attempt's own private field, and ResourceInterval.Share answers
-    //◆  Unavailable whenever no machine capacity elapsed between two readings. So a single-pass claim cannot
-    //◆  admit through the real sampler without a timed wait. This owner therefore answers SampleMachine itself
-    //◆  with one declared healthy capacity, and NOTHING here claims that real resource admission was proved:
-    //◆  that stays Observes_HostMachine's own claim. The admission decision and the encoder exclusion acting on
-    //◆  this reading are still the real ones.
-    //◆ What this owner does NOT claim: the frames are AUTHORED inputs of this case, not browser-captured
-    //◆  footage, and this owner encodes nothing itself. The case drives the actual native course and owns every
-    //◆  verdict; this owner answers only what it holds and returns each answer unjudged.
-    //◆ The frozen profile is this case's own: its capture extent and the authored frames agree, and its maximum
-    //◆  output byte ceiling is supplied by the caller so one case may freeze a ceiling a real encode must exceed.
-    //◆ Lifetime: the real native owner is retired from construction onwards. Run attempts that retirement on
-    //◆  every path, including a failed assertion, and retains the assertion's failure beside the retirement's.
+    //◆ Scope:
+    //◆   Owns:       Writes actual JPEGs and uses the real native video box, framing and stored inputs.
+    //◆   Excludes:   Capacity and the scenario clock are declared. The case exercises byte-ceiling refusal, without a
+    //◆               live browser or scheduler.
     internal sealed class QueuedVideoMedia : IDisposable, IHostObservation
     {
         internal const string Domain = "mega-clock-queuedvideo";
         internal const string ProfileDigest = "profile-queued-video";
         internal const string FirstRelative = "frames/frame-1.jpg";
         internal const string SecondRelative = "frames/frame-2.jpg";
-        //◆ The authored frames and the frozen capture extent are the same 320x200, so the real framing rule
-        //◆  reads a representation inside its own bounds rather than refusing one this case invented.
+        //◇ Reason:
+        //◇   Choice:     Match authored JPEGs to the frozen 320 × 200 capture extent.
+        //◇   Because:    Framing should admit the real source shape before byte-ceiling refusal.
         private const int FrameWidth = 320;
         private const int FrameHeight = 200;
         private const int FramesPerSecond = 4;
         private const int TargetBitsPerSecond = 200000;
         private const long MaxJpegBytes = 196608;
-        //◆ Two frames inside one window: the pure timeline splits [0..2500000] at 1250000, so the represented
-        //◆  interval count is two and a real decode-back of a healthy encode must find exactly two samples.
+        //◆ Invariant:    Two frames span one window with the midpoint at 1250000, giving both samples represented time.
         private const long WindowFromTick = 0L;
         private const long SecondFrameTick = 1250000L;
         private const long WindowToTick = 2500000L;
@@ -83,18 +68,17 @@ namespace Mega.Tests.CooperationGuarantees
         internal string FirstFramePath { get; }
         internal string SecondFramePath { get; }
 
-        //◆ The exact bindings of the bytes that actually landed when this owner wrote them, so a case can hold
-        //◆  the inputs to being byte-unchanged afterwards rather than merely present.
+        //◆ Meaning:
+        //◆   From:       Bindings measured at write time.
+        //◆   Warrants:   A later read can establish that accepted input bytes survived.
         internal ContentBinding FirstAuthored { get; }
         internal ContentBinding SecondAuthored { get; }
 
-        //◆ This case's own frozen video profile, with the caller's output byte ceiling.
         internal VideoSpecification Specification
         {
             get { return new VideoSpecification(FrameWidth, FrameHeight, FramesPerSecond, TargetBitsPerSecond, _maxVideoBytes); }
         }
 
-        //◆ The frozen capture terms the authored frames were written to.
         internal CaptureTerms Capture
         {
             get
@@ -105,16 +89,12 @@ namespace Mega.Tests.CooperationGuarantees
             }
         }
 
-        //◆ The ordinary operational admission thresholds (start below 90, pause at 95), so this case runs under
-        //◆  a supported profile rather than one widened to admit anything.
+        //◆ Invariant:    Keeps the ordinary start and pause admission thresholds of 90 and 95.
         internal AdmissionTerms Admission
         {
             get { return new AdmissionTerms(90, 95, "mega-encoder-queuedvideo", TimeSpan.FromSeconds(60)); }
         }
 
-        //◆ One real video box over the record's own storage root, with this case's own authored frames already
-        //◆  standing beneath that root's execution folder, and its own scratch and exclusion folders inside the
-        //◆  course's owned root so the course's confirmed cleanup removes them.
         internal static QueuedVideoMedia Compose(ReadSelectionRecordCourse course, long maxVideoBytes)
         {
             string executionFolder = Path.Combine(course.RootPath, course.Binding.ExecutionId.ToLowerInvariant());
@@ -131,18 +111,18 @@ namespace Mega.Tests.CooperationGuarantees
             var media = new QueuedVideoMedia(scratchRoot, maxVideoBytes, course.Clock, firstPath, secondPath,
                 first, second);
             var options = new EvidenceVideosOptions(course.Root, scratchRoot, exclusion, course.Clock);
-            //◆ The real shared framing rule, taken through the already-referenced public qualifier box rather
-            //◆  than by reaching into the unit that implements it. The capacity port is this owner's own
-            //◆  declared reading, for the reason stated above.
+            //◇ Reason:
+            //◇   Choice:     Use the public qualifier framing rule.
+            //◇   Because:    The fixture needs the native box to consume the same production shape as the recorded
+            //◇               window.
             media._offer = EvidenceVideosBox.Create(options, media, EvidenceBytesBox.CreateJpegRules());
             return media;
         }
 
-        //◆ Composes this owner, runs the case body and then ALWAYS attempts the real native owner's retirement,
-        //◆  so a failed assertion can never leave that owner holding. A body failure and a retirement failure
-        //◆  are both retained and reported together, in the course's own established shape, and neither is
-        //◆  caught and ignored. Nothing of this owner's files is removed here: an unretired native owner leaves
-        //◆  the course's own cleanup to retain the whole root for diagnosis.
+        //◆ Duty:
+        //◆   Actor:      This fixture
+        //◆   Do:         Attempt native retirement even if the case body fails. Keep a primary failure beside any
+        //◆               cleanup failure.
         internal static void Run(ReadSelectionRecordCourse course, long maxVideoBytes,
             Action<QueuedVideoMedia> body)
         {
@@ -162,8 +142,6 @@ namespace Mega.Tests.CooperationGuarantees
             if (cleanup != null) throw cleanup;
         }
 
-        //◆ One accepted window of this case's own authored frames, naming the command this case admitted, over
-        //◆  the exact source interval the frozen profile covers.
         internal WindowFact Window(string windowId, CommandReference command)
         {
             ImmutableArray<FrameReference> frames = ImmutableArray.Create(
@@ -176,8 +154,7 @@ namespace Mega.Tests.CooperationGuarantees
                 ImmutableArray<MissingExtent>.Empty);
         }
 
-        //◆ This execution's own activation, carrying the SAME frozen profile the native request is made under,
-        //◆  so the record holds the very terms the encode is judged by rather than a second set of values.
+        //◆ Invariant:    Record activation and the native request use the same frozen profile.
         internal ActivationSnapshot Activation(ExecutionBinding binding)
         {
             ImmutableArray<EvidenceObligation> obligations = ImmutableArray.Create(
@@ -197,13 +174,12 @@ namespace Mega.Tests.CooperationGuarantees
                 Point(12000000L), 1L, "meaning-queuedvideo");
         }
 
-        //◆ One native request of this attempt over the job the record's own closed capture defined, with this
-        //◆  attempt's own scratch locator beneath the owned scratch root.
         internal ProcessVideoRequest Request(ExecutionBinding binding, VideoJob job,
             ImmutableArray<WindowFact> windows, string attemptId, MonotonicCut cut)
         {
-            //◆ This course observes no source loss, which is an established answer and the reason the array is
-            //◆ empty rather than left unestablished.
+            //◆ Meaning:
+            //◆   From:       Empty source-loss input.
+            //◆   Warrants:   The authored course has established no observed source loss.
             return new ProcessVideoRequest(binding, job, windows, ImmutableArray<MissingExtent>.Empty,
                 Specification, Capture, Admission, attemptId, ScratchLocator(attemptId), cut);
         }
@@ -213,15 +189,14 @@ namespace Mega.Tests.CooperationGuarantees
             return Path.Combine(_scratchRoot, attemptId + ".mp4");
         }
 
-        //◆ The actual binding of the bytes standing at a path now, so a case compares content rather than mere
-        //◆  existence. Absent returns null, which is a case's own failure to state, not this owner's.
         internal static ContentBinding Standing(string path)
         {
             return File.Exists(path) ? Binding(File.ReadAllBytes(path)) : null;
         }
 
-        //◆ The real native owner's own retirement, answered unjudged so the case states what it must be. A
-        //◆  Retired answer settles this owner, so the later safety net neither repeats nor contradicts it.
+        //◆ Meaning:
+        //◆   From:       Native retirement answer.
+        //◆   Warrants:   The caller judges it. An attempt alone does not establish release.
         internal VideoRetirementStatus Retire(MonotonicCut cut)
         {
             VideoRetirement retirement = _offer.Retirement.Retire(cut, CancellationToken.None);
@@ -230,8 +205,9 @@ namespace Mega.Tests.CooperationGuarantees
             return status;
         }
 
-        //◆ The safety net: retire this owner once, on this owner's own fresh budget, and report an outcome that
-        //◆  is not Retired rather than passing over a native owner that still holds.
+        //◆ Duty:
+        //◆   Actor:      The direct fixture holder
+        //◆   Do:         Attempt retirement with a fresh fixture budget and surface an unconfirmed outcome.
         internal void Settle()
         {
             if (_settled || _offer == null) return;
@@ -244,10 +220,8 @@ namespace Mega.Tests.CooperationGuarantees
 
         public void Dispose() { Settle(); }
 
-        //◆ One declared healthy capacity of this case's own: a CPU share below the frozen start threshold and
-        //◆  free space above any ceiling a case freezes, so the admission DECISION and the encoder exclusion
-        //◆  act for real on an established reading. This is not a measurement of this machine and proves
-        //◆  nothing about real resource admission.
+        //◆ Invariant:    Declared capacity admits the attempt below the start threshold, isolating output size from
+        //◆               host-load refusal.
         public MachineSampleResult SampleMachine(MachineSampleRequest request, CancellationToken cancellation)
         {
             var sample = new MachineSample(new Measured<double>(Disposition.Observed, 7.0),
@@ -260,8 +234,6 @@ namespace Mega.Tests.CooperationGuarantees
             return new MachineSampleResult(ReadingStatus.Found, sample);
         }
 
-        //◆ Neither member has a call site in the composed video box, established by reading EncodingAttempt's
-        //◆  own observation use rather than by timing, so a call here is a real regression and says so.
         public ObserveProcessesResult ObserveProcesses(ObserveProcessesRequest request,
             CancellationToken cancellation)
         {
@@ -273,8 +245,6 @@ namespace Mega.Tests.CooperationGuarantees
             throw new InvalidOperationException("the video box reads no clock through this port");
         }
 
-        //◆ One real JPEG of this case's own stated extent, written by the framework encoder, with the exact
-        //◆  binding of the bytes that actually landed.
         private static ContentBinding WriteJpeg(string path, Color fill)
         {
             using (var surface = new Bitmap(FrameWidth, FrameHeight, PixelFormat.Format24bppRgb))
@@ -302,8 +272,7 @@ namespace Mega.Tests.CooperationGuarantees
                 FrameRepresentation.Observed, sequence);
         }
 
-        //◆ One established point reading of this case's own clock domain: the receipt coordinate is the exact
-        //◆  tick, so the pure timeline this case reasons about is the one the encoder derives.
+        //◆ Invariant:    The fixture receipt uses the exact coordinate in its named clock domain.
         private static ObservationTime Point(long tick)
         {
             return new ObservationTime(Domain, true, tick, tick, Disposition.Observed, Moment(9), Moment(10),
@@ -315,9 +284,7 @@ namespace Mega.Tests.CooperationGuarantees
             return new DateTimeOffset(2026, 11, 2, hour, 30, 0, 0, TimeSpan.Zero);
         }
 
-        //◆ One forward walk of this execution's real evidence prefix, returned entirely unjudged: every status
-        //◆  and fault travels with the rows so the case states what each one must be. The reader is released on
-        //◆  its own terms whatever the walk found.
+        //◆ Scope:        Walks the real Evidence prefix once and returns the observed statuses and rows.
         internal static RecordedEvidenceRead ReadEvidence(ReadSelectionRecordCourse course,
             ExecutionFactsOffer facts)
         {
@@ -356,7 +323,6 @@ namespace Mega.Tests.CooperationGuarantees
         }
     }
 
-    //◆ One evidence walk's own answers and rows, carrying no verdict of its own.
     internal sealed class RecordedEvidenceRead
     {
         internal RecordReadStatus SourceStatus;

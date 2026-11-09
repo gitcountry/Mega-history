@@ -1,4 +1,4 @@
-//◆ The original activation, external lookup references, policy and deadline; never renewed by recovery.
+//◆ Scope: The original activation, external lookup references, policy and deadline; never renewed by recovery.
 using System;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
@@ -73,11 +73,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             ClockDomain = clockDomain;
             Duration = duration;
         }
-        //◆ A persisted monotonic coordinate in ClockDomain, in the same 100 ns units as
-        //◆  ObservationTime.ReceiptTick, which is what a live owner stamps here. It is never a raw TimeProvider
-        //◆  timestamp, which is process-local and unserializable.
-        //◆ Historical evidence of when the deadline was armed, never authority to re-arm: no reader rebuilds a
-        //◆  live operation budget from it, and a later owner that reads it starts no timer and admits no work.
+        //◆ Meaning:
+        //◆   From:       The persisted activation deadline coordinate.
+        //◆   Warrants:   It is historical monotonic evidence in ClockDomain, in the 100 ns units of
+        //◆               ObservationTime.ReceiptTick.
+        //◆   Excludes:   A process-local timestamp or permission to reconstruct and rearm a live budget.
         public long ArmedMonotonicTick { get; }
         public string ClockDomain { get; }
         public TimeSpan Duration { get; }

@@ -1,4 +1,4 @@
-//◆ Parsed operator selection before Record discovers the original logical binding at the physical read root.
+//◆ Scope: Carries parsed operator input before Record discovers the original binding at the physical read root.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Binds_ContentBytes;
@@ -98,8 +98,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         public ImmutableArray<string> LiveBootstrap { get; }
         public string KickedExecution { get; }
         public string KickedActivation { get; }
-        //◆ The shared-worker ROOT argument, retained only for RunWorker's later comparison against the
-        //◆  configured canonical origin root; never read, overridden or compared here.
+        //◆ Scope:
+        //◆   Owns:       Carries the supplied ROOT for RunWorker's comparison with the configured canonical origin.
+        //◆   Excludes:   Reading or overriding the configured origin.
         public string WorkerRootArgument { get; }
         public TimeSpan? WorkerIdleBound { get; }
         public OperatorSelection Operator { get; }

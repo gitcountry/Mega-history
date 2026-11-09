@@ -1,4 +1,4 @@
-//◆ Tests start refusals, one binding, subscription reads and nonblocking retirement/progress.
+//◆ Scope: Check frame-stream binding, start refusal and nonblocking retirement progress.
 //◆ Best-known arts: state-transition testing; controlled logical time.
 //◇ Minimal sufficiency: Real queue state and scripted delivery isolate protocol behavior.
 using System;
@@ -29,8 +29,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             _stream = new ScreencastFrameStream(_queue, _delivery, _clock);
         }
 
-        //◆ one selection point of the delivery activity, which the scripted delivery deliberately does not
-        //◆  own: claim the due candidate, decode it and admit it, so this case observes the protocol only.
+        //◆ Scope:
+        //◆   Owns:       One explicit selection through protocol and queue.
+        //◆   Excludes:   An actual delivery thread.
         private IngressAnswer Select()
         {
             FrameEvent due;
@@ -145,15 +146,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.True(retired.Status == FrameSubscriptionStatus.Retired && retired.Bounds == null, retired.Status.ToString());
         }
 
-        //◆ The reachable partial start: this call binds before it opens ingress, so a delivery start that
-        //◆  fails operationally leaves a binding whose ingress was never opened. Read must then publish no active
-        //◆  configuration, because nothing here was ever able to admit a frame. The binding is deliberately kept,
-        //◆  not undone: retirement is what closes this state, and it closes it with no invented loss and no mark.
-        //◆ Proof limit: the failure is a scripted port throw. The production loop fails this way on an
-        //◆  operational thread-start failure, where it rolls its own state back to terminal Stopped and rethrows,
-        //◆  so this case establishes this stream's control flow and NOT that an OS thread start can fail. The
-        //◆  delivery contract enumerates the answers Start can give and forbids no throw, and both callers already
-        //◆  treat one as possible (the capture catches storage faults, its own caller catches every fault).
+        //◆ Scope:
+        //◆   Owns:       A real partial binding after a scripted Start throws. It stays inactive and retained until
+        //◆               retirement, without a fabricated loss or admission mark.
+        //◆   Excludes:   An observed operating-system thread start failure.
         [Fact]
         public void StartFrames_PublishesNoActiveConfiguration_WhenDeliveryStartFailsAfterBinding()
         {
@@ -167,13 +163,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Null(inactive.Bounds);
             Assert.Equal(FrameSubscriptionStatus.OtherExecution, _stream.Read("execution-2").Status);
             Assert.Equal(0, _stream.ReadAdmitted(FrameSamples.Binding()));
-            //◆ and nothing was sealed by the failure itself: admission is still open, so what ends this
-            //◆  state is the retirement below and not a close the failed start performed.
             Assert.True(_stream.BeginSubscription(), "a failed delivery start must not close subscription admission");
             _stream.EndSubscription();
 
-            //◆ the binding was retained, so the existing retirement closes exactly this state: Retired with
-            //◆  nothing delivered, nothing discarded, no summary at all, and no admitted mark invented for it.
             FrameRetireAnswer retired = _stream.RetireFrames(FrameSamples.Retire(1000));
             Assert.True(retired.Status == FrameRetireStatus.Retired && retired.Owed == FrameOwedStage.None,
                 retired.Status + " " + retired.Owed);

@@ -1,4 +1,4 @@
-//◆ Checks qualification request shape and the declared representation-rule identity before reads.
+//◆ Scope: Checks qualification request shape and the declared representation-rule identity.
 //◆ Best-known arts: pure precondition tests; closed-value examples.
 //◇ Minimal sufficiency: no byte I/O or decoder required.
 using Mega.SharedPrimitives.Binds_ContentBytes;
@@ -12,7 +12,10 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
     {
         private const string Digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 
-        //◇ the published identity is a fixed literal, so a rename or a rule edit under the same id fails.
+        //◆ Meaning:
+        //◆   From:       A literal comparison with the approved representation rule identifier.
+        //◆   Warrants:   A change to the published identifier fails this test.
+        //◆   Excludes:   A rule behavior change that keeps the same identifier.
         [Fact]
         public void RepresentationRules_DeclaresTheApprovedIdentity()
         {

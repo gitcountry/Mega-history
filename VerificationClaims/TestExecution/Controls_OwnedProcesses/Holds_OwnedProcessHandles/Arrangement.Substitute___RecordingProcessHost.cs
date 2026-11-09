@@ -1,4 +1,4 @@
-//◆ Forwards real host calls unchanged and records effects, pins and post-return stimuli.
+//◆ Scope: Forwards real host calls unchanged and records effects, pins and post-return stimuli.
 //◆ Best-known arts: observational decorator; thread-safe recording.
 //◇ Minimal sufficiency: decides nothing; the real host retains every native outcome.
 using System;
@@ -11,10 +11,10 @@ using Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◆ The step after Create stands for time passing or the caller withdrawing while the real creation
-    //◆  returned, and the step after Release for the same while a delivered pin was released; each moves a test clock
-    //◆  or cancels a test token and touches no handle. Calls arrive from the slot's activity and from callers, so the
-    //◆  records are kept under one lock and read as snapshots.
+    //◆ Invariant:    The step after Create stands for time passing or the caller withdrawing while the real creation
+    //◆               returned, and the step after Release for the same while a delivered pin was released; each moves a
+    //◆               test clock or cancels a test token and touches no handle. Calls arrive from the slot's activity
+    //◆               and from callers, so the records are kept under one lock and read as snapshots.
     internal sealed class RecordingProcessHost : IProcessHost
     {
         private readonly object _gate = new object();
@@ -43,9 +43,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         internal int Terminations { get { lock (_gate) return _terminations; } }
         internal IReadOnlyList<MonotonicCut> ObservedCuts { get { lock (_gate) return _observedCuts.ToArray(); } }
 
-        //◆ The names of the native-effect calls in the order they were made: Create, Terminate,
-        //◆  ObserveExit, RequestKill, AwaitExit, Release, CreateContained, RequestContainmentStop, TerminateContainment
-        //◆  and ReleaseContainment (Pin, ObserveMembers, SettleUnissued and ObserveSelf are forwarded but not listed).
+        //◆ Scope:        The names of the native-effect calls in the order they were made: Create, Terminate,
+        //◆               ObserveExit, RequestKill, AwaitExit, Release, CreateContained, RequestContainmentStop,
+        //◆               TerminateContainment and ReleaseContainment (Pin, ObserveMembers, SettleUnissued and
+        //◆               ObserveSelf are forwarded but not listed).
         internal IReadOnlyList<string> Order { get { lock (_gate) return _order.ToArray(); } }
 
         public NativeLaunchOutcome Create(NativeLaunchSpec spec, MonotonicCut cut, CancellationToken cancellation)

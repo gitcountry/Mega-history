@@ -1,4 +1,4 @@
-//◆ Own timer callbacks and actual retirement for bounded final polling.
+//◆ Scope: Own timer callbacks and actual retirement for bounded final polling.
 //◆ Best-known arts: structured activity lifetime; supplied time.
 //◇ Minimal sufficiency: one pause owner closes and joins without a disposal-retry subsystem.
 using System;
@@ -21,10 +21,13 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
             if (this.time == null) throw new ArgumentNullException("time");
         }
 
-        //◆ True only once the requested poll duration has actually elapsed by this owner's own supplied clock,
-        //◆ never from trusting one delay's own completion alone: an early wake rearms for the remainder, so a
-        //◆ delayed or undelivered callback can neither shorten nor silently extend the paced interval. False
-        //◆ means the caller's own cut ended first; the caller alone decides what that means for readiness.
+        //◆ Meaning:
+        //◆   From:       Pause returns true.
+        //◆   Warrants:   The supplied clock shows the requested poll interval elapsed.
+        //◆ Duty:
+        //◆   When:       A delay returns before the requested interval.
+        //◆   Actor:      PollPause.
+        //◆   Do:         Recheck the original cut and rearm for the remaining interval after an early wake.
         public bool Pause(TimeSpan poll, MonotonicCut cut, CancellationToken cancellation)
         {
             lock (this.gate)
@@ -55,9 +58,12 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
             }
         }
 
-        //◆ Retirement closes this owner first, so no further pause starts, then reports whether any pause is
-        //◆ still in flight. A real supplied-clock delay always reaches a terminal state before Wait returns, so
-        //◆ the acting flag alone is the actual custody: no armed timer or callback ever outlives this call.
+        //◆ Duty:
+        //◆   Actor:      PollPause.
+        //◆   Do:         Close admission before reporting whether an admitted pause remains active.
+        //◆ Meaning:
+        //◆   From:       Owed.
+        //◆   Warrants:   A pause is still in flight and its custody remains with this owner.
         public ReaderCloseAnswer Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             lock (this.gate)

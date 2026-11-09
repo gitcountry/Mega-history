@@ -1,4 +1,4 @@
-//◆ Own this execution's autonomous passes: the live evidence drain, then ending, joined before the host exits.
+//◆ Scope: Owns autonomous live evidence and ending passes until foreground release and host retirement.
 //◆ Best-known arts: explicit activity ownership; event-driven progress; nonblocking stop request.
 //◇ Minimal sufficiency: one activity carries both duties without a second scheduler, watcher or queue.
 using System;
@@ -9,9 +9,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
     internal sealed class LifecycleProgress : ILifecycleProgress
     {
-        //◆ Pace between autonomous passes; governs both the owed foreground-join retry and the diagnostics pull.
-        //◇ Not a product deadline or a collaborator's own budget: deliberately one cadence, never a second
-        //◇ configured frequency for the live pull.
+        //◇ Reason:
+        //◇   Choice:     Share one pace for diagnostic pulls and foreground join retries.
+        //◇   Because:    Pace is independent of the execution deadline and collaborator budgets.
         private static readonly TimeSpan AdvancePace = TimeSpan.FromMilliseconds(250);
         private readonly TimeProvider _time;
         private readonly object _custody = new object();
@@ -25,9 +25,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         internal LifecycleProgress(TimeProvider time)
         { _time = time; }
 
-        //◆ Request only: it starts or re-enables this owner's own wake and returns at once, so neither the
-        //◆ deadline, the stop callback nor an authored command ever waits for a pass or its collaborators' I/O.
-        //◆ The first request fixes the owner; repeated requests re-enable the pace and never add a second activity.
+        //◆ Duty:
+        //◆   Actor:      Progress owner.
+        //◆   Do:         Keep the owner from the first request. Start or re-enable its one wake and return without
+        //◆               waiting for the pass or its I/O.
         public void RequestAdvance(ILifecycleAdvance owner)
         {
             if (owner == null) return;
@@ -46,9 +47,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (timer != null) timer.Change(TimeSpan.Zero, Timeout.InfiniteTimeSpan);
         }
 
-        //◆ Dispose the owned timer exactly once, then join the pass this owner actually admitted; a disposed
-        //◆ timer alone never establishes that an in-flight pass finished. An optional evidence append still
-        //◆ inside the record keeps _acting raised, so this answers Owed rather than a fabricated Retired.
+        //◆ Duty:
+        //◆   Actor:      Progress owner.
+        //◆   Do:         Dispose the timer once and join the actually admitted pass. An Evidence append still acting
+        //◆               keeps retirement owed.
         public RunRetireAnswer Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             ITimer timer;
@@ -64,10 +66,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 ? RunRetireStatus.Cancelled : RunRetireStatus.Owed);
         }
 
-        //◆ One pass per wake, outside this owner's custody lock, so a held collaborator blocks no other caller.
-        //◆ A pass that reaches release stops the pace; any other answer, progress or none, rearms it, because
-        //◆ the live drain and the entered ending both stay this owner's duty without a further caller. Only an
-        //◆ actually observed foreground release latches _released, so an empty live pass never ends the pace.
+        //◆ Duty:
+        //◆   Actor:      Progress owner.
+        //◆   Do:         Run one pass per wake outside the custody lock. Re-arm unless the pass reports observed
+        //◆               foreground release. An empty live pass leaves the pace active.
         private void Wake(object state)
         {
             ILifecycleAdvance owner;
@@ -98,8 +100,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
         }
 
-        //◇ Elapsed time is read before cancellation, and a withdrawal during the wait answers from the actual
-        //◇ join state rather than reporting a join that was never observed.
+        //◆ Invariant:    Read elapsed time first. A withdrawal during the wait can report only the join actually
+        //◆               observed.
         private bool Joined(MonotonicCut cut, CancellationToken cancellation)
         {
             TimeSpan elapsed = _time.GetElapsedTime(cut.EntryTimestamp, _time.GetTimestamp());

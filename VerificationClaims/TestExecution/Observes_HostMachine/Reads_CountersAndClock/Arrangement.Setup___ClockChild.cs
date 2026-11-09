@@ -1,4 +1,4 @@
-//◆ Runs this assembly's compiled child to acquire and publish a real producing-clock domain.
+//◆ Scope: Runs this assembly's compiled child to acquire and publish a real producing-clock domain.
 //◆ Best-known arts: cross-process integration probe; owned containment.
 //◇ Minimal sufficiency: uses product acquisition, not a fabricated domain.
 using System;
@@ -8,9 +8,9 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 {
-    //◆ the child is an independently started process running the subject with its own system clock and its
-    //◆  own acquired context; it writes exactly the domain it read. Run answers null when the child did not complete
-    //◆  normally or wrote nothing.
+    //◆ Meaning:
+    //◆   From:       Null child result.
+    //◆   Warrants:   The child produced no established domain or failed to complete normally.
     public static class ClockChildSetup
     {
         private const int Usage = 2;
@@ -40,7 +40,6 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        //◆ the test assembly's own executable, found through the bound .exe configuration of this run.
         private static string BoundEntry()
         {
             string configuration = AppDomain.CurrentDomain.SetupInformation.ConfigurationFile;

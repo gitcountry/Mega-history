@@ -1,4 +1,4 @@
-//◆ Measures resource cost of the same workload with and without video.
+//◆ Scope: Measures resource cost of the same workload with and without video.
 //◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
 //◇ Minimal sufficiency: A fixed paired workload avoids a general benchmark framework.
 using System;
@@ -21,14 +21,11 @@ namespace Mega.Tests.ProductGoals
         private const string PassedRow = "Passed: ";
         private const string SlimException = "__EXCEPTION__:";
 
-        //◆ The product's own frozen default execution duration, TimeSpan.FromMinutes(20).Ticks; the 20s
-        //◆  override below is the accepted minimum (ExecutionLifecycle.ShortestExecutionDuration), used
-        //◆  only by the calibration Fact.
+        //◆ Invariant:    The frozen product default is 20 minutes. The 20-second calibration uses
+        //◆               ExecutionLifecycle.ShortestExecutionDuration. Other bounds are test-owned driver or cleanup
+        //◆               limits.
         private const long DefaultExecutionDurationTicks = 12000000000;
         private const long ShortOverrideDurationSeconds = 20;
-        //◆ Every other bound below is this test's own driver/harness timing, never the product's
-        //◆  deadline; the label wait stops before the marker wait, and the join covers reads left
-        //◆  unfinished after the runner returns or fails.
         private const string LongCaptureColdSessionBoundMs = "45000";
         private const int LongCaptureSeparationPauseMs = 1050000;
         private const int LongCaptureSecondPauseMs = 150000;
@@ -47,28 +44,26 @@ namespace Mega.Tests.ProductGoals
         private static readonly TimeSpan HeldDeadlineObservationAllowance = TimeSpan.FromSeconds(2);
         private const int CalibrationJobBoundMs = 270000;
 
-        //◆ The cadence course's own arms, run in this order so a host drift between the two passes of one arm
-        //◆  is visible instead of being read as a difference between the arms.
+        //◇ Reason:
+        //◇   Choice:     Run the cadence arms in off/on/on/off order.
+        //◇   Because:    Between-run host drift can show as disagreement within an arm instead of being read as an
+        //◇               effect of the obligation.
         private static readonly string[] CadenceArms = { "off-1", "on-1", "on-2", "off-2" };
-        //◆ The contention arm's runner count: this course's own scaling point, not a product bound.
         private const int ConcurrentRunners = 4;
-        //◆ The page's own motion, as 0.5 s passes of this course's animation. The window the record keeps is
-        //◆  the failing row's own: it begins one profile lead-in (lead-in-ms=10000) before that row starts and
-        //◆  ends when the row elapses its default 10 s operation budget, so motion of about six seconds from
-        //◆  the page's load sits inside that window and the rest of the failing row is a still page under live
-        //◆  capture. Both halves are therefore measured from the kept footage itself, with no driver pause
-        //◆  invented and no product deadline or cadence restated here.
+        //◇ Assumption:
+        //◇   Source:     The authored motion page and the continued-failure window profile.
+        //◇   Fact:       Half-second paint passes last about six seconds after load. The retained window starts one
+        //◇               10-second lead-in before the failing row and ends at its default 10-second budget, so the
+        //◇               arranged window covers motion and stillness without a driver pause.
         private const int MotionPasses = 12;
 
-        //◆ Compare the same real session/failure/release workload in two fresh independent hosts: one
-        //◆ frozen profile declares a Required FailureVideo for the ContinuedFailure a failing
-        //◆ VerifyProperty makes, the other declares none. Resource sampling is unconditional in both
-        //◆ (O75), so every public counter claim below is read from both arms, never only the video one.
-        //◆ The video arm proves one job completed once with a qualified MediaFoundation output and
-        //◆ reclamation after it; the no-video arm proves no video job was ever requested. Both read
-        //◆ their own release kick, drained by its own Job.
-        //◇ Small corpora do not prove 4096-frame/dense-prefix cost or a 20-minute profile: this
-        //◇ establishes that the real counters are produced and bound to this exact workload, nothing larger.
+        //◆ Scope:
+        //◆   Owns:       Compare the same real failure and normal release in two fresh independent hosts. Both have
+        //◆               public resource readings. The required-video arm checks one qualified output and subsequent
+        //◆               reclamation. The off arm checks no requested job. Each release kick drains through its own
+        //◆               Job.
+        //◆   Excludes:   A performance threshold, overlap, dense-prefix or 4096-frame behavior and the full 20-minute
+        //◆               profile.
         [Fact]
         public void RequiredFailureVideo_AndNoVideo_RunTheSameRows_WithPublicResourcesAndNormalOwnedCompletion()
         {
@@ -81,16 +76,11 @@ namespace Mega.Tests.ProductGoals
             WriteCostSummary(video, none);
         }
 
-        //◆ The early capture measurement course: ONE changing-then-still page, the same profile in every arm
-        //◆  except the single frame obligation - and each arm proves that from the policy it actually resolved,
-        //◆  not from the file this test wrote - run off/on/on/off so host drift shows up as disagreement
-        //◆  between the two passes of one arm rather than as an arm difference. The resource series is
-        //◆  unconditional in all four. Every number is recorded for the operator and none of them is a
-        //◆  performance threshold: the oracle is the structural truth each arm must hold whatever the host
-        //◆  speed, so a slow or loaded host cannot fail this course and cannot make it pass vacuously either.
-        //◇ The competing load this comparison needs is the operator's own, held constant across the four arms
-        //◇  and named with the run; this course neither starts nor simulates one, so there is no load daemon,
-        //◇  benchmark platform, profiler or new counter anywhere in it.
+        //◆ Scope:
+        //◆   Owns:       Compare the same changing-then-still workload in four off/on/on/off runs. Validate the policy
+        //◆               each actually resolved and the structural capture evidence before recording numbers.
+        //◆   Excludes:   A performance threshold or vacuous acceptance based on host speed.
+        //◆ Precondition: The operator supplies and names the competing load and holds it constant across the four runs.
         [Fact]
         public void FrameEvidenceOffAndOn_OverAChangingThenStillPage_RecordCadenceSelectionAndTheQuietTail()
         {
@@ -110,18 +100,16 @@ namespace Mega.Tests.ProductGoals
                 + " makes no concurrency claim and the competing load is the operator's own");
         }
 
-        //◆ The same course and the same four arms with four runners of one campaign at once, each with its own
-        //◆  settings, TEMP, Job and browser profile on one shared data root: the contention arm of the same
-        //◆  comparison. Each runner's own record is read and measured separately, so a slow runner is visible
-        //◆  as its own numbers rather than averaged away, and every runner's own owned cleanup is asserted.
-        //◇ Four is the scaling point that matters for the laptop and VM question and is also the only arm
-        //◇  where several browsers and several capture pipelines compete for the same cores.
-        //◇ What this Fact does NOT establish, recorded with its numbers rather than left to a reader: that the
-        //◇  four runners actually overlapped. They are started together on dedicated threads and all are joined
-        //◇  before any record is read, so overlap is structurally very likely, but each runner is its own
-        //◇  process with its own clock domain and their record ticks are never compared, so four staggered runs
-        //◇  would leave this same evidence. Witnessing it is the operator's live observation of the four owned
-        //◇  runner processes, not a barrier, schema or framework added here.
+        //◆ Scope:
+        //◆   Owns:       Run the same four arms at the chosen four-runner scale with separate settings, TEMP, Job and
+        //◆               browser profile per runner on one data root. Report each runner's record and cleanup
+        //◆               separately.
+        //◆   Excludes:   Proof of actual overlap. Four staggered runs can leave the same evidence, and record ticks
+        //◆               from distinct runner domains are never compared.
+        //◇ Reason:
+        //◇   Choice:     Join all dedicated runner threads before reading records.
+        //◇   Because:    The report can preserve each runner's evidence independently. Actual overlap needs the
+        //◇               operator's live observation of the owned processes.
         [Fact]
         public void FourConcurrentRunners_OverTheSameChangingThenStillPage_RecordTheSameCourseUnderContention()
         {
@@ -172,10 +160,10 @@ namespace Mega.Tests.ProductGoals
                 + " the operator observing the four owned runner processes live during the course");
         }
 
-        //◆ One real course: establish a session, fail one authored VerifyProperty on purpose so it elapses its
-        //◆ own default operation budget, end the session, release normally. settingsFactory null selects this
-        //◆ case's own default profile (no obligation line at all); non-null writes one extra obligation line
-        //◆ over that same default, exactly as the existing worker-loss case already does for its own file.
+        //◇ Reason:
+        //◇   Choice:     Use the same deliberate wrong VerifyProperty expectation in every arm.
+        //◇   Because:    It reaches the ordinary continued-failure class after the default operation budget, with a
+        //◇               normal session end and release.
         private static ArmResult RunArm(string label, Func<StockRunnerCase, string> settingsFactory)
         {
             var runnerCase = StockRunnerCase.OwnStage();
@@ -191,8 +179,6 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("call", "ExecutionIdentity"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
                     "EstablishSession", runnerCase.Page),
-                //◆ A real continued failure: the page's own #greeting text is "Hello Mega", so this
-                //◆  expectation is authored wrong on purpose and elapses the default operation budget.
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "2", CourseGroup,
                     "VerifyProperty", "#greeting\ttext\tGoodbye Mega"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "3", CourseGroup,
@@ -203,16 +189,16 @@ namespace Mega.Tests.ProductGoals
 
             Assert.True(run.Launch.NormalCompletion, run.Describe());
             Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
-            //◆ Eight calls answer: make, BeginExecution, ExecutionIdentity, the three authored rows,
-            //◆  EndExecution and Dispose; nothing here holds, kills or waits for a host exit.
             Assert.Equal(8, run.Answers.Length);
             string execution = run.Answers[2];
             Assert.False(string.IsNullOrEmpty(execution), run.Describe());
             AuthoredResults(run);
             Assert.Contains(run.Answers[6], new[] { "Released: Failed", "Released: outcome unknown" });
             Assert.Equal("0", run.RunnerExit);
-            //◆ A true drain is also the observation that this run's own release kick's worker finished and
-            //◆  exited by itself; nothing here waits for it a second way.
+            //◆ Meaning:
+            //◆   From:       The release runner exits and the driver reports its Job drained.
+            //◆   Warrants:   The Job reached the driver alone without a separate worker-exit wait.
+            //◆   Excludes:   An independent worker identity or cause of its exit.
             Assert.True(run.Drained, run.Describe());
 
             Dictionary<string, string> read = runnerCase.CompleteEnvironment();
@@ -220,17 +206,16 @@ namespace Mega.Tests.ProductGoals
             return new ArmResult(label, runnerCase, read, execution, activation, budget.ElapsedMilliseconds);
         }
 
-        //◆ No BeginExecutionWithDuration override is sent, so the host arms the product's own unmodified
-        //◆  default deadline. An observer (started from the reportReady callback, before launch) reads
-        //◆  the public record from a healthy connection before Dispose, asserting only what must precede
-        //◆  it: the already accepted Failed/Deadline terminal and its own duration settings. The host's
-        //◆  own earlier running connection is not promised to close itself (PRODUCT.md:383/O74); Dispose
-        //◆  is what actually ends it.
-        //◆ Readiness, the two closed jobs, their qualified MP4s, reclamation and the resource series are
-        //◆  background work no fixed pause can establish, so they are read only after Dispose, through
-        //◆  the existing shipping --mega-final-wait course; the observer is joined on every path.
-        //◇ A static page would repeat one frame for the whole span, so this page gets a small moving
-        //◇  rectangle, never touching #greeting.
+        //◆ Scope:
+        //◆   Owns:       Exercise the unmodified default execution deadline in a real browser with two widely separated
+        //◆               continued failures. The pre-Dispose observer reads the accepted Failed deadline and exact
+        //◆               duration settings through a healthy connection.
+        //◆   Excludes:   Background completion or spontaneous closure of the live connection at the deadline.
+        //◆ Duty:
+        //◆   Actor:      The case.
+        //◆   Do:         Keep the observer's read before Dispose. Use shipping final-wait after Dispose to establish
+        //◆               readiness, both qualified jobs, reclamation and the resource series. Join the observer on
+        //◆               every exit.
         [Fact]
         public void LongPhysicalCapture_EndsAtTheDefault20MinuteDeadlineAcrossSeparatedContinuedFailureWindows()
         {
@@ -261,8 +246,6 @@ namespace Mega.Tests.ProductGoals
                             "lc-script-1", "lc-attempt-1",
                             (caseArg, readArg, execution, activation) =>
                             {
-                                //◆ Only the deadline witness may precede Dispose; everything background
-                                //◆  waits for the post-Dispose final-wait course below.
                                 AssertPreDisposeAcceptedDeadline(caseArg, readArg, execution, activation,
                                     false, DefaultExecutionDurationTicks);
                                 capturedExecution = execution;
@@ -272,7 +255,6 @@ namespace Mega.Tests.ProductGoals
                     LongCaptureJobBoundMs, LongCaptureStepsBudgetMs,
                     StockRunnerCase.Step("make"),
                     StockRunnerCase.Step("observe-clock", "activating"),
-                    //◆ No duration override: the product's own default 20-minute deadline, unmodified.
                     StockRunnerCase.Step("call", "BeginExecution", "lc-attempt-1", "", "lc-invocation-1",
                         "lc-runner-1", "lc-script-1", "", "", ""),
                     StockRunnerCase.Step("observe-clock", "activated"),
@@ -285,21 +267,20 @@ namespace Mega.Tests.ProductGoals
                     StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "3", CourseGroup,
                         "ResetOperationTimeout", ""),
                     StockRunnerCase.Step("observe-clock", "established"),
-                    //◆ The first real continued failure: wrong on purpose against the page's "Hello Mega".
                     StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "4", CourseGroup,
                         "VerifyProperty", "#greeting\ttext\tGoodbye Mega"),
                     StockRunnerCase.Step("observe-clock", "failure-one"),
-                    //◆ A real wide separation well inside the one 20-minute execution: a SlimSteps pause,
-                    //◆  never an inferred or assumed interval.
+                    //◇ Reason:
+                    //◇   Choice:     Use a real SlimSteps pause between the failures and independently time it on the
+                    //◇               driver.
+                    //◇   Because:    The separated windows are observed rather than inferred from provider or sample
+                    //◇               clocks.
                     StockRunnerCase.Step("pause",
                         LongCaptureSeparationPauseMs.ToString(CultureInfo.InvariantCulture)),
                     StockRunnerCase.Step("observe-clock", "before-failure-two"),
-                    //◆ A different wrong value than the first, so neither row can be mistaken for a replay.
                     StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "5", CourseGroup,
                         "VerifyProperty", "#greeting\ttext\tFarewell Mega"),
                     StockRunnerCase.Step("observe-clock", "failure-two"),
-                    //◆ Past the default deadline: this pause reaches the deadline observation only, never
-                    //◆  job readiness, which the post-Dispose final-wait course establishes instead.
                     StockRunnerCase.Step("pause",
                         LongCaptureSecondPauseMs.ToString(CultureInfo.InvariantCulture)),
                     StockRunnerCase.Step("observe-clock", "after-deadline"),
@@ -308,14 +289,11 @@ namespace Mega.Tests.ProductGoals
                         LongCaptureMarkerBoundMs.ToString(CultureInfo.InvariantCulture)),
                     StockRunnerCase.Step("observe-clock", "released"),
                     StockRunnerCase.Step("call", "Dispose"),
-                    //◆ Only now: Dispose is what actually ends the host, never the deadline itself.
                     StockRunnerCase.Step("await-host-exit", runnerCase.RuntimeImage,
                         LongCaptureHostExitBoundMs.ToString(CultureInfo.InvariantCulture)),
                     StockRunnerCase.Step("observe-clock", "host-exited"));
                 budget.Stop();
 
-                //◆ Joined here so the pre-Dispose oracle's own fault is the reported failure rather than
-                //◆  a later null binding; the cleanup below joins again on every other path.
                 Assert.NotNull(observer);
                 observer.Stop();
                 observer.Join(LongCaptureObserverJoinBoundMs);
@@ -323,8 +301,6 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(run.Launch.NormalCompletion, run.Describe());
                 Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
                 Assert.Null(run.Transport);
-                //◆ Nine calls answer: make, BeginExecution, ExecutionIdentity, the five authored rows and
-                //◆  Dispose.
                 Assert.Equal(9, run.Answers.Length);
                 Assert.False(string.IsNullOrEmpty(run.Answers[2]), run.Describe());
                 Assert.StartsWith(PassedRow, run.Answers[3]);
@@ -334,14 +310,16 @@ namespace Mega.Tests.ProductGoals
                 Assert.Contains("Failed", run.Answers[6]);
                 Assert.StartsWith(SlimException, run.Answers[7]);
                 Assert.Contains("Failed", run.Answers[7]);
-                //◆ Answers[8] (Dispose) is deliberately unconstrained: the idempotent-retire contract's
-                //◆  exact answer is not asserted; Transport/RunnerExit/Drained still bound owned cleanup.
+                //◆ Scope:
+                //◆   Owns:       Check transport, runner exit and drain for owned cleanup.
+                //◆   Excludes:   The exact idempotent Dispose answer.
                 Assert.Equal("0", run.RunnerExit);
                 Assert.True(run.Drained, run.Describe());
 
-                //◆ The exact host observed live, just before Dispose, and its own later positively pinned
-                //◆  exit: same pid and birth, never an absence read as one. Exit is attributed to Dispose's
-                //◆  own retire frame, never to the deadline.
+                //◆ Meaning:
+                //◆   From:       The live post-deadline sample and later pinned exit share the same PID and birth.
+                //◆   Warrants:   That same host was observed alive before Dispose and exited after it.
+                //◆   Excludes:   Cause of exit or an exit inferred from absence.
                 SlimMember hostSeen = OnlyHost(run, runnerCase.RuntimeImage);
                 string[] hostExit = HostExit(run);
                 Assert.Equal("exited", hostExit[3]);
@@ -350,17 +328,14 @@ namespace Mega.Tests.ProductGoals
                 Assert.NotNull(hostExit[4]);
                 Assert.Null(hostExit[5]);
 
-                //◆ The real separation: a Stopwatch-backed interval between two driver clock marks either
-                //◆  side of the one pause, independent of any production clock or sample receipt.
                 double observedSeparationMs = DriverClockObservation.MillisecondsBetween(
                     DriverClockObservation.Read(run.Report, "failure-one"),
                     DriverClockObservation.Read(run.Report, "before-failure-two"));
                 Assert.True(observedSeparationMs >= LongCaptureSeparationPauseMs, "the observed driver span"
                     + " between the two failures was only " + observedSeparationMs + " ms: " + run.Describe());
 
-                //◆ Same-domain driver floor only, no cross-domain arithmetic: real elapsed time since
-                //◆  activation already exceeds the product's own 20-minute default by the time the public
-                //◆  record was read.
+                //◆ Invariant:    Compare driver Stopwatch marks only to other marks from that driver. At the record
+                //◆               read, their elapsed time exceeds the default duration.
                 double toAfterDeadline = DriverClockObservation.MillisecondsBetween(
                     DriverClockObservation.Read(run.Report, "activating"),
                     DriverClockObservation.Read(run.Report, "after-deadline"));
@@ -368,7 +343,6 @@ namespace Mega.Tests.ProductGoals
                     "only " + toAfterDeadline + " ms had actually elapsed before the pre-Dispose read: "
                         + run.Describe());
 
-                //◆ The binding the observer's own Locate answered, reused rather than located again.
                 Assert.False(string.IsNullOrEmpty(capturedExecution));
                 Assert.False(string.IsNullOrEmpty(capturedActivation));
                 SampleSummary samples;
@@ -381,9 +355,10 @@ namespace Mega.Tests.ProductGoals
             catch (Exception primary) { failure = primary; }
             finally
             {
-                //◆ The owned Task is stopped and joined on every path, including a RunWithin that threw
-                //◆  before the callback ever ran, so no observer outlives this Fact or launches a late
-                //◆  review child into a case root the run owner is already inspecting.
+                //◆ Duty:
+                //◆   Actor:      The case.
+                //◆   Do:         Stop and join the observer even if launch threw before its callback. No late observer
+                //◆               may open another child under the root during cleanup.
                 try
                 {
                     if (observer != null)
@@ -402,10 +377,11 @@ namespace Mega.Tests.ProductGoals
             if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
         }
 
-        //◆ A 20-second BeginExecutionWithDuration override (the accepted minimum), not the default claim:
-        //◆  it proves the same observer/pre-Dispose barrier mechanism in seconds, with no Chrome, failure
-        //◆  or video job, so a disabled-timer or Dispose-elected-Deadline mutant REDs here cheaply before
-        //◆  the expensive default course ever runs.
+        //◆ Scope:
+        //◆   Owns:       Calibrate the same pre-Dispose deadline mechanism with the accepted 20-second override,
+        //◆               without Chrome, a failed command or a video job.
+        //◆   Excludes:   The default duration or long capture. This isolates a disabled timer or a Deadline elected
+        //◆               only by Dispose.
         [Fact]
         public void ShortOverrideDeadline_ElectsAcceptedFailedBeforeDisposeThenExitsNormally()
         {
@@ -452,7 +428,6 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(run.Launch.NormalCompletion, run.Describe());
                 Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
                 Assert.Null(run.Transport);
-                //◆ Four calls answer: make, BeginExecutionWithDuration, ExecutionIdentity, Dispose.
                 Assert.Equal(4, run.Answers.Length);
                 Assert.False(string.IsNullOrEmpty(run.Answers[2]), run.Describe());
                 Assert.Equal("0", run.RunnerExit);
@@ -483,7 +458,9 @@ namespace Mega.Tests.ProductGoals
             if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
         }
 
-        //◆ The original execution cut ends a live request and owns its single timeout window.
+        //◆ Scope:        Hold one live navigation at its original execution cut. Observe one uncertain delivery, one
+        //◆               timeout window and one completed qualified job, with no navigation replay or separately
+        //◆               invented blocking failure.
         [Fact]
         public void ExecutionDeadline_CutsTheHeldNavigationAtItsOriginalCutoffWithOneTimeoutWindowAndNoReplay()
         {
@@ -546,7 +523,9 @@ namespace Mega.Tests.ProductGoals
                                 }
                                 finally { navigation.AnswerNavigation(); }
                                 Assert.True(navigation.AnswerAttemptedUtc.Value > observed.GetProperty("utcAfter").GetDateTimeOffset());
-                                //◇ Retirement may close the socket before the late response can be written.
+                                //◇ Assumption:
+                                //◇   Source:     The owned responder socket.
+                                //◇   Fact:       Retirement may close it before the late response write.
                             }),
                         CalibrationJobBoundMs, CalibrationStepsBudgetMs,
                         StockRunnerCase.Step("make"),
@@ -640,7 +619,9 @@ namespace Mega.Tests.ProductGoals
                         command.GetProperty("stage").GetString() == "Uncertain"));
                     Assert.Equal("DeliveryUnconfirmed", uncertain.GetProperty("uncertainty").GetString());
                     JsonElement observation = uncertain.GetProperty("observations");
-                    //◇ The clipped Playwright call and Mega's wait can report the same lapse in either order.
+                    //◇ Assumption:
+                    //◇   Source:     The clipped Playwright call and Mega's wait.
+                    //◇   Fact:       Either may report the same elapsed cut first.
                     Assert.Contains(observation.GetProperty("providerCode").GetString(),
                         new[] { "call:Expired", "call:timeout" });
                     Assert.False(observation.GetProperty("effectObserved").GetBoolean());
@@ -706,9 +687,11 @@ namespace Mega.Tests.ProductGoals
         }
 
 
-        //◆ The deadline-mechanism witness both Facts share: terminal Failed with a Lifecycle basis, the
-        //◆  exact duration-override shape, and a raw Deadline lifecycle fact in the timeline -- read before
-        //◆  Dispose. A disabled timer elects nothing here, so that mutant REDs on this assertion alone.
+        //◆ Meaning:
+        //◆   From:       Accepted Failed on a Lifecycle basis, exact duration settings and a raw Deadline timeline
+        //◆               fact, read before Dispose.
+        //◆   Warrants:   The deadline mechanism elected the terminal before cleanup. A disabled timer or Dispose-only
+        //◆               election cannot supply that witness.
         private static void AssertAcceptedDeadlineTerminal(JsonElement overviewAnswer, JsonElement rowsAnswer,
             bool expectedOverridden, long expectedDurationTicks)
         {
@@ -734,10 +717,10 @@ namespace Mega.Tests.ProductGoals
             Assert.True(sawDeadlineFact, "no Deadline lifecycle fact was found in the recorded timeline");
         }
 
-        //◆ The one read that must precede Dispose, shared by both Facts: the accepted terminal and its own
-        //◆  duration settings, plus the raw Deadline timeline fact. The rows page is item-bounded and
-        //◆  claims no completeness -- the timeline is emitted before the index, so an item-bounded page
-        //◆  still carries it, and nothing background is asserted here.
+        //◆ Scope:
+        //◆   Owns:       Read the accepted terminal, duration settings and raw Deadline fact before Dispose.
+        //◆   Excludes:   Timeline completeness or any background effect. The item-bounded page carries the timeline
+        //◆               before the index.
         private static void AssertPreDisposeAcceptedDeadline(StockRunnerCase runnerCase,
             Dictionary<string, string> read, string execution, string activation, bool expectedOverridden,
             long expectedDurationTicks)
@@ -758,9 +741,8 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ The long course's own post-Dispose read, after the existing shipping --mega-final-wait course has
-        //◆  actually resolved the background work: readiness, the two disjoint windows/jobs/qualified
-        //◆  MP4s/stills/reclaim, and the full resource-series walk. No fixed pause stands in for any of it.
+        //◆ Scope:        After shipping final-wait, check readiness, both disjoint windows and jobs, their qualified
+        //◆               MP4s, stills, reclamation and the full resource series.
         private static void AssertPostDisposeLongCourseRecord(StockRunnerCase runnerCase,
             Dictionary<string, string> read, string execution, string activation, out SampleSummary samples,
             out int pageCount)
@@ -775,8 +757,10 @@ namespace Mega.Tests.ProductGoals
                 "--activation", activation, "--format", "json");
             Assert.True(overview.Launch.NormalCompletion && overview.Launch.SingleProcess, overview.Describe());
             Assert.Equal(0, overview.Launch.ExitCode);
-            //◆ Two 400-frame windows plus timeline/triggers/jobs need well past the pair's 500-item
-            //◆  budget; 2048 is sized to that actual known bound, not a guess.
+            //◇ Reason:
+            //◇   Choice:     Give the long record a 2048-item rows budget.
+            //◇   Because:    Two roughly 400-frame windows plus timeline, trigger and job rows exceed the short pair's
+            //◇               500-item budget.
             CommandRun rows = runnerCase.Command(read, "--mega-review", "rows", "--execution", execution,
                 "--activation", activation, "--format", "json", "--max-items", "2048", "--max-bytes", "33554432");
             Assert.True(rows.Launch.NormalCompletion && rows.Launch.SingleProcess, rows.Describe());
@@ -804,8 +788,10 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal("Complete", videoItem.GetProperty("standing").GetString());
                 host = overviewAnswer.GetProperty("overview").GetProperty("activation").GetProperty("host").Clone();
 
-                //◆ Two real failures separated far beyond lead-in+budget stay two disjoint windows and
-                //◆  two separately closed jobs, never a merged union (the overlap case is 277's own claim).
+                //◆ Meaning:
+                //◆   From:       The two separated real failures.
+                //◆   Warrants:   Two disjoint capture windows and separately closed jobs.
+                //◆   Excludes:   A merged overlap case.
                 JsonElement jobs = rowsAnswer.GetProperty("jobs");
                 Assert.Equal(2, jobs.GetArrayLength());
                 var jobIds = new List<string>();
@@ -855,9 +841,8 @@ namespace Mega.Tests.ProductGoals
                 }
                 Assert.Equal(0, Roles(rowsAnswer, "AdmittedStill").Count);
 
-                //◆ No source frame identity is shared between the two windows: every indexed input names
-                //◆  exactly one window, so a frame belonging to both would surface as a length-2 array
-                //◆  rather than ever reaching the intersection below.
+                //◆ Invariant:    Each indexed source frame names exactly one of the two windows, so a shared frame
+                //◆               fails independently of the set-intersection check.
                 List<JsonElement> inputs = Roles(rowsAnswer, "VideoInput");
                 Assert.True(inputs.Count > 0,
                     "neither accepted job named a source frame among the indexed inputs");
@@ -877,21 +862,19 @@ namespace Mega.Tests.ProductGoals
                 Assert.Empty(framesByWindow[ownedWindows[0]].Intersect(framesByWindow[ownedWindows[1]])
                     .ToArray());
 
-                //◆ Reclamation follows both verified completions and nothing else.
                 string frames = Path.Combine(runnerCase.DataRoot, execution.ToLowerInvariant(), "frames");
                 Assert.Empty(Directory.Exists(frames) ? Directory.GetFiles(frames, "frame-*.jpg")
                     : new string[0]);
             }
 
             samples = ReadAllSamples(runnerCase, read, execution, activation, host, out pageCount);
-            //◆ A genuine multi-page walk, not merely a present-but-unexercised helper: this long course's
-            //◆  own series (~1199 samples) is expected to outgrow one 500-item page, unlike the short pair's.
+            //◇ Reason:
+            //◇   Choice:     Require a genuinely multi-page series in the long case.
+            //◇   Because:    A helper that reads only the first page cannot establish the long-capture observation.
             Assert.True(pageCount > 1, "the long course's own series stayed on one page (" + pageCount
                 + "); expected a genuine multi-page walk");
         }
 
-        //◆ The three authored rows exactly as every arm issues them: session established, verification
-        //◆ failed, session ended (continuation permitted), with no fourth answered row.
         private static void AuthoredResults(SlimRun run)
         {
             Assert.Equal(PassedRow, run.Answers[3]);
@@ -900,10 +883,8 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(PassedRow, run.Answers[5]);
         }
 
-        //◆ This own-stage profile plus a Required FailureVideo for the class a failing VerifyProperty actually
-        //◆  produces: AuthoredCommandRules classifies it ContinuationPermitted, whose own trigger class is
-        //◆  ContinuedFailure. The obligation line precedes end; every other term, including the zero
-        //◆  worker-idle bound, stays this profile's own.
+        //◆ Invariant:    Only the Required FailureVideo obligation for the actual ContinuedFailure is added. The rest
+        //◆               of the owned-stage profile, including worker idle terms, stays fixed.
         private static string RequiredFailureVideoSettings(StockRunnerCase runnerCase, string trigger = "ContinuedFailure")
         {
             var lines = new List<string>(StockRunnerCase.EvidenceSettings);
@@ -913,8 +894,6 @@ namespace Mega.Tests.ProductGoals
             return path;
         }
 
-        //◆ The one owned member whose image is this case's own shipping runtime; a different count is this
-        //◆  observation's own failure rather than a host identity.
         private static SlimMember OnlyHost(SlimRun run, string image)
         {
             SlimMember found = null;
@@ -928,8 +907,6 @@ namespace Mega.Tests.ProductGoals
             return found;
         }
 
-        //◆ The final exit observation's six fields, after proving it names the exact earlier live pin:
-        //◆  pid, creation UTC ticks, waited milliseconds, standing, exit code and reason.
         private static string[] HostExit(SlimRun run)
         {
             string[] pinned = null;
@@ -954,7 +931,6 @@ namespace Mega.Tests.ProductGoals
             return found;
         }
 
-        //◆ The activation this execution actually recorded, located by its execution alone.
         private static string Activation(StockRunnerCase runnerCase, Dictionary<string, string> read,
             string execution)
         {
@@ -975,8 +951,6 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ Common command-outcome, readiness and resource-counter claims that hold for either arm: this
-        //◆  read-only final-wait never starts work, and both reach the same accepted-source/outcome shape.
         private static CommonRead ReadCommon(ArmResult arm)
         {
             CommandRun wait = arm.Case.Command(arm.Read, "--mega-final-wait", "--report-file",
@@ -1018,8 +992,7 @@ namespace Mega.Tests.ProductGoals
                     int pageCount;
                     SampleSummary samples = ReadAllSamples(arm.Case, arm.Read, arm.Execution, arm.Activation,
                         host, out pageCount);
-                    //◆ This short pair's own series still fits its original single-page completeness claim;
-                    //◆  the generic multi-page walk a long course needs must not narrow this oracle.
+                    //◆ Invariant:    The short pair still requires its complete series to fit one page.
                     Assert.Equal(1, pageCount);
                     CommonRead result = new CommonRead(overviewDocument, overviewAnswer, rowGroupsDocument,
                         rowGroups, samples);
@@ -1038,12 +1011,12 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ Follows --after across however many pages a dense course produces. Per ReviewRetrieval.Build: a
-        //◆  page may be Partial/None with at least one of five groups (timeline/index/jobs/triggers/gaps)
-        //◆  unestablished; the terminal page must be Found/None with all five established. All five are
-        //◆  validated and duplicate-checked; only index/jobs are retained, as RowGroups -- not a real page's
-        //◆  answer, so never named RowsAnswer. The bound source must stay identical across pages.
-        //◇ MaxRowsPages is this test's own runaway guard, never a production page-count promise.
+        //◆ Invariant:    Follow each rows continuation with identical bound source. An intermediate Partial/None may
+        //◆               leave a group unestablished; terminal Found/None establishes all five. Validate uniqueness
+        //◆               across all groups and retain only the assembled index and jobs.
+        //◆ Scope:
+        //◆   Owns:       Bound this test's page walk with MaxRowsPages.
+        //◆   Excludes:   A production page-count guarantee or an actual page response in the materialized RowGroups.
         private static JsonElement ReadRowGroups(StockRunnerCase runnerCase, Dictionary<string, string> read,
             string execution, string activation, out JsonDocument document)
         {
@@ -1128,8 +1101,6 @@ namespace Mega.Tests.ProductGoals
             writer.WriteEndArray();
         }
 
-        //◆ One row group: null is unestablished (returns 1); an array is duplicate-checked and merged into
-        //◆  into when not null; any other shape is a decode defect.
         private static int MergeGroup(JsonElement answer, string name, List<JsonElement> into,
             HashSet<string> seen, Func<JsonElement, string> keyOf)
         {
@@ -1146,8 +1117,8 @@ namespace Mega.Tests.ProductGoals
         }
 
         private static string IdentityKey(JsonElement entry) { return entry.GetProperty("identity").GetString(); }
-        //◆ Role-qualified: index's three producers (VideoInput/AdmittedStill/VideoOutput) share no declared
-        //◆  cross-role identity uniqueness.
+        //◆ Invariant:    Index uniqueness is role-qualified. VideoInput, AdmittedStill and VideoOutput do not share a
+        //◆               declared cross-role identity.
         private static string IndexKey(JsonElement entry)
         {
             return entry.GetProperty("role").GetString() + ":" + entry.GetProperty("identity").GetString();
@@ -1156,22 +1127,17 @@ namespace Mega.Tests.ProductGoals
         {
             return entry.GetProperty("job").GetProperty("jobId").GetString();
         }
-        //◆ Position is published as a string (ReviewOutput's JI64), never a JSON number; read as one.
         private static string TimelinePositionKey(JsonElement entry)
         {
             return entry.GetProperty("stream").GetString() + "#" + entry.GetProperty("position").GetString();
         }
 
-        //◆ Walks the published series across however many admitted pages a real course produces, following
-        //◆  --after until it answers null, so a long capture's full sample set is read with no hidden
-        //◆  truncation; a short course's series still fits in its own single page. Per the contract
-        //◆  (ReviewRetrieval's own paging rule): the terminal page (after == null) must be Found with
-        //◆  fault None. An intermediate page (after != null) is lawfully either Found with fault None --
-        //◆  the sweep reached the end of the source while only the item bound filled the page, which the
-        //◆  fold filling does not stop -- or Partial with fault Capacity, cut short by its byte bound. Any
-        //◆  other status, on any page, still fails rather than being silently accepted. pageCount lets a
-        //◆  caller assert its own completeness shape (one page, or genuinely more than one).
-        //◇ MaxSeriesPages is this test's own runaway guard, never a production page-count promise.
+        //◆ Invariant:    Follow published series continuation to null. Terminal Found/None is required; an intermediate
+        //◆               page can be Found/None at the item bound or Partial/Capacity at the byte bound. Other
+        //◆               standings fail.
+        //◆ Scope:
+        //◆   Owns:       Count actual pages under this test's MaxSeriesPages runaway guard.
+        //◆   Excludes:   A production page-count bound.
         private static SampleSummary ReadAllSamples(StockRunnerCase runnerCase, Dictionary<string, string> read,
             string execution, string activation, JsonElement host, out int pageCount)
         {
@@ -1222,9 +1188,10 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ One small plain JSON summary beside this case's own files: the actual observed separation and
-        //◆  whole driver-clock span, the whole run's elapsed wall time, and the published sample/observation
-        //◆  counts, ranges and any disclosed gaps. No bar is invented; this is a record of what was measured.
+        //◆ Scope:
+        //◆   Owns:       Record driver separation and span, run wall time, sample counts, ranges and disclosed gaps for
+        //◆               the operator.
+        //◆   Excludes:   A performance threshold.
         private static void WriteLongCaptureSummary(StockRunnerCase runnerCase, string execution,
             double observedSeparationMs, double observedWholeSpanMs, long elapsedMs, SampleSummary samples,
             int pageCount)
@@ -1251,7 +1218,7 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ One whole page: Found alone does not establish completeness, so a null continuation is required.
+        //◆ Precondition: A whole page requires a null continuation. Found alone does not establish completeness.
         private static void CompletePage(JsonElement answer)
         {
             Assert.Equal("Found", answer.GetProperty("status").GetString());
@@ -1268,7 +1235,6 @@ namespace Mega.Tests.ProductGoals
                     .GetProperty("standing").GetString());
                 JsonElement videoItem = CompletenessItem(completeness, "FailureVideo");
                 Assert.Equal("ContinuedFailure", videoItem.GetProperty("triggerClass").GetString());
-                //◆ The required footage was actually produced, never a weakened accept-zero-video expectation.
                 Assert.Equal("Complete", videoItem.GetProperty("standing").GetString());
 
                 JsonElement jobs = read.RowGroups.GetProperty("jobs");
@@ -1283,8 +1249,10 @@ namespace Mega.Tests.ProductGoals
                 Assert.NotEqual(JsonValueKind.Null, output.ValueKind);
                 Assert.Equal(jobId, output.GetProperty("jobId").GetString());
 
-                //◆ Exactly one indexed video output, availability Unknown because a rows read never stats or
-                //◆  fetches a payload, and a worker-written artifact carries no command.
+                //◆ Meaning:
+                //◆   From:       The indexed video output's Unknown availability.
+                //◆   Warrants:   The rows read did not stat or fetch the file. Its worker-authored artifact carries no
+                //◆               command.
                 List<JsonElement> outputs = Roles(read.RowGroups, "VideoOutput");
                 Assert.Equal(1, outputs.Count);
                 JsonElement indexed = outputs[0];
@@ -1295,12 +1263,10 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(jobId, artifact.GetProperty("jobId").GetString());
                 Assert.Equal(VideoRules.Mp4V1RuleId, artifact.GetProperty("qualificationRule").GetString());
                 Assert.Equal(output.GetProperty("artifactId").GetString(), artifact.GetProperty("artifactId").GetString());
-                //◆ No stills were requested for this case's own obligations, so none may be presented.
                 Assert.Equal(0, Roles(read.RowGroups, "AdmittedStill").Count);
 
-                //◆ The source frame(s) this job actually names, by the record's own window membership rather
-                //◆  than by this case guessing a file: every VideoInput row's own windowIds must belong to this
-                //◆  accepted job, never an unrelated or unbound window.
+                //◆ Invariant:    Each source frame names a window accepted by this job. The case uses record membership
+                //◆               rather than guessing from paths.
                 JsonElement jobWindows = entry.GetProperty("job").GetProperty("windowIds");
                 Assert.NotEqual(JsonValueKind.Null, jobWindows.ValueKind);
                 var ownedWindows = new List<string>();
@@ -1322,12 +1288,12 @@ namespace Mega.Tests.ProductGoals
                 byte[] bytes = File.ReadAllBytes(produced);
                 Assert.Equal(bytes.Length.ToString(CultureInfo.InvariantCulture), length);
                 Assert.False(string.IsNullOrEmpty(sha256), produced);
-                //◆ A supported MediaFoundation output, by its own container signature rather than its name.
+                //◇ Reason:
+                //◇   Choice:     Check the actual MP4 container signature.
+                //◇   Because:    The filename alone does not establish the produced representation.
                 Assert.True(bytes.Length > 12, "the encoded output is too small to carry a container: " + produced);
                 Assert.Equal("ftyp", Encoding.ASCII.GetString(bytes, 4, 4));
 
-                //◆ Reclamation follows the verified completion and nothing else: this execution's own promised
-                //◆  frames, once present, are gone once that output stands.
                 string frames = Path.Combine(video.Case.DataRoot, video.Execution.ToLowerInvariant(), "frames");
                 Assert.Empty(Directory.Exists(frames) ? Directory.GetFiles(frames, "frame-*.jpg") : new string[0]);
 
@@ -1350,8 +1316,8 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(0, Roles(read.RowGroups, "VideoInput").Count);
                 Assert.Equal(0, Roles(read.RowGroups, "AdmittedStill").Count);
 
-                //◆ No obligation of any kind means no frame buffer ever begins, so this execution's own frame
-                //◆  folder never exists at all.
+                //◆ Scope:        Use the absent frame directory together with absent jobs and rows as the off-arm
+                //◆               witness.
                 string frames = Path.Combine(none.Case.DataRoot, none.Execution.ToLowerInvariant(), "frames");
                 Assert.False(Directory.Exists(frames), "a no-video arm produced a frames folder: " + frames);
 
@@ -1361,7 +1327,6 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ The one named completeness item of this source; absent is a real failure, not a skip.
         private static JsonElement CompletenessItem(JsonElement completeness, string source)
         {
             foreach (JsonElement item in completeness.GetProperty("items").EnumerateArray())
@@ -1370,7 +1335,6 @@ namespace Mega.Tests.ProductGoals
             return default;
         }
 
-        //◆ The index entries of one role, in page order.
         private static List<JsonElement> Roles(JsonElement answer, string role)
         {
             var found = new List<JsonElement>();
@@ -1379,8 +1343,8 @@ namespace Mega.Tests.ProductGoals
             return found;
         }
 
-        //◆ An artifact's relative path is execution-relative by its producing contract, so it resolves under
-        //◆  one root and that execution's own folder and nowhere else.
+        //◆ Precondition: Resolve a produced artifact's execution-relative path only under this execution's folder in
+        //◆               the actual data root.
         private static string Produced(string root, string execution, string relativePath)
         {
             Assert.False(string.IsNullOrEmpty(relativePath));
@@ -1390,23 +1354,15 @@ namespace Mega.Tests.ProductGoals
             return resolved;
         }
 
-        //◆ Walks the published series' samples, already collected by the caller across however many pages
-        //◆  were needed. Machine-level fields (cpuBusyTime/cpuCapacityTime/
-        //◆ memoryInUseBytes/memoryAvailableBytes/freeDiskBytes) and every own-process counter never depend
-        //◆ on a prior sample, so a run where every one of them answers Unavailable is a real regression; at
-        //◆ least one Observed entry of each is required, and a zero measured value is accepted as a real
-        //◆ reading (HostObservation.SampleMachine, Observed()/Unavailable*() helpers). Each field's own
-        //◆ declared unit (ReviewOutput's JMeasuredLong/JMeasuredDouble call sites) is asserted, not assumed.
-        //◆ cpuPercent is a derived share (ResourceInterval.Share): Unavailable is lawful whenever the two
-        //◆ published rows i-1/i do not themselves carry the exact preconditions that method requires -
-        //◆ Observed cpuBusyTime/cpuCapacityTime on both, a nonnegative busy delta and a positive capacity
-        //◆ delta - never assumed from row adjacency alone; Observed is required only when this exact pair
-        //◆ actually satisfies them, which also covers the very first row (no row i-1 at all). At least one
-        //◆ real Observed share is still required so an all-Unavailable run cannot pass. Exactly one
-        //◆ own-process entry per sample carries this execution's own runtime-host identity; every other
-        //◆ owned process keeps its honest "owned-process" custody category rather than an invented role
-        //◆ (ResourceSampling.IdentityOf). No causal command link is claimed for any sample: only its own
-        //◆ clock domain and nondecreasing receipt order.
+        //◆ Scope:
+        //◆   Owns:       Validate all collected public samples for declared units, honest observed zero, nondecreasing
+        //◆               receipt order in one domain, and exact runtime-host custody. Require at least one observation
+        //◆               of each direct counter and at least one valid derived machine CPU share.
+        //◆   Excludes:   A causal command link or a role assigned to the other owned processes beyond their published
+        //◆               custody category.
+        //◆ Precondition: For a machine CPU share, the adjacent pair must both carry Observed busy and capacity
+        //◆               counters, with nonnegative busy delta and positive capacity delta. The first row lacks a
+        //◆               predecessor and may be Unavailable.
         private static SampleSummary AssertMeaningfulResourceSamples(List<JsonElement> samples, JsonElement host,
             int gapCount)
         {
@@ -1457,8 +1413,6 @@ namespace Mega.Tests.ProductGoals
                     if (memory > maxMemory) maxMemory = memory;
                 }
 
-                //◆ The exact precondition ResourceInterval.Share enforces over this published pair; i == 0
-                //◆  has no row before it and the condition is simply unmet.
                 bool sharePreconditionHeld = previousBusyObserved && previousCapacityObserved && busyObserved
                     && capacityObserved && (busyValue - previousBusyValue) >= 0
                     && (capacityValue - previousCapacityValue) > 0;
@@ -1540,9 +1494,8 @@ namespace Mega.Tests.ProductGoals
                 minMemory == long.MaxValue ? 0 : minMemory, maxMemory == long.MinValue ? 0 : maxMemory, gapCount);
         }
 
-        //◆ Every call site's own field answers Observed or Unavailable only, zero is an accepted Observed
-        //◆  value, its declared unit is checked, and any other disposition text fails loudly rather than
-        //◆  being silently treated as absent.
+        //◆ Invariant:    Every measured field accepts Observed or Unavailable in its declared unit. Zero is a valid
+        //◆               Observed value.
         private static long CollectMeasuredLong(JsonElement measured, string unit, out bool observed)
         {
             AssertUnit(measured, unit);
@@ -1567,9 +1520,9 @@ namespace Mega.Tests.ProductGoals
             Assert.True(value >= 0.0, label + " is negative: " + value);
         }
 
-        //◆ One small plain JSON summary beside this case's own run/command logs, for human review. No
-        //◆  ratio between the two arms is asserted; this is a record of what was measured, not a
-        //◆  performance verdict.
+        //◆ Scope:
+        //◆   Owns:       Write the paired run measurements beside its logs.
+        //◆   Excludes:   An asserted ratio or performance verdict.
         private static void WriteCostSummary(ArmResult video, ArmResult none)
         {
             string path = video.Case.NewFile("evidence-cost-comparison-summary.json");
@@ -1601,8 +1554,6 @@ namespace Mega.Tests.ProductGoals
             writer.WriteEndObject();
         }
 
-        //◆ One arm of the cadence course: its own fresh case, the motion-then-still page, this arm's own
-        //◆  settings file (the only term that differs between arms) and its own wall time.
         private static ArmResult RunCadenceArm(string label, bool framesOn)
         {
             var runnerCase = new StockRunnerCase();
@@ -1619,10 +1570,8 @@ namespace Mega.Tests.ProductGoals
                 budget.ElapsedMilliseconds, digest);
         }
 
-        //◆ The outcome and owned-cleanup witnesses every arm of this course must show, whatever its numbers:
-        //◆  a normally completed launch, the eight answered calls, the three authored rows in their known
-        //◆  states, this execution's own release, a zero runner exit and a true drain of its own release kick.
-        //◆ The immediate answer may lack the outcome. ReadCommon requires the durable Failed terminal.
+        //◆ Scope:        Check normal call and row completion, exact release, runner exit and owned kick drain for
+        //◆               every cadence arm. The public record supplies the durable Failed terminal.
         private static void AssertCadenceRun(SlimRun run)
         {
             Assert.True(run.Launch.NormalCompletion, run.Describe());
@@ -1635,10 +1584,6 @@ namespace Mega.Tests.ProductGoals
             Assert.True(run.Drained, run.Describe());
         }
 
-        //◆ The one workload every arm runs: establish the session on the motion page, then the real continued
-        //◆  failure this profile may film, which elapses its own budget while the page's motion ends and the
-        //◆  page goes still inside the very window the failure keeps; then end the session and release.
-        //◆  Identical in every arm, so only the frame obligation differs.
         private static string[] CadenceSteps(string label, string page)
         {
             return new[]
@@ -1650,8 +1595,6 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("call", "ExecutionIdentity"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
                     "EstablishSession", page),
-                //◆ A real continued failure on the same wrong expectation the cost arms use: it elapses its own
-                //◆  operation budget, which is where this course's still page lives.
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "2", CourseGroup,
                     "VerifyProperty", "#greeting\ttext\tGoodbye Mega"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "3", CourseGroup,
@@ -1661,10 +1604,10 @@ namespace Mega.Tests.ProductGoals
             };
         }
 
-        //◆ This course's own changing-then-still page: a FIXED pass count, so the page really repaints for
-        //◆  about six seconds from its own load and then stops for good, with nothing left in the document
-        //◆  that could drive a later paint. #greeting, #field and #empty are untouched, so every authored
-        //◆  row behaves exactly as on the stock page.
+        //◇ Reason:
+        //◇   Choice:     Give the authored page a fixed paint count and leave the command targets untouched.
+        //◇   Because:    It repaints for about six seconds, then stays still while running the same authored rows as
+        //◇               the ordinary page.
         private static void PrepareMotionPage(StockRunnerCase runnerCase)
         {
             File.AppendAllText(new Uri(runnerCase.Page).LocalPath,
@@ -1675,10 +1618,8 @@ namespace Mega.Tests.ProductGoals
                 new UTF8Encoding(false));
         }
 
-        //◆ The arm's own deployed settings file: this case's default profile, plus for an ON arm the one
-        //◆  Required FailureVideo obligation for the ContinuedFailure this course really produces, which is
-        //◆  what starts the frame source at all. No other term moves, so no fidelity, frame bound, queue size
-        //◆  or timeout differs between arms. The returned digest freezes the exact bytes this arm resolved.
+        //◆ Invariant:    Only the ON arm's Required FailureVideo obligation differs. The case computes a digest of the
+        //◆               exact deployed bytes.
         private static string WriteCadenceSettings(StockRunnerCase runnerCase, bool framesOn)
         {
             var lines = new List<string>(StockRunnerCase.EvidenceSettings);
@@ -1695,7 +1636,6 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◇ Read the campaign's shared data root with the same supported deployment environment.
         private static Dictionary<string, string> SharedReviewEnvironment(StockRunnerCase runnerCase,
             string sharedDataRoot)
         {
@@ -1704,17 +1644,10 @@ namespace Mega.Tests.ProductGoals
             return environment;
         }
 
-        //◆ The arm's validity witness, which the comparison needs more than any number: the policy this run
-        //◆  DURABLY RESOLVED must be exactly the file this arm wrote. The record publishes that resolution at
-        //◆  overview.activation.policy, and PolicyTermsGrammar hashes the exact file bytes, BOM and line endings
-        //◆  included, as lowercase hex - the same bytes and the same form this arm's own digest covers - so the
-        //◆  comparison is exact rather than approximate. Only a Resolved policy carries terms at all, so an
-        //◆  absent, malformed, retired-format or unreadable settings file fails here instead of passing as an
-        //◆  arm that happened to produce no frames. That matters asymmetrically: an ON arm has an independent
-        //◆  positive witness in its FailureVideo item, while an OFF arm's whole oracle is absence, and absence
-        //◆  of frames alone never establishes that the OFF arm resolved the intended profile.
-        //◆ The resolved cadence comes back from the same place for the still-tail floor below, so the floor is
-        //◆  the term the run actually used and not a constant restated here.
+        //◇ Reason:
+        //◇   Choice:     Require Resolved and an exact durable settings digest, including BOM and line endings.
+        //◇   Because:    A missing, unreadable or malformed setting can mimic no frames. The OFF arm needs this
+        //◇               positive policy witness, and the resolved cadence supplies the quiet-tail floor.
         private static long ResolvedCadenceTicks(CommonRead common, string settingsDigest)
         {
             JsonElement policy = common.OverviewAnswer.GetProperty("overview").GetProperty("activation")
@@ -1727,22 +1660,17 @@ namespace Mega.Tests.ProductGoals
             return cadence;
         }
 
-        //◆ What this course measures, per arm, from the published record alone: how many frames the cadence
-        //◆  really selected, the achieved interval between their OWN receipts in one clock domain, how far the
-        //◆  last selected frame sits before the end of the window that owns it, and whether the still tail was
-        //◆  published as missing footage. An ON arm must select real decoded frames of real bytes, keep them
-        //◆  inside their own window's tick extent, and reach Complete; an OFF arm must have no frame source,
-        //◆  no frame row, no frame file and no closed job at all. Every quantity is recorded rather than
-        //◆  thresholded; the one bound asserted anywhere is the still tail's semantic floor of a single
-        //◆  resolved cadence, which a slow or loaded host lengthens and cannot breach.
-        //◆ Scope truth, so no reader can inflate these numbers: a step is the difference between two frames'
-        //◆  own receipts, so it is the achieved sampling interval and never a decode duration; the quiet tail
-        //◆  is window ticks, not a frame age; the resource rows carry process private bytes, which are the
-        //◆  process footprint including native and are neither managed retained bytes nor cumulative
-        //◆  allocations; and Discarded is never differenced against Losses to invent an oversampling count.
-        //◆ dataRoot is the root this execution's own record was actually written under - the case's own root for
-        //◆  one runner, the campaign's shared root under contention - so the OFF arm's frame-folder check looks
-        //◆  where frames would really have landed rather than at an unused folder that is empty by construction.
+        //◆ Scope:
+        //◆   Owns:       Measure real selected frames, successive same-domain receipt differences and the interval from
+        //◆               the last selected receipt to its own window end. The ON arm requires actual decoded frames in
+        //◆               their accepted window and Complete. The OFF arm requires no frames, files or jobs in the real
+        //◆               data root.
+        //◆   Excludes:   Decode latency, frame age, managed allocation, per-frame cost and an oversampling count
+        //◆               inferred from Discarded or Losses.
+        //◆ Meaning:
+        //◆   From:       The process private-byte metric.
+        //◆   Warrants:   Process footprint including native memory.
+        //◆   Excludes:   Managed retained bytes and cumulative allocations.
         private static FrameSelection MeasureSelection(string label, int runners, bool framesOn,
             string dataRoot, string execution, CommonRead common, long elapsedMs,
             string settingsDigest)
@@ -1759,8 +1687,6 @@ namespace Mega.Tests.ProductGoals
                     item => item.GetProperty("source").GetString() == "FailureVideo");
                 Assert.Empty(Directory.Exists(frameFolder)
                     ? Directory.GetFiles(frameFolder, "frame-*.jpg") : new string[0]);
-                //◆ An arm with no frame obligation closes no encoding job at all, which is the same positive
-                //◆  witness the accepted no-video arm of this file uses; absence of rows alone is not it.
                 Assert.Equal(0, common.RowGroups.GetProperty("jobs").GetArrayLength());
                 return new FrameSelection(label, runners, false, elapsedMs, settingsDigest, execution,
                     common.Samples, 0, 0, 0, 0, 0, null);
@@ -1768,14 +1694,9 @@ namespace Mega.Tests.ProductGoals
 
             Assert.True(inputs.Count >= 2,
                 "the changing page selected fewer than two frames (" + inputs.Count + "): " + execution);
-            //◆ One continued failure films one window, so this arm closes exactly one encoding job - stated in
-            //◆  the same idiom as the accepted arms of this file, which assert 1 for one failure and 2 for two.
-            //◆  Asserting it is what makes the owning-job lookup below a complete oracle rather than a lucky one.
             Assert.Equal(1, common.RowGroups.GetProperty("jobs").GetArrayLength());
             JsonElement video = CompletenessItem(completeness, "FailureVideo");
             Assert.Equal("ContinuedFailure", video.GetProperty("triggerClass").GetString());
-            //◆ The still tail must not be published as missing footage. A rule that charged a quiet page, or
-            //◆  a selection that dropped the last repaint, surfaces here as something other than Complete.
             Assert.Equal("Complete", video.GetProperty("standing").GetString());
 
             var frames = new List<SelectedFrame>();
@@ -1785,8 +1706,6 @@ namespace Mega.Tests.ProductGoals
             {
                 JsonElement raw = entry.GetProperty("rawFrame");
                 Assert.NotEqual(JsonValueKind.Null, raw.ValueKind);
-                //◆ A selected frame is a real decoded observation of real bytes, never a Held repeat of an
-                //◆  older image and never an empty row.
                 Assert.Equal("Observed", raw.GetProperty("representation").GetString());
                 long bytes = Int64Of(raw.GetProperty("content").GetProperty("length"));
                 Assert.True(bytes > 0, "a selected frame carried no bytes: " + raw.GetRawText());
@@ -1795,8 +1714,6 @@ namespace Mega.Tests.ProductGoals
                 string frameDomain = source.GetProperty("clockDomain").GetString();
                 Assert.False(string.IsNullOrEmpty(frameDomain), raw.GetRawText());
                 if (domain == null) domain = frameDomain;
-                //◆ One producing clock for every selected frame of one execution: ticks of two domains are
-                //◆  never compared, here or anywhere.
                 Assert.Equal(domain, frameDomain);
                 JsonElement windowIds = entry.GetProperty("windowIds");
                 Assert.NotEqual(JsonValueKind.Null, windowIds.ValueKind);
@@ -1815,10 +1732,8 @@ namespace Mega.Tests.ProductGoals
                 steps.Add(step / TimeSpan.TicksPerMillisecond);
             }
 
-            //◆ Each selected frame belongs to the tick extent of the window that names it, read from that
-            //◆  window's own job in the same clock domain: a frame outside it would be evidence attributed to
-            //◆  a span it never covered. Every frame's window must be named by some job, so a frame whose
-            //◆  window no job owns fails here instead of silently skipping its own range check.
+            //◆ Invariant:    Each selected frame must have an owning job and belong to its named window's receipt
+            //◆               extent in the same producing domain.
             var extents = new Dictionary<string, long[]>();
             foreach (JsonElement entry in common.RowGroups.GetProperty("jobs").EnumerateArray())
             {
@@ -1837,16 +1752,12 @@ namespace Mega.Tests.ProductGoals
                     "a selected frame names window " + frame.WindowId + ", which no accepted job owns");
                 Assert.InRange(frame.ReceiptTick, extents[frame.WindowId][0], extents[frame.WindowId][1]);
             }
-            //◆ The still tail really existed inside the kept window: the tail is measured against the end of
-            //◆  the job that owns the LAST selected frame's own window, never the latest end of any job, so it
-            //◆  cannot absorb whatever a later window took. It must exceed this arm's own resolved cadence:
-            //◆  below one cadence no selection opportunity passed unserved, so no stillness was observed at
-            //◆  all. That floor is the course's own configured term, not a performance bar and not a number
-            //◆  anyone chose - a slow or loaded host makes this tail longer, never shorter.
-            //◆ Both sides are durations in the same unit, so this is not a cross-domain comparison: a persisted
-            //◆  coordinate counts 100 ns units from its own domain's origin, so a difference of two coordinates
-            //◆  of THIS domain is a duration, and the resolved cadence is a TimeSpan's own ticks. No instant of
-            //◆  one clock is ever measured against another's.
+            //◇ Reason:
+            //◇   Choice:     Measure the still tail from the last selected frame to its own window end and require it
+            //◇               to exceed one resolved cadence.
+            //◇   Because:    This witnesses a genuine still interval rather than borrowing another window's duration or
+            //◇               imposing a speed threshold. Both durations use 100 ns units without comparing instants
+            //◇               across domains.
             SelectedFrame lastFrame = frames[frames.Count - 1];
             long tailTicks = extents[lastFrame.WindowId][1] - lastFrame.ReceiptTick;
             Assert.True(tailTicks > cadenceTicks, "the last selected frame sits within one resolved cadence ("
@@ -1858,8 +1769,6 @@ namespace Mega.Tests.ProductGoals
                 tailTicks / TimeSpan.TicksPerMillisecond, domain);
         }
 
-        //◆ The record writes every integral quantity as text; a number is read either way rather than
-        //◆  assuming one encoding.
         private static long Int64Of(JsonElement value)
         {
             return value.ValueKind == JsonValueKind.String
@@ -1882,19 +1791,16 @@ namespace Mega.Tests.ProductGoals
             return largest;
         }
 
-        //◆ One recorded line per arm, with each quantity's own scope in its name: lab evidence on this host
-        //◆  for the operator to read beside the run's own competing-load note, never an acceptance verdict and
-        //◆  never a company-VM claim. Nothing derived is invented here: there is no oversampling count, no
-        //◆  managed-allocation figure and no per-frame cost.
-        //◆ The CPU figures are MACHINE CPU, which is the scope the record's own sample-level cpuPercent carries
-        //◆  (unit percent-of-machine), so under this course's required competing load they contain that load,
-        //◆  Chrome and everything else on the host - they are not this process's share of it. The per-process
-        //◆  share own[].cpuPercentOfMachine is deliberately left unsummarised here rather than restated under a
-        //◆  friendlier name; it stays readable in the record itself. And Chrome is a separate process tree, so
-        //◆  no own-process figure anywhere in this record carries the browser-side cost of casting: that cost
-        //◆  is unmeasured by this course and must not be inferred from any number it writes.
-        //◆ concurrencyNote carries what the record can and cannot witness about overlap, in the caller's own
-        //◆  words, so a reader never has to infer contention from the arm label.
+        //◆ Scope:
+        //◆   Owns:       Write each arm's measurements and overlap note for the operator alongside the named competing
+        //◆               load.
+        //◆   Excludes:   An acceptance verdict, company-VM generalization, browser-tree casting cost, oversampling,
+        //◆               per-frame cost and managed allocation.
+        //◆ Meaning:
+        //◆   From:       Published machine cpuPercent.
+        //◆   Warrants:   The observed whole-host share, including competing load and Chrome. Per-process
+        //◆               cpuPercentOfMachine remains available in the underlying record and is not summarized here.
+        //◆   Excludes:   The runtime process's own CPU share or browser-side capture cost.
         private static void WriteCadenceSummary(string path, List<FrameSelection> measured,
             string concurrencyNote)
         {
@@ -1941,7 +1847,6 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ One selected frame's own admission mark, its own receipt and the window that names it.
         private sealed class SelectedFrame
         {
             internal SelectedFrame(long sequence, long receiptTick, string windowId)
@@ -1955,7 +1860,10 @@ namespace Mega.Tests.ProductGoals
             internal string WindowId { get; }
         }
 
-        //◆ One arm's recorded measurement. Zero frame quantities mean an OFF arm, never an unobserved ON one.
+        //◆ Meaning:
+        //◆   From:       Zero frame quantities in the summary.
+        //◆   Warrants:   An OFF arm.
+        //◆   Excludes:   An unobserved ON arm.
         private sealed class FrameSelection
         {
             internal FrameSelection(string label, int runners, bool framesOn, long elapsedMs,
@@ -1991,8 +1899,6 @@ namespace Mega.Tests.ProductGoals
             internal string ClockDomain { get; }
         }
 
-        //◆ One run arm's own case, binding and timing; mutable only to carry the resource/artifact summary
-        //◆  from its own assertion pass to the shared cost-summary writer.
         private sealed class ArmResult
         {
             internal ArmResult(string label, StockRunnerCase runnerCase, Dictionary<string, string> read,
@@ -2012,17 +1918,14 @@ namespace Mega.Tests.ProductGoals
             internal string Execution { get; }
             internal string Activation { get; }
             internal long ElapsedMs { get; }
-            //◆ The exact settings bytes this arm resolved; null for an arm whose profile is not the subject.
             internal string SettingsDigest { get; }
             internal SampleSummary Samples { get; set; }
             internal long ArtifactBytes { get; set; }
             internal int JobCount { get; set; }
         }
 
-        //◆ The two documents one shared read owns: a JsonElement points into its own document's buffer, so
-        //◆  OverviewDocument/RowGroupsDocument must outlive OverviewAnswer/RowGroups. RowGroups carries only
-        //◆  the materialized index/jobs groups, not a real page's answer. Series pages are disposed inside
-        //◆  ReadAllSamples itself and are never retained here. The caller disposes both, via using.
+        //◆ Invariant:    Overview and materialized RowGroups JsonElements remain borrowed from their two documents
+        //◆               until the caller disposes them. Series pages are disposed inside ReadAllSamples.
         private sealed class CommonRead : IDisposable
         {
             internal CommonRead(JsonDocument overviewDocument, JsonElement overviewAnswer,
@@ -2068,7 +1971,10 @@ namespace Mega.Tests.ProductGoals
             internal double MeanCpuSharePercent { get; }
             internal long MinMemoryInUseBytes { get; }
             internal long MaxMemoryInUseBytes { get; }
-            //◆ Disclosed, never asserted empty: a genuine missed sampling interval is honest, not hidden.
+            //◆ Meaning:
+            //◆   From:       A disclosed resource gap.
+            //◆   Warrants:   A missed sampling interval remains visible in the evidence. The case does not require an
+            //◆               empty gap list.
             internal int GapCount { get; }
         }
     }

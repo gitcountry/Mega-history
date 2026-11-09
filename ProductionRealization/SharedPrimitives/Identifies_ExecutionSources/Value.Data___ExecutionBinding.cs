@@ -1,4 +1,4 @@
-//◆ The storage location and exact execution activation addressed by durable facts.
+//◆ Scope: The storage location and exact execution activation addressed by durable facts.
 namespace Mega.SharedPrimitives.Identifies_ExecutionSources
 {
     public sealed class StorageRoot

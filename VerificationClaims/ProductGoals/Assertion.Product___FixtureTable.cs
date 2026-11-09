@@ -1,4 +1,4 @@
-//◆ Checks native table authoring: refused lifecycles, verbatim cells, stop summary and the next table.
+//◆ Scope: Checks native table authoring: refused lifecycles, verbatim cells, stop summary and the next table.
 //◆ Best-known arts: public-entry acceptance through the unmodified provider; independent authored inputs.
 //◇ Minimal sufficiency: The existing stock-runner case and review command answer this; no FitNesse stand-in.
 using System;
@@ -11,21 +11,15 @@ using Xunit.Abstractions;
 
 namespace Mega.Tests.ProductGoals
 {
-    //◆ Composition: the public Mega type loaded by the pinned stock FitSharp 2022.11.13 runner
-    //◆  (StockRunnerCase), reached by one real Slim call per table whose single argument is a genuine nested
-    //◆  list, with the staged runtime Entry package as the private host and the pinned Chromium image for the
-    //◆  one session case. Begin and End are authored rows of the table, so the lifecycle under proof is the
-    //◆  table's own.
-    //◆ What FitNesse itself requires is read from the pinned FitNesse 5.3.26 the GIGA course already uses
-    //◆  (fitnesse-standalone.jar, SHA-256 0b45556b…4ed5, inside the pin-verified HSAC 5.3.26 archive): its own
-    //◆  shipped UserGuide/.../SliM/TableTable page and its TableTable class. The call is doTable over a list
-    //◆  of rows of strings; the incoming list starts at the wiki table's SECOND row, so the fixture-name row
-    //◆  is not a row here; the result has one row per incoming row and one cell per incoming cell and may be
-    //◆  larger but NEVER smaller; the codes are pass, fail, ignore, report and error with optional ":message",
-    //◆  an empty cell means no change, and any other text is replaced and coloured red.
-    //◆ NOT proved here: that a real FitNesse front end actually drives this fixture end to end. No case in
-    //◆  this repository starts FitNesse, so the Java half stays an unproved join for the later real gate; what
-    //◆  these cases establish is the stock runner's binder, the authored cells and the fixture's own answers.
+    //◆ Scope:
+    //◆   Owns:       The pinned stock FitSharp 2022.11.13 binder, one real Slim nested-list call per table, the staged
+    //◆               private host and the table-authored Begin/End. One session case uses pinned Chromium.
+    //◆   Excludes:   A real Java FitNesse front-end run, which remains an unproved join.
+    //◇ Assumption:
+    //◇   Source:     Pinned FitNesse 5.3.26 TableTable class and UserGuide in the HSAC 5.3.26 archive.
+    //◇   Fact:       doTable receives the authored rows after the fixture name. The result can be larger but preserves
+    //◇               all incoming positions. pass, fail, ignore, report and error may carry a message, empty means no
+    //◇               change, and other text is replaced red.
     public sealed class FixtureTableProductTest
     {
         private readonly ITestOutputHelper _output;
@@ -40,25 +34,19 @@ namespace Mega.Tests.ProductGoals
         private const string NothingSent = "nothing was sent";
         private const string RuntimePackage = "Runs_RuntimeCommands.Entry";
 
-        //◆ The codes this fixture uses, on the command cell of each row, with the no-change code on every
-        //◆  other cell so no authored text is rewritten: bare pass keeps a green row readable as what the
-        //◆  author wrote, while report and fail replace that cell with the message the reviewer needs.
-        //◇ One result cell per row would be less to carry and is what an earlier draft of this case expected;
-        //◇  the pinned page forbids it outright ("It cannot be smaller!"), so the full geometry is the shape.
+        //◇ Reason:
+        //◇   Choice:     Check the full result geometry and per-command directive.
+        //◇   Because:    The pinned contract permits extra rows but cannot be smaller. Bare pass and empty noncommand
+        //◇               cells preserve authored text.
         private const string Passed = "pass";
         private const string Reported = "report";
         private const string Failed = "fail";
         private const string Unchanged = "";
 
-        //◆ A structurally invalid table is refused whole, with nothing sent and no private host started: the
-        //◆  lifecycle rows and their cell counts are read before any launch, so an authoring mistake cannot
-        //◆  cost a host process, and the refusal names the offending row rather than the first symptom.
-        //◆ Each lifecycle spelling has its own exact arity: nine cells for BeginExecution and ten for
-        //◆  BeginExecutionWithDuration, so the nine-or-ten cross counts are both refused and neither spelling
-        //◆  can stand in for the other. Data-row arity is not checked here at all; it belongs to the existing
-        //◆  vocabulary, which has no fixed cap.
-        //◇ One independent instance per table in one runner process, because one refused table says nothing
-        //◇  about the next: each table is its own fixture, exactly as a page would make one per table.
+        //◇ Reason:
+        //◇   Choice:     Use a fresh fixture for each malformed table and cross the two lifecycle arities.
+        //◇   Because:    Begin and BeginWithDuration must refuse each other's counts before native start. Data-row
+        //◇               arity belongs to the vocabulary.
         [Fact]
         public void FixtureTable_RefusesTheWholeTableAndStartsNoHost_WhenItsLifecycleRowsOrCountsAreWrong()
         {
@@ -114,15 +102,10 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("0 matching hosts", ChildText.Decode(exit[6]));
         }
 
-        //◆ Every authored cell crosses to the existing vocabulary exactly as written, as its own cell: a cell
-        //◆  holding a TAB and a non-BMP character stays one cell and one recorded field, which the packed
-        //◆  TAB-joined route cannot carry at all, and six Column/Expected pairs arrive as twelve cells rather
-        //◆  than a capped or repacked shape. Each row is coloured by its own typed answer, a soft failure does
-        //◆  not stop the rows after it, and the row identity recorded for each line is its own table ordinal.
-        //◇ Rows 1-5 reuse the cells the packed live-host case already ran green, so what is new here is the
-        //◇  carriage rather than the browser work. Row 6's six pairs are last because its runtime outcome is
-        //◇  not the subject: that its twelve pair cells reached the vocabulary intact is read from the absence
-        //◇  of the arity refusal the 13-cell table of the next case does get.
+        //◇ Reason:
+        //◇   Choice:     Include one cell with both TAB and a non-BMP value, plus six separate column/expected pairs.
+        //◇   Because:    The oracle distinguishes verbatim cell carriage and ordinal identity from packed
+        //◇               serialization. The twelve pair cells are an arity control, not a runtime outcome claim.
         [Fact]
         public void FixtureTable_CarriesEveryAuthoredCellVerbatimAndColorsEachRowByItsTypedAnswer_ThroughTheLiveHost()
         {
@@ -165,15 +148,10 @@ namespace Mega.Tests.ProductGoals
             AssertRecordedExactly(runner, run.Answers[2], rows, 5, 6);
         }
 
-        //◆ One stopped row stops every later row of its table with nothing sent, and the End row states that
-        //◆  stop once: how many rows failed, how many were never sent and which row stopped first. The stop
-        //◆  itself stays the fixture execution's existing latch, which refuses each later row with its own
-        //◆  unchanged message, so the summary reports that latch rather than keeping a second one, and End
-        //◆  still releases the runner.
-        //◇ Two tables, because the two ways a row stops before the runtime must both reach the author: an
-        //◇  unsupported command cell, whose refusal echoes that cell verbatim and so is also the non-ASCII and
-        //◇  TAB fidelity oracle at the refusal boundary, and a 13-cell VerifyCollection, whose refusal can only
-        //◇  be reached if its odd last cell arrived as a cell of its own.
+        //◇ Reason:
+        //◇   Choice:     Use an unsupported literal command and a VerifyCollection with an odd final cell.
+        //◇   Because:    Their exact refusals witness cell fidelity. Later rows must follow the existing stop, and End
+        //◇               reports failed count, undispatched count and first stop while releasing.
         [Fact]
         public void FixtureTable_StopsEveryLaterRowAndStatesThatStopOnceOnItsEndRow_AfterOneRowStopsTheScript()
         {
@@ -215,14 +193,11 @@ namespace Mega.Tests.ProductGoals
                 Message(second[1][0]));
         }
 
-        //◆ A table retires its own fixture when it ends, so the next table of the same runner process begins a
-        //◆  new execution without any Dispose call between them: the second answers its own distinct execution
-        //◆  identity, and the release the first table confirmed is not closed again by that retirement.
-        //◆ One table per fixture stays the only workflow: a second table on the fixture that already began is
-        //◆  refused by the existing one-start rule, its later rows by the existing stop latch and its End by
-        //◆  the gone runtime, so nothing runs twice and no second lifecycle is invented.
-        //◆ The exit of a retired table's own host is witnessed by its own second run below, because a host
-        //◆  that both appears and exits inside one table call cannot be selected by any later step.
+        //◆ Scope:
+        //◆   Owns:       Successive tables with distinct fixtures on one runner and no Dispose between them, plus a
+        //◆               reused fixture refused by the one-start rule.
+        //◆   Excludes:   Observing the short-lived first host's exit after its table call. A separate pinned watch owns
+        //◆               that observation.
         [Fact]
         public void FixtureTable_RetiresItsOwnFixtureAndLetsTheNextTableBegin_InOneRunnerProcess()
         {
@@ -269,15 +244,10 @@ namespace Mega.Tests.ProductGoals
             AssertTheRetiredHostWasObservedToExit(runner);
         }
 
-        //◆ The retired table's own host, observed by exact identity: one script in which exactly one host can
-        //◆  ever exist, so the observer that holds its handle before the retirement cannot be holding another
-        //◆  table's host. The table releases and then its host is observed to exit with code 0 on the very
-        //◆  handle whose creation time was read back through it.
-        //◇ Its own run, because the observer's pin must be taken while the host lives and the only moment
-        //◇  that is possible is inside the one call that both starts and retires it. The watch step returns
-        //◇  only once that observer is actually polling, so the table below is never dispatched unobserved;
-        //◇  an observer that never pins reports unavailable with its reason and this case fails. The witness
-        //◇  is never assumed from the host's absence, and no other run's host can be mistaken for this one.
+        //◇ Reason:
+        //◇   Choice:     Start the pin observer before the sole table that both starts and retires a host.
+        //◇   Because:    Only one host can exist. Require a positive pin with creation time and exit 0 on that same
+        //◇               handle, instead of inferring exit from absence.
         private static void AssertTheRetiredHostWasObservedToExit(StockRunnerCase runner)
         {
             string derived = SiblingPackageImage(runner.Deployment);
@@ -302,8 +272,6 @@ namespace Mega.Tests.ProductGoals
             Assert.True(long.Parse(ChildText.Decode(exit[2]), CultureInfo.InvariantCulture) > 0, run.Describe());
         }
 
-        //◆ Begin, the two setting rows the live host admits without a browser, and End: the smallest table
-        //◆  that reaches a real release.
         private static string[][] Lifecycle(string label)
         {
             return new[]
@@ -315,12 +283,11 @@ namespace Mega.Tests.ProductGoals
             };
         }
 
-        //◆ The answered table has one row per authored row and one cell per authored cell, and every cell but
-        //◆  the verdict is the blank no-change code.
         private static void AssertDocumentedGeometry(string[][] answered, string[][] authored)
         {
-            //◇ The one row this fixture appends on purpose is an owed retirement, so name it rather than
-            //◇  leaving a bare row-count mismatch.
+            //◇ Reason:
+            //◇   Choice:     Name any extra owed-retirement row in the failure.
+            //◇   Because:    It is a separate report from the table's ordinary result rows.
             foreach (string[] extra in answered.Skip(authored.Length))
                 Assert.True(false, "the fixture appended a row: " + string.Join(" | ", extra));
             Assert.Equal(authored.Length, answered.Length);
@@ -331,14 +298,11 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ One Begin row of its own, so no two tables share a row array.
         private static string[] Begin(string label)
         {
             return SlimTableCarriage.BeginRow(label + "-attempt", label + "-invocation", label + "-run", label + "-test");
         }
 
-        //◆ A Begin row of the nine-cell shape under another lifecycle spelling, which is the cross-count
-        //◆  mistake: the two spellings have their own exact arity and are not interchangeable.
         private static string[] Spelled(string label, string command)
         {
             string[] row = Begin(label);
@@ -346,8 +310,6 @@ namespace Mega.Tests.ProductGoals
             return row;
         }
 
-        //◆ A VerifyCollection row with exactly pairs Column/Expected pairs: command, Target, KeyColumn, RowKey
-        //◆  then one cell per column name and expected value, so its length is 4 + 2 * pairs with no cap.
         private static string[] Collection(int pairs)
         {
             var cells = new List<string> { "VerifyCollection", "#greeting", "Key", "row key" };
@@ -359,9 +321,6 @@ namespace Mega.Tests.ProductGoals
             return cells.ToArray();
         }
 
-        //◆ Row 1 failed and stopped the table: every row between it and End was refused by the execution's own
-        //◆  latch with nothing sent, End still released, and the summary states that one stop once with its
-        //◆  row. Only row 1's own answer is a new fact, so each caller asserts that itself.
         private static void AssertStoppedAtRowOne(string[][] answered, string[][] authored)
         {
             int rows = authored.Length;
@@ -379,27 +338,14 @@ namespace Mega.Tests.ProductGoals
                 + ", first stop row 1", answered[rows - 1][0], StringComparison.Ordinal);
         }
 
-        //◆ The execution's recorded authored lines are exactly the table's own rows 1..through, each under its
-        //◆  own table ordinal and with its cells as written, and no line was recorded outside 1..last: a
-        //◆  shifted, invented, padded or repacked row identity or field list fails here. A native table
-        //◆  supplies no page or section label, so both cross as absent rather than as an invented name; the
-        //◆  packed route's own sourcePage/sourceGroup cells have no table equivalent.
-        //◆ The whole record is read rather than one page of it: the public rows route is followed through
-        //◆  every continuation it hands back, on the product's own default page allowance, until it answers a
-        //◆  null one. Asking for a wider page instead would only move the same edge further out, so this reads
-        //◆  the route an operator actually has. The authored-row oracle below therefore stands over the
-        //◆  concatenated pages: a missing row, a repeated page or a foreign row still fails it.
-        //◆ Progress is bounded, because a route that never terminates must fail here rather than read for
-        //◆  ever: an empty or repeated continuation is refused outright, and the read fails once it has
-        //◆  followed as many pages as the authored row array holds without reaching the null continuation -
-        //◆  eight pages of the default twenty rows hold 160 against the twenty-odd this table records.
-        //◆ Scope is this one execution and activation on every request, and the route itself refuses a
-        //◆  continuation that does not name the exact bound source and filter, so a page answering for
-        //◆  anything else arrives as a status this read never accepts.
-        //◇ Only Admitted command entries are judged, exactly as the single-page read judged them: a trigger
-        //◇ is its own row in its own array and the other command stages are these same rows later on, so
-        //◇ neither was ever an authored line. The degradation rows a loaded host adds are consequently judged
-        //◇ by no oracle here; they are AcceptedVideoWorkerLoss's own subject, not this table's.
+        //◆ Scope:
+        //◆   Owns:       Exact admitted table ordinal and original cells with absent page/group, over all default-sized
+        //◆               Rows pages pinned to one execution and activation.
+        //◆   Excludes:   Trigger, later command stage or degradation rows as authored lines.
+        //◇ Reason:
+        //◇   Choice:     Follow the default public continuations and reject empty, repeated or unbounded progress.
+        //◇   Because:    A wider page would hide the boundary. The complete oracle detects missing, duplicate, foreign
+        //◇               or repacked admitted rows.
         private void AssertRecordedExactly(StockRunnerCase runner, string execution, string[][] rows,
             int through, int last)
         {
@@ -429,7 +375,6 @@ namespace Mega.Tests.ProductGoals
                     Assert.Equal("Found", answer.GetProperty("status").GetString());
                     Assert.Equal("None", answer.GetProperty("fault").GetString());
                     Assert.Equal("0", answer.GetProperty("unknownExcluded").GetString());
-                    //◆ The page's own rows outlive its document, so each kept meaning is cloned.
                     foreach (JsonElement entry in answer.GetProperty("timeline").EnumerateArray())
                     {
                         JsonElement command = entry.GetProperty("command");
@@ -465,16 +410,16 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ One result cell's message: the text after its directive, which for a row answer is the runtime's own
-        //◆  "<LineStatus>: <message>" and for a refusal the exact text the packed route throws.
         private static string Message(string cell)
         {
             int colon = cell.IndexOf(':');
             return colon < 0 ? "" : cell.Substring(colon + 1);
         }
 
-        //◆ The whole message of the ArgumentException a Slim exception answer carries (FitSharp prints
-        //◆  "<type>: <message>" then the stack on the next line); null for any other answer.
+        //◇ Assumption:
+        //◇   Source:     Pinned Slim exception rendering.
+        //◇   Fact:       The ArgumentException message precedes the stack. Other answers do not yield a thrown row
+        //◇               message.
         private static string Thrown(string answer)
         {
             const string Marker = "System.ArgumentException: ";
@@ -485,9 +430,6 @@ namespace Mega.Tests.ProductGoals
             return end < 0 ? text : text.Substring(0, end);
         }
 
-        //◆ The stock run completed normally: the Slim child's owned Job ended with no live member, the child
-        //◆  exited Completed, the handshake was Slim V0.5, no transport fault, the runner exited 0 after bye,
-        //◆  the Job drained to the child alone, and there is exactly one answer per make or call step.
         private static void AssertSlimRan(SlimRun run, int answers)
         {
             Assert.True(run.Launch.NormalCompletion && run.Launch.ExitCode == FixtureEntryChild.Completed, run.Describe());
@@ -495,8 +437,6 @@ namespace Mega.Tests.ProductGoals
             Assert.True(run.Answers.Length == answers, run.Describe());
         }
 
-        //◆ The runtime Entry image named from the fixture's own deployed package folder, as the shipping stage
-        //◆  lays the Entry packages out beside each other.
         private static string SiblingPackageImage(string fixturePackage)
         {
             return System.IO.Path.GetFullPath(System.IO.Path.Combine(fixturePackage, "..", RuntimePackage,

@@ -1,4 +1,4 @@
-//◆ Proves the 7 owed background/recovery/publication promises through the current public ExecutionFactsBox.
+//◆ Scope: Check recorded background, recovery and publication facts through the public Box.
 //◆ Best-known arts: crash-consistency testing; explicit resource ownership; real exclusive-handle recovery gate.
 //◇ Minimal sufficiency: Accepted facts carry work; no separate durable queue database is planned.
 using System.Collections.Generic;
@@ -16,7 +16,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
 {
     public sealed class WorkFactsTest
     {
-        //◆ Preserve attempt id and its actual output; Busy, scarcity, corruption and unknown exit stay distinct.
+        //◆ Scope:        Round-trip progress and exact attempt/output facts with distinct wait and loss standings.
         [Fact]
         public void RecordProgress_PreservesAttemptAndActualReasonWithoutInventingCompletion()
         {
@@ -35,7 +35,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Existing,
                     offer.Work.RecordProgress(busyRetry, arrangement.Cut(), CancellationToken.None).Status);
 
-                //◇ Each differing nonterminal observation is its own fact, never a conflict of the first.
                 Assert.Equal(FactWriteStatus.Committed, offer.Work.RecordProgress(
                     Progress(arrangement, "job-P", "attempt-1", JobStanding.Processing, "scarcity"),
                     arrangement.Cut(), CancellationToken.None).Status);
@@ -56,8 +55,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Existing,
                     offer.Work.RecordProgress(terminalRetry, arrangement.Cut(), CancellationToken.None).Status);
 
-                //◆ Exactly one terminal slot per job: a differing terminal observation conflicts, even from
-                //◆  another attempt.
+                //◆ Invariant:    A differing terminal observation conflicts in the one job slot, even from another
+                //◆               attempt.
                 FactWriteAnswer differingTerminal = offer.Work.RecordProgress(
                     Progress(arrangement, "job-P", "attempt-3", JobStanding.Irrecoverable, "unknown exit"),
                     arrangement.Cut(), CancellationToken.None);
@@ -83,7 +82,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ Preserve exact qualification/source/output; RecordProgress binds the attempt, not QualifiedArtifact.
+        //◆ Invariant:    Preserve qualified content and source independently of an attempt's own progress report.
         [Fact]
         public void RecordArtifact_PreservesQualificationSourceAndArtifactIdentity()
         {
@@ -94,7 +93,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     offer.Work.DefineRecoveredJob(DefinedJob("job-A", "win-1"), arrangement.Cut(), CancellationToken.None)
                         .Status);
 
-                //◇ A still carries no video job, so an absent JobId is lawful; it is never invented here.
                 QualifiedArtifact noJob = Artifact(arrangement, "art-1", null);
                 Assert.Equal(FactWriteStatus.Committed,
                     offer.Work.RecordArtifact(noJob, arrangement.Cut(), CancellationToken.None).Status);
@@ -149,9 +147,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ Compare observed absence/failure facts: an established absence is kept and replays, a changed payload
-        //◆ conflicts, and an unestablished removal opens no key. Actual selective deletion and healthy progress
-        //◆ belong to Worker.
+        //◆ Scope:        Compare established frame absence, historical failure and an unestablished removal.
         [Fact]
         public void RecordAbsence_PreservesObservedDeletionOutcomeWithoutInventingSuccess()
         {
@@ -170,7 +166,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Refused, beforeTerminal.Status);
                 Assert.Equal(RecordFault.PrerequisiteMissing, beforeTerminal.Fault);
 
-                //◆ An irrecoverable job never produced a qualified output for the frame to stand in for.
                 Assert.Equal(FactWriteStatus.Committed, offer.Work.RecordProgress(
                     Progress(arrangement, "job-B", "attempt-1", JobStanding.Irrecoverable, "encode failed"),
                     arrangement.Cut(), CancellationToken.None).Status);
@@ -186,8 +181,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     Progress(arrangement, "job-C", "attempt-2", JobStanding.Completed, "encoded", output),
                     arrangement.Cut(), CancellationToken.None).Status);
 
-                //◆ An ESTABLISHED absence opens this frame's terminal key, which is the only observation that
-                //◆  may: a row for an input that is in fact still there would end its reclamation durably.
                 InputAbsence baseline = Absence(arrangement, "frame-2", "job-C",
                     disposition: Disposition.Absent, reason: "removed after encode");
                 Assert.Equal(FactWriteStatus.Committed,
@@ -212,9 +205,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(baseline.Absence, read.Absence);
                 Assert.Equal(baseline.Reason, read.Reason);
 
-                //◆ And a removal nothing established may not OPEN a key of its own: an unavailable observation
-                //◆  of a frame with no row yet is refused, and the prefix does not grow by it. Only the new key
-                //◆  is refused — the accepted key above kept its own exact replay and conflict law.
                 FactWriteAnswer unestablished = offer.Work.RecordAbsence(
                     Absence(arrangement, "frame-3", "job-C", disposition: Disposition.Unavailable,
                         reason: "the removal was denied while the input was held"),
@@ -226,7 +216,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ A stale heartbeat, missing reply or ordinary process-name absence is not recovery permission.
+        //◆ Precondition: Recovered facts need actual single-writer exclusion and recovery purpose.
         [Fact]
         public void RecordRecoveredLifecycle_RequiresVerifiedEndOfExactLiveOwnership()
         {
@@ -237,16 +227,13 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(RecordOpenStatus.Opened, live.Control.Open(binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
 
-                //◆ An ordinary live course, with nothing observed about a prior owner's end, may not record a
-                //◆  recovered fact.
                 FactWriteAnswer onLive = live.Work.RecordRecoveredLifecycle(
                     Lifecycle(arrangement, "life-1", LifecycleFactKind.LiveOwnershipEnded),
                     Terminal(arrangement, "life-1"), arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Refused, onLive.Status);
                 Assert.Equal(RecordFault.PrerequisiteMissing, onLive.Fault);
 
-                //◇ The real exclusive handle still governs a Recovery purpose: it cannot bypass a live writer by
-                //◇  naming itself recovery.
+                //◆ Invariant:    A Recovery purpose cannot bypass a live competing writer.
                 ExecutionFactsOffer contender = arrangement.Offer();
                 RecordOpenAnswer busy = contender.Control.Open(binding, RecordOpenPurpose.Recovery,
                     arrangement.Cut(), CancellationToken.None);
@@ -284,7 +271,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ Exact closed membership survives writer reopen; an accepted definition converges on retry.
+        //◆ Invariant:    Reopening preserves closed job membership and exact definition convergence.
         [Fact]
         public void DefineRecoveredJob_EnforcesClosedMembershipAndPreservesExactRetryAcrossReopen()
         {
@@ -305,7 +292,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                         ImmutableArray.Create("win-1"), ImmutableArray<string>.Empty, ImmutableArray<string>.Empty),
                     arrangement.Cut(), CancellationToken.None).Status);
 
-                //◆ An ordinary live course may not define a recovered job either.
                 FactWriteAnswer onLive = live.Work.DefineRecoveredJob(DefinedJob("job-R", "win-1"),
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Refused, onLive.Status);
@@ -354,7 +340,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ No circular digest or mutable source substitution; changed source bytes stay visibly invalid.
+        //◆ Scope:        Distinguish the finalized boundary, newer operational tail and changed source bytes.
         [Fact]
         public void Finalize_BindsStableEvidenceAndReturnsItsActualPostAppendCommandsDigest()
         {
@@ -383,7 +369,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     new RecordingClosure("close-rec-1", basis, arrangement.Observed(950010L)), arrangement.Cut(),
                     CancellationToken.None).Status);
 
-                //◆ Nothing is stable to publish before finalization.
                 FactWriteAnswer beforeFinalize = offer.Work.RecordPublication(
                     Publication(arrangement, "pub-early",
                         new RecordPrefix(binding, RecordStream.Commands, "commands", 1L, 1L, "digest"),
@@ -410,7 +395,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(evidencePrefix.End, sources.Finalized.Evidence.End);
                 Assert.Equal(boundaryAfterFinalize.End, sources.FinalizedCommands.End);
 
-                //◆ A later operational append grows Commands without moving the stable Evidence boundary.
                 Assert.Equal(FactWriteStatus.Committed, offer.Work.RecordPublication(
                     Publication(arrangement, "pub-1", boundaryAfterFinalize, PublicationScope.Local, "local-stage",
                         PublicationStanding.Verified, evidencePrefix), arrangement.Cut(), CancellationToken.None)
@@ -421,8 +405,10 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.True(grown.Commands.End > grown.FinalizedCommands.End);
                 Assert.Equal(boundaryAfterFinalize.End, grown.FinalizedCommands.End);
 
-                //◆ An exact retry's Existing answer carries whatever Commands has grown to by then, never a
-                //◆  circular restatement of the row that produced it.
+                //◆ Meaning:
+                //◆   From:       The exact Finalize retry acknowledgment.
+                //◆   Warrants:   It may name current Commands after the operational tail. The finalized read boundary
+                //◆               stays fixed.
                 FactWriteAnswer retry = offer.Work.Finalize(finalizedFact, arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Existing, retry.Status);
                 Assert.Equal(grown.Commands.End, retry.Prefix.End);
@@ -436,7 +422,9 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ Preserve exact source identity and reject conflicting facts; Worker owns actual publication effects.
+        //◆ Scope:
+        //◆   Owns:       Check recorded publication identity and scope.
+        //◆   Excludes:   Actual Worker publication or destination byte verification.
         [Fact]
         public void RecordPublication_ConvergesForExactSourceBindingAfterCrash()
         {
@@ -455,8 +443,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Committed, offer.Commands.CloseRecording(
                     new RecordingClosure("close-rec-pub", basis, arrangement.Observed(960010L)), arrangement.Cut(),
                     CancellationToken.None).Status);
-                //◇ Evidence is never touched by this course: Owed with a null Evidence prefix is the truthful
-                //◇  absence of a source this writer never established, not an invented empty one.
                 FactWriteAnswer finalized = offer.Work.Finalize(
                     new FinalizedFact("final-pub", basis, null, EvidenceCompleteness.Owed, ObservedEffect.None,
                         arrangement.Observed(960020L)), arrangement.Cut(), CancellationToken.None);
@@ -479,7 +465,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                         PublicationStanding.Verified), arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Conflict, changed.Status);
 
-                //◆ Local readiness and a configured destination's own outcome are two separate accepted facts.
+                //◆ Invariant:    A configured report cannot replace established local readiness.
                 PublicationFact configured = Publication(arrangement, "pub-2", finalizedCommands,
                     PublicationScope.Configured, "remote-dest", PublicationStanding.Failed,
                     reason: "network unreachable");
@@ -507,7 +493,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ One real course that recorded the supplied windows and sealed them under a single capture closure.
         private static ExecutionFactsOffer OpenRecoveryWithClosedWindows(BoxArrangement arrangement,
             params string[] windowIds)
         {
@@ -612,8 +597,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 arrangement.Observed(970000L));
         }
 
-        //◆ Every accepted Evidence fact of one execution, read through the public bounded reader, with the real
-        //◆  reader's own close answer observed.
         private static ImmutableArray<RecordedEvidence> ReadEvidence(BoxArrangement arrangement,
             ExecutionFactsOffer offer, ExecutionBinding binding)
         {
@@ -629,8 +612,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             return page.Facts;
         }
 
-        //◆ Every accepted Commands fact of one execution, read through the public bounded reader, with the real
-        //◆  reader's own close answer observed.
         private static ImmutableArray<RecordedCommand> ReadCommands(BoxArrangement arrangement,
             ExecutionFactsOffer offer, ExecutionBinding binding)
         {

@@ -1,4 +1,4 @@
-//◆ Owns operation cancellation through actual callback and resource join.
+//◆ Scope: Own operation cancellation through actual callback and resource join.
 //◆ Best-known arts: structured concurrency; explicit resource lifetime.
 //◇ Minimal sufficiency: retains acting callbacks until join; no detached cancellation task.
 using System;
@@ -8,29 +8,16 @@ using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    //◆ Owns: this host execution's start/stop latch, one current/pending registration and its exact issued
-    //◆  capability, cancellation sources, caller-registration handles, admitted delivery/callback counts and cleanup
-    //◆  until quiescent. The small memory ledger is private representation here; no State forwards cancellation or owns
-    //◆  a raw source.
-    //◆ Excludes: provider effects, issuance, session identity allocation and interpreting cancellation as
-    //◆  observed stop.
-    //◆ Lifetime: construction is inert. Register reserves setup before external callback registration can
-    //◆  run inline. Caller callbacks capture their exact registration identity and only request owned delivery; they do
-    //◆  not call the binding-level stop or run Cancel inline. One delivery at most per registration runs Cancel outside
-    //◆  memory locks; a blocked/throwing callback and queue/registration/disposal failure remain owed until actual
-    //◆  completion/retry. CancellationTokenRegistration.Dispose may wait: its admitted cleanup remains owned too. A
-    //◆  linked source must not transfer provider Cancel execution onto the caller. A protocol return, Chrome exit,
-    //◆  disabled token or requested Dispose does not prove this join. No new same-slot registration while the earlier
-    //◆  tail can still affect it.
-    //◆ Bound: the existing private host serves one invocation/derived execution binding; no unbounded
-    //◆  cross-run registry. PageLifecycle validates the current host/session binding before use. First stop of that
-    //◆  binding latches closure before registration; a different known binding is refused without changing the owned
-    //◆  one.
-    //◆ Lifetime: the one slot is free only after its use finished or was refused, its delivery thread has
-    //◆  ended (or none was started), its caller registration was disposed and its source was disposed; whichever of
-    //◆  Register's refusal, Finish, the delivery's own end or Retire reaches that point frees it, so cleanup a call
-    //◆  started progresses without a further call. A Cancel whose provider callback threw has still ended. Waits read
-    //◆  the received clock outside the gate and sleep on a wake count; a wake timer firing after its wait only counts.
+    //◆ Scope:
+    //◆   Owns:       One current or pending operation, exact capability, source, registration and cancellation delivery
+    //◆               through join.
+    //◆   Excludes:   Issuance, provider effects, session identity or an observed provider stop.
+    //◆ Invariant:    Reserve before registration can call back inline. Callbacks request delivery for their exact
+    //◆               registration only. Run Cancel on an owned thread outside memory gates. Failed setup, callback or
+    //◆               disposal remains owned through cleanup. Free the slot only after use, delivery, caller
+    //◆               registration and source are finished. No caller return or process exit proves that join.
+    //◆ Invariant:    An exact first stop can latch before registration. A foreign binding changes nothing. Cleanup
+    //◆               advances from whichever owner reaches quiescence, without a re-ask.
     internal sealed class OutstandingOperations : IOutstandingOperations
     {
         private readonly TimeProvider _time;
@@ -169,9 +156,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        //◆ a wake timer created inactive; each waiter re-arms it before every wait from that wait's own
-        //◆  remaining time, so a wake arriving early on the received clock is followed by a fresh arm, never by a wait
-        //◆  with nothing left to wake it (MonotonicCut.ArmInterval).
+        //◆ Invariant:    Rearm before every wait from its remaining cut, including after an early wake.
         private ITimer Unarmed()
         {
             return _time.CreateTimer(Wake, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
@@ -201,8 +186,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private enum Use { Pending, Active, Finished, Refused }
         private enum Delivery { None, Starting, Ended, StartFailed }
 
-        //◆ one registration: its source, caller registration and delivery thread. Every field is guarded by
-        //◆  the owner's gate, except the token, source and caller registration SetUp writes once before publication.
+        //◆ Invariant:    The gate owns fields except the source, token and registration written once before
+        //◆               publication.
         private sealed class Operation : IOutstandingOperation
         {
             private readonly OutstandingOperations _owner;
@@ -307,8 +292,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 return OperationFinishStatus.Owed;
             }
 
-            //◆ creates the source and the caller registration outside the gate; a caller already withdrawn
-            //◆  runs the callback inline here, which only marks delivery wanted on this pending registration.
+            //◆ Invariant:    An already withdrawn caller can invoke registration inline. It marks only the pending
+            //◆               registration’s delivery request.
             internal bool SetUp()
             {
                 try
@@ -355,8 +340,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 return _admitted;
             }
 
-            //◆ at most one delivery per registration: wanted while pending, started once active, retried
-            //◆  only after a failed thread start, and never for a finished or refused use (nothing acts on its token).
+            //◆ Invariant:    Deliver once after setup activates the registration. Retry only failed delivery-thread
+            //◆               start. A finished or refused use never receives delivery.
             internal bool RequestDeliveryLocked()
             {
                 if (_use == Use.Pending)
@@ -387,8 +372,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
             }
 
-            //◆ Retire's retry of a release or disposal that failed earlier; an active use keeps its caller
-            //◆  registration.
             internal void RetryCleanup()
             {
                 lock (_owner._gate)
@@ -398,8 +381,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 ReleaseRegistration();
             }
 
-            //◆ disposes the caller registration once, outside the gate: the wait it may impose is only for
-            //◆  this owner's own short callback. A throwing disposal keeps the registration owed for a retry.
+            //◆ Invariant:    Dispose caller registration outside the gate. A throwing dispose retains the registration
+            //◆               for retry.
             internal void ReleaseRegistration()
             {
                 lock (_owner._gate)
@@ -463,8 +446,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
             }
 
-            //◆ frees the slot once nothing of this registration can act; the source is disposed under the
-            //◆  gate (its Dispose runs no callback), so a freed slot never has an undisposed source behind it.
+            //◆ Invariant:    Free the slot only after source disposal. Its Dispose invokes no callback and can run
+            //◆               under the gate.
             private bool SettleLocked()
             {
                 if (_settled) return true;

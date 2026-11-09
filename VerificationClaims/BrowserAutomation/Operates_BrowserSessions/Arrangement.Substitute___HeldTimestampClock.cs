@@ -1,4 +1,4 @@
-//◆ Holds one elapsed-time reading so retirement can precede pending stream binding.
+//◆ Scope: Hold one elapsed-time read so retirement can precede stream binding.
 //◆ Best-known arts: deterministic rendezvous; controlled time.
 //◇ Minimal sufficiency: One held reading avoids sleep-based race selection.
 using System;
@@ -6,7 +6,7 @@ using System.Threading;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
 {
-    //◆ Controlled test time only. A held read returns the CURRENT tick after release; no timer runs.
+    //◆ Invariant:    Controlled time only. The held read returns the current tick after release. No timer runs.
     internal sealed class HeldTimestampClock : TimeProvider, IDisposable
     {
         internal static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(10);

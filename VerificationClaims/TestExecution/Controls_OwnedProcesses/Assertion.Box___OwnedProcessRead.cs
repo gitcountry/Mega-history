@@ -1,4 +1,4 @@
-//◆ Checks current host identity and launched/retired members through the public process-read offer.
+//◆ Scope: Checks current host identity and launched/retired members through the public process-read offer.
 //◆ Best-known arts: public-contract integration tests; exact-identity observations.
 //◇ Minimal sufficiency: real box composition; no unit-private access.
 using System;

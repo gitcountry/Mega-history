@@ -1,15 +1,23 @@
-//◆ Closed observations of outstanding-operation admission, stop request and finish; none is a provider-stop fact.
+//◆ Scope: Carry operation admission, stop-request and finish observations.
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
     internal enum OperationRegistrationStatus { Registered, Busy, Closed, Foreign, Invalid, Unavailable, Expired, Cancelled }
-    //◆ NothingRegistered: no registration's protocol use was current (closure is still latched).
-    //◆  ClosedBeforeAdmission: the current registration had never been admitted to a provider dispatch, and now never
-    //◆  will be. MayHaveStarted: it was admitted at least once, so a provider call may be acting; never a stop fact.
+    //◆ Meaning:
+    //◆   From:       NothingRegistered
+    //◆   Warrants:   No protocol registration was current; closure still latches.
+    //◆ Meaning:
+    //◆   From:       ClosedBeforeAdmission
+    //◆   Warrants:   The current registration never reached provider dispatch and cannot later be admitted.
+    //◆ Meaning:
+    //◆   From:       MayHaveStarted
+    //◆   Warrants:   At least one dispatch was admitted. A provider call may still act.
+    //◆   Excludes:   An observed provider stop.
     internal enum OperationStopStatus { NothingRegistered, ClosedBeforeAdmission, MayHaveStarted, Foreign, Invalid }
     internal enum ProviderUseAdmission { Admitted, Closed, Foreign, Expired, Cancelled }
     internal enum OperationFinishStatus { Finished, Owed, Expired, Cancelled }
-    //◆ how a binding stands against this host's one owned binding: Unbound before any binding was latched;
-    //◆  Owned for the latched one (ExecutionId ignoring ASCII letter case, Root identity and ActivationId exact);
-    //◆  Foreign for any other well-formed binding; Invalid for a malformed one.
+    //◆ Invariant:    Compare latched bindings by ASCII-folded ExecutionId, exact root identity and exact ActivationId.
+    //◆ Meaning:
+    //◆   From:       Foreign
+    //◆   Warrants:   Another well-formed binding. Invalid has separate standing.
     internal enum BindingStanding { Unbound, Owned, Foreign, Invalid }
 }

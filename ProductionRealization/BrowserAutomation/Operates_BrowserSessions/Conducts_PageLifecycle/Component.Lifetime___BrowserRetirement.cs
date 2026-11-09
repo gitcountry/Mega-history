@@ -1,4 +1,4 @@
-//◆ Owns browser retirement through the final profile attempt and actual join.
+//◆ Scope: Own browser retirement through profile cleanup and actual join.
 //◆ Best-known arts: single resource owner; cooperative shutdown.
 //◇ Minimal sufficiency: one retirement course; no external browser supervisor.
 using System;
@@ -13,12 +13,9 @@ using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    //◆ Construction is inert. Setup context is retained before effects; the first request closes
-    //◆  admission and starts one activity, independently of caller cuts/tokens. Root retirement covers admitted
-    //◆  duties even when no public request succeeded. No memory gate spans a collaborator call. The activity's
-    //◆  own finite attempts keep driving all five physical joins; then profile removal executes on that activity.
-    //◆  A stuck call keeps the activity owed and the host alive. A finished refusal is passive disclosed residue.
-    //◆  Retired requires actual activity Join, not a completion flag. Disk work never enters SDK callback counts.
+    //◆ Invariant:    Retain setup context before effects. The first request closes admission and starts one independent
+    //◆               bounded activity. Root retirement covers every admitted duty. Hold no memory gate across
+    //◆               collaborators. Profile cleanup stays on the activity, and a stuck call keeps it and the host owed.
     internal sealed class BrowserRetirement : IBrowserCleanup, IBrowserRetirement
     {
         private static readonly TimeSpan AttemptBudget = TimeSpan.FromSeconds(5);
@@ -104,7 +101,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 lock (_gate) if (_terminal == null) _outstanding = outstanding;
             }
             catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.OperationsRetirement, fault, true); }
-            //◆ A failed activity start cannot omit the subsequent original-cut B1 request.
+            //◆ Invariant:    A failed activity start cannot omit the original-cut B1 request.
             try { Start(); }
             catch (Exception) { }
             WakePause();
@@ -132,8 +129,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         {
             OwnedScope scope;
             lock (_gate) scope = _scope;
-            //◆ Preserve the public caller's original B1 request exactly. Independent activity attempts
-            //◆  use their own cuts; they never rewrite this call or treat its Expired/Cancelled as retirement proof.
+            //◆ Invariant:    Activity cuts cannot replace the public caller’s exact B1 cut or token.
             try
             {
                 RetireOwnedResult owned = _processes.Retire(new RetireOwnedRequest(scope, cut), cancellation);
@@ -185,7 +181,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             BrowserRetirementFaultStep step = BrowserRetirementFaultStep.PreviousActivityJoin;
             try
             {
-                //◆ An exceptional prior activity stays retained through Join before replacement.
+                //◆ Invariant:    Join a prior faulted activity before replacing it.
                 if (previous != null) previous.Join();
                 step = BrowserRetirementFaultStep.ActivityStart;
                 var activity = new Thread(Run) { IsBackground = true, Name = "Mega browser retirement" };
@@ -227,8 +223,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     {
                         lock (_gate)
                         {
-                            //◆ Pass established present-empty ownership and zero uses/operations.
-                            //◆  Publish that terminal tuple once; an earlier caller snapshot cannot replace it.
+                            //◆ Invariant:    Publish the established terminal tuple once; stale caller snapshots cannot
+                            //◆               replace it.
                             _terminal = new BrowserRetireAnswer(BrowserRetireStatus.Retired,
                                 ImmutableArray<ProcessRef>.Empty, 0, 0, profiles,
                                 new BrowserRetirementObservation(BrowserRetirementPrerequisite.None), _lastFault);
@@ -256,11 +252,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             int outstanding = 1;
             try { owned = _processes.Retire(new RetireOwnedRequest(scope, cut), CancellationToken.None); }
             catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.OwnedProcessRetirement, fault, true); }
-            //◆ relays the owned-process answer and its exact scope into the provider's retirement (see
-            //◆  DriverEnded for why this order matters). The provider decides for itself whether it bears on its
-            //◆  driver; the Provider prerequisite below is unchanged and still requires its whole SDK join.
-            //◇ Retiring this scope after the provider instead would leave the scope's owned cleanup waiting on
-            //◇  a provider pass that is still pending, which is the obstruction the relay avoids.
+            //◇ Reason:
+            //◇   Choice:     Relay exact B1 retirement before the provider checks driver exit.
+            //◇   Because:    B1 may already hold the only pin. The provider still owes all SDK joins.
             try { provider = _chrome.Retire(scope, owned, cut, CancellationToken.None); }
             catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.ProviderRetirement, fault, true); }
             try { operations = _operations.Retire(binding, cut, CancellationToken.None, out outstanding); }
@@ -284,13 +278,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     _outstanding = outstanding;
                 }
             }
-            //◆ Every prerequisite is required together; none of them alone is the whole browser's end.
-            //◆  The Provider prerequisite carries the whole SDK-driver duty: ProviderCloseOutcome.Done requires that
-            //◆  provider's setup, SDK operations, callbacks, disposal and the exact registered driver's observed exit
-            //◆  by either of IChromeProvider.Retire's two evidence routes, neither of which excuses any other part of
-            //◆  this prerequisite — so a missing, unauthenticated or unjoined driver stops here and is never green.
-            //◆  The browser-launch containment prerequisite carries the launched Chrome tree only; for the
-            //◆  current provider it answers None or Contained.
+            //◆ Invariant:    Require all retirement prerequisites together. Provider covers the exact SDK driver and
+            //◆               its joins. Browser launch containment separately covers the Chrome tree.
             BrowserRetirementPrerequisite first = provider == null || provider.Status != ProviderStatus.Done || provider.CallbacksStillRunning != 0 ? BrowserRetirementPrerequisite.Provider
                 : owned == null || owned.Status != RetireOwnedStatus.Retired || owned.StillOwned.IsDefault || owned.StillOwned.Length != 0 ? BrowserRetirementPrerequisite.OwnedProcesses
                 : operations != BrowserRetireStatus.Retired ? BrowserRetirementPrerequisite.OutstandingOperations
@@ -307,8 +296,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             try { _operations.RequestStop(binding); }
             catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.StopOperations, fault, true); }
             var request = new MonotonicCut(_time.GetTimestamp(), TimeSpan.Zero);
-            //◆ admit provider retirement before the page fan-out so it owns context closure. This
-            //◆  zero-cut stop request precedes any owned-process result and supplies none.
+            //◆ Invariant:    The zero-cut provider request starts context closure before page fan-out or any B1
+            //◆               retirement fact.
             try { _chrome.Retire(null, null, request, CancellationToken.None); }
             catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.ProviderRetirement, fault, true); }
             ClosePages(request);
@@ -361,8 +350,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             catch (ObjectDisposedException) { }
         }
 
-        //◆ one last recorded catch, separate from the current pass. No release decision follows from
-        //◆  it. Observe once outside the memory gate; a failed read leaves time unknown and the original kind intact.
+        //◆ Meaning:
+        //◆   From:       Last fault
+        //◆   Warrants:   One catch and its outside-gate reading, unknown if unreadable.
+        //◆   Excludes:   A release decision or a substitute for current pass readiness.
         private void ObserveFault(BrowserRetirementFaultStep step, Exception fault, bool readClock)
         {
             BrowserRetirementFaultCategory category = fault is ArgumentException ? BrowserRetirementFaultCategory.Argument

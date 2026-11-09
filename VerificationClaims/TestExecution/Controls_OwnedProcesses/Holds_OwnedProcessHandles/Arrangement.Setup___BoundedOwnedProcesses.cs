@@ -1,4 +1,4 @@
-//◆ Bounds callers of acquisition-slot operations with independent threads and test watchdogs.
+//◆ Scope: Bounds callers of acquisition-slot operations with independent threads and test watchdogs.
 //◆ Best-known arts: timeout containment; transparent forwarding.
 //◇ Minimal sufficiency: other operations pass through unchanged; no invented product answer.
 using System;
@@ -11,9 +11,10 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◆ The watchdog is real time, independent of the clock under test and of the product's own cut, and
-    //◆  far above any answer these cases expect. A call that throws rethrows its own exception on the case's thread.
-    //◆  LastCaller is the thread that made the last bounded call, the caller the product saw.
+    //◆ Invariant:    The watchdog is real time, independent of the clock under test and of the product's own cut, and
+    //◆               far above any answer these cases expect. A call that throws rethrows its own exception on the
+    //◆               case's thread. LastCaller is the thread that made the last bounded call, the caller the product
+    //◆               saw.
     internal sealed class BoundedOwnedProcesses : IOwnedProcessControl, IOwnedProcessRead, IIndependentLaunch
     {
         private readonly OwnedProcesses _inner;
@@ -67,9 +68,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
     }
 
-    //◆ One call on a dedicated background thread, joined for at most its watchdog (Watchdog unless the
-    //◆  call names a longer one); a call still running then fails the case and is left parked on its own thread, so
-    //◆  the run goes on to the next case.
+    //◆ Duty:
+    //◆   Actor:      The watchdog arrangement
+    //◆   Do:         One call on a dedicated background thread, joined for at most its watchdog (Watchdog unless the
+    //◆               call names a longer one); a call still running then fails the case and is left parked on its own
+    //◆               thread, so the run goes on to the next case.
     internal static class BoundedCall
     {
         internal static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(10);

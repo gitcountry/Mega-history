@@ -1,4 +1,4 @@
-//◆ Actual live-release, background reconciliation and worker-launch observations without grants or catalogs.
+//◆ Scope: Live-release, background reconciliation and worker-launch observations without grants or catalogs.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -32,8 +32,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
 
     public enum KickRetireStatus { Retired, Owed, Expired, Cancelled }
 
-    //◆ Pending names runnable work or the queued place; Unavailable names no admission or reached blocked
-    //◆  work. DispatchSummary.Visited distinguishes those cases; traversal and partial facts bound the census.
+    //◆ Meaning:
+    //◆   From:       Pending or Unavailable.
+    //◆   Warrants:   Pending names runnable work or the queued place. Visited distinguishes unavailable admission from
+    //◆               reached blocked work. Traversal and partial facts bound the census.
     public enum DispatchStanding { Idle, Pending, Unavailable, Expired, Cancelled, Coalesced }
 
     public sealed class SettlementRequest
@@ -106,8 +108,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         public string Reason { get; }
     }
 
-    //◆ The exact execution whose owed work is handed over. The attempt carries no caller cut: the kick is a
-    //◆  separately named independent operation that stamps its own configured launch budget.
+    //◆ Invariant:    Kick carries no caller cut. Admission stamps its own configured launch budget.
     public sealed class KickRequest
     {
         public KickRequest(
@@ -118,8 +119,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
             WorkerIdleBound = workerIdleBound;
         }
         public ExecutionBinding Binding { get; }
-        //◆ Requested IDLE_MS for this launch: null selects the operational default; zero requests one census.
-        //◆ An existing shared worker retains its own frozen bound; a kick does not reconfigure it.
+        //◆ Invariant:    Null IDLE_MS selects the worker default; zero requests one census. A running worker keeps its
+        //◆               frozen bound.
         public TimeSpan? WorkerIdleBound { get; }
     }
 

@@ -1,4 +1,4 @@
-//◆ Checks read outcomes, byte bounds, producer length and digest binding.
+//◆ Scope: Checks read outcomes, byte bounds, producer length and digest binding.
 //◆ Best-known arts: pure-function boundary tests; independent expected values.
 //◇ Minimal sufficiency: no storage mechanism needed.
 using Mega.SharedPrimitives.Binds_ContentBytes;
@@ -10,8 +10,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
 {
     public sealed class ExactBindingUnitTest
     {
-        //◇ the FIPS 180-2 SHA-256 test vector for "abc", written out, so the digest and its lowercase
-        //◇  hex form are checked against an independent value.
+        //◇ Reason:
+        //◇   Choice:     Use the published FIPS 180-2 SHA-256 test vector for abc.
+        //◇   Because:    The expected digest and lowercase hexadecimal form are independent of the production helper.
         private const string AbcSha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
         private static readonly byte[] Abc = { 0x61, 0x62, 0x63 };
 

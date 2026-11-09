@@ -1,4 +1,4 @@
-//◆ Composes fixture translation, authenticated channel, private launch and runner admission.
+//◆ Scope: Composes fixture translation, authenticated channel, private launch and runner admission.
 //◆ Best-known arts: composition root; separation of runtime and compatibility policy.
 //◇ Minimal sufficiency: one gate per runner; no second execution controller.
 using System;
@@ -8,8 +8,8 @@ using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
 {
-    //◆ Two compositions: the fixture side in FitSharp (one runner scope, one fixture per fixture object)
-    //◆  and the server side in the host.
+    //◆ Scope:        Fixture-side options. The runner scope is shared while each fixture object receives its own
+    //◆               endpoint.
     public sealed class FixtureOptions
     {
         public FixtureOptions(string hostImage, int maxFrameBytes, TimeProvider time) { HostImage = hostImage; MaxFrameBytes = maxFrameBytes; Time = time; }
@@ -20,8 +20,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
 
     public sealed class ServerOptions
     {
-        //◆ ExchangeBudget: the agreed exchange duration; the host stamps one MonotonicCut from it when a
-        //◆  request frame arrives.
+        //◆ Invariant:    The host stamps the exchange cut from request receipt and the configured exchange duration.
         public ServerOptions(string endpoint, int maxFrameBytes, TimeSpan exchangeBudget, TimeProvider time) { Endpoint = endpoint; MaxFrameBytes = maxFrameBytes; ExchangeBudget = exchangeBudget; Time = time; }
         public string Endpoint { get; }
         public int MaxFrameBytes { get; }
@@ -29,10 +28,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
         public TimeProvider Time { get; }
     }
 
-    //◆ One originating runner process's fixture-side scope: the fixture entry creates one per runner process and
-    //◆  passes it to every CreateFixture. Opaque outside this box, and to this composition too: it carries the
-    //◆  fixture unit's memberless IRunnerGate.
-    //◇ Stock FitSharp creates a new fixture object per test, so the next-test gate cannot live in a fixture object.
+    //◆ Scope:        The originating runner's opaque gate identity carried to every fixture.
+    //◇ Reason:
+    //◇   Choice:     Keep the gate in the runner scope.
+    //◇   Because:    Stock FitSharp replaces fixture objects between tests.
     public sealed class RunnerScope
     {
         internal RunnerScope(Serves_FitSharpFixture.IRunnerGate gate) { Gate = gate; }

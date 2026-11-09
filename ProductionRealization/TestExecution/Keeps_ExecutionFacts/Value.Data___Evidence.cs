@@ -1,4 +1,4 @@
-//◆ Promised capture, resource, merged job and qualified-output facts without catalog or copied frame registries.
+//◆ Scope: Carry promised capture, resources, merged jobs and qualified output facts.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -9,10 +9,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
 {
     public enum EvidenceCompleteness { Complete, Owed, Degraded }
 
-    //◆ Why CAPTURE closed, never a restatement of the execution's outcome: a terminal that interrupted the
-    //◆  execution still closes capture as Ended, with that outcome and its cause owned by the terminal fact.
-    //◆ Deadline, LostOwner and Withdrawn say a capture closure's own specific cause was actually established,
-    //◆  never inferred from a cleanup cut, a token or lateness.
+    //◆ Meaning:
+    //◆   From:       CaptureClosureCause.
+    //◆   Warrants:   It states why capture closed. An interrupted execution can still close capture as Ended. Deadline,
+    //◆               LostOwner and Withdrawn require their own established capture cause.
+    //◆   Excludes:   Automation outcome or a cause inferred from a cleanup cut, token or lateness.
     public enum CaptureClosureReason { Ended, Deadline, LostOwner, Withdrawn }
 
     public enum FrameRepresentation { Observed, Held }
@@ -30,10 +31,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             JobProgress,
             QualifiedArtifact,
             InputAbsence,
-            //◆ A reserved format slot: no fact carries it, and removing it would shift every later kind's code.
+            //◆ Invariant:    The reserved format slot remains empty so later kinds keep their wire codes.
             TailRepair,
-            //◆ Added last so every existing kind keeps its own code; an Evidence frame already on disk still
-            //◆  decodes to the same family it always did.
+            //◆ Invariant:    New Evidence kinds are appended so existing stored codes retain their meaning.
             SessionDiagnostics }
 
     public sealed class FrameReference
@@ -120,13 +120,16 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         public ObservationTime From { get; }
         public ObservationTime To { get; }
         public bool Clamped { get; }
-        //◆ the raw observed trigger boundary, distinct from From/To: those are the rule's derived bounds.
+        //◆ Meaning:
+        //◆   From:       TriggerBoundary.
+        //◆   Warrants:   This is the raw observed boundary. From and To are the rule's derived bounds.
         public ObservationTime Mark { get; }
         public ImmutableArray<FrameReference> Frames { get; }
         public ImmutableArray<MissingExtent> Missing { get; }
-        //◆ the already-owned LifecycleFact.Identity this window's cause was observed as, for a boundary window
-        //◆  that belongs to no command. Null is honestly unestablished and never means a match; a command window
-        //◆  keeps its own Command. This references an existing fact and mints no event, catalogue or registry.
+        //◆ Meaning:
+        //◆   From:       LifecycleFactIdentity.
+        //◆   Warrants:   It refers to the existing lifecycle cause for a boundary window without a command. Null leaves
+        //◆               the cause unestablished. A command window keeps its own Command.
         public string LifecycleFactIdentity { get; }
     }
 
@@ -263,15 +266,19 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         }
         public string Identity { get; }
         public string Source { get; }
-        //◆ Which evidence source this degradation was actually observed at, as the producer's own closed value,
-        //◆  so a consumer never has to classify on Source, Identity or Reason text. BrowserFrames is an observed
-        //◆  origin and never an obligation, so it stays distinct from Obligation's declared source.
-        //◆ The argument is required, because an existing producer may not omit what it knows; the type is nullable
-        //◆  because the uncertainty is real. Null means the origin is UNESTABLISHED: a v3 row cannot supply one,
-        //◆  and a genuinely unassigned disclosure may state it explicitly. Null never means v3, never means
-        //◆  unrecorded, and is never a substitute for an origin the producer actually observed.
-        //◇ A consumer must treat an unestablished origin conservatively rather than as a particular source: the
-        //◇ known cost is a false unknown for some old unassigned rows, which is preferred to a false certainty.
+        //◆ Meaning:
+        //◆   From:       Origin.
+        //◆   Warrants:   It names the producer's actual observed source, including BrowserFrames. It is distinct from
+        //◆               the declared obligation. Null leaves origin unestablished, whether from older bytes or an
+        //◆               explicit unknown.
+        //◆   Excludes:   An origin inferred from Source, Identity or Reason.
+        //◆ Duty:
+        //◆   Actor:      The producer.
+        //◆   Do:         Supply the observed origin when established.
+        //◇ Reason:
+        //◇   Choice:     Classify unknown origin conservatively.
+        //◇   Because:    Some retained unassigned rows can yield Unknown. Their opaque text cannot safely supply a
+        //◇               particular source.
         public EvidenceSourceKind? Origin { get; }
         public GapKind Kind { get; }
         public string Reason { get; }

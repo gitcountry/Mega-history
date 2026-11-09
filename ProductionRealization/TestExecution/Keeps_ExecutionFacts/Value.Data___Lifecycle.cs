@@ -1,4 +1,4 @@
-//◆ Observed participant and lifecycle facts plus the atomic first-terminal latch and pure election input.
+//◆ Scope: Observed participant and lifecycle facts plus the atomic first-terminal latch and pure election input.
 using System;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 
@@ -95,10 +95,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         public TerminalDeliveryStanding Delivery { get; }
         public string ParticipantId { get; }
         public ParticipantIdentity Participant { get; }
-        //◆ The command positively established as this fact's own association, or null for NO ESTABLISHED
-        //◆  association. Null is unknown attribution, never a claim that no command ever owned the event, and
-        //◆  the fact's other observed facts stay valid either way. A later established cause is its own fact and
-        //◆  never retrofits this one.
+        //◆ Meaning:
+        //◆   From:       Command.
+        //◆   Warrants:   It carries this lifecycle fact's positively observed association. Null leaves attribution
+        //◆               unknown and preserves the other observations.
+        //◆   Excludes:   Historical absence or a link retrofitted from a later fact.
         public CommandReference Command { get; }
         public ObservationTime Observed { get; }
         public ObservationTime Source { get; }

@@ -1,4 +1,4 @@
-//◆ Proves merged failure footage and retained stills on the shipping path.
+//◆ Scope: Checks one accepted union footage job, its exact output binding and retained stills.
 //◆ Best-known arts: acceptance testing; independent observation; real process and artifact provenance.
 //◇ Minimal sufficiency: one stock runner and its browser establish the published video and stills.
 using System;
@@ -17,9 +17,11 @@ namespace Mega.Tests.ProductGoals
 {
     public sealed class TransferAcceptanceTest
     {
-        //◆ Two continued failures produce one union video; every still promise has qualified retained bytes.
-        //◆ This checks final files; encoder and recovery cases establish decoded timing and deletion ordering.
-        //◇ Visual activity supplies reclaimable inputs while the verification text stays fixed.
+        //◆ Scope:
+        //◆   Owns:       Two real continuing failures, one accepted union job and exact output binding, and qualified
+        //◆               retained stills per promised frame.
+        //◆   Excludes:   The number of physical encoding attempts and independently decoded sample timing. Native
+        //◆               encoder cases own decoded overlap behavior.
         [Fact]
         public void FailureFootage_ContainsTheClosedWindowUnionOnceAndPreservesRetainedStills()
         {
@@ -42,9 +44,9 @@ namespace Mega.Tests.ProductGoals
                     "EstablishSession", runnerCase.Page),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "3", CourseGroup,
                     "SetOperationTimeout", "\t" + FailingVerifyBoundMs),
-                //◆ This case's own page says exactly "Hello Mega" at #greeting, so both expectations below are
-                //◆  authored wrong on purpose, and each names a different wrong value so neither row can be
-                //◆  mistaken for a replay of the other.
+                //◇ Reason:
+                //◇   Choice:     Use two distinct deliberately wrong values against the page's fixed Hello Mega text.
+                //◇   Because:    Both verifications must fail as separate authored operations.
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "4", CourseGroup,
                     "VerifyProperty", "#greeting\ttext\tGoodbye Mega"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "5", CourseGroup,
@@ -57,27 +59,23 @@ namespace Mega.Tests.ProductGoals
             Assert.True(run.Launch.NormalCompletion, run.Describe());
             Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
             Assert.Null(run.Transport);
-            //◆ Eleven steps, each answering: the fixture, its execution, six authored rows and the two endings.
             Assert.Equal(11, run.Answers.Length);
             string execution = run.Answers[2];
             Assert.False(string.IsNullOrEmpty(execution), run.Describe());
             Assert.StartsWith("Passed: ", run.Answers[3]);
             Assert.StartsWith("Passed: ", run.Answers[4]);
             Assert.StartsWith("Passed: ", run.Answers[5]);
-            //◆ Both verifications really failed, rather than being refused, expired or left unestablished, and
-            //◆ both permitted continuation: that is the ContinuedFailure boundary each window answers to.
             Assert.StartsWith(SlimException, run.Answers[6]);
             Assert.Contains("Failed", run.Answers[6]);
             Assert.StartsWith(SlimException, run.Answers[7]);
             Assert.Contains("Failed", run.Answers[7]);
-            //◆ Capture ends through the authored session ending and the execution's own release, which is where
-            //◆ the closed membership is frozen; no merged job can exist before it.
             Assert.StartsWith("Passed: ", run.Answers[8]);
             Assert.StartsWith("Released: Failed", run.Answers[9]);
             Assert.Equal(Void, run.Answers[10]);
-            //◆ Owned cleanup, observed rather than assumed: the stock runner exited normally, the owned Job
-            //◆ drained to the child alone - so the worker it kicked finished and exited by itself - and that
-            //◆ cleanup was confirmed without force.
+            //◆ Meaning:
+            //◆   From:       Normal stock-runner exit and owned Job drained without force.
+            //◆   Warrants:   The owned course completed and no worker remains live.
+            //◆   Excludes:   Attribution of file writes to a specific process.
             Assert.Equal("0", run.RunnerExit);
             Assert.True(run.Drained, run.Describe());
             Assert.True(run.Launch.CleanupConfirmed && !run.Launch.ForcedCleanup, run.Describe());
@@ -85,8 +83,9 @@ namespace Mega.Tests.ProductGoals
             Dictionary<string, string> read = runnerCase.CompleteEnvironment();
             string activation = Activation(runnerCase, read, execution);
 
-            //◆ One bounded public wait: exit 0 is accepted source plus verified local final review, which only a
-            //◆ finalized and published execution reaches, so the whole accepted materialization finished.
+            //◆ Meaning:
+            //◆   From:       The bounded shipping final-review wait completing successfully.
+            //◆   Warrants:   The accepted source reached final review and publication for this execution.
             CommandRun wait = runnerCase.Command(read, "--mega-final-wait", "--report-file",
                 runnerCase.NewFile("footage-union-final-wait.txt"), "--execution", execution, activation,
                 "--timeout-seconds", "45", "--poll-ms", "250");
@@ -107,11 +106,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(0, readiness.GetProperty("pendingJobs").GetArrayLength());
                 Assert.Equal("None", readiness.GetProperty("unavailable").GetString());
                 JsonElement body = answer.GetProperty("overview");
-                //◆ One accepted job for the whole execution, by the overview's own unbounded count rather than
-                //◆ by a bounded page: the two windows defined one merged job and not two.
                 Assert.Equal("1", body.GetProperty("counts").GetProperty("jobs").GetString());
-                //◆ The automation outcome is the failure the script produced, elected from this execution's own
-                //◆ ending fact; evidence work never rewrote it.
                 JsonElement terminal = body.GetProperty("terminal");
                 Assert.Equal("Failed", terminal.GetProperty("outcome").GetString());
                 Assert.Equal("Lifecycle", terminal.GetProperty("basis").GetProperty("kind").GetString());
@@ -124,8 +119,6 @@ namespace Mega.Tests.ProductGoals
                 JsonElement answer = document.RootElement.GetProperty("answer");
                 CompletePage(answer);
 
-                //◆ The six authored rows as this page records them: exactly rows 4 and 5 failed, each admitted
-                //◆ once, so the premise of two independent continued failures is established and not assumed.
                 Dictionary<int, AuthoredOperation> rows = Operations(answer);
                 Assert.Equal(new[] { 1, 2, 3, 4, 5, 6 }, rows.Keys.OrderBy(row => row).ToArray());
                 foreach (KeyValuePair<int, AuthoredOperation> row in rows)
@@ -139,9 +132,10 @@ namespace Mega.Tests.ProductGoals
                     + " after the first: " + first.StartedTick + " then " + second.StartedTick);
                 Assert.Equal(first.StartedDomain, second.StartedDomain);
 
-                //◆ The overlap premise itself, from the two observations and the declared lead-in alone: the
-                //◆ later window begins before the earlier one ends. A gap longer than the lead-in plus the
-                //◆ frozen operation budget would make these two disjoint windows and two jobs instead.
+                //◇ Reason:
+                //◇   Choice:     Derive each interval from its own observation and frozen terms before reading jobs.
+                //◇   Because:    A later start preceding the first ending establishes the positive overlap
+                //◇               independently.
                 long firstFrom = WindowFrom(first);
                 long firstTo = WindowTo(first);
                 long secondFrom = WindowFrom(second);
@@ -150,32 +144,29 @@ namespace Mega.Tests.ProductGoals
                     + firstFrom + "," + firstTo + "] then [" + secondFrom + "," + secondTo + "]");
                 long unionFrom = firstFrom;
                 long unionTo = secondTo < firstTo ? firstTo : secondTo;
-                //◆ A union, not a concatenation: the merged extent is strictly shorter than the two windows'
-                //◆ own durations added together, which is what the shared overlap costs.
+                //◇ Reason:
+                //◇   Choice:     Require the merged extent to be shorter than the sum of the individual intervals.
+                //◇   Because:    Overlapping time must count once in the durable union.
                 Assert.True(unionTo - unionFrom < firstTo - firstFrom + (secondTo - secondFrom),
                     "the merged extent " + (unionTo - unionFrom) + " is not shorter than the two windows' sum");
 
-                //◆ Exactly two recorded windows, each the promised footage of one of those two failures, read
-                //◆ off this execution's own raw-input index; frames establish that membership, so a window with
-                //◆ no footage at all would be absent here and named by this failure rather than passed over.
                 Dictionary<string, WindowMembership> windows = Windows(answer);
                 Assert.Equal(2, windows.Count);
                 string firstWindow = Window(windows, first, "the first failing operation");
                 string secondWindow = Window(windows, second, "the second failing operation");
                 Assert.NotEqual(firstWindow, secondWindow);
 
-                //◆ The overlap is real in actual footage too, not only in coordinates: both windows carry
-                //◆ frames and at least one frame identity is a source of both.
+                //◇ Reason:
+                //◇   Choice:     Require a shared raw frame identity as well as coordinate overlap.
+                //◇   Because:    The asserted intersection has recorded footage from both windows.
                 Assert.NotEmpty(windows[firstWindow].Frames);
                 Assert.NotEmpty(windows[secondWindow].Frames);
                 Assert.NotEmpty(windows[firstWindow].Frames.Intersect(windows[secondWindow].Frames).ToArray());
 
-                //◆ One merged job, naming exactly those two windows once each, over the computed union extent.
                 JsonElement jobs = answer.GetProperty("jobs");
                 Assert.Equal(1, jobs.GetArrayLength());
                 JsonElement job = jobs[0].GetProperty("job");
                 string[] merged = Texts(job.GetProperty("windowIds"));
-                //◇ The two ids are already established distinct, so two entries holding both is each once.
                 Assert.Equal(2, merged.Length);
                 Assert.Contains(firstWindow, merged);
                 Assert.Contains(secondWindow, merged);
@@ -185,8 +176,10 @@ namespace Mega.Tests.ProductGoals
                 string jobId = job.GetProperty("jobId").GetString();
                 Assert.False(string.IsNullOrEmpty(jobId));
 
-                //◆ That one job completed once, and the completion names the one qualified output below: a
-                //◆ replayed or duplicated encode would carry a second job, completion or artifact.
+                //◆ Scope:
+                //◆   Owns:       One accepted completion for the merged job and its matching qualified output binding.
+                //◆   Excludes:   Physical encoder invocation count. Idempotent work can leave one accepted record and
+                //◆               artifact.
                 JsonElement progress = jobs[0].GetProperty("progress");
                 Assert.NotEqual(JsonValueKind.Null, progress.ValueKind);
                 Assert.Equal(jobId, progress.GetProperty("jobId").GetString());
@@ -196,8 +189,10 @@ namespace Mega.Tests.ProductGoals
 
                 List<JsonElement> outputs = Roles(answer, "VideoOutput");
                 Assert.Equal(1, outputs.Count);
-                //◆ A rows read never stats a payload, so an index entry's availability is the record's own
-                //◆  Unknown; the bytes read below, not that field, establish the produced file.
+                //◇ Assumption:
+                //◇   Source:     The public Rows read.
+                //◇   Fact:       Availability there can remain Unknown without inspecting the payload. The separate
+                //◇               disk read establishes the produced file.
                 Assert.Equal("Unknown", outputs[0].GetProperty("availability").GetString());
                 JsonElement encoded = outputs[0].GetProperty("artifact");
                 Assert.NotEqual(JsonValueKind.Null, encoded.ValueKind);
@@ -208,12 +203,11 @@ namespace Mega.Tests.ProductGoals
                     encoded.GetProperty("artifactId").GetString());
                 Verified(runnerCase.DataRoot, execution, encoded, Mp4Signature, 4);
 
-                //◆ Two still promises, one per failing verification and each attributed to its own command, so
-                //◆ neither promise is dropped. Their frames are the independently recorded producer selections
-                //◆ the retained set is derived from. Two promises may lawfully select the SAME captured frame,
-                //◆ and the retained payload then keeps ONE authoritative identity rather than a second copy of
-                //◆ the same bytes (REQ-029). So the qualified side is judged by coverage per promise and by one
-                //◆ artifact per DISTINCT promised frame, never by a count of promises.
+                //◇ Reason:
+                //◇   Choice:     Compare coverage per still promise and artifact count per distinct selected frame
+                //◇               (REQ-029).
+                //◇   Because:    Both failures may select one authoritative payload. The recorded producer selections,
+                //◇               rather than two assumed distinct frames, determine the required set.
                 var candidates = new List<JsonElement>();
                 var qualified = new List<JsonElement>();
                 foreach (JsonElement entry in Roles(answer, "AdmittedStill"))
@@ -225,7 +219,6 @@ namespace Mega.Tests.ProductGoals
                 foreach (JsonElement candidate in candidates)
                 {
                     JsonElement raw = candidate.GetProperty("rawFrame");
-                    //◆ Each still belongs to its own failure window, even when both windows share a frame.
                     string admission = Attributed(candidate);
                     Assert.Contains(admission, new[] { first.Admissions[0], second.Admissions[0] });
                     string ownWindow = admission == first.Admissions[0] ? firstWindow : secondWindow;
@@ -239,16 +232,11 @@ namespace Mega.Tests.ProductGoals
                 Assert.Contains(first.Admissions[0], owning);
                 Assert.Contains(second.Admissions[0], owning);
 
-                //◆ One qualified artifact per distinct retained frame and nothing else: a missing one would
-                //◆ leave a promise unqualified, a second one for the same frame would be the duplicate
-                //◆ authoritative identity the record forbids, and a stray one would name bytes no promise
-                //◆ selected.
                 Assert.Equal(retainedStills.Count, qualified.Count);
                 foreach (JsonElement entry in qualified)
                 {
                     JsonElement still = entry.GetProperty("artifact");
                     Assert.NotEqual(JsonValueKind.Null, still.ValueKind);
-                    //◆ A still belongs to no video job, so it names none and can never stand in for footage.
                     Assert.Equal(JsonValueKind.Null, still.GetProperty("jobId").ValueKind);
                     Assert.Equal("Jpeg", still.GetProperty("representation").GetString());
                     Assert.Equal(RepresentationRules.JpegV1RuleId,
@@ -256,10 +244,10 @@ namespace Mega.Tests.ProductGoals
                     Assert.Contains(still.GetProperty("relativePath").GetString(), retainedStills);
                 }
 
-                //◆ Coverage is per promise and by content identity, not by attribution: a deduplicated payload
-                //◆ answers for every promise that selected that frame while carrying only the command of the
-                //◆ promise that first qualified it. Each promise's own frame path, length and digest must be
-                //◆ bound by exactly one qualified artifact, so a lost promise association surfaces here.
+                //◇ Reason:
+                //◇   Choice:     Match a still by its frame path, digest and length for each promise.
+                //◇   Because:    A shared payload answers for every selecting promise even when its recorded command
+                //◇               names only the first qualifier.
                 foreach (JsonElement candidate in candidates)
                 {
                     JsonElement raw = candidate.GetProperty("rawFrame");
@@ -268,15 +256,11 @@ namespace Mega.Tests.ProductGoals
                     Assert.True(covering.Length == 1, "the still promise "
                         + candidate.GetProperty("identity").GetString() + " is bound by " + covering.Length
                         + " qualified artifacts rather than exactly one");
-                    //◆ The retained still's own bytes still stand where its binding names them, and the whole
-                    //◆ binding - length and digest - is checked against the file rather than taken from here.
                     Assert.True(Verified(runnerCase.DataRoot, execution,
                         covering[0].GetProperty("artifact"), JpegSignature, 0) > 0,
                         raw.GetProperty("relativePath").GetString());
                 }
 
-                //◆ Every other promised input of that job is the reclaimable set, and it is not empty, so the
-                //◆ absence asserted below is a real removal and not a vacant claim.
                 foreach (string frame in promised)
                 {
                     string relativePath = windows[firstWindow].Paths.ContainsKey(frame)
@@ -286,10 +270,10 @@ namespace Mega.Tests.ProductGoals
                 Assert.NotEmpty(reclaimed);
             }
 
-            //◆ Reclamation is selective: the promised inputs this execution's own completed output stands in
-            //◆ for are gone, and only the frames a retained still names are still there, with their recorded
-            //◆ bytes intact. A blanket sweep would have taken the stills too; no sweep at all would leave the
-            //◆ reclaimed frames standing.
+            //◇ Reason:
+            //◇   Choice:     Compare the nonempty reclaimable inputs with the retained set.
+            //◇   Because:    No sweep would leave the reclaimed frames. A blanket sweep would delete retained bytes
+            //◇               too.
             string folder = Path.Combine(runnerCase.DataRoot, execution.ToLowerInvariant(), "frames");
             foreach (string relativePath in reclaimed)
                 Assert.False(File.Exists(Resolved(runnerCase.DataRoot, execution, relativePath)),
@@ -309,30 +293,30 @@ namespace Mega.Tests.ProductGoals
         private const string SlimException = "__EXCEPTION__:";
         private const string Void = "/__VOID__/";
 
-        //◆ The two window terms of the profile this case deploys, as the frozen rule reads them: the lead-in
-        //◆  SETTINGS-FILE-V1 fixes at exactly 10000 ms, and the 90000 ms active-protection maximum deployed
-        //◆  below. Every expected extent here is these two numbers plus the record's own observations.
+        //◇ Assumption:
+        //◇   Source:     The deployed profile and SETTINGS-FILE-V1.
+        //◇   Fact:       The lead-in is 10000 ms and active-protection maximum 90000 ms. Independent expected intervals
+        //◇               also use the recorded operation observations.
         private const long LeadInTicks = 10000L * TimeSpan.TicksPerMillisecond;
         private const long ActiveMaximumTicks = 90000L * TimeSpan.TicksPerMillisecond;
 
-        //◆ The cold EstablishSession carries a real Chrome launch inside one authored line cut, so it needs the
-        //◆  large setting; the two failing verifications then poll out a short bounded cut of their own. Their
-        //◆  10 s lead-ins are much longer than the gap those cuts leave between the two operation starts, which
-        //◆  is what makes the overlap positive without a slow test.
+        //◇ Reason:
+        //◇   Choice:     Give Chrome startup a larger cut and the two failing verifications short cuts.
+        //◇   Because:    The 10-second lead-ins still overlap while the script stays bounded.
         private const string ColdSessionBoundMs = "45000";
         private const string FailingVerifyBoundMs = "3000";
 
-        //◆ Each format's own leading bytes, checked at their own offset so a payload is recognised by its
-        //◆  container rather than by the name the record gave it: an ISO base-media "ftyp" box type at 4, and
-        //◆  a JPEG start-of-image marker followed by the first segment's marker prefix at 0.
+        //◇ Assumption:
+        //◇   Source:     Container marker positions used by the case.
+        //◇   Fact:       ISO base-media ftyp begins at byte 4. JPEG's start-of-image and first segment marker prefix
+        //◇               begin at byte 0.
         private static readonly byte[] Mp4Signature = { 0x66, 0x74, 0x79, 0x70 };
         private static readonly byte[] JpegSignature = { 0xFF, 0xD8, 0xFF };
 
-        //◆ This case's own deployed settings plus the two obligations its authored failures actually produce.
-        //◆  Both are scoped to ContinuedFailure, the class a continuation-permitted verification failure
-        //◆  carries, so a succeeding row asks for nothing and exactly two windows and two still promises are
-        //◆  owed. The obligation lines precede end; every other term, the zero worker idle bound included,
-        //◆  stays the neutral profile's own.
+        //◇ Reason:
+        //◇   Choice:     Deploy video and still obligations for ContinuedFailure before End.
+        //◇   Because:    The two continuing failures owe both forms, while a successful row requests neither. Other
+        //◇               terms retain the neutral profile.
         private static string FootageAndStills(StockRunnerCase runnerCase)
         {
             var lines = new List<string>(StockRunnerCase.EvidenceSettings);
@@ -343,8 +327,6 @@ namespace Mega.Tests.ProductGoals
             return path;
         }
 
-        //◆ One rows read of exactly this execution's own binding, bounded by this case's own page allowance. No
-        //◆  role or availability filter is applied: every group this case counts has to come from one fold.
         private static JsonDocument Rows(StockRunnerCase runnerCase, Dictionary<string, string> read,
             string execution, string activation)
         {
@@ -355,15 +337,15 @@ namespace Mega.Tests.ProductGoals
             return JsonDocument.Parse(rows.Output);
         }
 
-        //◆ One whole page: Found alone is not completeness, because a truncated evidence page still reports
-        //◆  Found with a non-null continuation, which would silently hide a second window, job or artifact.
+        //◇ Reason:
+        //◇   Choice:     Require a null continuation as well as Found.
+        //◇   Because:    A truncated page may say Found while hiding a second accepted row.
         private static void CompletePage(JsonElement answer)
         {
             Assert.Equal("Found", answer.GetProperty("status").GetString());
             Assert.Equal(JsonValueKind.Null, answer.GetProperty("after").ValueKind);
         }
 
-        //◆ The activation this execution actually recorded, located by its execution alone.
         private static string Activation(StockRunnerCase runnerCase, Dictionary<string, string> read,
             string execution)
         {
@@ -383,10 +365,10 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ One authored row per row number, as this page records it: its distinct admission identities, the
-        //◆  frozen operation budget, the operation-start observation the window rule derives From from, and the
-        //◆  ending observation that bounds To. The record's own append order is the version order, so the last
-        //◆  recorded version of an admission carries that row's standing result and ending.
+        //◇ Assumption:
+        //◇   Source:     Record append order.
+        //◇   Fact:       The latest version of a row's admission carries its result and ending. Retain its identity,
+        //◇               frozen budget and start observation.
         private static Dictionary<int, AuthoredOperation> Operations(JsonElement answer)
         {
             var rows = new Dictionary<int, AuthoredOperation>();
@@ -426,8 +408,7 @@ namespace Mega.Tests.ProductGoals
             return rows;
         }
 
-        //◆ One recorded failing operation whose own start, ending and budget are all established in one clock
-        //◆  domain. An absent coordinate cannot be substituted, so it is this failure rather than a guess.
+        //◆ Precondition: The failing operation has its own start, ending and budget in one established clock domain.
         private static AuthoredOperation Failing(Dictionary<int, AuthoredOperation> rows, int row)
         {
             AuthoredOperation operation = rows[row];
@@ -441,9 +422,10 @@ namespace Mega.Tests.ProductGoals
             return operation;
         }
 
-        //◆ This failing operation's promised extent as the frozen rule derives it: From is its own operation
-        //◆  start less the declared lead-in, and To is its ending clamped by the lead-in plus the smaller of
-        //◆  its frozen budget and the declared active-protection maximum.
+        //◇ Assumption:
+        //◇   Source:     The frozen window rule.
+        //◇   Fact:       From is the start minus lead-in. To clamps the observed ending by lead-in plus the smaller of
+        //◇               the frozen budget and protection maximum.
         private static long WindowFrom(AuthoredOperation operation)
         {
             return operation.StartedTick - LeadInTicks;
@@ -457,9 +439,6 @@ namespace Mega.Tests.ProductGoals
             return capped < operation.EndedTick ? capped : operation.EndedTick;
         }
 
-        //◆ Each recorded window's own command and promised frames, read off this execution's raw-input index:
-        //◆  one entry per window-and-frame pair, carrying that window's own recorded command. A window naming
-        //◆  no command, several, or a frame without an identity is that failure, never a silent skip.
         private static Dictionary<string, WindowMembership> Windows(JsonElement answer)
         {
             var windows = new Dictionary<string, WindowMembership>();
@@ -487,8 +466,6 @@ namespace Mega.Tests.ProductGoals
             return windows;
         }
 
-        //◆ The one window of that failing operation; a second window of the same command would mean two
-        //◆  promised extents for one failure, so exactly one is required.
         private static string Window(Dictionary<string, WindowMembership> windows, AuthoredOperation operation,
             string which)
         {
@@ -499,8 +476,6 @@ namespace Mega.Tests.ProductGoals
             return named[0];
         }
 
-        //◆ The one command an index entry is attributed to: an established single attribution, never an
-        //◆  unknown or shared one.
         private static string Attributed(JsonElement entry)
         {
             JsonElement commands = entry.GetProperty("commands");
@@ -511,9 +486,9 @@ namespace Mega.Tests.ProductGoals
             return admission;
         }
 
-        //◆ Whether this qualified artifact binds exactly that promised frame: the frame's own recorded path and
-        //◆  its whole content binding. The path alone would accept a rewritten payload of another length or
-        //◆  digest at the same name, so both are compared.
+        //◇ Reason:
+        //◇   Choice:     Compare path, byte length and digest to the promised frame.
+        //◇   Because:    Path alone would accept different bytes written to the same name.
         private static bool Binds(JsonElement artifact, JsonElement frame)
         {
             if (artifact.ValueKind == JsonValueKind.Null) return false;
@@ -526,7 +501,6 @@ namespace Mega.Tests.ProductGoals
                     produced.GetProperty("sha256").GetString(), StringComparison.OrdinalIgnoreCase);
         }
 
-        //◆ The index entries of one role, in page order.
         private static List<JsonElement> Roles(JsonElement answer, string role)
         {
             var found = new List<JsonElement>();
@@ -535,9 +509,10 @@ namespace Mega.Tests.ProductGoals
             return found;
         }
 
-        //◆ This artifact's own file, with its whole recorded binding checked against the bytes on disk and the
-        //◆  declared signature at its own offset. A nonempty digest alone would accept any payload of the same
-        //◆  length, so both length and digest are compared; the signature is the format's own, not a name.
+        //◆ Scope:
+        //◆   Owns:       Compare the actual file's byte count, SHA-256 and expected marker at the format's offset
+        //◆               against its recorded binding.
+        //◆   Excludes:   Independent decoding or verifying the rendered sample timeline.
         private static long Verified(string root, string execution, JsonElement artifact, byte[] signature,
             int offset)
         {
@@ -559,8 +534,9 @@ namespace Mega.Tests.ProductGoals
             return bytes.Length;
         }
 
-        //◆ An artifact path is execution-relative by its producing contract, so it resolves under one root and
-        //◆  that execution's own lower-case folder and nowhere else.
+        //◇ Assumption:
+        //◇   Source:     The artifact producing contract.
+        //◇   Fact:       Resolve the execution-relative path under this root and the execution's lowercase folder.
         private static string Resolved(string root, string execution, string relativePath)
         {
             Assert.False(string.IsNullOrEmpty(relativePath));
@@ -568,8 +544,6 @@ namespace Mega.Tests.ProductGoals
             return Path.Combine(root, execution.ToLowerInvariant(), relativePath.Replace('/', '\\'));
         }
 
-        //◆ The payload's own SHA-256 as lowercase hex, the exact form every content-binding producer writes,
-        //◆  computed from the read bytes alone so a recorded digest is never compared with itself.
         private static string Digest(byte[] bytes)
         {
             using (SHA256 hash = SHA256.Create())
@@ -577,7 +551,6 @@ namespace Mega.Tests.ProductGoals
                     .Select(b => b.ToString("x2", CultureInfo.InvariantCulture)));
         }
 
-        //◆ The text values of one JSON array, read from the array itself.
         private static string[] Texts(JsonElement array)
         {
             Assert.NotEqual(JsonValueKind.Null, array.ValueKind);
@@ -586,15 +559,14 @@ namespace Mega.Tests.ProductGoals
             return values.ToArray();
         }
 
-        //◆ One Int64 field of this answer, which the review writer emits as invariant decimal text rather than
-        //◆  a JSON number, so a coordinate is never read through a double.
+        //◇ Assumption:
+        //◇   Source:     The shipping review representation.
+        //◇   Fact:       Read Int64 from invariant decimal text so coordinates never pass through a double.
         private static long Number(JsonElement value)
         {
             return long.Parse(value.GetString(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
         }
 
-        //◆ One authored row's recorded coordinates. StartedTick and EndedTick are meaningful only with their
-        //◆  own domain established; Failing is what establishes that before either is used.
         private sealed class AuthoredOperation
         {
             internal readonly List<string> Admissions = new List<string>();
@@ -606,8 +578,6 @@ namespace Mega.Tests.ProductGoals
             internal long BudgetTicks;
         }
 
-        //◆ One recorded window's attributed command and its promised frames by identity, with each identity's
-        //◆  own recorded relative path.
         private sealed class WindowMembership
         {
             internal readonly List<string> Frames = new List<string>();

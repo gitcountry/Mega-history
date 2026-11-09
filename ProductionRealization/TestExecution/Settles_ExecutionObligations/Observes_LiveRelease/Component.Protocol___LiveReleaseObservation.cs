@@ -1,4 +1,4 @@
-//◆ Validate the exact handoff and observe the original host or origin writer exclusion.
+//◆ Scope: Validate the exact handoff and observe the original host or origin writer exclusion.
 //◆ Best-known arts: read-only evidence; exact PID and birth; source-prefix integrity.
 //◇ Minimal sufficiency: it observes release rather than binding handoff or reading background video state.
 using System.Collections.Immutable;
@@ -16,24 +16,20 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Observes_LiveRelease
         internal LiveReleaseObservation(IRecordRead record, IHostObservation observation)
         { _record = record; _observation = observation; }
 
-        //◆ Both routes only read: no handoff is bound or repaired, no fact is written, and no dispatch,
-        //◆  finalization or publication answer is consulted as release authority.
-        //◆ Every port call carries the request's own cut and token unchanged, and each port's elapsed-first end
-        //◆  stays itself; this observer keeps no clock and infers no death from elapsed or wall-clock time.
+        //◆ Invariant:    Both settlement routes are read-only. Carry the request's cut and token unchanged. Infer no
+        //◆               death from elapsed or wall-clock time.
         public SettlementAnswer ReadSettlement(SettlementRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Execution == null) return Answer(SettlementStatus.Unavailable);
-            //◆ An acknowledged activation or an expected terminal identity is an activation expectation, which
-            //◆  forbids the never-activated shortcut; without one there is no identity a handoff could match.
             if (request.ActivationAcknowledged || !string.IsNullOrEmpty(request.ExpectedTerminalIdentity))
                 return ReadDischarge(request, cancellation);
             return ReadNeverActivated(request, cancellation);
         }
 
-        //◆ Order: bind the exact Commands extent, observe the exact original host, then reread the origin. The
-        //◆  reread is last so an observed exit precedes it and no publication of the dying writer passes unseen.
-        //◆ Discharged needs the origin's own writer exclusion and an exact host that is neither live nor
-        //◆  unreadable: a Busy, refused or unknown answer is never a release.
+        //◆ Duty:
+        //◆   Actor:      The release observer.
+        //◆   Do:         Bind the exact Commands extent, observe the exact original host, then ask the origin to
+        //◆               validate and exclude its writer. An alive or unreadable host prevents discharge.
         private SettlementAnswer ReadDischarge(SettlementRequest request, CancellationToken cancellation)
         {
             SourceRead source = _record.ReadSources(request.Execution.Root, request.Execution, request.Cut,
@@ -41,8 +37,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Observes_LiveRelease
             if (source == null) return Answer(SettlementStatus.Unavailable);
             if (source.Status == RecordReadStatus.Expired) return Answer(SettlementStatus.Expired);
             if (source.Status == RecordReadStatus.Cancelled) return Answer(SettlementStatus.Cancelled);
-            //◆ A readable prefix, original or copied, releases nothing: it only fixes the extent the origin reread
-            //◆  must still name.
             if (source.Commands == null
                 || (source.Status != RecordReadStatus.Read && source.Status != RecordReadStatus.End))
                 return Answer(SettlementStatus.Unavailable);
@@ -50,7 +44,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Observes_LiveRelease
             ProcessState host;
             SettlementAnswer unobserved = ObserveOriginalHost(request, cancellation, out host);
             if (unobserved != null) return unobserved;
-            //◆ A live exact host can append again whatever the origin answers, so no origin read is taken.
             if (host == ProcessState.Alive)
                 return Blocked(SettlementStatus.Owed, SettlementBlocker.OriginalHostMayStillWrite);
 
@@ -59,11 +52,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Observes_LiveRelease
             if (release == null) return Answer(SettlementStatus.Unavailable);
             if (release.Status == ReleaseReadStatus.Expired) return Answer(SettlementStatus.Expired);
             if (release.Status == ReleaseReadStatus.Cancelled) return Answer(SettlementStatus.Cancelled);
-            //◆ Only the origin-strict writer exclusion witnesses release: Busy or a refused origin leaves the
-            //◆  original writer unexcluded, and an unreadable probe stays unavailable rather than released.
-            //◆ The reread is given exactly the extent bound above, so the origin validates that named prefix and
-            //◆  refuses a changed or truncated one instead of answering from another extent. A pure append past
-            //◆  that end is unseen rather than refused, so nothing here promises a source that cannot grow.
+            //◆ Meaning:
+            //◆   From:       WriterExcluded on the exact reread.
+            //◆   Warrants:   Origin writer exclusion at the named extent.
+            //◆   Excludes:   Source immutability. Appends beyond the named end are outside this read.
             if (release.Status != ReleaseReadStatus.WriterExcluded)
                 return Blocked(release.Status == ReleaseReadStatus.Unavailable
                     ? SettlementStatus.Unavailable : SettlementStatus.Owed,
@@ -71,13 +63,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Observes_LiveRelease
 
             HandoffFact handoff = release.Handoff;
             if (handoff == null) return Blocked(SettlementStatus.Owed, SettlementBlocker.HandoffNotBound);
-            //◆ A basis naming no terminal fact is no durable terminal: the record admits a handoff on a nonnull
-            //◆  basis alone, so an unestablished identity here is this observer's to refuse.
             if (handoff.Terminal == null || string.IsNullOrEmpty(handoff.Terminal.FactId))
                 return Blocked(SettlementStatus.Owed, SettlementBlocker.TerminalNotDurable);
-            //◆ Both identities must be positively established before they are compared, so two absent identities
-            //◆  never match: the discharge route settles nothing without an expected terminal identity. The
-            //◆  handoff's own identity names its row, not the terminal it hands over.
+            //◆ Invariant:    An expected terminal and the handoff terminal both need established identities. The
+            //◆               handoff row identity cannot substitute.
             if (string.IsNullOrEmpty(request.ExpectedTerminalIdentity)
                 || !string.Equals(handoff.Terminal.FactId, request.ExpectedTerminalIdentity))
                 return Blocked(SettlementStatus.Owed, SettlementBlocker.TerminalMismatch);
@@ -85,15 +74,13 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Observes_LiveRelease
                 ImmutableArray<SettlementBlocker>.Empty);
         }
 
-        //◆ Never activated needs a true observed exit of the exact host and then an absent activation: the exit
-        //◆  must precede that second read, or a host still writing its header would read as never started.
+        //◆ Invariant:    Observe exact-host Exited before reading for positive activation absence. NotPresent is
+        //◆               insufficient.
         private SettlementAnswer ReadNeverActivated(SettlementRequest request, CancellationToken cancellation)
         {
             ProcessState host;
             SettlementAnswer unobserved = ObserveOriginalHost(request, cancellation, out host);
             if (unobserved != null) return unobserved;
-            //◆ Only Exited establishes that this host can no longer activate; Alive and NotPresent do not, so
-            //◆  neither opens the shortcut.
             if (host != ProcessState.Exited)
                 return Blocked(SettlementStatus.Owed, SettlementBlocker.OriginalHostMayStillWrite);
             ActivationRead activation = _record.ReadActivation(request.Execution.Root, request.Execution,
@@ -101,27 +88,25 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Observes_LiveRelease
             if (activation == null) return Answer(SettlementStatus.Unavailable);
             if (activation.Status == RecordReadStatus.Expired) return Answer(SettlementStatus.Expired);
             if (activation.Status == RecordReadStatus.Cancelled) return Answer(SettlementStatus.Cancelled);
-            //◆ A readable source holding no activation row is the positive absence of an activation. An absent
-            //◆  source states only that no record is there now and never that none existed, so it stays
-            //◆  unavailable however this host ended.
+            //◆ Meaning:
+            //◆   From:       NoActivation in a readable source after exact host exit.
+            //◆   Warrants:   Positive absence of an activation.
+            //◆   Excludes:   A missing source, which remains unavailable.
             if (activation.Status == RecordReadStatus.NoActivation)
                 return new SettlementAnswer(SettlementStatus.Settled, SettlementBasis.NeverActivated,
                     ImmutableArray<SettlementBlocker>.Empty);
-            //◆ An activation that did land owes a release this request carries no expected identity to observe.
             if (activation.Status == RecordReadStatus.Read)
                 return Blocked(SettlementStatus.Owed, SettlementBlocker.HandoffNotBound);
             return Answer(SettlementStatus.Unavailable);
         }
 
-        //◆ Observe the exact original host once: PID and birth together, one row for the one requested process.
-        //◆  NotPresent states only that no process holds that identity now and is never read as an exit; an
-        //◆  unreadable identity stays Unknown and is never a death. A null answer means the state is unestablished.
+        //◆ Invariant:    Observe the exact PID and birth once. Unknown, NotPresent and an absent answer establish no
+        //◆               exit.
         private SettlementAnswer ObserveOriginalHost(SettlementRequest request, CancellationToken cancellation,
             out ProcessState state)
         {
             state = ProcessState.Unknown;
             ProcessRef host = request.OriginalHost;
-            //◆ Without an exact identity nothing can be observed about further writing.
             if (host == null) return Blocked(SettlementStatus.Owed, SettlementBlocker.OriginalHostMayStillWrite);
             ObserveProcessesResult reading = _observation.ObserveProcesses(
                 new ObserveProcessesRequest(ImmutableArray.Create(host), request.Cut), cancellation);
@@ -137,7 +122,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Observes_LiveRelease
             return null;
         }
 
-        //◆ One process identity: the same PID born at the same instant. A reused PID is another process.
         private static bool Exact(ProcessStanding standing, ProcessRef host)
         {
             return standing != null && standing.Process != null && standing.Process.Pid == host.Pid

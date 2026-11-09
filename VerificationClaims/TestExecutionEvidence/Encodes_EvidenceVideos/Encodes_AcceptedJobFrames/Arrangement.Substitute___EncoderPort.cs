@@ -1,4 +1,4 @@
-//◆ Scripts this unit's IEncoder port and the session it issues, recording the exact arguments it received.
+//◆ Scope: Script this unit's encoder and issued session, recording the exact arguments they receive.
 //◆ Best-known arts: scripted collaborator protocol; recorded actual arguments; refusing unscripted members.
 //◇ Minimal sufficiency: only the decode-back and retirement protocol its consumers reach; no media claim.
 using System;
@@ -11,8 +11,8 @@ using Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrame
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    //◆ Every member a case did not script refuses, so a route that submits an encode, touches scratch or
-    //◆  decodes more often than the case scripted fails that case instead of passing on a default.
+    //◆ Invariant:    Unscripted calls refuse, so unexpected native submission, scratch access or extra decoding fails
+    //◆               the case.
     internal sealed class EncoderPort : IEncoder
     {
         private readonly List<DecodeBackOutcome> _decodes = new List<DecodeBackOutcome>();
@@ -44,29 +44,18 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         internal MonotonicCut BegunCut { get; private set; }
         internal string CleanedLocator { get; private set; }
 
-        //◆ One answer per later DecodeBack call, in the order the case adds them.
         internal void WillDecode(DecodeBackOutcome answer) { _decodes.Add(answer); }
 
-        //◆ Which one operation of this owner holds a completed reply no admitted delivery has taken. Abandon
-        //◆  is present because this unit now owes the ending of a session it may no longer resume, and the
-        //◆  real owner retains that reply like any other step (MediaFoundationEncoder Run/Retained at
-        //◆  NativeStep.Abandon, argument 0). Opening and Retire stay absent because the real owner retains no
-        //◆  reply for them (MediaFoundationEncoder OwnerLoop).
         private enum RetainedStep { None, Slice, Finalize, Abandon, Decode }
 
-        //◆ The real native owner's retained-operation rule, modelled for exactly ONE operation of this owner
-        //◆  (MediaFoundationEncoder Run/Retained/Deliver/OwnerLoop): that operation's FIRST call answers
-        //◆  Unfinished with `completed` already ESTABLISHED and still owned here - the body finished but the
-        //◆  caller's own cut no longer admitted the delivery - only that same operation (same step, argument and
-        //◆  session) can retrieve it afterwards, and every unrelated operation of this owner is refused Busy
-        //◆  until it does. Nothing but that delivery, or an actual retirement, ends the reservation.
-        //◆ Before that first Unfinished nothing is reserved, so the ordinary scripted answers apply: the real
-        //◆  owner publishes its retained reply only when the body actually completed.
-        //◇ This is a controlled protocol model of the owner's documented rule, driven entirely by this case's
-        //◇  own calls. It establishes nothing about Media Foundation timing, about which native step a real
-        //◇  tail came from, or about how long a real body runs; those need the owner's own native cases.
-        //◇ Opening is not modelled: a resumption with a live session issues no second Begin, and Begin does
-        //◇  not share this reservation path in the real owner either.
+        //◆ Invariant:    The first scripted retained step returns Unfinished with its exact completed reply already
+        //◆               reserved. Only the same step, argument and session may take it. Other operations are Busy
+        //◆               until delivery or actual retirement. Before that first call, ordinary scripts apply.
+        //◆ Scope:
+        //◆   Owns:       Model one retained Slice, Finalize, Abandon or Decode operation from the real owner's
+        //◆               documented delivery rule.
+        //◆   Excludes:   Opening, retirement delivery, actual Media Foundation timing, and the origin or duration of
+        //◆               any real tail.
         internal void WillRetainCompletedSlice(EncodeSlice completed) { Reserve(RetainedStep.Slice, completed); }
 
         internal void WillRetainCompletedFinalize(EncodeOutcome completed) { Reserve(RetainedStep.Finalize, completed); }
@@ -86,17 +75,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             _reserved = false;
         }
 
-        //◆ True while this owner still holds a completed reply that no admitted delivery has taken, so a
-        //◆  case can establish positively that the first Unfinished really did reserve this owner.
         internal bool RetainedReplyHeld { get { return _reserved; } }
 
-        //◆ How many times a retained reply was actually retrieved by its own operation, so a case can
-        //◆  establish that a resumption tried to retrieve it rather than merely answering something.
         internal int RetainedDeliveries { get; private set; }
 
-        //◆ What this owner's rule forces for `step`, or null when the case's ordinary script applies: this
-        //◆  operation's own first Unfinished, its own retained answer afterwards, or Busy for an unrelated
-        //◆  operation while a reply is held.
         private object Reserved(RetainedStep step, object unfinished, object busy)
         {
             if (_retaining == step)
@@ -112,8 +94,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return _reserved ? busy : null;
         }
 
-        //◆ For this owner's own session: the slice or ending answer this owner's reservation forces, or null
-        //◆  when the session's own script applies.
         internal EncodeSlice ReservedSlice(int framesWritten)
         {
             return (EncodeSlice)Reserved(RetainedStep.Slice,
@@ -137,21 +117,20 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 new EncodeOutcome(EncodeStatus.Busy, path, null, null, null));
         }
 
-        //◆ One outcome and issued session per later Begin call, in the order the case adds them. An answer
-        //◆  of Started that issues a session makes it this port's one live session until a conforming terminal.
+        //◆ Invariant:    Each scripted Started answer issues its paired session. It remains this port's one live
+        //◆               session until a conforming terminal answer.
         internal void WillBegin(EncodeOutcome answer, EncoderSessionPort session)
         {
             _openings.Add(new Opening(answer, session));
         }
 
-        //◆ Whether this port currently holds one live session, so a case can establish positively that the
-        //◆  one-live-session model is actually tracking and freeing one rather than being inert.
         internal bool LiveSessionHeld { get { return _live != null; } }
 
-        //◆ Frees this port's one live session when exactly that session reports a conforming terminal,
-        //◆  modelling the native owner's own terminal release (ROOT-NATIVE-SESSION-AND-RENDERER05): Finalized,
-        //◆  Abandoned, Failed and StartupFailed end a job session; a throw, an unestablished reply, Unfinished
-        //◆  and Owed retain it. It is not evidence that the real owner releases anything.
+        //◆ Meaning:
+        //◆   From:       Finalized, Abandoned, Failed or StartupFailed from the exact issued session.
+        //◆   Warrants:   The scripted port frees that session. Unfinished, Owed, an unestablished answer or an escape
+        //◆               retain it.
+        //◆   Excludes:   Physical resource release by the real owner.
         internal void SessionEnded(EncoderSessionPort session)
         {
             if (!ReferenceEquals(_live, session)) return;
@@ -159,24 +138,21 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             _liveJob = null;
         }
 
-        //◆ The next Begin call escapes with exactly this fault, once.
         internal void WillFailBegin(Exception thrown) { _beginFault = thrown; }
 
-        //◆ One answer per later RemoveScratch call, in the order the case adds them.
         internal void WillRemoveScratch(CleanupOutcome answer) { _cleanups.Add(answer); }
 
-        //◆ The next RemoveScratch call escapes with exactly this fault, once.
         internal void WillFailRemoveScratch(Exception thrown) { _cleanupFault = thrown; }
 
-        //◆ The next DecodeBack call escapes with exactly this fault, once.
         internal void WillFailDecode(Exception thrown) { _decodeFault = thrown; }
 
-        //◆ One answer per later Retire call, in the order the case adds them.
         internal void WillRetire(EncoderRetirement answer) { _retirements.Add(answer); }
 
-        //◆ The next DecodeBack call records its arguments, signals `entered`, then waits for `release` for
-        //◆  at most `bound` before answering; exceeding the bound fails that call rather than hanging the run.
-        //◆ Precondition: the case owns both handles and releases them on every exit, its own failure included.
+        //◆ Invariant:    The held DecodeBack records arguments and signals entry before waiting for release. A wait
+        //◆               beyond the supplied bound fails the call.
+        //◆ Duty:
+        //◆   Actor:      The case.
+        //◆   Do:         Own both rendezvous handles and release them on every exit.
         internal void WillHoldDecode(ManualResetEventSlim entered, ManualResetEventSlim release, TimeSpan bound)
         {
             _decodeEntered = entered;
@@ -197,9 +173,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 _beginFault = null;
                 throw thrown;
             }
-            //◆ One live session at a time: this job's own opening answers Started with that very session and
-            //◆  opens no second one, and any other job is Busy until a conforming terminal frees it. A scripted
-            //◆  opening is consumed only when no session is live, so a case cannot script around the model.
+            //◆ Invariant:    A matching live opening returns its exact session without consuming a scripted Begin.
+            //◆               Another attempt is Busy until an established terminal.
             if (_live != null)
             {
                 if (SameJob(_liveJob, job))
@@ -223,8 +198,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return opening.Answer;
         }
 
-        //◆ One native attempt: the same storage root, execution (the accepted digest spelling), activation,
-        //◆  merged job and attempt, which is the custody key the encoder port's own contract folds.
+        //◆ Invariant:    Attempt identity comprises root, execution digest spelling, activation, merged job and
+        //◆               attempt.
         private static bool SameJob(EncodeJob live, EncodeJob asked)
         {
             if (live == null || asked == null || live.Binding == null || asked.Binding == null) return false;
@@ -306,8 +281,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return answer;
         }
 
-        //◆ One Begin answer and the session it issues, kept as its own pair so a late or repeated opening
-        //◆  can never borrow another opening's session.
         private sealed class Opening
         {
             internal Opening(EncodeOutcome answer, EncoderSessionPort session) { Answer = answer; Session = session; }
@@ -316,13 +289,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
     }
 
-    //◆ The session an EncoderPort issues. Unscripted it is an identity only and every operation refuses, so
-    //◆  a holder that encodes through a session it was merely handed, or abandons an acting call, fails its case.
-    //◆ Abandon is scriptable only as this unit's own obligation on a session that already reported it cannot
-    //◆  resume, which is by construction not an acting call; an UNSCRIPTED Abandon still refuses outright.
-    //◇ The real owner's own closing state is not modelled: a body that left a cleanup uncertainty retires
-    //◇  that owner (MediaFoundationEncoder OwnerLoop) and every later submission is refused Busy there, so an
-    //◇  escaped ending scripted here is an escape that left no cleanup uncertainty behind it.
+    //◆ Scope:
+    //◆   Owns:       Model the exact issued session. Unscripted operations refuse; cases script Abandon only for the
+    //◆               owed ending of a session already known unresumable.
+    //◆   Excludes:   Native owner closing after unresolved cleanup. A scripted escape represents an ending with no
+    //◆               retained cleanup uncertainty.
     internal sealed class EncoderSessionPort : IEncodeSession
     {
         private readonly List<EncodeSlice> _slices = new List<EncodeSlice>();
@@ -333,8 +304,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         private Exception _abandonFault;
         private CancellationTokenSource _withdrawOnSlice;
         private EncoderPort _issuer;
-        //◆ This session's own cumulative written count, as the real session reports it: a refused or
-        //◆  unfinished answer carries the progress already established, never a fresh zero.
+        //◆ Invariant:    The script carries the same cumulative written count across refused and unfinished session
+        //◆               answers.
         private int _written;
 
         internal int EncodeCalls { get; private set; }
@@ -343,40 +314,28 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         internal TimeSpan SlicedFor { get; private set; }
         internal MonotonicCut SlicedCut { get; private set; }
 
-        //◆ One answer per later EncodeFor call, in the order the case adds them.
         internal void WillSlice(EncodeSlice answer) { _slices.Add(answer); }
 
-        //◆ The next EncodeFor call escapes with exactly this fault, once.
         internal void WillFailSlice(Exception thrown) { _sliceFault = thrown; }
 
-        //◆ One answer per later Finalize call, in the order the case adds them.
         internal void WillFinalize(EncodeOutcome answer) { _endings.Add(answer); }
 
-        //◆ The next Finalize call escapes with exactly this fault, once.
         internal void WillFailFinalize(Exception thrown) { _endingFault = thrown; }
 
-        //◆ One answer per later Abandon call, in the order the case adds them: the ending this unit owes a
-        //◆  session that reported it cannot resume. A case that scripts none still refuses every Abandon.
-        //◇ The answer set is not bounded here, and the real producer's is narrower: its own body answers
-        //◇ Abandoned, Failed or Finalized (MediaFoundationEncoder Close), and its refusal path answers Busy,
-        //◇ Expired, Unfinished or, where its owner thread cannot be started, StartupFailed (End). It can never
-        //◇ answer Unresumable, so a case scripting one would record a passing claim about a stimulus no real
-        //◇ owner produces.
+        //◆ Precondition:
+        //◆   Requires:   Use Abandoned, Failed or Finalized from Close, or Busy, Expired, Unfinished or
+        //◆               StartupFailed from End. StartupFailed can occur if the owner thread cannot start before
+        //◆               queue admission. The script permits Unresumable, which the real End cannot return.
+        //◆   By:         The case scripting the ending.
         internal void WillAbandon(EncodeOutcome answer) { _abandonings.Add(answer); }
 
-        //◆ The next Abandon call escapes with exactly this fault, once.
         internal void WillFailAbandon(Exception thrown) { _abandonFault = thrown; }
 
-        //◆ The next EncodeFor call withdraws this source before it answers: the caller is withdrawn while
-        //◆  a native call acts, scoped to that one call and not to any later one.
+        //◆ Invariant:    The next scripted EncodeFor withdraws this token before replying. Later calls are unaffected.
         internal void WillWithdrawDuringSlice(CancellationTokenSource source) { _withdrawOnSlice = source; }
 
-        //◆ Recorded by the port that issued this session, so a conforming terminal frees that port's one
-        //◆  live session. A session no port issued reports to nobody.
         internal void IssuedBy(EncoderPort issuer) { _issuer = issuer; }
 
-        //◆ Reports a conforming terminal to the issuing port: Finalized, Abandoned, Failed and StartupFailed
-        //◆  end a job session, while an unestablished answer, Unfinished, Owed and an escaped fault retain it.
         private void Report(EncodeStatus status)
         {
             if (_issuer == null) return;
@@ -399,8 +358,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 _sliceFault = null;
                 throw thrown;
             }
-            //◆ This session's own operations share its issuing owner's one reservation, exactly as the real
-            //◆  session and decode share MediaFoundationEncoder's single retained reply.
             EncodeSlice held = _issuer == null ? null : _issuer.ReservedSlice(_written);
             if (held != null)
             {

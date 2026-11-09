@@ -1,4 +1,4 @@
-//◆ Checks shared comment and role-dependent header syntax.
+//◆ Scope: Checks shared comment and role-dependent header syntax.
 //◆ Best-known arts: small grammar; one validation source.
 //◇ Minimal sufficiency: checks form only; no prose classifier or file exception registry.
 using System;
@@ -14,11 +14,11 @@ namespace Mega.ArchitectureChecks
 
     internal static class CommentGrammar
     {
-        //◆ A comment is one whole source line of this form. Spaces after the symbol are layout.
         private static readonly Regex Form = new Regex("^//[◆◇] +\\S", RegexOptions.CultureInvariant);
 
-        //◆ Check form, whole-line position and 120 source columns; meaning stays review. Disabled/directive message
-        //◆ text (#region, #warning, #error) hold no comment trivia, so a comment inside them is not seen.
+        //◆ Scope:
+        //◆   Owns:       Whole-line comment form and 120 source columns.
+        //◆   Excludes:   Meaning, disabled text and directive messages, which supply no comment trivia.
         internal static IEnumerable<KeyValuePair<TextSpan, string>> Violations(SyntaxTree tree,
             HeaderRequirement header = HeaderRequirement.None)
         {

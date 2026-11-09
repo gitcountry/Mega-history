@@ -1,4 +1,4 @@
-//◆ Read one bounded settings file under the original caller cut.
+//◆ Scope: Read one bounded settings file under the original caller cut.
 //◆ Best-known arts: bounded I/O; resource ownership.
 //◇ Minimal sufficiency: the port reads bytes rather than inventing valid policy or fallback.
 using System.Threading;
@@ -11,11 +11,19 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
         SettingsSnapshot Read(MonotonicCut cut, CancellationToken cancellation);
     }
 
-    //◆ Read: the whole file's bytes, exactly, at most SettingsFile.CeilingBytes. Absent: no file at the
-    //◆  location, positively observed in a reachable parent directory. TornReplacement: the bytes read did not
-    //◆  match the length found at open, an established failure to obtain one stable whole snapshot. Unavailable: any
-    //◆  other failed, denied or indeterminate query (a missing parent, a sharing conflict, a file over the ceiling),
-    //◆  or the caller withdrew. Expired: the caller's cut lapsed first. Only Read carries bytes.
+    //◆ Duty:
+    //◆   Actor:      Settings-file provider.
+    //◆   Do:         Read one whole version of at most SettingsFile.CeilingBytes under the original cut and token.
+    //◆ Meaning:
+    //◆   From:       Absent.
+    //◆   Warrants:   No file at the location in a reachable parent.
+    //◆ Meaning:
+    //◆   From:       TornReplacement.
+    //◆   Warrants:   The held version’s read disagreed with its length at open.
+    //◆ Meaning:
+    //◆   From:       Unavailable.
+    //◆   Warrants:   Other refused or indeterminate I/O, over-ceiling, or withdrawal.
+    //◆ Invariant:    Expiry takes precedence. Only Read carries bytes.
     internal enum SettingsReadStatus { Read, Absent, TornReplacement, Unavailable, Expired }
 
     internal sealed class SettingsSnapshot

@@ -1,4 +1,4 @@
-//◆ Scripts the shared pure bounds answers and records whether each rule was invoked at all.
+//◆ Scope: Scripts shared window-rule answers and records which ports capture invokes.
 //◆ Best-known arts: one-collaborator protocol substitute; recorded interaction; independent expected values.
 //◇ Minimal sufficiency: supplies decisions and one test rendezvous; arithmetic and union stay in the rule unit.
 using System;
@@ -11,12 +11,11 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Conducts_CaptureLifecycle
 {
-    //◆ The window rules are a received port, so a case states the extents it expects independently
-    //◆  and this substitute answers exactly those. Counting the calls is what lets a case assert that a
-    //◆  boundary asking for no footage never invoked the bounds rule, and that the closed-window union is the
-    //◆  ONLY source of this capture's jobs.
-    //◆ This substitute establishes only what capture passed to the rules and what it did with their answers.
-    //◆  The lead-in arithmetic, the clamping and the real overlap union are the rule unit's own claims.
+    //◆ Meaning:
+    //◆   From:       Scripted extents and retained calls.
+    //◆   Warrants:   The case can distinguish a no-footage boundary that skips the bounds rule from one that invokes
+    //◆               it.
+    //◆   Excludes:   Lead-in arithmetic, clamping, overlap union or recovery job creation.
     internal sealed class WindowRuleCalls : IWindowRules, IWindowUnion
     {
         private readonly CaptureLifecycleArrangement.Calls _journal;
@@ -72,9 +71,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return _onStart;
         }
 
-        //◆ The execution-boundary extent is this port's own answer too, so a case states the extent it expects
-        //◆  independently and reads back exactly what this capture handed over: the held protections it copied
-        //◆  and the cause's own observation. The rule's own arithmetic stays with its own unit test.
+        //◆ Meaning:
+        //◆   From:       The execution-boundary rule call.
+        //◆   Warrants:   The substitute records the protection values and the cause observation capture supplied.
+        //◆   Excludes:   Physical custody or the rule's extent arithmetic.
         public WindowDecision OnExecutionBoundary(CaptureTerms terms, ImmutableArray<ProtectionSpec> held,
             ObservationTime observed)
         {

@@ -1,4 +1,4 @@
-//◆ Bounded typed pages of one fixed source prefix; visibility is not a prior durable acknowledgement.
+//◆ Scope: Bounded typed pages of one fixed source prefix; visibility is not a prior durable acknowledgement.
 using System.Collections.Immutable;
 
 namespace Mega.TestExecution.Keeps_ExecutionFacts
@@ -53,7 +53,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             Lifecycle,
             RecordingClosed,
             Handoff,
-            //◆ A reserved format slot: no fact carries it, and removing it would shift every later kind's code.
+            //◆ Invariant:    The reserved format slot remains empty so later kinds keep their codes.
             TailRepair,
             Finalized,
             Publication,
@@ -113,8 +113,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             JobProgress jobProgress,
             QualifiedArtifact artifact,
             InputAbsence inputAbsence,
-            //◆ Trailing and optional so every existing positional caller, in and out of this owner, keeps
-            //◆  compiling unchanged; no adapter or second constructor was added for it.
             UnassignedDiagnostics sessionDiagnostics = null)
         {
             Sequence = sequence;
@@ -207,7 +205,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         public RecordFault Fault { get; }
         public ActivationSnapshot Activation { get; }
         public RecordPrefix Commands { get; }
-        //◆ True only when the intact stream head names a recognized Record format family at an unsupported version.
+        //◆ Meaning:
+        //◆   From:       UnsupportedFormat.
+        //◆   Warrants:   The intact head names a recognized Record family at an unsupported version.
         public bool UnsupportedFormat { get; }
     }
 }

@@ -1,4 +1,4 @@
-//◆ Owns a suspended pinned Chrome root in a kill-on-close Job with no inherited handles.
+//◆ Scope: Own a pinned suspended Chrome root in a kill-on-close Job with no inherited handles.
 //◆ Best-known arts: OS containment; explicit process ownership.
 //◇ Minimal sufficiency: This is Unit cleanup machinery, not B1 or Product proof.
 using System;
@@ -14,8 +14,7 @@ using Mega.TestExecution.Controls_OwnedProcesses;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    //◆ the one pinned local proof image: Chrome for Testing 149.0.7827.55 at this path, verified by
-    //◆  its SHA-256 before every use; never a system Chrome substitute or a download.
+    //◆ Precondition: Use pinned Chrome for Testing 149.0.7827.55 and verify its exact hash before use.
     internal static class PinnedChrome
     {
         internal const string Image = @"C:\MegaTools\ms-playwright\chromium-1228\chrome-win64\chrome.exe";
@@ -33,8 +32,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◆ a fresh directory under this run's own TEMP (the acceptance route sets it per launched
-        //◆  process), so profiles never land in a shared or default location.
+        //◆ Invariant:    Profiles use an owned directory beneath the acceptance process’s TEMP.
         internal static string ProfileRoot()
         {
             string root = Path.Combine(Path.GetTempPath(), "mega-chrome-profiles");
@@ -43,35 +41,17 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
     }
 
-    //◆ Launch creates the image suspended with bInheritHandles false, assigns it to this arrangement's
-    //◆  kill-on-close Job, then resumes it, so Chrome and every descendant are contained before running; the start
-    //◆  time comes from the retained handle. Retire terminates the Job, observes the root's exit through that
-    //◆  handle, and returns a still-held driver pin only after observing that handle signal too, so its Retired
-    //◆  carries the same meaning the shipping box's does.
-    //◆ The provider reaches Launch (its requested containment is kept for the case), ObserveContainedMembers
-    //◆  (counted; it answers Observed with the root alone and Partial coverage, ObservedAt not established, since the
-    //◆  provider never reads that answer), Retire, and now Register and ReleaseExited for the one SDK driver it
-    //◆  authenticates; Intervene still fails the case if called.
-    //◆ Register and ReleaseExited are real handle work, not stubs: Register opens the announced identifier
-    //◆  and admits it only on an exact creation-time match, and ReleaseExited answers Released only after it
-    //◆  observed that handle signal. Neither ever answers success unconditionally, discovers a process, or acts on
-    //◆  an identity it does not hold.
-    //◆ Proof limit: everything here is this arrangement's own mechanical custody over real handles. A case
-    //◆  using it proves the provider's own driver handshake, pin and exit accounting against a real driver; it is
-    //◆  never evidence about the shipping Controls_OwnedProcesses implementation or B1 containment, whose public
-    //◆  join remains owed to the Pair.
-    //◆ Where it is still less strict than that port, named rather than implied: it holds one pin for one
-    //◆  scope instead of a registry of claims per scope, it has no acquisition slot so it refuses a concurrent
-    //◆  registration busy rather than queueing it, and it observes only its own single launched root and single
-    //◆  driver. It is therefore more permissive at Register than production in those respects, and a case passing
-    //◆  here does not establish that production admits the same identity.
+    //◆ Scope:
+    //◆   Owns:       Real Chrome tree containment and a retained exact driver pin. Launch suspended, contain before
+    //◆               resume, and establish creation from the held handle. Register and release perform real handle
+    //◆               observations.
+    //◆   Excludes:   Shipping B1 registry, acquisition slot or admission. This arrangement holds one scope and pin,
+    //◆               refuses busy registration, and observes only the launched root with Partial member coverage.
     internal sealed class JobLaunchedChrome : IOwnedProcessControl, IDisposable
     {
         private readonly object _gate = new object();
         private IntPtr _job;
         private IntPtr _process;
-        //◆ the one driver pin this arrangement holds for the provider: an actual process handle to the
-        //◆  exact identity the provider authenticated, and the identity it was opened for.
         private IntPtr _driverPin;
         private ProcessRef _driver;
         private ProcessRef _root;
@@ -84,24 +64,18 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         internal int Launches { get { lock (_gate) return _launches; } }
         internal int Observations { get { lock (_gate) return _observations; } }
-        //◆ how many driver identities this arrangement admitted and how many pins it returned after an
-        //◆  observed exit; a case reads them to tell an unregistered driver from a registered one left unjoined.
+        //◆ Invariant:    Count admitted identities separately from pins returned after observed exit, to distinguish
+        //◆               unregistered from unjoined.
         internal int Registrations { get { lock (_gate) return _registrations; } }
         internal int Releases { get { lock (_gate) return _releases; } }
         internal bool DriverPinHeld { get { lock (_gate) return _driverPin != IntPtr.Zero; } }
-        //◆ the exact identity this arrangement adopted, so a case can ask this port about it by reference
-        //◆  rather than rebuilding one from a pid.
         internal ProcessRef Driver { get { lock (_gate) return _driver; } }
 
-        //◆ Drops this arrangement's driver pin without terminating that process, and reports under the same
-        //◆  lock whether the handle was signalled at the instant it went away. That is exactly what a real scope
-        //◆  retirement by the pin's owner leaves behind for a later caller: the entry is gone, so ReleaseExited
-        //◆  answers NoPin, and NoPin says nothing at all about whether the process exited.
-        //◆ wasSignalled false therefore establishes positively, from this arrangement's own retained
-        //◆  handle, that the process was still running at the moment its pin was dropped. It is not counted as a
-        //◆  release, because nothing was released after an observed exit.
-        //◇ A case needs this premise to exist before it can require a refusal of it; asserting the premise
-        //◇  without establishing it would be the same defect as asserting an unestablished caret.
+        //◆ Meaning:
+        //◆   From:       Dropped pin without termination
+        //◆   Warrants:   NoPin afterward. An unsignalled retained handle positively establishes that the exact process
+        //◆               was still running at drop.
+        //◆   Excludes:   An observed exit or successful release.
         internal bool DropDriverPinWithoutTerminating(out bool wasSignalled)
         {
             wasSignalled = false;
@@ -117,18 +91,16 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
         internal ProcessContainment? Containment { get { lock (_gate) return _containment; } }
 
-        //◆ when set, this arrangement adopts no driver identity and answers the refusal the production port
-        //◆  itself gives once its scope has been retired. Nothing else changes: the provider's own handshake still
-        //◆  runs and completes, so the case that sets it reaches the real state of an authenticated driver that no
-        //◆  owner adopted. It is inert unless a case sets it, and it fabricates no success anywhere.
+        //◆ Invariant:    Script only the scope-closed registration refusal. The provider’s authentication still runs.
         internal bool RefusesDriverRegistration { get; set; }
-        //◆ the identifier this arrangement was last asked to adopt, whatever it answered, so a case can
-        //◆  reach the exact process the provider authenticated instead of searching for one. It is the request's own
-        //◆  value and is no evidence at all about that process.
+        //◆ Meaning:
+        //◆   From:       RegistrationAsked
+        //◆   Warrants:   The exact requested identifier.
+        //◆   Excludes:   Proof of identity, birth or adoption.
         internal int RegistrationAsked { get { lock (_gate) return _registrationAsked; } }
 
-        //◆ when set, the observation with this ordinal and every later one first waits SlowObservation
-        //◆  (real time, outside the gate), so a case can tell whether a provider call waits for its observation.
+        //◆ Invariant:    After SlowFrom, wait outside the gate so tests can distinguish a caller waiting on
+        //◆               observation.
         internal int SlowFrom { get; set; } = int.MaxValue;
         internal TimeSpan SlowObservation { get; set; }
         internal ProcessRef Root { get { lock (_gate) return _root; } }
@@ -167,14 +139,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◆ Settles this scope the way the shipping box's own cleanup settles one: the Job is terminated and
-        //◆  the root's exit observed through the retained handle, and a driver pin still held is released only after
-        //◆  this arrangement observed that exact handle signal. Retired therefore establishes, for every member this
-        //◆  arrangement ever admitted, an observed exit followed by a released pin; a member not so observed stays
-        //◆  in StillOwned and the answer is Owed. An empty StillOwned with Owed establishes nothing either way.
-        //◆ It never terminates the driver: that process is the SDK's to end, and this call only waits out the
-        //◆  exit the SDK's own disposal causes. Where the shipping box first requests a kill on every held pin, this
-        //◆  is the weaker action with the same answer, named here rather than implied.
+        //◆ Invariant:    Terminate this Job and observe its root exit through the retained handle. A driver pin is
+        //◆               returned only after observed signal; otherwise keep it Owed. Unlike shipping cleanup, this
+        //◆               arrangement waits for SDK disposal instead of terminating the driver.
         public RetireOwnedResult Retire(RetireOwnedRequest request, CancellationToken cancellation)
         {
             lock (_gate)
@@ -204,8 +171,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◆ a native loss of the exact root alone (its children are left to end by themselves or by
-        //◆  Retire), for the distinct-loss case.
         internal void KillRoot()
         {
             lock (_gate)
@@ -221,19 +186,13 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             get { lock (_gate) return _process != IntPtr.Zero && WaitForSingleObject(_process, 0) == 0; }
         }
 
-        //◆ The one stimulus no existing member of this arrangement can stage: the exact registered driver,
-        //◆  stopped the way a scope owner stops an adopted member, while this arrangement still holds its pin.
-        //◆  The retained pin is opened Synchronize|QueryLimitedInformation and therefore cannot terminate, so
-        //◆  this opens its own terminate-capable handle for the RETAINED identity and refuses unless that
-        //◆  handle's own creation time equals the registered one to the tick — the same equality Register admits
-        //◆  by, so a recycled identifier is never targeted and a pid alone never targets anything.
-        //◆ The exit is then observed through the RETAINED pin, which is the handle whose identity this
-        //◆  arrangement established, bounded by its own existing driver-exit wait; the answer is that observation
-        //◆  and nothing weaker. The pin stays held, so the ordinary Retire still releases it only after its own
-        //◆  observed exit, and only the temporary handle is closed here.
-        //◆ Proof limit: this is this arrangement's own mechanical stop of one process it holds. It is NOT the
-        //◆  shipping Controls_OwnedProcesses cleanup and claims nothing about it: no registry, claim, cleanup
-        //◆  budget, Job or scope closure is involved, and no process is discovered.
+        //◆ Duty:
+        //◆   Actor:      Arrangement
+        //◆   Do:         Open a temporary terminate-capable handle for the registered identity, revalidate exact birth,
+        //◆               then observe exit through the retained pin. Keep that pin for ordinary Retire.
+        //◆ Scope:
+        //◆   Owns:       Mechanical exact-process stop.
+        //◆   Excludes:   Shipping B1 registry, cleanup budget, Job or scope closure.
         internal bool KillDriver()
         {
             int pid;
@@ -263,7 +222,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return WaitForSingleObject(pin, DriverExitWaitMilliseconds) == 0;
         }
 
-        //◆ the Job's own accounting of processes still active (every Chrome descendant included).
         internal int ActiveProcesses()
         {
             lock (_gate)
@@ -275,10 +233,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◆ closing the kill-on-close Job ends anything left; the case still asserts its own cleanup first.
-        //◆  A driver pin still held is closed here too, which releases this arrangement's handle without
-        //◆  terminating that process: the driver is the SDK's to end, and an unreleased pin at disposal is the
-        //◆  case's own failure to have joined it, not something disposal may claim it joined.
+        //◆ Invariant:    Dispose’s kill-on-close is a safety net, not a successful test join. Closing an unreleased
+        //◆               driver pin does not stop the SDK driver.
         public void Dispose()
         {
             lock (_gate)
@@ -305,27 +261,14 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◆ Adopts the one exact process the provider authenticated, by opening a handle to the announced
-        //◆  identifier and admitting it only when that handle's own creation time equals the supplied expected start
-        //◆  time to the tick. A mismatch is AlreadyExited, because the identifier is then held by another process and
-        //◆  is never adopted; an unopenable or unreadable identifier is Unavailable. The handle is retained as this
-        //◆  arrangement's one driver pin so its exit can later be observed through it.
-        //◆ Nothing here discovers a process: no scan, no image or parent matching, and an identifier alone
-        //◆  never admits anything. A second registration while a pin is held is refused busy, because this
-        //◆  arrangement holds exactly one driver.
-        //◆ Proof limit: this is the arrangement's own mechanical pin over real handles, so a case using it
-        //◆  proves the provider's handshake and exit accounting against a real driver. It is never evidence about the
-        //◆  shipping Controls_OwnedProcesses implementation, whose own public join stays owed to the Pair.
+        //◆ Invariant:    Admit only the announced identity whose held handle exactly matches expected birth. Mismatch
+        //◆               is AlreadyExited; unavailable handle or birth is Unavailable. No search. Refuse another
+        //◆               registration while the pin is held.
         public RegisterResult Register(RegisterRequest request, CancellationToken cancellation)
         {
-            //◆ the same refusals the production port makes before any native call: a malformed request, and
-            //◆  an expected start time before the FILETIME epoch, which no Windows creation time can be, so no
-            //◆  identity was ever established.
             if (request == null || request.Scope == null || string.IsNullOrEmpty(request.Scope.ScopeId) || request.Pid <= 0
                 || request.ExpectedStartTime.UtcTicks < FileTimeEpochTicks) return new RegisterResult(RegisterStatus.Refused, null, OwnedRefusal.Invalid);
             lock (_gate) _registrationAsked = request.Pid;
-            //◆ the scope-closed refusal, before any native call and before anything is held: no pin, no
-            //◆  identity and no accounting of a registration that did not happen.
             if (RefusesDriverRegistration) return new RegisterResult(RegisterStatus.Refused, null, OwnedRefusal.RetiredScope);
             CutEnd before = request.Cut.End(TimeProvider.System.GetElapsedTime(request.Cut.EntryTimestamp), cancellation.IsCancellationRequested);
             if (before != CutEnd.None) return new RegisterResult(before == CutEnd.Expired ? RegisterStatus.Expired : RegisterStatus.Cancelled, null, OwnedRefusal.None);
@@ -342,9 +285,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 return new RegisterResult(RegisterStatus.Unavailable, null, OwnedRefusal.None);
             }
             var observed = new DateTimeOffset(DateTime.FromFileTimeUtc(creation), TimeSpan.Zero);
-            //◆ the production port's own decision order after its pin: a start time other than the expected
-            //◆  one is AlreadyExited, this host process's own identity is Invalid, and an identity whose one exit
-            //◆  observation already shows it exited is never admitted.
             if (observed.UtcTicks != request.ExpectedStartTime.UtcTicks)
             {
                 CloseHandle(pin);
@@ -380,16 +320,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             throw new NotSupportedException("the provider never intervenes on a process");
         }
 
-        //◆ Returns the driver pin only after this arrangement observed that exact process exit through its
-        //◆  own retained handle, by ONE instant poll of the handle's signalled state and never a wait, so a caller
-        //◆  gets the same answer shape the production port gives: the cut is read elapsed first, then cancellation;
-        //◆  an identity this arrangement does not hold answers NoPin, which says nothing about that process's exit;
-        //◆  an unsignalled handle keeps its pin and answers Owed. It never terminates, reopens or adopts anything.
-        //◇ The port's own word is "Passively"; the "never a wait" documentation lives at the production
-        //◇  Mechanism (NativeProcessHost.cs: "Zero timeout: an instant poll of the process object's signalled
-        //◇  state, never a wait"). An adapter that waited would answer Released in the one window production
-        //◇  answers Owed, and a green case would then not establish what shipping needs. Convergence across
-        //◇  contract-permitted retries is the case's business, not this Mechanism's.
+        //◆ Invariant:    ReleaseExited polls the retained exact handle once under elapsed-first cut/token. NoPin proves
+        //◆               nothing. Unsignalled stays Owed. Waiting would accept a case shipping correctly refuses.
         public ExitPinRelease ReleaseExited(ProcessRef process, MonotonicCut cut, CancellationToken cancellation)
         {
             CutEnd before = cut.End(TimeProvider.System.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
@@ -415,7 +347,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return ExitPinRelease.Released;
         }
 
-        //◆ one instant poll of the handle's signalled state; never a wait.
         private static bool Signalled(IntPtr handle)
         {
             return WaitForSingleObject(handle, 0) == 0;
@@ -447,26 +378,24 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return quoted.Append('\\', slashes * 2).Append('"').ToString();
         }
 
-        //◆ how long the arrangement waits for its root to exit after its own kill.
-        //◇ Generous, because under heavy machine load a terminated Chrome root was seen to take more than 20 s.
+        //◇ Reason:
+        //◇   Choice:     Leave headroom for root exit.
+        //◇   Because:    A terminated Chrome root may take longer under machine load.
         internal const uint ExitWaitMilliseconds = 60000;
-        //◆ how long a scope retirement here waits out a held driver pin's exit before reporting that driver
-        //◆  still owned. It is a wait only inside Retire; ReleaseExited still polls once and never waits.
         internal const uint DriverExitWaitMilliseconds = 30000;
         private const uint CreateSuspended = 0x00000004;
         private const uint CreateNoWindow = 0x08000000;
         private const uint KillOnJobClose = 0x00002000;
         private const int BasicAccountingInformation = 1;
         private const int ExtendedLimitInformation = 9;
-        //◆ the least access a driver pin needs: wait on the object for its exit, and read its creation
-        //◆  time to confirm the identity. No terminate and no memory or token right is requested.
+        //◆ Invariant:    A driver pin has wait and query rights, not termination; the stop stimulus uses a separate
+        //◆               exact handle.
         private const int Synchronize = 0x00100000;
         private const int QueryLimitedInformation = 0x1000;
-        //◆ requested only on the temporary handle KillDriver opens for an already-registered identity; the
-        //◆  retained pin's own access is unchanged and still carries no terminate right.
         private const int ProcessTerminate = 0x0001;
-        //◆ 1601-01-01T00:00:00Z, the FILETIME epoch, in UtcTicks: the production port's own floor for an
-        //◆  expected start time, below which no identity was ever established.
+        //◇ Assumption:
+        //◇   Source:     Windows FILETIME
+        //◇   Fact:       Birth before 1601-01-01 UTC is not a valid expected creation time.
         private const long FileTimeEpochTicks = 504911232000000000;
 
         [StructLayout(LayoutKind.Sequential)]

@@ -1,4 +1,4 @@
-//◆ Proves automatic cohort settlement before a later execution can trigger work.
+//◆ Scope: Proves automatic cohort settlement before a later execution can trigger work.
 //◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
 //◇ Minimal sufficiency: One finite cohort avoids a global work-progress dashboard.
 using System;

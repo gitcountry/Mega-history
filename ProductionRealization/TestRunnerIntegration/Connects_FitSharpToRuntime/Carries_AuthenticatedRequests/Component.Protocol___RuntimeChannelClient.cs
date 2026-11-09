@@ -1,4 +1,4 @@
-//◆ Carries bounded fixture request-reply exchanges over authenticated transport.
+//◆ Scope: Carries bounded fixture request-reply exchanges over authenticated transport.
 //◆ Best-known arts: request-reply; correlation identity.
 //◇ Minimal sufficiency: one transport exchange; no automatic replay of uncertain work.
 using System;
@@ -8,19 +8,23 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
-    //◆ Send carries the frame's payload bytes unchanged within the frame bound: it adds, drops, defaults
-    //◆  or rewrites no field, so an Activate frame's predecessor acknowledgement reaches the server exactly as the
-    //◆  fixture encoded it.
-    //◆ Protocol: Connect is attempted once; a later Connect only reports it (Connected, else Unavailable).
-    //◆  Send writes one ChannelEnvelope request (OverBound before any write when it exceeds the frame bound) and reads
-    //◆  until the reply with the request's own id: a reply for another id is the late answer of an earlier Send that
-    //◆  ended at its cut, and is dropped. The reply's status and payload come back as the host wrote them (Answered,
-    //◆  OverBound for a host Busy, or Undelivered, each unchanged, never remapped). OverBound is answered only by
-    //◆  that local refusal before any write and by a decoded host Busy. After the write, a transport Expired answers
-    //◆  Expired and any other end Cancelled when the caller's token was cancelled, otherwise Disconnected; a read that
-    //◆  met an over-bound frame, or an undecodable reply (a host-forbidden or undeclared tag included), answers
-    //◆  Disconnected and ends later Sends: the request may have been dispatched, so it is never Busy and never safe to
-    //◆  replay. A Retire frame follows IChannelClient.Send's one-way rule.
+    //◆ Invariant:    Send carries bounded payload bytes unchanged, including the encoded predecessor acknowledgement.
+    //◆ Meaning:
+    //◆   From:       Connect after its first attempted connection.
+    //◆   Warrants:   Connected only while that attempt connected and the client has not ended. Otherwise Unavailable.
+    //◆ Duty:
+    //◆   Actor:      Channel client.
+    //◆   Do:         Write one envelope. Refuse a locally over-bound request before writing. Drop any decoded reply
+    //◆               with a different request ID and keep reading under the same cut. Return the matching host status
+    //◆               and payload unchanged.
+    //◆ Meaning:
+    //◆   From:       An expired transport operation or an ended exchange.
+    //◆   Warrants:   Transport Expired answers Expired. Another transport end answers Cancelled if the caller withdrew,
+    //◆               otherwise Disconnected.
+    //◆ Duty:
+    //◆   When:       A read returns an over-bound frame or a malformed reply envelope.
+    //◆   Actor:      Channel client.
+    //◆   Do:         Answer Disconnected and close Send admission. The request might already have reached dispatch.
     internal sealed class RuntimeChannelClient : IChannelClient
     {
         private readonly ITransport _transport;

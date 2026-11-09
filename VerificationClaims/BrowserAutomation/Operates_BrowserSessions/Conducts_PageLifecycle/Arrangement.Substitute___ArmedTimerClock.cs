@@ -1,4 +1,4 @@
-//◆ Reports timer creation and Change arming, permits early firing and controls clock readings.
+//◆ Scope: Observe timer creation and arming while controlling early wakes and readings.
 //◆ Best-known arts: deterministic rendezvous; controlled logical time.
 //◇ Minimal sufficiency: Cases advance after the subject waits, without a scheduling simulator.
 using System;
@@ -9,9 +9,8 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    //◆ readings move only when a case calls Advance; an armed timer fires on that Advance's thread. With
-    //◆  an early offset every arming fires that much before its requested due time (never below 1 ms), as a platform
-    //◆  timer whose queue runs ahead of the clock may; the requested due time is what AwaitArmed counts.
+    //◆ Invariant:    Time moves only on Advance and its thread fires armed timers. Early offset advances the wake,
+    //◆               never below 1 ms. AwaitArmed counts the requested due time.
     internal sealed class ArmedTimerClock : FakeTimeProvider
     {
         internal static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(20);
@@ -35,8 +34,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return new RecordingTimer(this, timer);
         }
 
-        //◆ blocks (bounded by a real-time watchdog) until `count` armings with exactly this requested due
-        //◆  time have been made in total.
+        //◆ Meaning:
+        //◆   From:       AwaitArmed
+        //◆   Warrants:   Wait under a real watchdog for the cumulative number of exact due-time armings.
         internal void AwaitArmed(TimeSpan due, int count)
         {
             DateTime deadline = DateTime.UtcNow + Watchdog;

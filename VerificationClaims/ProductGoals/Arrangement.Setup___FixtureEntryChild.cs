@@ -1,4 +1,4 @@
-//◆ Dispatches the test executable to its one explicit neutral or GIGA course mode.
+//◆ Scope: Dispatches the test executable to its one explicit neutral or GIGA course mode.
 //◆ Best-known arts: explicit protocol dispatch; failure propagation.
 //◇ Minimal sufficiency: One child entry replaces extra per-course executables.
 using System;
@@ -6,15 +6,14 @@ using System.IO;
 
 namespace Mega.Tests.ProductGoals
 {
-    //◆ Only explicit fixture/recovery-watch/slim/GIGA argument vectors dispatch; malformed input exits Usage.
-    //◆ The sole Main passes each course result unchanged; it supplies no course verdict.
+    //◆ Invariant:    Only explicit fixture, recovery-watch, Slim and GIGA vectors dispatch. Malformed input exits
+    //◆               Usage. Main returns the course result unchanged.
     public static class FixtureEntryChild
     {
         public const int Completed = 0;
         public const int Usage = 2;
         public const int Faulted = 6;
 
-        //◆ Resolves this dispatch executable beside the test assembly for callers using the child entry.
         public const string Executable = "Mega.Tests.ProductGoals.exe";
 
         public static string ExecutablePath
@@ -29,9 +28,9 @@ namespace Mega.Tests.ProductGoals
                 if (args.Length == 3 && args[0] == "fixture") return FixtureSteps.Run(args[1], args[2]);
                 if (args.Length == 3 && args[0] == "recovery-watch") return RecoveryWatch.Run(args[1], args[2]);
                 if (args.Length == 5 && args[0] == "slim") return SlimSteps.Run(args[1], args[2], args[3], args[4]);
-                //◆ An optional sixth "slim" argument is this caller's own explicit inner steps budget in
-                //◆  milliseconds; a strict positive decimal parse runs before the stock runner ever starts, so
-                //◆  a malformed, zero, negative or overflowing value exits Usage with nothing launched.
+                //◆ Precondition:
+                //◆   Requires:   An optional sixth Slim argument is positive ASCII decimal milliseconds within Int32.
+                //◆   By:         Reject invalid input as Usage before stock-runner launch.
                 if (args.Length == 6 && args[0] == "slim")
                 {
                     int stepsBudgetMs;
@@ -49,7 +48,6 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ ASCII decimal digits only, 1 to int.MaxValue, overflow checked; anything else is malformed.
         private static bool PositiveMilliseconds(string text, out int milliseconds)
         {
             milliseconds = 0;

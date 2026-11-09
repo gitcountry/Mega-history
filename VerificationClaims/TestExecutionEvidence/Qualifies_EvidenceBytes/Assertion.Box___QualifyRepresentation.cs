@@ -1,4 +1,4 @@
-//◆ Checks public qualification/retirement with real rooted candidate reads and platform decoding.
+//◆ Scope: Checks public qualification and retirement with real candidate files and the platform decoder.
 //◆ Best-known arts: public-contract integration tests.
 //◇ Minimal sufficiency: owned candidate files and injected clock; no private-unit shortcut.
 using System;
@@ -43,7 +43,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
             }
         }
 
-        //◇ Twin: once the writer closes, the same candidate qualifies.
         [Fact]
         public void QualifyRepresentation_AnswersUnavailableChanged_WhenAWriterHoldsTheCandidate()
         {
@@ -67,8 +66,11 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
             }
         }
 
-        //◆ A Qualified answer reports no measurements of its own, so what proves the real decoder measured THIS
-        //◆  candidate is the bound either side of its exact size: 63x40 and 64x39 are over bound, 64x40 is not.
+        //◆ Meaning:
+        //◆   From:       A real 64-by-40 JPEG with each dimension ceiling one pixel below its size, then both ceilings
+        //◆               at its size.
+        //◆   Warrants:   The public qualification answer enforces the candidate's width and height ceilings.
+        //◆   Excludes:   Proof of native measurement. Framing refuses both over-bound requests before decoding.
         [Fact]
         public void QualifyRepresentation_QualifiesARealJpeg_OnlyWithinItsOwnMeasuredDimensions()
         {
@@ -82,7 +84,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
                     AssertAnswer(QualificationStatus.Refused, QualificationRefusal.OverBound, box.Qualification.QualifyRepresentation(JpegRequest(file, jpeg, new RepresentationBounds(1 << 20, 63, 40)), CancellationToken.None));
                     AssertAnswer(QualificationStatus.Refused, QualificationRefusal.OverBound, box.Qualification.QualifyRepresentation(JpegRequest(file, jpeg, new RepresentationBounds(1 << 20, 64, 39)), CancellationToken.None));
                     Assert.Equal(QualificationStatus.Qualified, box.Qualification.QualifyRepresentation(JpegRequest(file, jpeg, new RepresentationBounds(1 << 20, 64, 40)), CancellationToken.None).Status);
-                    //◆ And the exact bytes still have to be the producer's own: one wrong digest is refused.
                     AssertAnswer(QualificationStatus.Refused, QualificationRefusal.BindingMismatch, box.Qualification.QualifyRepresentation(new QualificationRequest(file, new ContentBinding(jpeg.Length, Sha256Hex(JpegSamples.Jpeg(8, 8))), Bounds, Cut(TimeProvider.System)), CancellationToken.None));
                 }
                 finally
@@ -92,8 +93,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
             }
         }
 
-        //◇ the producer bound each of these bytes, so only the representation refuses them; the bound equal
-        //◇  to the JPEG's size is the qualifying twin.
+        //◇ Reason:
+        //◇   Choice:     Bind each negative specimen to its own producer digest.
+        //◇   Because:    Otherwise a binding refusal could prevent the intended representation check.
         [Fact]
         public void QualifyRepresentation_RefusesTruncatedForeignAndOversizedImages()
         {

@@ -1,4 +1,4 @@
-//◆ Checks actual contained-browser retirement and separately observed control/member loss.
+//◆ Scope: Checks actual contained-browser retirement and separately observed control/member loss.
 //◆ Best-known arts: real-owner integration; causal process intervention.
 //◇ Minimal sufficiency: One owned root proves native retirement without a full runner course.
 using System;
@@ -13,18 +13,18 @@ using Xunit;
 
 namespace Mega.Tests.CooperationGuarantees
 {
-    //◆ each case holds its own exact handle to the B1 root before the retirement boundary, so the real host
-    //◆  observer establishes the exit after B1 releases its pin. Retirement accepts either outcome of B1's kill racing
-    //◆  the provider's own connection cut; the control loss is provoked deterministically only through B1's
-    //◆  Intervene, before any retirement; no death is scripted.
+    //◇ Reason:
+    //◇   Choice:     Hold an exact handle to the B1 root before retirement.
+    //◇   Because:    The real host can still observe that process object after it exits.
     [Collection("Mega real Chrome provider")]
     public sealed class ContainedBrowserRetirementAndLossCooperationTest
     {
         private static readonly TimeSpan Budget = ContainedBrowserParticipants.Budget;
         private static readonly FrameBounds Bounds = new FrameBounds(10000000, 800, 600, TimeSpan.FromMilliseconds(200), 60);
 
-        //◇ a page whose input logs each change to the console, so a typed effect yields a console fact
-        //◇  inside its own operation's span.
+        //◇ Reason:
+        //◇   Choice:     Log input changes to the console.
+        //◇   Because:    A typed effect then has an asynchronous session witness.
         private static string FormPage()
         {
             const string html = "<input id='name' oninput=\"console.log('mega-coop-typed')\">";
@@ -36,7 +36,6 @@ namespace Mega.Tests.CooperationGuarantees
             return actual != null && expected.Pid == actual.Pid && expected.StartTime == actual.StartTime;
         }
 
-        //◆ establishes one session and holds its B1 root before anything else happens to it.
         private static SessionAnswer Established(ContainedBrowserParticipants participants, out ProcessRef root)
         {
             SessionAnswer answer = participants.Browser.Sessions.EstablishSession(new EstablishSessionRequest(participants.Binding, participants.Scope, FormPage(), participants.Attempt("establish"), participants.Cut(Budget)), CancellationToken.None);
@@ -46,9 +45,6 @@ namespace Mega.Tests.CooperationGuarantees
             return answer;
         }
 
-        //◆ the receipt's own actual code and reason for a non-Established answer, so a failed establishment
-        //◆  names its cause instead of only its status; cheap and test-side, reading fields this answer already
-        //◆  carries (SessionAnswer.ProviderCode/Refusal/BudgetExpired), never a new provider disclosure.
         private static string EstablishmentFacts(SessionAnswer answer)
         {
             return answer == null ? "session establishment answer is unestablished" :
@@ -65,12 +61,11 @@ namespace Mega.Tests.CooperationGuarantees
             return reading;
         }
 
-        //◆ the healthy cooperation: session, effect, read and frame over B1's contained root; EndSession ends it;
-        //◆  RetireBrowser answers Retired only once B1 retired the whole scope, so the real host observer's first
-        //◆  reading after that answer already finds the root exited, with no wait; the exit is reported once, with
-        //◆  Execution scope. A ControlDisconnected may appear, at most once, with Execution scope, named by no
-        //◆  operation's EndedByLoss. No PageClosed is invented.
-        //◇ B1's kill and the provider's own cut race by design, so the case accepts a ControlDisconnected or none.
+        //◆ Scope:        Exercises real session, effect, read and frame delivery before EndSession, then observes
+        //◆               contained-root retirement.
+        //◇ Reason:
+        //◇   Choice:     Allow either ControlDisconnected or no loss in the healthy leg.
+        //◇   Because:    The B1 kill races the provider cut.
         [Fact]
         public void ContainedBrowser_RetiresWholly_AndReportsTheRootExitOnce_AfterARealSession()
         {
@@ -83,9 +78,9 @@ namespace Mega.Tests.CooperationGuarantees
                 EffectFacts typed = participants.Browser.Effects.Perform(new PerformRequest(established.Session, CommandIntent.EnterText, "#name", "alice", ImmutableArray<string>.Empty, participants.Attempt("type-1"), TimeSpan.FromMilliseconds(100), participants.Cut(Budget), BrowserReadSelection.None), CancellationToken.None);
                 Assert.Equal(EffectStatus.Concluded, typed.Status);
                 Assert.Equal(ObjectiveResultKind.Succeeded, typed.Conclusion);
-                //◆ the typed line's own console output is an asynchronous session observation, read through the
-                //◆  public execution-scoped order with its own receipt time, and is deliberately absent from this
-                //◆  command's answer. The original assertion is kept whole, at that home.
+                //◆ Meaning:
+                //◆   From:       The session’s asynchronous console line.
+                //◆   Warrants:   The typed effect reached the page.
                 Assert.DoesNotContain(typed.Diagnostics, entry => entry.Kind == "console.log");
                 SessionDiagnosticsReading logged = participants.Browser.Sessions.ReadSessionDiagnostics(
                     new ReadSessionDiagnosticsRequest(participants.Binding, 0, participants.Cut(Budget)), CancellationToken.None);
@@ -123,10 +118,9 @@ namespace Mega.Tests.CooperationGuarantees
             });
         }
 
-        //◆ the control loss provoked deterministically, before any retirement: B1's Intervene kills the
-        //◆  exact root and observes its exit. The connection's loss and the member's exit are reported as two distinct
-        //◆  kinds, neither with a closure scope, and the next effect ends by the connection's loss: CompletionUnknown,
-        //◆  its EndedByLoss naming the ControlDisconnected, never the MemberExited.
+        //◇ Reason:
+        //◇   Choice:     Kill the exact B1 root via Intervene before retirement.
+        //◇   Because:    This witnesses control loss independently of shutdown.
         [Fact]
         public void ContainedBrowser_ReportsControlLossAndMemberExitAsDistinctKinds_WhenB1KillsTheRootBeforeRetirement()
         {
@@ -156,10 +150,9 @@ namespace Mega.Tests.CooperationGuarantees
             });
         }
 
-        //◆ Across the owners, a RetireBrowser whose caller had already lapsed answers Expired, yet the B1
-        //◆  cleanup request it made still stops the browser: the root's exit is observed for real with no further call.
-        //◆  Its exact profile must also disappear autonomously beneath the reachable parent, preserving a sibling and
-        //◆  evidence sentinel, before a later root reading or fixture teardown can help it.
+        //◆ Meaning:
+        //◆   From:       RetireBrowser called after caller lapse.
+        //◆   Warrants:   An Expired reply does not settle the exact root’s lifetime. Observe it separately.
         [Fact]
         public void ContainedBrowser_IsStoppedByB1_WhenTheRetiringCallerHadAlreadyLapsed()
         {
@@ -167,8 +160,9 @@ namespace Mega.Tests.CooperationGuarantees
             {
                 ProcessRef root;
                 Established(participants, out root);
-                //◇ Snapshot the actual child from the arrangement's unique parent, without a private name
-                //◇  pattern or locator port; establish absence before any subsequent browser retirement call.
+                //◇ Reason:
+                //◇   Choice:     Discover the actual child from the fixture’s unique parent.
+                //◇   Because:    Process naming is outside the proof.
                 string profile = Assert.Single(Directory.GetDirectories(participants.Profiles));
                 string sibling = Path.Combine(participants.Profiles, "sibling-sentinel");
                 Directory.CreateDirectory(sibling);

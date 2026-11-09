@@ -1,4 +1,4 @@
-//◆ The two append streams, their authenticated prefixes and truthful write or close answers.
+//◆ Scope: The two append streams, their authenticated prefixes and truthful write or close answers.
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
@@ -99,10 +99,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         public ActivationSnapshot Activation { get; }
         public RecordPrefix Commands { get; }
         public RecordPrefix Evidence { get; }
-        //◆ This refusal was the Commands stream's stated frame format, not its bytes: either a version this build
-        //◆  does not establish at all, or a retained older one that only recovery may read and extend. The acquired
-        //◆  exclusion was released and nothing was appended. False says nothing about the format; it says this
-        //◆  answer was not refused for it.
+        //◆ Meaning:
+        //◆   From:       UnsupportedFormat on Open.
+        //◆   Warrants:   The declared format is unrecognized by this build or is retained for recovery rather than live
+        //◆               append. The refusal appends nothing and releases the acquired exclusion.
+        //◆   Excludes:   Damage to an otherwise supported frame.
         public bool UnsupportedFormat { get; }
     }
 

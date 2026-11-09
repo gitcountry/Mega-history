@@ -1,4 +1,4 @@
-//◆ Compares three real Windows identity answers with the unit's resulting Unknown observation.
+//◆ Scope: Checks NotPresent and Unknown against three measured Windows identity answers.
 //◆ Best-known arts: characterization tests; independent native probe.
 //◇ Minimal sufficiency: records the existing meaning; adds no stronger process-death promise.
 using System;
@@ -31,9 +31,9 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             _context = UnitFactory.CreateClockContextSource().Acquire();
         }
 
-        //◇ The probe is calibrated on the pinned identity (it opens it and reads its actual creation), so the later
-        //◇  refusal is a change in the OS answer and not a probe that never could open anything; an open that succeeds
-        //◇  after the release leaves the error-87 premise unestablished and fails the case.
+        //◇ Reason:
+        //◇   Choice:     Calibrate the probe while the child is pinned.
+        //◇   Because:    A later refused open must be a changed OS answer from a probe that could open this child.
         [Fact]
         public void OpenOfTheReleasedIdentity_IsRefusedWithError87_AndIsReadNotPresent()
         {
@@ -87,8 +87,10 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             });
         }
 
-        //◇ The rights are restored through the handle this case already holds, before the child is stopped, so the
-        //◇  owned Job's own observation and join are not refused.
+        //◆ Duty:
+        //◆   Actor:      Case.
+        //◆   Do:         Restore query access through its held handle before stopping the child so the Job can observe
+        //◆               the exit.
         [Fact]
         public void OpenOfALiveIdentityWithTheQueryRightDenied_IsRefusedWithError5_AndStaysUnknown()
         {
@@ -114,8 +116,6 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             });
         }
 
-        //◇ The probe reads the child's actual creation time through an open that succeeds, so the mismatch against the
-        //◇  requested birth is a measured OS fact.
         [Fact]
         public void ReadableLiveIdentityNamedWithAnotherBirth_ShowsTheActualCreation_AndIsReadNotPresent()
         {
@@ -142,8 +142,8 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             });
         }
 
-        //◆ one owned child for one case, released independently of the outcome: the body answers whether it
-        //◆  already disposed the child. A cleanup failure never replaces the case's own failure; both are reported.
+        //◆ Invariant:    The case releases its owned child on every outcome and reports cleanup alongside any original
+        //◆               failure.
         private static void WithOwnedChild(int exitCode, Func<ExactChildProcess, bool> body)
         {
             var child = new ExactChildProcess(exitCode);

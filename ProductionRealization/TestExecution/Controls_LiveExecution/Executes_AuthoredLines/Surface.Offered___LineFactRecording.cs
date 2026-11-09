@@ -1,4 +1,4 @@
-//◆ Submit one line's original facts to the lifecycle's sole policy and atomic command-commit owner.
+//◆ Scope: Receives a line's original facts at the lifecycle's sole policy and atomic commit boundary.
 //◆ Best-known arts: producer-declared sink; single policy owner; immutable retry values.
 //◇ Minimal sufficiency: a narrow received sink replaces a second line-side counter, terminal state or record writer.
 using System;
@@ -10,16 +10,22 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
     public interface ILineFactRecording
     {
-        //◆ Lifecycle settles its exact pending write before this new request; no re-proposal after an unknown reply.
+        //◆ Duty:
+        //◆   When:       A new admission is offered.
+        //◆   Actor:      Lifecycle.
+        //◆   Do:         Settle the exact pending write first and keep the original proposal when its reply was
+        //◆               unknown.
         CommandWriteAnswer Admit(CommandAdmission command, MonotonicCut cut, CancellationToken cancellation);
-        //◆ These inputs remain raw and frozen; Lifecycle retains the complete derived Commands payload and decision.
+        //◆ Invariant:    The line's inputs remain raw and frozen. Lifecycle retains the complete derived Commands
+        //◆               payload and decision.
         CommandWriteAnswer RecordResult(CommandReference command, string attemptId, ObjectiveResult result,
             MonotonicCut cut, CancellationToken cancellation);
         CommandWriteAnswer RecordUncertainty(CommandReference command, string attemptId, UncertaintyKind uncertainty,
             CommandObservations observations, MonotonicCut cut, CancellationToken cancellation);
         FactWriteAnswer RecordParticipant(LifecycleFact participant, MonotonicCut cut, CancellationToken cancellation);
-        //◆ Unlike every other member here, this appends no durable fact and promises no journal: it only updates
-        //◆ the owner's transient last-fault snapshot, acquires no write slot and raises no ordinary fault itself.
+        //◆ Scope:
+        //◆   Owns:       Updates the transient last-fault snapshot.
+        //◆   Excludes:   Durable append, journal, write slot or an ordinary fault raised by this call.
         void RememberFault(Exception error, LifecycleFaultStep? step);
     }
 }

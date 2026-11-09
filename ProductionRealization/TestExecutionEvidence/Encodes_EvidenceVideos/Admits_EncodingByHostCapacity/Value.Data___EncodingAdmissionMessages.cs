@@ -1,9 +1,11 @@
-//◆ Encoding admission decisions and encoder exclusion answers.
+//◆ Scope: Encoding admission decisions and encoder exclusion answers.
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHostCapacity
 {
     public enum AdmissionDecisionKind { Start, Continue, Pause, Defer }
 
-    //◆ a constructed answer grants nothing: only Decide's own answer decides an attempt.
+    //◆ Precondition:
+    //◆   Requires:   An admission decision issued by Decide is the authority for acting on the attempt.
+    //◆   By:         The decision consumer.
     public sealed class AdmissionDecision
     {
         public AdmissionDecision(AdmissionDecisionKind kind, VideoPendingReason reason) { Kind = kind; Reason = reason; }
@@ -13,8 +15,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHos
 
     public enum ExclusionStatus { Held, Busy, Unavailable, Expired }
 
-    //◆ a constructed answer grants nothing: only the hold this unit's Acquire granted counts, and Release
-    //◆  ignores a foreign or fabricated answer.
+    //◆ Meaning:
+    //◆   From:       The exact Held answer issued by the acquiring port.
+    //◆   Warrants:   Authority to release that hold on the same port.
+    //◆   Excludes:   Authority in a fabricated or foreign answer.
     public sealed class ExclusionAnswer
     {
         public ExclusionAnswer(ExclusionStatus status, string scope) { Status = status; Scope = scope; }

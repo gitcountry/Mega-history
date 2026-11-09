@@ -1,4 +1,4 @@
-//◆ Selects each cadence point's frame, decodes and delivers it without holding the queue lock, and joins on retirement.
+//◆ Scope: Select, decode and offer due frames outside the queue gate; join on retirement.
 //◆ Best-known arts: producer-consumer; timed wait on the existing activity; cooperative shutdown.
 //◇ Minimal sufficiency: one delivery activity per stream; no decode thread, timer service or frame scheduler.
 using System;
@@ -6,21 +6,14 @@ using System.Threading;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames
 {
-    //◆ Lifetime: one delivery activity per stream: Idle, Running after Start, Stopped once it has ended
-    //◆  after a stop request (terminal); Stop only requests and reports, and the activity ends by itself after the
-    //◆  drain. It waits on its own wake (Notify) or until the queue's next selection point, claims the one candidate
-    //◆  the queue reports due, decodes exactly that sample outside the queue's State and admits it, then takes the
-    //◆  selected frame and offers it to the sink outside that State, counting each offer and preserving its admitted
-    //◆  Sequence and the image it was admitted on. A sample the cadence never selects is never decoded, here or
-    //◆  anywhere. It samples and never repeats: each admitted Sequence is offered exactly once, nothing is re-timed,
-    //◆  re-encoded or re-sized, and a quiet page's last repaint still reaches the sink at its own selection point
-    //◆  (which the capture cutoff brings forward), with its own receipt as Source and no invented time. Loss facts
-    //◆  remain in the queue's fixed summaries and are returned only after the final retirement join; no invented
-    //◆  Degradation JPEG, reordered loss packet or double-counting. After the queue is fully closed it drains every
-    //◆  admitted frame, then ends. No sink call remains after a joined Stop.
-    //◆ A Stop on Idle ends it at once with no activity. Joined is read from the activity's own end and a
-    //◆  nonblocking Thread.Join(0), never from the request flag. A sink call that throws counts as offered and the
-    //◆  drain continues, so one faulty sink call cannot strand retirement.
+    //◆ Invariant:    One owned activity per stream. Decode only a claimed candidate outside the queue gate. Offer its
+    //◆               admitted sequence once with original sample receipt, even if the sink throws. A cutoff makes the
+    //◆               quiet page’s final eligible repaint due without a synthetic repeat.
+    //◆ Meaning:
+    //◆   From:       Joined Stop
+    //◆   Warrants:   An idle stop needs no thread. A running stop drains the sealed queue and establishes thread exit
+    //◆               with nonblocking Join(0).
+    //◆   Excludes:   The stop flag as proof of completion. Loss summaries remain with the queue.
     internal sealed class FrameDeliveryLoop : IFrameDelivery
     {
         private readonly FrameIngressQueue _queue;
@@ -101,17 +94,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
             lock (_gate) return _delivered;
         }
 
-        //◆ under the gate: the activity ended and its thread has exited (or none was started).
         private bool Joined()
         {
             return _ended && (_activity == null || _activity.Join(0));
         }
 
-        //◆ the stop flag is read before each take and claim: the queue is sealed, with no waiting candidate
-        //◆  and no acting claim, before Stop is requested, so an empty take and an empty claim after a seen request
-        //◆  are final. A wake counted before them prevents a lost Notify.
-        //◆ The wait bound is only a wake hint for the next selection point; eligibility itself is always
-        //◆  decided again by the queue on its own clock, so an early or late wake selects nothing out of cadence.
+        //◆ Invariant:    Stop follows queue sealing with no pending selection. An empty take and claim after Stop are
+        //◆               final; consume a prior wake to avoid losing it. The wait is a hint and queue time decides
+        //◆               actual selection.
         private void Run(IFrameSink sink)
         {
             try
@@ -159,11 +149,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
             }
         }
 
-        //◆ every claim this activity takes is answered, so a claim never withholds the queue's seal: a decode
-        //◆  that fails unexpectedly admits no image, which is that sample's own disclosed Ingress loss, and the drain
-        //◆  continues. Nothing is retried, because the cadence point was already spent on this sample.
-        //◇ The same reason as a throwing sink offer below: one unusable sample cannot be allowed to strand
-        //◇  retirement, and this activity is now the only caller that can resolve a claim.
+        //◆ Duty:
+        //◆   Actor:      Delivery activity
+        //◆   Do:         Answer every claim, including a failed decode, so the queue can seal. Unusable images disclose
+        //◆               ingress loss and spend that cadence point; no retry.
         private void Select(FrameEvent claimed)
         {
             DecodedFrameSample sample;

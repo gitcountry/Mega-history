@@ -1,4 +1,4 @@
-//◆ Owns one composed capture, its controlled ports, their ordered call journal and every held gate's release.
+//◆ Scope: Owns the composed capture, its controlled ports, the call journal and the test gates.
 //◆ Best-known arts: per-case isolation; recorded interaction order; release and join before asserting.
 //◇ Minimal sufficiency: plain value builders and one journal replace a configurable harness or shared fixture.
 using System;
@@ -18,14 +18,14 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Conducts_CaptureLifecycle
 {
-    //◆ Each instance owns a fresh execution identity, its own five controlled ports and the gates and threads a
-    //◆  case holds, so concurrent cases share no port, journal, capture or identity. Its clock is the real
-    //◆  system clock unless a case supplies a scripted one, whose reading moves only when that case moves it.
+    //◆ Invariant:    Each case owns its execution identity, ports, journal and held threads.
     internal sealed class CaptureLifecycleArrangement
     {
         private const string ClockDomain = "clock-domain-mi31";
-        //◆ The join bound of a held port call this arrangement owns. It bounds the observation, not the work:
-        //◆  an unjoined thread is reported, never reported as ended.
+        //◆ Meaning:
+        //◆   From:       A held thread that does not join within the bound.
+        //◆   Warrants:   The arrangement reports an unobserved end.
+        //◆   Excludes:   Proof that the work ended.
         private static readonly TimeSpan HeldJoinBound = TimeSpan.FromSeconds(60);
         private readonly List<Thread> _threads = new List<Thread>();
         private readonly List<ManualResetEventSlim> _gates = new List<ManualResetEventSlim>();
@@ -34,8 +34,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         {
         }
 
-        //◆ The capture and every cut this arrangement stamps read this one clock, so a case lapses a cut at
-        //◆  the step it chooses by moving that clock, never by waiting on the host.
+        //◆ Invariant:    The capture and all test cuts use the same clock.
         internal CaptureLifecycleArrangement(string caseName, TimeProvider clock)
         {
             Clock = clock;
@@ -63,22 +62,23 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal TimeProvider Clock { get; }
         internal string Domain { get { return ClockDomain; } }
 
-        //◆ The capture as this unit's own factory composes it: the controlled ports and one real pending-state
-        //◆  owner the factory creates, reached only through the public control surface.
+        //◆ Meaning:
+        //◆   From:       Capture() through the unit factory.
+        //◆   Warrants:   The control surface uses the real pending-state owner with controlled ports.
         internal ICaptureControl Capture()
         {
             return UnitFactory.Create(Record, Stream, Pool, Pool, Pool, Pool, Series, Rules, Clock);
         }
 
-        //◆ A separate pending-state owner for the cases that exercise the State owner's own priority
-        //◆  arithmetic. It is not the instance inside Capture(): a case using both says which it observes.
+        //◆ Meaning:
+        //◆   From:       Pending().
+        //◆   Warrants:   The case receives its own separate state owner.
+        //◆   Excludes:   The pending-state instance composed inside Capture().
         internal CapturePending Pending()
         {
             return new CapturePending();
         }
 
-        //◆ A Resolved activation whose frozen terms carry exactly the obligations a case states and the owed
-        //◆  bound it exercises; every other term is an ordinary valid value.
         internal ActivationSnapshot Activation(int maxOwedRecords, params EvidenceObligation[] obligations)
         {
             var terms = new PolicyTerms(EvidenceSettingsSchema.Current,
@@ -92,17 +92,20 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 InvalidSettingsReason.None));
         }
 
-        //◆ The activation of a run whose settings file is absent: NoConfiguredCoverage legitimately carries no
-        //◆  terms and no obligation at all. The resource series is still every run's own obligation (REQ-016
-        //◆  O75), so a capture started from this activation must still start it.
+        //◆ Meaning:
+        //◆   From:       An activation with absent settings.
+        //◆   Warrants:   NoConfiguredCoverage carries no terms or configured obligations.
+        //◆   Excludes:   Release from the per-run resource-series obligation in REQ-016 O75.
         internal ActivationSnapshot NoCoverageActivation()
         {
             return Snapshot(new FrozenPolicyResolution(FrozenPolicyKind.NoConfiguredCoverage, null, null,
                 InvalidSettingsReason.None));
         }
 
-        //◆ An activation whose policy could not be resolved: unknown coverage, which is a different fact from
-        //◆  a deliberately empty obligation set.
+        //◆ Meaning:
+        //◆   From:       An activation whose policy could not be resolved.
+        //◆   Warrants:   Coverage is unestablished.
+        //◆   Excludes:   A known empty obligation set.
         internal ActivationSnapshot UnknownCoverageActivation()
         {
             return Snapshot(new FrozenPolicyResolution(FrozenPolicyKind.Invalid, "policy-digest-bad", null,
@@ -119,7 +122,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return new EvidenceObligation(EvidenceSourceKind.VerificationStills, requirement, null);
         }
 
-        //◆ A class-scoped obligation that consumes no frame: it must not make a trigger class ask for footage.
+        //◆ Invariant:    A diagnostics-only obligation does not consume a frame or request footage.
         internal static EvidenceObligation Diagnostics(TriggerClass triggerClass)
         {
             return new EvidenceObligation(EvidenceSourceKind.LifecycleObservations, EvidenceRequirement.Required,
@@ -136,14 +139,16 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return new CommandReference(ExecutionId, admissionId, sequence);
         }
 
-        //◆ An observed point in this arrangement's clock domain, with a UTC bracket.
         internal ObservationTime Sample(long tick)
         {
             return new ObservationTime(ClockDomain, true, tick, tick, Disposition.Observed, Moment(11),
                 Moment(12), TimeShape.Point, TimeSpan.FromMilliseconds(1));
         }
 
-        //◆ A derived mathematical coordinate, as a window rule produces: no known source and no UTC claim.
+        //◆ Meaning:
+        //◆   From:       A derived window coordinate.
+        //◆   Warrants:   Only the mathematical coordinate is supplied.
+        //◆   Excludes:   Known source time or UTC.
         internal ObservationTime Derived(long tick)
         {
             return new ObservationTime(ClockDomain, false, 0L, tick, Disposition.Unavailable,
@@ -165,7 +170,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return new WindowDecision(WindowDecisionKind.Unestablished, null, null, false);
         }
 
-        //◆ A frame the pool reports as retained and written: the exact reference a window may promise.
         internal FrameReference Frame(long sequence, long tick)
         {
             string name = "frame-" + sequence.ToString("D4", CultureInfo.InvariantCulture);
@@ -175,8 +179,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 sequence);
         }
 
-        //◆ A resource sample whose machine readings are deliberately absent and whose own process reading is
-        //◆  unavailable: a capture that normalized, replaced or dropped such a sample would change these values.
+        //◇ Reason:
+        //◇   Choice:     Supply absent machine values and unavailable process values.
+        //◇   Because:    The case distinguishes preserving the sample from normalizing, replacing or dropping it.
         internal ResourceSample UnknownSample(string tickId, long tick)
         {
             var own = ImmutableArray.Create(new ProcessResources(
@@ -215,21 +220,22 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 ImmutableArray.Create(windowIds));
         }
 
-        //◆ A live operation cut with ample room; a case needing an ended cut uses Lapsed.
         internal MonotonicCut Cut()
         {
             return new MonotonicCut(Clock.GetTimestamp(), TimeSpan.FromMinutes(2));
         }
 
-        //◆ A zero bound is lapsed from its first reading, which establishes the elapsed-first boundary
-        //◆  positively rather than by waiting on a clock.
+        //◇ Reason:
+        //◇   Choice:     Use a zero bound for the elapsed-first control.
+        //◇   Because:    The cut is already lapsed at its first reading.
         internal MonotonicCut Lapsed()
         {
             return new MonotonicCut(Clock.GetTimestamp(), TimeSpan.Zero);
         }
 
-        //◆ A gate this arrangement owns and always releases in its own cleanup, whether the case released it,
-        //◆  failed before releasing it or never reached it.
+        //◆ Duty:
+        //◆   Actor:      Arrangement.
+        //◆   Do:         Release every owned gate during cleanup even when the case fails.
         internal ManualResetEventSlim Gate()
         {
             var gate = new ManualResetEventSlim(false);
@@ -237,8 +243,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return gate;
         }
 
-        //◆ Runs one call of the subject on its own thread so a case can observe whether a second public call
-        //◆  progresses while a port is held. The thread is owned here and joined in cleanup.
+        //◇ Reason:
+        //◇   Choice:     Run the held call on a test thread owned by the arrangement.
+        //◇   Because:    A second public call can be observed while the first port is held.
         internal Thread Start(Action body)
         {
             var thread = new Thread(delegate () { body(); });
@@ -253,10 +260,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return thread.Join(HeldJoinBound);
         }
 
-        //◆ Runs one case over this arrangement and then its cleanup, preserving both: the case's primary
-        //◆  failure is always reported together with any cleanup failure.
-        //◇ A using block, or a cleanup that threw, would replace the case's primary failure and hide the defect
-        //◇ the case actually found.
+        //◆ Duty:
+        //◆   Actor:      Arrangement.
+        //◆   Do:         Report the case's primary failure together with any cleanup failure.
         internal void Run(Action body)
         {
             Exception primary = null;
@@ -268,13 +274,15 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 if (primary != null) throw new AggregateException(cleanup, primary);
                 throw new InvalidOperationException(cleanup);
             }
-            //◆ The case's own failure reaches the runner with its ORIGINAL stack, which is the diagnostic path
-            //◆  for every case here; a bare rethrow would replace that stack with this line.
+            //◇ Reason:
+            //◇   Choice:     Rethrow through ExceptionDispatchInfo.
+            //◇   Because:    The runner keeps the primary failure's original stack.
             if (primary != null) ExceptionDispatchInfo.Capture(primary).Throw();
         }
 
-        //◆ Releases every owned gate first, so a held port call can return, then joins every owned thread
-        //◆  within its bound and reports what did not end. Nothing is reported as ended that was not joined.
+        //◆ Duty:
+        //◆   Actor:      Arrangement.
+        //◆   Do:         Release the owned gates, then join the threads within the bound and report any unobserved end.
         internal string Cleanup()
         {
             var failures = new List<string>();
@@ -304,9 +312,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return new DateTimeOffset(2026, 10, 31, hour, 15, 0, 0, TimeSpan.FromHours(1));
         }
 
-        //◆ The ordered record of the port calls the capture actually made, which is how a case states an
-        //◆  ordering promise (a promise before a reclamation, a closure before its jobs) rather than inferring
-        //◆  it from counts. Every port writes through this one monitor, so two case threads observe one order.
+        //◆ Meaning:
+        //◆   From:       The synchronized call journal.
+        //◆   Warrants:   The case can check the order of observed port calls.
+        //◆   Excludes:   A durable effect or an order inferred from counts.
         internal sealed class Calls
         {
             private readonly object _gate = new object();
@@ -332,8 +341,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 }
             }
 
-            //◆ True when the first `earlier` entry precedes the first `later` one and both actually happened.
-            //◆  A missing entry is never an order: it answers false.
+            //◆ Meaning:
+            //◆   From:       Before returning true.
+            //◆   Warrants:   Both named calls occurred and the first matching earlier call precedes the first matching
+            //◆               later call.
             internal bool Before(string earlier, string later)
             {
                 lock (_gate)

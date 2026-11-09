@@ -1,4 +1,4 @@
-//◆ Parse strict mode-specific arguments without filesystem access or inferred policy.
+//◆ Scope: Parses mode-specific arguments without filesystem access or inferred policy.
 //◆ Best-known arts: pure parsing; fail-closed validation.
 //◇ Minimal sufficiency: one typed selection replaces legacy source, generation and producer switches.
 using System;
@@ -21,8 +21,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private const long DefaultWaitTimeoutSeconds = 600;
         private const long DefaultWaitPollMs = 1000;
 
-        //◆ One selected mode per invocation; an unrecognized reserved flag or a positional shape the selected
-        //◆ mode does not declare refuses here, before any root is constructed (COMMAND-LINE.md).
+        //◆ Invariant:    One mode per invocation. Refuse unknown reserved flags and undeclared positional shapes before
+        //◆               root construction.
         public static RuntimeInvocation Parse(string[] arguments)
         {
             if (arguments == null) throw new ArgumentException("no arguments were supplied");
@@ -41,8 +41,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return ParseLive(arguments);
         }
 
-        //◆ Exactly LaunchBootstrap.ArgumentCount positions: endpoint, positive PID, nonnegative start ticks and a
-        //◆ 64 lowercase hex digest, carried unchanged for the private host to present (COMMAND-LINE.md).
+        //◆ Precondition: Exactly LaunchBootstrap.ArgumentCount arguments carrying the endpoint, positive PID,
+        //◆               nonnegative UTC start ticks and a 64-character lowercase hex digest. Preserve these values for
+        //◆               the private host.
         private static RuntimeInvocation ParseLive(string[] arguments)
         {
             if (arguments.Length != LaunchBootstrap.ArgumentCount)
@@ -61,8 +62,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 ImmutableArray<RequestedExecution>.Empty, TimeSpan.Zero, TimeSpan.Zero, null);
         }
 
-        //◆ ROOT's shape is validated here; the configured-origin equality it names is RunWorker's own
-        //◆ dispatch-time comparison against WorkerRootArgument (COMMAND-LINE.md).
+        //◆ Scope:
+        //◆   Owns:       Shared-worker argument admission.
+        //◆   Excludes:   Native path admission and configured-origin equality, which belong to RunWorker.
         private static RuntimeInvocation ParseSharedWorker(string[] arguments)
         {
             if (arguments.Length != 4 && arguments.Length != 5)
@@ -95,8 +97,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 null, null, null, ImmutableArray<RequestedExecution>.Empty, TimeSpan.Zero, TimeSpan.Zero, null);
         }
 
-        //◆ VIEW selects the required fields (COMMAND-LINE.md Review selection); Locate alone accepts an empty
-        //◆ selection, and Evidence alone restricts --role to AdmittedStill or VideoOutput.
+        //◆ Precondition: Each VIEW supplies the selection in COMMAND-LINE.md. Only Locate accepts an empty selection.
+        //◆               Evidence restricts --role to AdmittedStill or VideoOutput.
         private static RuntimeInvocation ParseReview(string[] arguments)
         {
             if (arguments.Length < 2) throw new ArgumentException(ReviewFlag + " requires a VIEW");
@@ -331,8 +333,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             if (view == ReviewView.Evidence && (!sawArtifact || !sawArtifactRole || !sawRepresentation || !sawRule
                 || !sawLength || !sawSha || !sawOutFile))
                 throw new ArgumentException("evidence requires --artifact, --role, --representation, --rule, --length, --sha256 and --out-file");
-            //◆ Locate's --after is exactly "1:" or "0:" (CleanSoFar) then a nonempty AfterFolder, preserved
-            //◆ exactly including non-ASCII and any embedded colon (ROOT-LOCATE-CONTINUATION19.md).
             if (view == ReviewView.Locate && sawAfter && !IsLocateContinuationToken(after))
                 throw new ArgumentException("--after for locate must be \"1:\" or \"0:\" followed by a nonempty folder key");
 
@@ -410,9 +410,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 TimeSpan.FromMilliseconds(pollMs), reportFile);
         }
 
-        //◆ A flat pre-count of every repeatable Review option (roles, availability, window, trigger, session, in
-        //◆ that order), so each is allocated as one fixed-size array instead of a Builder (CONVENTIONS: a pure
-        //◆ kind writes only locals, fresh local arrays and its own fields; never an out/ref parameter).
+        //◇ Reason:
+        //◇   Choice:     Count repeatable Review values before allocating their arrays.
+        //◇   Because:    The pure parser can fill fresh local arrays under its admitted mutation rules.
         private static ImmutableArray<int> CountRepeatable(string[] arguments, int from)
         {
             int roles = 0, availability = 0, windows = 0, triggers = 0, sessions = 0;
@@ -477,7 +477,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             throw new ArgumentException("unknown --availability");
         }
 
-        //◆ DOMAIN:TICK split on the last colon (COMMAND-LINE.md); the stored coordinate carries no UTC reading.
+        //◆ Meaning:
+        //◆   From:       DOMAIN:TICK split on the last colon.
+        //◆   Warrants:   A coordinate in the stated domain.
+        //◆   Excludes:   A UTC reading.
         private static ObservationTime ParseRepresented(string text)
         {
             int lastColon = -1;
@@ -522,7 +525,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             throw new ArgumentException(flag + " is a singleton flag and cannot repeat");
         }
 
-        //◆ ASCII decimal digits only, overflow-checked against ceiling; -1 for anything else.
+        //◆ Meaning:
+        //◆   From:       Decimal's nonnegative result.
+        //◆   Warrants:   The token was ASCII digits within ceiling. Other tokens return -1.
         private static long Decimal(string text, long ceiling)
         {
             if (text.Length == 0) return -1;
@@ -543,8 +548,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return new TimeSpan(milliseconds * TimeSpan.TicksPerMillisecond);
         }
 
-        //◆ Split after exactly the first two code units ('0'/'1' then ':'); the suffix is kept as-is by the
-        //◆ caller, never re-split on a later colon, so an AfterFolder containing ':' is preserved exactly.
+        //◆ Invariant:    Locate --after begins with the 1: or 0: CleanSoFar prefix and a nonempty AfterFolder. Preserve
+        //◆               the suffix verbatim, including further colons and non-ASCII text.
         private static bool IsLocateContinuationToken(string token)
         {
             return token.Length > 2 && (token[0] == '0' || token[0] == '1') && token[1] == ':';
@@ -572,7 +577,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return text.Length >= 2 && text[0] == '-' && text[1] == '-';
         }
 
-        //◆ A manual absolute-path shape check: drive-rooted or UNC. No System.IO call (CONVENTIONS: parser is pure).
+        //◆ Scope:
+        //◆   Owns:       Pure drive-rooted or UNC spelling check.
+        //◆   Excludes:   Filesystem admission.
         private static bool LooksAbsolute(string path)
         {
             if (path.Length >= 2 && path[0] == '\\' && path[1] == '\\') return true;

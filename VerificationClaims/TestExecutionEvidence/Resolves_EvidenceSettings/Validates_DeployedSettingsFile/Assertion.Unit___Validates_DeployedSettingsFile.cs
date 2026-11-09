@@ -1,4 +1,4 @@
-//◆ Checks one original-cut settings read, typed failure classification and elapsed-first answers.
+//◆ Scope: Checks one original-cut settings read, typed failure classification and elapsed-first answers.
 //◆ Best-known arts: controlled-time protocol tests; scripted file port.
 //◇ Minimal sufficiency: no filesystem behavior is inferred from scripted snapshots.
 using System;
@@ -43,7 +43,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             AssertAnswer(PolicyResolutionStatus.Unavailable, InvalidSettingsReason.None, Resolve(null));
         }
 
-        //◇ one tick less keeps the classification.
         [Fact]
         public void ResolvePolicy_AnswersExpired_WhenTheCutLapsesExactlyAfterTheRead()
         {

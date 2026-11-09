@@ -1,4 +1,4 @@
-//◆ Why the FitSharp entry refused its startup configuration: which setting, and why.
+//◆ Scope: Carries the FitSharp entry's refused deployment subject and reason.
 
 namespace Mega.Automation.RunnerIntegration
 {

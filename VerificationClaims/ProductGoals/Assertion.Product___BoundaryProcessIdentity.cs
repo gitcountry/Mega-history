@@ -1,4 +1,4 @@
-//◆ Checks published browser-loss identity, terminal basis and resource readings.
+//◆ Scope: Checks published browser-loss identity, terminal basis and resource readings.
 //◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
 //◇ Minimal sufficiency: One exact owned member avoids machine-wide process inference.
 using System;
@@ -24,27 +24,23 @@ namespace Mega.Tests.ProductGoals
         private const string CourseGroup = "Boundary";
         private const string SlimException = "__EXCEPTION__:";
         private const string Void = "/__VOID__/";
-        //◆ A successful EstablishSession/VerifyProperty carries no detail text, so its status-plus-message
-        //◆  wire answer is exactly "Passed: ".
         private const string PassedRow = "Passed: ";
-        //◆ This stimulus's own chosen termination code, so the observed exit code is a value this case
-        //◆  supplied rather than one read back from the product.
         private const int KilledExitCode = 9;
-        //◆ The subjects the loss producer names per kind: a member exit names the exited process, and a
-        //◆  control-connection loss names the connection and never a process.
+        //◇ Assumption:
+        //◇   Source:     Boundary producer identities.
+        //◇   Fact:       A member exit may name the exited process. A control-connection loss names the connection.
         private const string MemberSubject = "chrome-member";
         private const string ControlSubject = "chrome-control";
-        //◆ The authored row this case issues after the death, so the reached provider-loss trace is selected by
-        //◆  that authored row's own identity rather than by a position in the published timeline.
+        //◇ Reason:
+        //◇   Choice:     Locate the reached provider-loss command by its authored identity.
+        //◇   Because:    Timeline order alone cannot identify the command after browser death.
         private const int AfterDeathRow = 3;
 
-        //◆ Use preobserved birth/image/owned identity; retain boundary/cause, unknown tails and
-        //◆ auxiliary-vs-provider loss.
-        //◆ One real shipping course terminates exactly one owned browser root (selected by pid, birth,
-        //◆ image and a root command line, never "--type="); published rows must carry that same identity,
-        //◆ a control-connection loss stays a connection fact naming no process, and the accepted terminal
-        //◆ is elected from this execution's own ending fact, so the death stays evidence instead of a
-        //◆ proclaimed cause (the two lawful producer paths are distinguished at their own site below).
+        //◆ Scope:
+        //◆   Owns:       Terminate one exact observed browser root of the owned Job. Match the published loss to that
+        //◆               PID and birth and tie terminal election to the execution's ending fact.
+        //◆   Excludes:   An auxiliary member as the browser root, a process named for a connection loss, or death
+        //◆               itself as an elected cause.
         [Fact]
         public void ControlledLiveMemberExit_KeepsItsExactIdentity_InThePublishedShippingRows()
         {
@@ -53,24 +49,25 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("make"),
                 StockRunnerCase.Step("call", "BeginExecution", "bp-attempt-1", "", "bp-invocation-1",
                     "bp-runner-1", "bp-script-1", "", "", ""),
-                //◆ The private host is pinned alive while the course is active, so its own independent
-                //◆  progress across the member death below is this case's own observation.
                 StockRunnerCase.Step("await-host-exit", runnerCase.RuntimeImage, "200"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
                     "EstablishSession", runnerCase.Page),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "2", CourseGroup,
                     "VerifyProperty", "#greeting\ttext\tHello Mega"),
-                //◇ Keep the browser live over several sample intervals. Only the recorded samples prove coverage.
+                //◇ Reason:
+                //◇   Choice:     Keep the browser live across several sample intervals.
+                //◇   Because:    The actual samples, not the pause, establish coverage.
                 StockRunnerCase.Step("pause", "3500"),
-                //◆ Membership is read first and the kill selects only from it, so the terminated process is
-                //◆  an exact owned member of this run, never a machine-wide name match.
                 StockRunnerCase.Step("observe"),
                 StockRunnerCase.Step("kill-observed-browser", PinnedBrowserImage.Image),
-                //◆ One further real provider operation after the death, so the loss is recorded by the
-                //◆  product's own command course rather than by this case asserting it.
+                //◇ Reason:
+                //◇   Choice:     Issue one real provider operation after the observed death.
+                //◇   Because:    The runtime's own command course supplies the resulting loss evidence.
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "3", CourseGroup,
                     "VerifyProperty", "#greeting\ttext\tHello Mega"),
-                //◇ Keep the host live after the browser loss so its series can witness the membership change.
+                //◇ Reason:
+                //◇   Choice:     Keep the same host live after browser loss.
+                //◇   Because:    Later resource samples can witness the membership change.
                 StockRunnerCase.Step("pause", "3500"),
                 StockRunnerCase.Step("call", "EndExecution"),
                 StockRunnerCase.Step("call", "Dispose"),
@@ -82,8 +79,6 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("0", run.RunnerExit);
             Assert.True(run.Drained, run.Describe());
 
-            //◆ The exact terminated identity, established by the stimulus itself: a refusal is a failure
-            //◆  here, never a silently tolerated no-kill.
             Assert.NotNull(run.Killed);
             Assert.Null(run.Killed.Refusal);
             Assert.True(run.Killed.Pid > 0, run.Describe());
@@ -92,18 +87,15 @@ namespace Mega.Tests.ProductGoals
             SlimMember terminated = OwnedBrowserRoot(run, run.Killed.Pid);
             Assert.Equal(run.Killed.CreatedTicks, terminated.CreatedTicks);
 
-            //◆ Real provider work succeeded before the death, and the operation after it is a real recorded
-            //◆  loss (the fixture throws for any status that is not Passed or Neutral).
             Assert.Equal(PassedRow, run.Answers[2]);
             Assert.Equal(PassedRow, run.Answers[3]);
             Assert.StartsWith(SlimException, run.Answers[4]);
-            //◆ REQ-042: normal End with an unestablished authored command releases Failed.
-            //◆ The command itself stays unknown, as the public rows below must establish.
+            //◆ Scope:
+            //◆   Owns:       Normal End releases Failed for the unestablished authored operation (REQ-042).
+            //◆   Excludes:   An established command result for the lost operation.
             Assert.StartsWith("Released: Failed", run.Answers[5]);
             Assert.Equal(Void, run.Answers[6]);
 
-            //◆ The host kept its own identity across the member death and then ended by itself with 0:
-            //◆  independent progress and owned cleanup, not an inferred teardown.
             List<HostExit> hostExits = ReadHostExits(run);
             Assert.Equal(2, hostExits.Count);
             Assert.Equal("running", hostExits[0].Standing);
@@ -133,9 +125,10 @@ namespace Mega.Tests.ProductGoals
             Assert.False(string.IsNullOrEmpty(executionId));
             Assert.False(string.IsNullOrEmpty(activationId));
 
-            //◆ Final wait selects one execution as a single "--execution EXECUTION ACTIVATION" pair and accepts
-            //◆  no "--activation" flag of its own (COMMAND-LINE.md, Final wait); the Review views below are the
-            //◆  grammar that takes the two separate flags.
+            //◇ Assumption:
+            //◇   Source:     Shipping final-wait and review grammar.
+            //◇   Fact:       FinalWait takes execution and activation as one --execution pair. Review uses separate
+            //◇               flags.
             string report = runnerCase.NewFile("boundary-final-wait-report.txt");
             CommandRun finalWait = runnerCase.Command(environment, "--mega-final-wait", "--report-file", report,
                 "--execution", executionId, activationId,
@@ -179,8 +172,9 @@ namespace Mega.Tests.ProductGoals
                 out DateTimeOffset exitBefore, out DateTimeOffset exitAfter, out DateTimeOffset findingAfter);
             Assert.Equal(normalEndIdentity, terminalBasis);
 
-            //◆ The resource series is read from this execution's own established source and stays a separate
-            //◆  fact: a time-indexed sample set beside the loss never becomes its attribution.
+            //◆ Scope:
+            //◆   Owns:       Time-indexed resource samples from the exact execution source.
+            //◆   Excludes:   Attributing the loss from the sample series.
             var samples = new List<JsonElement>(ReadLossPages(runnerCase, environment, executionId, activationId,
                 overviewCommands, overviewEvidence, series: true));
             Assert.True(samples.Count >= 2, "CPU interval coverage needs successive actual readings");
@@ -230,9 +224,10 @@ namespace Mega.Tests.ProductGoals
                         JsonElement processorTime = own.GetProperty("processorTime");
                         if (afterFinding && processorTime.GetProperty("disposition").GetString() == "Observed")
                         {
-                            //◇ The signalled zero wait establishes termination; the source timestamp bracket
-                            //◇  and the later finding are distinct observations, so only readings after the
-                            //◇  finding are compared.
+                            //◇ Reason:
+                            //◇   Choice:     Compare only samples after the signaled exit finding.
+                            //◇   Because:    The producer's source timestamp bracket and the later native finding are
+                            //◇               separate observations.
                             long ticks = long.Parse(processorTime.GetProperty("recordedValue").GetString(),
                                 CultureInfo.InvariantCulture);
                             if (exitedBrowserProcessorTime.HasValue) Assert.Equal(exitedBrowserProcessorTime.Value, ticks);
@@ -250,7 +245,7 @@ namespace Mega.Tests.ProductGoals
             Assert.True(hostMeasuredAfterExit, "no post-exit sample measured the exact surviving host");
         }
 
-        //◆ Keep the published source fixed. Follow advancing continuations through a complete terminal page.
+        //◆ Scope:        Complete resource paging over the fixed source with advancing cursors.
         private static IEnumerable<JsonElement> ReadLossPages(StockRunnerCase runnerCase,
             Dictionary<string, string> environment, string executionId, string activationId,
             string commands, string evidence, bool series)
@@ -288,8 +283,6 @@ namespace Mega.Tests.ProductGoals
             Assert.True(false, view + " did not reach its terminal page within 10 requests");
         }
 
-        //◆ The one observed member of this run's own Job that carries the terminated pid; its image is the
-        //◆ pinned browser and its command line is a browser root, never an auxiliary "--type=" child.
         private static SlimMember OwnedBrowserRoot(SlimRun run, int pid)
         {
             foreach (SlimObservation observation in run.Observations)
@@ -305,14 +298,12 @@ namespace Mega.Tests.ProductGoals
             return null;
         }
 
-        //◆ Walks the published timeline once: the terminated member must appear as a Chrome
-        //◆ ProcessExitObserved boundary row carrying that exact pid and birth, every Chrome Disconnected row must
-        //◆ name no process whichever lawful producer wrote it, and no boundary row may claim an observed effect
-        //◆ or a delivered terminal. An auxiliary member's own exit row is lawful evidence and is left untouched.
-        //◆ The same walk reads the reached outcome trace the accepted terminal rests on: no published command
-        //◆ result is an observed supported failure, the authored row issued after the death stays an
-        //◆ unestablished provider loss, and exactly one normal end is published. Its identity is returned, so
-        //◆ the caller can require the terminal to name that ending fact and nothing else.
+        //◆ Scope:
+        //◆   Owns:       One exact ProcessExitObserved browser-root fact and connection losses without process
+        //◆               attribution, alongside the post-death command's unestablished outcome and exactly one
+        //◆               NormalEnd. Compare the terminal basis to that ending identity.
+        //◆   Excludes:   A delivered terminal or observed effect inferred from a loss row. Other observed auxiliary
+        //◆               exits remain lawful.
         private static string AssertLossEvidenceAndElectedEnding(IEnumerable<JsonElement> timeline, SlimKill killed,
             out DateTimeOffset exitBefore, out DateTimeOffset exitAfter, out DateTimeOffset findingAfter)
         {
@@ -334,12 +325,9 @@ namespace Mega.Tests.ProductGoals
                         .GetInt32();
                     if (row == AfterDeathRow)
                     {
-                        //◆ Neither ordinary outcome is established for it: an objective result of any kind
-                        //◆  would be the product's own answer about an operation the loss ended.
                         Assert.Equal(JsonValueKind.Null, result.ValueKind);
                         if (command.GetProperty("uncertainty").GetString() == "ProviderLost") lostAfterDeath++;
                     }
-                    //◆ Every other authored row concluded successfully before the death.
                     else if (result.ValueKind != JsonValueKind.Null)
                         Assert.Equal("Succeeded", result.GetProperty("kind").GetString());
                 }
@@ -358,21 +346,19 @@ namespace Mega.Tests.ProductGoals
                 string effect = lifecycle.GetProperty("effect").GetString();
                 JsonElement lossCommand = lifecycle.GetProperty("command");
                 bool attributed = lossCommand.ValueKind != JsonValueKind.Null;
-                //◆ The two lawful producers pair exactly: a command-named cause (AuthoredLineExecution's
-                //◆  ObservedCause) always carries that command with effect None, and a drained observation
-                //◆  (ExecutionLifecycle's ObservedLossFact) always carries no command with effect Unknown.
-                //◆  Neither producer may claim an observed effect, and neither is inferred from timing.
+                //◇ Assumption:
+                //◇   Source:     AuthoredLineExecution.ObservedCause and ExecutionLifecycle.ObservedLossFact.
+                //◇   Fact:       The command-named cause carries that command and effect None. A drained observation
+                //◇               carries no command and effect Unknown. Timing alone cannot assign either.
                 Assert.Equal(attributed ? "None" : "Unknown", effect);
                 Assert.Equal("None", lifecycle.GetProperty("delivery").GetString());
                 JsonElement participant = lifecycle.GetProperty("participant");
-                //◆ ObservedCause always passes a null participantId literal, whichever kind it names, so a
-                //◆  command-named cause never carries this fixture's subject ids; only a drained, unattributed
-                //◆  observation carries them.
+                //◆ Invariant:    The command-named cause has no participant ID. A drained observation can name its own
+                //◆               subject.
                 if (attributed) Assert.Equal(JsonValueKind.Null, lifecycle.GetProperty("participantId").ValueKind);
                 if (observation == "Disconnected")
                 {
-                    //◆ BoundaryLosses.RecordDisconnect never records a participant for a control-connection
-                    //◆  loss, so neither producer may fabricate one here for either attribution.
+                    //◆ Invariant:    A control-connection loss carries no participant for either producer route.
                     Assert.Equal(JsonValueKind.Null, participant.ValueKind);
                     if (!attributed) Assert.Equal(ControlSubject, lifecycle.GetProperty("participantId").GetString());
                     continue;
@@ -401,8 +387,9 @@ namespace Mega.Tests.ProductGoals
                     findingAfter = finding.GetProperty("utcAfter").GetDateTimeOffset();
                 }
             }
-            //◆ Triage, not a weaker claim: no row at all (membership never observed Found/Exited) differs
-            //◆  from a row present for a different identity, so a RED names which one happened.
+            //◇ Reason:
+            //◇   Choice:     Distinguish a missing observation from a different observed identity in diagnostics.
+            //◇   Because:    Neither can satisfy the exact-match oracle.
             Assert.True(exactExit, sawAnyProcessExitObserved
                 ? "a Chrome ProcessExitObserved row was published but none carried pid " + killed.Pid + "/" + killed.CreatedTicks
                 : "no Chrome ProcessExitObserved row was published at all");
@@ -410,15 +397,11 @@ namespace Mega.Tests.ProductGoals
                 "the killed browser's exit needs an observed UTC occurrence for the resource comparison");
             Assert.True(lostAfterDeath > 0,
                 "no provider-loss uncertainty was published for the authored row issued after the death");
-            //◆ One ending fact per execution, so the returned identity is the only fact the accepted terminal
-            //◆  may name and a second ending could not be mistaken for it.
             Assert.Equal(1, normalEnds);
             return normalEnd;
         }
 
 
-        //◆ One parsed "host-exit <pid> <created> <waited> <standing> <exitCode> <reason>" SlimSteps report
-        //◆  line; SlimRun's own constructor does not parse this kind. A "~" field decodes to null like any other.
         private sealed class HostExit
         {
             internal string Pid;

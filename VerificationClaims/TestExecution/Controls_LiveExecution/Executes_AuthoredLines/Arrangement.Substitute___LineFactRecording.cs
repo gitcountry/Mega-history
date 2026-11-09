@@ -1,4 +1,4 @@
-//◆ Records the facts this line submits and scripts the fact owner's write answers, continuation and terminal.
+//◆ Scope: Records line facts and scripts the fact owner's write, continuation and terminal answers.
 //◆ Best-known arts: recording test double; single policy owner kept outside the subject.
 //◇ Minimal sufficiency: one scripted sink replaces a real record, outcome rule and whole lifecycle.
 using System.Collections.Generic;
@@ -11,10 +11,10 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
-    //◆ Scripted sink only: it proves what this line protocol submits and in what order. It is not the real
-    //◆ lifecycle, record or outcome rule, so no accepted summary, soft count or durable terminal claim follows
-    //◆ from it. The continuation and terminal it answers are this arrangement's literals, never computed from the
-    //◆ submitted facts, so the subject cannot derive its own expectation from them.
+    //◆ Meaning:
+    //◆   From:       Submissions to this fake sink.
+    //◆   Warrants:   What the line submitted and in which order. Continue and terminal are independent literals.
+    //◆   Excludes:   Real record writes, lifecycle policy, accepted summaries, soft counts or durable terminal.
     internal sealed class ScriptedLineFactRecording : ILineFactRecording
     {
         private readonly List<RecordedAdmission> _admissions = new List<RecordedAdmission>();
@@ -30,8 +30,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         private CommandAdmission _admitted;
         private int _order;
 
-        //◆ The clock is required, not optional: this sink answers elapsed-first on the supplied cut exactly as the
-        //◆ real append port does, so a submission under a lapsed cut is refused rather than quietly accepted.
+        //◆ Precondition: Supply the caller's clock so a lapsed cut refuses elapsed-first.
         internal ScriptedLineFactRecording(System.TimeProvider time)
         {
             _time = time;
@@ -44,13 +43,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return cut.Lapsed(_time.GetElapsedTime(cut.EntryTimestamp));
         }
 
-        //◆ What this arrangement's fact owner elects for every accepted command fact.
         internal ContinuationKind Continuation { get; set; }
         internal TerminalSnapshot Terminal { get; set; }
         internal int SoftFailureCount { get; set; }
 
-        //◆ Set to the subject to model the real sink draining known attributed losses from inside Admit; the owed
-        //◆ answer of that reentrant call is kept with the admission it preceded.
+        //◆ Invariant:    When set, ask the line owner to drain retained facts reentrantly within Admit and retain that
+        //◆               answer.
         internal ILineExecution DrainOnAdmit { get; set; }
 
         internal void ScriptAdmit(FactWriteStatus status) { _admitStatuses.Enqueue(status); }
@@ -71,13 +69,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             _admissions.Add(new RecordedAdmission(command, cut, drained));
             if (Lapsed(cut)) return Written(FactWriteStatus.Expired, null);
             CommandAdmission stored = Stored(command);
-            //◆ A second proposal under an admission identity already stored with different canonical values
-            //◆ conflicts, as a real record must. This substitute greens no submission it has not converged with.
+            //◆ Invariant:    Conflict on changed canonical admission values under a stored identity.
             if (stored != null && !SameCanonicalAdmission(stored, command))
                 return Written(FactWriteStatus.Conflict, null);
             FactWriteStatus status = stored != null ? FactWriteStatus.Existing : Next(_admitStatuses);
-            //◆ Uncertain models a write that actually landed while its acknowledgement was lost, so an identical
-            //◆ resubmission converges on Existing rather than being taken for a new admission.
+            //◆ Meaning:
+            //◆   From:       Scripted uncertain admission.
+            //◆   Warrants:   The fake stores the write and loses its reply. An identical retry converges to Existing.
             if (status == FactWriteStatus.Committed || status == FactWriteStatus.Existing
                 || status == FactWriteStatus.Uncertain)
             {
@@ -97,9 +95,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return null;
         }
 
-        //◆ The canonical fields a second proposal of the same authored line would change: its allocated sequence,
-        //◆ its observed start, its revision, its classification and its frozen authored meaning. Compared field by
-        //◆ field here so this control's expectation stays independent of the production comparison rule.
+        //◇ Reason:
+        //◇   Choice:     Compare canonical admission fields independently.
+        //◇   Because:    The test's expected convergence must not come from the production comparison rule.
         private static bool SameCanonicalAdmission(CommandAdmission accepted, CommandAdmission proposed)
         {
             return accepted.Reference.Sequence == proposed.Reference.Sequence
@@ -160,9 +158,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return new FactWriteAnswer(Next(_participantStatuses), RecordFault.None, null);
         }
 
-        //◆ The notification is kept exactly as received, in the submission order of this sink's other calls. The
-        //◆ real owner classifies the error into a category and keeps one transient snapshot; this records every
-        //◆ notification instead, so a lost or repeated one is visible, and derives no category of its own.
+        //◆ Meaning:
+        //◆   From:       Recorded fault notifications.
+        //◆   Warrants:   Exact errors and positions in the submission order, including duplicates.
+        //◆   Excludes:   The real owner's category or transient fault standing.
         public void RememberFault(System.Exception error, LifecycleFaultStep? step)
         {
             _order++;

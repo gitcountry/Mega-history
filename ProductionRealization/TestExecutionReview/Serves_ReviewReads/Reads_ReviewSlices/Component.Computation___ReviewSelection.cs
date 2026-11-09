@@ -1,4 +1,4 @@
-//◆ Apply source-bound continuation and filter meaning to recorded metadata.
+//◆ Scope: Apply source-bound continuation and filter meaning to recorded metadata.
 //◆ Best-known arts: pure transformations; immutable selection identity.
 //◇ Minimal sufficiency: one exact selector, not a query language or reusable cursor framework.
 using System;
@@ -15,18 +15,18 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         private const char Address = ':';
         private const string Absent = "-";
 
-        //◆ The stable view identity of a derived row: a stream marker and that stream's own immutable fact
-        //◆ sequence, the same primitive source coordinate a continuation already names. It is scoped to the bound
-        //◆ execution the answer carries, so nothing is minted, nothing is persisted and no WindowId is aliased.
+        //◆ Meaning:
+        //◆   From:       A derived row's stream and immutable sequence.
+        //◆   Warrants:   They identify a row within the bound execution.
+        //◆   Excludes:   A new persisted identity or a window link.
         public static string SourceAddress(int stream, long sequence)
         {
             if (stream < 0 || stream > 1 || sequence < 0) return null;
             return (stream == 0 ? "C" : "E") + Address + Digits(sequence);
         }
 
-        //◆ A trigger row carries a view identity and window links, so only those two dimensions apply to it. A
-        //◆ dimension its rows do not carry leaves the group untouched as related context; the one applicable
-        //◆ dimension it cannot answer is an unknown constrained field, excluded and counted.
+        //◆ Invariant:    Trigger rows answer trigger and window dimensions. An applicable unknown is excluded and
+        //◆               counted. Inapplicable dimensions leave related context.
         public static bool UnknownTrigger(ReviewFilter filter, TriggerFact trigger)
         {
             if (filter == null || trigger == null) return false;
@@ -40,8 +40,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return filter.WindowIds.IsDefaultOrEmpty || Intersects(filter.WindowIds, trigger.WindowIds);
         }
 
-        //◆ A constrained field this entry does not establish. One definition, so a nonmatch and an unknown can
-        //◆ never disagree; a pure body writes no out parameter, so the two answers are two reads.
         public static bool Unknown(ReviewFilter filter, IndexEntry item)
         {
             if (filter == null || item == null) return false;
@@ -60,8 +58,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return filter.RepresentedTo != null && !Comparable(filter.RepresentedTo, represented);
         }
 
-        //◆ Constraints are conjunctive. An unknown constrained field never matches, and the caller counts it instead
-        //◆ of letting it pass as a known nonmatch. Source ticks are compared only in one established clock domain.
+        //◆ Invariant:    Applicable constraints are conjunctive. The caller counts unknown constrained fields. Source
+        //◆               ticks are comparable only in one established clock domain.
         public static bool Matches(ReviewFilter filter, IndexEntry item)
         {
             if (filter == null || item == null || Unknown(filter, item)) return false;
@@ -76,19 +74,17 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return filter.RepresentedTo == null || represented.SourceTick <= filter.RepresentedTo.SourceTick;
         }
 
-        //◆ A continuation names the exact bound prefix pair and the filter it was formed under, then a keyset
-        //◆ position in those sources: which stream, that stream's own immutable fact sequence, and the ordinal of
-        //◆ the next item within that fact. Nothing is derived by arithmetic over the two streams, so no span, base
-        //◆ or overflow exists, and one many-item fact can span pages. It carries no authority and no clock.
+        //◆ Meaning:
+        //◆   From:       A continuation.
+        //◆   Warrants:   It binds the view, exact prefixes and filter, then names a stream, source sequence and next
+        //◆               within-fact ordinal.
+        //◆   Excludes:   Authority or a clock.
         public static string EncodeAfter(int view, ReviewSource source, ReviewFilter filter, int stream, long sequence, long ordinal)
         {
             if (source == null || view < 0 || stream < 0 || sequence < 0 || ordinal < 0) return null;
             return Binding(view, source, filter) + Digits((long)stream) + Separator + Digits(sequence) + Separator + Digits(ordinal);
         }
 
-        //◆ Where the keyset position starts in a continuation bound to exactly this source pair and filter, or a
-        //◆ negative answer. A pure body writes no out parameter, so each answer travels in its own value and the
-        //◆ costly binding text is built once per read.
         public static int CursorStart(string after, int view, ReviewSource source, ReviewFilter filter)
         {
             if (string.IsNullOrEmpty(after) || source == null || view < 0) return -1;
@@ -97,8 +93,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return binding.Length;
         }
 
-        //◆ Field 0 is the stream, 1 the fact sequence, 2 the within-fact ordinal. Negative when the position is not
-        //◆ exactly three separated nonnegative integers, so a truncated, padded or hand-made token is refused.
+        //◆ Precondition: A cursor position must contain exactly three separated nonnegative integers in stream,
+        //◆               sequence and ordinal order.
         public static long CursorField(string after, int start, int field)
         {
             if (string.IsNullOrEmpty(after) || start < 0 || start >= after.Length || field < 0 || field > 2) return -1;
@@ -121,7 +117,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 at++;
             }
             if (digits == 0) return -1;
-            //◆ Exactly three fields: the last one ends the text, the earlier two are followed by one separator.
             bool ended = at >= after.Length;
             return field == 2 ? (ended ? value : -1) : (ended ? -1 : value);
         }
@@ -142,8 +137,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             for (int i = 0; i < wanted.Length; i++) if (wanted[i] == held) return true;
             return false;
         }
-        //◆ Whether a constrained id list names this exact recorded value. Applicability and the unknown case belong
-        //◆ to the row's own projection, which knows which member it carries; this answers only the known comparison.
         public static bool Selects(ImmutableArray<string> wanted, string value)
         {
             for (int i = 0; i < wanted.Length; i++) if (string.Equals(wanted[i], value)) return true;
@@ -155,8 +148,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return false;
         }
 
-        //◆ Every variable-length part carries its own length, so no two selections share a continuation text. The
-        //◆ view is named too, so one read's position can never bind to another read's.
+        //◆ Invariant:    Variable-length parts carry their own lengths. The view is bound so a position cannot move to
+        //◆               another view.
         private static string Binding(int view, ReviewSource source, ReviewFilter filter)
         {
             return Version + Separator + Digits((long)view) + Separator + (source.Final ? "F" : "L") + Separator
@@ -164,7 +157,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 + (filter == null ? Absent + Separator : Selection(filter)) + "#";
         }
 
-        //◆ A view with no filter of its own encodes none, which is why a rows position cannot bind to a failures one.
+        //◆ Invariant:    A view without a filter encodes no filter.
         private static string Selection(ReviewFilter filter)
         {
             return Digits(filter.FromSequence) + Separator + Digits(filter.ToSequence) + Separator

@@ -1,4 +1,4 @@
-//◆ Reconcile accepted work as the exclusive later writer without replaying browser effects.
+//◆ Scope: Reconcile accepted work as the exclusive later writer without replaying browser effects.
 //◆ Best-known arts: crash recovery; idempotent append; exact ownership-based reclamation.
 //◇ Minimal sufficiency: one fold per actual course; no historical tracking or projection registry.
 using System.Collections.Immutable;
@@ -11,9 +11,14 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
     public interface IRecovery
     {
         ReconcileAnswer ReconcileExecution(ReconcileRequest request, CancellationToken cancellation);
-        //◆ Only actual unclosed native courses/attempts remain; this is not discovered history or a scheduler registry.
+        //◆ Scope:
+        //◆   Owns:       only actual unclosed native courses and attempts.
+        //◆   Excludes:   discovered history and a scheduler registry.
         ImmutableArray<ExecutionBinding> ReadRetainedBindings();
-        //◆ Shutdown observes every retained course's Close; unfinished native ownership stays retained and disclosed.
+        //◆ Duty:
+        //◆   Actor:      Shutdown.
+        //◆   Do:         observe every retained course's Close; unfinished native ownership stays retained and
+        //◆               disclosed.
         ReconcileAnswer Retire(MonotonicCut cut, CancellationToken cancellation);
     }
 }

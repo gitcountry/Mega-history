@@ -1,4 +1,4 @@
-//◆ Compose four actual capture responsibilities and offer pure union plus selective recovery cleanup.
+//◆ Scope: Compose four actual capture responsibilities and offer pure union plus selective recovery cleanup.
 //◆ Best-known arts: composition root; least authority; independent resource lifetimes.
 //◇ Minimal sufficiency: four demonstrated responsibilities; no producer or batch platform.
 using System;
@@ -27,12 +27,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
     }
     public static class CaptureBox
     {
-        //◆ The four actual responsibilities come from their own units' factories; this box adds no behaviour
-        //◆  of its own and opens no second native owner. The pool, the series and the pure rules are each
-        //◆  constructed exactly once here, so Capture is the only lifecycle ever wired to them.
-        //◆ Received ports (record, stream, observation, own, jpeg) are used as given: this box never calls
-        //◆  another box's own Create to manufacture an inert construction-time stand-in for one of its own
-        //◆  received ports, which would silently adopt that other box's semantic ownership of the port.
+        //◆ Invariant:    Capture composes each pool, series and rule owner once through its own factory. It uses
+        //◆               received record, stream, observation, own-process and JPEG ports as given.
+        //◆ Scope:
+        //◆   Owns:       Composition of the four capture responsibilities.
+        //◆   Excludes:   Behavior of received ports and authority to create stand-ins through foreign factories.
         public static CaptureOffer Create(CaptureOptions options, IRecordCapture record, IFrameStreamControl stream,
             IHostObservation observation, IOwnedProcessRead own, IJpegFramingRules jpeg)
         {
@@ -53,11 +52,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
             return new CaptureOffer(control, bounds);
         }
 
-        //◆ The shared pure window union alone, from the same rule unit Capture itself receives, so a later
-        //◆  writer folds closed windows under exactly one union policy. The pure bounds port of that same rule
-        //◆  instance is not offered here because no such caller needs it.
-        //◇ Nothing native, no frame stream, no pool and no lifecycle is constructed, so a caller that needs only
-        //◇ the pure union does not acquire capture capabilities to obtain it.
+        //◆ Scope:
+        //◆   Owns:       The same pure window union for the later writer.
+        //◆   Excludes:   Bounds, native sources, pool and capture lifecycle are not composed for this offer.
         public static IWindowUnion CreateWindowUnion()
         {
             IWindowRules bounds;
@@ -66,9 +63,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
             return union;
         }
 
-        //◆ A later writer's selective cleanup alone, composed directly from the pool unit's own cleanup factory:
-        //◆  no sink, no protection, no window read, no retirement and no series or lifecycle is constructed, so
-        //◆  nothing reachable from this offer can start, resume or observe a capture.
+        //◆ Scope:
+        //◆   Owns:       Selective cleanup composed from the frame-pool cleanup factory.
+        //◆   Excludes:   No live sink, protection, selection, retirement, series or lifecycle capability.
         public static ITemporaryFrameCleanup CreateCleanup(CaptureOptions options)
         {
             return BuffersAndProtects_TemporaryFrames.UnitFactory.CreateCleanup(options.Root, options.Time);

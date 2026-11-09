@@ -1,4 +1,4 @@
-//◆ The exact length and SHA-256 digest of immutable content bytes.
+//◆ Scope: The exact length and SHA-256 digest of immutable content bytes.
 namespace Mega.SharedPrimitives.Binds_ContentBytes
 {
     public sealed class ContentBinding

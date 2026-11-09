@@ -1,4 +1,4 @@
-//◆ Calculate bounded protection and canonical merged jobs over closed passive window facts.
+//◆ Scope: Calculate bounded protection and canonical merged jobs over closed passive window facts.
 //◆ Best-known arts: functional core; interval union; lossless timing provenance.
 //◇ Minimal sufficiency: no scheduler, copied frame catalog or duplicate live/recovery implementation.
 using System;
@@ -12,9 +12,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
 {
     internal sealed class FailureWindows : IWindowRules, IWindowUnion
     {
-        //◆ From=operationStart.ReceiptTick-LeadIn; Cap=LeadIn+min(lineTimeout,ActiveProtectionMaximum). From is a
-        //◆  derived mathematical coordinate, not an observation: SourceKnown false, UtcDisposition Unavailable, same
-        //◆  domain/shape/precision as operationStart. No capture-start or zero-origin assumption.
+        //◆ Meaning:
+        //◆   From:       The operation's receipt point, lead-in and active maximum.
+        //◆   Warrants:   From subtracts the lead-in. Cap adds the lead-in to the lesser of line timeout and active
+        //◆               maximum. From is derived in the input domain, shape and precision, with source and UTC
+        //◆               unestablished.
+        //◆   Excludes:   A capture-start or zero-origin assumption.
         public ProtectionSpec OnStart(CaptureTerms terms, TimeSpan lineTimeout, ObservationTime operationStart)
         {
             TimeSpan maximum = terms.ActiveProtectionMaximum;
@@ -25,14 +28,21 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
             return new ProtectionSpec(from, cap);
         }
 
-        //◆ EndSucceeded releases; EndFailed and NotPerformed yield a candidate Window (qualifying whether footage is
-        //◆  actually requested is the caller's job, using trigger and obligation this rule never sees). To is
-        //◆  min(end, From+Cap): never a trail past the actual end, clamped only by the protection budget, never by a
-        //◆  capture-start assumption. A missing end/From/protection, a mismatched or empty domain, or a cap addition
-        //◆  that cannot fit a long coordinate is Unestablished rather than a null dereference or a guessed bound.
-        //◆  An unclamped To is the original end observation unchanged
-        //◆  (its own SourceKnown/Utc truth retained); a clamped To is a new derived coordinate (SourceKnown false,
-        //◆  UtcDisposition Unavailable) in From's domain/shape/precision.
+        //◆ Meaning:
+        //◆   From:       EndSucceeded.
+        //◆   Warrants:   Release.
+        //◆ Meaning:
+        //◆   From:       EndFailed or NotPerformed with comparable bounds.
+        //◆   Warrants:   A candidate Window ends at the lesser of the actual end and From plus Cap. The original end
+        //◆               keeps its provenance; a clamped end is derived in From's domain, shape and precision without
+        //◆               source or UTC.
+        //◆ Meaning:
+        //◆   From:       Missing or incomparable coordinates or unrepresentable addition.
+        //◆   Warrants:   Unestablished.
+        //◆   Excludes:   A guessed bound.
+        //◆ Scope:
+        //◆   Owns:       Candidate extent calculation.
+        //◆   Excludes:   Whether the trigger and obligation actually request footage belongs to the caller.
         public WindowDecision OnEnd(CaptureTerms terms,
             ProtectionSpec protection,
             BoundaryPhase phase,
@@ -57,19 +67,19 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
             return new WindowDecision(kind, from, to, capBinds);
         }
 
-        //◆ The extent of an execution-level boundary no authored command caused: the recent lead-in before the
-        //◆  caller's own observation, extended earlier only to a physically held same-domain protection whose
-        //◆  own From+Cap still covers that observation. No execution start is fabricated and none is needed, so
-        //◆  a twenty-minute run's deadline extent is its last lead-in, never its first hundred seconds.
-        //◆ To is the caller's observation unchanged, as the unclamped OnEnd already answers, and Clamped is
-        //◆  false: nothing here is bounded by a protection budget. An extended From is that protection's OWN
-        //◆  recorded coordinate, so its provenance travels; an unextended From is a derived coordinate.
-        //◆ The resulting tick extent is order-independent. Where several held protections share the earliest
-        //◆  tick, From keeps the first such protection's own recorded coordinate as this call received them,
-        //◆  which is a truthful provenance of one actually held extent and NOT a claim that the whole
-        //◆  ObservationTime is canonical across tied input orders. No tie-breaking identity exists here.
-        //◆ A missing observation or empty domain, and a lead-in subtraction no tick coordinate can carry, are
-        //◆  Unestablished rather than a guessed bound.
+        //◆ Meaning:
+        //◆   From:       The observation and applicable held protections.
+        //◆   Warrants:   Use the recent lead-in, extending earlier only for an actual held protection covering the
+        //◆               observation. To is the original observation and Clamped is false.
+        //◆ Meaning:
+        //◆   From:       Several applicable protections tie at the earliest tick.
+        //◆   Warrants:   Their first received protection supplies From provenance. The tick extent is
+        //◆               order-independent.
+        //◆   Excludes:   Canonical ObservationTime across tied input orders.
+        //◆ Meaning:
+        //◆   From:       Missing or domainless observation, or unrepresentable lead-in subtraction.
+        //◆   Warrants:   Unestablished.
+        //◆   Excludes:   A guessed bound or fabricated execution start.
         public WindowDecision OnExecutionBoundary(CaptureTerms terms, ImmutableArray<ProtectionSpec> held,
             ObservationTime observed)
         {
@@ -81,8 +91,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
             if (underflow) return BoundaryUnestablished(observed);
             long fromTick = observed.ReceiptTick - leadInTicks;
             ObservationTime from = Derived(observed, fromTick);
-            //◇ The earliest covering protection wins, so the answer does not depend on the order Capture
-            //◇ happens to hold them in; a later or equal one adds nothing already covered.
             if (!held.IsDefault)
                 for (int i = 0; i < held.Length; i++)
                 {
@@ -94,10 +102,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
             return new WindowDecision(WindowDecisionKind.Window, from, observed, false);
         }
 
-        //◆ A protection is applicable only where it physically covers this observation in the observation's own
-        //◆  clock: the same domain, a cap one tick coordinate can carry, a start at or before the observation
-        //◆  and an end at or after it. Ticks of another domain are never measured against it, and a stale
-        //◆  extent whose own coverage already ended covers nothing.
+        //◆ Precondition: A protection may extend the extent only in the observation's clock domain, with representable
+        //◆               From plus Cap and inclusive coverage of the observation.
         private static bool Covers(ProtectionSpec spec, ObservationTime observed)
         {
             if (spec == null || spec.From == null || string.IsNullOrEmpty(spec.From.ClockDomain)) return false;
@@ -108,20 +114,22 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
             return spec.From.ReceiptTick + capTicks >= observed.ReceiptTick;
         }
 
-        //◆ An unestablished boundary carries the caller's own observation, however missing, rather than
-        //◆  dereferencing it or inventing a numeric stand-in.
+        //◆ Invariant:    An unestablished boundary carries the original observation, including an absent one.
         private static WindowDecision BoundaryUnestablished(ObservationTime observed)
         {
             return new WindowDecision(WindowDecisionKind.Unestablished, observed, observed, false);
         }
 
-        //◆ Caller precondition: closedWindows is one execution's complete closed-window set from its owning Capture
-        //◆  or Recovery record; a legal null-Command global failure window participates in the same per-record
-        //◆  profile/domain union. Detectably mixed non-null ExecutionIds, invalid/incomparable timing or a
-        //◆  conflicting duplicate WindowId return default (unestablished), never a healthy Empty; a genuinely empty
-        //◆  input returns Empty. Grouped by profile+domain, touching/overlapping/contained windows union once into a
-        //◆  job whose WindowIds are the original raw identifiers and whose JobId is a ValueDigest over a canonical
-        //◆  (reorder/retry-stable) ordering, so neither depends on input order or copied frame data.
+        //◆ Precondition:
+        //◆   Requires:   Supply one execution's complete closed-window set from its Capture or Recovery record.
+        //◆   By:         The caller.
+        //◆ Meaning:
+        //◆   From:       The closed-window merge.
+        //◆   Warrants:   A null-command global window participates in the same profile and domain union. Detectably
+        //◆               mixed execution identities, invalid timing or conflicting duplicate ids return default. A
+        //◆               genuinely empty input returns Empty.
+        //◆ Invariant:    Canonical order gives touching or overlapping windows one job id and retains original window
+        //◆               ids without copying frame data.
         public ImmutableArray<VideoJob> Merge(ImmutableArray<WindowFact> closedWindows)
         {
             if (closedWindows.IsDefault) return default(ImmutableArray<VideoJob>);
@@ -154,8 +162,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
                 count++;
             }
 
-            //◇ In-place insertion sort over the fresh local array: a pure body may only write a fresh local
-            //◇  array's elements (CHECKS MEGA012), not a parameter's, so this cannot be a separate helper.
+            //◇ Reason:
+            //◇   Choice:     Sort in place over a fresh local array.
+            //◇   Because:    MEGA012 permits writes to fresh local array elements, so a helper taking that array as a
+            //◇               parameter could not perform them.
             for (int i = 1; i < count; i++)
             {
                 WindowFact key = distinct[i];
@@ -197,8 +207,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
                 default(DateTimeOffset), default(DateTimeOffset), basis.Shape, basis.Precision);
         }
 
-        //◆ A missing protection or From is itself an unestablished basis: the decision carries that same
-        //◆  missing coordinate (possibly null) rather than dereferencing it or inventing a numeric stand-in.
         private static WindowDecision Unestablished(ProtectionSpec protection)
         {
             ObservationTime basis = protection == null ? null : protection.From;
@@ -235,10 +243,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
             return -1;
         }
 
-        //◇ Order key: (profile, domain, from, to, windowId). Inputs are small by construction (one execution's
-        //◇  windows); ComponentGuard admits no Array.Sort/Comparer/LINQ target for this pure kind (CHECKS
-        //◇  MEGA012: only ImmutableArray reads/Create, admitted corlib members and pure-kind calls), so the one
-        //◇  stable order is hand-written rather than a library sort.
+        //◇ Reason:
+        //◇   Choice:     Hand-write the stable order by profile, domain, From, To and window id.
+        //◇   Because:    MEGA012 excludes the library sort for this pure kind; one execution's window set is small.
         private static bool Less(WindowFact a, WindowFact b)
         {
             int profile = string.Compare(a.ProfileDigest, b.ProfileDigest, StringComparison.Ordinal);

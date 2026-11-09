@@ -1,4 +1,4 @@
-//◆ Checks exact request bytes, reply matching, outcome translation and channel exit.
+//◆ Scope: Checks exact request bytes, reply matching, outcome translation and channel exit.
 //◆ Best-known arts: protocol-contract tests over scripted transport.
 //◇ Minimal sufficiency: no native transport behavior is inferred.
 using System;
@@ -19,9 +19,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         private static readonly ProcessRef Host = new ProcessRef(4242, new DateTimeOffset(2026, 10, 25, 12, 0, 0, TimeSpan.Zero), null);
         private static readonly ChannelBinding Binding = new ChannelBinding(new LaunchBootstrap("pipe-c5-client", "credential-c5", "digest-c5"), Host);
 
-        //◆ Answered (0), id "r1", payload 10 20, written out by hand.
+        //◇ Assumption:
+        //◇   Source:     Hand-written matching reply.
+        //◇   Fact:       Answered (0), ID r1, payload 10 20.
         private static readonly byte[] AnsweredR1 = { 0x00, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x31, 0x00, 0x02, 0x00, 0x00, 0x00, 0x10, 0x20 };
-        //◆ Answered (0), id "r0", payload 99: a late answer to an earlier request.
+        //◇ Assumption:
+        //◇   Source:     Hand-written different-ID reply.
+        //◇   Fact:       Answered (0), ID r0, payload 99. This case supplies it as a prior request's answer.
         private static readonly byte[] AnsweredR0 = { 0x00, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x30, 0x00, 0x01, 0x00, 0x00, 0x00, 0x99 };
 
         private static ChannelFrame ExecuteR1()
@@ -29,7 +33,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             return new ChannelFrame(ChannelFrameKind.Execute, "r1", ImmutableArray.Create<byte>(0xAA, 0x00, 0xFF));
         }
 
-        //◆ The same Execute frame and the same 2-unit id, with a payload of exactly this many bytes.
         private static ChannelFrame Payloaded(int payloadBytes)
         {
             return new ChannelFrame(ChannelFrameKind.Execute, "r1",
@@ -95,7 +98,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(new byte[] { 0x10, 0x20 }, reply.Payload.ToArray());
         }
 
-        //◆ Undelivered (5), id "r1", missing payload (-1), written out by hand.
+        //◇ Assumption:
+        //◇   Source:     Hand-written reply.
+        //◇   Fact:       Undelivered (5), ID r1, absent payload (-1).
         [Fact]
         public void Send_ReturnsAHostUndeliveredReplyUnchanged_NeverRemapped_AndLaterSendsStillWork()
         {
@@ -125,7 +130,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Single(transport.Written);
         }
 
-        //◆ Retire (5), id "r9", missing payload (-1), written out by hand.
+        //◇ Assumption:
+        //◇   Source:     Hand-written request.
+        //◇   Fact:       Retire (5), ID r9, absent payload (-1).
         private static readonly byte[] RetireR9 = { 0x05, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x39, 0x00, 0xFF, 0xFF, 0xFF, 0xFF };
 
         private static ChannelFrame RetireFrame()
@@ -180,7 +187,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Single(transport.Written);
         }
 
-        //◆ OverBound (2), id "r1", empty payload: the host's Busy refusal, written out by hand.
+        //◇ Assumption:
+        //◇   Source:     Hand-written Busy reply.
+        //◇   Fact:       OverBound (2), ID r1, empty payload.
         [Fact]
         public void Send_InOneClient_APostWriteOverBoundReadEndsTheChannel_SoALaterRetireFrameWritesNothing()
         {
@@ -218,10 +227,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(2, transport.Written.Length);
         }
 
-        //◆ A request frame whose id is 2 units carries a 13-byte envelope, so 65,523 payload bytes fill the
-        //◆  published bound exactly and 65,524 pass it by one byte. At the bound the frame is written whole and
-        //◆  answered; one byte past it the send answers OverBound with nothing written and no further read, and
-        //◆  this pre-write refusal does not end the channel, so the next send still works.
+        //◇ Reason:
+        //◇   Choice:     Use exact whole-frame twins with a two-unit ID and 13 bytes of envelope.
+        //◇   Because:    65,523 payload bytes fill the bound. 65,524 exceed it by one, so the refusal writes and reads
+        //◇               nothing and leaves the next exchange usable.
         [Fact]
         public void Send_WritesAFrameFillingThePublishedBound_AndRefusesOneByteMoreWithoutWritingOrReading()
         {
@@ -300,7 +309,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Single(transport.Written);
         }
 
-        //◆ Expired (3), id "r1", empty payload: a tag only the client itself may produce, written by hand.
+        //◇ Assumption:
+        //◇   Source:     Hand-written malformed host reply.
+        //◇   Fact:       Expired (3), ID r1, empty payload. Only the client may produce this tag as a local status.
         [Fact]
         public void Send_AnswersDisconnectedNotExpired_WhenTheHostWritesTheClientsLocalOutcomeTag()
         {

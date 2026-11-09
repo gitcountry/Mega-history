@@ -1,4 +1,4 @@
-//◆ Own native temporary frame writes, one rolling frame removal and selective later-writer cleanup.
+//◆ Scope: Own native temporary frame writes, one rolling frame removal and selective later-writer cleanup.
 //◆ Best-known arts: bounded native ownership; validated contained paths; idempotent delete; join before release.
 //◇ Minimal sufficiency: ordinary files and exact promised membership replace transfer tokens and whole-folder deletion.
 using System.Collections.Immutable;
@@ -12,23 +12,30 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
 {
     internal interface ITemporaryFrames
     {
-        //◆ Bound length before one copy; pure framing and this write use that same owned stable buffer.
-        //◆ Unfinished retains its buffer/native custody until Finish, not a second immutable-to-array copy.
-        //◆ representedObservation is the caller's once-derived local sample point for this frame, so the written
-        //◆  reference and the caller's own refusal summary state one rule; the offer's own image provenance
-        //◆  stays untouched beside it.
+        //◆ Duty:
+        //◆   Actor:      The caller.
+        //◆   Do:         Bound length before the one copy and submit that same stable buffer to framing and the native
+        //◆               write. Pass the once-derived local sample point without changing image provenance.
+        //◆ Meaning:
+        //◆   From:       Unfinished.
+        //◆   Warrants:   The native owner retains the buffer and custody until Finish.
         FrameWriteAnswer Write(ExecutionBinding binding,
             FrameOffer frame,
             ObservationTime representedObservation,
             byte[] validatedWriteBuffer,
             MonotonicCut cut,
             CancellationToken cancellation);
-        //◆ Remove exactly this one frame's own file, which is how rolling eviction bounds temporary capture.
-        //◆  Retired is the established absence that alone frees its capacity; Degraded leaves the absence
-        //◆  unestablished; Expired or Cancelled submitted nothing; Refused rejects the request. The path comes
-        //◆  from the frame's own sequence by this unit's naming rule, never from a supplied path.
-        //◆ Precondition: the caller has already excluded this frame from selection and protection. Nothing
-        //◆  promised, uncertain or protected, and no separately retained still, is ever named here.
+        //◆ Precondition:
+        //◆   Requires:   Exclude the frame from selection and protection before asking for removal. Supply no promised,
+        //◆               uncertain, protected or separately retained still frame.
+        //◆   By:         The caller.
+        //◆ Duty:
+        //◆   Actor:      The native frame owner.
+        //◆   Do:         Derive the file name from the frame sequence and remove only that file.
+        //◆ Meaning:
+        //◆   From:       The removal answer.
+        //◆   Warrants:   Retired establishes absence and frees its capacity. Degraded leaves absence unestablished.
+        //◆               Expired and Cancelled submit nothing. Refused rejects the request.
         CaptureAnswer Remove(ExecutionBinding binding, FrameReference frame, MonotonicCut cut,
             CancellationToken cancellation);
         CaptureAnswer RemoveUnpromised(ActivationSnapshot activation, ImmutableArray<FrameReference> promised,

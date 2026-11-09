@@ -1,4 +1,4 @@
-//◆ Checks clipping, receipt order, held frames, gaps, window union and sink-rounded timelines.
+//◆ Scope: Checks clipping, receipt order, held frames, gaps, window union and sink-rounded timelines.
 //◆ Best-known arts: literal golden examples; independent sink observations.
 //◇ Minimal sufficiency: no encoder simulation substitutes for observed rounding tables.
 using System;
@@ -12,9 +12,11 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    //◇ Every expected interval is written out as (window index, window id, segment, frame index or -1,
-    //◇  start, end, held, UnestablishedBoundary) in persisted units; none is computed from the subject's arithmetic.
-    //◇  Bounds carry a Precision of one unit unless a case names another.
+    //◇ Reason:
+    //◇   Choice:     Use literal expected window, segment, frame, bounds, hold and uncertainty fields in persisted
+    //◇               units.
+    //◇   Because:    The expected intervals are independent of the subject's arithmetic. Bound precision is one unit
+    //◇               unless a case says otherwise.
     public sealed class EncodeTimelineUnitTest
     {
         private const string Domain = "mega-clock-timeline";
@@ -108,8 +110,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 G(0, "a", 0, 9), G(0, "a", 9, 10), GU(2, "c", 10, 90), B(1, "b", 90, 100), G(1, "b", 100, 110));
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(Window("a", 0, 10), Window("b", 100, 110), Window("c", 20, 90))),
                 G(0, "a", 0, 10), B(2, "c", 10, 20), G(2, "c", 20, 90), B(1, "b", 90, 100), G(1, "b", 100, 110));
-            //◇ With no image, the representative is the first recorded covering-window index: b=1, c=2.
-            //◇  This is presentation metadata only; BOTH memberships and their Missing facts still control disclosure.
+            //◆ Meaning:
+            //◆   From:       A gap with no image and overlapping windows b and c.
+            //◆   Warrants:   The first recorded covering window represents the gap for presentation; both memberships
+            //◆               and their Missing facts still govern disclosure.
             var overlapping = ImmutableArray.Create(Window("a", 0, 10), Window("b", 100, 110), Window("c", 5, 105));
             ImmutableArray<TimelineInterval> represented = EncodeTimeline.Represented(overlapping);
             Assert.Equal(2, represented[3].Contributors.Length);
@@ -187,12 +191,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 G(0, "w1", 0, 300), F(0, "w1", 1, 300, 1000, true));
         }
 
-        //◆ root-gap-final-15 ("Fix both source-shaped media extent predicates"): an extent's own From/To
-        //◆  ReceiptTick is always this process's received time, meaningful regardless of SourceKnown, so a
-        //◆  same-domain extent whose SOURCE coordinate is unestablished must still split the window at its own
-        //◆  established receipt boundary, exactly as the source-known extent in
-        //◆  Assertion.Unit___CoverageUnion.cs's Represented_UnselectedWindowKeepsItsMissingClampedAndMembershipFacts
-        //◆  already splits [250,500) at 260 and 271.
+        //◇ Reason:
+        //◇   Choice:     Use a same-domain missing extent with SourceKnown false.
+        //◇   Because:    Its established ReceiptTick still splits the window, so the case rejects a predicate that
+        //◇               wrongly requires source time.
         [Fact]
         public void Represented_AnExtentWithUnestablishedSourceButAnEstablishedSameDomainReceiptSpan_StillSplitsTheWindowAtItsOwnBoundary()
         {
@@ -201,8 +203,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure),
                 "profile-test", Point(Domain, 0), Point(Domain, 1000), false, Point(Domain, 0),
                 ImmutableArray<FrameReference>.Empty, ImmutableArray.Create(extent));
-            //◇ To=601 is the inclusive last missing tick, so the resumed split sits at its exclusive
-            //◇  successor 602, the same closed-to-exclusive rule the CoverageUnion case named above shows.
+            //◆ Meaning:
+            //◆   From:       To equals 601 for the closed missing extent.
+            //◆   Warrants:   Tick 602 is its exclusive successor and the next represented boundary.
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(window)),
                 G(0, "w1", 0, 300), G(0, "w1", 300, 602), G(0, "w1", 602, 1000));
         }
@@ -226,9 +229,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Empty(none);
         }
 
-        //◇ Literal presentations/durations distinguish plain per-sample rounding and cumulative flooring from sink
-        //◇ correction.
-        //◆ The 30 fps row follows recorded per-sample rules; that ordering was not itself encoded.
+        //◇ Reason:
+        //◇   Choice:     Use literal presentation and duration rows, including the saved 30 fps observations.
+        //◇   Because:    They discriminate sink drift correction from plain rounding or cumulative flooring. This case
+        //◇               does not itself run the 30 fps encode.
         [Fact]
         public void Compare_TheObservedDriftCorrectedRounding_Matches_AnyOtherTimingDiffers()
         {
@@ -248,10 +252,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(TimelineVerdict.TimingDiffers, EncodeTimeline.Compare(Intervals(SinkObservationsTestData.Tiny), Recorded(4000, new long[] { 1000, 1, 2, 1, 1000, 3, 2, 3, 1000 })));
         }
 
-        //◇ The final sample is uncorrected: ShapedLag/Ahead reject either adjacent duration; earlier samples still
-        //◇ correct drift.
-        //◇ Exact 2.5 units must round to 3, not half-to-even 2. Literal rows below retain every discriminating expected
-        //◇ value.
+        //◇ Reason:
+        //◇   Choice:     Keep literal final durations from the ShapedLag and ShapedAhead rows and a 2.5-unit sample.
+        //◇   Because:    The final duration has no drift correction. The exact half must round up to 3 rather than to
+        //◇               even.
         [Fact]
         public void Compare_TheLastSample_KeepsItsPlainRounding_BeyondOneUnitOfDrift_EarlierSamplesAreStillCorrected()
         {
@@ -314,10 +318,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(TimelineVerdict.Unestablished, (new TimelineVerdict[1])[0]);
         }
 
-        //◇ Unestablished is kept for what is actually not established: when the conversion's exact
-        //◇  integer arithmetic cannot represent the running total or the timescale, nothing is verified or
-        //◇  contradicted. A counted, representable comparison never answers Unestablished (the evidenced rows above
-        //◇  do not).
+        //◆ Meaning:
+        //◆   From:       The exact timing arithmetic cannot represent the running total or timescale.
+        //◆   Warrants:   Unestablished.
+        //◆   Excludes:   A verified or contradicted timing comparison.
         [Fact]
         public void Compare_AConversionItsExactArithmeticCannotRepresent_IsUnestablished_NotTimingDiffers()
         {
@@ -372,7 +376,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
         private static TimelineInterval B(int window, string id, long start, long end) { return new TimelineInterval(window, id, TimelineSegment.Between, -1, start, end, false, false); }
 
-        //◆ F, G and B after a boundary whose order or duration is unestablished (UnestablishedBoundary).
+        //◆ Meaning:
+        //◆   From:       F, G and B variants with an unestablished boundary.
+        //◆   Warrants:   The order or duration at that boundary remains unestablished.
         private static TimelineInterval FU(int window, string id, int frame, long start, long end) { return new TimelineInterval(window, id, TimelineSegment.Frame, frame, start, end, false, true); }
 
         private static TimelineInterval GU(int window, string id, long start, long end) { return new TimelineInterval(window, id, TimelineSegment.Gap, -1, start, end, false, true); }
@@ -387,8 +393,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return new WindowFact(id, new CommandReference("exec-1", "admission", 1), TriggerClass.BlockingFailure, new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure), "profile-test", Point(Domain, from), Point(Domain, to), false, Point(Domain, from), ImmutableArray.Create(frames), ImmutableArray<MissingExtent>.Empty);
         }
 
-        //◇ SourceTick differs from ReceiptTick on purpose (as for a held image), so a body that read the
-        //◇  source time would be caught.
+        //◇ Reason:
+        //◇   Choice:     Give SourceTick and ReceiptTick different values.
+        //◇   Because:    A predicate using the source axis fails the case.
         private static FrameReference Frame(long receipt, bool held)
         {
             var captured = new ObservationTime(Domain, true, receipt - 77, receipt, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
@@ -400,7 +407,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return new ObservationTime(domain, true, tick + 33, tick, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(precision));
         }
 
-        //◇ SourceKnown is false; ReceiptTick is still an ordinary established value in this domain.
         private static ObservationTime PointUnknownSource(long tick)
         {
             return new ObservationTime(Domain, false, tick + 33, tick, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));

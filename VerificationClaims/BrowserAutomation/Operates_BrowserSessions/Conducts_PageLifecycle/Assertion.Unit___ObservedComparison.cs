@@ -1,4 +1,4 @@
-//◆ Checks the four closed comparison rules, their recorded matcher names and per-observed-cell negation.
+//◆ Scope: Check literal matcher rules, recorded identities and per-observation negation.
 //◆ Best-known arts: equivalence partitions over a pure function; adversarial culture and zero-weight inputs.
 //◇ Minimal sufficiency: the verdict rule is pure, so it is checked directly rather than through the protocol.
 using System.Collections.Immutable;
@@ -11,11 +11,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 {
     public sealed class ObservedComparisonUnitTest
     {
-        //◆ Each rule compares literal text over code units: no normalization, no trimming, no pattern meaning and
-        //◆ no culture. An empty expected value is a legitimate value every rule answers exactly, and a null on
-        //◆ either side is no text to compare and matches under no rule.
-        //◇ The zero-weight soft hyphen is the discriminator against a culture-sensitive search, which treats it as
-        //◇ ignorable and would report a match that is not there in the actual code units.
+        //◇ Reason:
+        //◇   Choice:     Use a soft hyphen in the literal probe.
+        //◇   Because:    A culture-sensitive search can ignore its code unit and incorrectly match.
         [Fact]
         public void Matches_ComparesLiteralCodeUnitsPerRule_WithEmptyAndAbsentValuesKeptApart()
         {
@@ -29,7 +27,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
             Assert.True(ObservedComparison.Matches(MatchRule.Contains, "Delete import? Really", "Delete import?"));
             Assert.True(ObservedComparison.Matches(MatchRule.Contains, "Payroll.QuickEntry", "Payroll.QuickEntry"));
-            //◆ The expected value is literal: a regex metacharacter is that character and nothing else.
             Assert.False(ObservedComparison.Matches(MatchRule.Contains, "PayrollXQuickEntry", "Payroll.QuickEntry"));
             Assert.False(ObservedComparison.Matches(MatchRule.Contains, "Delete impor", "Delete import?"));
             Assert.True(ObservedComparison.Matches(MatchRule.Contains, "aXb", "Xb"));
@@ -51,11 +48,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◆ EqualsAsciiIgnoreCase folds A-Z against a-z and nothing else, so it answers the same on every host and
-        //◆ in every culture: no other alphabet's case, no dotless i, no Kelvin sign and no expansion take part.
-        //◇ These are exactly the three mutants an "obvious" implementation would be: a current-culture fold (which
-        //◇ equates I with the dotless i), an invariant fold (which equates the Kelvin sign with k) and an
-        //◇ ordinal-ignore-case comparison (which equates the accented pair).
+        //◇ Reason:
+        //◇   Choice:     Use dotless i, Kelvin and accented-letter probes.
+        //◇   Because:    They distinguish current-culture, invariant and ordinal-ignore-case folds from ASCII-only
+        //◇               folding.
         [Fact]
         public void Matches_FoldsAsciiLettersOnly_NotTheCurrentCultureOrAnyWiderCaseTable()
         {
@@ -64,23 +60,17 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.True(ObservedComparison.Matches(MatchRule.EqualsAsciiIgnoreCase, "YYYY", "yyyy"));
             Assert.False(ObservedComparison.Matches(MatchRule.EqualsAsciiIgnoreCase, "dd ", "dd"));
             Assert.False(ObservedComparison.Matches(MatchRule.EqualsAsciiIgnoreCase, "ddd", "dd"));
-            //◆ A current-culture Turkish fold would equate these; ASCII folding does not.
             Assert.False(ObservedComparison.Matches(MatchRule.EqualsAsciiIgnoreCase, "I", "ı"));
             Assert.False(ObservedComparison.Matches(MatchRule.EqualsAsciiIgnoreCase, "i", "İ"));
-            //◆ An invariant fold maps the Kelvin sign onto k; ASCII folding leaves it alone.
             Assert.False(ObservedComparison.Matches(MatchRule.EqualsAsciiIgnoreCase, "K", "k"));
-            //◆ An ordinal-ignore-case comparison equates these; ASCII folding does not.
             Assert.False(ObservedComparison.Matches(MatchRule.EqualsAsciiIgnoreCase, "Ä", "ä"));
             Assert.False(ObservedComparison.Matches(MatchRule.EqualsAsciiIgnoreCase, "ß", "SS"));
-            //◆ The ASCII letters stay exact either way, and nothing outside A-Z/a-z is touched.
             Assert.True(ObservedComparison.Matches(MatchRule.EqualsAsciiIgnoreCase, "AÄz", "aÄZ"));
         }
 
-        //◆ Negation is applied to each genuinely observed value, so it asserts that a value WAS read and does not
-        //◆ satisfy the comparison. An Absent cell, an Unavailable cell and an Observed cell holding no text are
-        //◆ matched under neither polarity, and a cell no expected value is paired with is matched under neither.
-        //◇ This is the whole false green: negating the verdict instead would make a missing element, an unset
-        //◇ attribute and an unreadable page all pass a "does not equal" check.
+        //◇ Reason:
+        //◇   Choice:     Include absent, unavailable, unread and unpaired cells.
+        //◇   Because:    Inverting a whole verdict would let a missing observation pass.
         [Fact]
         public void Compare_AppliesNegationPerObservedCell_SoAnUnreadValuePassesNeitherPolarity()
         {
@@ -105,7 +95,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.True(Cell(negatedMiss).Matched);
             Assert.True(ObservedComparison.Satisfied(negatedMiss, expected));
 
-            //◆ An observed empty value is a value: it does not contain the expected text, so the negative holds.
             Assert.True(Cell(ObservedComparison.Compare(One(Disposition.Observed, ""), expected, null,
                 MatchRule.Contains, true)).Matched);
 
@@ -117,8 +106,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     Assert.False(Cell(none).Matched);
                     Assert.False(ObservedComparison.Satisfied(none, expected));
                 }
-            //◆ The Observed tag alone is not a read value: a cell tagged Observed that carries no text is
-            //◆ malformed, so it is matched under neither polarity and satisfies no row. Only text was read.
             foreach (bool negated in new[] { false, true })
             {
                 ImmutableArray<CommandDetail> malformed = ObservedComparison.Compare(
@@ -128,7 +115,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Null(Cell(malformed).ProtectedObserved);
             }
 
-            //◆ A null expected slot supplies no value to compare, under either polarity.
             foreach (bool negated in new[] { false, true })
             {
                 ImmutableArray<string> absentExpected = ImmutableArray.Create((string)null);
@@ -138,14 +124,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.False(ObservedComparison.Satisfied(unpaired, absentExpected));
             }
 
-            //◆ A missing target carries no cell at all, so neither polarity has anything to satisfy.
             ImmutableArray<CommandDetail> noCell = ObservedComparison.Compare(
                 ImmutableArray.Create(new CommandDetail("#t", null, "target-missing", Disposition.Absent, null,
                     ImmutableArray<ComparisonCell>.Empty)), expected, null, MatchRule.Contains, true);
             Assert.False(ObservedComparison.Satisfied(noCell, expected));
 
-            //◆ A second cell this row never asked about is unpaired, so it is matched under neither polarity and
-            //◆ the row is not satisfied by it.
             foreach (bool negated in new[] { false, true })
             {
                 var cells = ImmutableArray.Create(
@@ -159,13 +142,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◆ The four declared rules are the whole set: a code outside it is no comparison, so it matches nothing
-        //◆ whatever the values. There is no fallback rule, so an undeclared code never inherits another rule's
-        //◆ answer. Declared names that set, which is what lets a request boundary refuse the rest.
-        //◆ Matching nothing still satisfies a NEGATED row, which is precisely why refusing an undeclared code
-        //◆ before the operation runs is the protection, not this comparison's own answer (PageLifecycle.Valid).
-        //◇ The expected answers here are written out literally rather than taken from the comparison itself, and
-        //◇ the pairs chosen would each be TRUE under Contains, the rule an unguarded fall-through would have used.
+        //◇ Reason:
+        //◇   Choice:     Choose observed pairs that would satisfy Contains.
+        //◇   Because:    They distinguish an undeclared rule from a fall-through rule. Request admission owns rejection
+        //◇               before a negated comparison.
         [Fact]
         public void Matches_DeclaresFourRulesOnly_AndAnyOtherCodeMatchesNothing()
         {
@@ -189,8 +169,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◆ A row that states no rule keeps the comparison and the recorded matcher name it already had, so no
-        //◆ existing operation's recorded cell changes with this amendment.
         [Fact]
         public void Compare_KeepsTheExistingOrdinalRuleAndMatcherName_WhenNoRuleIsStated()
         {
@@ -204,11 +182,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.False(Cell(ObservedComparison.Compare(One(Disposition.Observed, "loading"), expected, null)).Matched);
         }
 
-        //◆ Both text probes take the fixed true this owner states, exactly as a visibility read does, and every
-        //◆ other kind keeps the author's own values untouched. The fixed value is then actually applied: a probe
-        //◆ cell reading "true" matches and one reading "false" does not, with no authored value supplied at all.
-        //◇ The authored array here is deliberately nonempty and wrong for a probe, so a member that forwarded the
-        //◇ author's values instead of stating the fixed one would fail rather than pass by coincidence.
+        //◇ Reason:
+        //◇   Choice:     Pass a deliberately wrong nonempty authored expectation to the pure comparison.
+        //◇   Because:    Forwarding that value instead of the probe’s fixed true would fail.
         [Fact]
         public void Expected_StatesTheFixedTrueForBothTextProbes_AndLeavesEveryOtherKindsAuthoredValues()
         {
@@ -223,8 +199,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     ImmutableArray<string>.Empty);
                 Assert.True(Cell(ObservedComparison.Compare(One(Disposition.Observed, "true"), fixedTrue, null)).Matched);
                 Assert.False(Cell(ObservedComparison.Compare(One(Disposition.Observed, "false"), fixedTrue, null)).Matched);
-                //◆ An unread cell satisfies the fixed value under no polarity either: a probe that never ran is
-                //◆ not a probe that answered false.
                 Assert.False(Cell(ObservedComparison.Compare(One(Disposition.Absent, null), fixedTrue, null)).Matched);
                 Assert.False(Cell(ObservedComparison.Compare(One(Disposition.Unavailable, null), fixedTrue, null)).Matched);
             }
@@ -239,15 +213,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◆ A collection row may ask for partial literal matching, and in that mode an EMPTY authored cell still
-        //◆ compares by equality: "contains nothing" holds of every value, so a blank cell would otherwise assert
-        //◆ nothing at all. A nonempty cell in the same row is a real substring test, and a flagged cell is the
-        //◆ pattern. A scalar row's blank cell is untouched by any of this.
-        //◇ One row carries all four cases at once -- blank, nonempty literal, pattern, and an unread cell --
-        //◇ because the whole point is that they coexist in one row and that one of them failing fails the row.
-        //◇ The narrowing is asked for by the read's own typed selection, so every leg states which one it is:
-        //◇ the table and the scalar are the two cases, and the recorded matcher is asserted beside the verdict
-        //◇ because a cell that matched under a rule it does not name is the defect this distinction exists for.
+        //◇ Reason:
+        //◇   Choice:     Place blank, partial literal, pattern and unread cells together.
+        //◇   Because:    The row must preserve different matcher meanings per cell. A blank table cell cannot use
+        //◇               Contains, while a scalar blank still can.
         [Fact]
         public void Compare_KeepsABlankPartialCellAsEquality_BesideLiteralAndPatternCellsInOneRow()
         {
@@ -257,8 +226,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 TextPatternDecision.Undecided, TextPatternDecision.Undecided,
                 TextPatternDecision.Matched, TextPatternDecision.Undecided);
 
-            //◆ An empty observed cell satisfies the blank one; a different value does not, which is exactly what
-            //◆ Contains would have got wrong.
             ImmutableArray<CommandDetail> row = Row(new[] { "", "Grace Hopper", "88", null },
                 new[] { Disposition.Observed, Disposition.Observed, Disposition.Observed, Disposition.Absent });
             ImmutableArray<CommandDetail> compared = ObservedComparison.Compare(row, expected, Table,
@@ -270,18 +237,14 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(ObservedComparison.ContainsMatcher, cells[1].Matcher);
             Assert.True(cells[2].Matched);
             Assert.Equal(ObservedComparison.PatternMatcher, cells[2].Matcher);
-            //◆ The unread cell matches under neither rule, so the row as a whole is not satisfied.
             Assert.False(cells[3].Matched);
             Assert.False(ObservedComparison.Satisfied(compared, expected));
 
-            //◆ A nonempty observed value does NOT satisfy a blank partial cell.
             Assert.False(Assert.Single(ObservedComparison.Compare(
                 Row(new[] { "x", "Grace Hopper", "88", "unread" },
                     new[] { Disposition.Observed, Disposition.Observed, Disposition.Observed, Disposition.Observed }),
                 expected, Table, MatchRule.Contains, false, flags, decisions)).Cells[0].Matched);
 
-            //◆ And an undecided pattern cell is not a mismatch: it matches under neither polarity, so a negated
-            //◆ pattern can never pass on it.
             foreach (bool negated in new[] { false, true })
                 Assert.False(Assert.Single(ObservedComparison.Compare(
                     Row(new[] { "", "Grace Hopper", "88", "unread" },
@@ -290,8 +253,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     ImmutableArray.Create(TextPatternDecision.Undecided, TextPatternDecision.Undecided,
                         TextPatternDecision.Undecided, TextPatternDecision.Undecided))).Cells[2].Matched);
 
-            //◆ A scalar row is untouched: its blank expected value still compares by whatever rule it states,
-            //◆ and with no flags at all the whole comparison is exactly what it was before patterns existed.
             ImmutableArray<CommandDetail> scalar = ObservedComparison.Compare(
                 One(Disposition.Observed, ""), ImmutableArray.Create(""), Scalar);
             Assert.True(Cell(scalar).Matched);
@@ -299,9 +260,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.False(Cell(ObservedComparison.Compare(One(Disposition.Observed, "x"),
                 ImmutableArray.Create(""), Scalar)).Matched);
 
-            //◆ And a scalar row's blank Contains keeps the documented literal meaning: it holds of ANY value,
-            //◆ including a nonempty one, and records the rule it actually applied rather than equality. This is
-            //◆ the leg the table narrowing must not reach -- a legitimate authored input whose meaning stands.
             foreach (string observedText in new[] { "", "x" })
             {
                 ImmutableArray<CommandDetail> blank = ObservedComparison.Compare(
@@ -309,7 +267,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     MatchRule.Contains);
                 Assert.True(Cell(blank).Matched);
                 Assert.Equal(ObservedComparison.ContainsMatcher, Cell(blank).Matcher);
-                //◆ Under the negated polarity it therefore holds of nothing, which is the same rule read back.
                 ImmutableArray<CommandDetail> negatedBlank = ObservedComparison.Compare(
                     One(Disposition.Observed, observedText), ImmutableArray.Create(""), Scalar,
                     MatchRule.Contains, true);
@@ -317,21 +274,19 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(ObservedComparison.NotContainsMatcher, Cell(negatedBlank).Matcher);
             }
 
-            //◆ A comparison describing no read at all states its selection as null, deliberately, and narrows
-            //◆ nothing. The parameter carries no default, so no caller can lose the table rule by omitting it.
             Assert.True(Cell(ObservedComparison.Compare(One(Disposition.Observed, "x"),
                 ImmutableArray.Create(""), null, MatchRule.Contains)).Matched);
         }
 
-        //◆ The two selections this comparison distinguishes, each stating only its kind, which is all the
-        //◆ comparison reads of it.
         private static readonly BrowserReadSelection Table = new BrowserReadSelection(BrowserReadKind.TableRow,
             "key", "r1", ImmutableArray.Create("c0", "c1", "c2", "c3"));
         private static readonly BrowserReadSelection Scalar = new BrowserReadSelection(
             BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty);
 
-        //◆ The paired observed values this owner's one pairing rule produces, which is what lets the Protocol
-        //◆ evaluate only the pattern positions without a second pairing rule of its own.
+        //◇ Reason:
+        //◇   Choice:     Assert pairing separately.
+        //◇   Because:    Protocol’s pattern evaluation must reuse this position order rather than define a second
+        //◇               pairing.
         [Fact]
         public void PairedValues_AnswersTheObservedTextPerExpectedPosition_AndNullWhereNothingWasRead()
         {
@@ -343,14 +298,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal("one", paired[0]);
             Assert.Null(paired[1]);
             Assert.Equal("three", paired[2]);
-            //◆ A position no cell reached is null, not an empty string, so the engine is never asked about it.
             Assert.Null(ObservedComparison.PairedValues(One(Disposition.Observed, "only"), expected)[1]);
-            //◆ No expectation at all pairs nothing.
             Assert.Empty(ObservedComparison.PairedValues(One(Disposition.Observed, "only"),
                 ImmutableArray<string>.Empty));
         }
 
-        //◆ One detail carrying these cells in order, each with its own observation.
         private static ImmutableArray<CommandDetail> Row(string[] observed, Disposition[] observations)
         {
             var cells = new ComparisonCell[observed.Length];

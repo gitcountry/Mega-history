@@ -1,10 +1,9 @@
-//◆ Request and closed answer of the one resolution.
+//◆ Scope: Request and closed answer of the one resolution.
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings
 {
-    //◆ the typed-terms schema identities. The file's first line names the text representation; this names
-    //◆  the typed terms version. Each id keeps its meaning: changed terms get a new id.
+    //◆ Invariant:    Text format and typed terms have separate schema identities. Changed terms get a new identity.
     public sealed class EvidenceSettingsSchema
     {
         private EvidenceSettingsSchema() { }
@@ -14,7 +13,6 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings
     public sealed class PolicyResolutionRequest
     {
         public PolicyResolutionRequest(string requiredSchema, MonotonicCut cut) { RequiredSchema = requiredSchema; Cut = cut; }
-        //◆ the schema the caller can apply, normally EvidenceSettingsSchema.Current.
         public string RequiredSchema { get; }
         public MonotonicCut Cut { get; }
     }

@@ -1,6 +1,6 @@
-//◆ Proves a real encode refused over its frozen output ceiling.
+//◆ Scope: Proves a real encode refused over its frozen output ceiling.
 //◆ Best-known arts: real-owner integration; positive phase witnesses.
-//◇ Minimal sufficiency: Closed capture defines merged jobs without a mid-test grouping scheduler.
+//◇ Minimal sufficiency: one Record-derived job and a frozen ceiling isolate late native size refusal.
 using System.Collections.Immutable;
 using System.IO;
 using System.Threading;
@@ -12,15 +12,11 @@ using Xunit;
 
 namespace Mega.Tests.CooperationGuarantees
 {
-    //◆ Proof scope: the real join from one execution's own Record to the real native encoder. A real live
-    //◆ producer activates with this case's own frozen video profile, admits a real command, records one accepted
-    //◆ window of REAL authored JPEG files and closes its capture through the public Record box. The job is then
-    //◆ derived from that record's own read-back closed window set by the real shared pure union
-    //◆ (CaptureBox.CreateWindowUnion), and handed to the real public video box over the same storage root.
-    //◆ The encoder, its exclusion, its admission decision and its framing rule are all real. What this case
-    //◆ chooses is the frozen profile itself, including the maximum output byte ceiling the encode is judged
-    //◆ against, and one declared machine capacity reading: a first real sample can establish no CPU share, so
-    //◆ nothing here is a claim that real resource admission was proved. That stays Observes_HostMachine's own.
+    //◆ Scope:
+    //◆   Owns:       Exercises real Record, closed-window job derivation and a native encode over stored authored
+    //◆               JPEGs.
+    //◆   Excludes:   The profile and admission capacity are declared. No real resource measurement or queued successor
+    //◆               is exercised.
     public sealed class QueuedVideoNextTestCooperationTest
     {
         private const string WindowId = "window-queued-video-1";
@@ -28,22 +24,18 @@ namespace Mega.Tests.CooperationGuarantees
         private const string ClosureId = "cc-queued-video-1";
         private const long AdmissionSequence = 1L;
 
-        //◆ A frozen output ceiling of 256 bytes. An MP4 of this job's own two represented intervals cannot be
-        //◆  that small — its container alone carries more — so the real encode's own output exceeds this
-        //◆  execution's frozen profile deterministically, rather than by a size race this case could lose.
+        //◇ Reason:
+        //◇   Choice:     Freeze the maximum output at 256 bytes.
+        //◇   Because:    The represented MP4 necessarily exceeds that ceiling.
         private const long FrozenMaximumOutputBytes = 256L;
 
-        //◆ The exact refusal the production attempt reports for an output over the frozen maximum. Asserting
-        //◆  this exact text is what makes the native course POSITIVELY WITNESSED: of the five Irrecoverable
-        //◆  reasons EncodingAttempt can answer, this one is reachable ONLY after the encoder actually began on
-        //◆  this frozen representation, every accepted frame was written, Finalize succeeded, and a real
-        //◆  decode-back of the produced file matched the represented timeline exactly. An unencodable profile, a
-        //◆  rejected frame set, an undecodable container or a contradicted sample count each carry a DIFFERENT
-        //◆  reason, so none of them can be mistaken for this one.
+        //◆ Meaning:
+        //◆   From:       The exact OverCeiling refusal from EncodingAttempt.
+        //◆   Warrants:   The native encode finalized and decode-back matched the frozen representation before the byte
+        //◆               check.
+        //◆   Excludes:   Other Irrecoverable branches cannot establish that phase.
         private const string OverCeiling = "the output exceeds the frozen maximum output bytes";
 
-        //◆ A real encode over this execution's own frozen output ceiling is refused Irrecoverably with that
-        //◆ supported reason, keeps its failed attempt and retains every promised input.
         [Fact]
         public void FrozenOutputByteCeiling_RemainsIrrecoverableAndRetainsOriginalAcceptedInputs()
         {
@@ -52,8 +44,6 @@ namespace Mega.Tests.CooperationGuarantees
             {
                 ExecutionFactsOffer facts = course.Records();
 
-                //◆ The real live producer's own course: every prerequisite of the native effect is positively
-                //◆  committed by the record itself, so a later refusal cannot be an unreached arrangement.
                 RecordOpenAnswer opened = course.Open(facts);
                 Assert.True(opened.Status == RecordOpenStatus.Opened,
                     "the public course open answered " + opened.Status + "/" + opened.Fault);
@@ -71,8 +61,8 @@ namespace Mega.Tests.CooperationGuarantees
                     facts.Capture.CloseCapture(course.Closure(ClosureId, WindowId), course.Cut(),
                         CancellationToken.None));
 
-                //◆ The job is the RECORD's own: its closed window set is read back out of the evidence prefix
-                //◆  and the real shared pure union derives the job from exactly those rows.
+                //◆ Invariant:    The shared union derives the job from the exact window set accepted in the closed
+                //◆               Evidence prefix.
                 RecordedEvidenceRead evidence = QueuedVideoMedia.ReadEvidence(course, facts);
                 Assert.True(evidence.SourceStatus == RecordReadStatus.Read,
                     "the record's own source read answered " + evidence.SourceStatus + "/" + evidence.SourceFault);
@@ -84,13 +74,11 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(new[] { WindowId }, Ids(closed.WindowIds));
                 ImmutableArray<WindowFact> accepted = AcceptedWindows(evidence, closed);
                 Assert.Single(accepted);
-                //◆ The record kept this window's own authored frame promises, which are what the encoder reads.
                 Assert.Equal(2, accepted[0].Frames.Length);
 
                 VideoJob job = Assert.Single(CaptureBox.CreateWindowUnion().Merge(accepted));
                 Assert.Equal(new[] { WindowId }, Ids(job.WindowIds));
 
-                //◆ The decisive native course, over the real box, the real admission and the real framing rule.
                 VideoProcessingAnswer refused = media.Processing.ProcessVideo(
                     media.Request(course.Binding, job, accepted, "attempt-1", course.Cut()),
                     CancellationToken.None);
@@ -99,26 +87,23 @@ namespace Mega.Tests.CooperationGuarantees
                         + (refused.IrrecoverableReason == null ? "absent" : "\"" + refused.IrrecoverableReason + "\"")
                         + "; the owned root is " + course.OwnedRoot);
                 Assert.Equal(OverCeiling, refused.IrrecoverableReason);
-                //◆ A refusal names no candidate: nothing of this output may be published or completed.
                 Assert.Null(refused.VerifiedOutput);
-                //◆ The attempt's own scratch is the ONLY thing it removes, and its removal is established
-                //◆  rather than merely attempted, so this attempt's custody actually ended.
+                //◆ Meaning:
+                //◆   From:       The scratch outcome and absent attempt path.
+                //◆   Warrants:   The refused attempt released its output without retaining scratch.
                 Assert.True(refused.Scratch.HasValue, "the refused attempt established no scratch outcome");
                 Assert.NotEqual(CleanupOutcome.Remaining, refused.Scratch.Value);
                 Assert.False(File.Exists(media.ScratchLocator("attempt-1")),
                     "the refused attempt's own scratch output must not stand");
 
-                //◆ The ORIGINAL ACCEPTED INPUTS are retained, byte for byte: an irrecoverable encode removes
-                //◆  no promised frame, because input removal belongs to the accepting caller and this job was
-                //◆  never accepted. Content is compared, so an equal-length overwrite could not pass here.
+                //◆ Invariant:    Refusal preserves all accepted inputs. Content checks distinguish preservation from an
+                //◆               equal-length overwrite.
                 Retained(media, "after the first refusal");
 
-                //◆ The classification is stable and irreversible, not a transient condition: a FRESH second
-                //◆  attempt of the same job under the same frozen profile reaches the SAME irrecoverable
-                //◆  refusal rather than a Pending, Busy or Uncertain answer that would invite another pass for
-                //◆  ever. This states nothing about resuming or recovering the first attempt; it is a second
-                //◆  attempt of its own, and what it shows is that the refusal follows from the frozen ceiling
-                //◆  and this content rather than from the moment either attempt ran.
+                //◆ Meaning:
+                //◆   From:       A fresh attempt with the same job and frozen profile.
+                //◆   Warrants:   It reaches the same irrecoverable refusal independently of the first attempt.
+                //◆   Excludes:   This does not exercise resuming or recovering the first attempt.
                 VideoProcessingAnswer again = media.Processing.ProcessVideo(
                     media.Request(course.Binding, job, accepted, "attempt-2", course.Cut()),
                     CancellationToken.None);
@@ -131,14 +116,10 @@ namespace Mega.Tests.CooperationGuarantees
                     "the second refused attempt's own scratch output must not stand");
                 Retained(media, "after the second refusal");
 
-                //◆ The real native owner releases its own resources on its own terms. The owner above attempts
-                //◆  this same retirement on every failed path; this is the positive statement that a healthy
-                //◆  course actually reaches it.
                 Assert.Equal(VideoRetirementStatus.Retired, media.Retire(course.Cut()));
             }));
         }
 
-        //◆ Both promised frames still stand with exactly the bytes their producer wrote.
         private static void Retained(QueuedVideoMedia media, string when)
         {
             Same(media.FirstAuthored, QueuedVideoMedia.Standing(media.FirstFramePath), media.FirstFramePath, when);
@@ -153,7 +134,6 @@ namespace Mega.Tests.CooperationGuarantees
             Assert.Equal(authored.Sha256, standing.Sha256);
         }
 
-        //◆ The one capture closure this execution's own evidence prefix holds.
         private static CaptureClosure Closure(RecordedEvidenceRead evidence)
         {
             CaptureClosure found = null;
@@ -168,7 +148,6 @@ namespace Mega.Tests.CooperationGuarantees
             return found;
         }
 
-        //◆ Exactly the recorded windows the record's own closure named, in recorded order.
         private static ImmutableArray<WindowFact> AcceptedWindows(RecordedEvidenceRead evidence,
             CaptureClosure closed)
         {
@@ -183,7 +162,6 @@ namespace Mega.Tests.CooperationGuarantees
             return ImmutableArray.Create(named.ToArray());
         }
 
-        //◇ The pinned immutable reference offers no instance ToArray, so a named set is copied by hand.
         private static string[] Ids(ImmutableArray<string> names)
         {
             if (names.IsDefault) return new string[0];

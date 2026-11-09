@@ -1,4 +1,4 @@
-//◆ Validates a complete evidence-policy snapshot or returns a typed failure.
+//◆ Scope: Validates a complete evidence-policy snapshot or returns a typed failure.
 //◆ Best-known arts: strict parsing; immutable configuration snapshots.
 //◇ Minimal sufficiency: one grammar; only the declared sample cadence defaults.
 using System;
@@ -49,12 +49,16 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
             "admission-start-below-cpu-percent", "admission-pause-at-cpu-percent",
             "admission-worker-idle-bound-ms");
 
-        //◆ Strict UTF-8, optional initial BOM, LF or CRLF; bare CR and replacement characters are Malformed.
-        //◆ Header first, scalar keys exactly once in any order, obligations in written order, end last.
-        //◆ Empty lines, unknown/duplicate/missing keys and bytes after end are Malformed; final newline is optional.
-        //◆ RetiredHeader is OldFormat without parsing. Hash exact bytes, including BOM and line endings.
-        //◆ Only omitted sample cadence defaults to 1000 ms; text is nonempty without control characters.
-        //◆ Validate fully before ordinal RequiredSchema comparison; mismatch is Incompatible with digest, no terms.
+        //◆ Invariant:    Accept strict UTF-8 with optional initial BOM and LF or CRLF. Hash the exact supplied bytes.
+        //◆ Invariant:    Require one header, each scalar once, obligations in written order and end last. An ending
+        //◆               newline is optional.
+        //◆ Meaning:
+        //◆   From:       Invalid or Incompatible.
+        //◆   Warrants:   Invalid shape or retired layout, or fully validated terms with a different ordinal schema
+        //◆               respectively.
+        //◆   Excludes:   Any typed terms in the returned answer.
+        //◆ Invariant:    Only omitted sample cadence defaults. Text values are nonempty and contain no control
+        //◆               characters.
         internal static PolicyResolutionResult Validate(SettingsSnapshot snapshot, PolicyResolutionRequest request)
         {
             byte[] bytes = snapshot.Bytes;
@@ -163,11 +167,10 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
             return new PolicyResolutionResult(PolicyResolutionStatus.Resolved, digest, terms, InvalidSettingsReason.None);
         }
 
-        //◆ Source,Requirement,ClassOrRun with the exact enum spellings; run means per-run (no class).
-        //◆  Null for any malformed or refused obligation.
-        //◆ Unknown trigger names, duplicate (Source, TriggerClass) and any BrowserFrames obligation are Malformed.
-        //◆ FailureVideo refuses EvidenceDegradation and per-run scope; ResourceSeries must be Required per run.
-        //◇ Footage is operation-triggered, not per-run; full-run raw frames and degradation footage are unsupported.
+        //◆ Invariant:    Use exact enum spellings. Admit one obligation per source and trigger class, with run denoting
+        //◆               no class.
+        //◆ Invariant:    Reject BrowserFrames, FailureVideo for run or EvidenceDegradation, and any ResourceSeries
+        //◆               except Required run.
         private static EvidenceObligation Obligation(char[] chars, int from, int stop)
         {
             int first = Find(chars, from, stop, ',');
@@ -219,7 +222,6 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
             return -1;
         }
 
-        //◆ the largest value a key's field (and, for a *-ms key, its TimeSpan) can represent.
         private static long Ceiling(int key)
         {
             switch (key)
@@ -240,9 +242,10 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
             }
         }
 
-        //◆ Counts, dimensions, cadences, rates and bytes are positive; reserve and worker idle may be zero.
-        //◆ JPEG quality is 1..100; CPU is 0..100 with start <= pause; no other cross-field rule.
-        //◆ Lead-in is exactly 10000 ms; active protection is at least 90000 ms excluding lead-in.
+        //◆ Invariant:    Keep positive count, rate, dimension, cadence and byte bounds. Reserve and worker idle may be
+        //◆               zero.
+        //◆ Invariant:    JPEG quality is 1–100. CPU is 0–100 with start at or below pause. Lead-in is 10000 ms and
+        //◆               active protection at least 90000 ms.
         private static bool InRange(int key, long value)
         {
             switch (key)
@@ -258,7 +261,9 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
             }
         }
 
-        //◆ ASCII decimal digits only, at most `ceiling`; -1 for anything else, including overflow.
+        //◆ Meaning:
+        //◆   From:       Negative parse result.
+        //◆   Warrants:   Not an ASCII decimal value within the supplied ceiling.
         private static long Decimal(char[] chars, int from, int stop, long ceiling)
         {
             if (from >= stop) return -1;
@@ -300,7 +305,6 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
             return count;
         }
 
-        //◆ the index of the first `c` in [from, stop), or stop when there is none.
         private static int Find(char[] chars, int from, int stop, char c)
         {
             for (int i = from; i < stop; i++)
@@ -330,7 +334,9 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
             return true;
         }
 
-        //◆ strict UTF-8 (Unicode Table 3-7) to UTF-16; null for any ill-formed or truncated sequence.
+        //◇ Assumption:
+        //◇   Source:     Unicode Table 3-7.
+        //◇   Fact:       Only complete well-formed UTF-8 sequences convert to UTF-16.
         private static char[] Decode(byte[] bytes, int from)
         {
             int units = 0;
@@ -368,7 +374,6 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
             return chars;
         }
 
-        //◆ the length of the well-formed sequence starting at `at`, or 0 when it is ill-formed or cut off.
         private static int SequenceWidth(byte[] bytes, int at)
         {
             int lead = bytes[at];

@@ -1,4 +1,4 @@
-//◆ Scripts session establishment, ending and boundary readings while recording the exact requests received.
+//◆ Scope: Scripts session establishment, ending and boundary reads while recording exact requests.
 //◆ Best-known arts: recording test double; one coherent collaborator protocol per substitute.
 //◇ Minimal sufficiency: scripted answers replace a real Chrome, provider page and loss stream.
 using System.Collections.Generic;
@@ -9,9 +9,10 @@ using Mega.TestExecution.Controls_OwnedProcesses;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
-    //◆ Scripted port, not the real browser: no provider effect, issuance or process is established by it. Session
-    //◆ establishment and ending are the only operations it answers, and the retirement it never expects refuses
-    //◆ loudly so a wrong call is a failure rather than a silent default.
+    //◆ Meaning:
+    //◆   From:       Scripted establishment and ending.
+    //◆   Warrants:   Requests to this session substitute. Unexpected retirement throws.
+    //◆   Excludes:   Provider effects, issuance or an actual browser process.
     internal sealed class ScriptedBrowserSessions : IBrowserSessions
     {
         private readonly List<EstablishSessionRequest> _establishments = new List<EstablishSessionRequest>();
@@ -48,8 +49,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return _endAnswers.Count == 0 ? null : _endAnswers.Dequeue();
         }
 
-        //◆ Answers only from the scripted retained order, after the caller's own sequence, exactly as the real
-        //◆ reading promises; it infers no cause and drops nothing.
+        //◆ Invariant:    Read from scripted retained order after the caller's sequence without inferring cause.
         public BrowserBoundaryReading ReadBoundary(ReadBoundaryRequest request, CancellationToken cancellation)
         {
             _readings.Add(request);
@@ -71,15 +71,15 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             throw new System.InvalidOperationException("this line owner never retires the browser");
         }
 
-        //◆ Refused loudly for the same reason as retirement, and honestly: the line owner has no call site
-        //◆ for this reading at all. Asynchronous session diagnostics are drained by the execution's own owner on
-        //◆ its own cursor, never by a line, so a call arriving here is a wrong caller and not a default to answer.
+        //◆ Scope:
+        //◆   Owns:       Refuses unexpected diagnostics reads by the line owner.
+        //◆   Excludes:   The lifecycle's separate asynchronous diagnostics course.
         public SessionDiagnosticsReading ReadSessionDiagnostics(ReadSessionDiagnosticsRequest request, CancellationToken cancellation)
         {
             throw new System.InvalidOperationException("this line owner never reads session diagnostics");
         }
 
-        //◆ A loss as the real reading reports one, with its own received and source times kept separate.
+        //◆ Invariant:    Preserve the scripted loss's received and source times separately.
         internal static BrowserLoss Loss(long sequence, BrowserLossKind kind, SessionRef session,
             ProcessRef participant, Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime received,
             Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime sourceTime, ClosureScope closureScope,

@@ -1,4 +1,4 @@
-//◆ Checks whole settings versions, absence/unavailability, replacement, ceilings and closed handles.
+//◆ Scope: Checks whole settings versions, absence/unavailability, replacement, ceilings and closed handles.
 //◆ Best-known arts: filesystem integration tests; admission boundary cases.
 //◇ Minimal sufficiency: one owned root and real reader; no deployment service.
 using System;
@@ -16,9 +16,9 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
     {
         private static readonly MonotonicCut Cut = new MonotonicCut(0, TimeSpan.FromSeconds(5));
 
-        //◆ 40 KiB is three read steps of SettingsFile.StepBytes (16, 16, 8 KiB), so a whole read takes six
-        //◆  clock readings: before opening, before each step, before the end-of-file read, and the one
-        //◆  centralized final answer taken after the handle closes.
+        //◇ Reason:
+        //◇   Choice:     Read 40 KiB in three known steps.
+        //◇   Because:    The six clock readings cover open, each step, EOF and the post-close answer.
         private const int Sized = 40 * 1024;
         private const long SizedReadings = 6;
 
@@ -87,7 +87,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             }
         }
 
-        //◇ Twin: once the read ended, a replacement succeeds and the next read returns the new version.
         [Fact]
         public void Read_ReturnsOneWholeVersion_WhileADeploymentTriesToReplaceIt()
         {
@@ -137,8 +136,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
                 SettingsSnapshot refused = new SettingsFile(over, clock).Read(Cut, CancellationToken.None);
                 Assert.Equal(SettingsReadStatus.Unavailable, refused.Status);
                 Assert.Null(refused.Bytes);
-                //◆ Before-open plus the one centralized final answer after the handle closes: the ceiling
-                //◆  check itself still never reads a clock, covering the final boundary, not relaxing it.
                 Assert.Equal(2, clock.Readings);
                 root.RequireExclusiveOpen(over);
                 string exact = root.Write("exact.settings", Pattern(SettingsFile.CeilingBytes));
@@ -146,8 +143,9 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             }
         }
 
-        //◇ an exclusive holder would make the open answer Unavailable, as the unlapsed twin shows, so Expired
-        //◇  here shows that admission precedes the open.
+        //◇ Reason:
+        //◇   Choice:     Hold an exclusive handle before the expired and healthy twins.
+        //◇   Because:    The differing statuses distinguish pre-open admission from a refused open.
         [Fact]
         public void Read_AnswersExpired_WithoutOpening_WhenTheCutHasLapsed()
         {
@@ -163,10 +161,9 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             }
         }
 
-        //◇ one reading more is the exactly sufficient twin and reads the file. The loop's own last iteration
-        //◇  (SizedReadings - 1) now reaches the centralized final answer itself, not just the five admits
-        //◇  Whole already made: Whole legitimately finishes and would return Read, and only the final check
-        //◇  demotes it -- the omitted final boundary this correction closes, not a relaxed proof.
+        //◇ Reason:
+        //◇   Choice:     Move lapse by one clock read.
+        //◇   Because:    The healthy twin and final-boundary twin differ at the answer after close.
         [Fact]
         public void Read_AnswersExpired_AndCloses_WhenTheCutLapsesAfterAnyReadStep()
         {
@@ -225,11 +222,10 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             }
         }
 
-        //◆ Isolates the centralized final answer from every earlier admission: a clock/token that never
-        //◆  lapses or cancels through all five internal checks lets Whole legitimately finish and would
-        //◆  return Read -- only the final check, immediately after the handle closes, ends the cut, first by
-        //◆  expiry and then (on a fresh read) by withdrawal. Neither demoted answer leaves the handle held or
-        //◆  any state behind: an unrelated healthy read of the same file afterward still returns the content.
+        //◆ Scope:        Expiry and withdrawal at the final check after close, with a healthy following read.
+        //◇ Reason:
+        //◇   Choice:     Leave all five admissions healthy.
+        //◇   Because:    Only the post-close check can demote the observed complete read.
         [Fact]
         public void Read_FinalAnswerOverridesAFullyReadVersion_WhenTheCutEndsOnlyAtThatLastCheck()
         {
@@ -274,7 +270,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
 
     }
 
-    //◆ cases that measure this application domain's allocations run alone, never beside another case.
+    //◆ Invariant:    Allocation cases run alone in their application domain.
     [CollectionDefinition(Name, DisableParallelization = true)]
     public sealed class SettingsAllocationCollection
     {
@@ -284,9 +280,9 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
     [Collection(SettingsAllocationCollection.Name)]
     public sealed class SettingsFileAllocationUnitTest
     {
-        //◆ Sparse 1.5 GiB settings file: Unavailable after admission alone, allocating <1 MiB before any length-based
-        //◆ buffer.
-        //◇ Same-path warmup removes one-time costs; domain allocation monitoring changes no reader behavior.
+        //◇ Reason:
+        //◇   Choice:     Warm the same sparse 1.5 GiB file before measuring.
+        //◇   Because:    One-time costs must not obscure refusal below the 1 MiB allocation bar.
         [Fact]
         public void Read_AnswersUnavailable_ForALargeFile_WithoutAllocatingItsLength()
         {
@@ -303,8 +299,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
                 long allocated = AppDomain.CurrentDomain.MonitoringTotalAllocatedMemorySize - before;
                 Assert.Equal(SettingsReadStatus.Unavailable, read.Status);
                 Assert.Null(read.Bytes);
-                //◆ Before-open plus the final answer, twice over for the two calls: the final check is a
-                //◆  clock/token read only, so it adds no length-based allocation either.
                 Assert.Equal(4, clock.Readings);
                 Assert.True(allocated < 1L << 20, "the over-bound read allocated " + allocated + " bytes");
                 root.RequireExclusiveOpen(file);

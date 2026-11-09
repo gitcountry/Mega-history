@@ -1,4 +1,4 @@
-//◆ Recognizes, validates and translates every company-only fixture row spelling.
+//◆ Scope: Recognizes, validates and translates every company-only fixture row spelling.
 //◆ Best-known arts: anti-corruption layer; one-way dependency.
 //◇ Minimal sufficiency: one company-row home; FitSharpVocabulary keeps generic dispatch/grammar/decoding.
 using System;
@@ -10,8 +10,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
 {
     internal static class CompanyRowVocabulary
     {
-        //◆ The one company Login spelling this vertical supports, and the fixed course it expands to: this
-        //◆  name alone selects TranslateLoginCourse instead of the single-line Translate fast path.
+        //◆ Invariant:    Only the supported company Login spelling selects the fixed course.
         private const string LoginCommand = "LoginWithWebAddressClientNameUserNamePassword";
         private const string HResetPollingCommand = "HResetPollingTimeout";
         private const string HSetPollingCommand = "HSetPollingTimeout";
@@ -31,7 +30,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private const string WidgetTextNotFullCommand = "HWidgetElementIsNotDisplayingTextByIdentifiers";
         private const string WidgetTextNotPartialCommand = "HWidgetElementIsNotDisplayingPartialTextByIdentifiers";
         private const string WidgetTextSlotSeparator = "::";
-        //◇ The no-pause spelling shares the full-value target; Browser owns the action budget.
+        //◆ Invariant:    NoBuiltInPause uses the full-value target. Browser owns the action budget.
         private const string DropDownClickCommand = "HDropDownClickOnValue";
         private const string DropDownClickPartialCommand = "HDropDownClickOnPartialValue";
         private const string DropDownClickNoPauseCommand = "HDropDownClickOnValueNoBuiltInPause";
@@ -41,19 +40,14 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private const string LoginUserNameTarget = "#txtNewUserName";
         private const string LoginPasswordTarget = "#txtNewUserPass";
         private const string LoginNextTarget = "#MainContent_loginUI_cmdLogin";
-        //◆ Legacy's own success predicate (Navigation.cs/PayrollFeatureToolbar.cs), read only, narrowed to one
-        //◆  positive first-VISIBLE witness: the pinned Playwright 1.63.0 CSS :visible union of both candidate
-        //◆  ids, chained to its own first match (`>> nth=0`) -- supported engine grammar, not a new query shape.
-        //◆  Effects keep their own separate strict locators; this narrowing is for this one read only.
+        //◇ Assumption:
+        //◇   Source:     Navigation.cs and PayrollFeatureToolbar.cs, with pinned Playwright 1.63.0.
+        //◇   Fact:       The union of the two :visible candidates followed by >> nth=0 supplies one positive read
+        //◇               witness. Effects keep their own strict locators.
         private const string LoginToolbarTarget =
             "css=[id*='Client_FeatureToolbar_0']:visible, #DAYFORCE_GLOBAL_HEADER:visible >> nth=0";
-        //◆ A fixed 60 s ceiling supplied directly as this one WaitCondition line's own OperationTimeout --
-        //◆  no SetOperationTimeout/ResetOperationTimeout frame, no ambient mutation, and not derived from any
-        //◆  Login argument.
         private static readonly TimeSpan LoginToolbarTimeout = TimeSpan.FromSeconds(60);
 
-        //◆ True for exactly the command spellings this unit owns; FitSharpVocabulary checks this before
-        //◆  delegating Refusal/Translate to here, and owns every other spelling itself.
         internal static bool Recognizes(string command)
         {
             return ScriptRowFields.Is(command, "Close") || ScriptRowFields.Is(command, HResetPollingCommand) || ScriptRowFields.Is(command, LoginCommand)
@@ -69,14 +63,13 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 || ScriptRowFields.Is(command, HWaitForAppearCommand) || ScriptRowFields.Is(command, HWaitForGoneCommand);
         }
 
-        //◆ Precondition: Recognizes(command); cells has already passed FitSharpVocabulary's own generic
-        //◆  no-command-cell and no-missing-field checks, which run before this is ever reached (the order
-        //◆  trap: this unit's own Target-bearing check below runs before FitSharpVocabulary's own).
+        //◆ Precondition:
+        //◆   Requires:   This vocabulary recognizes the command and generic validation found a command cell with no
+        //◆               missing fields.
+        //◆   By:         FitSharpVocabulary before either vocabulary's Target-bearing check.
         internal static string Refusal(ImmutableArray<string> cells, string command)
         {
-            //◆ Close is the one supported command with no Target cell at all (A06): its own single raw
-            //◆  cell, mapped to the existing generic EndSession. HResetPollingTimeout carries the same
-            //◆  one-cell shape.
+            //◆ Invariant:    Close and HResetPollingTimeout carry only the command cell. Close maps to EndSession.
             if (ScriptRowFields.Is(command, "Close") || ScriptRowFields.Is(command, HResetPollingCommand)) return ScriptRowFields.Exactly(cells, 1, command);
             if (cells.Length < 2) return "missing Target field for " + command;
             string target = cells[1];
@@ -104,13 +97,13 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 || ScriptRowFields.Is(command, DropDownPartialPresenceCommand))
                 return ScriptRowFields.Exactly(cells, 2, command)
                     ?? (ScriptRowFields.XmlBlank(target) ? "missing value field for " + command : null);
-            //◆ 0 sets the verification point; any other representable value is the operation timeout. The
-            //◆  runtime alone judges the range, so an over-bound value is its own visible failure.
+            //◆ Invariant:    HSetPollingTimeout zero selects the verification point. Other representable seconds are an
+            //◆               operation timeout subject to runtime admission.
             if (ScriptRowFields.Is(command, HSetPollingCommand))
                 return ScriptRowFields.Exactly(cells, 2, command)
                     ?? (WholeSeconds(cells[1]) < 0 ? "malformed seconds field for " + command : null);
-            //◆ 0 and a representable over-90 value are not malformed here; the existing OperationTimeout
-            //◆  admission refuses them.
+            //◆ Invariant:    For the wait spellings, zero and representable values above 90 seconds are valid syntax.
+            //◆               Operation-timeout admission refuses their duration.
             if (ScriptRowFields.Is(command, HWaitForAppearCommand) || ScriptRowFields.Is(command, HWaitForGoneCommand))
             {
                 string shape = ScriptRowFields.Exactly(cells, 5, command) ?? CompanyIdRefusal(cells, command);
@@ -130,7 +123,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 long count = cells[3] == "0" ? 0 : PositiveOneBasedIndex(cells[3]);
                 return count < 0 || count > int.MaxValue ? "malformed expRowCount field for " + command : null;
             }
-            //◆ Is(command, GridClickByCoordCommand): every other Recognizes() spelling is handled above.
             string gridShape = ScriptRowFields.Exactly(cells, 5, command) ?? CompanyPageRefusal(cells[1], command);
             if (gridShape != null) return gridShape;
             if (string.IsNullOrEmpty(cells[2])) return "missing gridName field for " + command;
@@ -139,14 +131,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return null;
         }
 
-        //◆ Precondition: Refusal(...) is null for this row. Never reached for the Login spelling: FixtureEndpoint
-        //◆  routes it to the bounded course (TranslateLoginCourse) instead of this single-line dispatch.
+        //◆ Precondition: Refusal returned null for this row, and the row is outside the bounded login course.
         internal static AuthoredLine Translate(ScriptRowRequest row, string authoredId, string command,
             ImmutableArray<string> cells)
         {
             ImmutableArray<string> none = ImmutableArray<string>.Empty;
             BrowserReadSelection noRead = new BrowserReadSelection(BrowserReadKind.None, null, null, none);
-            //◆ Close has no Target cell to read (Refusal), so it is translated before any cells[1] access.
             if (ScriptRowFields.Is(command, "Close"))
                 return new AuthoredLine(authoredId, row.Row, command, CommandIntent.EndSession, WaitIntent.NotAWait, null,
                     "", "", none, row.Group, row.Page, row.Cells, null, noRead);
@@ -171,8 +161,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 return new AuthoredLine(authoredId, row.Row, command, CommandIntent.ReplaceText, WaitIntent.NotAWait, null,
                     CompanyTargetMapping.BuildTestIdTarget(cells[1], cells[2], cells[3]), cells[4], none, row.Group, row.Page, row.Cells,
                     null, noRead);
-            //◆ Same strict single-target ReplaceText as HWidgetElementIdentifiedBySetText, with an empty
-            //◆  desired value, never a synthetic SetText row or an implicit first match.
+            //◆ Invariant:    ClearText uses the same strict single-target ReplaceText as SetText, with an empty desired
+            //◆               value and the original ClearText row.
             if (ScriptRowFields.Is(command, HWidgetClearTextCommand))
                 return new AuthoredLine(authoredId, row.Row, command, CommandIntent.ReplaceText, WaitIntent.NotAWait, null,
                     CompanyTargetMapping.BuildTestIdTarget(cells[1], cells[2], cells[3]), "", none, row.Group, row.Page, row.Cells,
@@ -217,29 +207,26 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (ScriptRowFields.Is(command, HGetAttributeCommand))
                 return new AuthoredLine(authoredId, row.Row, command, CommandIntent.ObserveValue, WaitIntent.NotAWait, null,
                     cells[1], cells[2], none, row.Group, row.Page, row.Cells, null, ScriptRowFields.ObservedProperty(cells[2]));
-            //◆ Is(command, GridClickByCoordCommand): every other Recognizes() spelling that reaches Translate
-            //◆  is handled above.
             return new AuthoredLine(authoredId, row.Row, command, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null,
                 CompanyTargetMapping.BuildGridCellClickTarget(cells[1], cells[2], cells[3], cells[4]), "", none, row.Group, row.Page, row.Cells,
                 null, noRead);
         }
 
-        //◆ Precondition: Refusal(row) is null. True only for the one Login spelling this vertical supports --
-        //◆  the caller routes it to TranslateLoginCourse and never to the single-line Translate above.
+        //◆ Precondition: Refusal returned null for this row.
         internal static bool IsLoginCourse(ScriptRowRequest row)
         {
             return ScriptRowFields.Is(row.Cells[0], LoginCommand);
         }
 
-        //◆ Precondition: Refusal(row) is null and IsLoginCourse(row). One source row -> a finite, fixed
-        //◆  course of real typed substeps (REQ-022's exact Command/OriginalFields/coordinates are the SAME
-        //◆  on every line, from the shared ScriptRowFields.Line -- the row they each actually came from);
-        //◆  intent/target/value alone identify the honest physical substep. The password cell stays verbatim
-        //◆  in OriginalFields (approved fake-data scope) rather than a closed null slot.
-        //◆ The fixed shape: navigate; three ReplaceText+ActivateTarget pairs on the new-login control ids;
-        //◆  then one WaitCondition(Verification, toolbar visible) carrying its own 60 s OperationTimeout
-        //◆  directly -- no SetOperationTimeout/ResetOperationTimeout frame and no global setting mutation
-        //◆  anywhere in this course.
+        //◆ Precondition: Refusal returned null and the row is the supported company Login.
+        //◆ Invariant:    Translate the same authored command, original fields and coordinates for every substep
+        //◆               (REQ-022). The physical substeps differ by typed intent, target or value.
+        //◆ Invariant:    Navigate, then run three ReplaceText and ActivateTarget pairs on the new-login control IDs.
+        //◆               Only the final toolbar visibility wait carries its own fixed 60-second timeout. The course
+        //◆               changes no ambient setting.
+        //◇ Assumption:
+        //◇   Source:     The approved development login scope.
+        //◇   Fact:       Authored company Login uses fake data. The password cell stays verbatim in OriginalFields.
         internal static ImmutableArray<LoginCourseStep> TranslateLoginCourse(ScriptRowRequest row)
         {
             ImmutableArray<string> cells = row.Cells;
@@ -284,8 +271,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 || ScriptRowFields.Is(command, WidgetTextNotFullCommand) || ScriptRowFields.Is(command, WidgetTextNotPartialCommand);
         }
 
-        //◆ A single literal applies to both branches. A pair supplies value first, then text.
-        //◇ Empty pair branches could match a missing @value and are refused before evaluation.
+        //◆ Invariant:    A single literal applies to both predicate sides. A pair gives value then text. Refuse an
+        //◆               empty pair side so missing @value cannot satisfy it.
         private static string CompanyWidgetTextRefusal(string text, string command)
         {
             if (ScriptRowFields.XmlBlank(text)) return "missing text field for " + command;
@@ -299,8 +286,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return null;
         }
 
-        //◆ Both polarities use the current verification mode and stop on the first observed match to their
-        //◆  condition. Shared by every company target-presence row this unit owns.
+        //◆ Invariant:    Both company target-check polarities use ambient verification and stop at their first
+        //◆               satisfying observation.
         private static AuthoredLine CompanyTargetCheck(ScriptRowRequest row, string authoredId, string target,
             bool expectMatch)
         {
@@ -310,8 +297,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 negated: expectMatch);
         }
 
-        //◆ Gone keeps the equals-zero comparison (passes once the count returns to zero); Appear negates
-        //◆  it (passes once the count is nonzero).
         private static AuthoredLine CompanyWaitCheck(ScriptRowRequest row, string authoredId, string target,
             TimeSpan timeout, bool negated)
         {
@@ -321,9 +306,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 negated: negated);
         }
 
-        //◆ The company LocatorBuilder's own precondition, mirrored here as a pre-dispatch refusal: nothing is
-        //◆  sent, not even a browser call, exactly as the real source's hard StopTest("Invalid id usage
-        //◆  detected") never reaches that element.
+        //◇ Assumption:
+        //◇   Source:     Company LocatorBuilder.
+        //◇   Fact:       Invalid ID use hard-stops before reaching the element. Preserve that refusal before dispatch.
         private static string CompanyIdRefusal(ImmutableArray<string> cells, string command, int identifierAt = 3)
         {
             string refusal = CompanyPageRefusal(cells[1], command);
@@ -341,18 +326,16 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return null;
         }
 
-        //◆ Preserve the grid coordinate ceiling independently of the timeout fields.
         private const long MaximumRowOrColumn = long.MaxValue / TimeSpan.TicksPerMillisecond;
 
-        //◆ A positive one-based index starts with '1'-'9'. Invalid or overflowing fields return -1.
+        //◆ Precondition: A positive one-based decimal index beginning with ASCII 1 through 9. Invalid or overflowing
+        //◆               input returns -1.
         private static long PositiveOneBasedIndex(string field)
         {
             return !string.IsNullOrEmpty(field) && field[0] >= '1' && field[0] <= '9'
                 ? ScriptRowFields.Digits(field, MaximumRowOrColumn) : -1;
         }
 
-        //◆ This unit's own alias-specific wrapper: only HSetPollingTimeout and the HWaitForAppear/Gone family
-        //◆  need a whole-seconds reading, so ScriptRowFields keeps just the shared Digits primitive.
         private static long WholeSeconds(string field)
         {
             return ScriptRowFields.Digits(field, int.MaxValue);

@@ -1,4 +1,4 @@
-//◆ Holds one authored loopback navigation request until its test releases the response.
+//◆ Scope: Holds one authored loopback navigation request until its test releases the response.
 //◆ Best-known arts: positive rendezvous; bounded socket custody.
 //◇ Minimal sufficiency: A case-local listener answers one owned nonce without a web server.
 using System;
@@ -55,9 +55,10 @@ namespace Mega.Tests.ProductGoals
 
         internal bool AwaitNavigationRequest(TimeSpan bound) { return _requested.WaitOne(bound); }
 
-        //◆ Answers the one held request with a complete small document and closes that connection, which is what
-        //◆  lets the authored navigation continue. Idempotent; a socket that can no
-        //◆  longer carry the response is retained as AnswerFault rather than thrown over the caller's own course.
+        //◆ Duty:
+        //◆   Actor:      Loopback navigation responder.
+        //◆   Do:         Release the held request with a complete document and close its socket. Repeat calls are
+        //◆               harmless. Record AnswerFault if the response cannot be delivered.
         internal void AnswerNavigation()
         {
             TcpClient answering;
@@ -90,9 +91,8 @@ namespace Mega.Tests.ProductGoals
             finally { answering.Close(); }
         }
 
-        //◆ One connection at a time on this owner's own thread: the first request whose target is exactly this
-        //◆  course's nonce path is retained unanswered, and every other connection is answered and closed at once
-        //◆  so nothing of the browser's waits on this responder.
+        //◆ Invariant:    Retain the first request for the exact nonce path. Answer and close other connections
+        //◆               immediately on the owned listener thread.
         private void Accept()
         {
             while (true)
@@ -123,10 +123,9 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ The request target after the complete headers arrive within one short bound; null when
-        //◆  the connection never supplies a complete request, so it cannot be held.
-        //◇ The bound is short on purpose: this one thread accepts in turn, so an idle preconnect must not keep
-        //◇ the real navigation request waiting for long.
+        //◇ Reason:
+        //◇   Choice:     Bound complete-header reading on each socket.
+        //◇   Because:    An idle browser preconnect must not delay the real navigation on this single thread.
         private static string Target(TcpClient client)
         {
             try
@@ -172,7 +171,7 @@ namespace Mega.Tests.ProductGoals
             finally { client.Close(); }
         }
 
-        //◆ Stop requests end custody only when the accept thread's bounded join confirms it.
+        //◆ Invariant:    Stop confirms custody ended only after the accept thread joins.
         public void Dispose()
         {
             if (_disposed) return;

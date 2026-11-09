@@ -1,4 +1,4 @@
-//◆ Binds the exact source prefixes and the Timeline/Index/Jobs/Triggers/Gaps facts a real record returns at Box scope.
+//◆ Scope: Check bound prefixes and five review groups through a typed Record substitute.
 //◆ Best-known arts: public contract testing; independent field and byte oracles.
 //◇ Minimal sufficiency: Chosen pages and exact byte ranges need no bundle catalog or query engine.
 using System;
@@ -19,8 +19,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 {
     public sealed class BoundReviewReadsTest
     {
-        //◆ MaximumPageBytes exceeds SourcePageBytes (8:1, the proven ratio SourceBoundFinalWaitTest's own ReadReview
-        //◆  limits already carry): several source asks must fit inside one accepted page, never exactly one.
+        //◆ Precondition: The overview allowance must fit several source asks at this profile.
         private static ReviewReadLimits Limits() { return new ReviewReadLimits(2, 64, 50, 8 * 65536, 16, 65536); }
         private static MonotonicCut Cut() { return new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30)); }
         private static ObservationTime Observed(long tick)
@@ -34,10 +33,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 default(ImmutableArray<ArtifactAvailability>), default(ImmutableArray<string>),
                 default(ImmutableArray<string>), default(ImmutableArray<string>));
         }
-        //◆ One minimal, actually bound Activation row, matching the shape every real prefix starts with: a real
-        //◆  ActivationSnapshot naming this exact case's own binding, never a malformed Activation-kind row with
-        //◆  no Activation at all. Policy/deadline/host/runner stay the genuinely unestablished null they are;
-        //◆  nothing here is asserted on directly.
         private static RecordedCommand ActivationRow(ExecutionBinding binding)
         {
             ActivationSnapshot activation = new ActivationSnapshot(binding, "invocation-01", null,
@@ -55,34 +50,26 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             return new RecordedCommand(sequence, CommandFactKind.Result, null, command, null, null, null, null, null, null, null);
         }
 
-        //◆ Accept an exact copied pair at a separate physical read root with the origin unavailable.
-        //◆ Original execution binding/digests remain exact; no newer-source substitute.
-        //◆ Composing the box over the origin root instead of the one selected physical copy is refused, never
-        //◆ silently served through the wrong root.
+        //◆ Scope:
+        //◆   Owns:       Exercise exact typed source-prefix forwarding at a physical copy root and refusal at the wrong
+        //◆               root.
+        //◆   Excludes:   Physical Record-byte validation or an actual copied Record.
         [Fact]
         public void OpenReview_BindsExactExecutionAndCommandsEvidencePrefixes()
         {
             new LocateWaitRoot("open-review-binding").Run(root =>
             {
-                //◆ A real, empty folder under the physical read root, exactly as a copied package would hold it:
-                //◆  this box answers through the typed record substitute below, never by reading this folder.
                 root.Folder("exec-copied-01");
-                //◆ The binding's own Root names the origin -- genuinely unavailable, never read -- while the
-                //◆  physical copy actually supplied to this box is a separate, real, owned folder.
                 StorageRoot originRoot = new StorageRoot("origin-unavailable-é");
                 ExecutionBinding binding = new ExecutionBinding(originRoot, "exec-copied-01", "act-01");
                 BoxRecordSource record = new BoxRecordSource();
                 RecordPrefix commands = new RecordPrefix(binding, RecordStream.Commands, "origin-commands-01", 4096, 0, "chain-commands-é");
                 RecordPrefix evidence = new RecordPrefix(binding, RecordStream.Evidence, "origin-evidence-01", 2048, 0, "chain-evidence-é");
                 record.SetSource(binding.ExecutionId, root.Physical, commands, evidence);
-                //◆ Three rows against a SourcePageFacts of two, so the overview sweep must actually ask this
-                //◆  source more than once to reach its own End -- never a profile that starves on the first ask.
                 record.SetCommandRows(commands, ActivationRow(binding),
                     SucceededResult(binding.ExecutionId, 1, "adm-1"), SucceededResult(binding.ExecutionId, 2, "adm-2"));
-                //◆ The declared Evidence prefix needs its own real row too, or this faithful substitute
-                //◆  correctly refuses the configured-but-unregistered prefix as Unavailable rather than
-                //◆  inventing a healthy empty record. One minimal Gap is coherent recorded metadata here, not a
-                //◆  physical-copy byte proof against the declared End.
+                //◆ Precondition: Register an Evidence row for the declared prefix. The substitute refuses unregistered
+                //◆               prefixes instead of returning an invented empty stream.
                 EvidenceObligation evidenceObligation = new EvidenceObligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Optional, null);
                 GapFact evidenceGap = new GapFact("gap-0", "resource", EvidenceSourceKind.ResourceSeries,
                     GapKind.Unknown, "no original source loss established",
@@ -98,9 +85,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 Assert.Equal(ReviewStatus.Found, opened.Status);
                 Assert.Equal(ReviewFault.None, opened.Fault);
                 Assert.NotNull(opened.Overview);
-                //◆ The exact copied-root source: this physical read root never saw the original write, yet the
-                //◆  bound prefixes and their non-ASCII digests are the exact values this read root carries, never
-                //◆  a newer substitute minted because the origin is unavailable here.
                 Assert.Same(commands, opened.Overview.Source.Commands);
                 Assert.Equal("origin-commands-01", opened.Overview.Source.Commands.SourceId);
                 Assert.Equal("chain-commands-é", opened.Overview.Source.Commands.ChainDigest);
@@ -111,8 +95,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 Assert.Equal("chain-evidence-é", opened.Overview.Source.Evidence.ChainDigest);
                 Assert.False(opened.Overview.Source.Final);
 
-                //◆ The same execution and typed source, composed over the origin root instead of the one
-                //◆  configured physical copy: the substitute's own root observation refuses it outright.
                 ReviewReadsOffer wrongRootOffer = ReviewReadsBox.Create(originRoot, record, limits, TimeProvider.System);
                 root.RegisterRetirements(wrongRootOffer.Retirements);
                 ReviewAnswer wrongRoot = wrongRootOffer.Review.OpenReview(new OpenReviewRequest(binding, Cut()), CancellationToken.None);
@@ -122,7 +104,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             });
         }
 
-        //◆ Independently assert Timeline, Index, Jobs, Triggers and Gaps with their actual linkage.
+        //◆ Scope:        Read the five related groups and independently check their recorded links.
         [Fact]
         public void ReadReview_PreservesTimelineIndexJobsTriggersAndGaps()
         {
@@ -203,9 +185,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 Assert.Equal("life-1", slice.Timeline[2].Lifecycle.Identity);
                 Assert.Null(slice.Timeline[2].Command);
 
-                //◆ A recorded JobId names an encoded output; without one the artifact is an accepted still, and
-                //◆  neither claims the bytes are still on disk, since nothing was stat'ed. A window's own raw
-                //◆  frame is visibly unqualified metadata, never a fallback for a failed qualification.
+                //◆ Invariant:    JobId distinguishes output from still. Rows establishes no physical availability, and
+                //◆               raw frame metadata is unqualified.
                 Assert.Equal(3, slice.Index.Length);
                 Assert.Equal(ArtifactRole.VideoOutput, slice.Index[0].Role);
                 Assert.Equal("art-1", slice.Index[0].Identity);
@@ -226,16 +207,12 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 Assert.Equal("job-2", slice.Jobs[1].Progress.JobId);
                 Assert.Equal(JobStanding.Irrecoverable, slice.Jobs[1].Progress.Standing);
 
-                //◆ One derived trigger per qualifying Commands or Evidence row, named by its own source
-                //◆  coordinate, own category and own linkage.
                 Assert.Equal(4, slice.Triggers.Length);
                 Assert.Equal("C:2", slice.Triggers[0].Identity);
                 Assert.Equal(TriggerClass.BlockingFailure, slice.Triggers[0].Class);
-                //◆ A Result-sourced trigger carries the real admission reference it was derived from.
                 Assert.Equal("adm-2", slice.Triggers[0].Command.AdmissionId);
                 Assert.Equal("C:3", slice.Triggers[1].Identity);
                 Assert.Equal(TriggerClass.InterruptionOrBoundaryLoss, slice.Triggers[1].Class);
-                //◆ A Lifecycle-sourced trigger carries exactly the command this row itself recorded -- here none.
                 Assert.Null(slice.Triggers[1].Command);
                 Assert.Equal("E:0", slice.Triggers[2].Identity);
                 Assert.Equal(TriggerClass.EvidenceDegradation, slice.Triggers[2].Class);
@@ -245,8 +222,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 Assert.Equal(TriggerClass.EvidenceDegradation, slice.Triggers[3].Class);
                 Assert.Equal("job-2", slice.Triggers[3].JobIds[0]);
 
-                //◆ The recorded Gap's own window link and reason survive unchanged; a derived shortage belongs
-                //◆  to the overview, never to this group.
+                //◆ Invariant:    A recorded Gap keeps its own window and reason. Derived shortage has no Gap row.
                 Assert.Equal(1, slice.Gaps.Length);
                 Assert.Equal("gap-1", slice.Gaps[0].Identity);
                 Assert.Equal("window-01", slice.Gaps[0].WindowId);
@@ -254,7 +230,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             });
         }
 
-        //◆ Changed/missing original input cannot float to a newer prefix; no skip or duplicate at page boundaries.
+        //◆ Scope:        Feed rows continuations back and check no duplicates. Vary the filter and source to exercise
+        //◆               binding refusal.
         [Fact]
         public void ReadReview_ContinuationBindsOriginalPrefixesFilterAndPosition()
         {
@@ -262,8 +239,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             {
                 ExecutionBinding binding = new ExecutionBinding(root.Physical, "exec-continuation", "act-01");
                 BoxRecordSource record = new BoxRecordSource();
-                //◆ No Evidence prefix at all: a lazy, genuinely absent Evidence source, which keeps every page's
-                //◆  own Commands-only fold fully established regardless of where the Commands fold is truncated.
+                //◆ Precondition: The fixture has a genuinely absent Evidence prefix, distinct from an unread or damaged
+                //◆               one.
                 RecordPrefix commands = new RecordPrefix(binding, RecordStream.Commands, "commands-01", 4096, 5, "chain-c-01");
                 record.SetSource(binding.ExecutionId, root.Physical, commands, null);
 
@@ -299,10 +276,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 Assert.Equal(ReviewStatus.Found, third.Status);
                 Assert.Equal(1, third.Timeline.Length);
                 Assert.Equal(5L, third.Timeline[0].Position);
-                //◆ Every row landed exactly once across the three pages: no skip and no repeated position.
                 Assert.Null(third.After);
 
-                //◆ A continuation named under one filter cannot float onto a differently selected read.
                 ReviewFilter changedFilter = new ReviewFilter(0, 0, default(ImmutableArray<ArtifactRole>), true, null, null,
                     default(ImmutableArray<ArtifactAvailability>), default(ImmutableArray<string>),
                     default(ImmutableArray<string>), default(ImmutableArray<string>));
@@ -313,7 +288,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             });
         }
 
-        //◆ A constrained unknown is excluded and counted, not inferred absent; unconstrained fields stay visible.
+        //◆ Invariant:    Count only applicable unknown constrained fields. Leave inapplicable groups visible.
         [Fact]
         public void ReadReview_CountsUnknownConstrainedFieldsWithoutCallingThemNoMatches()
         {
@@ -347,8 +322,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 
                 record.SetCommandRows(commands, ActivationRow(binding), matchRow, otherRow, unsessionedRow);
 
-                //◆ A still's own frame carries no session at all: always this dimension's own constrained
-                //◆  unknown, excluded and counted, never a known nonmatch and never inferred absent.
                 FrameReference unsessionedFrame = new FrameReference("still-1-frame", "stills/still-1.jpg",
                     new ContentBinding(512, "sha-still-1"), null, Observed(0), Observed(0), FrameRepresentation.Observed, 0);
                 StillFact still = new StillFact("still-1", null, null, unsessionedFrame);
@@ -386,9 +359,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 
                 Assert.Equal(ReviewStatus.Found, slice.Status);
                 Assert.Equal(ReviewFault.None, slice.Fault);
-                //◆ Exactly two constrained unknowns were excluded and counted: the result with no recorded session
-                //◆  and the still whose own frame carries none -- never conflated with the known "sess-other"
-                //◆  nonmatch, which is excluded but never counted.
                 Assert.Equal(2L, slice.UnknownExcluded);
 
                 Assert.Equal(1, slice.Timeline.Length);
@@ -398,8 +368,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 Assert.Equal("win-match-f0", slice.Index[0].Identity);
                 Assert.Equal("sess-match", slice.Index[0].RawFrame.Session.SessionId);
 
-                //◆ Gaps and its own derived trigger carry no session dimension at all: the filter leaves this
-                //◆  group, and its real category, fully visible as context.
                 Assert.Equal(1, slice.Gaps.Length);
                 Assert.Equal("gap-ctx", slice.Gaps[0].Identity);
                 Assert.Equal(1, slice.Triggers.Length);
@@ -408,7 +376,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             });
         }
 
-        //◆ PID reuse, close/loss context and unassigned diagnostics cannot acquire a fabricated command owner.
+        //◆ Scope:        Distinguish reused PIDs by birth and preserve unassigned observations without inventing
+        //◆               command attribution.
         [Fact]
         public void ReadReview_PreservesProcessBirthSessionAndMissingResourceReadings()
         {
@@ -422,8 +391,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 
                 DateTimeOffset firstBirth = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
                 DateTimeOffset secondBirth = firstBirth.AddMinutes(5);
-                //◆ The same OS pid, reused by a later, actually distinguishable process: its own later birth time,
-                //◆  not the pid alone, is what keeps the two observations apart.
                 const int reusedPid = 4242;
 
                 ParticipantIdentity firstProcess = new ParticipantIdentity(reusedPid, firstBirth, "Chrome");
@@ -442,13 +409,11 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 
                 record.SetCommandRows(commands, ActivationRow(binding), firstRow, secondRow);
 
-                //◆ Truly unassigned: no session and no command ever travels with this row.
                 UnassignedDiagnostics diagnostics = new UnassignedDiagnostics("diag-1", null, default(ImmutableArray<ResultDiagnostic>),
                     DiagnosticsCollection.Observed, 41L, 6L, 2048L, true, 1, Observed(0));
                 RecordedEvidence diagnosticsRow = new RecordedEvidence(0, EvidenceFactKind.SessionDiagnostics, null, null, null, null,
                     null, null, null, null, null, diagnostics);
 
-                //◆ A recorded resource-series loss: real provenance (source/kind/reason), not a measured zero.
                 EvidenceObligation resourceObligation = new EvidenceObligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null);
                 GapFact resourceGap = new GapFact("res-gap-1", "resource", EvidenceSourceKind.ResourceSeries,
                     GapKind.Missing, "no interval was sampled", null, null,
@@ -472,7 +437,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 Assert.Equal(firstBirth, slice.Timeline[0].Lifecycle.Participant.StartTime);
                 Assert.Equal(reusedPid, slice.Timeline[1].Lifecycle.Participant.Pid);
                 Assert.Equal(secondBirth, slice.Timeline[1].Lifecycle.Participant.StartTime);
-                //◆ Reuse is told apart by birth time, never collapsed into one observation.
                 Assert.NotEqual(slice.Timeline[0].Lifecycle.Participant.StartTime, slice.Timeline[1].Lifecycle.Participant.StartTime);
                 Assert.Null(slice.Timeline[2].Lifecycle);
                 Assert.Null(slice.Timeline[2].Command);
@@ -480,7 +444,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 Assert.Null(slice.Timeline[2].Diagnostics.Session);
                 Assert.Equal("diag-1", slice.Timeline[2].Diagnostics.Identity);
 
-                //◆ No boundary loss and no resource gap ever acquires a fabricated command owner.
                 Assert.Equal(3, slice.Triggers.Length);
                 Assert.Null(slice.Triggers[0].Command);
                 Assert.Equal(TriggerClass.InterruptionOrBoundaryLoss, slice.Triggers[0].Class);
@@ -500,7 +463,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             });
         }
 
-        //◆ Missing readings and partial traversal are not measured zero; held timing retains actual provenance.
+        //◆ Scope:        Keep the source's clock domain and unknown resource readings across the sample and gap
+        //◆               continuation.
         [Fact]
         public void ReadSeries_PreservesClockDomainCoverageAndUnknownSampleCount()
         {
@@ -513,7 +477,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 record.SetSource(binding.ExecutionId, root.Physical, commands, evidence);
                 record.SetCommandRows(commands, ActivationRow(binding));
 
-                //◆ Two genuinely unknown fields (Disposition.Unavailable), never a measured real zero.
                 ResourceSample sample = new ResourceSample("tick-1",
                     new Measured<double>(Disposition.Observed, 42.5),
                     new Measured<TimeSpan>(Disposition.Observed, TimeSpan.FromSeconds(2)),
@@ -538,8 +501,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 root.RegisterRetirements(offer.Retirements);
                 ReviewSource source = new ReviewSource(commands, evidence, false);
 
-                //◆ A one-item page forces the sample and the gap onto separate pages, independently exercising
-                //◆  the series' own continuation.
                 SeriesAnswer first = offer.Review.ReadSeries(
                     new ReadSeriesRequest(binding, source, 1, 1 << 20, null, Cut()), CancellationToken.None);
                 Assert.Equal(ReviewStatus.Found, first.Status);
@@ -568,7 +529,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 Assert.Equal(ReviewStatus.Found, second.Status);
                 Assert.Equal(ReviewFault.None, second.Fault);
                 Assert.Equal(0, second.Samples.Length);
-                //◆ The missing reading is a recorded Gap, not an absent or zeroed sample.
                 Assert.Equal(1, second.Gaps.Length);
                 Assert.Equal("gap-series-1", second.Gaps[0].Identity);
                 Assert.Equal("resource", second.Gaps[0].Source);
@@ -577,7 +537,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             });
         }
 
-        //◆ Raw frame metadata is visibly unqualified; a failed qualification cannot fall back to raw bytes.
+        //◆ Scope:        Accept only qualified payload bindings and refuse raw-frame substitution.
         [Fact]
         public void ReadEvidence_ReturnsOnlyAcceptedQualifiedStillOrMp4Bytes()
         {
@@ -597,8 +557,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 RecordedEvidence stillRow = new RecordedEvidence(0, EvidenceFactKind.QualifiedArtifact, null, null, null,
                     null, null, null, null, stillArtifact, null);
 
-                //◆ Accepted, but carrying no admitted qualification rule: a failed qualification, never served as
-                //◆  if it were raw bytes.
                 QualifiedArtifact unqualifiedArtifact = new QualifiedArtifact("unqualified-1", null, null, "image/jpeg",
                     null, null, null, "source-unqualified-1", Observed(1));
                 RecordedEvidence unqualifiedRow = new RecordedEvidence(1, EvidenceFactKind.QualifiedArtifact, null, null,
@@ -609,8 +567,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, Limits(), TimeProvider.System);
                 root.RegisterRetirements(offer.Retirements);
 
-                //◆ A raw video input frame is never served as qualified evidence, refused before any record or
-                //◆  file is even touched.
+                //◆ Invariant:    A raw input frame is unqualified before source or file access.
                 ArtifactReference rawInput = new ArtifactReference(binding, ArtifactRole.VideoInput, "frame-1",
                     "image/jpeg", "raw", new ContentBinding(4, "irrelevant-digest"));
                 ReviewEvidenceAnswer rawAnswer = offer.Review.ReadEvidence(
@@ -639,7 +596,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             });
         }
 
-        //◆ Changed/truncated/missing bytes fail honestly; full payload allocation is not needed for a small range.
+        //◆ Scope:
+        //◆   Owns:       Check exact range, whole-file digest, and changed, truncated and absent payload standing.
+        //◆   Excludes:   A memory-allocation measurement.
         [Fact]
         public void ReadEvidence_BindsExactSourceDigestOffsetAndRequestedRange()
         {
@@ -659,7 +618,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 RecordedEvidence rangeRow = new RecordedEvidence(0, EvidenceFactKind.QualifiedArtifact, null, null, null,
                     null, null, null, null, rangeArtifact, null);
 
-                //◆ Declared 10 bytes, actually only 4 on disk: a real truncation, not a fabricated one.
                 byte[] truncatedBytes = Encoding.ASCII.GetBytes("abcd");
                 root.WriteArtifact(binding.ExecutionId, "evidence/range-truncated.mp4", truncatedBytes);
                 ContentBinding truncatedDeclared = new ContentBinding(10, new string('a', 64));
@@ -668,7 +626,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 RecordedEvidence truncatedRow = new RecordedEvidence(1, EvidenceFactKind.QualifiedArtifact, null, null,
                     null, null, null, null, null, truncatedArtifact, null);
 
-                //◆ Accepted and qualified, but no file was ever written at its own relative path.
                 ContentBinding missingDeclared = new ContentBinding(5, new string('b', 64));
                 QualifiedArtifact missingArtifact = new QualifiedArtifact("range-missing", "job-3", null, "video/mp4",
                     "mp4-baseline-v1", "evidence/range-missing.mp4", missingDeclared, "source-range-missing", Observed(2));
@@ -680,8 +637,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, Limits(), TimeProvider.System);
                 root.RegisterRetirements(offer.Retirements);
 
-                //◆ A small requested range: exactly the asked-for bytes, never the whole file allocated to answer
-                //◆  a 3-byte question, and no whole-file digest is claimed for a partial read.
+                //◆ Meaning:
+                //◆   From:       A successful three-byte range.
+                //◆   Warrants:   The returned bytes cover that slice and the digest comparison covers the whole file.
                 ArtifactReference rangeReference = new ArtifactReference(binding, ArtifactRole.VideoOutput, "range-1",
                     "video/mp4", "mp4-baseline-v1", rangeContent);
                 ReviewEvidenceAnswer rangeAnswer = offer.Review.ReadEvidence(
@@ -693,8 +651,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 Assert.Equal(2L, rangeAnswer.Offset);
                 Assert.True(rangeAnswer.WholeDigestMatched);
 
-                //◆ A requested content binding this source never accepted for that artifact: refused before any
-                //◆  file is opened.
                 ArtifactReference wrongDigestReference = new ArtifactReference(binding, ArtifactRole.VideoOutput,
                     "range-1", "video/mp4", "mp4-baseline-v1", new ContentBinding(rangeContent.Length, new string('c', 64)));
                 ReviewEvidenceAnswer wrongDigestAnswer = offer.Review.ReadEvidence(
@@ -703,14 +659,11 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 Assert.Equal(ReviewFault.Changed, wrongDigestAnswer.Fault);
                 Assert.True(wrongDigestAnswer.Bytes.IsDefaultOrEmpty);
 
-                //◆ Past the accepted length: refused before any file is opened, never a short or clamped read.
                 ReviewEvidenceAnswer offsetAnswer = offer.Review.ReadEvidence(
                     new ReviewEvidenceRequest(rangeReference, 999, 10, Cut()), CancellationToken.None);
                 Assert.Equal(PayloadReadStatus.Refused, offsetAnswer.Status);
                 Assert.Equal(ReviewFault.Invalid, offsetAnswer.Fault);
 
-                //◆ The file actually changed under the accepted length: honestly Changed, with the real observed
-                //◆  length and no invented digest.
                 ArtifactReference truncatedReference = new ArtifactReference(binding, ArtifactRole.VideoOutput,
                     "range-truncated", "video/mp4", "mp4-baseline-v1", truncatedDeclared);
                 ReviewEvidenceAnswer truncatedAnswer = offer.Review.ReadEvidence(
@@ -720,7 +673,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 Assert.Equal(4L, truncatedAnswer.Content.Length);
                 Assert.Null(truncatedAnswer.Content.Sha256);
 
-                //◆ Accepted and qualified, but genuinely absent on disk: Absent, never an invented empty file.
                 ArtifactReference missingReference = new ArtifactReference(binding, ArtifactRole.VideoOutput,
                     "range-missing", "video/mp4", "mp4-baseline-v1", missingDeclared);
                 ReviewEvidenceAnswer missingAnswer = offer.Review.ReadEvidence(
@@ -730,19 +682,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             });
         }
 
-        //◆ A configured source page that cannot hold one stored fact refuses with Capacity and is never retried
-        //◆ wider, and it says so rather than presenting a short answer that would read as complete.
-        //◆ RELOCATED from Product scope: this was proved by setting MEGA_REVIEW_SOURCE_PAGE_BYTES=1 on a real
-        //◆ review command (ReviewTimeline). That value is not an input any more, and the supported profile makes
-        //◆ the condition UNREPRESENTABLE on purpose - it derives the source page FROM the accepted record row
-        //◆ maximum, so a page below a legal row cannot be configured, and Stage-ShippingFolders independently
-        //◆ refuses a profile where that relation fails. The behaviour is still real at this scope, where the
-        //◆ limits are constructed directly, so the law is kept here rather than as a Product case that could
-        //◆ only ever pass.
-        //◇ The boundary is OpenReview, not ReadReview, and the first version of this case asserted the wrong
-        //◇  one. Opening builds the overview by sweeping the same source under the same configured page
-        //◇  (SweepSource), so a page that cannot hold one fact is refused before any caller reaches a read.
-        //◇  Asserting Found at Open and Capacity at Read would have claimed a route the product does not take.
+        //◆ Scope:
+        //◆   Owns:       Choose a source page limit below one fact and check that OpenReview refuses with Capacity.
+        //◆   Excludes:   A supported shipping configuration with a page below the legal row limit.
         [Fact]
         public void OpenReview_RefusesWithCapacity_WhenTheConfiguredSourcePageCannotHoldOneFact()
         {
@@ -754,13 +696,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 RecordPrefix evidence = new RecordPrefix(binding, RecordStream.Evidence, "evidence-01", 4096, 2, "chain-e-01");
                 record.SetSource(binding.ExecutionId, root.Physical, commands, evidence);
                 record.SetCommandRows(commands, ActivationRow(binding), SucceededResult(binding.ExecutionId, 1, "adm-1"));
-                //◆ The declared Evidence prefix needs its own real row, or this faithful substitute correctly
-                //◆  refuses the configured-but-unregistered prefix as Unavailable - which is a different
-                //◆  refusal from the capacity one under test, and is what this case first hit.
                 record.SetEvidenceRows(evidence, GapRow());
 
-                //◆ One byte of source page: below any stored fact, so the whole configured page is what cannot
-                //◆  hold one, never the caller's own remaining allowance.
                 ReviewReadLimits tooSmall = new ReviewReadLimits(2, 64, 50, 8 * 65536, 16, 1);
                 ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, tooSmall, TimeProvider.System);
                 root.RegisterRetirements(offer.Retirements);
@@ -768,40 +705,27 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 ReviewAnswer opened = offer.Review.OpenReview(new OpenReviewRequest(binding, Cut()), CancellationToken.None);
                 Assert.Equal(ReviewStatus.Unavailable, opened.Status);
                 Assert.Equal(ReviewFault.Capacity, opened.Fault);
-                //◆ It names the refusal and presents no overview: an overview with a Found status would be the
-                //◆  silent short read this law exists to prevent.
                 Assert.False(string.IsNullOrEmpty(opened.Reason));
                 Assert.Null(opened.Overview);
             });
         }
 
-        //◆ One minimal recorded Gap: coherent Evidence metadata for a declared prefix, not a physical-copy byte
-        //◆  proof against the declared End.
+        //◆ Scope:
+        //◆   Owns:       Supply typed Evidence metadata for a declared prefix.
+        //◆   Excludes:   Physical copy verification.
         private static RecordedEvidence GapRow()
         {
             EvidenceObligation obligation = new EvidenceObligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Optional, null);
-            //◇ This synthetic row's own origin is genuinely unestablished, as its reason states.
             GapFact gap = new GapFact("gap-0", "resource", null, GapKind.Unknown,
                 "no original source loss established", null, null,
                 new MissingExtent(Observed(0), Observed(1), "no samples"), obligation, Observed(0));
             return new RecordedEvidence(0, EvidenceFactKind.Gap, null, null, null, null, gap, null, null, null, null);
         }
 
-        //◆ The fold is charged BEFORE the availability filter decides visibility: ProjectArtifact's own
-        //◆ page.Admits call charges the fold, then Keep applies the filter, so hidden metadata still costs
-        //◆ bounded work. Eight real artifact facts exist; ProjectArtifact always records
-        //◆ ArtifactAvailability.Unknown (also asserted in ReadReview_PreservesTimelineIndexJobsTriggersAndGaps's
-        //◆ own Index assertions), and ReviewSelection's own Unknown excludes an Unknown item from any
-        //◆ non-empty Availability filter before Matches ever runs - so a Retained selection shows none of
-        //◆ them, by the filter alone, never by a small fold happening to starve the page first.
-        //◇ Three legs over the EXACT SAME bound source and the SAME eight registered rows: a wide fold with
-        //◇  no filter proves the eight rows really exist; the SAME wide fold WITH the Retained filter proves
-        //◇  the filter alone hides them in one page; only then does fold 3 with that filter prove the hidden
-        //◇  metadata is still charged - refusing pages establish nothing and the cursor strictly advances, and
-        //◇  the course still reaches the same healthy, empty-not-default finish, only after a refusal.
-        //◇ OpenReview is NOT a ReadReview precondition - each enters admission independently - and a fold-3
-        //◇  overview sweep of this source would itself be Unavailable/Capacity by the identical law, so this
-        //◇  case never asserts Open at all.
+        //◆ Scope:        Keep the exact source and eight artifacts fixed while varying filter and fold limit. Use a
+        //◆               wide unfiltered control, then a wide filtered control, then the small filtered course.
+        //◆ Invariant:    Excluded metadata still consumes the fold budget. Capacity establishes no partial rows but
+        //◆               offers an advancing position when possible.
         [Fact]
         public void ReadReview_ChargesHiddenFilteredArtifactMetadataThenAdvancesANonRepeatingCapacityCursor_WhenTheFoldIsSmallerThanTheSource()
         {
@@ -812,8 +736,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 RecordPrefix commands = new RecordPrefix(binding, RecordStream.Commands, "commands-01", 4096, 0, "chain-c-01");
                 RecordPrefix evidence = new RecordPrefix(binding, RecordStream.Evidence, "evidence-01", 4096, 7, "chain-e-01");
                 record.SetSource(binding.ExecutionId, root.Physical, commands, evidence);
-                //◆ Activation costs no fold entry at all (Project only Admits a timeline/trigger kind, and
-                //◆  Activation is neither), so the whole fold budget below is spent on the eight artifacts.
                 record.SetCommandRows(commands, ActivationRow(binding));
                 record.SetEvidenceRows(evidence,
                     ArtifactRow(0), ArtifactRow(1), ArtifactRow(2), ArtifactRow(3),
@@ -827,15 +749,12 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, wideFold, TimeProvider.System);
                 root.RegisterRetirements(offer.Retirements);
 
-                //◆ Leg 1: the eight rows genuinely exist. No filter, one wide page.
                 ReviewSlice allVisible = offer.Review.ReadReview(new ReadReviewRequest(binding, Unconstrained(),
                     50, 8 * 65536, null, Cut()), CancellationToken.None);
                 Assert.Equal(ReviewStatus.Found, allVisible.Status);
                 Assert.Equal(ReviewFault.None, allVisible.Fault);
                 Assert.Equal(8, allVisible.Index.Length);
 
-                //◆ Leg 2: the SAME eight rows, filtered, in one wide page: the filter alone hides every one of
-                //◆  them, not a small fold forcing a short page.
                 ReviewSlice filteredWide = offer.Review.ReadReview(new ReadReviewRequest(binding, retainedOnly,
                     50, 8 * 65536, null, Cut()), CancellationToken.None);
                 Assert.Equal(ReviewStatus.Found, filteredWide.Status);
@@ -843,8 +762,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 Assert.False(filteredWide.Index.IsDefault);
                 Assert.Empty(filteredWide.Index);
 
-                //◆ Leg 3: the fold-charged, filtered course over the EXACT same bound source and rows, on its
-                //◆  own Box so legs 1-2's completed reads leave no state behind.
                 ReviewReadLimits smallFold = new ReviewReadLimits(2, 3, 50, 8 * 65536, 16, 65536);
                 ReviewReadsOffer smallOffer = ReviewReadsBox.Create(root.Physical, record, smallFold, TimeProvider.System);
                 root.RegisterRetirements(smallOffer.Retirements);
@@ -861,15 +778,12 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                         Assert.True(refusedAtLeastOnce, "reached Found without any prior capacity refusal");
                         Assert.Equal(ReviewFault.None, slice.Fault);
                         Assert.Null(slice.After);
-                        //◆ Established-but-empty, never unestablished: a real, observed, nothing-visible
-                        //◆  answer, not the absence a refusing page leaves.
                         Assert.False(slice.Index.IsDefault);
                         Assert.Empty(slice.Index);
                         return;
                     }
                     Assert.Equal(ReviewStatus.Unavailable, slice.Status);
                     Assert.Equal(ReviewFault.Capacity, slice.Fault);
-                    //◆ Nothing established: a refusing page returns no usable partial rows at all, hidden or not.
                     Assert.True(slice.Index.IsDefault, "a refusing page must establish nothing");
                     Assert.False(string.IsNullOrEmpty(slice.After));
                     Assert.True(seen.Add(slice.After), "the capacity cursor did not advance");
@@ -880,8 +794,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             });
         }
 
-        //◆ One hidden artifact fact: Retained-availability-excluded (ProjectArtifact always records Unknown),
-        //◆  real enough to cost a fold entry and to appear in an unfiltered read.
         private static RecordedEvidence ArtifactRow(long sequence)
         {
             string id = "art-hidden-" + sequence;
@@ -891,7 +803,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 null, null, null, artifact, null);
         }
 
-        //◆ A green overview must not hide supported command failures or irrecoverable/missing required evidence.
+        //◆ Scope:        Page command failure, irrecoverable job and recorded required gap. Keep a healthy result and
+        //◆               optional gap as negative controls.
         [Fact]
         public void ReadFailureItems_PreservesRequiredItemsAcrossFilteringAndPagination()
         {
@@ -910,7 +823,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                         new ObjectiveResult(ObjectiveResultKind.Failed, null), UncertaintyKind.None, null,
                         ContinuationKind.Stop, 0, 1),
                     null, null, null, null, null, null, null);
-                //◆ A healthy conclusion: a negative control that must never itself read as a failure item.
                 RecordedCommand succeededRow = SucceededResult(binding.ExecutionId, 2, "adm-2");
 
                 record.SetCommandRows(commands, ActivationRow(binding), failedRow, succeededRow);
@@ -927,7 +839,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 RecordedEvidence requiredGapRow = new RecordedEvidence(1, EvidenceFactKind.Gap, null, null, null, null,
                     requiredGap, null, null, null, null);
 
-                //◆ Optional, not required: a negative control that must never itself read as a failure item.
                 EvidenceObligation optionalObligation = new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Optional, TriggerClass.BlockingFailure);
                 GapFact optionalGap = new GapFact("gap-optional", "capture", EvidenceSourceKind.FailureVideo,
                     GapKind.Missing, "optional footage not observed",
@@ -941,9 +852,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 root.RegisterRetirements(offer.Retirements);
                 ReviewSource source = new ReviewSource(commands, evidence, false);
 
-                //◆ Three real failures (a command failure, an irrecoverable job and a required-evidence gap) over
-                //◆  a two-item page: none dropped across the pages, and the two negative controls (the healthy
-                //◆  result and the optional gap) never appear.
                 ReviewFailureItemsPage first = offer.Review.ReadFailureItems(
                     new ReadReviewFailureItemsRequest(binding, source, 2, 1 << 20, null, Cut()), CancellationToken.None);
                 Assert.Equal(ReviewStatus.Found, first.Status);

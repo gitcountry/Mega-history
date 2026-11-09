@@ -1,4 +1,4 @@
-//◆ Translates fixture calls and confirms release before next-test admission.
+//◆ Scope: Translates fixture calls and confirms release before next-test admission.
 //◆ Best-known arts: protocol state machine; separation of policy and transport.
 //◇ Minimal sufficiency: one endpoint and originating-runner gate; no workflow engine.
 using System;
@@ -29,15 +29,16 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private bool _activateAttempted;
         private ExecutionBinding _activated;
         private bool _rowsStopped;
-        //◆ What EndRequest.SupportedCompletionFailed states, as this endpoint observed it across the whole script.
-        //◆ Set only, so a later passing row does not undo a failure already observed, and read once at End.
+        //◆ Invariant:    EndRequest.SupportedCompletionFailed keeps any supported completion failure this endpoint
+        //◆               observed. A later passing row cannot clear it.
         private bool _supportedCompletionFailed;
         private bool _released;
         private bool _retireFrameReached;
         private long _frames;
 
-        //◆ The gate is the runner scope's, shared by every fixture object of this runner process (IRunnerGate); the
-        //◆  channel, codec, launch and retry pause are this fixture's own.
+        //◆ Scope:
+        //◆   Owns:       This fixture's channel, codec, launch and retry pause.
+        //◆   Excludes:   Ownership of the gate shared by all fixtures in the runner scope.
         internal FixtureEndpoint(IChannelClient channel, IRuntimeLaunch launch, IPayloadCodec codec, IRunnerGate gate, IRetryPause pause, TimeProvider time)
         {
             NextTestGate own = gate as NextTestGate;
@@ -50,9 +51,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             _pause = pause;
         }
 
-        //◆ Stamp one budget cut; launch, then connect using the actual returned binding and the same cut.
-        //◆ Only Connected means Started. On failure Close and observe launch retirement without killing the host.
-        //◆ Preserve primary failure and known Host; Runner comes only from the Started launch answer.
+        //◆ Duty:
+        //◆   Actor:      Fixture endpoint.
+        //◆   Do:         Stamp one start cut. Launch and connect with the returned binding under that cut. Report
+        //◆               Started only for Connected. On failure preserve the primary answer and any known Host, then
+        //◆               close the channel and observe passive launch retirement.
         public StartRuntimeAnswer StartOwnedRuntime(StartRuntimeRequest request, CancellationToken cancellation)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
@@ -82,11 +85,15 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return new StartRuntimeAnswer(failed, _host);
         }
 
-        //◆ Activate once per fixture. Validate decimal overrides and payload bound before gate mutation or sending.
-        //◆ Use the launched Runner, unchanged; null overrides mean absent, other values are never clamped.
-        //◆ Capture the predecessor before closing admission. A successful exact binding acknowledges activation.
-        //◆ Failed/refused/uncertain bindings never acknowledge; PredecessorUnsettled never replaces the older gate.
-        //◆ Only Activated or Existing permits test work; every other first activation runs startup-failure exit.
+        //◆ Duty:
+        //◆   Actor:      Fixture endpoint.
+        //◆   Do:         Activate once. Validate overrides and the payload bound before gate mutation or dispatch. Keep
+        //◆               null overrides absent and use the launched Runner unchanged. Capture the predecessor before
+        //◆               closing admission.
+        //◆ Meaning:
+        //◆   From:       Activated or Existing with the exact binding.
+        //◆   Warrants:   Acknowledge activation and allow test work. Any other first answer follows startup-failure
+        //◆               cleanup. PredecessorUnsettled preserves the older gate.
         public ScriptActivateAnswer Activate(ScriptActivateRequest request, CancellationToken cancellation)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
@@ -101,13 +108,19 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return answer;
         }
 
-        //◆ Re-ask only decoded Uncertain/Unavailable/Expired, with identical invocation/request, after IRetryPause.
-        //◆ Check original cut/token before every ask. Never retry lost, malformed, Undelivered or refused replies.
-        //◆ With an older predecessor held, a sent activation whose last exchange names no binding and is unknown
-        //◆ records a lost-activation hold. Timeout, lost/undelivered/malformed and empty success are unknown.
-        //◆ Decoded refusal/failure/cancellation, undispatched OverBound, exhausted decoded uncertainty and local
-        //◆ refusal do not create that hold; an activation begun on an open gate does not either.
-        //◆ Other invocations then fail locally as PredecessorUnsettled; exact same-invocation recovery owns release.
+        //◆ Duty:
+        //◆   When:       A decoded activation answer is Uncertain, Unavailable or Expired.
+        //◆   Actor:      Fixture endpoint.
+        //◆   Do:         Pause and re-ask the same activation only while the original cut and token allow it. Lost,
+        //◆               malformed, Undelivered and refused replies are never retried.
+        //◆ Duty:
+        //◆   When:       With an older predecessor held, the last exchange of a sent Activate is unknown and names no
+        //◆               binding.
+        //◆   Actor:      Fixture endpoint.
+        //◆   Do:         Hold the lost invocation. A deadline notice, lost or malformed answer, Undelivered or a
+        //◆               success with no binding can leave this unknown. A decided reply, exhausted decoded
+        //◆               uncertainty, undispatched OverBound, local refusal or an open predecessor gate does not create
+        //◆               the hold.
         private ScriptActivateAnswer AskFirstActivation(ScriptActivateRequest request, MonotonicCut cut, CancellationToken cancellation, out ExecutionBinding named, out bool lost)
         {
             named = null;
@@ -211,11 +224,15 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return new ScriptActivateAnswer(outcome, named == null ? null : named.ExecutionId, message);
         }
 
-        //◆ After activation: vocabulary refusal, translation, one frame under row budget, strict answer decoding.
-        //◆ Unknown/malformed/Undelivered/lost means Unestablished/Stop; local or OverBound refusal is Refused/Stop.
-        //◆ Timeout is Expired/Stop. Once Stop is answered, later rows are refused locally; no uncertain effect replays.
-        //◆ The one closed Login spelling is the sole bounded-course branch (CompanyRowVocabulary.IsLoginCourse);
-        //◆  every other row keeps this exact single-line fast path, with no list allocated for it.
+        //◆ Precondition: An acknowledged activation and an unstopped row path.
+        //◆ Duty:
+        //◆   Actor:      Fixture endpoint.
+        //◆   Do:         Validate vocabulary before translating. Use one frame under the row budget and decode the
+        //◆               answer strictly. Malformed, lost or Undelivered is Unestablished and Stop. Local or OverBound
+        //◆               refusal is Refused and Stop. A valid deadline notice is Expired and Stop. After Stop refuse
+        //◆               later rows locally without replay.
+        //◆ Invariant:    Only the company login spelling takes a bounded multi-frame course. Other rows use the
+        //◆               single-line path.
         public ScriptRowAnswer Execute(ScriptRowRequest request, CancellationToken cancellation)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
@@ -229,16 +246,16 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return SendLine(line, cut, cancellation);
         }
 
-        //◆ One source row -> a fixed, finite course of frames, each under its own cut from the row's existing
-        //◆  budget (never one 120 s cut for the whole course), and each line's own OperationTimeout travels
-        //◆  with it unchanged (the toolbar WaitCondition carries its fixed 60 s; every other step carries
-        //◆  none; no SetOperationTimeout/ResetOperationTimeout frame and no paired cleanup effect). Before
-        //◆  every frame, SendLine's own pre-dispatch check is the stop/cancel authority, the same one the
-        //◆  ordinary single-line fast path already relies on -- no second latch for dispatch. The first
-        //◆  non-Passed step (a pre-dispatch Cancelled/Expired included, same as the channel's own Refused/
-        //◆  FailedStop/Unestablished) stops this course and names that exact answer.
-        //◆ This course's own duty: a non-Passed result that still continues gets latched and closed here.
-        //◆  Status, Message and ObservedValue are preserved; an already-stopping result is returned as named.
+        //◆ Duty:
+        //◆   Actor:      Fixture endpoint.
+        //◆   Do:         Send the fixed login steps with a fresh cut from the row budget for each frame and leave each
+        //◆               step's operation timeout unchanged. Check the cut and cancellation before each dispatch. Stop
+        //◆               at the first non-Passed result, name that step and force continuation false if the result
+        //◆               still permitted it.
+        //◆ Scope:
+        //◆   Owns:       Sequencing the fixed login steps and preserving their typed answers.
+        //◆   Excludes:   A shared cut across the whole course or a synthetic setting/reset or cleanup effect. The
+        //◆               vocabulary owns the toolbar wait's fixed operation timeout.
         private ScriptRowAnswer ExecuteLoginCourse(ScriptRowRequest request, CancellationToken cancellation)
         {
             ImmutableArray<LoginCourseStep> steps = CompanyRowVocabulary.TranslateLoginCourse(request);
@@ -258,22 +275,22 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return result;
         }
 
-        //◆ A Passed answer is returned unchanged. Any other status is renamed with the step's own fixed
-        //◆  label, so the course's visible failure names the known failed substep rather than the row index.
+        //◆ Invariant:    Passed is unchanged. Otherwise prefix the message with this step's fixed label.
         private static ScriptRowAnswer NameStep(ScriptRowAnswer answer, string label)
         {
             if (answer.Passed) return answer;
             return new ScriptRowAnswer(answer.Status, answer.ContinueScript, label + ": " + answer.Message, answer.ObservedValue);
         }
 
-        //◆ One line, one frame, one cut: this execution's own supported operation, so an answer that
-        //◆  establishes no completion for it is a supported-completion failure, as EndRequest.SupportedCompletionFailed
-        //◆  states. An answer that states the runtime's OWN deadline or withdrawal is not, whether it arrives
-        //◆  as the typed deadline notice or as a decoded line answer: those carry their own cause.
-        //◆ Checked before every dispatch, ordinary single row or one Login course step alike: a cut already
-        //◆  lapsed or a caller already withdrawn sends nothing. Expired/Cancelled here carry their own cause
-        //◆  exactly as the runtime's own deadline/withdrawal answers do, so neither is a supported-completion
-        //◆  failure; this is the existing cut/time/Stop machinery (Before's own pattern), not a second latch.
+        //◆ Duty:
+        //◆   When:       Before dispatching an ordinary line or a login step.
+        //◆   Actor:      Fixture endpoint.
+        //◆   Do:         Check the cut and caller token. Answer Expired or Cancelled without sending if either ended.
+        //◆               Do not mark that as a supported-completion failure.
+        //◆ Meaning:
+        //◆   From:       A supported operation with no established completion.
+        //◆   Warrants:   Report the observed completion failure on End.
+        //◆   Excludes:   The runtime's own typed deadline or withdrawal, which states its own cause.
         private ScriptRowAnswer SendLine(AuthoredLine line, MonotonicCut cut, CancellationToken cancellation)
         {
             CutEnd before = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
@@ -295,18 +312,18 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             LineAnswer answer = _codec.DecodeLineAnswer(reply.Payload);
             if (answer == null) return StopAsCompletionFailure(LineStatus.Unestablished, "malformed line answer");
             ScriptRowAnswer row = FitSharpVocabulary.Answer(answer);
-            //◆ A decoded answer reports too, for a completed failure and for a completion the runtime states it
-            //◆  did not establish. The runtime answers the second for its own reasons, including before this row
-            //◆  was ever admitted, so the row is then in no fact of its own and nothing downstream carries it.
-            //◇ A completed failure is kept here because an accepted result's own append may not be durable, so the
-            //◇ runtime's accepted summary cannot be relied on to carry it either.
+            //◇ Reason:
+            //◇   Choice:     Remember decoded FailedContinue, FailedStop and Unestablished at the fixture.
+            //◇   Because:    The runtime may have refused admission before creating a fact, or its accepted result
+            //◇               append may not yet be durable.
             if (row.Status == ScriptRowStatus.FailedContinue || row.Status == ScriptRowStatus.FailedStop
                 || row.Status == ScriptRowStatus.Unestablished)
                 _supportedCompletionFailed = true;
-            //◆ RequireVisibleWithin is this one authored login prerequisite: its own classification is the
-            //◆  ordinary continuation-permitted Verification wait, so an expired or otherwise non-Passed reply
-            //◆  would otherwise let the script continue. Status and Message stay the runtime's own; only
-            //◆  ContinueScript is forced here, at the row latch both authoring routes already share.
+            //◆ Duty:
+            //◆   When:       RequireVisibleWithin returns a non-Passed answer that would allow continuation.
+            //◆   Actor:      Fixture endpoint.
+            //◆   Do:         Stop later rows at the shared latch while preserving the answer's Status, Message and
+            //◆               ObservedValue.
             if (row.ContinueScript && row.Status != ScriptRowStatus.Passed
                 && FitSharpVocabulary.IsRequireVisibleCommand(line.Command))
                 row = new ScriptRowAnswer(row.Status, false, row.Message, row.ObservedValue);
@@ -314,13 +331,21 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return row;
         }
 
-        //◆ One ReleaseBudget cut: End once. Expired/Cancelled return directly, preserving any reported terminal.
-        //◆ Otherwise AwaitRelease carries End's terminal identity when observed, or null when none was observed.
-        //◆ Re-ask only decoded Owed after IRetryPause; no ask after lapse/withdrawal. Released alone opens the gate.
-        //◆ Other exits send Retire then Close; blockers remain visible without changing the primary exit.
-        //◆ Unknown/Undelivered/malformed answers never establish terminal or release; disconnect is RuntimeGone.
-        //◆ OutcomeKnown requires End's terminal. Busy/Timeout/refusal/loss are not Owed and never trigger re-ask.
-        //◆ A successful runtime release after an earlier fixture stop discloses the separate script stop.
+        //◆ Duty:
+        //◆   Actor:      Fixture endpoint.
+        //◆   Do:         Send End once under the release cut. Return a decoded Expired or Cancelled with any terminal
+        //◆               it carries. Otherwise ask AwaitRelease with End's observed terminal ID or null. Pause and
+        //◆               retry only decoded Owed under the same cut. On non-release send Retire then Close and keep the
+        //◆               primary answer and visible blockers.
+        //◆ Meaning:
+        //◆   From:       An observed End terminal and a separate release answer.
+        //◆   Warrants:   Only End's terminal establishes OutcomeKnown. Only confirmed release can open an exact held
+        //◆               gate. Disconnect reports RuntimeGone. Unknown, Undelivered and malformed replies establish
+        //◆               neither a terminal nor release.
+        //◆ Duty:
+        //◆   When:       Released with known Succeeded after the fixture stopped rows.
+        //◆   Actor:      Fixture endpoint.
+        //◆   Do:         Disclose the fixture stop separately.
         public ScriptEndAnswer EndExecution(ScriptEndRequest request, CancellationToken cancellation)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
@@ -340,9 +365,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return answer;
         }
 
-        //◆ Serial abandonment: one new cut; send Retire if neither release nor Retire was reached, then Close.
-        //◆ Observe launch retirement under that same cut; Retired requires both joins, else Owed.
-        //◆ Close/launch failure never replaces the primary end answer or opens the gate; later Retire has a new cut.
+        //◆ Duty:
+        //◆   Actor:      Fixture endpoint.
+        //◆   Do:         Use a new cut for serial abandonment. Send Retire only if neither release nor a prior Retire
+        //◆               was reached. Observe channel and launch joins under the same cut and return Owed unless both
+        //◆               joined. Leave the gate unchanged.
         public ScriptRetireAnswer Retire(ScriptRetireRequest request, CancellationToken cancellation)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
@@ -353,13 +380,17 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return closed == ChannelCloseAnswer.Closed && launch == RuntimeLaunchRetireAnswer.Retired ? ScriptRetireAnswer.Retired : ScriptRetireAnswer.Owed;
         }
 
-        //◆ After an unsuccessful first activation on a Started host, a known own binding gets End/AwaitRelease
-        //◆ under ReleaseBudget; Released opens only that exact gate, while the test still fails.
-        //◆ No known own binding, or PredecessorUnsettled, attempts only Retire; an unsettled exit also sends Retire.
-        //◆ Retire reports delivery abandonment; it never means release. Close follows, then bounded launch retirement.
-        //◆ Never kill, stop or relaunch the host; its lifecycle settles it, or exact operator recovery remains owed.
-        //◆ A later caller Retire re-observes this same cleanup under its own budget; it sends no second frame
-        //◆  and opens no second release here.
+        //◆ Duty:
+        //◆   When:       First activation failed after connecting to the launched host.
+        //◆   Actor:      Fixture endpoint.
+        //◆   Do:         For a known own binding attempt End and AwaitRelease under ReleaseBudget. Otherwise, or if
+        //◆               release remains unconfirmed, send Retire. Then close the connection and observe launch
+        //◆               retirement. Keep the primary activation failure.
+        //◆ Meaning:
+        //◆   From:       Retire on the startup exit.
+        //◆   Warrants:   Delivery is being abandoned. A later caller Retire observes cleanup under its own budget
+        //◆               without another frame.
+        //◆   Excludes:   Release or permission to kill, stop or relaunch the host.
         private void StartupFailureExit(ExecutionBinding named, TimeSpan releaseBudget, CancellationToken cancellation)
         {
             MonotonicCut cut = Stamp(releaseBudget);
@@ -369,8 +400,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             _launch.Retire(cut, cancellation);
         }
 
-        //◆ EndExecution's End and AwaitRelease course (class Protocol) for this binding within the one cut; a course
-        //◆  other than Released returns its exit without sending a Retire frame (the caller sends it).
+        //◆ Scope:
+        //◆   Owns:       End and AwaitRelease for this binding under one cut.
+        //◆   Excludes:   Sending the Retire frame. The caller owns that exit.
         private ScriptEndAnswer EndAndRelease(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
             ImmutableArray<ReleaseBlocker> blockers = ImmutableArray<ReleaseBlocker>.Empty;
@@ -418,8 +450,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             }
         }
 
-        //◆ null while the cut holds and the caller has not withdrawn; otherwise the exit for that, so no
-        //◆  request is sent after the budget's end.
+        //◆ Meaning:
+        //◆   From:       Before returning null.
+        //◆   Warrants:   The cut still holds and the caller has not withdrawn. Otherwise return the corresponding exit
+        //◆               before dispatch.
         private ScriptEndAnswer Before(MonotonicCut cut, CancellationToken cancellation, TerminalSnapshot terminal, ImmutableArray<ReleaseBlocker> blockers, string next)
         {
             CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
@@ -449,9 +483,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return FitSharpVocabulary.Answer(new LineAnswer(status, message, ContinuationKind.Stop, null, TerminalPersistence.NotApplicable));
         }
 
-        //◆ Stop this row AND report its supported completion as failed. The row's own status is whatever it
-        //◆  actually is, Refused as well as Unestablished: a transport that refused the line still left this
-        //◆  execution's own supported operation without an established completion.
+        //◆ Duty:
+        //◆   Actor:      Fixture endpoint.
+        //◆   Do:         Stop the row and retain its supported-completion failure without changing its status. Even a
+        //◆               transport refusal can leave a supported operation without established completion.
         private ScriptRowAnswer StopAsCompletionFailure(LineStatus status, string message)
         {
             _supportedCompletionFailed = true;
@@ -478,8 +513,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return "f" + new string(digits, at, digits.Length - at);
         }
 
-        //◆ -1 for null (not overridden); the value of one or more invariant decimal digits; -2 for any
-        //◆  other text or a value beyond Int64.
+        //◆ Meaning:
+        //◆   From:       Count's sentinel values.
+        //◆   Warrants:   -1 means an absent override. -2 means malformed text or overflow beyond Int64. Nonempty ASCII
+        //◆               decimal digits within range yield their value.
         private static long Count(string text)
         {
             if (text == null) return -1;
@@ -519,8 +556,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return ScriptEndStatus.ReleaseOwed;
         }
 
-        //◆ the runtime's Refused answer keeps its RefusalExplanation in the visible message, so the runner
-        //◆  can see why; None adds nothing.
         private static string RefusedMessage(RefusalExplanation refusal)
         {
             return refusal == RefusalExplanation.None ? "the runtime refused the activation" : "the runtime refused the activation (" + refusal + ")";

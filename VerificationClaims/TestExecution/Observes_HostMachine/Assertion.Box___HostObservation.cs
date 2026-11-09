@@ -1,4 +1,4 @@
-//◆ Checks host observation through the public factory on the real OS and clock.
+//◆ Scope: Checks host observation through the public factory on the real OS and clock.
 //◆ Best-known arts: public-contract integration tests.
 //◇ Minimal sufficiency: one real observation composition; no substitute OS facts.
 using System;
@@ -159,8 +159,9 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine
             Assert.InRange(second.Sample.CpuPercent.Value, 0.0, 100.0);
         }
 
-        //◆ Receipt-only findings test same-domain duration, not event order.
-        //◆ A distinct context cannot supply source-clock duration; cross-domain order needs valid UTC brackets.
+        //◇ Reason:
+        //◇   Choice:     Use receipt-only findings for the same-domain case.
+        //◇   Because:    They establish duration. Cross-domain occurrence order requires valid UTC brackets.
         [Fact]
         public void DifferentContexts_GiveNoDuration_WhileOneContextDoes()
         {

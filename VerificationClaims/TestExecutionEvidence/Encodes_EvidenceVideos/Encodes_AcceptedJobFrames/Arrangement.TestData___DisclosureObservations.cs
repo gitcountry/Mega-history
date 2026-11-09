@@ -1,4 +1,4 @@
-//◆ The independent fifteen-sample disclosure oracle from the real 320x240 native case.
+//◆ Scope: The independent fifteen-sample disclosure oracle from the real 320x240 native case.
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
@@ -21,7 +21,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         internal static bool[] UnestablishedBoundary()
         { return new[] { false, false, false, false, false, false, false, false, false, false, false, true, true, false, false }; }
 
-        //◆ These independent measurement regions and thresholds are not derived from FrameDisclosure or its renderer.
+        //◆ Invariant:    Measurement regions and thresholds come from independent observations rather than
+        //◆               FrameDisclosure or its renderer.
         internal const int CentreXFrom = 120, CentreXTo = 200, CentreYFrom = 100, CentreYTo = 140;
         internal const int BorderPlane = 0, BorderXFrom = 0, BorderXTo = 2, BorderYFrom = 20, BorderYTo = 100;
         internal const int TopPlane = 1, TopXFrom = 10, TopXTo = 150, TopYFrom = 2, TopYTo = 3;

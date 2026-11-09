@@ -1,4 +1,4 @@
-//◆ Owns one isolated record storage root, the courses and readers opened on it, and their confirmed cleanup.
+//◆ Scope: Own one isolated Record root, its courses and readers, and confirmed cleanup.
 //◆ Best-known arts: per-case resource isolation; owner-driven cleanup; product-aware value arrangement.
 //◇ Minimal sufficiency: one owned base directory plus plain value builders replace a shared fixture or byte donor.
 using System;
@@ -16,9 +16,6 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 {
-    //◆ Each instance owns a private base directory beneath the process temporary root and a fresh execution identity,
-    //◆  so concurrent cases never share a base directory, a file or an execution. Copied read roots live inside that
-    //◆  same base directory, so one removal cleans the whole case.
     internal sealed class RecordCourseArrangement : IDisposable
     {
         private readonly List<IRecordControl> _courses = new List<IRecordControl>();
@@ -40,29 +37,25 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         internal StorageRoot Root { get; }
         internal string ExecutionId { get; }
         internal ExecutionBinding Binding { get; }
-        //◆ Large enough for the whole activation and result rows this arrangement authors, and small enough that a
-        //◆  declared length beyond it is refused before allocation.
+        //◆ Invariant:    The row limit admits the fixture's ordinary facts and gives larger rows a reachable capacity
+        //◆               boundary.
         internal long MaximumRowBytes { get { return 256 * 1024; } }
         internal TimeProvider Clock { get { return TimeProvider.System; } }
 
         internal string CommandsPath { get { return Path.Combine(RootPath, ExecutionId, "commands.mrf"); } }
         internal string EvidencePath { get { return Path.Combine(RootPath, ExecutionId, "evidence.mrf"); } }
 
-        //◆ A live operation cut with ample room; a case that needs a lapsed cut uses Lapsed instead.
         internal MonotonicCut Cut() { return new MonotonicCut(Clock.GetTimestamp(), TimeSpan.FromMinutes(2)); }
 
-        //◆ A zero bound is lapsed from its first reading, which establishes the elapsed-first boundary positively
-        //◆  rather than by waiting on a clock.
+        //◆ Invariant:    A zero cut lapses on its first observation without waiting for real time.
         internal MonotonicCut Lapsed() { return new MonotonicCut(Clock.GetTimestamp(), TimeSpan.Zero); }
 
-        //◆ One independent course over the same root, composed exactly as this unit's own factory composes it.
         internal void Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read)
         {
             IRecordCapture capture;
             Course(out control, out commands, out capture, out read);
         }
 
-        //◆ The same course with its capture port, for a case that records Evidence facts.
         internal void Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
             out IRecordRead read)
         {
@@ -70,7 +63,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             Course(out control, out commands, out capture, out work, out read);
         }
 
-        //◆ The same course with its work port, for a case that records background observations.
         internal void Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
             out IRecordWork work, out IRecordRead read)
         {
@@ -78,8 +70,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             _courses.Add(control);
         }
 
-        //◆ The same course with the supplied ports in the position this unit's own composition gives RecordFiles, by
-        //◆  ordinary constructor composition through the unit's own generated test friendship.
+        //◆ Scope:        Place the instrumented file port in the same position as the real RecordFiles owner.
         internal void InstrumentedCourse(RecordFilePorts ports, out IRecordControl control,
             out IRecordCommands commands, out IRecordRead read)
         {
@@ -94,7 +85,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             InstrumentedCourse(ports, out control, out commands, out capture, out work, out read);
         }
 
-        //◆ The same instrumented course with its work port, for a case that stages a source copy.
         internal void InstrumentedCourse(RecordFilePorts ports, out IRecordControl control,
             out IRecordCommands commands, out IRecordCapture capture, out IRecordWork work, out IRecordRead read)
         {
@@ -108,8 +98,10 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             _courses.Add(control);
         }
 
-        //◆ Every reader a case opens is retained so cleanup can close it and observe that answer, even when the case
-        //◆  failed before closing it itself.
+        //◆ Duty:
+        //◆   Actor:      The arrangement.
+        //◆   Do:         Retain every opened reader and observe its actual close during cleanup, including failed
+        //◆               cases.
         internal ICommandFactReader Retain(ICommandFactReader reader)
         {
             if (reader != null) _commandReaders.Add(reader);
@@ -122,10 +114,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return reader;
         }
 
-        //◆ A fresh isolated physical read root holding a copy of this execution's accepted files. The copy keeps the
-        //◆  original binding, so reading it exercises a copied source, and omitting or damaging one stream there never
-        //◆  touches the origin.
-        //◇ A copy establishes nothing about the original host's release; only the origin location can witness that.
+        //◆ Invariant:    Copy accepted bytes to an isolated physical root without rewriting the persisted origin
+        //◆               binding.
         internal StorageRoot CopiedRoot(string label, bool includeEvidence)
         {
             string copy = Path.Combine(_base, "copy-" + label);
@@ -136,9 +126,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return new StorageRoot(copy);
         }
 
-        //◆ A caller-owned stage root inside this case's own base directory, deliberately NOT created here: a copy
-        //◆  must make this binding's own folder and stream files itself, and nothing may be adopted from a root
-        //◆  that was lying around.
+        //◆ Invariant:    The stage path is named without creating it so a successful copy must establish its own files.
         internal StorageRoot StageRoot(string label)
         {
             return new StorageRoot(Path.Combine(_base, "stage-" + label));
@@ -154,15 +142,15 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return Path.Combine(copied.Identity, ExecutionId, "evidence.mrf");
         }
 
-        //◆ The same execution and root with a different activation identity, so an existing stream's own head frame
-        //◆  disagrees with the binding a caller supplies.
+        //◆ Invariant:    Vary activation while holding physical root and execution ID fixed for the foreign-binding
+        //◆               control.
         internal ExecutionBinding ForeignActivationBinding()
         {
             return new ExecutionBinding(Root, ExecutionId, "activation-" + Token());
         }
 
-        //◆ A fresh isolated root where this execution's folder name is already taken by an ordinary file, so creating
-        //◆  that folder fails as a genuine I/O failure and nothing about the supplied request is wrong.
+        //◆ Invariant:    Place an ordinary file where the execution directory belongs to reach native directory
+        //◆               creation failure.
         internal ExecutionBinding BlockedFolderBinding(string label)
         {
             string root = Path.Combine(_base, "blocked-" + label);
@@ -171,18 +159,12 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return new ExecutionBinding(new StorageRoot(root), ExecutionId, Binding.ActivationId);
         }
 
-        //◆ Take this execution's own Evidence file name with a directory, inside the execution folder both streams
-        //◆  share. Only the Evidence path is affected: the Commands file beside it is untouched, so the stimulus can
-        //◆  distinguish an Evidence fault from a fault of the whole execution. Blocking the shared parent instead
-        //◆  would break both streams and would establish nothing about their independence.
-        //◇ This is a real filesystem obstruction at a real path, not a controlled port answer.
+        //◆ Invariant:    Occupy the exact Evidence file path with a directory while leaving Commands available.
         internal void BlockThisExecutionsEvidenceFilePath()
         {
             Directory.CreateDirectory(EvidencePath);
         }
 
-        //◆ A second, different execution beneath the same root and in this same process, so a case can show one
-        //◆  execution's Evidence fault leaves another execution's Evidence progress healthy.
         internal ExecutionBinding SiblingBinding()
         {
             return new ExecutionBinding(Root, "exec-" + Token(), "activation-" + Token());
@@ -221,9 +203,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 EffectiveClassification.Blocking, Observed(22345678L), 4L);
         }
 
-        //◆ One admitted pure read: the observing intent, the attribute kind with its own named attribute, and the
-        //◆ frozen single-observation rule. Every field this admission carries beyond the one above is a field the
-        //◆ current record format holds and no retained format does.
         internal CommandAdmission ObservingAdmission(string admissionId, long sequence, string target,
             string attributeName)
         {
@@ -237,9 +216,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 EffectiveClassification.ContinuationPermitted, Observed(22345679L), 4L);
         }
 
-        //◆ One admitted property verification carrying all three verification inputs at nondefault values: the
-        //◆ frozen single-observation rule, the named attribute it reads and the comparison and polarity that
-        //◆ decide it. These are the fields only the current record format holds.
         internal CommandAdmission VerifyingAdmission(string admissionId, long sequence, string target,
             string attributeName, MatchRule match, bool negated)
         {
@@ -254,11 +230,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 EffectiveClassification.ContinuationPermitted, Observed(22345680L), 4L);
         }
 
-        //◆ One admitted property verification whose single expected value is a pattern. Its raw authored cells
-        //◆ are the FIVE a real scalar row carries -- command, target, property, rule and the expected value --
-        //◆ while the pattern vector has exactly ONE entry, because there is exactly one expected value. The two
-        //◆ counts differ on purpose: a row whose raw cells happened to number the same as its expected values
-        //◆ could not tell a vector sized from the wrong one apart.
+        //◆ Invariant:    The pattern vector aligns with expected values. Raw authored cells also contain the command
+        //◆               and target.
         internal CommandAdmission PatterningAdmission(string admissionId, long sequence, string target,
             string attributeName, string pattern)
         {
@@ -273,10 +246,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 EffectiveClassification.ContinuationPermitted, Observed(22345682L), 4L);
         }
 
-        //◆ One admitted text probe: the probe kind and both of its sides, which only the current record format
-        //◆ holds. The two sides differ from each other, and one carries an apostrophe and the other a
-        //◆ non-breaking space, so a row that swapped, dropped, trimmed or folded either side could not read back
-        //◆ as this one. It states no comparison of its own: a probe's expected result is not an authored value.
+        //◆ Invariant:    The text-probe fixture supplies both sides explicitly, independently of the older layout
+        //◆               controls.
         internal CommandAdmission ProbingAdmission(string admissionId, long sequence, string target,
             BrowserReadKind kind, string probeValue, string probeText)
         {
@@ -312,8 +283,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return new ObjectiveResult(ObjectiveResultKind.Succeeded, observations);
         }
 
-        //◆ A definite local failure decided before any provider was reached: no provider code, nothing observed and
-        //◆  no polls, which is what a pre-dispatch refusal or a rejected authored setting truthfully looks like.
         internal ObjectiveResult LocallyFailed(string message)
         {
             var diagnostics = ImmutableArray.Create(new ResultDiagnostic("validation", message, 0,
@@ -324,8 +293,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return new ObjectiveResult(ObjectiveResultKind.Failed, observations);
         }
 
-        //◆ A successful read-only verification: real provider reads and polls actually happened, and no
-        //◆  state-changing effect was issued, so the work is observed while the attempt stays absent.
         internal ObjectiveResult ReadOnlySucceeded(string providerCode)
         {
             var cells = ImmutableArray.Create(
@@ -343,8 +310,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return new ObjectiveResult(ObjectiveResultKind.Succeeded, observations);
         }
 
-        //◆ Observations of work whose completion was never seen: the provider was reached and polled, and nothing
-        //◆  says it finished, so CompletionObserved stays false and the elapsed span is absent.
         internal CommandObservations LostObservations(string providerCode)
         {
             var polls = ImmutableArray.Create(new ResultPoll(0, false, Observed(62345670L)));
@@ -354,8 +319,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 true, false, null, Observed(62345672L));
         }
 
-        //◆ A lifecycle fact with its typed process birth, session and own-closure context; an unknown part stays
-        //◆  unknown rather than being filled in.
         internal LifecycleFact Lifecycle(string identity, LifecycleFactKind kind, CommandReference command)
         {
             return new LifecycleFact(identity, kind, BoundaryKind.RuntimeHost,
@@ -366,16 +329,13 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 6L);
         }
 
-        //◆ A genuine, deliberately nonzero execution-wide coverage reading -- 57 received, 3 dropped, 1536
-        //◆  bytes dropped, counted exactly, 2 callbacks still acting -- reused by every case that does not
-        //◆  itself exercise these five fields. Never a disguised zero.
+        //◆ Invariant:    Use explicit nonzero observer-wide totals and acting gauge so persisted coverage cannot pass
+        //◆               by defaulting them.
         internal UnassignedDiagnostics Unassigned(string identity, string message)
         {
             return Unassigned(identity, message, 57L, 3L, 1536L, true, 2);
         }
 
-        //◆ The same batch with its own explicit observer-wide coverage reading, for a case that exercises
-        //◆  these five fields directly.
         internal UnassignedDiagnostics Unassigned(string identity, string message, long received, long dropped,
             long droppedBytes, bool countsExact, int callbacksActing)
         {
@@ -385,9 +345,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Observed(82345671L));
         }
 
-        //◆ A zero-event reading: the observer stayed attached and collecting (Observed), with no new console
-        //◆  line and no recorded session this time, while its own coverage still reports real, durable totals.
-        //◆  An empty batch is not an empty reading.
+        //◆ Invariant:    An attached observer can record an established zero-event batch.
         internal UnassignedDiagnostics UnassignedCoverageOnly(string identity, long received, long dropped,
             long droppedBytes, bool countsExact, int callbacksActing)
         {
@@ -406,10 +364,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 new ParticipantIdentity(7731, Moment(9), "runtime-host"), Observed(92345670L));
         }
 
-        //◆ One observed resource tick with the whole disposition range present, and deliberately non-zero numbers
-        //◆  beside the dispositions that say the reading is absent or unavailable. A reader that quietly zeroed an
-        //◆  unknown quantity, or that derived the percentage from the busy and capacity spans, would be caught: all
-        //◆  three are supplied independently here and all three must come back exactly as given.
         internal ResourceSample Sample(string tickId, double cpuPercent)
         {
             var own = ImmutableArray.Create(
@@ -435,11 +389,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 own, Observed(102345670L));
         }
 
-        //◆ An observed degradation of the required resource series, with its own missing extent and the obligation it
-        //◆  bears against. The command it names is supplied by the caller exactly as a producer would supply it,
-        //◆  including a null one for activity nobody could attribute.
-        //◆ origin defaults to the source this producer observes; a caller states another value, or an explicitly
-        //◆  unestablished one, exactly as a producer that did not establish its source would.
+        //◆ Invariant:    Use a real required resource gap with an explicit typed origin or unestablished origin chosen
+        //◆               by the case.
         internal GapFact Gap(string identity, GapKind kind, string reason, CommandReference command,
             EvidenceSourceKind? origin = EvidenceSourceKind.ResourceSeries)
         {
@@ -450,16 +401,11 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Observed(112345690L));
         }
 
-        //◆ A content digest of a realistic length, derived from the frame's own identity so each frame differs and a
-        //◆  measured frame costs what a real one costs. Record never reads the bytes this binds, so the value only
-        //◆  has to be exact through the roundtrip.
         internal string FrameDigest(string identity)
         {
             return identity + "-0123456789abcdef0123456789abcdef0123456789abcdef";
         }
 
-        //◆ One promised frame whose every field differs per sequence, including an alternating representation, so a
-        //◆  field dropped or shared between frames on the way through would be caught.
         internal FrameReference Frame(string identity, long sequence)
         {
             return new FrameReference(identity, "frames/" + identity + ".jpg",
@@ -469,16 +415,11 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 sequence % 2 == 0 ? FrameRepresentation.Observed : FrameRepresentation.Held, sequence);
         }
 
-        //◆ A window promise with the given number of frames in the producer's own order, a clamped span, a mark and
-        //◆  two declared missing extents. The frame set is exactly what the caller supplies: this arrangement forms
-        //◆  no union and removes no duplicate, because Record must not either.
         internal WindowFact Window(string windowId, CommandReference command, int frameCount)
         {
             return Window(windowId, command, frameCount, null);
         }
 
-        //◆ The same window promise with a lifecycle cause reference, for a boundary window that names no command.
-        //◆  A case supplies either, both or neither: omitting one must never read as a match.
         internal WindowFact Window(string windowId, CommandReference command, int frameCount,
             string lifecycleFactIdentity)
         {
@@ -502,8 +443,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Frame(stillId + "-frame", 1L));
         }
 
-        //◆ A capture closure binding exactly the sets the case supplies, so a case decides membership and Record
-        //◆  only preserves it.
         internal CaptureClosure Closure(string identity, ImmutableArray<string> windowIds,
             ImmutableArray<string> stillIds, ImmutableArray<string> gapIds)
         {
@@ -511,17 +450,13 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 stillIds, gapIds);
         }
 
-        //◆ One canonical job definition as the pure window-union rule would hand it over: the caller supplies the
-        //◆  identity, the window set and the tick extent, so a case decides every one of the six fields and Record
-        //◆  only has to preserve them.
         internal VideoJob Job(string jobId, ImmutableArray<string> windowIds, long firstTick, long lastTick)
         {
             return new VideoJob(jobId, "profile-digest-7", "clock-domain-1", firstTick, lastTick, windowIds);
         }
 
-        //◆ One reported observation of a job's work. Every observation this arrangement builds shares one fixed
-        //◆  observation time, so a case that needs two distinct observations must differ elsewhere and no case can
-        //◆  pass by accidental clock uniqueness.
+        //◆ Invariant:    Keep observation time fixed so distinct progress follows changed fields rather than
+        //◆               timestamps.
         internal JobProgress Progress(string jobId, string attemptId, JobStanding standing, string reason,
             QualifiedArtifact output)
         {
@@ -537,10 +472,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 "source-digest-3", Observed(182345670L));
         }
 
-        //◆ One finalization as its producer would hand it over: the case decides the identity, the terminal basis it
-        //◆  names, the Evidence boundary it binds and the completeness it claims, because those four are exactly
-        //◆  what Record judges. The remaining cleanup and the observation time are fixed, so two finalizations that
-        //◆  differ do so only in a field the case chose.
         internal FinalizedFact Finalized(string identity, TerminalBasis terminal, RecordPrefix evidence,
             EvidenceCompleteness completeness)
         {
@@ -548,9 +479,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Observed(212345670L));
         }
 
-        //◆ One publication report. The destination is derived from the identity so each report names its own place,
-        //◆  and the scope, standing and raw reason are the case's, because keeping local readiness and a configured
-        //◆  copy's outcome apart is exactly what is under proof.
         internal PublicationFact Publication(string identity, RecordPrefix commands, RecordPrefix evidence,
             PublicationScope scope, PublicationStanding standing, string reason)
         {
@@ -577,10 +505,10 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return new DateTimeOffset(2026, 10, 31, hour, 15, 0, 0, TimeSpan.FromHours(1));
         }
 
-        //◆ Close every reader and course this arrangement handed out, observe each actual close answer, then remove
-        //◆  the owned base directory. A reader or course that does not report its custody ended, or a removal that
-        //◆  does not succeed, fails the case: cleanup is confirmed here, never assumed from a removal that happened
-        //◆  to find no open handle.
+        //◆ Duty:
+        //◆   Actor:      The arrangement.
+        //◆   Do:         Close every retained reader and course, observe the answers, and remove only the owned root
+        //◆               after confirmed cleanup.
         public void Dispose()
         {
             MonotonicCut cut = Cut();

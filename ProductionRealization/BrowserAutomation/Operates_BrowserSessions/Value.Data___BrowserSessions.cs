@@ -1,4 +1,4 @@
-//◆ Launch terms, session identity and session answers.
+//◆ Scope: Carry browser launch terms, exact session identity and lifecycle answers.
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -17,10 +17,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public int ViewportHeight { get; }
     }
 
-    //◆ SessionId is assigned at establishment, unique within the execution and never reused; Occurrence is
-    //◆  its ordinal (1 for the first session established, then 2, ...). Frames offered while the session is being
-    //◆  established already carry it, so a pre-authentication frame is linked to the session it came from before any
-    //◆  answer exists.
+    //◆ Invariant:    Assign the unique SessionId and increasing occurrence at establishment start, so
+    //◆               pre-authentication frames already carry their own session.
     public sealed class SessionRef
     {
         public SessionRef(string executionId, string sessionId, int occurrence) { ExecutionId = executionId; SessionId = sessionId; Occurrence = occurrence; }
@@ -31,7 +29,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 
     public sealed class EstablishSessionRequest
     {
-        //◆ Launch terms come from BrowserSessionsOptions; the start location is the authored line's target.
         public EstablishSessionRequest(ExecutionBinding binding, OwnedScope scope, string startLocation, EffectAttempt attempt, MonotonicCut cut) { Binding = binding; Scope = scope; StartLocation = startLocation; Attempt = attempt; Cut = cut; }
         public ExecutionBinding Binding { get; }
         public OwnedScope Scope { get; }
@@ -40,15 +37,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public MonotonicCut Cut { get; }
     }
 
-    //◆ decided elapsed first from the answer's closing reading (Observed), with before/after-provider
-    //◆  meaning. Expired and Cancelled: its own cut lapsed, or the caller withdrew, before any provider work was
-    //◆  admitted. Established: concluded success within the cut. Failed: a concluded failure after provider work was
-    //◆  admitted, the cut lapsing included (a late Done is Failed with CompletionObserved true, a lapse with the
-    //◆  final call unsettled Failed with false). Unknown: the objective conclusion is unestablished, whether or not a
-    //◆  start was observed: withdrawn before the lapse, lost, left unknown, or a start or closing reading failed; no
-    //◆  success, loss or expiry is invented from an unreadable time. NotStarted: the record's issuance answer was not
-    //◆  FreshIssued (IssueAnswer keeps the exact reason); nothing was performed, no provider call was made and no
-    //◆  existing attempt is called again. Refused: Refusal says why; nothing was performed.
+    //◆ Invariant:    Closing reading is elapsed-first. Expired or Cancelled means no provider work was admitted. Late
+    //◆               Done stays Failed with completion observed. Unreadable time leaves Unknown; nonfresh issuance
+    //◆               stays NotStarted without dispatch or replay.
     public enum SessionStatus { Established, Failed, Refused, Expired, Cancelled, Unknown, NotStarted }
     public enum BrowserRefusal { None, Invalid, Foreign, ActiveSessionExists, SessionClosed, NoPermission, UnsupportedProperty, OperationOwed }
 
@@ -58,50 +49,41 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
             : this(status, session, members, providerCode, started, deliveryObserved, completionObserved, observed, refusal, issueAnswer, issued, endedByLoss, ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.NotCollected) { }
         public SessionAnswer(SessionStatus status, SessionRef session, ImmutableArray<ProcessRef> members, string providerCode, ObservationTime started, bool deliveryObserved, bool completionObserved, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issueAnswer, EffectIssuance issued, long endedByLoss, ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection diagnosticsCollection, bool budgetExpired = false)
         { Status = status; Session = session; Members = members; ProviderCode = providerCode; Started = started; DeliveryObserved = deliveryObserved; CompletionObserved = completionObserved; Observed = observed; Refusal = refusal; IssueAnswer = issueAnswer; Issued = issued; EndedByLoss = endedByLoss; Diagnostics = diagnostics; DiagnosticsCollection = diagnosticsCollection; BudgetExpired = budgetExpired; }
-        //◆ actual returned diagnostics, including marked idle carry; collection describes this operation,
-        //◆  not success, and retains the whole/partial/never-attached definitions.
+        //◆ Invariant:    HTTP collection and carried idle window context are independent of establishment success.
         public ImmutableArray<DiagnosticEntry> Diagnostics { get; }
         public DiagnosticsCollection DiagnosticsCollection { get; }
         public SessionStatus Status { get; }
-        //◆ as EffectFacts.BudgetExpired, decided from this establishment's own supplied cut.
         public bool BudgetExpired { get; }
         public SessionRef Session { get; }
-        //◆ exact members established by this attempt, on any status; not proof that no other process
-        //◆  exists.
+        //◆ Meaning:
+        //◆   From:       Members
+        //◆   Warrants:   Exact identities established by this attempt on any status.
+        //◆   Excludes:   Absence of another process.
         public ImmutableArray<ProcessRef> Members { get; }
         public string ProviderCode { get; }
-        //◆ the observed admission of this establishment's provider work: read once right after FreshIssued
-        //◆  and before the provider mutation, so it is neither the line's arrival nor its admission nor the answer;
-        //◆  kept for a slow or failed attempt; null when this invocation observed no start (Expired, Cancelled,
-        //◆  NotStarted, a refusal, a failed start reading), never a certificate that nothing happened. As
-        //◆  EffectFacts.Started otherwise.
+        //◆ Invariant:    Started follows FreshIssued and precedes provider work. It has EffectFacts.Started’s meaning,
+        //◆               even for a slow or failed attempt.
         public ObservationTime Started { get; }
-        //◆ the provider positively established this establishment's delivery (its page opened, or its
-        //◆  navigation delivered, by the provider's own confirmation), independent of fresh issuance, Started and
-        //◆  CompletionObserved; false without such a confirmation. A SessionRef (assigned before creation) or a Members
-        //◆  list (identities, not navigation) is never a proxy for it, and invoking a provider or its Failed or
-        //◆  Unknown status establishes nothing.
+        //◆ Meaning:
+        //◆   From:       DeliveryObserved
+        //◆   Warrants:   Provider positively confirmed page open or navigation delivery.
+        //◆   Excludes:   SessionRef, Members, issuance, Started or a provider call as proof of delivery.
         public bool DeliveryObserved { get; }
-        //◆ the establishment's final provider call (Open, then Navigate) returned its own settled answer;
-        //◆  independent of Status, as EffectFacts.CompletionObserved.
+        //◆ Invariant:    CompletionObserved applies EffectFacts’ settled provider answer to the final Open/Navigate
+        //◆               call.
         public bool CompletionObserved { get; }
-        //◆ the ClockReading.Observed of the one closing reading that decided Status, as EffectFacts.Ended
-        //◆  (null when none was obtained).
         public ObservationTime Observed { get; }
         public BrowserRefusal Refusal { get; }
         public IssueStatus? IssueAnswer { get; }
         public EffectIssuance Issued { get; }
-        //◆ as EffectFacts.EndedByLoss, for this establishment's own provider calls: Open included, through
-        //◆  the provider's own Closed answer (the browser it launched closed or its control connection was lost before
-        //◆  Open settled), and Navigate.
+        //◆ Invariant:    EndedByLoss applies EffectFacts’ own-call rule to Open’s Closed answer and Navigate.
         public long EndedByLoss { get; }
     }
 
     public sealed class EndSessionRequest
     {
-        //◆ AuthoredTarget is the ending line's exact authored target, as authored and never normalized
-        //◆  (null is not a target: Refused Invalid); EndSession binds that received snapshot as its OperationBinding
-        //◆  target. It is not a selector and not a provider action: Session alone selects the session that is closed.
+        //◆ Invariant:    AuthoredTarget is the exact unnormalized issuance snapshot. Null is invalid. Session, not a
+        //◆               selector or provider action, identifies what closes.
         public EndSessionRequest(SessionRef session, string authoredTarget, EffectAttempt attempt, MonotonicCut cut) { Session = session; AuthoredTarget = authoredTarget; Attempt = attempt; Cut = cut; }
         public SessionRef Session { get; }
         public string AuthoredTarget { get; }
@@ -109,10 +91,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public MonotonicCut Cut { get; }
     }
 
-    //◆ as SessionStatus: Expired and Cancelled only before any provider work was admitted; Ended a
-    //◆  concluded end within the cut; Failed a concluded failure after provider work was admitted, the cut lapsing
-    //◆  included (a late close is Failed with CompletionObserved true); Unknown an unestablished conclusion, whether
-    //◆  or not a start was observed; NotStarted a non-fresh issuance (IssueAnswer keeps the reason), nothing performed.
+    //◆ Invariant:    Use SessionStatus elapsed-first standing for end. Late close remains Failed with completion
+    //◆               observed; nonfresh issuance performs nothing.
     public enum SessionEndStatus { Ended, Failed, Unknown, Refused, Expired, Cancelled, NotStarted }
 
     public sealed class SessionEndAnswer
@@ -121,30 +101,21 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
             : this(status, providerCode, started, deliveryObserved, completionObserved, observed, refusal, issueAnswer, issued, endedByLoss, ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.NotCollected) { }
         public SessionEndAnswer(SessionEndStatus status, string providerCode, ObservationTime started, bool deliveryObserved, bool completionObserved, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issueAnswer, EffectIssuance issued, long endedByLoss, ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection diagnosticsCollection, bool budgetExpired = false)
         { Status = status; ProviderCode = providerCode; Started = started; DeliveryObserved = deliveryObserved; CompletionObserved = completionObserved; Observed = observed; Refusal = refusal; IssueAnswer = issueAnswer; Issued = issued; EndedByLoss = endedByLoss; Diagnostics = diagnostics; DiagnosticsCollection = diagnosticsCollection; BudgetExpired = budgetExpired; }
-        //◆ as SessionAnswer.Diagnostics.
         public ImmutableArray<DiagnosticEntry> Diagnostics { get; }
         public DiagnosticsCollection DiagnosticsCollection { get; }
         public SessionEndStatus Status { get; }
-        //◆ as EffectFacts.BudgetExpired, decided from this end's own supplied cut.
         public bool BudgetExpired { get; }
-        //◆ the provider's own code for the end, as SessionAnswer.ProviderCode; null when it gave none.
         public string ProviderCode { get; }
-        //◆ the observed admission of this end's provider work, as SessionAnswer.Started.
         public ObservationTime Started { get; }
-        //◆ the provider positively confirmed this end's close delivered (its own answer), as
-        //◆  SessionAnswer.DeliveryObserved: never inferred from the call, its status or the session's members.
+        //◆ Invariant:    Only the provider’s confirmation establishes delivered close.
         public bool DeliveryObserved { get; }
-        //◆ the end's final provider call returned its own settled answer, as
-        //◆  SessionAnswer.CompletionObserved.
         public bool CompletionObserved { get; }
-        //◆ the ClockReading.Observed of the one closing reading that decided Status, as EffectFacts.Ended
-        //◆  (null when none was obtained).
         public ObservationTime Observed { get; }
         public BrowserRefusal Refusal { get; }
         public IssueStatus? IssueAnswer { get; }
         public EffectIssuance Issued { get; }
-        //◆ as EffectFacts.EndedByLoss, for this end's own provider calls; Mega's own closure of the
-        //◆  session is never a loss that ends them.
+        //◆ Invariant:    Apply EffectFacts.EndedByLoss to this end’s own provider calls. Mega’s own closure never
+        //◆               supplies a loss.
         public long EndedByLoss { get; }
     }
 
@@ -152,28 +123,22 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
     {
         public ReadBoundaryRequest(ExecutionBinding binding, long afterSequence, MonotonicCut cut) { Binding = binding; AfterSequence = afterSequence; Cut = cut; }
         public ExecutionBinding Binding { get; }
-        //◆ the last loss sequence the caller already read; 0 reads from the first loss.
         public long AfterSequence { get; }
         public MonotonicCut Cut { get; }
     }
 
-    //◆ PageClosed: a closure or crash of the session's page that the provider reported (its page-closed
-    //◆  event, or a call answering PageClosed). It is left out only when the provider positively distinguishes it as
-    //◆  the completion of Mega's own Close of that page (that call's own answer), never because Mega's Close or
-    //◆  Retire was acting at the time: such a closure is reported, with that closure as its context.
+    //◆ Meaning:
+    //◆   From:       PageClosed
+    //◆   Warrants:   A reported close or crash in that exact session. Omit only a provider-confirmed completion of
+    //◆               Mega’s own Close.
+    //◆   Excludes:   Close or Retire in progress implying Mega caused the closure.
     public enum BrowserLossKind { ControlDisconnected, MemberExited, PageClosed }
 
     public enum ClosureScope { None, Session, Execution }
 
-    //◆ Received: when this box first observed the loss (provider callback receipt or exit observation).
-    //◆  SourceTime: the process exit occurrence from ProcessStanding.SourceTime, with exactly its source availability
-    //◆  and uncertainty; Unavailable otherwise. ProcessStanding.Observed is a finding, never substituted as the exit
-    //◆  occurrence. ClosureBegan/ClosureScope/ClosureTarget: what this box had itself begun closing when it received
-    //◆  the loss (EndSession of one session, or RetireBrowser of the execution), and when it began; None and
-    //◆  Unavailable otherwise. Context only: a loss after closure began is not thereby expected or caused by it, and no
-    //◆  consumer gains or loses outcome authority from this order. Session: the exact session whose member or control
-    //◆  connection the loss concerns, kept also when that session's authored EndSession answered Ended (the record,
-    //◆  not this box, decides from that typed answer whether the stop was expected).
+    //◆ Invariant:    Received is finding time; SourceTime preserves the actual exit occurrence and uncertainty from
+    //◆               ProcessStanding. Closure scope, target and begin time describe what was closing, never cause or
+    //◆               expectedness. Keep the exact session even after its authored end.
     public sealed class BrowserLoss
     {
         public BrowserLoss(long sequence, BrowserLossKind kind, SessionRef session, ProcessRef participant, ObservationTime received, ObservationTime sourceTime, ClosureScope closureScope, SessionRef closureTarget, ObservationTime closureBegan)
@@ -181,8 +146,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public ClosureScope ClosureScope { get; }
         public SessionRef ClosureTarget { get; }
         public ObservationTime ClosureBegan { get; }
-        //◆ positive and increasing in first-observed order, from 1; 0 is never a loss (it is the "none"
-        //◆  of EndedByLoss and the "from the start" of ReadBoundaryRequest.AfterSequence).
+        //◆ Invariant:    Sequences start at one. Zero means no loss or read from start, depending on the member.
         public long Sequence { get; }
         public BrowserLossKind Kind { get; }
         public SessionRef Session { get; }
@@ -220,13 +184,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public BrowserRetireStatus Status { get; }
         public ImmutableArray<ProcessRef> StillOwned { get; }
         public int PageUsesActing { get; }
-        //◆ registrations whose setup, provider/token use, cancellation delivery or cleanup still acts.
-        //◆  Independent of actual page-use/process counts; no count alone establishes Retired.
+        //◆ Invariant:    Operation count includes setup, use, callback delivery and cleanup, independent of page-use
+        //◆               and process counts.
         public int OutstandingOperations { get; }
-        //◆ Present per-owned-leaf facts; Empty means no leaf was successfully created, default unknown.
-        //◆  Retired from the real owner includes only settled attempts and the activity's actual join. A Retained
-        //◆  leaf is passive residue, not a running effect or a claim of absence. Identifier/reason privacy as
-        //◆  BrowserProfileCleanup; a reason is additionally never a native exception message.
+        //◆ Meaning:
+        //◆   From:       Profiles
+        //◆   Warrants:   Default is unknown; present empty means no leaf created. Retired carries settled attempts and
+        //◆               actual join. Retained is passive residue.
+        //◆   Excludes:   Established absence, running effects or private path, profile content and exception text.
         public ImmutableArray<BrowserProfileCleanup> Profiles { get; }
         public BrowserRetirementObservation CurrentPrerequisite { get; }
         public BrowserRetirementFaultObservation LastFault { get; }

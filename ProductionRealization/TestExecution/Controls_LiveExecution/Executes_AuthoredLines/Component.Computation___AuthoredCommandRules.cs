@@ -1,4 +1,4 @@
-//◆ Resolve authored intent, classification and timeout meaning before command admission.
+//◆ Scope: Resolves authored intent, classification and timeout meaning before command admission.
 //◆ Best-known arts: functional core; parse once; semantic identity rather than textual replay.
 //◇ Minimal sufficiency: command preparation only; outcome policy has one shared owner.
 using System;
@@ -11,16 +11,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
     internal static class AuthoredCommandRules
     {
-        //◆ REQ-021's frozen default; a reset always restores exactly this, never the caller's ambient value. It is
-        //◆ also the execution's ambient setting before any authored set or reset wins it, so this stays its one home.
+        //◆ Invariant:    The frozen REQ-021 default applies before any authored setting and after each reset.
         internal static readonly TimeSpan DefaultOperationTimeout = TimeSpan.FromSeconds(10);
-        //◆ The known provenance of that initial setting until an authored set or reset wins it; a reset's own
-        //◆ winning source is that line's AuthoredId, never this marker.
+        //◆ Invariant:    The initial timeout has product-default provenance. A reset names its own AuthoredId.
         internal const string DefaultTimeoutSource = "product-default";
         private static readonly TimeSpan MinimumOperationTimeout = TimeSpan.FromMilliseconds(100);
         private static readonly TimeSpan MaximumOperationTimeout = TimeSpan.FromSeconds(90);
 
-        //◆ REQ-021: the same inclusive range applies to ambient settings and accepted line-local timeouts.
+        //◆ Invariant:    The same REQ-021 inclusive range applies to ambient settings and accepted line-local timeouts.
         private static bool InRange(TimeSpan setting)
         {
             return setting >= MinimumOperationTimeout && setting <= MaximumOperationTimeout;
@@ -39,17 +37,17 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 && line.ReadSelection != null && line.ReadSelection.Kind == BrowserReadKind.SelectorMatchCount;
         }
 
-        //◆ Whether a refusal on this line is about its own stated timeout rather than a misplaced verification
-        //◆ input, so the recorded failure names the actual cause. Used only to name it; the refusal itself is
-        //◆ Prepare's.
+        //◆ Meaning:
+        //◆   From:       A timeout-specific refusal reason.
+        //◆   Warrants:   It names the actual cause. Prepare owns the refusal itself.
+        //◆   Excludes:   Refusal for misplaced verification input.
         internal static bool TimeoutOverrideRefused(AuthoredLine line)
         {
             return Overriding(line) && !InRange(line.OperationTimeout.Value);
         }
 
-        //◆ currentPoint is the execution's ambient verification point, exactly like currentTimeout: this owner
-        //◆  reads it and never sets it. It freezes a verification's own single-observation rule into its meaning
-        //◆  and leaves the budget alone, so a later ambient change cannot alter an already frozen row.
+        //◆ Invariant:    Read the ambient verification point and freeze the applicable single-observation rule without
+        //◆               changing the budget.
         internal static CommandPreparation Prepare(AuthoredLine line, string currentSessionId,
             TimeSpan currentTimeout, string timeoutSource, bool currentPoint)
         {
@@ -58,9 +56,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             RefusalExplanation refusal = RefusalExplanation.None;
             if (line.Intent == CommandIntent.SetOperationTimeout)
             {
-                //◆ A representable setting outside [100ms,90s] is not malformed and crosses unchanged into the
-                //◆ frozen meaning (FitSharpVocabulary); this owner is the one that rejects the out-of-range
-                //◆ value itself, per REQ-021's stated 100ms-90s inclusive bound.
+                //◆ Invariant:    A representable REQ-021 value outside the inclusive 100 ms to 90 s range reaches
+                //◆               frozen meaning and refuses here.
                 effectiveTimeout = line.OperationTimeout.Value;
                 effectiveTimeoutSource = line.AuthoredId;
                 if (!InRange(effectiveTimeout)) refusal = RefusalExplanation.Invalid;
@@ -72,7 +69,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             }
             else if (Overriding(line))
             {
-                //◆ Freeze the stated value even on refusal. The line's own budget never changes the ambient setting.
+                //◆ Invariant:    Freeze the requested line-local timeout even on refusal. The ambient setting stays
+                //◆               unchanged.
                 effectiveTimeout = line.OperationTimeout.Value;
                 effectiveTimeoutSource = line.AuthoredId;
                 if (!InRange(effectiveTimeout)) refusal = RefusalExplanation.Invalid;
@@ -86,10 +84,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 && (line.SingleObservationRequested || line.Match != MatchRule.OrdinalEquals
                     || (line.Negated && !IsSelectorCountWait(line))))
                 refusal = RefusalExplanation.Invalid;
-            //◆ A pattern vector is aligned to the expected values, so a present one must have exactly as many
-            //◆  entries and must mark at least one: an all-literal vector states nothing and is a shape this
-            //◆  owner refuses rather than freezes as absent. The vector still reaches the frozen meaning for the
-            //◆  record, exactly as a refused timeout's requested number does, and no browser work is dispatched.
+            //◆ Invariant:    A supplied pattern vector has one entry per expected value and at least one true. Keep an
+            //◆               invalid vector in frozen meaning for recording and refuse it before browser work.
             if (!Shaped(line)) refusal = RefusalExplanation.Invalid;
 
             ProtectedCommandMeaning meaning = new ProtectedCommandMeaning(
@@ -135,28 +131,24 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 && accepted.SingleObservation == proposed.SingleObservation
                 && accepted.Match == proposed.Match
                 && accepted.Negated == proposed.Negated
-                //◆ How a value is to be read is frozen meaning too: the same spelling asked for as a literal
-                //◆  and asked for as a pattern are two different requests, and the digest cannot tell them
-                //◆  apart because it covers the consumed text and not its interpretation.
+                //◆ Invariant:    Pattern interpretation belongs to frozen meaning and distinguishes requests whose
+                //◆               consumed text digest is equal.
                 && SameFlags(accepted.ExpectedPatternFlags, proposed.ExpectedPatternFlags)
                 && SameSelection(accepted.ReadSelection, proposed.ReadSelection);
         }
 
-        //◆ The session this operation actually consumes. An EstablishSession line creates the session it will own
-        //◆ and selects none, so its frozen meaning binds the canonical empty session whatever the execution's
-        //◆ current session was; every other intent consumes the actually selected session.
-        //◇ Conducts_PageLifecycle's own establishment builds its OperationBinding with an empty session id, so a
-        //◇ prior session id, or a null, could never match the receiver that has to authorise that effect.
+        //◇ Reason:
+        //◇   Choice:     Freeze the canonical empty session for EstablishSession.
+        //◇   Because:    The authorization receiver builds its operation binding with that empty session. Other
+        //◇               operations consume the actually selected session.
         private static string ConsumedSession(CommandIntent intent, string currentSessionId)
         {
             return intent == CommandIntent.EstablishSession ? "" : currentSessionId;
         }
 
-        //◆ Every supported operation's own safe default (REQ-020); WaitCondition alone distinguishes
-        //◆ neutral standalone waits from verification-only soft failure (REQ-023).
-        //◆ A pure read is continuation-permitted, so a read this page could not answer counts toward the existing
-        //◆ soft limit and the page goes on. That is a stated difference from the legacy getter, which throws and
-        //◆ continues without counting; it adds no second limit or policy.
+        //◆ Invariant:    REQ-020 classification uses each operation's safe default. REQ-023 distinguishes neutral
+        //◆               standalone waits from verification-only soft failure. Pure-read failure uses the existing
+        //◆               continuation allowance.
         private static EffectiveClassification Classify(CommandIntent intent, WaitIntent wait)
         {
             if (intent == CommandIntent.WaitCondition)
@@ -166,17 +158,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             if (intent == CommandIntent.VerifyProperty || intent == CommandIntent.VerifyCollection
                 || intent == CommandIntent.ObserveValue)
                 return EffectiveClassification.ContinuationPermitted;
-            //◆ A replacement is a state change like the typing it is built from, so it keeps the Blocking
-            //◆ default every acting intent has: a page whose field could not be replaced does not go on.
+            //◆ Invariant:    Field replacement remains a Blocking state change.
             return EffectiveClassification.Blocking;
         }
 
-        //◆ Which rows observe exactly once. A pure read is single by its own intent, whatever the ambient point.
-        //◆ A property verification is single when its own line asks to be, which is how a converted getter
-        //◆ observes once under either polarity with no ambient point set at all. The ambient verification point
-        //◆ independently reaches VerifyProperty and VerifyCollection, so waits, acts, Navigate, End and the
-        //◆ setting rows themselves keep their own behaviour under it.
-        //◆ Precondition: a request on any other intent was refused above, so it cannot reach this rule.
+        //◆ Invariant:    A pure read observes once. A property verification may independently request one observation,
+        //◆               and the ambient point reaches VerifyProperty and VerifyCollection only. Other explicit
+        //◆               requests refuse.
         private static bool SingleObservation(CommandIntent intent, bool currentPoint, bool requested)
         {
             if (intent == CommandIntent.ObserveValue) return true;
@@ -185,11 +173,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 || intent == CommandIntent.VerifyCollection);
         }
 
-        //◆ Digest only the consumed protected value and expected values, in their authored order, never an
-        //◆ unused field; the shared ValueDigest canonical encoding keeps null/empty/order distinct.
-        //◆ EstablishSession/EndSession consume no authored value at all (Conducts_PageLifecycle's own
-        //◆ OperationBinding digests the empty sequence for both); any authored ProtectedValue there is
-        //◆ unused and never joins the digest, matching that real consumed-payload obligation exactly.
+        //◆ Invariant:    Digest only consumed protected and expected values in authored order, with canonical null and
+        //◆               empty distinct. EstablishSession and EndSession use the empty sequence.
         private static string Digest(AuthoredLine line)
         {
             if (line.Intent == CommandIntent.EstablishSession || line.Intent == CommandIntent.EndSession)
@@ -217,8 +202,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return true;
         }
 
-        //◆ Whether this line's pattern vector, if it states one at all, is the shape a pattern vector may have:
-        //◆  one entry per expected value, and at least one of them true.
         private static bool Shaped(AuthoredLine line)
         {
             ImmutableArray<bool> flags = line.ExpectedPatternFlags;
@@ -247,9 +230,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 && accepted.KeyColumn == proposed.KeyColumn
                 && accepted.RowKey == proposed.RowKey
                 && accepted.AttributeName == proposed.AttributeName
-                //◆ Both probe sides are part of the frozen meaning: they are the predicate this row asked for,
-                //◆  and the digest above covers only the consumed value and expected values, so a row differing
-                //◆  in either side would otherwise pass as the same operation.
+                //◆ Invariant:    Freeze both predicate sides as meaning. Equal digests of consumed values cannot
+                //◆               establish equal predicates.
                 && accepted.ProbeValue == proposed.ProbeValue
                 && accepted.ProbeText == proposed.ProbeText
                 && SameFields(accepted.Columns, proposed.Columns);

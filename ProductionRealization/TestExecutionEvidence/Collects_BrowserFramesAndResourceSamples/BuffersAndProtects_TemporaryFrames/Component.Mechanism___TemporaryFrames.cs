@@ -1,4 +1,4 @@
-//◆ Write flushed contained JPEG files and remove only proven unpromised temporary files.
+//◆ Scope: Write flushed contained JPEG files and remove only proven unpromised temporary files.
 //◆ Best-known arts: flush before promise; exact content binding; explicit native custody.
 //◇ Minimal sufficiency: ordinary per-execution files replace persistent candidate or deletion ledgers.
 using System;
@@ -17,8 +17,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
 {
     internal sealed class TemporaryFrames : ITemporaryFrames, ITemporaryFrameCleanup
     {
-        //◆ One execution's own frame folder, one file per accepted observation; the file name carries the
-        //◆  stream's own admission mark, so this unit mints no second identity and two frames can never collide.
+        //◆ Invariant:    Each execution owns one frame folder. The stream's unique admission mark is the only frame
+        //◆               file identity.
         private const string FolderName = "frames";
         private const string NamePrefix = "frame-";
         private const string NameSuffix = ".jpg";
@@ -26,8 +26,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
 
         private readonly StorageRoot _root;
         private readonly TimeProvider _time;
-        //◆ Nonzero while one of this unit's own native frame submissions has not returned. Retirement reports
-        //◆  Owed until it is zero, so a requested stop is never reported as ended custody.
+        //◆ Meaning:
+        //◆   From:       A nonzero native custody count.
+        //◆   Warrants:   At least one submission has not returned, so retirement is still Owed.
         private int _acting;
         private int _retired;
 
@@ -37,13 +38,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             _time = time;
         }
 
-        //◆ One frame, one submission sequence: the folder, the open, the write and the durable flush, with the
-        //◆  supplied buffer submitted whole and never copied again. The original cut is checked before anything
-        //◆  is submitted; after the handle is open, the write, the flush and the release are that submission's
-        //◆  owned completion and run to their end, so no later caller inherits half a frame.
-        //◆ Outcomes: Written binds the exact durable bytes; Unfinished means the bytes were submitted and their
-        //◆  durability is unestablished, which keeps this unit's custody until retirement; Failed means nothing
-        //◆  was submitted.
+        //◆ Duty:
+        //◆   Actor:      The native frame owner.
+        //◆   Do:         Check the original cut before submitting. Once open, write the supplied buffer whole without
+        //◆               copying, flush durably, then release the handle.
+        //◆ Meaning:
+        //◆   From:       The write answer.
+        //◆   Warrants:   Written binds exact durable bytes. Unfinished leaves submitted durability unestablished and
+        //◆               custody retained. Failed means nothing was submitted.
         public FrameWriteAnswer Write(ExecutionBinding binding,
             FrameOffer frame,
             ObservationTime representedObservation,
@@ -63,9 +65,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             string folder = Path.Combine(_root.Identity, binding.ExecutionId.ToLowerInvariant(), FolderName);
             string stem = NamePrefix + frame.Sequence.ToString("D12", CultureInfo.InvariantCulture);
             string path = Path.Combine(folder, stem + NameSuffix);
-            //◇ The custody count is raised before the first submission and the retirement latch is read after
-            //◇ it, so a write that is already acting cannot be lost by a concurrent retirement, and a write
-            //◇ that arrives after the latch submits nothing.
+            //◇ Reason:
+            //◇   Choice:     Raise custody before reading the retirement latch.
+            //◇   Because:    Retirement sees work already acting, and work arriving after the latch submits nothing.
             Interlocked.Increment(ref _acting);
             try
             {
@@ -92,13 +94,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             finally { Interlocked.Decrement(ref _acting); }
         }
 
-        //◆ Removes exactly this one frame's own file, as rolling eviction, in one submission bound by the same
-        //◆  original cut. Retired is the established absence that alone frees capacity, a file already gone or
-        //◆  a folder already gone included, both being determinate answers. A denied or failed removal is
-        //◆  Degraded, leaving the absence unestablished, so nothing may be freed from it. Nothing is submitted
-        //◆  once the cut has ended or after retirement.
-        //◆ The name is rebuilt from the frame's own sequence by this unit's rule and must equal the frame's own
-        //◆  relative path, so no foreign reference can direct a deletion outside the owned frame folder.
+        //◆ Duty:
+        //◆   Actor:      The native frame owner.
+        //◆   Do:         Rebuild the name from the frame sequence and require it to match the frame's path. Submit one
+        //◆               removal under the original cut and before retirement.
+        //◆ Meaning:
+        //◆   From:       The removal answer.
+        //◆   Warrants:   Retired establishes absence and frees capacity, including a file or folder already gone.
+        //◆               Degraded leaves absence and capacity unestablished.
         public CaptureAnswer Remove(ExecutionBinding binding, FrameReference frame, MonotonicCut cut,
             CancellationToken cancellation)
         {
@@ -138,13 +141,17 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             finally { Interlocked.Decrement(ref _acting); }
         }
 
-        //◆ Removes only this execution's own frame files that no supplied promised frame names, under the owned
-        //◆  root and by this unit's own name pattern: the execution folder, the frames folder and every other
-        //◆  artifact beneath them are left exactly as they are. A missing promised set is refused, because
-        //◆  unknown membership never authorizes a deletion, and an acting frame write refuses it as well.
-        //◆ Outcomes: Retired removed every unpromised file it observed; Degraded observed a failed removal or
-        //◆  an indeterminate listing; Expired or Cancelled stopped at the cut with files still unexamined;
-        //◆  Refused rejected the request itself.
+        //◆ Precondition:
+        //◆   Requires:   Supply exact promised membership with no acting write.
+        //◆   By:         The cleanup caller.
+        //◆ Duty:
+        //◆   Actor:      The native frame owner.
+        //◆   Do:         Delete only matching unpromised frame files beneath the owned execution. Keep both folders and
+        //◆               all unrelated artifacts.
+        //◆ Meaning:
+        //◆   From:       The cleanup answer.
+        //◆   Warrants:   Retired means all observed unpromised files were removed. Degraded leaves removal or listing
+        //◆               unestablished. Expired or Cancelled leaves work unexamined. Refused rejects the request.
         public CaptureAnswer RemoveUnpromised(ActivationSnapshot activation, ImmutableArray<FrameReference> promised,
             MonotonicCut cut, CancellationToken cancellation)
         {
@@ -198,19 +205,16 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return Answer(CaptureStanding.Retired, RecordFault.None, Counted(removed, retained, failed));
         }
 
-        //◆ The later writer's own cleanup entry is the same selective removal, so a recovery composes it
-        //◆  without a sink, a pool state or any capture.
         public CaptureAnswer RemoveUnpromisedFrames(ActivationSnapshot activation,
             ImmutableArray<FrameReference> promised, MonotonicCut cut, CancellationToken cancellation)
         {
             return RemoveUnpromised(activation, promised, cut, cancellation);
         }
 
-        //◆ Latches the retirement so nothing further is submitted, then answers the actual custody: Retired
-        //◆  only once this unit's own native frame work has returned, otherwise Owed with that fact. The
-        //◆  acting count covers a frame removal exactly as it covers a write, so an unreturned eviction keeps
-        //◆  custody owed too. A lapsed cut or a withdrawn caller bounds a caller's wait, never this custody,
-        //◆  and this call joins nothing: a later call answers Retired once the acting work has actually ended.
+        //◆ Duty:
+        //◆   Actor:      The native frame owner.
+        //◆   Do:         Latch retirement to close submission. Report Retired only after all owned writes and removals
+        //◆               actually return. Otherwise keep custody Owed; the observation cut and token do not join work.
         public CaptureAnswer Finish(MonotonicCut cut, CancellationToken cancellation)
         {
             Interlocked.Exchange(ref _retired, 1);
@@ -220,9 +224,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return Answer(CaptureStanding.Retired, RecordFault.None, "no temporary frame work is acting");
         }
 
-        //◆ Returns null once these bytes are durable; otherwise the reason their durability is unestablished.
-        //◇ A release that fails after a successful durable flush does not unmake the frame: the bytes are
-        //◇ already bound, and reporting them unwritten would discard established evidence.
+        //◇ Reason:
+        //◇   Choice:     Keep established durability when release fails after a successful flush.
+        //◇   Because:    Release failure does not undo the exact bytes already bound by that flush.
         private static string Submit(FileStream opened, byte[] bytes)
         {
             string unfinished = null;
@@ -241,10 +245,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return unfinished;
         }
 
-        //◆ Binds the frame to exactly the bytes written. Source keeps the image's original provenance tuple
-        //◆  unchanged, including an unknown or old production time; Represented is the caller's once-derived
-        //◆  local sample point, taken as given so the written reference and the caller's refusal summary cannot
-        //◆  drift apart. A held frame stays a distinct Held occurrence, never a fresh image.
+        //◆ Invariant:    The reference binds the exact written bytes, retains original image provenance, and uses the
+        //◆               caller's once-derived represented point. A held image remains a distinct Held occurrence.
         private static FrameReference Reference(FrameOffer frame, ObservationTime represented, byte[] bytes,
             string stem)
         {
@@ -284,8 +286,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return false;
         }
 
-        //◆ An absent frame folder is free only beneath a root that is actually there; an unreachable root
-        //◆  leaves the fact unestablished instead of reporting a clean removal.
+        //◆ Meaning:
+        //◆   From:       A missing frame folder under an established root.
+        //◆   Warrants:   Absence is established only while that root is reachable.
         private CaptureAnswer Absent(string folder)
         {
             bool rootPresent;
@@ -298,8 +301,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return Answer(CaptureStanding.Retired, RecordFault.None, "no temporary frame folder at " + folder);
         }
 
-        //◆ Only this unit's own folder names are formed, so a separator, a drive or a relative segment in the
-        //◆  execution identity is refused before any path is built.
         private static bool ContainedName(string executionId)
         {
             if (string.IsNullOrEmpty(executionId) || executionId.Length > 128) return false;

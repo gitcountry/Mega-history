@@ -1,4 +1,4 @@
-//◆ Match validated activations to explicit execution and external occurrence selection.
+//◆ Scope: Match validated activations to explicit execution and external occurrence selection.
 //◆ Best-known arts: read-only composition; bounded keyset pagination.
 //◇ Minimal sufficiency: ordinary folders plus Record header reads replace the former catalogue.
 using System;
@@ -26,19 +26,15 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             this.record = record;
             this.review = review;
             this.limits = limits;
-            //◆ The owed discovery needs every one of these, so a missing port is refused at construction rather
-            //◆ than discovered by one operation.
             if (this.readRoot == null) throw new ArgumentNullException("readRoot");
             if (this.folders == null) throw new ArgumentNullException("folders");
             if (this.record == null) throw new ArgumentNullException("record");
             if (this.review == null) throw new ArgumentNullException("review");
             if (this.limits == null) throw new ArgumentNullException("limits");
         }
-        //◆ One bounded forward scan of ordinary execution folders, matching each candidate's own validated
-        //◆ header against the caller's exact selection. The native source page is this unit's own configured
-        //◆ bound, distinct from the caller's output page, so one call never rebuilds the whole listing to
-        //◆ deliver one page of matches.
-        //◇ An unreadable folder is disclosed and skipped, never silently absent.
+        //◆ Scope:        Match observed folder names using their own validated headers under separately bounded source
+        //◆               and output pages.
+        //◆ Invariant:    Unreadable folders are disclosed and skipped.
         public LocateAnswer LocateExecutions(LocateRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Root == null || request.Selector == null
@@ -72,17 +68,15 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
                 if (page.Status == RecordReadStatus.Cancelled) { stop = LocateStatus.Cancelled; afterFolder = page.AfterFolder; break; }
                 if (page.Status != RecordReadStatus.Read) { stop = LocateStatus.Unavailable; afterFolder = page.AfterFolder; break; }
 
-                //◆ Reaching the real end requires both the native layer's own Complete and this page's own
-                //◆ names fully consumed: stopping mid-page for any reason -- the item cap included -- always
-                //◆ leaves unconsumed ground, whatever the native layer reports about what lies beyond it.
+                //◆ Invariant:    Traversal is complete only when the native page is complete and every returned name
+                //◆               was examined.
                 bool consumedWhole = true;
                 for (int i = 0; i < page.Names.Length; i++)
                 {
                     string name = page.Names[i];
                     ActivationRead discovered = this.record.DiscoverActivation(request.Root, name, request.Cut, cancellation);
-                    //◆ A cut-ended read of this one name is never "examined": afterFolder must retain its prior
-                    //◆  value so a fresh retry can still reach name, never commit a cursor past a folder whose
-                    //◆  own activation read the cut itself interrupted.
+                    //◆ Invariant:    A header read interrupted by the cut leaves the cursor at the previous examined
+                    //◆               name so a fresh retry can still reach this folder.
                     if (discovered != null && discovered.Status == RecordReadStatus.Expired)
                     { stop = LocateStatus.Expired; full = true; consumedWhole = false; break; }
                     if (discovered != null && discovered.Status == RecordReadStatus.Cancelled)
@@ -131,9 +125,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             return this.limits.SourcePageFacts > 0 && this.limits.SourcePageBytes > 0;
         }
 
-        //◆ A continuation's own folder key must be the exact nonempty ASCII shape every execution folder name
-        //◆ already is; a malformed or empty cursor is refused outright rather than silently read as a fresh
-        //◆ traversal or coerced into a clean-so-far reading its own caller never established.
+        //◆ Precondition: This guard requires a nonempty ASCII key containing only letters, digits, hyphen or
+        //◆               underscore.
         private static bool LawfulFolderKey(string name)
         {
             if (string.IsNullOrEmpty(name)) return false;
@@ -147,25 +140,27 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             return true;
         }
 
-        //◆ Nothing established is nothing offered: unknown item and unreadable sets, never established empty
-        //◆ ones, so a refusal can never be read as a clean traversal that simply found nothing.
+        //◆ Meaning:
+        //◆   From:       A refused answer.
+        //◆   Warrants:   Its item and unreadable sets are unknown.
+        //◆   Excludes:   A clean traversal that found nothing.
         private static LocateAnswer NoAnswer(LocateStatus status, LocateContinuation after)
         {
             return new LocateAnswer(status, default(ImmutableArray<LocatedExecution>), false, after,
                 default(ImmutableArray<string>));
         }
 
-        //◆ Exact execution identity, the one dimension a never-activated header can still answer: Record's own
-        //◆ ASCII letter-case aliasing applies, so comparison is ordinal case-insensitive.
+        //◆ Meaning:
+        //◆   From:       A header that established no activation.
+        //◆   Warrants:   Only exact execution ID can match. Record's ASCII case aliasing still applies.
         private static bool MatchesExactId(ExecutionSelector selector, string folderName)
         {
             return !string.IsNullOrEmpty(selector.ExecutionId)
                 && string.Equals(folderName, selector.ExecutionId, StringComparison.OrdinalIgnoreCase);
         }
 
-        //◆ Exact execution id takes precedence when supplied; otherwise every named dimension of the external
-        //◆ reference conjunction must equal the activation's own recorded value exactly, and a selector naming
-        //◆ no dimension at all matches nothing -- test-name equality is never inferred as a wildcard.
+        //◆ Invariant:    An exact execution ID takes precedence. Otherwise each named external reference must match
+        //◆               exactly, and a selector with no dimension matches nothing.
         private static bool Matches(ExecutionSelector selector, string folderName, ActivationSnapshot activation)
         {
             if (!string.IsNullOrEmpty(selector.ExecutionId))
@@ -193,15 +188,15 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             return anyNamed;
         }
 
-        //◆ Readiness is this unit's own classification of a matched execution, reached through the same public
-        //◆ review contract every other caller uses; null means that read itself established nothing.
+        //◆ Meaning:
+        //◆   From:       The matched execution's readiness.
+        //◆   Warrants:   It comes from the offered review read. Null leaves readiness unestablished.
         private Readiness ReadinessOf(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
             ReviewAnswer answer = this.review.OpenReview(new OpenReviewRequest(binding, cut), cancellation);
             return answer == null ? null : answer.Readiness;
         }
-        //◆ This owner's own custody is the folder enumeration it owns, so retirement is that owner's answer and
-        //◆ nothing is reported Retired on its behalf.
+        //◆ Scope:        Delegate enumeration retirement to its owner.
         public ReaderCloseAnswer Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             return this.folders.Retire(cut, cancellation);

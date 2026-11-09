@@ -1,4 +1,4 @@
-//◆ Checks exact-process standing, least rights, counters and cut checks on Windows.
+//◆ Scope: Checks exact-process standing, least rights, counters and cut checks on Windows.
 //◆ Best-known arts: real-OS integration tests; controlled-cut boundary cases.
 //◇ Minimal sufficiency: native facts remain real; only selected clock readings are controlled.
 using System;
@@ -83,8 +83,9 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        //◇ This case still holds a handle, so the exited process object remains to be read; .NET's own exit time is the
-        //◇  independent oracle for the OS exit interval.
+        //◇ Reason:
+        //◇   Choice:     Keep a process handle and obtain .NET exit time.
+        //◇   Because:    The exit remains readable and the test has an independent time oracle.
         [Fact]
         public void ReadProcesses_ObservesAnExactChild_AliveThenExited_WithItsCodeAndExitTime()
         {
@@ -113,8 +114,9 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        //◇ The child's DACL grants this user exactly SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, so Alive there
-        //◇  proves the mechanism asks for no more.
+        //◇ Reason:
+        //◇   Choice:     Grant exactly SYNCHRONIZE and PROCESS_QUERY_LIMITED_INFORMATION.
+        //◇   Because:    An Alive answer would fail if the subject required additional access.
         [Fact]
         public void ReadProcesses_NeedsExactlyQueryLimitedAndSynchronize_AndAnswersUnknownWithLess()
         {
@@ -216,8 +218,6 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        //◇ Windows records exit time at the system time's update interval: at least one millisecond, at most a few
-        //◇  dozen.
         [Fact]
         public void ReadProcesses_GivesTheExitTimeAtTheSystemTimeResolution()
         {
@@ -232,9 +232,9 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        //◇ Oracles: the child commits 256 MiB it never touches, so private bytes as .NET reads them (not the working
-        //◇  set) are at least that; it writes 64 MiB and reads 3 MiB, so read below 64 MiB rules out swapped or
-        //◇  operation-count values.
+        //◇ Reason:
+        //◇   Choice:     Use untouched private memory and asymmetric I/O.
+        //◇   Because:    The oracle rejects a working-set read or a swapped read/write count.
         [Fact]
         public void ReadProcesses_ReadsPrivateBytesAndTransferBytes_OfAChildWithAKnownWorkload()
         {
@@ -252,7 +252,6 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        //◇ Oracle: .NET's total processor time read just before and just after brackets the reading.
         [Fact]
         public void ReadProcesses_ReadsKernelPlusUserProcessorTime()
         {
@@ -267,9 +266,9 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        //◇ One-group processor capacity includes idle in kernel time. Memory brackets real Available Bytes reads +/-512
-        //◇ MiB;
-        //◇ in-use memory must differ when separable. Caller-visible disk free bytes are cross-checked with DriveInfo.
+        //◇ Reason:
+        //◇   Choice:     Bracket memory reads and check disk with DriveInfo.
+        //◇   Because:    The machine is live and disk bytes must match the caller’s view.
         [Fact]
         public void ReadMachine_ReadsCapacityAvailableMemoryAndFreeBytes_AsIndependentSourcesDo()
         {
@@ -298,8 +297,6 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        //◇ Oracle: hundreds of reads, some ending right after the open, leave the test process's handle count where it
-        //◇  was.
         [Fact]
         public void ReadProcesses_ClosesEveryHandleItOpens_AlsoWhenTheCutEndsAfterTheOpen()
         {
@@ -320,8 +317,9 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        //◇ Literal rows by k: 0 open, 1 wait, 2 times, 3 memory, 4 I/O, 5 the finding's timestamp, 6 none. Each row's
-        //◇  exact number of clock readings pins where each original-cut check sits.
+        //◇ Reason:
+        //◇   Choice:     List each native step and cut point in the case data.
+        //◇   Because:    Moving the admission check can otherwise leave every final status unchanged.
         [Fact]
         public void ReadProcesses_StopsBeforeTheNextNativeStep_AtEachPinnedReading_ForALiveProcess()
         {
@@ -348,8 +346,9 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        //◇ Literal rows by k: 0 open, 1 wait, 2 times, 3 exit code, 4 memory, 5 I/O, 6 the finding's timestamp, 7 the
-        //◇  exit-time resolution, 8 none; k = 3 shows an established exit stays Exited with its code Unavailable.
+        //◇ Reason:
+        //◇   Choice:     Include lapse after observed exit and before exit code.
+        //◇   Because:    The known exit must survive its unavailable code.
         [Fact]
         public void ReadProcesses_StopsBeforeTheNextNativeStep_AtEachPinnedReading_ForAnExitedProcess()
         {
@@ -385,8 +384,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        //◇ Literal rows by k: 0 processor group count, 1 processor times, 2 memory, 3 free disk, 4 none. This host has
-        //◇  one active processor group, so processor times are read at k >= 2.
+        //◆ Precondition: This native step-order case runs on a one-group host.
         [Fact]
         public void ReadMachine_StopsBeforeTheNextNativeStep_AtEachPinnedReading()
         {

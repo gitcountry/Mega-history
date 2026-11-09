@@ -1,4 +1,4 @@
-//◆ Derive one deterministic identity per distinct lifecycle fact this unit proposes, and the activation digest.
+//◆ Scope: Derives deterministic lifecycle identities and the frozen activation digest.
 //◆ Best-known arts: canonical content identity; functional core.
 //◇ Minimal sufficiency: the protocol kind may not form integral text, and a counter would break retry convergence.
 using System;
@@ -11,13 +11,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
     internal static class LifecycleFactIdentity
     {
-        //◆ The same activation and purpose always give the same identity, so an exact resubmission converges on
-        //◆ that one Commands row instead of appending a second ending, closure or handoff fact.
+        //◆ Invariant:    The same activation and purpose converge on one Commands identity for an exact retry.
         internal static string OfPurpose(string activationId, string purpose)
         { return ValueDigest.Of(ImmutableArray.Create(activationId, purpose)); }
 
-        //◆ One fact per exact subject, process and receipt: two distinct observations stay distinct facts, while
-        //◆ the observation's own exact birth identity stays in its Participant and never in this identity.
+        //◆ Invariant:    Derive one identity per exact subject, process and receipt. Carry exact birth in Participant.
         internal static string OfObservation(string activationId, string purpose, string subject, int pid,
             long receiptTick)
         {
@@ -32,8 +30,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return ValueDigest.Of(ImmutableArray.Create(parts));
         }
 
-        //◆ One fact per exact browser loss: its own original sequence keeps two losses of the same participant
-        //◆ and receipt distinct, so an owed one is retried as itself and never merged with another.
+        //◆ Invariant:    Use the browser loss's original sequence so distinct losses of one participant and receipt
+        //◆               stay distinct.
         internal static string OfBoundaryLoss(string activationId, string subject, long sequence, int pid,
             long receiptTick)
         {
@@ -49,11 +47,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return ValueDigest.Of(ImmutableArray.Create(parts));
         }
 
-        //◆ One identity per session-diagnostics span: the execution and the producer sequence range, first
-        //◆ through last. Same span yields the same identity, so an exact retry of an unknown-answered batch
-        //◆ converges on its row instead of duplicating the console events.
-        //◇ A retry identity over a range, not a catalog: no per-event identifier is minted, and events keep the
-        //◇ producer's own sequence as their only identity.
+        //◆ Invariant:    Use execution and the first through last producer sequences to identify one retryable
+        //◆               diagnostics span. Events keep their original sequence without a second identity.
         internal static string OfSessionDiagnosticsRange(string executionId, long firstSequence,
             long lastSequence)
         {
@@ -67,18 +62,18 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return ValueDigest.Of(ImmutableArray.Create(parts));
         }
 
-        //◆ One identity per counter-only coverage disclosure: its own domain, this execution, the cursor and the
-        //◆ six bounded coverage values, kept in a domain distinct from OfSessionDiagnosticsRange so a coverage
-        //◆ row and an event row never collide even describing the same reading. Same disclosure yields the same
-        //◆ identity, so an exact retry converges on its row.
-        //◇ A plain invariant string, not a digest: every part is already small and bounded, which keeps the
-        //◇ identity legible in the payload grammar without a second index.
+        //◆ Invariant:    Key counter-only coverage by its distinct domain, execution, cursor and six bounded coverage
+        //◆               values. Equal disclosures converge.
+        //◇ Reason:
+        //◇   Choice:     Use invariant text for these bounded parts.
+        //◇   Because:    The identity stays legible in the payload grammar without a digest or index.
         internal static string OfSessionDiagnosticsCoverage(string executionId, long cursor,
             DiagnosticsCollection collection, long received, long dropped, long droppedBytes, bool countsExact,
             int callbacksActing)
         {
-            //◇ Concatenated rather than joined: string.Join is not an admitted target in this kind, and the
-            //◇ parts are a fixed, bounded list, so an explicit separator between each is the whole need.
+            //◇ Reason:
+            //◇   Choice:     Concatenate this fixed list with explicit separators.
+            //◇   Because:    This kind cannot call string.Join.
             return executionId
                 + "/session-diagnostics-coverage/" + cursor.ToString(CultureInfo.InvariantCulture)
                 + "/" + TextOf(collection)
@@ -89,18 +84,17 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 + "/" + callbacksActing.ToString(CultureInfo.InvariantCulture);
         }
 
-        //◆ The one identity of this execution's unknown-collection gap: its own domain and the cursor the
-        //◆ observer's reading failed at. Stable, so an exact retry after a lost or refused reply converges on
-        //◆ that one Evidence row rather than appending a second disclosure of the same unknown.
+        //◆ Invariant:    Key the unknown-collection gap by its domain and the cursor the observer failed at. An exact
+        //◆               retry converges on one Evidence row.
         internal static string OfSessionDiagnosticsUnknown(string executionId, long cursor)
         {
             return executionId + "/session-diagnostics-unknown/"
                 + cursor.ToString(CultureInfo.InvariantCulture);
         }
 
-        //◇ An explicit literal per standing rather than the enum's own ToString: only an integral primitive's
-        //◇ ToString(IFormatProvider) is admitted invariant text here, and a switch keeps this identity's text
-        //◇ stable even if a later member were renamed, which an enum name would silently change.
+        //◇ Reason:
+        //◇   Choice:     Use a stable literal for each standing.
+        //◇   Because:    Renaming an enum member cannot change the identity text.
         private static string TextOf(DiagnosticsCollection collection)
         {
             switch (collection)
@@ -112,8 +106,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
         }
 
-        //◆ The activation's authored meaning: the exact invocation, its external references, the runner identity
-        //◆ and the frozen settings. A later deployment or a second attempt never rewrites this digest.
+        //◆ Invariant:    The digest covers the exact invocation, external references, runner identity and frozen
+        //◆               settings. Retries and later deployment cannot rewrite it.
         internal static string OfActivationMeaning(string invocationId, string run, string test, string attempt,
             int runnerPid, TimeSpan duration, int softFailureMaximum)
         {

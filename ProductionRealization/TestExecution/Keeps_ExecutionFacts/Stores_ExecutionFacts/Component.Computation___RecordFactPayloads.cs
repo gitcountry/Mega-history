@@ -1,4 +1,4 @@
-//◆ Encode and decode the canonical payload of each record fact this unit preserves, losslessly and deterministically.
+//◆ Scope: Encode and decode the canonical payloads of preserved Record facts.
 //◆ Best-known arts: canonical length-framed encoding; exact field boundaries; lossless raw UTF-16 code units.
 //◇ Minimal sufficiency: explicit per-field writes replace a serialization framework, schema registry or reflection.
 using System;
@@ -12,16 +12,10 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 {
-    //◇ Both directions live in one type because a scoped memory carrier may only be handed to a private member of
-    //◇ its own type; splitting the field writers across files would mean a second format implementation.
     internal static class RecordFactPayloads
     {
-        //◆ The head frame of each stream carries this code; a command fact carries its CommandFactKind plus one, so
-        //◆  zero can never be read as a fact kind. A code this cut does not implement decodes as not valid rather
-        //◆  than as an invented fact.
+        //◆ Invariant:    The stream head keeps its reserved kind code. Commands row codes are their kind plus one.
         internal const int StreamHeadCode = 0;
-        //◆ The exact version text of each RecordFormat, as stated in a stream's own authenticated head, and the
-        //◆  format a new head is written with. Compatibility is RecordFormat's rule; these are only its wire names.
         private const string FormatFamily = "mega-record-frames/v";
         internal const string FormatId = FormatFamily + "7";
         internal const string RetainedFormatId = FormatFamily + "6";
@@ -29,15 +23,15 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         internal const string EarlierRetainedFormatId = FormatFamily + "4";
         internal const string EarliestFormatId = FormatFamily + "3";
         internal const RecordFormat WriteFormat = RecordFormat.V7;
-        //◆ Evidence families carry their own code band, so a Commands payload can never decode as an Evidence fact
-        //◆  nor the reverse, even though the two streams share one frame format and one digest chain rule.
+        //◆ Invariant:    Evidence and Commands use separate code bands.
         private const int EvidenceCodeBase = 1000;
-        //◆ Marks this exact SessionDiagnostics shape. The prior shape's next byte there was Identity's own
-        //◆  presence flag (0 or 1), never 2, so an older frame fails this check outright, not by chance.
+        //◆ Invariant:    Session diagnostics requires its schema tag before Identity. The retained untagged shape is
+        //◆               distinguishable from the current one.
         private const byte UnassignedSchemaTag = 2;
 
-        //◇ DateTime's own range and the platform's offset rule, as constants: reading DateTime.MaxValue would run
-        //◇ another type's static initializer, which a pure body does not do.
+        //◇ Assumption:
+        //◇   Source:     DateTime and DateTimeOffset platform bounds.
+        //◇   Fact:       An invalid stored UTC coordinate or offset must fail before a value is constructed.
         private const long MaximumDateTicks = 3155378975999999999L;
         private const long MaximumOffsetTicks = 504000000000L;
 
@@ -69,8 +63,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 using (var reader = new BinaryReader(buffer, new UTF8Encoding(false, true), true))
                 {
                     if (reader.ReadInt32() != StreamHeadCode) return NoStreamHead();
-                    //◆ Fail closed on the stated version before any later field is read: a head this cut does not
-                    //◆  own is not established, and nothing beyond it is interpreted.
+                    //◆ Invariant:    Refuse an unestablished head version before reading later fields.
                     string stated = TakeText(reader, bytes.Length);
                     RecordFormat? format = Established(stated);
                     if (!format.HasValue) return NoStreamHead(IsRecordVersion(stated));
@@ -85,11 +78,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             catch (IOException) { return NoStreamHead(); }
         }
 
-        //◆ Every fact payload opens with the same fixed preamble: its kind code, its row identity and the terminal it
-        //◆  proposes. A reader can therefore learn what a row is, and which terminal it elected, without decoding the
-        //◆  body, so recovering a long stream never materialises its result and diagnostic payloads.
-        //◇ The identity repeats one field the body also carries. That is the row's key, and the cost of one short
-        //◇ string per row is what keeps a whole-stream replay off the fact bodies.
+        //◆ Invariant:    Commands preamble carries kind, canonical key and its own proposed terminal. Key inspection
+        //◆               does not decode the body.
         internal static ImmutableArray<byte> BuildActivation(ActivationSnapshot activation)
         {
             byte[] bytes;
@@ -161,10 +151,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return ImmutableArray.Create(bytes);
         }
 
-        //◆ An Evidence row opens with its own two-field preamble: the family's banded code and the identity it is
-        //◆  keyed by. No terminal is written, because no Evidence family this cut records proposes one.
-        //◆ No terminal is written in the preamble: a finalized fact names the basis that already decided the
-        //◆  execution's terminal and proposes none of its own, so finalizing cannot move an accepted outcome.
+        //◆ Invariant:    Evidence preamble carries banded kind and identity, without a terminal proposal.
         internal static ImmutableArray<byte> BuildFinalized(FinalizedFact finalized)
         {
             byte[] bytes;
@@ -179,8 +166,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return ImmutableArray.Create(bytes);
         }
 
-        //◆ A publication fact proposes no terminal either: where a copy of this record stands says nothing about
-        //◆  what the execution itself did.
+        //◆ Invariant:    A publication report proposes no terminal.
         internal static ImmutableArray<byte> BuildPublication(PublicationFact publication)
         {
             byte[] bytes;
@@ -209,7 +195,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return ImmutableArray.Create(bytes);
         }
 
-        //◆ A gap row in the shape of the stream it is appended to, which is the only family that differs.
+        //◆ Invariant:    A Gap writes the shape its Evidence stream states.
         internal static ImmutableArray<byte> BuildGap(GapFact gap, RecordFormat format)
         {
             byte[] bytes;
@@ -224,10 +210,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return ImmutableArray.Create(bytes);
         }
 
-        //◆ A window's canonical payload, or a default array when this frame set cannot fit one row: encoding stops
-        //◆  near the bound instead of building the whole payload only to have the append refuse it, so the caller's
-        //◆  frame count does not decide how far encoding runs. The caller answers the refusal with its own capacity
-        //◆  status. The bound governs the encoded row; the buffer's own capacity growth is not claimed to match it.
+        //◆ Invariant:    Window encoding stops near the row limit and returns no payload when the frame set cannot fit.
         internal static ImmutableArray<byte> BuildWindow(WindowFact window, long rowBound)
         {
             byte[] bytes;
@@ -313,8 +296,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return ImmutableArray.Create(bytes);
         }
 
-        //◆ Observed activity with no command owner, reusing the exact same Put/Take pair the Commands-side
-        //◆  diagnostic fact already uses: only the preamble's own band and key space differ.
         internal static ImmutableArray<byte> BuildSessionDiagnostics(UnassignedDiagnostics diagnostics)
         {
             byte[] bytes;
@@ -329,8 +310,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return ImmutableArray.Create(bytes);
         }
 
-        //◆ The capture closure binds the exact window, still and gap sets its producer supplied, in the order
-        //◆  supplied. Nothing is added, removed, sorted or deduplicated: the union is the capture owner's.
         internal static ImmutableArray<byte> BuildCaptureClosed(CaptureClosure closure)
         {
             byte[] bytes;
@@ -345,8 +324,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return ImmutableArray.Create(bytes);
         }
 
-        //◆ Read only an Evidence row's preamble, so replaying a long Evidence stream keys each row without
-        //◆  materialising its measured body.
         internal static EvidenceRowDecode DecodeEvidenceIdentity(ImmutableArray<byte> payload)
         {
             byte[] bytes = new byte[payload.Length];
@@ -367,10 +344,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             catch (IOException) { return NoEvidenceRow(); }
         }
 
-        //◆ Decode one Evidence payload at its frame's sequence. Valid is false for a head frame, a Commands payload,
-        //◆  an Evidence family this cut does not write, or any payload the format does not establish, so undecodable
-        //◆  bytes are reported as damage and never become an empty healthy Evidence fact.
-        //◆ format is what this stream's own authenticated head stated, which the caller has already read.
+        //◆ Invariant:    An Evidence row must use its own supported code band and agree with its canonical payload key.
         internal static RecordedEvidenceDecode DecodeEvidence(ImmutableArray<byte> payload, long sequence,
             RecordFormat format)
         {
@@ -390,8 +364,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     if (kind == EvidenceFactKind.JobProgress)
                     {
                         JobProgress progress = TakeProgress(reader, cap);
-                        //◆ The frame identity a replay keys by must say what this body says: a terminal body under a
-                        //◆  nonterminal marker, or either under a foreign job, is malformed and cannot read healthy.
+                        //◆ Invariant:    The job progress body must agree with its terminal or nonterminal frame key.
                         if (progress != null && !string.Equals(stated, ProgressIdentity(progress)))
                             return new RecordedEvidenceDecode(false, null);
                         return DecodedEvidence(new RecordedEvidence(sequence, kind, null, null, null, null, null,
@@ -429,8 +402,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             catch (IOException) { return new RecordedEvidenceDecode(false, null); }
         }
 
-        //◆ The Evidence families this cut actually appends. Every other family belongs to an owed producer, so its
-        //◆  code decodes as not valid rather than as an invented window, still, job or artifact.
         private static bool WrittenEvidence(int code)
         {
             return code == EvidenceCodeBase + (int)EvidenceFactKind.ResourceSample + 1
@@ -484,8 +455,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             Put(writer, identity);
         }
 
-        //◆ Read only the preamble: what kind of row this is, the identity it is keyed by and the terminal it proposed.
-        //◆  Valid is false for a head frame, a kind this cut does not write, or a missing identity.
         internal static RowIdentityDecode DecodeRowIdentity(ImmutableArray<byte> payload)
         {
             byte[] bytes = new byte[payload.Length];
@@ -507,8 +476,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             catch (IOException) { return new RowIdentityDecode(false, CommandFactKind.Activation, null, null); }
         }
 
-        //◆ The fact kinds this cut actually writes to Commands; any other code belongs to an owed feature and is never
-        //◆  decoded into an invented fact.
         private static bool Written(int code)
         {
             return code == (int)CommandFactKind.Activation + 1 || code == (int)CommandFactKind.Admission + 1
@@ -518,7 +485,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 || code == (int)CommandFactKind.Finalized + 1 || code == (int)CommandFactKind.Publication + 1;
         }
 
-        //◆ The command-keyed kinds: their row identity is an AdmissionId and their body is one CommandFact.
+        //◆ Invariant:    Command-keyed rows use AdmissionId and carry one CommandFact.
         internal static bool Commanded(CommandFactKind kind)
         {
             return kind == CommandFactKind.Admission || kind == CommandFactKind.Issuance
@@ -533,10 +500,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             PutTerminal(writer, terminal);
         }
 
-        //◆ Decode one Commands payload at its frame's sequence. Valid is false for a head frame, a fact kind this cut
-        //◆  does not write, or any payload the format does not establish; no field is defaulted into a fact.
-        //◆ format is what this stream's own authenticated head stated, which the caller has already read; it
-        //◆  decides the command meaning's and its read selection's own layout and codes.
+        //◆ Invariant:    A Commands row must use a supported row kind and preserve its exact sequence. A head payload
+        //◆               is not a row.
         internal static RecordedCommandDecode DecodeCommand(ImmutableArray<byte> payload, long sequence,
             RecordFormat format)
         {
@@ -579,8 +544,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             catch (IOException) { return new RecordedCommandDecode(false, null); }
         }
 
-        //◆ A decoded fact is valid only when the parts its own kind requires are present, so a caller may form its
-        //◆  convergence key and read its subject without a null check per field. Absent required parts are damage.
+        //◆ Invariant:    Refuse decoded rows missing the members their own kind requires.
         private static RecordedCommandDecode Decoded(RecordedCommand fact)
         {
             if (fact.Kind == CommandFactKind.Activation)
@@ -592,16 +556,13 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 return new RecordedCommandDecode(fact.Lifecycle != null && fact.Lifecycle.Identity != null, fact);
             if (fact.Kind == CommandFactKind.Handoff)
                 return new RecordedCommandDecode(fact.Handoff != null && fact.Handoff.Identity != null, fact);
-            //◆ A finalized row names the basis that decided this execution's terminal, so that basis is required.
-            //◇ Its Evidence prefix is NOT: an execution that recorded no Evidence has none to bind, and finalizes
-            //◇ with its completeness saying so. Requiring one here would make that lawful row decode as damage, and
-            //◇ writing an empty one instead would be a false claim that an Evidence source exists.
+            //◆ Precondition: Finalized requires its terminal basis. Evidence remains optional for an execution that
+            //◆               bound no such source.
             if (fact.Kind == CommandFactKind.Finalized)
                 return new RecordedCommandDecode(fact.Finalized != null && fact.Finalized.Identity != null
                     && fact.Finalized.Terminal != null, fact);
-            //◆ A publication row names where this record stands, so its own destination scope and the Commands
-            //◆  extent it published are required. A null Evidence prefix stays lawful: an execution that recorded
-            //◆  no Evidence publishes a Commands-only pair, and inventing an empty one would be a false claim.
+            //◆ Precondition: A publication row requires the Commands extent it names. Null Evidence is lawful when the
+            //◆               finalized pair bound none.
             if (fact.Kind == CommandFactKind.Publication)
                 return new RecordedCommandDecode(fact.Publication != null && fact.Publication.Identity != null
                     && fact.Publication.Commands != null, fact);
@@ -610,17 +571,13 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 && fact.Command.Admission.Reference.AdmissionId != null;
             if (!admitted) return new RecordedCommandDecode(false, fact);
             if (fact.Kind == CommandFactKind.Admission) return new RecordedCommandDecode(true, fact);
-            //◆ An issuance row exists only because an effect issuance was recorded, so its issuance and attempt must
-            //◆  be there. A result or uncertainty row may legitimately carry none: a read-only verification, a pure
-            //◆  settings command and a definite pre-dispatch unknown all complete or stay unknown without one.
+            //◆ Precondition: An issuance row requires its issuance and attempt identity.
             if (fact.Kind == CommandFactKind.Result || fact.Kind == CommandFactKind.Uncertainty)
                 return new RecordedCommandDecode(true, fact);
             return new RecordedCommandDecode(
                 fact.Command.Issuance != null && fact.Command.Issuance.AttemptId != null, fact);
         }
 
-        //◆ The format a stated version establishes, or null for one this cut does not; each id is matched whole
-        //◆  and ordinally.
         private static RecordFormat? Established(string stated)
         {
             if (string.Equals(stated, FormatId, StringComparison.Ordinal)) return RecordFormat.V7;
@@ -654,8 +611,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             for (int i = 0; i < text.Length; i++) writer.Write((ushort)text[i]);
         }
 
-        //◆ Raw UTF-16 code units, length framed: an unpaired surrogate, a null and an empty string stay distinct and
-        //◆  no encoding substitutes a replacement character.
+        //◆ Invariant:    Length-framed raw UTF-16 preserves null, empty and unpaired surrogates without transcoding.
         private static string TakeText(BinaryReader reader, int cap)
         {
             if (!reader.ReadBoolean()) return null;
@@ -665,8 +621,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return new string(units);
         }
 
-        //◆ Every framed element costs at least one payload byte, so a count beyond the payload length is damage and
-        //◆  is refused before any array is allocated.
+        //◆ Invariant:    A declared element count beyond the payload byte cap is damage before allocation.
         private static int TakeCount(BinaryReader reader, int cap)
         {
             int count = reader.ReadInt32();
@@ -718,8 +673,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             writer.Write(value.Offset.Ticks);
         }
 
-        //◆ Refuse a coordinate pair the platform cannot represent before constructing it, so damaged bytes decode as
-        //◆  invalid rather than throwing out of this codec.
+        //◆ Precondition: Reject an unrepresentable time and offset pair before constructing it.
         private static DateTimeOffset TakeMoment(BinaryReader reader)
         {
             long ticks = reader.ReadInt64();
@@ -812,9 +766,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return new ExecutionBinding(root, executionId, TakeText(reader, cap));
         }
 
-        //◆ Written in the one layout this cut writes, which is WriteFormat's: a command fact is built only by a
-        //◆  live course, and a live open is already refused on a stream stating any other format, so no older
-        //◆  layout is ever asked to hold a field or a code it has no place for.
+        //◆ Invariant:    New authored command payloads use the current format. A retained stream cannot accept a field
+        //◆               or code absent from its stated layout.
         private static void PutSelection(BinaryWriter writer, BrowserReadSelection value)
         {
             writer.Write(value != null);
@@ -824,9 +777,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             Put(writer, value.RowKey);
             PutTexts(writer, value.Columns);
             Put(writer, value.AttributeName);
-            //◆ The two probe texts are written only where this selection's own kind asks the predicate, so a row
-            //◆  of any older kind carries not one added byte and the kind already read states their presence. A
-            //◆  probe missing a side is no predicate, so it is refused rather than recorded as half of one.
+            //◆ Invariant:    Only text probes carry the two probe texts.
             if (!Probe(value.Kind)) return;
             if (value.ProbeValue == null || value.ProbeText == null)
                 throw new InvalidDataException("A recorded text probe states only one side.");
@@ -834,18 +785,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             Put(writer, value.ProbeText);
         }
 
-        //◆ The read kinds, the attribute-name field and the two probe texts a stream's own stated format
-        //◆  establishes: V3 and V4 reach TableRow and hold no attribute name at all, V5 reaches
-        //◆  ChildElementCount and holds the name but neither probe nor count, and V6 and V7 reach the two probe
-        //◆  kinds and the selector count, holding the probe texts. Each format's retained bytes are therefore
-        //◆  read exactly as they were written, a code
-        //◆  above its own set is damage rather than a new kind, and a probe text is never sought where the
-        //◆  format or the row's own kind says there is none.
-        //◇ Each of the three conditions below names the RETAINED formats and lets every other fall through to
-        //◇  the current set, rather than naming the current ones: a format added later then reads with this
-        //◇  unit's own newest bound, which is the only one its rows can have been written under. Naming the
-        //◇  current formats instead would hand the NEWEST stream the OLDEST bound and read a counted or probing
-        //◇  row as damage -- silently, since it compiles either way.
+        //◆ Invariant:    Read selection is decoded by the stated version. V3 and V4 carry no AttributeName. V5 adds
+        //◆               Attribute and its name. V6 and later add probe texts and the widened kind range.
         private static BrowserReadSelection TakeSelection(BinaryReader reader, int cap, RecordFormat format)
         {
             if (!reader.ReadBoolean()) return null;
@@ -860,8 +801,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 ? null : TakeText(reader, cap);
             if (format == RecordFormat.V3 || format == RecordFormat.V4 || format == RecordFormat.V5 || !Probe(kind))
                 return new BrowserReadSelection(kind, keyColumn, rowKey, columns, attributeName);
-            //◆ A probe row states both sides, so an absent one here is damage rather than a half predicate: the
-            //◆  writer refuses to write one, and reading one back would be reading some other row's bytes.
+            //◆ Precondition: A decoded text probe needs both sides of its predicate.
             string probeValue = TakeText(reader, cap);
             string probeText = TakeText(reader, cap);
             if (probeValue == null || probeText == null)
@@ -900,16 +840,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             PutPatternFlags(writer, value.ExpectedPatternFlags);
         }
 
-        //◆ One presence flag and, when present, this vector's own length then that many canonical flag bytes.
-        //◆  The length is serialized here because a recorded meaning has nothing to derive it from: it keeps the
-        //◆  authored raw cells, which hold the command, the target and every other field beside the expected
-        //◆  values, and it keeps no expected-values array at all. A real scalar verification records several raw
-        //◆  cells and exactly one flag, so no count on this row can stand in for the vector's own. That makes
-        //◆  the length the only truthful representation here, and it is not redundant with anything.
-        //◇ The wire is different and keeps its own shape: an Execute frame carries the expected values
-        //◇  themselves, so there the count IS derivable and serializing one would be redundant.
-        //◇ A present vector of no entries is refused rather than written, exactly as a half probe is above: its
-        //◇  own reader calls that shape damage, so writing one would commit a row this unit could not read back.
+        //◇ Reason:
+        //◇   Choice:     Give the optional pattern vector its own presence byte and length.
+        //◇   Because:    The recorded raw cells include fields besides expected values, so they cannot supply the
+        //◇               vector length. One canonical byte represents each flag.
         private static void PutPatternFlags(BinaryWriter writer, ImmutableArray<bool> flags)
         {
             if (flags.IsDefault) { writer.Write(false); return; }
@@ -920,16 +854,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             for (int at = 0; at < flags.Length; at++) writer.Write(flags[at]);
         }
 
-        //◆ The exact mirror, bounded by the same payload cap every other framed count is: a negative or
-        //◆  oversized length is damage, a truncated tail is damage, a byte that is neither 0 nor 1 is damage,
-        //◆  and a PRESENT vector of no flags is damage too, because a present vector always states at least one
-        //◆  position. That last one matters beyond tidiness: this layout's presence byte is what tells a V7 row
-        //◆  from the retained row it extends, so admitting an empty one would make an older row's next field
-        //◆  readable as a vector stating nothing.
-        //◇ A shape the rules owner will REFUSE is a different thing and is kept, not rejected: an admission is
-        //◇  written before that rule runs, so a vector with no true entry, or one whose length does not match
-        //◇  the row's expected values, reads back here exactly as it was asked for -- as a refused timeout's
-        //◇  requested number does. Only a vector no writer could have produced is damage.
+        //◆ Invariant:    The vector's length is independently bounded. Malformed framing is rejected, while well-framed
+        //◆               values retain the rule owner's separate validation.
         private static ImmutableArray<bool> TakePatternFlags(BinaryReader reader, int cap)
         {
             if (!TakeFlag(reader)) return default(ImmutableArray<bool>);
@@ -941,11 +867,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return ImmutableArray.Create(flags);
         }
 
-        //◆ One flag byte, exactly 0 or 1. BinaryReader.ReadBoolean admits ANY nonzero byte as true, so a damaged
-        //◆  byte would read back as a plausible different vector rather than as damage. V7's own field states
-        //◆  canonical bytes, so it is the one that enforces them, here, where the claim is made.
-        //◇ The readers of the formats already in retained streams keep ReadBoolean unchanged: those bytes were
-        //◇  written under that rule and tightening it now would reject streams that are not damaged.
+        //◆ Invariant:    A pattern flag or its presence byte is canonical only at zero or one. A nonzero byte is not
+        //◆               automatically true.
         private static bool TakeFlag(BinaryReader reader)
         {
             byte value = reader.ReadByte();
@@ -953,12 +876,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return value == 1;
         }
 
-        //◆ The intents, the single-observation rule, the comparison and the pattern vector a stream's own stated
-        //◆  format establishes: V3 and V4 reach WaitCondition and carry none of them, so a retained row derives
-        //◆  exactly the defaults it was written under -- ordinary ordinal equality, not negated, not single, all
-        //◆  literal -- and an appended code there is damage rather than a reinterpreted older row. V5, V6 and V7
-        //◆  carry the first three; V5 reaches SetVerificationPoint while V6 and V7 reach ReplaceText; and only V7
-        //◆  carries the pattern vector. No older byte is re-read as a newer field, and nothing is migrated.
+        //◆ Invariant:    V3 and V4 accept intents through WaitCondition and derive the old comparison defaults. V5
+        //◆               reaches SetVerificationPoint, and V6 and V7 reach ReplaceText. Only V7 reads a pattern vector.
         private static ProtectedCommandMeaning TakeMeaning(BinaryReader reader, int cap, RecordFormat format)
         {
             if (!reader.ReadBoolean()) return null;
@@ -985,12 +904,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             bool singleObservation = reader.ReadBoolean();
             var match = (MatchRule)TakeCode(reader, (int)MatchRule.EqualsAsciiIgnoreCase);
             bool negated = reader.ReadBoolean();
-            //◆ The pattern vector is V7's own addition: one presence flag and, when present, its own length
-            //◆  then that many flags. A V6 or earlier row states none, so it reads back all-literal from its own
-            //◆  bytes and nothing of a newer field is sought in it.
-            //◇ Named as the retained formats that LACK it, for the same reason the selection's bounds are: a
-            //◇  format added later carries this unit's current fields, and asking for V7 by name would quietly
-            //◇  read a newer row's vector as the bytes of whatever follows it.
+            //◆ Invariant:    V6 and earlier read as all-literal from their own layout. A newer field cannot be sought
+            //◆               in older bytes.
             ImmutableArray<bool> patternFlags = format == RecordFormat.V5 || format == RecordFormat.V6
                 ? default(ImmutableArray<bool>) : TakePatternFlags(reader, cap);
             return new ProtectedCommandMeaning(authoredId, row, intent, originalCommand, originalTarget, group,
@@ -1332,8 +1247,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return new RecordingClosure(identity, terminal, TakeTime(reader, cap));
         }
 
-        //◆ Every observed time, typed process birth, session and own-closure field is written as given: an unknown
-        //◆  participant, an absent source time or a None boundary observation stays exactly that.
+        //◆ Invariant:    Preserve typed process birth, observed time, session and own closure. Unknown fields stay
+        //◆               unknown.
         private static void PutLifecycle(BinaryWriter writer, LifecycleFact value)
         {
             writer.Write(value != null);
@@ -1379,12 +1294,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 reader.ReadInt64());
         }
 
-        //◆ Diagnostics with no command owner: the format carries no command reference, so none can be invented.
-        //◆ Grammar: present flag, schema tag, Identity, Session, Diagnostics, Collection, Received, Dropped,
-        //◆  DroppedBytes, CountsExact, CallbacksActing, Observed. The tag refuses a pre-tag frame outright
-        //◆  (see UnassignedSchemaTag); Received/Dropped/DroppedBytes/CallbacksActing refuse negative on read,
-        //◆  matching the same refusal this unit's write side already applies before appending. No migration
-        //◆  from an untagged frame is promised.
+        //◆ Invariant:    Session diagnostics has no command. Its observer-wide scalars and current acting gauge travel
+        //◆               with this exact reading.
         private static void PutUnassigned(BinaryWriter writer, UnassignedDiagnostics value)
         {
             writer.Write(value != null);
@@ -1436,8 +1347,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 droppedBytes, countsExact, callbacksActing, TakeTime(reader, cap));
         }
 
-        //◆ The handoff carries the Evidence prefix it bound and the Evidence fault that explains an absent one. It
-        //◆  never carries a Commands prefix, so no row's identity can depend on its own bytes.
+        //◆ Invariant:    Handoff carries the bound Evidence prefix or its actual absence fault. It proposes no outcome.
         private static void PutHandoff(BinaryWriter writer, HandoffFact value)
         {
             writer.Write(value != null);
@@ -1468,9 +1378,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 host, TakeTime(reader, cap));
         }
 
-        //◆ The finalized fact's own six fields, in order, from the same helpers every other family uses. No Commands
-        //◆  prefix is written: the extent this row itself produces is the answer's, so putting one here would make
-        //◆  the row state a digest of bytes that include the row.
+        //◆ Invariant:    Finalized names its Evidence and accepted terminal basis. Its own post-append Commands extent
+        //◆               is derived by the reader, with no circular digest field.
         private static void PutFinalized(BinaryWriter writer, FinalizedFact value)
         {
             writer.Write(value != null);
@@ -1495,8 +1404,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 TakeTime(reader, cap));
         }
 
-        //◆ The publication fact's own eight fields, in order. Both prefixes are written, because a publication
-        //◆  names exactly which extents it published; the raw reason text is kept as the publisher gave it.
+        //◆ Invariant:    Publication carries both stated source prefixes, including lawful null Evidence.
         private static void PutPublication(BinaryWriter writer, PublicationFact value)
         {
             writer.Write(value != null);
@@ -1552,10 +1460,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 TakeTexts(reader, cap));
         }
 
-        //◆ A measured quantity is its disposition and the number the observer actually supplied, written as the pair
-        //◆  it is. The number is never replaced when the disposition says Absent or Unavailable, so nothing in this
-        //◆  format turns a missing reading into a zero, and a reader learns from the disposition alone whether the
-        //◆  number means anything.
+        //◆ Invariant:    A measurement keeps its disposition and supplied number together without inventing a value.
         private static void PutMeasuredNumber(BinaryWriter writer, Measured<double> value)
         {
             writer.Write((int)value.Disposition);
@@ -1592,8 +1497,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return new Measured<TimeSpan>(disposition, new TimeSpan(reader.ReadInt64()));
         }
 
-        //◆ One own process's measured resources, keyed by that process's exact identity: its own pid and birth
-        //◆  moment are written as given, so a recycled pid can never be read as the same participant.
         private static void PutProcess(BinaryWriter writer, ProcessResources value)
         {
             writer.Write(value != null);
@@ -1618,8 +1521,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 TakeMeasuredCount(reader));
         }
 
-        //◆ One observed resource tick: the machine's own busy and capacity spans are kept as the two quantities they
-        //◆  are, never collapsed into the percentage beside them, and each own process keeps its own row.
+        //◆ Invariant:    Busy and capacity spans are independent observed quantities.
         private static void PutSample(BinaryWriter writer, ResourceSample value)
         {
             writer.Write(value != null);
@@ -1679,10 +1581,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return new ContentBinding(length, TakeText(reader, cap));
         }
 
-        //◆ One promised frame exactly as its producer bound it: the caller's own relative path and content binding,
-        //◆  the session it came from, both of its observed times, whether those bytes were observed or held, and its
-        //◆  own sequence. The path is a declared contained relative path whose bytes the caller has already flushed;
-        //◆  nothing here opens, decodes or verifies the media, and no path is normalised or registered.
         private static void PutFrame(BinaryWriter writer, FrameReference value)
         {
             writer.Write(value != null);
@@ -1728,15 +1626,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return new MissingExtent(from, to, TakeText(reader, cap));
         }
 
-        //◆ The window promise exactly as its producer bound it: its trigger class, obligation, profile digest, its
-        //◆  own from, to and mark times, whether it was clamped, the frames it promises in the producer's order and
-        //◆  the extents it declares missing. The frame set is serialized as supplied: no union is recalculated, no
-        //◆  duplicate is removed and no second frame catalogue is formed, because merge belongs to the capture owner.
-        //◆ Writing stops as soon as the encoded payload passes the row bound, so refusing a frame set too large for
-        //◆  one row does not require encoding the whole supplied set. False means exactly that.
-        //◇ This bounds the encoded row, not the heap: the check runs after each frame, so one more frame's fields are
-        //◇ already written, and the buffer's own capacity growth is the platform's. No absolute allocation ceiling is
-        //◇ claimed here, only that encoding stops near the bound instead of running to the caller's frame count.
+        //◆ Invariant:    Window encoding preserves frame order, declared bounds, cause and missing extents. A default
+        //◆               missing array remains distinct from an established empty one.
         private static bool PutWindow(BinaryWriter writer, MemoryStream buffer, WindowFact value, long rowBound)
         {
             writer.Write(value != null);
@@ -1772,8 +1663,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     if (buffer.Length + RecordFraming.OverheadBytes > rowBound) return false;
                 }
             }
-            //◆ The lifecycle cause this window names, last because it is the field v2 added. Null is written as
-            //◆  absent and read back absent, so an unestablished cause stays unestablished.
             Put(writer, value.LifecycleFactIdentity);
             return true;
         }
@@ -1816,8 +1705,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 frames, missing, TakeText(reader, cap));
         }
 
-        //◆ One promised still: its own identity, the command it belongs to, its obligation and the one frame it
-        //◆  promises, all as supplied.
         private static void PutStill(BinaryWriter writer, StillFact value)
         {
             writer.Write(value != null);
@@ -1837,24 +1724,20 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return new StillFact(stillId, command, obligation, TakeFrame(reader, cap));
         }
 
-        //◆ Completed and Irrecoverable settle a job; Pending and Processing observe one still running.
+        //◆ Meaning:
+        //◆   From:       Completed or Irrecoverable progress.
+        //◆   Warrants:   The job is settled. Pending and Processing remain nonterminal.
         private static bool Terminal(JobStanding standing)
         {
             return standing == JobStanding.Completed || standing == JobStanding.Irrecoverable;
         }
 
-        //◆ A progress row's own frame identity: 't' for the one terminal slot of a job, 'n' for a nonterminal
-        //◆  observation, then the raw JobId unsplit. A replay reads the class from this marker without decoding any
-        //◆  body, and the id itself is never parsed, so its punctuation and non-ASCII survive untouched.
+        //◆ Invariant:    The progress key uses one terminal slot per job, separate from nonterminal observations.
         internal static string ProgressIdentity(JobProgress progress)
         {
             return (Terminal(progress.Standing) ? "t" : "n") + progress.JobId;
         }
 
-        //◆ One observation of a job's own work, verbatim: the attempt it belongs to, its standing, the worker and
-        //◆  encoder birth identities as reported, the reason, the producer's reported output and the observation
-        //◆  time. An unknown part stays unknown.
-        //◇ Output is the producer's own report. Nothing here decodes or verifies the bytes it names.
         private static void PutProgress(BinaryWriter writer, JobProgress value)
         {
             writer.Write(value != null);
@@ -1883,9 +1766,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 TakeTime(reader, cap));
         }
 
-        //◆ The producer's qualified output as reported once: its own identity, the job it belongs to when it has
-        //◆  one, the command, representation and qualification rule it was judged under, its contained relative path
-        //◆  and content binding, the source digest and the observation time.
         private static void PutArtifact(BinaryWriter writer, QualifiedArtifact value)
         {
             writer.Write(value != null);
@@ -1916,8 +1796,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 relativePath, content, sourceDigest, TakeTime(reader, cap));
         }
 
-        //◆ What a worker observed about one input frame: its path, the completed job whose output stands in for it,
-        //◆  whether it is gone, still present or unreadable, the raw reason and when it was observed.
         private static void PutAbsence(BinaryWriter writer, InputAbsence value)
         {
             writer.Write(value != null);
@@ -1941,11 +1819,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return new InputAbsence(frameId, relativePath, completedJobId, absence, reason, TakeTime(reader, cap));
         }
 
-        //◆ The job definition's six fields verbatim: its canonical identity, the profile digest and clock domain it
-        //◆  was formed under, its first and last tick, and the canonical window identities it unions, in the order
-        //◆  supplied. The window set keeps a default array distinct from an empty one, so neither becomes the other.
-        //◇ The merge that produced these values belongs to IWindowUnion. Nothing here regroups the windows,
-        //◇ recomputes the union or forms a second identity.
         private static void PutJob(BinaryWriter writer, VideoJob value)
         {
             writer.Write(value != null);
@@ -1969,11 +1842,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return new VideoJob(jobId, profileDigest, clockDomain, firstTick, lastTick, TakeTexts(reader, cap));
         }
 
-        //◆ A degradation exactly as its producer observed it: its own typed kind, raw reason, missing extent and the
-        //◆  obligation it bears against. The command reference it may name is stored as supplied and is never
-        //◆  rewritten, attributed or completed here.
-        //◆ V4 and later end with the origin's presence flag and, only when present, its closed code: an explicitly
-        //◆  unestablished origin is a written false flag, which is a recorded fact and not an omitted field.
+        //◆ Invariant:    Preserve typed gap kind, original reason, extent and obligation. V3 carries no typed origin.
+        //◆               Later versions preserve a stated or unestablished origin without parsing the raw source text.
         private static void PutGap(BinaryWriter writer, GapFact value, RecordFormat format)
         {
             writer.Write(value != null);
@@ -1992,9 +1862,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             if (value.Origin.HasValue) writer.Write((int)value.Origin.Value);
         }
 
-        //◆ A V4 or later row MUST carry that presence field: a payload ending before it runs off its own end and is
-        //◆  reported as damage, never as an absent origin. A V3 row's origin is unestablished and is never
-        //◆  reconstructed from Source, Identity or reason text.
+        //◆ Invariant:    V4 and later require the origin presence field. A missing field or unknown source code is
+        //◆               damage.
         private static GapFact TakeGap(BinaryReader reader, int cap, RecordFormat format)
         {
             if (!reader.ReadBoolean()) return null;

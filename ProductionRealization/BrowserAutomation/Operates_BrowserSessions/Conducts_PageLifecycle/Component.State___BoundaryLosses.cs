@@ -1,4 +1,4 @@
-//◆ Retains each boundary loss once in first-observed order with closing context.
+//◆ Scope: Retain boundary losses once in merge order with closing context.
 //◆ Best-known arts: event identity; monotonic state transitions.
 //◇ Minimal sufficiency: one local loss ledger; no external monitoring service.
 using System;
@@ -10,22 +10,18 @@ using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    //◆ State: one private gate guards every field and nothing is called under it. Sequences start at 1 and
-    //◆  follow the order this box first merged each loss. One provider means one control connection, so at most one
-    //◆  ControlDisconnected is kept; at most one PageClosed per session page and one MemberExited per exact member.
-    //◆  Nothing is ever removed: retirement clears nothing and reads answer from this order.
-    //◆ closure context: Execution once retirement began before the loss was received, else Session when
-    //◆  that loss's own session's EndSession began before it, else None with a null ClosureBegan. "Before" compares
-    //◆  the two receipt ticks when both readings share an established clock domain; otherwise this box had already
-    //◆  begun closing when it merged the loss. Context only: it confers no expectation or authority.
+    //◆ Invariant:    One gate guards immutable retained observations. Assign positive sequence in merge order.
+    //◆               Deduplicate the one control disconnect, each session page closure and each exact member exit.
+    //◆               Retirement clears nothing.
+    //◆ Invariant:    Prefer execution closing context to session closing. Compare receipt ticks only in a shared
+    //◆               established clock domain; otherwise use whether closure had already begun at merge. Context grants
+    //◆               no authority or expectation.
     internal sealed class BoundaryLosses
     {
         private readonly object _gate = new object();
         private readonly List<BrowserLoss> _losses = new List<BrowserLoss>();
-        //◆ each row is the exact BrowserLoss already created for that session's PageClosed; no separate copy.
         private readonly List<BrowserLoss> _closedPages = new List<BrowserLoss>();
         private readonly List<ProcessRef> _exited = new List<ProcessRef>();
-        //◆ each row is the exact session and observation BeginSessionClosure first latched for it.
         private readonly List<SessionClosure> _closingSessions = new List<SessionClosure>();
         private long _disconnectSequence;
         private bool _retiring;
@@ -33,7 +29,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private bool _retirementTimeChosen;
         private bool _retirementStopsRequested;
 
-        //◆ keeps the first control-connection loss once; a later report of it returns the kept sequence.
         internal long RecordDisconnect(SessionRef session, ObservationTime received)
         {
             lock (_gate)
@@ -44,13 +39,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        //◆ the kept control-connection loss's sequence, 0 when none was merged.
         internal long DisconnectSequence()
         {
             lock (_gate) return _disconnectSequence;
         }
 
-        //◆ keeps one closure per session page; a later report of it returns the kept sequence.
         internal long RecordPageClosed(SessionRef session, ObservationTime received)
         {
             if (session == null) throw new ArgumentNullException(nameof(session));
@@ -64,15 +57,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        //◆ the kept page closure's sequence for this session, 0 when none was merged.
         internal long PageClosedSequence(SessionRef session)
         {
             lock (_gate) return PageClosedLocked(session);
         }
 
-        //◆ an observed exit of an exact member, once: Received is the standing's finding (Observed) and
-        //◆  SourceTime its exit occurrence exactly as established, never the finding substituted for it. A standing
-        //◆  that is not Exited records nothing.
+        //◆ Meaning:
+        //◆   From:       Exact observed exit
+        //◆   Warrants:   Received is the finding; SourceTime is the established exit occurrence.
+        //◆   Excludes:   Substituting finding time for occurrence, or absence as exit.
         internal void RecordExit(SessionRef session, ProcessStanding standing)
         {
             if (standing == null || standing.Process == null || standing.State != ProcessState.Exited) return;
@@ -100,8 +93,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        //◆ Retirement intent is known in memory before any callback-capable stop fanout. Until a
-        //◆  pre-stop reading is established its time is unknown; kept losses are never rewritten afterward.
+        //◆ Invariant:    Latch retirement before callback-capable stop fan-out. Its time may be unknown and retained
+        //◆               losses are never rewritten.
         internal void BeginRetirement()
         {
             lock (_gate)
@@ -111,8 +104,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        //◆ Select the first optional reading only before stops began. A concurrent request may already
-        //◆  have started them; its unknown time remains unknown, never replaced by a later observation.
+        //◆ Invariant:    Only the first pre-stop reading may establish retirement time. A concurrent stop prevents
+        //◆               backfilling unknown.
         internal void ObserveRetirementBeforeStops(ObservationTime began)
         {
             lock (_gate)
@@ -132,7 +125,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        //◆ the first EndSession closure of each session latches when it began.
         internal void BeginSessionClosure(SessionRef session, ObservationTime began)
         {
             if (session == null) throw new ArgumentNullException(nameof(session));
@@ -146,8 +138,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        //◆ every kept loss after `afterSequence` in sequence order; LastSequence is the last returned, or
-        //◆  afterSequence when none is newer.
+        //◆ Meaning:
+        //◆   From:       Read cursor
+        //◆   Warrants:   Last returned sequence, or the requested sequence when none is newer.
         internal BrowserBoundaryReading Read(long afterSequence)
         {
             lock (_gate)
@@ -205,7 +198,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return began.ReceiptTick <= received.ReceiptTick;
         }
 
-        //◆ one session's own closure latch: the session and the observation BeginSessionClosure first recorded for it.
         private sealed class SessionClosure
         {
             internal SessionClosure(SessionRef session, ObservationTime began) { Session = session; Began = began; }

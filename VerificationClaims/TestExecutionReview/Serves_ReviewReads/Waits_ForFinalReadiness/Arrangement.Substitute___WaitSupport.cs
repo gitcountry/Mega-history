@@ -1,4 +1,4 @@
-//◆ Controlled review/pause ports that expose exactly how many rounds the real wait Protocol actually asked.
+//◆ Scope: Control review and pause answers while counting the wait protocol's rounds.
 //◆ Best-known arts: counting test double; controlled logical time.
 //◇ Minimal sufficiency: these are managed source-bound ports; actual native pause custody is proved at its own scope.
 using System;
@@ -12,8 +12,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
 {
-    //◆ Always answers the one canned Readiness for every selected binding, counting how many rounds the real
-    //◆  wait Protocol actually asked; never itself ends the wait.
+    //◆ Scope:        Answer one canned readiness for each selected binding and count the real protocol's rounds.
     internal sealed class CannedReview : IReviewRead
     {
         private readonly ReviewAnswer answer;
@@ -40,11 +39,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
         { throw new NotSupportedException("Final wait never reads evidence bytes"); }
     }
 
-    //◆ A review whose own read actually consumes logical time before it answers, scripted per selected execution:
-    //◆  it advances the shared controlled clock by that execution's own stated cost and then answers exactly the
-    //◆  unestablished shape the real composed Read answers when its configured page bound cannot reach the end of
-    //◆  the fixed source -- Unavailable with a Capacity fault, carrying no Readiness at all. Nothing here ends the
-    //◆  wait: whether a reading this late is a deadline or a defect is the Protocol's own decision to make.
+    //◆ Scope:        Charge a scripted logical time cost to each selected execution and return an unestablished
+    //◆               Capacity read.
+    //◆ Invariant:    The wait protocol owns classification of the late answer.
     internal sealed class LateUnestablishedReview : IReviewRead
     {
         private readonly FakeTimeProvider clock;
@@ -53,8 +50,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
 
         internal LateUnestablishedReview(FakeTimeProvider clock) { this.clock = clock; }
 
-        //◆ What one read of this exact execution spends on the shared clock before answering; an unscripted
-        //◆  execution answers at once, so the same unestablished reading can be staged inside a live budget.
+        //◆ Meaning:
+        //◆   From:       An unscripted execution.
+        //◆   Warrants:   Its read spends no logical time.
         internal void Costs(string executionId, TimeSpan spent) { cost[executionId] = spent; }
 
         public ReviewAnswer OpenReview(OpenReviewRequest request, CancellationToken cancellation)
@@ -75,9 +73,11 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
         { throw new NotSupportedException("Final wait never reads evidence bytes"); }
     }
 
-    //◆ A pause that always claims a successful interval and advances the shared controlled clock by exactly the
-    //◆  requested poll, so the Protocol's own elapsed-time check -- never this claim -- is what the test proves
-    //◆  actually ends the wait. The clock never moves on its own: only this call or the test itself moves it.
+    //◆ Meaning:
+    //◆   From:       AdvancingPause.
+    //◆   Warrants:   Each call advances the logical clock by the requested interval and answers success. The protocol
+    //◆               owns the elapsed check.
+    //◆   Excludes:   A native timer or callback.
     internal sealed class AdvancingPause : IPollPause
     {
         private readonly FakeTimeProvider clock;

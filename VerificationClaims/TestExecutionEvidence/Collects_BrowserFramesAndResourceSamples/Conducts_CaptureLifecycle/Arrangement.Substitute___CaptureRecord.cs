@@ -1,4 +1,4 @@
-//◆ Scripts each append's answer or one known storage failure, keeping the exact value and cut it was handed.
+//◆ Scope: Scripts append answers and storage faults, keeping the exact submitted value and cut.
 //◆ Best-known arts: one-collaborator protocol substitute; recorded interaction; deterministic fault injection.
 //◇ Minimal sufficiency: scripted statuses, controlled append holds and known failures; no append course or file.
 using System.Collections.Generic;
@@ -9,11 +9,10 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Conducts_CaptureLifecycle
 {
-    //◆ Answers the status a case scripted for that fact kind, in order, and keeps the last one standing. It
-    //◆  retains the exact value instance and the exact cut of every call, which is how a case states that a
-    //◆  retry resubmitted the ORIGINAL value under its ORIGINAL cut rather than a replacement.
-    //◆ This substitute establishes only what capture submitted and how it honoured the answer. Whether a real
-    //◆  record commits, conflicts or stays uncertain is the record owner's own claim.
+    //◆ Meaning:
+    //◆   From:       The retained append calls and scripted answers.
+    //◆   Warrants:   Capture's submitted values, original cuts and response handling.
+    //◆   Excludes:   A real Record commit, conflict or uncertain durability.
     internal sealed class CaptureRecord : IRecordCapture
     {
         private readonly CaptureLifecycleArrangement.Calls _journal;
@@ -55,8 +54,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal List<VideoJob> Jobs { get; }
         internal List<UnassignedDiagnostics> SessionDiagnostics { get; }
 
-        //◆ The statuses this kind answers, call by call; the last scripted status keeps answering afterwards.
-        //◆  An unscripted kind commits, so a case scripts only the answers it exercises.
+        //◆ Invariant:    An unscripted fact kind commits. A scripted kind repeats its last status after its sequence
+        //◆               ends.
         internal void ScriptWindow(params FactWriteStatus[] statuses) { Script(_windowScript, statuses); }
 
         internal void ScriptStill(params FactWriteStatus[] statuses) { Script(_stillScript, statuses); }
@@ -65,23 +64,23 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         internal void ScriptClose(params FactWriteStatus[] statuses) { Script(_closeScript, statuses); }
 
-        //◆ Throws ONE known operational storage failure at this received boundary, before anything is
-        //◆  retained, and behaves normally afterwards. A real record owner's own file layer is where such a
-        //◆  failure originates; nothing here reproduces its internals or claims a real storage fault.
+        //◆ Meaning:
+        //◆   From:       The next scripted operational storage failure.
+        //◆   Warrants:   The selected call throws before this substitute records it.
+        //◆   Excludes:   A native storage fault.
         internal void ThrowOnceOnWindow() { lock (_gate) { _throwOnWindow = true; } }
 
         internal void ThrowOnceOnSample() { lock (_gate) { _throwOnSample = true; } }
 
-        //◆ Answers the next window or still append Refused with RecordFault.Busy, as the real Evidence slot does
-        //◆  while another Evidence operation acts, and behaves normally afterwards. The call is still retained.
+        //◆ Invariant:    The one-shot Busy response is a Refused append with RecordFault.Busy and the call remains
+        //◆               recorded.
         internal void BusyOnceOnWindow() { lock (_gate) { _busyOnWindow = true; } }
 
         internal void BusyOnceOnStill() { lock (_gate) { _busyOnStill = true; } }
 
-        //◆ Holds the next window append inside this port: it signals `entered` and waits for `release` before
-        //◆  answering, so a case can observe whether another public call of the subject progresses meanwhile.
-        //◆ It is a controlled hold at a real port boundary on another test thread; it is not an operating-system
-        //◆  stall and establishes no general concurrency property. The arrangement owns both gates.
+        //◇ Reason:
+        //◇   Choice:     Hold one window append inside the controlled port.
+        //◇   Because:    The case can observe another call at that specific boundary.
         internal void HoldNextWindow(ManualResetEventSlim entered, ManualResetEventSlim release)
         {
             lock (_gate)
@@ -234,8 +233,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             for (int i = 0; i < statuses.Length; i++) script.Add(statuses[i]);
         }
 
-        //◆ A committed answer carries the appended prefix; every other status carries its own fault and no
-        //◆  prefix, so a caller cannot read a position out of an unestablished append.
+        //◆ Invariant:    Only a committed scripted answer carries an appended prefix.
         private FactWriteAnswer Answer(List<FactWriteStatus> script, int call)
         {
             FactWriteStatus status = FactWriteStatus.Committed;

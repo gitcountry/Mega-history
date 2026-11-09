@@ -1,4 +1,4 @@
-//◆ Records reached scope retirement, cut standing and a scripted result.
+//◆ Scope: Record scope retirement requests and their original cut, then script the result.
 //◆ Best-known arts: recording test double; elapsed-boundary testing.
 //◇ Minimal sufficiency: Only retirement is modeled; no process is launched.
 using System;
@@ -10,10 +10,10 @@ using Mega.TestExecution.Controls_OwnedProcesses;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    //◆ the Protocol launches and observes nothing itself (its provider does), so Launch, Register,
-    //◆  Intervene, ReleaseExited and ObserveContainedMembers fail the case if reached. Each Retire is recorded with its
-    //◆  exact request and whether its cut was live when it arrived; B1 requests its cleanup whatever that cut, so a
-    //◆  case checks the original cut was passed, not that it was live.
+    //◇ Reason:
+    //◇   Choice:     Fail on process operations other than Retire.
+    //◇   Because:    The protocol’s provider owns launch, registration, intervention and reads. Retirement must receive
+    //◇               the exact original request, including an elapsed cut.
     internal sealed class ScriptedOwnedProcessControl : IOwnedProcessControl
     {
         private readonly object _gate = new object();

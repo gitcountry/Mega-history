@@ -1,4 +1,4 @@
-//◆ Append capture promises and its closed job set to Evidence only.
+//◆ Scope: Append capture promises and its closed job set to Evidence only.
 //◆ Best-known arts: interface segregation; immutable provenance; deterministic end-of-capture union.
 //◇ Minimal sufficiency: one inline sample and original uncertain value replace producer and batch platforms.
 using System.Threading;
@@ -8,24 +8,33 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
 {
     public interface IRecordCapture
     {
-        //◆ Promise only flushed contained frame bytes. An uncertain append retains its original value and frame
-        //◆ custody.
+        //◆ Precondition: Promise only contained frame bytes whose flush was established.
+        //◆ Duty:
+        //◆   When:       A promise append is uncertain.
+        //◆   Actor:      The capture producer.
+        //◆   Do:         Keep the original value and frame custody.
         FactWriteAnswer RecordWindow(WindowFact window, MonotonicCut cut, CancellationToken cancellation);
         FactWriteAnswer RecordStill(StillFact still, MonotonicCut cut, CancellationToken cancellation);
         FactWriteAnswer RecordSample(ResourceSample sample, MonotonicCut cut, CancellationToken cancellation);
-        //◆ Caller obligation: append a Gap only for an actually observed source or evidence loss, once, with its
-        //◆ typed Kind, extent and obligation. Derived shortage is not an observed gap: a window's own frame
-        //◆ shortage belongs to WindowFact.Missing, and a Required obligation closing unmet with no observed
-        //◆ event is completeness and coverage, derived by its own readiness owner, never a second appended
-        //◆ event here. Only a raw observed gap may source an EvidenceDegradation trigger; derived coverage may
-        //◆ not, and Unknown or Withdrawn establishes no original degradation. Kind is not an origin tag.
+        //◆ Duty:
+        //◆   Actor:      The gap producer.
+        //◆   Do:         Append one Gap for an actual observed source or evidence loss, preserving its typed kind,
+        //◆               extent and obligation.
+        //◆ Meaning:
+        //◆   From:       An original recorded gap.
+        //◆   Warrants:   It may establish an EvidenceDegradation trigger when its observation qualifies. Origin is
+        //◆               independent of Kind.
+        //◆   Excludes:   Derived window shortage or unmet required coverage. Unknown and Withdrawn establish no
+        //◆               original degradation.
         FactWriteAnswer RecordGap(GapFact gap, MonotonicCut cut, CancellationToken cancellation);
-        //◆ Observed execution/session/receipt-time activity carrying no command attribution, kept in its own
-        //◆ Evidence slot independent of the mandatory Commands course. Never fabricate a command owner for it.
-        //◆ Received/Dropped/DroppedBytes/CountsExact/CallbacksActing are the observer's own cumulative
-        //◆ execution-wide totals at this exact reading, never counts this one batch's Session owns and never
-        //◆ summed by Record across rows; a reading may carry zero events and a null Session while these five
-        //◆ still report real, durable coverage.
+        //◆ Invariant:    Session diagnostics retains observed execution, session and receipt-time activity on Evidence
+        //◆               without inventing command attribution.
+        //◆ Meaning:
+        //◆   From:       Received, Dropped, DroppedBytes, CountsExact and CallbacksActing.
+        //◆   Warrants:   They come from the execution-wide observer's exact reading. The count scalars are cumulative,
+        //◆               CountsExact qualifies them and CallbacksActing is its current gauge. Even zero events and a
+        //◆               null session can carry an observed reading.
+        //◆   Excludes:   Per-batch totals or sums across Record rows.
         FactWriteAnswer RecordSessionDiagnostics(UnassignedDiagnostics diagnostics, MonotonicCut cut,
             CancellationToken cancellation);
         FactWriteAnswer CloseCapture(CaptureClosure closure, MonotonicCut cut, CancellationToken cancellation);

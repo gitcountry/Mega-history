@@ -1,12 +1,13 @@
-//◆ Prepared command meaning and the original unresolved line-fact standing.
+//◆ Scope: Carries prepared command meaning and unresolved line-fact standing.
 using Mega.TestExecution.Keeps_ExecutionFacts;
 
 
 namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
-    //◆ ReaderOwed is reported only when every line fact is settled and record-reader cleanup alone remains: it is
-    //◆ this owner's native close debt, not an unsettled fact, so its consumer maps it to the already existing
-    //◆ RecordCloseOwed release blocker and need not hold back an otherwise admissible authored line.
+    //◆ Meaning:
+    //◆   From:       ReaderOwed.
+    //◆   Warrants:   All line facts settled. Only native reader close remains, mapped to RecordCloseOwed.
+    //◆   Excludes:   A gate on otherwise admissible authored work.
     public enum OwedLineFacts { None, Owed, Refused, RefusedParticipantOnly, ReaderOwed }
     public sealed class CommandPreparation
     {

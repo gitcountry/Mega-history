@@ -1,4 +1,4 @@
-//◆ Offsets system readings and runs one action at the provider's next timer arming.
+//◆ Scope: Offset system readings and run one action at the provider’s next timer arming.
 //◆ Best-known arts: deterministic rendezvous; real-clock boundary testing.
 //◇ Minimal sufficiency: One hook selects a provider wait without arbitrary sleeps.
 using System;
@@ -7,8 +7,9 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    //◆ Holds exactly the next timestamp read, before provider setup can touch storage. The case cancels
-    //◆  that Open while held, then releases it; this is neutral logical arrangement, never a filesystem stimulus.
+    //◇ Reason:
+    //◇   Choice:     Hold the next timestamp before Open touches storage.
+    //◇   Because:    The test can withdraw Open while it is held. This is a controlled clock rendezvous.
     internal sealed class HeldSetupClock : TimeProvider
     {
         private int _hold;
@@ -24,9 +25,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         { return TimeProvider.System.CreateTimer(callback, state, dueTime, period); }
     }
 
-    //◆ readings are the system clock's plus the offset; timers are the system's own with the requested
-    //◆  due time, so an offset jump lapses a cut without firing any timer early. The next-timer action runs once, on
-    //◆  the arming thread, before that timer is created.
+    //◆ Invariant:    Offset system readings without shifting actual timer due times. The next-timer hook runs once on
+    //◆               the arming thread before timer creation.
     internal sealed class HookedSystemClock : TimeProvider
     {
         private long _offset;

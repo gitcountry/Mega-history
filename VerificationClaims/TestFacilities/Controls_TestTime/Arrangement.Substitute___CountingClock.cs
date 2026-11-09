@@ -1,4 +1,4 @@
-//◆ Places a lapse or outside stimulus at one counted timestamp reading.
+//◆ Scope: Places a lapse or outside stimulus at one counted timestamp reading.
 //◆ Best-known arts: deterministic clock fault injection.
 //◇ Minimal sufficiency: one controlled threshold and step callback; no background timer.
 using System;
@@ -6,8 +6,7 @@ using System.Threading;
 
 namespace Mega.Tests.TestFacilities.Controls_TestTime
 {
-    //◆ reading n (1-based) is lapsed when n > LapseAfter; the lapsed timestamp is one hour past 0, beyond
-    //◆  any cut a case stamps at 0. The stimulus runs once, inside reading StimulusAt, before it returns.
+    //◆ Invariant:    Timestamp reads are counted from one. A read past LapseAfter returns one hour past zero.
     public sealed class CountingClock : TimeProvider
     {
         public const long Never = long.MaxValue;

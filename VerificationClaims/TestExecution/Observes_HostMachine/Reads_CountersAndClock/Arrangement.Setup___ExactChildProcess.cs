@@ -1,4 +1,4 @@
-//◆ Owns a PowerShell child that reports identity, awaits stop and exits with a chosen code.
+//◆ Scope: Owns a PowerShell child that reports identity, awaits stop and exits with a chosen code.
 //◆ Best-known arts: owned process containment; explicit handshake.
 //◇ Minimal sufficiency: the case holds the child handle; no global process lookup.
 using System;
@@ -14,10 +14,10 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 {
-    //◆ Optional workload commits untouched 256 MiB, writes 64 MiB and reads 3 MiB: private bytes differ from working
-    //◆ set/I/O.
-    //◆ Identity readiness is atomic; stop/exit has a 60 s bound. A held handle keeps exit observable; the Job covers
-    //◆ failure.
+    //◇ Reason:
+    //◇   Choice:     Commit untouched memory and use different write/read byte totals.
+    //◇   Because:    The subject must distinguish private bytes, working set and I/O.
+    //◆ Invariant:    Readiness is atomic. Join is bounded to 60 seconds and the Job covers failure.
     internal sealed class ExactChildProcess : IDisposable
     {
         private const string Script =
@@ -39,9 +39,10 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         private Process _held;
         private int _reportedPid;
 
-        //◆ Malformed readiness fails after child start; every setup failure separately attempts stop/join, handle/root
-        //◆ cleanup.
-        //◆ Rethrow preserves the original error with PID/start/Job-empty evidence; cleanup errors never replace it.
+        //◆ Duty:
+        //◆   When:       Setup fails after child start.
+        //◆   Actor:      Arrangement.
+        //◆   Do:         Attempt stop/join and handle/root cleanup. Preserve the original error and cleanup evidence.
         internal ExactChildProcess(int exitCode, bool workload = false, bool malformedReadiness = false)
         {
             _control = Path.Combine(Path.GetTempPath(), "h1-child-" + Guid.NewGuid().ToString("N"));
@@ -70,22 +71,19 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        //◆ the child's exact identity as it reported it (PID and creation time), confirmed against the
-        //◆  process this case opened; null when it never got ready.
         internal ProcessRef Reference { get; }
 
-        //◆ .NET's private-bytes reading of the held child, an independent oracle for the subject's value.
         internal long PrivateBytesOracle { get { _held.Refresh(); return _held.PrivateMemorySize64; } }
 
         internal void Stop() { File.WriteAllText(Path.Combine(_control, "stop"), "stop"); }
 
         internal bool WaitExited() { return _held != null && _held.WaitForExit((int)Watchdog.TotalMilliseconds); }
 
-        //◆ the exit time .NET reads for the held process, an independent oracle for the subject's exit UTC.
         internal DateTimeOffset ExitTimeUtc { get { return new DateTimeOffset(_held.ExitTime.ToUniversalTime(), TimeSpan.Zero); } }
 
-        //◆ replaces the child's DACL so the current user is granted exactly `mask`; Restore grants it all
-        //◆  access again (before the child is stopped, so the owned Job's observation is not refused).
+        //◆ Duty:
+        //◆   Actor:      Arrangement.
+        //◆   Do:         Restore the child’s DACL before stopping it so the owned Job can observe the exit.
         internal void GrantOnly(uint mask) { SetDacl("D:(A;;0x" + mask.ToString("X") + ";;;" + WindowsIdentity.GetCurrent().User.Value + ")"); }
 
         internal void Restore() { SetDacl("D:(A;;GA;;;" + WindowsIdentity.GetCurrent().User.Value + ")"); }
@@ -128,8 +126,9 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             {
                 if (File.Exists(ready))
                 {
-                    //◇ FileShare.Read | FileShare.Delete admits the owned rename's still-open handle without
-                    //◇ granting write access.
+                    //◇ Reason:
+                    //◇   Choice:     Share the ready file for read and delete.
+                    //◇   Because:    The publisher’s rename handle can remain open without allowing writes.
                     string payload;
                     using (var stream = new FileStream(ready, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
                     using (var reader = new StreamReader(stream))

@@ -1,4 +1,4 @@
-//◆ Checks protected bounds and canonical closed-window union.
+//◆ Scope: Checks protected bounds and canonical closed-window union.
 //◆ Best-known arts: interval algebra; independent boundary-value oracle.
 //◇ Minimal sufficiency: One pure rule serves Capture and Recovery without duplicated grouping logic.
 using System;
@@ -59,7 +59,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return union;
         }
 
-        //◆ Keep clock domain and uncertain represented-time distinctions carried through the derived From.
+        //◆ Scope:        Derived lead-in preserves the clock domain and leaves represented occurrence unestablished.
         [Fact]
         public void OnStart_UsesDeclaredLeadInCapAndOriginalOperationObservation()
         {
@@ -76,8 +76,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(TimeSpan.FromSeconds(40), spec.Cap);
         }
 
-        //◆ A declared line timeout past the authored active-protection budget never extends the cap, and a
-        //◆ lead-in subtraction legitimately produces a negative coordinate.
+        //◆ Scope:        A timeout above active protection cannot extend the cap. Lead-in can yield a negative
+        //◆               coordinate.
         [Fact]
         public void OnStart_CapsTheActivePartAtActiveProtectionMaximum()
         {
@@ -89,8 +89,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(-50_000_000L, spec.From.ReceiptTick);
         }
 
-        //◆ Failed/NotPerformed/healthy ends and hard-cut timeout use independent expected bounds, not the
-        //◆ subject algorithm.
+        //◆ Scope:        Literal bounds for failed, not-performed and healthy endings and hard-cut timeout.
         [Fact]
         public void OnEnd_ClampsToProtectionBudgetAndKeepsZeroTrail()
         {
@@ -122,9 +121,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(-500L, negativeClamp.To.ReceiptTick);
         }
 
-        //◆ An execution-level boundary nothing authored caused is bounded by the RECENT lead-in before its own
-        //◆ observation. A twenty-minute run's deadline is the decisive case: a fabricated execution start would
-        //◆ have produced the run's first hundred protected seconds, which contain no footage of this event.
+        //◇ Reason:
+        //◇   Choice:     Use an observation twenty minutes into execution.
+        //◇   Because:    A fabricated execution start would show the initial hundred seconds instead of the event's
+        //◇               recent lead-in.
         [Fact]
         public void OnExecutionBoundary_UsesRecentLeadInForALateDeadlineNotTheFirstProtectedSeconds()
         {
@@ -134,29 +134,26 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             var decision = Bounds().OnExecutionBoundary(terms, ImmutableArray<ProtectionSpec>.Empty, observed);
 
             Assert.Equal(WindowDecisionKind.Window, decision.Kind);
-            //◆ Twenty minutes minus the ten-second lead-in, not the -100,000,000..0 extent an invented
-            //◆ execution start plus its hundred-second protection budget would have given.
             Assert.Equal(11_900_000_000L, decision.From.ReceiptTick);
             Assert.Equal(100_000_000L, decision.To.ReceiptTick - decision.From.ReceiptTick);
-            //◆ To is the caller's own observation object, and nothing is clamped by a protection budget here.
             Assert.Same(observed, decision.To);
             Assert.False(decision.Clamped);
-            //◆ The unextended From is a derived coordinate: no source occurrence and no UTC is claimed for it.
             Assert.Equal("proc-1", decision.From.ClockDomain);
             Assert.False(decision.From.SourceKnown);
             Assert.Equal(Disposition.Unavailable, decision.From.UtcDisposition);
             Assert.Equal(TimeShape.Point, decision.From.Shape);
             Assert.Equal(TimeSpan.FromTicks(1), decision.From.Precision);
 
-            //◆ A missing held array is no protection at all, never a dereference.
+            //◆ Meaning:
+            //◆   From:       An absent held array.
+            //◆   Warrants:   No protection contributes.
             var missingHeld = Bounds().OnExecutionBoundary(terms, default(ImmutableArray<ProtectionSpec>), observed);
             Assert.Equal(WindowDecisionKind.Window, missingHeld.Kind);
             Assert.Equal(11_900_000_000L, missingHeld.From.ReceiptTick);
         }
 
-        //◆ Only a physically held protection of the observation's OWN clock that still covers it may pull the
-        //◆ extent earlier, and then the extent carries that protection's own recorded coordinate rather than a
-        //◆ derived stand-in. The earliest such protection wins, so the answer cannot depend on hold order.
+        //◆ Scope:        Only physically held, same-domain, still-covering extents can extend the lead-in and supply
+        //◆               their own provenance.
         [Fact]
         public void OnExecutionBoundary_ExtendsOnlyToAHeldSameClockCoveringProtectionAndKeepsItsOwnCoordinate()
         {
@@ -169,34 +166,32 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             var one = Bounds().OnExecutionBoundary(terms, ImmutableArray.Create(earlier), observed);
             Assert.Equal(WindowDecisionKind.Window, one.Kind);
             Assert.Equal(500_000_000L, one.From.ReceiptTick);
-            //◆ That protection's own observation, not a rebuilt coordinate: its provenance travels.
             Assert.Same(earlier.From, one.From);
             Assert.True(one.From.SourceKnown);
             Assert.Same(observed, one.To);
             Assert.False(one.Clamped);
 
-            //◆ Earliest wins, in either hold order.
             var forward = Bounds().OnExecutionBoundary(terms, ImmutableArray.Create(earlier, earliest), observed);
             var reversed = Bounds().OnExecutionBoundary(terms, ImmutableArray.Create(earliest, earlier), observed);
             Assert.Equal(300_000_000L, forward.From.ReceiptTick);
             Assert.Equal(300_000_000L, reversed.From.ReceiptTick);
 
-            //◆ Another clock's ticks are never measured against this observation, however early they look.
             var foreign = Bounds().OnExecutionBoundary(terms, ImmutableArray.Create(foreignClock), observed);
             Assert.Equal(900_000_000L, foreign.From.ReceiptTick);
             Assert.False(foreign.From.SourceKnown);
 
-            //◆ A protection starting exactly at the lead-in floor adds no earlier coverage, so the extent keeps
-            //◆ its own derived coordinate rather than silently adopting that protection's.
+            //◆ Meaning:
+            //◆   From:       A held extent begins exactly at the lead-in floor.
+            //◆   Warrants:   No earlier coverage is gained, so the floor keeps its derived provenance.
             var atFloor = new ProtectionSpec(Time("proc-1", 900_000_000L), TimeSpan.FromSeconds(100));
             var flush = Bounds().OnExecutionBoundary(terms, ImmutableArray.Create(atFloor), observed);
             Assert.Equal(900_000_000L, flush.From.ReceiptTick);
             Assert.False(flush.From.SourceKnown);
         }
 
-        //◆ This rule reads no liveness and no resolution state: an extent whose command already ended but whose
-        //◆ own coverage still reaches the observation is physically held context and applies, while a stale one
-        //◆ whose coverage ended first applies to nothing. The two are separated by one tick.
+        //◇ Reason:
+        //◇   Choice:     Place two protection ends one tick apart at the observation.
+        //◇   Because:    Coverage is inclusive. A still-held ended command can contribute, but stale coverage cannot.
         [Fact]
         public void OnExecutionBoundary_SeparatesAStillCoveringEndedExtentFromAStaleOne()
         {
@@ -204,13 +199,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             var observed = Time("proc-1", 1_000_000_000L);
             var from = Time("proc-1", 400_000_000L);
 
-            //◆ Coverage ends exactly at the observation: inclusive, so it still provides context.
             var stillCovering = new ProtectionSpec(from, TimeSpan.FromTicks(600_000_000L));
             var covering = Bounds().OnExecutionBoundary(terms, ImmutableArray.Create(stillCovering), observed);
             Assert.Equal(400_000_000L, covering.From.ReceiptTick);
             Assert.Same(from, covering.From);
 
-            //◆ One tick short of the observation: stale, and the extent falls back to its recent lead-in.
             var stale = new ProtectionSpec(from, TimeSpan.FromTicks(599_999_999L));
             var staleCase = Bounds().OnExecutionBoundary(terms, ImmutableArray.Create(stale), observed);
             Assert.Equal(WindowDecisionKind.Window, staleCase.Kind);
@@ -219,9 +212,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Same(observed, staleCase.To);
         }
 
-        //◆ A missing observation, an observation with no established clock, missing terms and a lead-in no tick
-        //◆ coordinate can carry are each honestly unestablished rather than a guessed bound. An arithmetically
-        //◆ invalid or inapplicable protection is simply skipped: the extent is still the plain recent lead-in.
+        //◆ Scope:        Missing or unrepresentable inputs remain unestablished. Invalid held extents are skipped
+        //◆               instead of moving the recent lead-in.
         [Fact]
         public void OnExecutionBoundary_IsUnestablishedForMissingObservationOrUnderflowAndIgnoresInvalidProtections()
         {
@@ -237,20 +229,16 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             var noDomain = Time(string.Empty, 1_000_000_000L);
             var domainless = bounds.OnExecutionBoundary(terms, none, noDomain);
             Assert.Equal(WindowDecisionKind.Unestablished, domainless.Kind);
-            //◆ The unestablished answer carries the caller's own observation, not an invented stand-in.
             Assert.Same(noDomain, domainless.From);
             Assert.Same(noDomain, domainless.To);
 
             var termless = bounds.OnExecutionBoundary(null, none, Time("proc-1", 1_000_000_000L));
             Assert.Equal(WindowDecisionKind.Unestablished, termless.Kind);
 
-            //◆ Subtracting the lead-in would leave no representable coordinate.
             var tinyLeadIn = Terms(TimeSpan.FromTicks(100), TimeSpan.FromSeconds(90));
             var underflow = bounds.OnExecutionBoundary(tinyLeadIn, none, Time("proc-1", long.MinValue + 50));
             Assert.Equal(WindowDecisionKind.Unestablished, underflow.Kind);
 
-            //◆ A negative cap, a cap no coordinate can carry, a protection starting after the event and a
-            //◆ missing entry are each inapplicable; none extends the extent and none throws.
             var observed = Time("proc-1", 1_000_000_000L);
             var invalid = ImmutableArray.Create(
                 new ProtectionSpec(Time("proc-1", 100_000_000L), TimeSpan.FromSeconds(-10)),
@@ -264,8 +252,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Same(observed, ignored.To);
         }
 
-        //◆ NotPerformed is a candidate like EndFailed; this rule never distinguishes footage from release on its
-        //◆ own, since it has no trigger to qualify one.
+        //◆ Meaning:
+        //◆   From:       NotPerformed.
+        //◆   Warrants:   A candidate window like EndFailed.
+        //◆   Excludes:   Whether footage is requested, which depends on the caller's trigger.
         [Fact]
         public void OnEnd_TreatsNotPerformedAsTheSameCandidateBoundsAsEndFailed()
         {
@@ -282,10 +272,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(failed.To.ReceiptTick, notPerformed.To.ReceiptTick);
         }
 
-        //◆ A mismatched or empty domain, a cap addition that cannot fit a long coordinate, an invalid phase and
-        //◆ a missing end/From/protection are all Unestablished without dereferencing the missing value; the
-        //◆ irrelevant payload coincides with From (or stays null when From itself is missing), never an
-        //◆ invented value.
+        //◆ Scope:        Malformed, incomparable or unrepresentable authored endings return Unestablished with the
+        //◆               original From, including when absent.
         [Fact]
         public void OnEnd_IsUnestablished_WhenBoundsAreMissingNoncomparableOrOverflowing()
         {
@@ -327,9 +315,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.False(missingProtection.Clamped);
         }
 
-        //◆ 100..600 containing 250..500 unions to one job spanning the outer extent; transitive touching and
-        //◆ equal endpoints cannot duplicate observations into separate jobs (the encoder's own union of frame
-        //◆ observations is a distinct, separately-owned guarantee, not this extent).
+        //◆ Scope:
+        //◆   Owns:       Contained, touching and transitively overlapping extents union once.
+        //◆   Excludes:   Selected frame deduplication, which belongs to the encoder.
         [Fact]
         public void Merge_UnionsTouchingAndOverlappingWindowsExactlyOnce()
         {
@@ -358,8 +346,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(3, transitiveJobs[0].WindowIds.Length);
         }
 
-        //◆ Equal numeric ticks are not cross-domain time or permission to mix executions/profiles.
-        //◆ Domain compatibility is the exact ClockDomain string; mismatched domains never merge.
+        //◆ Scope:        Clock and profile boundaries prevent union even when numeric ticks coincide.
         [Fact]
         public void Merge_KeepsDisjointProfilesDomainsAndExecutionsSeparate()
         {
@@ -371,15 +358,12 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
             var jobs = union.Merge(disjoint);
             Assert.Equal(3, jobs.Length);
-            //◇ A body that dropped profile or domain from the JobId would still pass the length/extent checks
-            //◇ above; distinct ids for three disjoint scopes discriminates that.
             var distinctJobIds = new HashSet<string> { jobs[0].JobId, jobs[1].JobId, jobs[2].JobId };
             Assert.Equal(3, distinctJobIds.Count);
 
-            //◇ Those three already carry distinct WindowIds, so equal ids there would not by itself prove
-            //◇ profile/domain participate in the digest. These two single-window Merge calls hold the
-            //◇ WindowId/ticks/execution fixed and vary only one grouping key, so a BuildJob that dropped either
-            //◇ would wrongly answer the same JobId here.
+            //◇ Reason:
+            //◇   Choice:     Vary one grouping key while fixing window id, execution and ticks.
+            //◇   Because:    Different job ids then prove that the changed key participates in the digest.
             var sharedWindowBaseline = union.Merge(ImmutableArray.Create(
                 Window("w-shared", "profile-1", "domain-1", 100, 200, "exec-1")))[0].JobId;
             var differentProfileOnly = union.Merge(ImmutableArray.Create(
@@ -395,8 +379,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.True(union.Merge(mixedExecutions).IsDefault);
         }
 
-        //◆ The same frozen canonical windows produce the same job identity and original WindowIds after
-        //◆ recovery.
+        //◆ Scope:
+        //◆   Owns:       Reordered frozen windows retain the canonical job id and original window ids.
+        //◆   Excludes:   Recovery execution or job persistence.
         [Fact]
         public void Merge_IsCanonicalAcrossOrderRetryAndRecoveryInputs()
         {
@@ -411,17 +396,17 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(1, inOrder.Length);
             Assert.Equal(inOrder[0].JobId, reordered[0].JobId);
             Assert.Equal(inOrder[0].JobId, retried[0].JobId);
-            //◇ ImmutableArray<string>'s own IEquatable compares backing-array reference, not elements; xUnit's
-            //◇ default comparer would prefer that over an order-sensitive elementwise check, so SequenceEqual is
-            //◇ explicit here (the repo idiom in Assertion.Unit___AuthoredCommandRules.cs).
+            //◇ Reason:
+            //◇   Choice:     Compare window ids with explicit SequenceEqual.
+            //◇   Because:    The immutable array's default equality can compare backing identity rather than element
+            //◇               order.
             Assert.True(inOrder[0].WindowIds.SequenceEqual(reordered[0].WindowIds));
             Assert.True(inOrder[0].WindowIds.SequenceEqual(retried[0].WindowIds));
             Assert.Equal(2, retried[0].WindowIds.Length);
         }
 
-        //◆ A conflicting duplicate WindowId fails closed, mixed non-null execution identities are
-        //◆ unestablished, and no malformed entry (empty id, inverted bounds, a window whose own From/To
-        //◆ disagree on domain) is silently dropped from an otherwise-healthy result.
+        //◆ Scope:        Conflicting duplicate ids, mixed executions and malformed entries leave the union
+        //◆               unestablished.
         [Fact]
         public void Merge_ReturnsDefault_ForConflictingDuplicateWindowIdsOrMixedExecutions()
         {
@@ -447,8 +432,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.True(union.Merge(mismatchedWindowDomain).IsDefault);
         }
 
-        //◆ An empty closed-window set is genuinely no windows; a legal null-Command global failure window
-        //◆ merges within the same execution's per-record scope as ordinary windows.
+        //◆ Scope:        Empty closed membership and a null-command global window are distinct legal inputs.
         [Fact]
         public void Merge_ReturnsEmpty_ForEmptyInput_AndParticipatesNullCommandGlobalWindow()
         {

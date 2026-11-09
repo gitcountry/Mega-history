@@ -1,4 +1,4 @@
-//◆ Authored command meaning, immutable admission and effect issuance without a transferable writer grant.
+//◆ Scope: Authored command meaning, immutable admission and effect issuance without a transferable writer grant.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -20,34 +20,38 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             WaitCondition,
             ObserveValue,
             SetVerificationPoint,
-            //◆ Replace an editable target's whole contents with the authored text, as one bounded course of
-            //◆  real key events: focus, select all, delete, then type. It is NOT EnterText with a clearing
-            //◆  step bolted on -- EnterText keeps its own caret-and-insertion meaning untouched -- and it is not
-            //◆  a value assignment, so a page that only reacts to key events sees the same events a person makes.
+            //◆ Meaning:
+            //◆   From:       ReplaceText.
+            //◆   Warrants:   Focus, select all, delete and type the new contents as one bounded course of real key
+            //◆               events.
+            //◆   Excludes:   Value assignment or EnterText's caret insertion.
             ReplaceText }
 
     public enum WaitIntent { NotAWait, Neutral, Verification }
 
-    //◆ How one authored expected value is compared with one observed value, and the closed set of comparisons
-    //◆  Mega supports. OrdinalEquals is every existing operation's rule and this type's default, so a line that
-    //◆  states no rule keeps exactly the comparison it had. Contains and StartsWith are ordinal over code units.
-    //◆  EqualsAsciiIgnoreCase folds only A-Z against a-z, so it is the same comparison on every host and in every
-    //◆  culture, and it folds no other alphabet.
-    //◆ None of these is a pattern: the authored value is literal text throughout, so no expected cell is ever
-    //◆  read as an expression and no member of this set accepts one.
+    //◆ Invariant:    OrdinalEquals is the default literal comparison. Contains and StartsWith compare ordinal code
+    //◆               units, and EqualsAsciiIgnoreCase folds only ASCII A through Z.
+    //◆ Meaning:
+    //◆   From:       An authored pattern.
+    //◆   Warrants:   The separate expected pattern flag selects its interpretation.
+    //◆   Excludes:   A mode inferred from MatchRule or the expected text.
     public enum MatchRule { OrdinalEquals, Contains, StartsWith, EqualsAsciiIgnoreCase }
 
     public enum EffectiveClassification { Blocking, ContinuationPermitted, Neutral }
 
     public enum EffectReason { First, ConclusiveBeforeEffect, ProvenIdempotent }
 
-    //◆ The answer to ONE ask for permission to issue a state-changing effect for one exact command, and the caller
-    //◆  duty each answer carries. FreshIssued permits this attempt. ExistingResult and ExistingIssuance permit no
-    //◆  second effect and name what already stands. Refused, Uncertain, Unavailable, Expired and Cancelled are
-    //◆  negatives: every one of them authorizes no new effect and no replay.
-    //◆ A negative proves no historical absence. It is this ask's own outcome, not a finding that no effect was ever
-    //◆  issued for the command, so a caller may not read one as permission to retry, as evidence the command never
-    //◆  acted, or as a conclusion about the command's result.
+    //◆ Meaning:
+    //◆   From:       FreshIssued.
+    //◆   Warrants:   It permits this exact attempt.
+    //◆ Meaning:
+    //◆   From:       ExistingResult or ExistingIssuance.
+    //◆   Warrants:   It reports the previously established result or issuance.
+    //◆   Excludes:   A second effect.
+    //◆ Meaning:
+    //◆   From:       Refused, Uncertain, Unavailable, Expired or Cancelled.
+    //◆   Warrants:   This ask did not authorize a new effect.
+    //◆   Excludes:   Replay authority, historical absence or a command result.
     public enum IssueStatus { FreshIssued,
             ExistingResult,
             ExistingIssuance,
@@ -115,24 +119,21 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         public TimeSpan EffectiveTimeout { get; }
         public string TimeoutSource { get; }
         public BrowserReadSelection ReadSelection { get; }
-        //◆ This row observes once and decides on that observation, frozen with the rest of its meaning. It is a
-        //◆  decision rule, not a budget: EffectiveTimeout stays this row's whole finite budget and TimeoutSource
-        //◆  still names where that budget came from.
+        //◆ Meaning:
+        //◆   From:       SingleObservation.
+        //◆   Warrants:   This frozen decision rule evaluates one observation. EffectiveTimeout and TimeoutSource still
+        //◆               carry the whole budget and origin.
         public bool SingleObservation { get; }
-        //◆ How this row compares its authored expected value with what was observed, and whether it asserts the
-        //◆  comparison holds or that it does not. Both are frozen meaning: two rows alike in everything else but
-        //◆  one of these are different requests, and the comparison a recorded row was decided by is readable from
-        //◆  the row itself rather than inferred from its outcome.
-        //◆ Negation is a property of the comparison, never of the row's verdict: it is applied to each genuinely
-        //◆  observed value, so an absent attribute, a missing target or an unreadable page satisfies neither
-        //◆  polarity. A row carrying no comparison at all leaves both at their defaults.
+        //◆ Invariant:    Match and negation are frozen meaning. Negation applies only to a genuine observed value.
+        //◆               Missing target, attribute or readable page satisfies neither polarity. A row with no
+        //◆               comparison leaves the defaults.
         public MatchRule Match { get; }
         public bool Negated { get; }
-        //◆ Which of this row's expected values are patterns rather than literals, aligned by position and frozen
-        //◆  with the rest of its meaning. The pattern text stays in the expected value itself, so what a recorded
-        //◆  row asked for is readable from the row: the same spelling read as a literal and read as a pattern are
-        //◆  two different requests, and the raw authored cells are still in OriginalFields either way.
-        //◆ Default means every value is a literal, which is what every row written before this format carried.
+        //◆ Meaning:
+        //◆   From:       ExpectedPatternFlags.
+        //◆   Warrants:   The frozen flags align with expected values. Raw authored cells remain in OriginalFields.
+        //◆               Identical text with different interpretation is a different request. A default vector is
+        //◆               all-literal, as in older records.
         public ImmutableArray<bool> ExpectedPatternFlags { get; }
     }
 

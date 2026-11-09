@@ -1,16 +1,14 @@
-//◆ Construct one bounded frame stream and its delivery lifetime.
+//◆ Scope: Construct one bounded frame stream and its delivery lifetime.
 //◆ Best-known arts: explicit composition; bounded flow.
 //◇ Minimal sufficiency: one stream owner needs no event bus or dispatcher framework.
 using System;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames
 {
-    //◆ Each call builds new instances and forwards no operation.
+    //◆ Invariant:    Each call builds a fresh inert composition.
     public static class UnitFactory
     {
-        //◆ one bounded screencast stream over one queue State shared with its delivery Lifetime, offered to
-        //◆  the page lifecycle as ingress and subscription and to the box as frame stream control. The queue and the
-        //◆  stream read the same supplied clock, so admission, selection cadence and start cuts share one domain.
+        //◆ Invariant:    Queue and stream share the supplied clock for admission, cadence and start cuts.
         public static void Create(TimeProvider time, out IFrameIngress ingress, out IFrameSubscription subscription, out IFrameStreamControl control)
         {
             FrameIngressQueue queue = new FrameIngressQueue(time);

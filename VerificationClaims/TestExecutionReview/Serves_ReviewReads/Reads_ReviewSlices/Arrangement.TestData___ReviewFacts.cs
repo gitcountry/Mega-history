@@ -1,4 +1,4 @@
-//◆ Builds the recorded Commands/Evidence facts and bound prefixes one rows read is folded over.
+//◆ Scope: Builds the recorded Commands/Evidence facts and bound prefixes one rows read is folded over.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -14,7 +14,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 {
     internal static class ReviewFacts
     {
-        //◆ PRODUCT: maximum frames per protected window. One window can therefore exceed any sane page bound.
+        //◇ Assumption:
+        //◇   Source:     The product protected-window bound.
+        //◇   Fact:       A single window can carry more frames than one requested review page.
         internal const int MaximumFramesPerWindow = 404;
 
         internal static StorageRoot Root() { return new StorageRoot("C:/MW/t/rs32/read-root"); }
@@ -31,7 +33,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return new RecordPrefix(binding, RecordStream.Evidence, "evidence-source-01", end, lastSequence, "chain-evidence-\u00e9");
         }
 
-        //◆ The same prefix with a rewritten chain digest: the original a continuation named has changed.
+        //◆ Scope:        Create a prefix with a rewritten chain digest for the changed-source control.
         internal static RecordPrefix WithOtherDigest(RecordPrefix prefix)
         {
             return new RecordPrefix(prefix.Binding, prefix.Stream, prefix.SourceId, prefix.End, prefix.LastSequence,
@@ -44,16 +46,14 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
         }
 
-        //◆ The finalized boundary fact a final selection is chosen through, over the supplied Evidence prefix.
         internal static FinalizedFact Finalized(RecordPrefix evidence)
         {
             return new FinalizedFact("fin-1", new TerminalBasis(BasisKind.Lifecycle, "end-1"), evidence,
                 EvidenceCompleteness.Owed, ObservedEffect.Observed, Observed(90000));
         }
 
-        //◆ One publication report row naming the supplied source pair. The pair is a parameter precisely so a case
-        //◆  can state a report that names the stable finalized pair and one that names a different pair, which is
-        //◆  the shape the record's own writer refuses and a reader must therefore never fold into a standing.
+        //◆ Scope:        Build a publication report with independently chosen Commands and Evidence prefixes for
+        //◆               matching and foreign-pair controls.
         internal static RecordedCommand Publication(long sequence, PublicationScope scope,
             PublicationStanding standing, RecordPrefix commands, RecordPrefix evidence)
         {
@@ -63,7 +63,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 null, fact, null);
         }
 
-        //◆ One admitted command result whose exact admission identity must survive the fold unchanged.
         internal static RecordedCommand Result(long sequence, string admissionId)
         {
             CommandReference reference = new CommandReference(Binding().ExecutionId, admissionId, sequence);
@@ -73,15 +72,13 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return new RecordedCommand(sequence, CommandFactKind.Result, null, command, null, null, null, null, null, null, null);
         }
 
-        //◆ An activation row belongs to the overview, never to the timeline: the fold must skip it without charging.
-        //◆ This one records no frozen policy, so a classification that needs the allowance has none to read.
+        //◆ Invariant:    Activation contributes to overview without spending a timeline entry. This activation leaves
+        //◆               frozen policy unknown.
         internal static RecordedCommand Activation(long sequence)
         {
             return new RecordedCommand(sequence, CommandFactKind.Activation, null, null, null, null, null, null, null, null, null);
         }
 
-        //◆ The production-faithful activation that precedes admitted commands, carrying the frozen soft-failure
-        //◆ allowance a continuation-permitted failure is compared against.
         internal static RecordedCommand Activation(long sequence, int softFailureMaximum)
         {
             ActivationSnapshot snapshot = new ActivationSnapshot(Binding(), "invocation-01", null,
@@ -90,8 +87,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return new RecordedCommand(sequence, CommandFactKind.Activation, snapshot, null, null, null, null, null, null, null, null);
         }
 
-        //◆ An actually recorded activation whose settings were never established, distinct from no activation row
-        //◆ at all: the frozen allowance this execution read stays unknown rather than guessed from its absence.
+        //◆ Meaning:
+        //◆   From:       A recorded activation with no settings.
+        //◆   Warrants:   The frozen allowance is unknown, even though the activation exists.
         internal static RecordedCommand ActivationWithoutSettings(long sequence)
         {
             ActivationSnapshot snapshot = new ActivationSnapshot(Binding(), "invocation-01", null, null,
@@ -99,8 +97,10 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return new RecordedCommand(sequence, CommandFactKind.Activation, snapshot, null, null, null, null, null, null, null, null);
         }
 
-        //◆ A conclusive failure. Its own result observation is a distinct tick from the admission start, so a
-        //◆ trigger that borrowed the admission's time would be visible; timeObserved false records no time at all.
+        //◇ Reason:
+        //◇   Choice:     Give the result and admission different observation ticks, with an explicit absent-time
+        //◇               option.
+        //◇   Because:    A trigger that borrows the admission time must be distinguishable.
         internal static RecordedCommand FailedResult(long sequence, string admissionId,
             EffectiveClassification classification, int softFailureCount, bool timeObserved)
         {
@@ -112,7 +112,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return ResultOf(sequence, admissionId, classification, 0, true, ObjectiveResultKind.Succeeded, null);
         }
 
-        //◆ A result row whose own observations record the session, which is the only session a command row carries.
         internal static RecordedCommand ResultWithSession(long sequence, string admissionId, string sessionId)
         {
             return ResultOf(sequence, admissionId, EffectiveClassification.Neutral, 0, true, ObjectiveResultKind.Succeeded, sessionId);
@@ -136,8 +135,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return new RecordedCommand(sequence, CommandFactKind.Result, null, command, null, null, null, null, null, null, null);
         }
 
-        //◆ The tick offsets that keep a result observation and a lifecycle observation distinguishable from the
-        //◆ admission start and from each other.
         internal const long ObservationOffset = 100;
         internal const long LifecycleOffset = 200;
 
@@ -147,7 +144,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return LifecycleOf(sequence, identity, kind, boundary, observation, closure, null);
         }
 
-        //◆ A lifecycle row recording its own session, which is that row's own member and nobody else's.
         internal static RecordedCommand LifecycleWithSession(long sequence, string identity, string sessionId)
         {
             return LifecycleOf(sequence, identity, LifecycleFactKind.Cleanup, BoundaryKind.None,
@@ -164,12 +160,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return new RecordedCommand(sequence, CommandFactKind.Lifecycle, null, null, lifecycle, null, null, null, null, null, null);
         }
 
-        //◆ A session diagnostics row recording its own session: the Evidence-stream member a timeline row can
-        //◆ carry.
-        //◇ Received/Dropped/DroppedBytes/CountsExact/CallbacksActing (ROOT-DIAGNOSTIC-COVERAGE-RULING30) are
-        //◇ mechanically supplied here as explicit, genuinely nonzero fixture values, not a manufactured zero:
-        //◇ this unit's own reads carry the whole UnassignedDiagnostics value through unexamined, so no case
-        //◇ here exercises these five fields for their own sake.
+        //◆ Scope:        Build a session diagnostics row with explicit observer-wide scalars and its own Evidence
+        //◆               session.
         internal static RecordedEvidence SessionDiagnosticsWithSession(long sequence, string identity, string sessionId)
         {
             UnassignedDiagnostics diagnostics = new UnassignedDiagnostics(identity,
@@ -190,7 +182,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return GapOf(sequence, identity, kind, "window-01");
         }
 
-        //◆ A gap scoped to a named window, or to none at all when windowId is null: the gap's own recorded member.
         internal static RecordedEvidence GapInWindow(long sequence, string identity, string windowId)
         {
             return GapOf(sequence, identity, GapKind.Missing, windowId);
@@ -205,8 +196,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return new RecordedEvidence(sequence, EvidenceFactKind.Gap, null, null, null, null, gap, null, null, null, null);
         }
 
-        //◆ An admitted still: an index row whose role is never VideoOutput, so a role filter can exclude it as a
-        //◆ known nonmatch rather than an unknown.
+        //◆ Invariant:    A still is a known role nonmatch for VideoOutput.
         internal static RecordedEvidence Still(long sequence, string stillId)
         {
             FrameReference frame = new FrameReference(stillId + "-frame", "stills/" + stillId + ".jpg",
@@ -216,7 +206,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return new RecordedEvidence(sequence, EvidenceFactKind.Still, null, null, still, null, null, null, null, null, null);
         }
 
-        //◆ A failed result that also proposes a terminal, so an overview has an actual recorded terminal to carry.
         internal static RecordedCommand FailedResultWithTerminal(long sequence, string admissionId, TerminalOutcome outcome)
         {
             RecordedCommand result = FailedResult(sequence, admissionId, EffectiveClassification.Blocking, 0, true);
@@ -226,7 +215,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 null, null, null, null, null);
         }
 
-        //◆ One observed resource reading, the one evidence source every execution owes.
         internal static RecordedEvidence ResourceSample(long sequence)
         {
             ResourceSample sample = new ResourceSample("tick-" + sequence.ToString(CultureInfo.InvariantCulture),
@@ -239,7 +227,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 null, null, null, null);
         }
 
-        //◆ A gap against the per-run resource obligation: an observed shortfall of the evidence every run owes.
         internal static RecordedEvidence ResourceGap(long sequence, string identity)
         {
             EvidenceObligation obligation = new EvidenceObligation(EvidenceSourceKind.ResourceSeries,
@@ -258,7 +245,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return new RecordedEvidence(sequence, EvidenceFactKind.JobProgress, null, null, null, null, null, null, progress, null, null);
         }
 
-        //◆ An accepted artifact: its availability on disk is not a recorded fact, so a rows read reports it Unknown.
+        //◆ Invariant:    An accepted artifact's recorded binding leaves physical availability unknown.
         internal static RecordedEvidence Artifact(long sequence, string artifactId, string jobId)
         {
             QualifiedArtifact artifact = new QualifiedArtifact(artifactId, jobId, null, "video/mp4", "mp4-baseline-v1",
@@ -266,8 +253,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return new RecordedEvidence(sequence, EvidenceFactKind.QualifiedArtifact, null, null, null, null, null, null, null, artifact, null);
         }
 
-        //◆ An accepted artifact at an exact relative location with an exact accepted content binding, for a case
-        //◆ whose payload is a real file: the recorded address and binding are the file's own, not invented.
         internal static RecordedEvidence ArtifactAt(long sequence, string artifactId, string relativePath,
             ContentBinding content)
         {
@@ -276,15 +261,13 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return new RecordedEvidence(sequence, EvidenceFactKind.QualifiedArtifact, null, null, null, null, null, null, null, artifact, null);
         }
 
-        //◆ One protected window carrying frameCount raw frames. Each frame is one addressable index item, so this
-        //◆ single fact is what a page bound has to be able to split.
+        //◆ Invariant:    Each raw frame is a separate index item so a single window can exceed the page bound.
         internal static RecordedEvidence Window(long sequence, string windowId, int frameCount)
         {
             return WindowOf(sequence, windowId, frameCount, ImmutableArray.Create<MissingExtent>());
         }
 
-        //◆ A window whose own Missing extents record a derived per-window shortage. That shortage is a projection,
-        //◆ not an observed source-loss event, so it must yield no trigger row.
+        //◆ Invariant:    A derived window shortage is not a source-loss observation and yields no trigger.
         internal static RecordedEvidence WindowWithShortage(long sequence, string windowId, int frameCount)
         {
             return WindowOf(sequence, windowId, frameCount, ImmutableArray.Create(
@@ -307,7 +290,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return new RecordedEvidence(sequence, EvidenceFactKind.Window, null, window, null, null, null, null, null, null, null);
         }
 
-        //◆ The expected frame row identity, computed here so the assertions do not restate the projection.
         internal static string FrameIdentity(string windowId, int ordinal)
         {
             return windowId + "-f" + ordinal.ToString(CultureInfo.InvariantCulture);
@@ -320,8 +302,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 default(ImmutableArray<string>), default(ImmutableArray<string>));
         }
 
-        //◆ Constrains availability to Retained, which no recorded fact establishes: every index candidate is
-        //◆ materialized, charged and then excluded as an unknown constrained field.
+        //◆ Invariant:    A Retained availability filter excludes and counts each index row whose availability is
+        //◆               unknown, after charging the fold.
         internal static ReviewFilter RetainedOnly()
         {
             return new ReviewFilter(0, 0, default(ImmutableArray<ArtifactRole>), false, null, null,
@@ -329,7 +311,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 default(ImmutableArray<string>), default(ImmutableArray<string>));
         }
 
-        //◆ One filter per constrained dimension, so each one's applicable groups can be observed on its own.
         internal static ReviewFilter RolesNamed(ArtifactRole role)
         {
             return new ReviewFilter(0, 0, ImmutableArray.Create(role), false, null, null,
@@ -358,7 +339,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 default(ImmutableArray<string>), default(ImmutableArray<string>));
         }
 
-        //◆ Names one derived trigger view identity, so a trigger filter that were silently ignored would show.
         internal static ReviewFilter TriggersNamed(string identity)
         {
             return new ReviewFilter(0, 0, default(ImmutableArray<ArtifactRole>), false, null, null,
@@ -366,7 +346,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 ImmutableArray.Create(identity), default(ImmutableArray<string>));
         }
 
-        //◆ A different filter over the same sources: a continuation formed under one must not bind to the other.
+        //◆ Invariant:    A continuation under one filter does not bind to a different filter over the same source.
         internal static ReviewFilter VideoOutputOnly()
         {
             return new ReviewFilter(0, 0, ImmutableArray.Create(ArtifactRole.VideoOutput), false, null, null,

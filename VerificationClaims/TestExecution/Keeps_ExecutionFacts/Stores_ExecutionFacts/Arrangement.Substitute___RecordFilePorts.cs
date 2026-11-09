@@ -1,4 +1,4 @@
-//◆ Forwards this unit's own file ports to the real Mechanism while recording each actual read range per instance.
+//◆ Scope: Forward healthy Record file calls while counting them and scripting exact faults.
 //◆ Best-known arts: adapter over the real port; mechanical per-instance observation; one named local fault.
 //◇ Minimal sufficiency: a forwarding record of actual offsets replaces a production counter, ETW or a watcher.
 using System;
@@ -12,7 +12,6 @@ using Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts;
 
 namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 {
-    //◆ One actual crossing of the file read port: where it asked, how much it asked for and how much it received.
     internal sealed class ObservedRead
     {
         internal ObservedRead(long offset, int requested, int returned)
@@ -22,16 +21,11 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         internal int Returned { get; }
     }
 
-    //◆ Stands exactly where the unit's own composition puts RecordFiles, holding the real RecordFiles and the real
-    //◆  files it returns. Every call reaches the real Mechanism unchanged except where a case names a fault, so the
-    //◆  bytes, handles and exclusion under proof stay genuinely native.
-    //◇ A fault or a reentrant call arranged here is controlled evidence about this Protocol's ordering. It is not
-    //◇ proof that an operating-system call stalled, that a foreign process progressed, or that a callback joined.
+    //◆ Scope:        Intercept the owning file port and forward healthy submissions to real RecordFiles.
     internal sealed class RecordFilePorts : IRecordFiles
     {
         private readonly RecordFiles _actual;
-        //◆ One list per stream, so a Commands oracle and an Evidence oracle each measure only their own stream's
-        //◆  crossings and neither can be satisfied by the other's traffic.
+        //◆ Invariant:    Count read ranges independently for the two streams.
         private readonly List<ObservedRead> _reads = new List<ObservedRead>();
         private readonly List<ObservedRead> _evidenceReads = new List<ObservedRead>();
         private int _flushFaultsOwed;
@@ -47,8 +41,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         private bool _expireAfterAppendOwed;
         private RecordStream _expireAfterAppendStream;
         private bool _expireNextSubmission;
-        //◆ One stream+offset pair per named read-side standing, so the fault fires exactly where a case names it
-        //◆  (the real next frame's head), never by counting crossings or any clock.
+        //◆ Invariant:    A configured read fault matches exactly one stream and offset.
         private bool _expireReadOwed;
         private RecordStream _expireReadStream;
         private long _expireReadOffset;
@@ -64,43 +57,35 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         internal void ForgetReads() { _reads.Clear(); _evidenceReads.Clear(); }
 
-        //◆ Refuse exactly the next flush without reaching the real one, so the submitted bytes genuinely are not
-        //◆  durable yet and the course must re-flush them before it may answer Existing.
+        //◆ Invariant:    Refuse the next Commands flush without forwarding it.
         internal void FaultNextFlush() { _flushFaultsOwed = 1; }
 
         internal int FlushFaultsOwed { get { return _flushFaultsOwed; } }
 
-        //◆ The same refusal for the Evidence stream's own next flush, counted separately so neither stream's
-        //◆  arranged fault can be consumed by the other's traffic.
+        //◆ Invariant:    The Evidence flush refusal is independent of Commands.
         internal void FaultNextEvidenceFlush() { _evidenceFlushFaultsOwed = 1; }
 
         internal int EvidenceFlushFaultsOwed { get { return _evidenceFlushFaultsOwed; } }
 
-        //◆ Hold the close acknowledgement of every handle this adapter hands out as Owed, across as many attempts as
-        //◆  occur, while still forwarding the real close each time. The hold is global to this adapter, not attached
-        //◆  to one magically selected handle: it is simply withheld from whichever handles are asked to close while
-        //◆  it stands. Only an explicit ReleaseHeldClose lets answers through again, so a held acknowledgement can
-        //◆  never be consumed by an incidental second call.
-        //◇ This is controlled evidence about this Protocol's retention and join ordering. It establishes nothing
-        //◇ about operating-system custody: no handle is actually stuck here.
+        //◆ Meaning:
+        //◆   From:       Owed from this substitute.
+        //◆   Warrants:   It models an unobserved close at the protocol boundary.
+        //◆   Excludes:   A held native handle proved by this signal alone.
         internal void HoldNextCloseOwed() { _closeHeld = true; }
 
         internal bool CloseHeld { get { return _closeHeld; } }
 
         internal void ReleaseHeldClose() { _closeHeld = false; }
 
-        //◆ Actual crossings of the write side, counted per stream: a re-flush with no further append is visible as a
-        //◆ flush whose append count did not move. Flushes stay Commands-scoped and counted only there; the Evidence
-        //◆ stream's own flush fault is armed and consumed independently of that count.
+        //◆ Invariant:    Count Append and Flush separately so re-flush without a new append is visible.
         internal int Appends { get { return _appends; } }
 
         internal int EvidenceAppends { get { return _evidenceAppends; } }
 
         internal int Flushes { get { return _flushes; } }
 
-        //◆ Ask this course to close from inside its own next append to the named stream, while that append's operation
-        //◆  is in flight. Naming the stream is what lets a case reach a Commands append or an Evidence one, since
-        //◆  either may be the next append a course submits.
+        //◆ Invariant:    The reentrant close runs inside the next named stream append, while the protocol still owns
+        //◆               the slot.
         internal void CloseDuringNextAppend(IRecordControl control, RecordStream stream)
         {
             _closeDuringAppend = control;
@@ -140,8 +125,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             else _evidenceAppends++;
         }
 
-        //◇ Both the count and the named fault belong to the Commands stream this adapter observes, so an Evidence
-        //◇ flush can neither move the count nor consume a fault a case armed for Commands.
         private bool TakeFlushFault(RecordStream stream)
         {
             if (stream != RecordStream.Commands)
@@ -156,12 +139,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return true;
         }
 
-        //◆ Run one supplied operation from inside the next handle close this adapter forwards, so a case positively
-        //◆  reaches an overlap at that exact point: the course's own cleanup is part-way through closing a handle
-        //◆  whose end nobody has observed when the second operation arrives. One-shot, consumed before it runs.
-        //◇ The overlap is reentrant on this one thread, so the interleaving is reached deterministically and never by
-        //◇ a sleep, a clock ordinal or a hoped-for scheduling order. It is controlled evidence about this Protocol's
-        //◇ own ordering; a true multithreaded race remains a separate obligation.
+        //◆ Invariant:    Invoke the arranged contender inside the next forwarded handle close to reach the owed-cleanup
+        //◆               interleaving.
         internal void RunDuringNextClose(Action overlap) { _duringNextClose = overlap; }
 
         private void RunOverlapDuringClose()
@@ -172,11 +151,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             overlap();
         }
 
-        //◆ Make this stream's very next native submission, after its NEXT successful Append completes, answer as
-        //◆  an already-lapsed cut: no clock is read and nothing sleeps, so a multi-frame copy meets an honest
-        //◆  Expired mid-copy deterministically, under the SAME original cut the caller supplied. One-shot: armed
-        //◆  once, consumed once.
-        //◇ This is controlled evidence about this Protocol's own ordering, not a genuine operating-system stall.
+        //◆ Invariant:    Arm the expiry after a real successful append, so the next crossing sees it rather than the
+        //◆               append itself.
         internal void ExpireAfterNextAppend(RecordStream stream)
         {
             _expireAfterAppendOwed = true;
@@ -198,8 +174,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return true;
         }
 
-        //◆ Refuse the next crossing at the named stream and offset; every other crossing still reaches the native file.
-        //◇ Controlled protocol evidence, not a kernel stall or elapsed clock.
         internal void ExpireReadAt(RecordStream stream, long offset)
         {
             _expireReadOwed = true;
@@ -207,8 +181,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             _expireReadOffset = offset;
         }
 
-        //◆ The same boundary-armed fault, answering the distinct Cancelled standing instead of Expired, so a case
-        //◆  can assert its own named precedence without reusing or conflating the Expired path.
         internal void CancelReadAt(RecordStream stream, long offset)
         {
             _cancelReadOwed = true;

@@ -1,4 +1,4 @@
-//◆ Operate a browser through the exact provider-issued page capability.
+//◆ Scope: Operate a browser through the exact provider-issued page capability.
 //◆ Best-known arts: capability security; native resource ownership.
 //◇ Minimal sufficiency: the provider owns no record policy or authority to replay effects.
 using System.Collections.Immutable;
@@ -12,216 +12,187 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
     internal interface IChromeProvider
     {
-        //◆ Launches or connects within the owned scope and opens one blank page, so capture can attach
-        //◆  before the authored start location loads (REQ-030). The page capability is returned through `page` only
-        //◆  when the status is Done; SDK objects stay inside the Mechanism. Members are only exact identities this
-        //◆  attempt established through owned launch/registration, including those known before Failed/Unknown/Expired;
-        //◆  never infer no other process from an empty or partial list. Each expected start comes from the actual
-        //◆  creation/pinned-handle route, not a PID re-query. Partial/late setup stays this provider's work, cannot
-        //◆  publish a page after retirement, and is joined by Retire.
-        //◆ diagnostics is a nonnull observation of this returned Open span: explicit NotCollected only
-        //◆  when registration was never reached, Interrupted after late/partial page attachment. A snapshot never
-        //◆  certifies an unreturned native tail. Missing observation means an incomplete answer, not never-attached.
+        //◆ Duty:
+        //◆   Actor:      Provider
+        //◆   Do:         Use the exact owned launch or connection and open blank for capture before navigation
+        //◆               (REQ-030). Keep SDK objects private. Keep partial or late setup until Retire joins it; publish
+        //◆               the page only on Done before retirement.
+        //◆ Meaning:
+        //◆   From:       Open members
+        //◆   Warrants:   Exact identities established through owned launch or pinned registration on any status.
+        //◆   Excludes:   Absence of another process, or identity from PID re-query.
+        //◆ Meaning:
+        //◆   From:       Open diagnostics
+        //◆   Warrants:   Returned span observation. Late attachment is Interrupted; registration never reached is
+        //◆               NotCollected. Missing observation remains incomplete.
+        //◆   Excludes:   Later native-tail completion.
         ProviderStatus Open(BrowserLaunchTerms launch, OwnedScope scope, SessionRef session, MonotonicCut cut, CancellationToken cancellation, out IProviderPage page, out ImmutableArray<ProcessRef> members, out string providerCode, out ProviderDiagnostics diagnostics);
-        //◆ first call closes Open admission; request stop/cleanup of every admitted Open and subscription
-        //◆  even if none returned a page. Done only when all setup, SDK objects, callbacks and disposal actually
-        //◆  joined; otherwise unfinished work stays owned and visible. Each retry uses its own cut and never publishes
-        //◆  late setup.
-        //◆ Answering Done also closes admission of this provider's EVIDENCE callbacks — the screencast frame,
-        //◆  the response, the console/page-error retention, the context closure and the page closure/crash — so a
-        //◆  delegate captured earlier and arriving late is refused before it counts or publishes anything. A
-        //◆  callback already admitted is still joined by that same answer, and the terminal boundary is exactly
-        //◆  this: no further evidence is admitted, NOT that no callback ever runs afterwards. The first-control-loss
-        //◆  observation stays admissible after it, because this provider's own close detaches that handler before
-        //◆  calling it, so a late arrival may be a genuine loss; it is monotone and loss-only, launching no
-        //◆  evidence, effect, resource or task, and its own-close exclusion remains positively attributed only.
-        //◆ retiredScope and retired relay the caller's own just-returned owned-process retirement answer for
-        //◆  the scope this provider was opened in. Both are null when the caller has no such answer to relay: the
-        //◆  first stop fan-out, which runs before any scope retirement, and every direct use that retires nothing.
-        //◆  They are evidence about the exact registered driver's exit and about nothing else. They never stand in
-        //◆  for, shorten or skip this provider's own SDK disposal, callback and profile joins, which Done still
-        //◆  requires in full and separately.
-        //◆ That driver duty has three evidence routes, of equal strength and no others, each an observed
-        //◆  exit of that one exact process. For a driver an owner adopted: this provider released its own pin on
-        //◆  it, which that pin's owner returns only after observing that exact process exit; or the caller relayed
-        //◆  Retired with an established empty StillOwned for the exact scope, matched on kind and identity, that
-        //◆  this provider's driver was successfully registered into, which by that box's own contract establishes
-        //◆  the same observed exit by the owner that still held its handle. For a driver this provider's own
-        //◆  purpose-authentication identified but no owner adopted: this provider observed that exact process
-        //◆  object signal through the wait-and-query pin it had taken for the announced identifier before it
-        //◆  issued its challenge. None of the three is weaker than the others and none is a status relaxation.
-        //◆ An identity its authentication never established is not in that population at all: such a driver
-        //◆  leaves Done unreachable and is reported owed, however its start ended.
-        //◆ A different scope, Owed with any list, an unestablished (default) list, a non-empty list, NoPin,
-        //◆  NotPresent, a disconnect and a returned Dispose are none of them that fact, alone or together. An
-        //◆  established observation is latched, so a later retry never turns it back into an unknown one.
+        //◆ Duty:
+        //◆   Actor:      Provider
+        //◆   Do:         Close Open admission and stop all admitted setup and subscriptions, including failed or late
+        //◆               opens. Each retry uses its own cut without publishing late setup.
+        //◆ Meaning:
+        //◆   From:       Done
+        //◆   Warrants:   SDK setup, tasks, callbacks, disposal and exact driver exit are joined. Close evidence
+        //◆               admission as the same decision. Earlier callbacks stay counted; the first loss-only disconnect
+        //◆               can still arrive.
+        //◆   Excludes:   A returned Dispose, NoPin, NotPresent, disconnect, foreign scope or unestablished ownership
+        //◆               list as exit proof.
+        //◆ Precondition: For a registered driver require exact observed pin release or relayed Retired with present
+        //◆               empty StillOwned from that exact scope kind and identity. For an authenticated unadopted
+        //◆               driver require its pre-challenge retained pin to signal. An unidentified start stays owed.
+        //◆ Invariant:    Relay nothing at first stop fan-out or when the caller lacks a scope answer. A valid relay
+        //◆               establishes driver exit only and cannot replace other joins. Latch established exit across
+        //◆               retries.
         ProviderCloseOutcome Retire(OwnedScope retiredScope, RetireOwnedResult retired, MonotonicCut cut, CancellationToken cancellation);
 
-        //◆ Non-blocking: the console and page-error callbacks this provider retained after afterSequence,
-        //◆  in its own first-observed order across every page it owns, each with the session that produced it and
-        //◆  the receipt reading taken for it. The sequence is stamped under this provider's one gate, so two pages
-        //◆  cannot interleave into the same number, and it is the event's only identity.
-        //◆ Presenting afterSequence acknowledges everything at or below it: only that releases retention and
-        //◆  the console budget. A read alone releases nothing, and no operation boundary releases anything, so an
-        //◆  unacknowledged event cannot be dropped by a new command. The answer always carries its collection
-        //◆  standing, acting-callback count and drop accounting, because an empty list is not a coverage claim.
-        //◆  Retirement clears none of it.
+        //◆ Invariant:    Read retained console/page-error events without blocking. The independent durable cursor,
+        //◆               scope and coverage rules belong to IBrowserSessions.ReadSessionDiagnostics.
         SessionDiagnosticsReading ReadSessionDiagnostics(long afterSequence);
 
-        //◆ Nonblocking reading of this provider's owned leaves, including failed/late setup. No path
-        //◆  escapes. Successful exclusive creation alone grants ownership; refused existing candidates never do.
+        //◆ Meaning:
+        //◆   From:       Owned profile leaves
+        //◆   Warrants:   Exclusive creation grants custody, including late/failed setup. Refused existing leaves remain
+        //◆               foreign.
+        //◆   Excludes:   Physical paths.
         ImmutableArray<BrowserProfileCleanup> ReadProfiles();
-        //◆ Called only by the retirement activity after provider, B1 scope, operations and page uses
-        //◆  actually joined with membership None/Contained. Synchronous filesystem work stays on that activity,
-        //◆  separate from SDK/callback accounting. Each owned leaf is attempted once. Retained means returned
-        //◆  refusal/partial/unknown result with no active disk tail, never absence. Refuse observed reparse storage;
-        //◆  like TemporaryFrames, a check/native-call directory swap is a protected-storage platform limit.
+        //◆ Precondition: Provider, B1 scope, operations and uses joined with containment None or Contained.
+        //◆ Duty:
+        //◆   Actor:      Retirement activity
+        //◆   Do:         Attempt each owned leaf once outside SDK accounting. Refuse observed reparse storage.
+        //◇ Assumption:
+        //◇   Source:     Protected Windows storage
+        //◇   Fact:       A directory swap between validation and native call remains outside this profile.
+        //◆ Meaning:
+        //◆   From:       Retained
+        //◆   Warrants:   Passive returned refusal, partial result or uncertainty.
+        //◆   Excludes:   Absence or an active disk tail.
         ImmutableArray<BrowserProfileCleanup> RemoveOwnedProfiles();
 
-        //◆ Non-blocking: the first control-connection loss of the browser this provider launched or
-        //◆  connected, with its receipt time, recorded by the Mechanism's callback from the start of Open, so a loss
-        //◆  before or without a page is kept. The page shares that one connection. Only a disconnect the provider
-        //◆  positively attributes to its own disconnect request is not a loss; any other or unattributable disconnect
-        //◆  is kept, including one arriving while Retire acts.
+        //◆ Meaning:
+        //◆   From:       ReadDisconnect
+        //◆   Warrants:   First observed control loss and its receipt from Open onward, including before a page or
+        //◆               during retirement.
+        //◆   Excludes:   A disconnect positively attributable to the provider’s own close.
         ProviderDisconnect ReadDisconnect();
 
-        //◆ Non-blocking: how the browser launches this provider submitted are contained (containment
-        //◆  course (a)). It answers over launches only: Contained when every launch it submitted asked B1 for the
-        //◆  scope's own OwnedJob, Partial when any launch did not, and a known root's exit never upgrades Partial.
-        //◆ It is not an answer about every process the provider caused to exist. The SDK driver is a caused
-        //◆  process and not a launch, and its duty is ProviderCloseOutcome.Done's exact authenticated-driver exit.
-        //◆  Retirement requires both answers; neither alone is the whole-browser end.
+        //◆ Invariant:    Read nonblocking containment for submitted browser launches only. Driver exit belongs
+        //◆               independently to Retire.
         BrowserLaunchContainment ReadBrowserLaunchContainment();
     }
 
-    //◆ None: no browser launch was ever submitted. Contained: every launch was submitted with
-    //◆  ProcessContainment.OwnedJob, so whatever that launch created, root and every descendant, is inside the
-    //◆  scope's one B1-owned, no-breakaway Job before it runs (or was never created); B1's Retire answering Retired
-    //◆  for the scope then establishes that all of it ended and was released, under the supported launch profile
-    //◆  (limit at the Protocol's coverage specification). Partial: some launch is not so contained, which makes
-    //◆  RetireBrowser answer Owed whatever the known members' exits, so the whole-browser promise is never weakened
-    //◆  to the known root.
-    //◆ This is a birth-time property of a launch and nothing else: a later registration or an observed exit
-    //◆  never makes a process contained-from-birth, and Contained never means registered.
-    //◆ Describes the launched Chrome tree only. One purpose-authenticated SDK driver's own exit is a
-    //◆  separate population: it is owned by ProviderCloseOutcome.Done's exact authenticated-driver exit, never
-    //◆  by this value. No coverage of arbitrary future SDK descendants is claimed; a new process-producing
-    //◆  route prices and proves its own custody first.
-    //◇ For the only current implementor every launch is submitted with OwnedJob, so it answers None or
-    //◇  Contained and Partial is unreachable through it; the value is kept because a provider that submits an
-    //◇  uncontained launch must have somewhere truthful to say so.
+    //◆ Meaning:
+    //◆   From:       Contained
+    //◆   Warrants:   Every submitted launch requested the scope’s OwnedJob. The whole Chrome tree is contained before
+    //◆               running or was never created. Under the supported profile B1 Retired establishes its exit and
+    //◆               release.
+    //◆   Excludes:   Later adoption or the SDK driver population.
+    //◆ Meaning:
+    //◆   From:       Partial
+    //◆   Warrants:   At least one launch lacked that guarantee. RetireBrowser stays Owed even if every known member
+    //◆               exited.
+    //◆ Invariant:    Current provider returns None or Contained. Any future process-producing route requires its own
+    //◆               custody proof.
     internal enum BrowserLaunchContainment { None, Contained, Partial }
 
-    //◆ One open page. Each call returns only after the provider call has settled or reports
-    //◆  CompletionUnknown; Close reports callbacks still running rather than assuming they stopped. Unsubscribe, Close
-    //◆  and IChromeProvider.Retire request their stop first, whatever the cut or token; those bound only the wait.
+    //◆ Invariant:    Use one open page. Stop requests precede any cut/token observation; those bound waiting only.
+    //◆               Close reports acting callbacks rather than assuming a join.
     internal interface IProviderPage
     {
-        //◆ One pinned locator grammar resolves every acting target and every read target, over the authored
-        //◆  text unchanged. An acting target is counted before anything is dispatched: zero is waited for inside
-        //◆  this call's own cut and answers Expired there (never absence); two or more is Failed with nothing
-        //◆  dispatched; exactly one allows one strict act, dispatched once and never replayed. A count pins no
-        //◆  DOM, so a fault after dispatch stays unknown and is never read as "no effect".
-        //◆ ReplaceText is the one intent whose act is a course rather than a single dispatch: after that same
-        //◆  one resolution it clicks, selects all, deletes and types, in that order and each once, rechecking
-        //◆  loss, the original cut and the token and recomputing the remaining budget before every later step and
-        //◆  stopping at the first that does not complete. EnterText is unchanged and still types into the target
-        //◆  as it is. DeliveryObserved then reports whether ANY step of that course positively completed, the
-        //◆  same meaning it already has for a completed ActivateTarget on the identical click: each step is a
-        //◆  real interaction the page may react to. A course whose first step lapsed or was withdrawn observed
-        //◆  nothing and says so beside its unsettled status, which is never an affirmative no-effect.
+        //◆ Duty:
+        //◆   Actor:      Provider
+        //◆   Do:         Resolve the unchanged authored locator with the common grammar. Poll zero within the cut; two
+        //◆               or more fails before dispatch; one admits one strict dispatch. The count does not pin the DOM.
+        //◆               Post-dispatch fault stays unknown.
+        //◆ Invariant:    ReplaceText resolves once, then clicks, selects all, deletes and types once each under the
+        //◆               remaining original cut, token and liveness. Stop at the first unsettled step. Any positively
+        //◆               completed step establishes delivery; an unsettled first step never establishes no effect.
         ProviderOperationOutcome Execute(CommandIntent intent, string authoredTarget, string value, MonotonicCut cut, CancellationToken cancellation);
-        //◆ Observe only the received typed selection. Expected values and comparison remain with B.
-        //◆  Visibility is one Observed cell "visibility" with actual "true"/"false"; absent and unknown are distinct.
-        //◆  An Attribute selection names its own attribute and refuses an absent name. Its answer is one cell
-        //◆  under that attribute's name: Observed with the attribute's exact text, or Absent with no text when the
-        //◆  element is there and does not set it. A missing element carries no cell at all, so a not-set attribute
-        //◆  and an element that is not there are never one answer.
-        //◆  A ChildElementCount selection answers one Observed cell "childElementCount" holding the target's own
-        //◆  immediate element children as invariant decimal text: no text node and no deeper descendant is counted,
-        //◆  and an element with none observes "0" rather than an absence.
-        //◆  A SelectorMatchCount selection answers one Observed cell "selectorMatchCount" holding how many
-        //◆  elements the authored target itself matched, as invariant nonnegative decimal text. It is answered
-        //◆  from the same one evaluation before any single-element rule, so zero matches observes "0" rather
-        //◆  than a missing target and several matches observes that number rather than a refused ambiguity;
-        //◆  hidden matches are counted and no visibility or control state enters it. An evaluation that could
-        //◆  not be run stays unknown and never answers zero.
-        //◆  A TextProbeFull or TextProbePartial selection names both probe sides and refuses an absent one. It
-        //◆  answers one Observed cell, "selfOrChildValueOrTextFull" or "selfOrChildValueOrTextPartial", holding
-        //◆  "true" or "false": whether any node of the target's descendant-or-self carries ProbeValue as its
-        //◆  normalized @value or ProbeText as its normalized text, by equality or by containment. "false" is
-        //◆  established only by an evaluation that completed; a missing target carries no cell, a duplicate is
-        //◆  refused and an engine that could not evaluate the predicate is unknown. No matched node, no candidate
-        //◆  text and no count is reported, so the one cell is the whole answer.
+        //◆ Invariant:    Provider observes the typed selection; expected values and comparison stay with Browser.
+        //◆ Meaning:
+        //◆   From:       Observed attribute
+        //◆   Warrants:   One cell with exact text, or an explicit Absent cell when the element exists without that
+        //◆               attribute. Missing element has no cell; absent attribute name is refused.
+        //◆ Meaning:
+        //◆   From:       ChildElementCount
+        //◆   Warrants:   One invariant decimal childElementCount cell for immediate element children. Zero is a value.
+        //◆ Meaning:
+        //◆   From:       SelectorMatchCount
+        //◆   Warrants:   One invariant decimal selectorMatchCount cell before strict single-target checks, including
+        //◆               hidden, zero and duplicate matches. A failed evaluation is unknown.
+        //◆ Meaning:
+        //◆   From:       Visibility
+        //◆   Warrants:   One visibility cell with observed true/false; absent or unknown is separate.
+        //◆ Meaning:
+        //◆   From:       Text probe
+        //◆   Warrants:   Exactly one boolean full/partial cell for descendant-or-self normalized value or text,
+        //◆               equality or containment respectively. Supply both sides. Only completed evaluation establishes
+        //◆               false; missing has no cell, duplicates are refused, unreadable is unknown.
+        //◆   Excludes:   Matched node, candidate text or count.
         ProviderObservation Observe(BrowserReadSelection selection, string authoredTarget, MonotonicCut cut, CancellationToken cancellation);
-        //◆ BeginSubscription must succeed before callback registration begins. Keep that reservation
-        //◆  through partial registration, every callback and disposal; EndSubscription only after all actually joined,
-        //◆  including a callback suspended before entering ingress. Refused reservation registers nothing.
-        //◆  Unsubscribe/Close/Retire drive all of this even when Subscribe failed or never returned a usable page.
-        //◆  Frames enter the ingress the composition gave the provider; each carries `session` (and its execution id),
-        //◆  assigned before Open.
-        //◆ An ask that names a session and is not confirmed Done ATTEMPTS exactly one provider Degradation,
-        //◆  of unknown count with no established loss extent or receipt: the session's capture is unestablished,
-        //◆  which no frame or count can state, and no caller payload carries it. Reservation taken or not: a cut
-        //◆  that lapsed first, a refused ingress reservation and a cast that never started all leave capture
-        //◆  unestablished. Only two asks attempt nothing, because nothing of this session's capture failed in
-        //◆  them: one refused because another ask already holds or is taking the reservation, and one refused by
-        //◆  a retired provider, whose own retirement answer is then the terminal evidence.
-        //◆ The attempt is best effort under the ingress's own admission order, and its answer is not read: an
-        //◆  accepted report conveys only that unknown count and extent, never that it was durably recorded. A
-        //◆  sealed queue refuses it and keeps its already final summaries; a never-bound or not-yet-activated
-        //◆  queue answers NotStarted, having no configured capture to disclose. Each is left as that uncertainty
-        //◆  rather than retried, re-reported or written anywhere else.
+        //◆ Duty:
+        //◆   Actor:      Provider
+        //◆   Do:         Reserve ingress before SDK registration. Hold through partial setup, every callback and
+        //◆               disposal. End once actually joined, even after failed Subscribe or missing page. Frames retain
+        //◆               their exact assigned session and execution.
+        //◆ Duty:
+        //◆   Actor:      Provider
+        //◆   Do:         Attempt one StartUnconfirmed degradation for an unconfirmed ask naming a session, with unknown
+        //◆               count, source and receipt, even when no reservation was taken. Skip a duplicate/pending
+        //◆               reservation or retired provider. Leave the ingress response unjudged; never retry or publish
+        //◆               elsewhere.
+        //◆ Meaning:
+        //◆   From:       Degradation admission
+        //◆   Warrants:   A report reached ingress.
+        //◆   Excludes:   Durable capture or any established count or extent.
         ScreencastOutcome Subscribe(FrameBounds bounds, SessionRef session, MonotonicCut cut, CancellationToken cancellation);
-        //◆ seals and returns only the preceding provider-window facts (never idle console text), then
-        //◆  starts one operation span and its cumulative independent quotas. Non-blocking, no provider mutation.
+        //◆ Invariant:    Seal and return preceding HTTP-window facts, then start a bounded operation span without
+        //◆               mutating the provider.
         ImmutableArray<DiagnosticEntry> BeginOperationSpan();
-        //◆ seals this operation once, returning its undrained entries/final omission marker and actual
-        //◆  whole/partial/never-attached collection. Starts bounded idle admission; no response/body wait or effect.
+        //◆ Invariant:    Seal the operation once, return its undrained HTTP entries, omission marker and actual
+        //◆               collection, then open idle admission. No response/body wait.
         ProviderDiagnostics EndOperationSpan();
         ProviderCloseOutcome Unsubscribe(MonotonicCut cut, CancellationToken cancellation);
         ProviderCloseOutcome Close(MonotonicCut cut, CancellationToken cancellation);
 
-        //◆ Non-blocking: the first closure or crash of this page that the provider reported (its
-        //◆  page-closed event), with its receipt time. It is left out only when the provider positively distinguishes
-        //◆  it as the completion of Mega's own Close (that call's own answer), never merely because Mega's Close or
-        //◆  Retire was acting when it arrived.
+        //◆ Meaning:
+        //◆   From:       ReadPageClosed
+        //◆   Warrants:   First observed closure or crash with receipt. Suppress only a positively confirmed own Close
+        //◆               completion.
+        //◆   Excludes:   Attribution from concurrent Close or Retire.
         ProviderPageClosure ReadPageClosed();
     }
 
-    //◆ Closed (Open only): the browser this attempt launched closed, or its control connection was lost,
-    //◆  before Open settled, as an actual provider or native observation established; ReadDisconnect keeps that loss.
-    //◆  Without such an observation Open answers Unknown or Failed, never Closed.
+    //◆ Meaning:
+    //◆   From:       Closed Open
+    //◆   Warrants:   Actual launched-browser closure or control loss before settlement; retain the loss.
+    //◆   Excludes:   Unobserved failure or unavailability.
     internal enum ProviderStatus { Done, Failed, Unknown, Expired, Closed }
-    //◆ the call's own settlement as the provider reported it. Completed and Failed are its settled answer
-    //◆  (the only ones that make CompletionObserved true), whenever they arrive. Expired: the call returned at its cut
-    //◆  unsettled. ConnectionLost: the call ended because the browser's control connection was lost (its completion
-    //◆  unknown). PageClosed: the call's page closed under it. CompletionUnknown: unknown for any other reason (a
-    //◆  generic provider unavailability included); never a loss.
+    //◆ Invariant:    Completed and Failed are settled provider answers regardless of arrival time. Expired means
+    //◆               unsettled at the cut. ConnectionLost and PageClosed name actual own-call loss; generic
+    //◆               CompletionUnknown does not.
     internal enum ProviderOperationStatus { Completed, Failed, CompletionUnknown, ConnectionLost, PageClosed, Expired }
 
     internal sealed class ProviderOperationOutcome
     {
         internal ProviderOperationOutcome(ProviderOperationStatus status, bool deliveryObserved, string providerCode, ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection collection) { Status = status; DeliveryObserved = deliveryObserved; ProviderCode = providerCode; Diagnostics = diagnostics; Collection = collection; }
         internal ProviderOperationStatus Status { get; }
-        //◆ the provider observed this call's mutation delivered to the page, from its own answer, on any
-        //◆  status; never inferred from issuance, from the call having been made or from a later observation.
         internal bool DeliveryObserved { get; }
         internal string ProviderCode { get; }
         internal ImmutableArray<DiagnosticEntry> Diagnostics { get; }
-        //◆ the Mechanism's own console-subscription fact over this call's span: from the operation's
-        //◆  BeginOperationSpan (for its first call) or the end of the same operation's previous call, to this call's
-        //◆  return; time before the operation is never included. Observed: attached and unbroken through the whole
-        //◆  span; Interrupted: attached late in it, lost, or lost and reattached; NotCollected: not attached at any
-        //◆  point of it. Independent of Status.
+        //◆ Meaning:
+        //◆   From:       Operation collection
+        //◆   Warrants:   HTTP diagnostic standing for this call’s span since BeginOperationSpan or the previous call.
+        //◆               Observed means attached and unbroken. Interrupted means collection was late, lost or
+        //◆               reattached. NotCollected means attachment never stood. Independent of operation status.
+        //◆   Excludes:   Session console or page-error coverage.
         internal DiagnosticsCollection Collection { get; }
     }
 
     internal sealed class ProviderObservation
     {
         internal ProviderObservation(ProviderOperationStatus status, ImmutableArray<CommandDetail> details, ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection collection, string providerCode) { Status = status; Details = details; Diagnostics = diagnostics; Collection = collection; ProviderCode = providerCode; }
-        //◆ the entries received over this call's span (the Mechanism's cursor, so overlapping reads never
-        //◆  repeat an entry), and the collection fact over that same span (as for ProviderOperationOutcome.Collection).
+        //◆ Invariant:    Operation HTTP entries follow the mechanism’s cursor, so overlap does not repeat an entry.
         internal ImmutableArray<DiagnosticEntry> Diagnostics { get; }
         internal DiagnosticsCollection Collection { get; }
         internal ProviderOperationStatus Status { get; }
@@ -243,7 +214,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         internal int CallbacksStillRunning { get; }
     }
 
-    //◆ a detached diagnostic tail and the actual collection over that operation; immutable snapshots.
     internal sealed class ProviderDiagnostics
     {
         internal ProviderDiagnostics(ImmutableArray<DiagnosticEntry> entries, DiagnosticsCollection collection) { Entries = entries; Collection = collection; }

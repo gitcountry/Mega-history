@@ -1,4 +1,4 @@
-//◆ Owns one outstanding platform JPEG decode on its native thread.
+//◆ Scope: Owns one outstanding platform JPEG decode on its native thread.
 //◆ Best-known arts: thread affinity; structured resource lifetime.
 //◇ Minimal sufficiency: one decode at a time; no decoder pool.
 using System;
@@ -8,29 +8,8 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
 {
-    //◆ the platform decoder is GDI+ (gdiplus.dll), driven only from this instance's owner thread: the
-    //◆  thread starts at the first admitted Decode, starts GDI+ there before its first decode, and shuts GDI+ down
-    //◆  there when retirement finds no decode pending; then it ends. A decode creates the image from an in-memory
-    //◆  stream of the exact bytes and reads its raw format and size. A failed step's status or exception is judged
-    //◆  by DecoderFailure, and the work is always finished. A width or height beyond Int32 is Undecodable. The facts
-    //◆  established are format and dimensions only. GDI+ that cannot start, or a missing platform entry point, is
-    //◆  Unavailable. Format names: JpegFacts.DecodedFormat for JPEG, "png", "gif", "bmp", otherwise "other".
-    //◆ Each submitted work carries the ORIGINAL cut and token of the call that was admitted, and the owner
-    //◆  thread reads them again, elapsed first, before EVERY new native submission it makes: the platform
-    //◆  startup, the memory stream, the image creation, each metadata read and the pixel lock. A work whose
-    //◆  budget ended while it was queued starts nothing at all; an admitted step that finishes late carries
-    //◆  nothing further; a caller still holding the slot authorizes none of it.
-    //◆ Admission gates only NEW submissions. Whatever was already acquired is this owner's own to give
-    //◆  back, and that release runs whatever the cut says. Each release's own returned status is read, and
-    //◆  what the provider refuses to give up is retained exactly as it was left - see _strandedToken.
-    //◇ A decode also locks the image's pixels, so the decoder processes the image.
-    //◇ GDI+ answers Decoded for truncated or corrupt entropy data inside an intact SOI/EOI frame, so JPEG integrity
-    //◇  rests on JpegFacts' frame and the producer digest, not on this decode.
-    //◆ Decode checks the original cut and cancellation, elapsed first, before submitting (Expired, or
-    //◆  Unavailable when withdrawn), then waits for the owner thread within the cut; when the cut lapses or the caller
-    //◆  withdraws first it answers Unfinished and the decode keeps the slot until it returns. Retire waits within its
-    //◆  cut for any held decode and the teardown; withdrawal or a lapse while the owner thread still acts answers
-    //◆  Owed; a cut already lapsed on entry establishes nothing (Expired) unless the decoder never started.
+    //◆ Invariant:    The dedicated thread owns GDI+ from startup to retirement and shuts it down only after releasing
+    //◆               its acquired objects.
     internal sealed class DecodedImage : IDecodedImage
     {
         private static readonly Guid JpegRaw = new Guid("b96b3cae-0728-11d3-9d7b-0000f81ef32e");
@@ -46,13 +25,10 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
         private Work _pending;
         private Work _held;
         private bool _retiring = false;
-        //◆ The owner thread's own observed termination. Kept so a later retirement needs no second join
-        //◆  or release; it does not answer for that call's own cut.
         private bool _joined;
-        //◆ What one release actually refused to give up, retained exactly as the provider left it: the
-        //◆  startup token, and whatever image or stream still stands beneath it. While the token here is
-        //◆  nonzero no decode is admitted, GDI+ is not shut down, no retirement claims Retired, and nothing
-        //◆  uncertain is replayed. Only this process ending releases it.
+        //◆ Invariant:    An unestablished release leaves the owner holding its startup token and any surviving image or
+        //◆               stream for the life of the process. That custody prevents new decode, release replay and GDI+
+        //◆               shutdown.
         private IntPtr _strandedImage;
         private IntPtr _strandedStream;
         private IntPtr _strandedToken;
@@ -67,8 +43,6 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             Work work;
             lock (_gate)
             {
-                //◆ Unresolved native custody refuses new work for the same reason it refuses shutdown:
-                //◆  nothing further is submitted over objects the provider would not give up.
                 if (_retiring || _strandedToken != IntPtr.Zero) return Facts(ImageDecodeStatus.Unavailable);
                 if (_held != null)
                 {
@@ -83,9 +57,6 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
                     _owner = new Thread(Own) { IsBackground = true, Name = "Mega decoded image owner" };
                     _owner.Start();
                 }
-                //◆ This call's OWN original cut and token travel with the work, so the owner thread
-                //◆  admits every later native submission against the same budget that admitted this one -
-                //◆  never against a fresh one, and never on the strength of this caller still waiting.
                 work = new Work(bytes, cut, cancellation);
                 _held = work;
                 _pending = work;
@@ -107,17 +78,17 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             }
         }
 
-        //◆ Never started: nothing native to join, so Retired at once regardless of the cut - the one
-        //◆  exception to elapsed-first, because there is nothing here for it to be about.
-        //◆ Unresolved native custody: Owed for as long as this process runs, and closing that admission
-        //◆  wakes the owner so an idle thread can still end while those resources stay owed.
-        //◆ Otherwise this call's own cut is read, elapsed first, whether the owner must still be joined
-        //◆  here or its termination is already an established fact: lapsed is Expired, withdrawn is Owed,
-        //◆  live is Retired. The kept join spares a second release; it never outranks a budget.
-        //◆ Entry-Expired closes no admission, so a later call with a fresh budget can still retire this
-        //◆  owner. Any other outcome closes admission (a later Decode answers Unavailable).
-        //◆ The first successful Join is rechecked against the SAME cut and token before any terminal,
-        //◆  because the bounded wake rounds a part millisecond upward.
+        //◆ Meaning:
+        //◆   From:       Retirement of an owner that never started.
+        //◆   Warrants:   Retired and closed admission regardless of the caller's cut.
+        //◆ Meaning:
+        //◆   From:       Retirement of a started owner with an elapsed cut at entry.
+        //◆   Warrants:   Expired without closing admission.
+        //◆ Duty:
+        //◆   Actor:      The decoder's retirement operation.
+        //◆   Do:         Report Owed if the wait to join lapses or is withdrawn. After an observed join, recheck this
+        //◆               call's cut and token, elapsed first, before reporting Failed for stranded custody or Retired
+        //◆               after clean teardown.
         public DecodeRetirement Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             Thread owner;
@@ -157,8 +128,6 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             }
         }
 
-        //◆ a wake interval for the remaining cut within Monitor.Wait's range; every wake rechecks elapsed
-        //◆  time first.
         private static TimeSpan Bounded(TimeSpan remaining)
         {
             TimeSpan interval = MonotonicCut.ArmInterval(remaining);
@@ -186,9 +155,6 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
                     work = _pending;
                     _pending = null;
                 }
-                //◆ The platform startup is itself a native submission, so it is admitted against this
-                //◆  work's own original cut and token like every other - a queued work whose budget ended
-                //◆  before this thread first ran starts nothing at all.
                 ImageDecodeFacts facts = Refused(work);
                 if (facts == null)
                 {
@@ -205,8 +171,6 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
                     Monitor.PulseAll(_gate);
                 }
             }
-            //◆ GDI+ requires its objects gone before shutdown, so retained custody keeps this token alive
-            //◆  deliberately. This thread still ends; what it leaves is owed, not hidden.
             if (started && !Stranded()) GdiplusShutdown(token);
             lock (_gate)
             {
@@ -214,9 +178,11 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             }
         }
 
-        //◆ null while this work's OWN original cut and token still admit a new native submission;
-        //◆  otherwise the facts to answer with, elapsed first. It gates only new submissions: cleanup of what
-        //◆  is already acquired is this owner's own obligation and runs whatever this answers.
+        //◆ Duty:
+        //◆   When:       Before each new native submission, including platform startup.
+        //◆   Actor:      The decoder owner.
+        //◆   Do:         Check the work's original cut and token, elapsed first. Cleanup of acquired resources proceeds
+        //◆               independently of that check.
         private ImageDecodeFacts Refused(Work work)
         {
             CutEnd end = work.Cut.End(_time.GetElapsedTime(work.Cut.EntryTimestamp), work.Cancellation.IsCancellationRequested);
@@ -225,14 +191,11 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             return null;
         }
 
-        //◆ Whether this owner still holds something a release actually refused to give up.
         private bool Stranded()
         {
             lock (_gate) return _strandedToken != IntPtr.Zero || _strandedImage != IntPtr.Zero || _strandedStream != IntPtr.Zero;
         }
 
-        //◆ Retains, once, exactly what a refusing release left behind, so it is neither released again on
-        //◆  an unknown effect nor quietly dropped. The first such release is the one this owner keeps.
         private void Strand(IntPtr image, IntPtr stream, IntPtr token)
         {
             lock (_gate)
@@ -261,10 +224,13 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             }
         }
 
-        //◆ Every call below that submits NEW native work is preceded by this work's own original cut and
-        //◆  token, elapsed first - the memory stream, the image creation, EACH metadata read and the pixel
-        //◆  lock - because an admitted step can itself finish late and must not carry the next one.
-        //◆ Whatever was acquired is released in Release whatever this answers, cut or no cut.
+        //◆ Meaning:
+        //◆   From:       GDI+ format and size queries and a successful read-only pixel lock on the exact bytes.
+        //◆   Warrants:   Decoded format and dimensions for that candidate.
+        //◆   Excludes:   Integrity of the JPEG entropy stream.
+        //◇ Assumption:
+        //◇   Source:     Observed GDI+ behavior with an intact SOI/EOI frame.
+        //◇   Fact:       GDI+ can accept truncated or corrupt JPEG entropy data.
         private ImageDecodeFacts Measure(Work work, IntPtr token)
         {
             IntPtr stream = IntPtr.Zero;
@@ -321,15 +287,15 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             }
         }
 
-        //◆ Gives back exactly what this decode acquired, in the order the provider's own ownership
-        //◆  requires, reading each release's own returned status instead of assuming it:
-        //◆  - a nonzero unlock leaves the bits possibly still held, so the image is NOT disposed beneath
-        //◆    them and both it and its stream are retained;
-        //◆  - a nonzero dispose leaves the image possibly still alive, so the stream the bitmap holds is NOT
-        //◆    released beneath it and both are retained;
-        //◆  - a release that escapes instead of answering retains whatever still stands at that point.
-        //◆ Nothing refused is asked again, and the decode's own facts stay as they were: only retirement
-        //◆  speaks for cleanup uncertainty.
+        //◆ Duty:
+        //◆   Actor:      The decoder owner.
+        //◆   Do:         Give back the pixel lock, image and stream in that order, even after the cut. Honor unlock and
+        //◆               dispose statuses. If a release fails or escapes, keep the resources that still stand and do
+        //◆               not release a dependency beneath them.
+        //◆ Meaning:
+        //◆   From:       A decode with an unestablished release.
+        //◆   Warrants:   Retirement reports the cleanup uncertainty. The decode's own observed facts remain as
+        //◆               established.
         private void Release(IntPtr image, IntPtr stream, IntPtr token, bool holding, ref Locked locked)
         {
             try
@@ -346,8 +312,6 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
                         Strand(image, stream, token);
                         return;
                     }
-                    //◆ Established gone, so it is no longer this owner's to retain or report: only what
-                    //◆  still stands reaches the record below.
                     image = IntPtr.Zero;
                 }
                 if (stream != IntPtr.Zero) Marshal.Release(stream);
@@ -381,8 +345,6 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
                 Cancellation = cancellation;
             }
             internal byte[] Bytes { get; }
-            //◆ The ORIGINAL cut and token of the call that was admitted, carried across the queue so the
-            //◆  owner thread admits every later native submission against the same budget - never a fresh one.
             internal MonotonicCut Cut { get; }
             internal CancellationToken Cancellation { get; }
             internal bool Done { get; private set; }

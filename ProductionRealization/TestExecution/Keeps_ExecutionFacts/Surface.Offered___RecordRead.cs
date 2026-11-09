@@ -1,4 +1,4 @@
-//◆ Read fixed authenticated fact prefixes through bounded forward-only readers.
+//◆ Scope: Read fixed authenticated fact prefixes through bounded forward-only readers.
 //◆ Best-known arts: sequential streaming; immutable prefix identity; bounded pages.
 //◇ Minimal sufficiency: no reader mutation, public census, projection registry or per-key genesis scan.
 using System.Threading;
@@ -9,22 +9,34 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
 {
     public interface IRecordRead
     {
-        //◆ readRoot selects physical bytes; copied sources retain original binding and exact prefix digests unchanged.
-        //◆ Read the existing execution header, never create it; only Record decodes its binding for folder discovery.
+        //◆ Invariant:    ReadRoot selects physical bytes. A copied source keeps its original binding and exact prefix
+        //◆               digests.
+        //◆ Scope:
+        //◆   Owns:       Discover the existing header and decode its binding for folder discovery.
+        //◆   Excludes:   Creating a header or source.
         ActivationRead DiscoverActivation(StorageRoot root, string executionId, MonotonicCut cut,
             CancellationToken cancellation);
         ActivationRead ReadActivation(StorageRoot readRoot,
             ExecutionBinding binding,
             MonotonicCut cut,
             CancellationToken cancellation);
-        //◆ Keep valid Commands when Evidence is absent or damaged: Read/Missing/null is lazy absence;
-        //◆ Incomplete or Unavailable/Corrupt/null is damage, never an empty healthy Evidence source.
-        //◆ FinalizedCommands ends exactly after Finalized, unlike current Commands which may include operational tail.
+        //◆ Meaning:
+        //◆   From:       A usable Commands prefix beside absent or damaged Evidence.
+        //◆   Warrants:   Read with Missing and no Evidence prefix means lazy absence. Incomplete or Unavailable with a
+        //◆               damage fault discloses damage while preserving usable Commands.
+        //◆   Excludes:   A healthy empty Evidence source.
+        //◆ Meaning:
+        //◆   From:       FinalizedCommands.
+        //◆   Warrants:   It ends immediately after Finalized. Current Commands can extend farther for operational
+        //◆               facts.
         SourceRead ReadSources(StorageRoot readRoot,
             ExecutionBinding binding,
             MonotonicCut cut,
             CancellationToken cancellation);
-        //◆ Origin only: deny-writer exclusion validates actual live release, never a copied package's readable files.
+        //◆ Meaning:
+        //◆   From:       Origin deny-writer exclusion.
+        //◆   Warrants:   It establishes actual live release.
+        //◆   Excludes:   Release inferred from readable files at a copied root.
         ReleaseRead ReadReleasedHandoff(ExecutionBinding binding, RecordPrefix commands,
             MonotonicCut cut, CancellationToken cancellation);
         RecordReadStatus OpenCommands(StorageRoot readRoot, RecordPrefix prefix, out ICommandFactReader reader,
@@ -33,15 +45,18 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             MonotonicCut cut, CancellationToken cancellation);
     }
 
-    //◆ Both cursors keep the original cut for each native read; uncancellable storage may overrun it under A32.
-    //◆ A later Expired/Cancelled answer retains decoded facts and the exact next sequence for a retry.
+    //◆ Invariant:    Each native read shares its caller's original cut. Expired or Cancelled preserves decoded facts
+    //◆               and the exact next sequence.
+    //◇ Assumption:
+    //◇   Source:     PRODUCT A32, uncancellable native storage.
+    //◇   Fact:       An admitted native read can overrun the observation cut.
     public interface ICommandFactReader
     {
         CommandPage ReadNext(int maximumFacts, long maximumBytes, MonotonicCut cut, CancellationToken cancellation);
         ReaderCloseAnswer Close(MonotonicCut cut, CancellationToken cancellation);
     }
 
-    //◆ The same cursor law as ICommandFactReader.ReadNext, on its own Evidence prefix.
+    //◆ Invariant:    The Evidence reader follows the same cut and resume law over its own prefix.
     public interface IEvidenceFactReader
     {
         EvidencePage ReadNext(int maximumFacts, long maximumBytes, MonotonicCut cut, CancellationToken cancellation);

@@ -1,4 +1,4 @@
-//◆ Derives persisted monotonic coordinates and same-domain durations without guessing source time.
+//◆ Scope: Derives persisted monotonic coordinates and same-domain durations without guessing source time.
 //◆ Best-known arts: integer unit conversion; explicit clock domains.
 //◇ Minimal sufficiency: no floating-point conversion or UTC-derived duration.
 using System;
@@ -7,22 +7,14 @@ namespace Mega.SharedPrimitives.Derives_ObservationTiming
 {
     public static class ObservedDuration
     {
-        //◆ a persisted monotonic coordinate counts 100-nanosecond units (TimeSpan ticks, 10^7 per second)
-        //◆  from its clock domain's own origin. The origin is arbitrary, so a coordinate alone means nothing; only a
-        //◆  difference between two coordinates of one domain is a duration. A domain is one producing clock: the one
-        //◆  TimeProvider of one process run, named by an opaque namespace its process acquired once. Repeated readings
-        //◆  of that clock share the domain; independently started processes never do; a stored coordinate keeps its
-        //◆  domain whoever reads it. A cloned live process or VM duplicates the namespace with all other state and is
-        //◆  outside this. A source clock that cannot be converted into the domain (a browser's own timestamps, for
-        //◆  example) gives SourceKnown false, never a guessed tick. Raw TimeProvider timestamps are never persisted;
-        //◆  MonotonicCut keeps them process-local.
+        //◆ Meaning:
+        //◆   From:       Persisted monotonic coordinate.
+        //◆   Warrants:   100 ns units from the origin of its named producing clock.
+        //◆   Excludes:   Elapsed time without a second coordinate from the same domain.
         public const long UnitsPerSecond = TimeSpan.TicksPerSecond;
 
-        //◆ floor(timestamp * 10^7 / timestampFrequency): exact for every input, a negative timestamp
-        //◆  included, with no intermediate overflow and no floating point. The conversion adds at most one unit of
-        //◆  error, and an observation's Precision is never finer than max(1 unit, 1 / timestampFrequency).
-        //◆ Precondition: timestampFrequency is positive (ArgumentException otherwise) and the floor fits a
-        //◆  long (OverflowException otherwise).
+        //◆ Invariant:    Floor the exact timestamp × 10^7 / frequency, including negative timestamps.
+        //◆ Precondition: Frequency is positive and the floored result fits in Int64.
         public static long ToPersistedUnits(long timestamp, long timestampFrequency)
         {
             if (timestampFrequency <= 0) throw new ArgumentException("The timestamp frequency must be positive.", nameof(timestampFrequency));
@@ -57,15 +49,10 @@ namespace Mega.SharedPrimitives.Derives_ObservationTiming
             return checked(whole * UnitsPerSecond + fraction);
         }
 
-        //◆ later minus earlier, from SourceTick when both sources are known and ReceiptTick otherwise, as
-        //◆  Observed; Unavailable when the clock domains differ or either domain is empty. Never derived from UTC.
-        //◆ the result is the delta only; Measured carries no uncertainty. Its uncertainty is
-        //◆  earlier.Precision plus later.Precision, read from the two inputs, which every consumer keeps (they are the
-        //◆  persisted observations it shows and orders). Order by time holds only when the delta's magnitude exceeds
-        //◆  that sum; otherwise the two are unordered by time, and a per-execution sequence (the record's revision or
-        //◆  command order) decides.
-        //◆ A null or empty domain, a domain mismatch and a delta that does not fit a TimeSpan are all
-        //◆  Unavailable; a negative delta stays negative.
+        //◆ Meaning:
+        //◆   From:       Observed duration.
+        //◆   Warrants:   Signed same-domain delta, from source ticks if both are known and receipt ticks otherwise.
+        //◆   Excludes:   UTC-derived time or a guarantee of order within the inputs’ combined precision.
         public static Measured<TimeSpan> Between(ObservationTime earlier, ObservationTime later)
         {
             var unavailable = new Measured<TimeSpan>(Disposition.Unavailable, TimeSpan.Zero);

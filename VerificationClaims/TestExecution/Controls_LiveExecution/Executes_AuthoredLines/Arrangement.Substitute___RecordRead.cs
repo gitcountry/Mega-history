@@ -1,4 +1,4 @@
-//◆ Scripts one bounded Commands prefix read and counts the reads, so an ordinary line's rescan is observable.
+//◆ Scope: Scripts bounded Commands-prefix reads and counts access.
 //◆ Best-known arts: recording test double; bounded forward-only paging with an observed close.
 //◇ Minimal sufficiency: one scripted prefix replaces real record files, framing and activation headers.
 using System.Collections.Generic;
@@ -10,9 +10,10 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
-    //◆ Scripted port, not the real record: no durable prefix, digest or exclusion is established here. Only the
-    //◆ activation header and the Commands prefix this owner declares it may read are answered; every other read
-    //◆ refuses loudly so an unexpected history scan fails instead of passing silently.
+    //◆ Meaning:
+    //◆   From:       The scripted activation and Commands prefix.
+    //◆   Warrants:   Which reads the line asked for. Unoffered reads throw.
+    //◆   Excludes:   Durability, digest verification or native exclusion.
     internal sealed class ScriptedRecordRead : IRecordRead
     {
         private readonly List<RecordedCommand> _facts = new List<RecordedCommand>();
@@ -29,20 +30,19 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         internal RecordReadStatus ActivationStatus { get; set; }
         internal RecordReadStatus OpenStatus { get; set; }
-        //◆ The status of the one answered page; End completes the prefix, Read leaves it partial and never ends.
+        //◆ Meaning:
+        //◆   From:       The scripted page status.
+        //◆   Warrants:   End completes this prefix. Read leaves it partial.
         internal RecordReadStatus PageStatus { get; set; }
-        //◆ The answer of every close this reader is not explicitly scripted for.
         internal ReaderCloseStatus CloseStatus { get; set; }
         internal int ActivationReads { get; private set; }
         internal int OpenedCommandReaders { get; private set; }
         internal int ReaderCloses { get { return _reader == null ? 0 : _reader.Closes; } }
 
-        //◆ Script consecutive close answers for the one reader this substitute opens, so an Owed close followed by
-        //◆ a later Retired one is the port's own offered sequence rather than a thrown or missing answer.
+        //◆ Invariant:    Script separate close answers for one retained reader, including Owed followed by Retired.
         internal void ScriptClose(ReaderCloseStatus status) { _closeStatuses.Enqueue(status); }
 
-        //◆ A completed result row for this exact command, as a reopened prefix would decode it, with the accepted
-        //◆ terminal the record latched beside it.
+        //◆ Invariant:    Return the exact stored command result and accepted terminal in the scripted prefix.
         internal void ScriptStoredResult(CommandAdmission admission, ObjectiveResultKind kind,
             ContinuationKind continuation, TerminalSnapshot terminal)
         {
@@ -112,8 +112,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             throw new System.InvalidOperationException("this line owner never reads Evidence");
         }
 
-        //◆ Answers its scripted facts once and then its scripted end or partial status; every close is counted and
-        //◆ answered from its own scripted order, so a retained unretired reader is visible to the assertion.
+        //◆ Invariant:    Return scripted facts once and then the arranged end or partial status. Count every close
+        //◆               separately.
         private sealed class ScriptedCommandFactReader : ICommandFactReader
         {
             private readonly ImmutableArray<RecordedCommand> _facts;

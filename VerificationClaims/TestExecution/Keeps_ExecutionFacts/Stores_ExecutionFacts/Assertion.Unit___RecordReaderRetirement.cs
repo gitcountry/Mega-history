@@ -1,4 +1,4 @@
-//◆ Proves close retains custody during a pending native data read and releases it afterward.
+//◆ Scope: Proves close retains custody during a pending native data read and releases it afterward.
 //◆ Best-known arts: real-effect testing, independent negative control, owned cleanup.
 //◇ Minimal sufficiency: one quiet native case tests both stock file share modes.
 using System;
@@ -22,8 +22,13 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             _output = output;
         }
 
-        //◆ One ordinary synchronous data read keeps close owed on the same handle in both stock share modes.
-        //◇ A same-runtime metadata-only control distinguishes the measured native data-read interval.
+        //◆ Scope:
+        //◆   Owns:       Observe the same handle report Owed during a positively reached native data read, then Retired
+        //◆               and exclusive reopen in both share modes.
+        //◆   Excludes:   A race before native read admission.
+        //◇ Reason:
+        //◇   Choice:     Run a same-runtime metadata-only control.
+        //◇   Because:    It distinguishes the measured native data-read interval from unrelated thread activity.
         [Fact]
         public void ReaderClose_RemainsOwedUntilItsOwnNativeCustodyEnds()
         {

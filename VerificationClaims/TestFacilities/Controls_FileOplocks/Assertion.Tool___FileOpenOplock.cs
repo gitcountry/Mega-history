@@ -1,4 +1,4 @@
-//◆ Calibrates held file opens, no-open silence and refused oplock acquisition.
+//◆ Scope: Calibrates held file opens, no-open silence and refused oplock acquisition.
 //◆ Best-known arts: positive and negative calibration; bounded real-effect tests.
 //◇ Minimal sufficiency: One owned file and explicit threads avoid machine-wide blocking.
 using System;
@@ -12,9 +12,7 @@ using Xunit;
 
 namespace Mega.Tests.TestFacilities.Controls_FileOplocks
 {
-    //◆ Every wait is bounded by a watchdog of this test, independent of the facility. Each other open
-    //◆  runs on its own thread, so a held open never blocks the test thread; disposal closes every oplock first, so
-    //◆  each held open ends before the owned directory is removed.
+    //◆ Invariant:    Each wait uses a watchdog independent of the facility, and the competing open has its own thread.
     public sealed class FileOpenOplockToolTest : IDisposable
     {
         private const int ErrorFileNotFound = 2;
@@ -48,8 +46,9 @@ namespace Mega.Tests.TestFacilities.Controls_FileOplocks
             Assert.Equal(Content.Length, opening.Result);
         }
 
-        //◇ The paired negative: with no other open, no break is reported; the same oplock then reports the
-        //◇  first open that does arrive, so its silence was not a dead request.
+        //◇ Reason:
+        //◇   Choice:     Observe silence before submitting the competing open.
+        //◇   Because:    The same oplock subsequently signals its break.
         [Fact]
         public void FileOpenOplock_ReportsNoBreak_WhileNoOtherOpenArrives()
         {
@@ -65,7 +64,9 @@ namespace Mega.Tests.TestFacilities.Controls_FileOplocks
             Assert.Equal(Content.Length, opening.Result);
         }
 
-        //◇ Another handle kept open on the file refuses every grant; once it closes, the same file is granted.
+        //◇ Reason:
+        //◇   Choice:     Hold an extra file handle for the refused-grant case.
+        //◇   Because:    Closing that handle lets the same file serve as a grant control.
         [Fact]
         public void FileOpenOplock_Open_FailsTheSetup_WhenARefusalPersists()
         {
@@ -102,8 +103,9 @@ namespace Mega.Tests.TestFacilities.Controls_FileOplocks
             Assert.Empty(Directory.GetFileSystemEntries(_directory));
         }
 
-        //◇ Windows finishes deleting a file only when its last handle closes (a scanner can hold one for a
-        //◇  moment), so removal is retried for at most 2 s; a hold that outlasts it is reported, never ignored.
+        //◇ Reason:
+        //◇   Choice:     Bound the deletion retries.
+        //◇   Because:    Windows completes deletion after the last handle closes.
         public void Dispose()
         {
             var problems = new List<string>();
@@ -151,7 +153,9 @@ namespace Mega.Tests.TestFacilities.Controls_FileOplocks
             return opening;
         }
 
-        //◆ An unexpected grant is closed at once and answers no refusal, which fails the case.
+        //◆ Duty:
+        //◆   Actor:      The calibration
+        //◆   Do:         Close an unexpected grant immediately and report that the refusal did not occur.
         private static Exception Refusal(string path)
         {
             try

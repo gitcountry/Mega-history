@@ -1,4 +1,4 @@
-//◆ Owns an isolated evidence-candidate directory and reports refused teardown deletion.
+//◆ Scope: Owns an isolated evidence-candidate directory and reports refused teardown deletion.
 //◆ Best-known arts: per-case filesystem isolation; fail-visible cleanup.
 //◇ Minimal sufficiency: one case root; no machine-wide cleanup.
 using System;
@@ -7,8 +7,6 @@ using System.Threading;
 
 namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
 {
-    //◇ Anything left under the isolated output also fails the acceptance run, which hashes every file
-    //◇  under out-x\bin before and after; this setup reports it first, against the case that owned the root.
     internal sealed class OwnedEvidenceRoot : IDisposable
     {
         private const string Prefix = "evidence-";
@@ -32,8 +30,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
             return file;
         }
 
-        //◇ Windows finishes deleting a file only when its last handle closes (a scanner can hold one for a
-        //◇  moment), so removal is retried for at most 2 s; a hold that outlasts it is reported, never ignored.
+        //◇ Reason:
+        //◇   Choice:     Retry removal after transient sharing failures.
+        //◇   Because:    A Windows sharing hold can outlast a single deletion attempt.
         public void Dispose()
         {
             if (_disposed) return;

@@ -1,4 +1,4 @@
-//◆ Correlates exact process observations and derives one resource sample.
+//◆ Scope: Correlates exact process observations and derives one resource sample.
 //◆ Best-known arts: ports and adapters; pure interval reduction.
 //◇ Minimal sufficiency: no loss cache; callers retain their first loss.
 using System;
@@ -15,9 +15,8 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         private readonly IHostCounters _counters;
         private readonly TimeProvider _time;
 
-        //◆ Admit and answer under the original cut/token, elapsed first. Preserve native SourceTime and Observed.
-        //◆ Missing, duplicate or foreign rows make the whole reading Unavailable; counters never imply Exited.
-        //◇ Consumers retain and deduplicate their first loss; this reader owns no cache or durable state.
+        //◆ Invariant:    Admission and answer use the original cut, elapsed first. Preserve the native source and
+        //◆               finding times.
         internal HostObservation(IHostCounters counters, TimeProvider time) { _counters = counters; _time = time; }
 
         public ObserveProcessesResult ObserveProcesses(ObserveProcessesRequest request, CancellationToken cancellation)
@@ -75,7 +74,9 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             return new MachineSampleResult(ReadingStatus.Found, sample);
         }
 
-        //◆ no raw reading established: null, never a reading with a substituted timestamp or domain.
+        //◆ Meaning:
+        //◆   From:       Null ReadClock result.
+        //◆   Warrants:   No raw reading was established.
         public ClockReading ReadClock()
         {
             RawClock clock = _counters.ReadClock();
@@ -83,8 +84,7 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             return new ClockReading(clock.Timestamp, ClockCoordinates.Finding(clock, _time.TimestampFrequency));
         }
 
-        //◆ exactly one row per requested process, in request order, each naming that exact process (PID and
-        //◆  start time).
+        //◆ Invariant:    Rows must match the request position by PID and creation time, one row per position.
         private static bool Matches(ImmutableArray<ProcessRef> requested, ImmutableArray<ProcessCounter> rows)
         {
             if (rows.IsDefault || rows.Length != requested.Length) return false;

@@ -1,4 +1,4 @@
-//◆ Shared row-shape and line-construction primitives both fixture vocabularies genuinely need.
+//◆ Scope: Shared row-shape and line-construction primitives both fixture vocabularies genuinely need.
 //◆ Best-known arts: pure functional core; one shared primitive instead of a cross-vocabulary call.
 //◇ Minimal sufficiency: names no command spelling and knows neither vocabulary, so it adds no second parser.
 using System;
@@ -31,8 +31,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return new BrowserReadSelection(kind, null, null, ImmutableArray<string>.Empty);
         }
 
-        //◆ whole decimal digits at most bound; -1 for anything else (empty, a sign, a fraction,
-        //◆  a separator, another digit form, or too large). Each caller supplies its own bound.
+        //◆ Invariant:    Return ASCII decimal digits within the supplied bound. Return -1 for empty, malformed or
+        //◆               over-bound text.
         internal static long Digits(string field, long bound)
         {
             if (string.IsNullOrEmpty(field)) return -1;
@@ -48,8 +48,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return value;
         }
 
-        //◆ Nothing the predicate can ask for: empty, or only the four characters XML whitespace normalization
-        //◆  collapses. Every other space, U+00A0 included, is real text here.
+        //◆ Meaning:
+        //◆   From:       XmlBlank true.
+        //◆   Warrants:   The field is empty or entirely the four XML whitespace characters. NBSP remains real text.
         internal static bool XmlBlank(string field)
         {
             for (int at = 0; at < field.Length; at++)
@@ -60,8 +61,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return true;
         }
 
-        //◆ Precondition: 0 <= start, length >= 0, start + length <= text.Length. Built one code unit at a
-        //◆  time into a fresh local buffer (a pure Computation kind admits no Substring).
+        //◆ Precondition: Nonnegative start and length, with start + length within text.Length.
+        //◇ Reason:
+        //◇   Choice:     Copy code units into a local buffer.
+        //◇   Because:    The pure Computation kind does not admit Substring.
         internal static string CopyText(string text, int start, int length)
         {
             char[] buffer = new char[length];
@@ -69,9 +72,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return new string(buffer);
         }
 
-        //◆ The closed alias set of the Property field: the three named reads select their own kind
-        //◆ and carry no attribute name, and every other spelling is the DOM attribute of that exact name.
-        //◆ Precondition: the field is non-empty (Refusal).
+        //◆ Precondition:
+        //◆   Requires:   A nonempty property field.
+        //◆   By:         Vocabulary refusal before translation.
+        //◆ Invariant:    textContent, value and childElementCount select named read kinds with no attribute name. Every
+        //◆               other property is an exact DOM attribute name.
         internal static BrowserReadSelection ObservedProperty(string property)
         {
             if (Is(property, "textContent")) return Selection(BrowserReadKind.TextContent);
@@ -81,8 +86,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 ImmutableArray<string>.Empty, property);
         }
 
-        //◆ REQ-022: the authored Command, OriginalFields and coordinates are always the row's own, from
-        //◆  row.Cells[0] and row.Cells, independent of the typed intent/target/value a caller supplies here.
+        //◆ Invariant:    REQ-022 keeps Command, OriginalFields and coordinates from the authored row, independently of
+        //◆               the supplied typed intent, target and value.
         internal static AuthoredLine Line(ScriptRowRequest row, string authoredId, CommandIntent intent, WaitIntent wait, TimeSpan? timeout, string target, string value, ImmutableArray<string> expected, string rowKey, BrowserReadSelection selection, ImmutableArray<bool> expectedPatternFlags = default(ImmutableArray<bool>))
         {
             return new AuthoredLine(authoredId, row.Row, row.Cells[0], intent, wait, timeout, target, value, expected, row.Group, row.Page, row.Cells, rowKey, selection, expectedPatternFlags: expectedPatternFlags);

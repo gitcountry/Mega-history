@@ -1,4 +1,4 @@
-//◆ Keep one active authored line, timeout snapshot and its original unsettled observations.
+//◆ Scope: Retains one active authored line, its frozen settings and unsettled original observations.
 //◆ Best-known arts: explicit state transitions; immutable retry values; bounded custody.
 //◇ Minimal sufficiency: one current line replaces a work registry and unbounded deferred result queue.
 using System;
@@ -14,16 +14,15 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
     internal sealed class LineStanding
     {
-        //◆ One line's own owed facts: the exact admitted command with its original raw result or uncertainty, and
-        //◆ the one observed boundary cause. Each slot is resubmitted unchanged and cleared only once accepted.
+        //◆ Invariant:    Keep the exact admitted result or uncertainty and observed cause. Resubmit unchanged and clear
+        //◆               each only on acceptance.
         private sealed class Owed
         {
             internal CommandReference Command;
             internal bool CommandFactOwed;
             internal string AttemptId;
-            //◆ True while this fact's attempt provenance is still unresolved: its provider never answered and the
-            //◆ bounded probe has not yet established whether a stored issuance names an attempt. It is submitted
-            //◆ only once resolved, so no unknown grant is ever written as an issuance or as its absence.
+            //◆ Invariant:    A missing provider reply keeps attempt provenance unresolved until a bounded probe
+            //◆               establishes the stored issuance or its absence.
             internal bool AttemptUnresolved;
             internal ObjectiveResult Result;
             internal UncertaintyKind Uncertainty;
@@ -31,13 +30,12 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             internal LifecycleFact Participant;
         }
 
-        //◆ The execution's ambient operation setting and its winning source, received from this unit's own
-        //◆ composition; the pure rules stay the one home of the initial values until an authored set or reset wins.
+        //◆ Invariant:    Retain the ambient timeout and winning source from composition until an authored set or reset
+        //◆               wins.
         private TimeSpan _timeout;
         private string _timeoutSource;
-        //◆ The execution's ambient verification point, beside the ambient operation setting and owned the same
-        //◆ way: one authored setting row raises it, and any accepted timeout set or reset clears it. It is not a
-        //◆ second budget and never replaces _timeout or its source.
+        //◆ Invariant:    The ambient verification point is independent of the timeout budget and source. An accepted
+        //◆               timeout set or reset clears it.
         private bool _point;
 
         private string _sessionId;
@@ -46,9 +44,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         private string _activeRequestId;
 
-        //◆ The ONE current request, frozen before its first admission submit: its binding, its complete prepared
-        //◆ meaning and admission, its original arrival and line cut, and the ambient snapshot that meaning was
-        //◆ prepared from, so a matching re-ask re-drives exactly these values instead of preparing new ones.
+        //◆ Invariant:    Freeze binding, complete prepared meaning, admission, arrival, cut and ambient snapshot before
+        //◆               first submission. Re-ask uses those same values.
         private ExecutionBinding _pendingBinding;
         private string _pendingRequestId;
         private CommandPreparation _pendingPreparation;
@@ -60,15 +57,15 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         private string _pendingTimeoutSource;
         private bool _pendingPoint;
         private bool _pendingAdmitted;
-        //◆ This request's answer is the record's own already stored result for its exact command. It stands on the
-        //◆ frozen request, not on one call's local work, so a later equal request re-reads that same stored command
-        //◆ instead of answering unestablished forever.
+        //◆ Invariant:    An existing-result standing is retained on the frozen request. A later equal request can
+        //◆               re-read that exact stored command.
         private bool _pendingStoredConclusion;
 
         private Owed _owed;
         private ILineFactRecording _facts;
-        //◆ The one native reader custody slot, kept outside the per-line Owed record so a newly admitted line can
-        //◆ never displace an earlier unretired reader. This owner never calls it.
+        //◇ Reason:
+        //◇   Choice:     Keep native reader custody outside the per-line fact slot.
+        //◇   Because:    A later authored line cannot displace an earlier unretired reader.
         private ICommandFactReader _owedReader;
 
         private ExecutionBinding _lastBinding;
@@ -80,8 +77,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         private bool _lastPoint;
         private LineAnswer _lastAnswer;
 
-        //◆ One immutable loss-to-command pair, published and read as a single reference so a concurrent reader can
-        //◆ never observe one half of it: a known sequence always arrives with the command it was established for.
+        //◆ Invariant:    Publish loss sequence and exact command as one immutable pair.
         private sealed class Attribution
         {
             internal Attribution(long loss, CommandReference command) { Loss = loss; Command = command; }
@@ -102,15 +98,16 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         internal bool CurrentPoint { get { return _point; } }
         internal string CurrentSessionId { get { return _sessionId; } }
 
-        //◆ The exact observed pair of the one active session, or absent while none is established.
+        //◆ Meaning:
+        //◆   From:       The active-session slot.
+        //◆   Warrants:   The exact observed pair, or absence when none is established.
         internal ObservedSession CurrentSession
         {
             get { return _sessionId == null ? null : new ObservedSession(_sessionId, _sessionOccurrence); }
         }
 
-        //◆ Held only so this line's own owed facts reach the same fact owner that received the request; this owner
-        //◆ never calls it. It is kept until that request's proposal and facts are settled, so a later caller's
-        //◆ sink never takes over an outstanding request's own facts.
+        //◆ Invariant:    The original sink receives the request's own owed facts. A later caller cannot replace it
+        //◆               during settlement.
         internal ILineFactRecording Recording { get { return _facts; } }
 
         internal void RetainRecording(ILineFactRecording facts)
@@ -119,11 +116,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             _facts = facts;
         }
 
-        //◆ A new line begins only while nothing is owed: one original unsettled line, never a work registry. A
-        //◆ frozen current request may only be re-driven, never begun again or displaced, so no line begins while
-        //◆ it stands. Unretired reader custody is deliberately NOT a gate here: it is this owner's own native
-        //◆ close debt, reported separately, and it never denies an otherwise admissible authored line.
-        //◆ Precondition: the caller serializes requests, so beginning never races another line's settlement.
+        //◆ Precondition: The caller serializes requests for this execution.
+        //◆ Invariant:    Begin a distinct line only after its predecessor's facts settle. Re-drive rather than replace
+        //◆               a frozen request. Reader close alone does not deny a line.
         internal bool TryBegin(string requestId)
         {
             if (_owed != null || _pendingRequestId != null) return false;
@@ -137,16 +132,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             _owed.Command = command;
         }
 
-        //◆ Custody closes only once nothing is owed; the begun request's frozen snapshot stays until the next line
-        //◆ begins, so this line's own answer is still remembered for an exact re-ask.
+        //◆ Invariant:    Close fact custody only when none remains. Keep the frozen answer until another line begins.
         internal void EndAfterSettlement()
         {
             _owed = null;
         }
 
-        //◆ Freeze the one current request before its first admission submit. Precondition: only the request this
-        //◆ owner actually began may be frozen, so no proposal is ever attributed to another line. The ambient
-        //◆ snapshot is the one its meaning was just prepared from, before any of its own work changes it.
+        //◆ Precondition: Only the begun request may be frozen. Its ambient snapshot comes from preparation before the
+        //◆               line changes it.
         internal void FreezePendingRequest(ExecutionBinding binding, string requestId,
             CommandPreparation prepared, CommandAdmission admission, MonotonicCut cut, ClockReading arrival)
         {
@@ -171,18 +164,17 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         internal MonotonicCut PendingCut { get { return _pendingCut; } }
         internal ClockReading PendingArrival { get { return _pendingArrival; } }
 
-        //◆ Only an actually acknowledged admission admits the provider step; nothing else marks it.
+        //◆ Invariant:    Only acknowledged admission permits the provider step.
         internal void MarkPendingAdmitted() { _pendingAdmitted = true; }
 
         internal bool PendingPresentsStoredConclusion { get { return _pendingStoredConclusion; } }
 
-        //◆ Set only from the record's own ExistingResult answer for this exact command, and cleared only when that
-        //◆ stored conclusion actually becomes this request's stable answer.
+        //◆ Invariant:    Mark an existing result from the record's own answer. Clear it only when the stored conclusion
+        //◆               becomes the stable answer.
         internal void MarkPendingPresentsStoredConclusion() { _pendingStoredConclusion = true; }
 
-        //◆ Retain the original binding and complete authored value; compare by value, never request ID alone.
-        //◆ The acknowledged pending request becomes this owner's one completed answer and its slot closes, so a
-        //◆ later exact re-ask presents that stable answer instead of proposing or dispatching anything again.
+        //◆ Invariant:    Store the exact binding and complete authored value with the answer. An equal re-ask cannot
+        //◆               propose or dispatch again.
         internal void RememberPendingAnswer(LineAnswer answer)
         {
             if (_pendingRequestId == null) return;
@@ -205,9 +197,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         internal LineAnswer LastAnswer { get { return _lastAnswer; } }
 
-        //◆ A pending request is re-driven only for an equal binding, request id and complete authored value. The
-        //◆ same id with a changed binding or changed authored value conflicts before any completion; another id is
-        //◆ simply absent here and is refused separately while this request stands.
+        //◆ Invariant:    Re-drive pending work only on equal binding, request ID and full authored value. The same ID
+        //◆               with changed input conflicts. A different ID cannot displace it.
         internal LineReplayStanding ReadPendingRequest(ExecutionBinding binding, string requestId, AuthoredLine line)
         {
             if (_pendingRequestId == null || line == null || requestId == null) return LineReplayStanding.Absent;
@@ -219,8 +210,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 ? LineReplayStanding.Exact : LineReplayStanding.Conflict;
         }
 
-        //◆ A reused ID with changed authored values is Conflict, with no new proposal or effect; terminal control is
-        //◆ separate.
+        //◆ Invariant:    A conflicting reuse cannot propose or dispatch. Current terminal control remains independent.
         internal LineReplayStanding ReadLastAnswer(ExecutionBinding binding, string requestId, AuthoredLine line,
             out LineAnswer answer)
         {
@@ -252,8 +242,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             get { return _owed == null ? UncertaintyKind.None : _owed.Uncertainty; }
         }
 
-        //◆ The raw conclusion and observed times are retained exactly as the provider supplied them; a resubmission
-        //◆ never reads a later clock or calls a provider again.
+        //◆ Invariant:    Keep the provider's raw conclusion and observed times. Resubmission cannot resample time or
+        //◆               repeat the call.
         internal void RetainOwedResult(string attemptId, ObjectiveResult result)
         {
             if (_owed == null) return;
@@ -279,7 +269,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         internal bool OwedAttemptUnresolved { get { return _owed != null && _owed.AttemptUnresolved; } }
 
-        //◆ Only an actually established provenance resolves it: the exact stored attempt, or its complete absence.
+        //◆ Invariant:    Resolve owed attempt provenance only from the exact stored attempt or its established absence.
         internal void ResolveOwedAttempt(string attemptId)
         {
             if (_owed == null) return;
@@ -308,52 +298,47 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             if (_owed != null) _owed.Participant = null;
         }
 
-        //◆ The exact reader whose own Close has not answered Retired, or absent when this owner owns none.
         internal ICommandFactReader OwedReader { get { return _owedReader; } }
 
-        //◆ Take custody of the exact reader whose close is unestablished; a requested close or an absent exception
-        //◆ never ends it. Precondition: the caller opens no reader while this slot is occupied, so no retained
-        //◆ reader is ever replaced or dropped unobserved.
+        //◆ Precondition: Open no reader while this slot holds one. Keep the exact reader whose close was unestablished.
         internal void RetainOwedReader(ICommandFactReader reader)
         {
             _owedReader = reader;
         }
 
-        //◆ Only that reader's own Retired answer releases this custody; nothing else clears the slot.
+        //◆ Invariant:    Only that reader's own Retired answer clears custody.
         internal void SettleReaderAfterRetirement()
         {
             _owedReader = null;
         }
 
-        //◆ Only a loss positively named by this command's own provider answer is attributed; one established pair is
-        //◆ retained, so any other sequence stays unknown instead of borrowing the latest line.
+        //◆ Invariant:    Attribute only the exact sequence the command's own provider answer named. Keep one pair.
         internal void RetainAttribution(CommandReference command, long lossSequence)
         {
             if (command == null || lossSequence <= 0) return;
             _attributed = new Attribution(lossSequence, command);
         }
 
-        //◆ Reads the published pair once, so the answer is always that pair's own command. Side-effect-free and
-        //◆ nonblocking: it is safe to ask while this owner is inside a fact-owner call.
+        //◆ Invariant:    Read the coherent attribution pair once without waiting or side effects, including from a
+        //◆               fact-owner call.
         internal CommandReference ReadAttributedCommand(long lossSequence)
         {
             Attribution known = _attributed;
             return known != null && lossSequence > 0 && known.Loss == lossSequence ? known.Command : null;
         }
 
-        //◆ Reserve this request's admission ordinal without consuming it: a retry of the same frozen proposal keeps
-        //◆ that reserved ordinal, and a proposal that provably never landed leaves it free for the next request.
+        //◆ Invariant:    Reserve the same ordinal across exact proposal retries. A proposal proved unaccepted leaves
+        //◆               its ordinal free.
         internal long ReserveSequence() { return _nextSequence; }
 
-        //◆ Advance once, and only on an actually acknowledged admission, so no two admitted commands share an
-        //◆ ordinal and no uncertain acceptance consumes one.
+        //◆ Invariant:    Consume the ordinal once on acknowledged admission.
         internal void AdvanceSequenceOnAcknowledgement()
         {
             if (_pendingAdmission != null && _pendingAdmission.Reference.Sequence == _nextSequence)
                 _nextSequence = _nextSequence + 1;
         }
 
-        //◆ Only a confirmed establishment or end changes the one active session, by its exact observed pair.
+        //◆ Invariant:    Change active session only on confirmed establishment or end of its exact observed pair.
         internal void AcceptSession(string sessionId, int occurrence)
         {
             _sessionId = sessionId;
@@ -366,9 +351,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             _sessionOccurrence = 0;
         }
 
-        //◆ An accepted timeout set or reset wins the ambient budget and its source, and clears the verification
-        //◆ point with them: one authored setting owns both, so no point survives a line that just restated the
-        //◆ execution's own budget.
+        //◆ Invariant:    An accepted timeout set or reset updates budget and source and clears the verification point.
         internal void AcceptTimeout(TimeSpan timeout, string source)
         {
             _timeout = timeout;
@@ -376,7 +359,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             _point = false;
         }
 
-        //◆ Raise the ambient verification point and leave the budget and its source exactly as they stand.
+        //◆ Invariant:    Raising the verification point preserves the budget and source.
         internal void AcceptPoint()
         {
             _point = true;

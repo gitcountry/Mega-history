@@ -1,4 +1,4 @@
-//◆ Close Evidence before releasing Commands exclusion, preserving every actually acting native operation.
+//◆ Scope: Close Evidence before releasing Commands exclusion, preserving every actually acting native operation.
 //◆ Best-known arts: owner-driven shutdown; reverse acquisition order; join before resource release.
 //◇ Minimal sufficiency: one explicit retirement course replaces epoch grants and a separate cleanup registry.
 using System.Threading;
@@ -8,9 +8,14 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 {
     internal sealed class RecordRetirement : IRecordRetirement
     {
-        //◆ Evidence closes first and Commands exclusion is released only after it has actually ended, so a reader that
-        //◆  witnesses the released writer handle can rely on Evidence custody having ended too. A file whose own native
-        //◆  operation is still acting stays Owed and nothing further is released; a file never opened needs no close.
+        //◆ Duty:
+        //◆   Actor:      Record retirement.
+        //◆   Do:         Close Evidence and establish the end of its native custody before releasing Commands
+        //◆               exclusion.
+        //◆ Meaning:
+        //◆   From:       Owed native work.
+        //◆   Warrants:   The still-acting file remains owned and no further handle is released. A file never opened
+        //◆               needs no close.
         public RecordCloseAnswer Close(IRecordFile commands, IRecordFile evidence, MonotonicCut cut,
             CancellationToken cancellation)
         {

@@ -1,4 +1,4 @@
-//◆ Checks native process facts and owned-process recovery on exact live or exited Windows children.
+//◆ Scope: Checks native process facts and owned-process recovery on exact live or exited Windows children.
 //◆ Best-known arts: real-OS integration tests; exact-identity observations.
 //◇ Minimal sufficiency: host reads launch/kill nothing; ownership cases end only adopted children.
 using System;
@@ -42,8 +42,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        //◇ The held pin keeps the exited process object, so the same pid still opens to the same start time and
-        //◇  observes Exited.
+        //◇ Reason:
+        //◇   Choice:     Keep the original pin while observing a second open of the exited process.
+        //◇   Because:    The held pin keeps the exited process object, so the same pid still opens to the same start
+        //◇               time and observes Exited.
         [Fact]
         public void ObserveExit_AnswersExited_WithTheExitCode_OnceTheProcessEnded_WhilePinned()
         {
@@ -69,7 +71,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        //◆ Real handles; only the cut's clock is controlled, and no timer is ever armed or delivered.
+        //◆ Invariant:    Real handles; only the cut's clock is controlled, and no timer is ever armed or delivered.
         [Fact]
         public void ObserveExitAndPin_LapseOrWithdrawal_AnswerBeforeNativeWork_ElapsedFirst()
         {
@@ -99,8 +101,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        //◇ Use pid 0x7FFFFFFE, which Windows never issues (pids are multiples of four and far below
-        //◇  this), so the open itself is refused with the system's no-such-process answer.
+        //◇ Assumption:
+        //◇   Source:     The test’s Windows PID assumption.
+        //◇   Fact:       Use pid 0x7FFFFFFE, which Windows never issues (pids are multiples of four and far below
+        //◇               this), so the open itself is refused with the system's no-such-process answer.
         [Fact]
         public void Pin_AnswersAbsentWithoutACapability_ForAPidNoProcessHas()
         {
@@ -113,8 +117,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(87, absent.Win32Error);
         }
 
-        //◇ A leak of one handle per call would add a thousand to the count; other cases running in
-        //◇  parallel move it by far less.
+        //◇ Reason:
+        //◇   Choice:     Compare handle counts across one thousand ObserveSelf calls.
+        //◇   Because:    A leak of one handle per call would add a thousand to the count; other cases running in
+        //◇               parallel move it by far less.
         [Fact]
         public void ObserveSelf_MatchesAPinOfThisProcess_AndIssuesNoHandle()
         {
@@ -153,10 +159,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
     }
 
-    //◇ OwnedProcesses over the actual host and system clock, with only a recorder between them; every
-    //◇  child is a real process of this test executable. Registration, intervention and retirement act through the
-    //◇  retained handle only, and each child's own Job tells the product's kill (exit 137, no cleanup of its own)
-    //◇  apart from the child ending by itself (exit 23).
+    //◇ Reason:
+    //◇   Choice:     Record calls around the real Windows host.
+    //◇   Because:    The test Job distinguishes a product kill (137) from the child’s own end (23).
     public sealed class NativeOwnedProcessesUnitTest : IDisposable
     {
         private const int KillExitCode = 137;
@@ -216,9 +221,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             host.Release(keeper);
         }
 
-        //◇ After child exit, Job completion and release of all held handles, wait until the PID no longer names it.
-        //◇ Re-registering that exact identity must answer AlreadyExited (absent or reused PID), with no
-        //◇ pin/member/kill/exit observation.
+        //◇ Reason:
+        //◇   Choice:     Wait for an independently observed gone or reused PID before re-registering.
+        //◇   Because:    After child exit, Job completion and release of all held handles, wait until the PID no longer
+        //◇               names it. Re-registering that exact identity must answer AlreadyExited (absent or reused PID),
+        //◇               with no pin/member/kill/exit observation.
         [Fact]
         public void Register_RealChildThatEndedAndIsGone_AnswersAlreadyExited_ForItsRecordedIdentity()
         {
@@ -249,9 +256,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Empty(processes.ReadMembers(_scope).Members);
         }
 
-        //◇ The seam for a reused pid: the recorded identity is a live child's pid with another start time,
-        //◇  as if an earlier process had held that pid. The child now holding it is pinned only to read its start time
-        //◇  and released: never adopted, killed or observed for exit, and it runs on to its own exit.
+        //◇ Reason:
+        //◇   Choice:     Pair a live PID with a different expected start time.
+        //◇   Because:    The actual holder’s pin may establish identity but cannot be adopted, stopped or observed for
+        //◇               exit.
         [Fact]
         public void Register_RealPidHeldWithAnotherStartTime_AnswersAlreadyExited_AndNeverActsOnTheHolder()
         {
@@ -272,9 +280,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(OwnedChildSetup.ExitCode, child.Finish().ExitCode);
         }
 
-        //◇ This test process's own current identity is refused Invalid; an earlier identity of its pid (an
-        //◇  hour before its start) answers AlreadyExited with no action on this process; a pid no process has answers
-        //◇  AlreadyExited from its Absent pin.
+        //◇ Reason:
+        //◇   Choice:     Compare this host’s exact identity with an earlier birth time and an absent PID.
+        //◇   Because:    This test process's own current identity is refused Invalid; an earlier identity of its pid
+        //◇               (an hour before its start) answers AlreadyExited with no action on this process; a pid no
+        //◇               process has answers AlreadyExited from its Absent pin.
         [Fact]
         public void Register_RealSelf_IsRefusedInvalid_WhileAnEarlierIdentityOfItsPidAndAnAbsentPid_AnswerAlreadyExited()
         {
@@ -318,8 +328,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.True(recorder.Released.Single().Handle.IsClosed);
         }
 
-        //◇ The recorder moves only the test clock after the real Create, so the result is ready only after the caller's
-        //◇  cut lapsed.
+        //◇ Reason:
+        //◇   Choice:     Move only the controlled clock after the real Create returns.
+        //◇   Because:    The recorder moves only the test clock after the real Create, so the result is ready only
+        //◇               after the caller's cut lapsed.
         [Fact]
         public void Launch_RealLateCreation_TakesTheUnpublishedCleanup_AndKillsThroughItsHandle()
         {
@@ -365,9 +377,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Empty(processes.ReadMembers(_scope).Members);
         }
 
-        //◇ The refusal and its exactly permitted twin: a worker whose DACL lacks PROCESS_TERMINATE is never
-        //◇  adopted and runs on; a worker whose DACL grants exactly the control rights is adopted and then retired
-        //◇  through the retained handle.
+        //◇ Reason:
+        //◇   Choice:     Use query-only and exact-control DACL twins.
+        //◇   Because:    Denied terminate rights leave a live child unowned. Exact rights permit adoption and observed
+        //◇               retirement.
         [Fact]
         public void Register_RealProcessWithoutTerminateRights_IsUnavailable_WhileExactControlRightsAdoptAndRetire()
         {

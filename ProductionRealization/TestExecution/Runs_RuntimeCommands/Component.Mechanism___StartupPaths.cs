@@ -1,4 +1,4 @@
-//◆ Own canonical physical-path validation and any native validation that returns late.
+//◆ Scope: Admits canonical physical paths and owns any native validation that returns late.
 //◆ Best-known arts: native boundary validation; owned cleanup.
 //◇ Minimal sufficiency: one path course rejects unsafe or missing deployment paths without repairing them.
 using System;
@@ -11,8 +11,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     internal sealed class StartupPaths : IStartupPaths
     {
         private readonly TimeProvider _time;
-        //◆ Nonzero while a native existence probe has been submitted and has not returned, so Retire never
-        //◆  claims settled over a check that may still be acting.
+        //◆ Invariant:    A submitted native probe keeps retirement owed until that probe actually returns.
         private int _active;
 
         public StartupPaths(TimeProvider time)
@@ -21,10 +20,15 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             _time = time;
         }
 
-        //◆ Admit only an existing path of the requested kind on a fixed, removable or RAM drive.
-        //◆ Classify the drive before probing existence. Refuse any reparse point, including the target.
-        //◇ Check from the root down because probing below an unchecked ancestor could follow a redirect.
-        //◇ This check cannot prevent a redirect introduced before a later open.
+        //◆ Duty:
+        //◆   Actor:      Startup path owner.
+        //◆   Do:         Classify the drive before probing existence. Admit an existing path of the requested kind on a
+        //◆               fixed, removable or RAM drive. Check for reparse points from root through target and refuse
+        //◆               any one.
+        //◆ Meaning:
+        //◆   From:       A successful path check.
+        //◆   Warrants:   The checked components admitted the path at observation.
+        //◆   Excludes:   Protection against a redirect introduced before a later open.
         public StartupPathAnswer Admit(string path, bool directory, MonotonicCut cut, CancellationToken cancellation)
         {
             if (string.IsNullOrEmpty(path)) return new StartupPathAnswer(false, null, "the configured path is missing");
@@ -84,7 +88,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 : "the configured path is not an existing local physical file");
         }
 
-        //◆ Use only the admitted machine-wide CommonApplicationData path.
         public StartupPathAnswer AdmitCommonApplicationData(MonotonicCut cut, CancellationToken cancellation)
         {
             string resolved;
@@ -95,7 +98,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return Admit(resolved, true, cut, cancellation);
         }
 
-        //◆ Admit the deployment directory the platform reports for this process.
         public StartupPathAnswer AdmitOwnDeployment(MonotonicCut cut, CancellationToken cancellation)
         {
             string resolved = AppContext.BaseDirectory;
@@ -104,7 +106,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return Admit(resolved, true, cut, cancellation);
         }
 
-        //◆ The active policy file is a sibling of the stage directory. A missing stage or file is refused.
+        //◆ Invariant:    The active policy file is a sibling of the stage directory. Missing stage or file refuses.
         public StartupPathAnswer AdmitOwnStageSettings(MonotonicCut cut, CancellationToken cancellation)
         {
             StartupPathAnswer package = AdmitOwnDeployment(cut, cancellation);
@@ -119,13 +121,12 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return Admit(stage.TrimEnd('\\') + RuntimeDeployment.EvidenceSettingsSuffix, false, cut, cancellation);
         }
 
-        //◆ Retired only once every admission this instance submitted has actually returned.
         public OutputRetirement Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             return Interlocked.CompareExchange(ref _active, 0, 0) == 0 ? OutputRetirement.Retired : OutputRetirement.Owed;
         }
 
-        //◆ Operator diagnostics omit configured path values and native exception text.
+        //◆ Invariant:    Operator diagnostics omit configured path values and native exception text.
         private static StartupPathAnswer Malformed()
         {
             return new StartupPathAnswer(false, null, "the configured path is not a supported local path");
@@ -136,7 +137,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
         }
 
-        //◆ Check drive-rooted spelling on both the supplied and canonical paths before probing the filesystem.
+        //◆ Precondition: Both supplied and canonical paths have drive-rooted spelling before filesystem probes.
         private static bool IsLocalRooted(string path)
         {
             return path.Length >= 3 && IsDriveLetter(path[0]) && path[1] == ':'

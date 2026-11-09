@@ -1,4 +1,4 @@
-//◆ Refuses every process operation during frame-only binding and retirement.
+//◆ Scope: Refuses every process operation during frame-only binding and retirement.
 //◆ Best-known arts: strict test double; forbidden-interaction checks.
 //◇ Minimal sufficiency: No child is launched, adopted or retired to prove a frame control.
 using System;

@@ -1,4 +1,4 @@
-//◆ Checks exact neutral driver-clock parsing, scope and an actual bounded authored pause.
+//◆ Scope: Checks exact neutral driver-clock parsing, scope and an actual bounded authored pause.
 //◆ Best-known arts: independent clock fixtures; same-domain arithmetic.
 //◇ Minimal sufficiency: Clock tooling needs no Mega instance or browser.
 using System.Globalization;

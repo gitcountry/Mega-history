@@ -1,4 +1,4 @@
-//◆ Scripts one Commands course with the real port's convergence, first-terminal latch and answer vocabulary.
+//◆ Scope: Scripts exact Commands convergence, first-terminal latching and reader custody.
 //◆ Best-known arts: idempotent append with canonical retry identity; one atomic first-terminal latch.
 //◇ Minimal sufficiency: an in-memory course proves the commit protocol only; it claims no file exclusion or flush.
 using System;
@@ -12,8 +12,10 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    //◆ Exactly what each write received is retained, so an assertion reads actual passed values instead of
-    //◆ trusting a configured answer. It performs no I/O and establishes no durability claim.
+    //◆ Meaning:
+    //◆   From:       Recorded write inputs.
+    //◆   Warrants:   Exact values submitted to this in-memory owner.
+    //◆   Excludes:   Native I/O or durability.
     internal sealed class ScriptedRecordCourse : IRecordControl, IRecordCommands, IRecordRead
     {
         private readonly List<RecordedCommand> _rows = new List<RecordedCommand>();
@@ -43,22 +45,24 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal int CloseCalls { get; private set; }
         internal int OpenCommandsCalls { get; private set; }
         internal int ReaderCloseCalls { get; set; }
-        //◆ One scripted reader-close standing per following close, in order; an exhausted script retires. This is
-        //◆ controlled control flow over a reader reference, never a held operating-system handle.
+        //◆ Meaning:
+        //◆   From:       Scripted close replies.
+        //◆   Warrants:   Separate answers in call order, defaulting to Retired after the script.
+        //◆   Excludes:   OS handles or native retirement.
         internal Queue<ReaderCloseStatus> ReaderCloses { get; } = new Queue<ReaderCloseStatus>();
-        //◆ The status OpenCommands answers, and whether it hands back a reader at all; the two vary separately.
+        //◆ Invariant:    Vary OpenCommands standing and whether it supplies a reader independently.
         internal RecordReadStatus OpenCommandsStatus { get; set; } = RecordReadStatus.Read;
         internal bool OpenCommandsWithoutReader { get; set; }
-        //◆ Every reader this course handed out, so a case can assert that no second reader was opened over an
-        //◆ outstanding one and that the exact same reader was closed again.
+        //◆ Meaning:
+        //◆   From:       Recorded readers.
+        //◆   Warrants:   Which exact reader was opened or closed, including repeats.
         internal List<object> ReadersIssued { get; } = new List<object>();
         internal bool CommandsClosed { get; set; } = true;
         internal bool EvidenceClosed { get; set; } = true;
         internal RecordOpenAnswer OpenAnswer { get; set; }
         internal TerminalSnapshot Latched { get { return _latched; } }
 
-        //◆ One scripted answer per following write, in order; an exhausted script falls back to the canonical
-        //◆ behaviour, so a case scripts only the deviations it is about.
+        //◆ Invariant:    Consume one scripted answer per write before the canonical fallback.
         internal void Script(params FactWriteStatus[] statuses)
         {
             for (int index = 0; index < statuses.Length; index++) _scripted.Enqueue(statuses[index]);
@@ -134,8 +138,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             if (!Accepted(status))
                 return new CommandWriteAnswer(new FactWriteAnswer(status, FaultOf(status), CommandsPrefix()),
                     null, _latched);
-            //◆ The fact and the first terminal latch together, so the answer always reports the accepted terminal
-            //◆ of this execution, not the proposal this write carried.
+            //◆ Invariant:    The reply reports the first accepted terminal rather than the current proposal.
             LatchTerminal(terminal, new TerminalBasis(BasisKind.Command, command.AdmissionId));
             CommandFact fact = new CommandFact(admission, CommandStage.Completed,
                 string.IsNullOrEmpty(attemptId) ? null : new EffectIssuance(attemptId, EffectReason.First, null, 1),
@@ -238,9 +241,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         {
             Calls.Add("open-commands");
             OpenCommandsCalls++;
-            //◆ The declared signature promises no particular pairing of status and out-reader, so a case can
-            //◆ arrange either real combination: a Read that hands back nothing, and a non-Read that still hands
-            //◆ back custody the caller must close.
+            //◆ Invariant:    Arrange Read without a reader or a non-Read reply with owed custody. The signature permits
+            //◆               both.
             if (OpenCommandsWithoutReader)
             {
                 reader = null;
@@ -278,8 +280,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             return RecordFault.Busy;
         }
 
-        //◆ A scripted non-acceptance registers no canonical payload and appends no row, so an exact retry of the
-        //◆ same payload can still converge later exactly as the real course promises.
+        //◆ Invariant:    Scripted non-acceptance stores no row, leaving exact convergence possible later.
         private FactWriteStatus Decide(string key, string payload)
         {
             if (_scripted.Count > 0)
@@ -386,7 +387,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     ? observations.Observed.SourceTick.ToString(CultureInfo.InvariantCulture) : "<unknown>");
         }
 
-        //◆ One bounded forward-only page sequence over the fixed snapshot taken when the reader opened.
+        //◆ Invariant:    Page forward only within the fixed snapshot taken at open.
         private sealed class PageReader : ICommandFactReader
         {
             private readonly ScriptedRecordCourse _course;

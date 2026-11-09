@@ -1,10 +1,12 @@
-//◆ The delivery activity's start and stop answers.
+//◆ Scope: Carry the delivery activity’s start and stop answers.
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames
 {
     internal enum FrameDeliveryStart { Started, AlreadyStarted, Stopped }
 
-    //◆ Joined: the activity ended and no sink call is acting; Delivered counts every frame the sink was
-    //◆  offered.
+    //◆ Meaning:
+    //◆   From:       Joined
+    //◆   Warrants:   The activity ended and no sink call acts. Delivered counts completed offer attempts including
+    //◆               refusals and throws.
     internal sealed class FrameDeliveryStop
     {
         internal FrameDeliveryStop(bool joined, long delivered) { Joined = joined; Delivered = delivered; }

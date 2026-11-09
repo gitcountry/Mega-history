@@ -1,4 +1,4 @@
-//◆ Decide the same automation outcome for live ending and verified recovery from accepted passive facts.
+//◆ Scope: Decide the same automation outcome for live ending and verified recovery from accepted passive facts.
 //◆ Best-known arts: functional core; explicit causality; one policy owner.
 //◇ Minimal sufficiency: one pure rule replaces duplicate live and recovery terminal classification.
 namespace Mega.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
@@ -35,9 +35,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
             OutcomeCommand pendingCommand,
             LifecycleFact pendingLifecycle)
         {
-            //◆ A late result for a command already inside the accepted frontier is a real, previously-admitted
-            //◆ transition and is counted once; a result above the frontier was never admitted, so it is not a
-            //◆ new counted command and leaves the summary exactly as already accepted.
+            //◆ Invariant:    A late result contributes once within the accepted admission frontier. A result above that
+            //◆               frontier leaves the summary unchanged.
             CommandOutcomeSummary effective = pendingCommand != null && (facts.AcceptedTerminal == null
                     || pendingCommand.Command.Sequence <= facts.AcceptedTerminal.AdmittedThroughSequence)
                 ? ObserveAccepted(facts.Commands, facts.PriorCommand, pendingCommand)
@@ -73,8 +72,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
                 case LifecycleFactKind.NormalEnd:
                     if (effective.SupportedFailure)
                         return Terminal(TerminalOutcome.Failed, effective, lifecycleBasis, pendingLifecycle.Observed, facts);
-                    //◆ An older command's unresolved delivery/completion persists in the aggregate across a
-                    //◆ later distinct command's own healthy state; the two selected probes alone can miss it.
+                    //◆ Invariant:    A later command's healthy state cannot clear an older unresolved delivery or
+                    //◆               completion from the aggregate.
                     if (effective.UnresolvedWithoutProviderLossCount > 0
                         || HasUnresolvedDelivery(facts.PriorCommand) || HasUnresolvedDelivery(facts.SessionEndCommand))
                         return Terminal(TerminalOutcome.Failed, effective, lifecycleBasis, pendingLifecycle.Observed, facts);
@@ -92,13 +91,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
             }
         }
 
-        //◆ This policy's own projection of one accepted Commands fact, shared by the live owner and the later
-        //◆  writer so neither derives a second view of the same accepted state.
-        //◆ A completed fact's observations come with its result, an uncertain fact's from its own retained
-        //◆  observations, and an admitted fact has only its admission time. The original uncertainty,
-        //◆  classification, intent, session and observation are carried through unchanged.
-        //◆ Null when there is no accepted admission reference or authored meaning to project from; no intent,
-        //◆  classification or time is substituted for a missing one.
+        //◆ Invariant:    A completed fact uses result observations, an uncertain fact uses its retained observations,
+        //◆               and an admitted fact carries only its admission time.
         public OutcomeCommand ProjectAccepted(CommandFact fact)
         {
             if (fact == null || fact.Admission == null || fact.Admission.Reference == null) return null;

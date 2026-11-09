@@ -1,4 +1,4 @@
-//◆ Proves assembled capture start under one frozen snapshot and later-writer cleanup of exact promised frames.
+//◆ Scope: Check frozen capture startup and later-writer cleanup against exact promised frame membership.
 //◆ Best-known arts: public contract testing; actual resource observations.
 //◇ Minimal sufficiency: the public box over controlled received ports and real owned files; no harness.
 using System;
@@ -26,10 +26,13 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
     {
         private const string ClockDomain = "clock-domain-recorded-capture";
 
-        //◆ Supply the declared frozen activation snapshot; capture binds that exact identity and policy.
-        //◆ Actual start/protection before authorized browser dispatch is a Host/Cooperation obligation.
-        //◆ Expected bounds and cadence are this case's own frozen terms, chosen apart from every default, so
-        //◆  a source started from another snapshot, a default or a later start would read differently.
+        //◇ Reason:
+        //◇   Choice:     Choose frozen bounds and cadence apart from their defaults.
+        //◇   Because:    The observed frame request and timer arming distinguish the declared activation from a default
+        //◇               or later one.
+        //◆ Scope:
+        //◆   Owns:       The assembled capture start under the supplied activation.
+        //◆   Excludes:   Host and Cooperation own startup before authorized browser dispatch.
         [Fact]
         public void StartCapture_BindsExactSnapshotAndStartsSourcesUnderFrozenPolicy()
         {
@@ -59,8 +62,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.True(started != null && started.Standing == CaptureStanding.Started,
                     "StartCapture answered " + (started == null ? "no result"
                         : started.Standing + "/" + started.Fault + ": " + started.Reason));
-                //◆ The frame source runs for exactly this snapshot's binding under its frozen bounds, fed into
-                //◆  the box's own pool sink.
                 StartFramesRequest request = Assert.Single(stream.Started);
                 Assert.Same(binding, request.Binding);
                 Assert.Equal(400000L, request.Bounds.MaxBytes);
@@ -69,10 +70,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(TimeSpan.FromMilliseconds(250), request.Bounds.Cadence);
                 Assert.Equal(70, request.Bounds.JpegQuality);
                 Assert.NotNull(Assert.Single(stream.Sinks));
-                //◆ The real resource series armed its one wake at the frozen 1.5 s cadence, not the 1 s default.
                 Assert.Equal(TimeSpan.FromMilliseconds(1500), Assert.Single(clock.Armed));
 
-                //◆ The policy stays frozen: another snapshot cannot rebind or restart either source.
                 ActivationSnapshot other = Activation(new ExecutionBinding(binding.Root,
                         "exec-other-" + Guid.NewGuid().ToString("N"), "activation-other"),
                     new FrozenPolicyResolution(FrozenPolicyKind.NoConfiguredCoverage, null, null,
@@ -93,7 +92,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             }
             finally
             {
-                //◆ A failed assertion still retires this case's own sources; the primary failure travels.
+                //◆ Duty:
+                //◆   Actor:      This case.
+                //◆   Do:         Retire its sources on failure and preserve the primary assertion.
                 if (!retired)
                 {
                     try { offer.Control.StopCaptureSources(Observed(89999999L)); } catch { }
@@ -103,12 +104,12 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             }
         }
 
-        //◆ Promised, protected, uncertain and retained-still bytes survive; never delete the whole execution
-        //◆ folder.
-        //◆ The caller's exact promised membership is the whole retention rule at this offer: an unknown
-        //◆  membership removes nothing, and a known one removes only this execution's unpromised frame files.
-        //◇ Prior native retirement is the later writer's obligation here: this offer composes no live pool,
-        //◇ so the live pool's own refusal before retirement belongs to that unit, not to this case.
+        //◆ Meaning:
+        //◆   From:       The unknown and exact promised membership cases.
+        //◆   Warrants:   Unknown membership refuses removal. The supplied set keeps its named frame, removes the
+        //◆               unpromised frame, and keeps unrelated files and the execution folder.
+        //◆   Excludes:   Byte equality, live protection or prior native retirement. The later writer owns prior
+        //◆               retirement.
         [Fact]
         public void RemoveUnpromisedFrames_KeepsExactPromisedMembershipAndTheExecutionFolder()
         {
@@ -147,7 +148,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.True(File.Exists(otherInFrames), otherInFrames);
             Assert.True(File.Exists(otherInExecution), otherInExecution);
 
-            //◆ Removed only after every assertion passed, so a failure leaves the owned files at this path.
+            //◆ Duty:
+            //◆   Actor:      This case.
+            //◆   Do:         Retain its owned files on assertion failure.
             Directory.Delete(owned, true);
         }
 
@@ -183,7 +186,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 new TerminalBasis(BasisKind.Lifecycle, "lifecycle-start"));
         }
 
-        //◆ System time, except each requested timer is recorded and never fires, so no wake can sample.
+        //◆ Scope:        System time and one recorded timer that never fires.
         private sealed class ArmingClock : TimeProvider
         {
             internal readonly List<TimeSpan> Armed = new List<TimeSpan>();
@@ -203,7 +206,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             public ValueTask DisposeAsync() { return default(ValueTask); }
         }
 
-        //◆ Records each start request and its sink; delivers no frame and retires with no observed loss.
+        //◆ Scope:
+        //◆   Owns:       Record the frame start request and sink, and answer retirement with no observed loss.
+        //◆   Excludes:   Actual frame delivery.
         private sealed class StartRecordingStream : IFrameStreamControl
         {
             internal readonly List<StartFramesRequest> Started = new List<StartFramesRequest>();
@@ -248,7 +253,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             { return new FactWriteAnswer(FactWriteStatus.Committed, RecordFault.None, null); }
         }
 
-        //◆ The contract's own honest answers for readings not established; no wake reaches them here.
         private sealed class UnavailableHost : IHostObservation
         {
             public ObserveProcessesResult ObserveProcesses(ObserveProcessesRequest request,

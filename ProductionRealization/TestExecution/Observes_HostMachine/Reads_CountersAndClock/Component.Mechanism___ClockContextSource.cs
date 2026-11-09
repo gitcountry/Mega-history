@@ -1,4 +1,4 @@
-//◆ Acquires a namespace for this process's producing clock.
+//◆ Scope: Acquires a namespace for this process's producing clock.
 //◆ Best-known arts: explicit identity; system entropy source.
 //◇ Minimal sufficiency: one GUID separates domains; no central allocator.
 using System;

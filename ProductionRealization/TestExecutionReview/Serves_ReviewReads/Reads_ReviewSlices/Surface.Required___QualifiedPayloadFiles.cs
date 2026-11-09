@@ -1,4 +1,4 @@
-//◆ Read a retained file against its accepted content binding and own its native tail.
+//◆ Scope: Read a retained file against its accepted content binding and own its native tail.
 //◆ Best-known arts: content-address verification; owned I/O.
 //◇ Minimal sufficiency: one range reader, not a qualification service or raw-frame fallback.
 using System.Threading;
@@ -24,14 +24,21 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             WholeDigestMatched = wholeDigestMatched;
         }
         public PayloadReadStatus Status { get; }
-        //◆ The exact bytes this range read, borrowed by the caller for its own answer; null is no byte array at
-        //◆ all, which is distinct from an established empty range.
+        //◆ Meaning:
+        //◆   From:       Bytes.
+        //◆   Warrants:   The caller can use the returned range. A null array leaves the bytes unestablished, distinct
+        //◆               from an established empty range.
         public byte[] Bytes { get; }
-        //◆ What this read actually observed of the file, never the accepted binding echoed back; null leaves the
-        //◆ observation unestablished.
+        //◆ Meaning:
+        //◆   From:       Actual.
+        //◆   Warrants:   This is the file identity the read observed. Null leaves the observation unestablished.
+        //◆   Excludes:   An echo of the accepted binding.
         public ContentBinding Actual { get; }
-        //◆ Actual whole-file knowledge only: true or false when this call hashed the entire file, null when it
-        //◆ read a part of it. A range is not a new artifact, so null is the honest answer and never a defect.
+        //◆ Meaning:
+        //◆   From:       WholeDigestMatched.
+        //◆   Warrants:   A true or false value reports comparison of the verified whole-file digest, including for a
+        //◆               partial transfer. Null leaves the digest comparison unestablished.
+        //◆   Excludes:   The digest of the returned slice.
         public bool? WholeDigestMatched { get; }
     }
 }

@@ -1,4 +1,4 @@
-//◆ Owns an independent compiled raw-pipe peer with hand-written frames in the test Job.
+//◆ Scope: Owns an independent compiled raw-pipe peer with hand-written frames in the test Job.
 //◆ Best-known arts: native protocol calibration; process containment.
 //◇ Minimal sufficiency: control-file handshake and bounded waits; no production wire-codec oracle.
 using System;
@@ -11,10 +11,11 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
-    //◆ Atomic control files publish ready PID/start ticks, authentication observations and role-specific frame
-    //◆ outcomes.
-    //◆ Fixture/host use raw UTF-16LE credentials; malformed/split/oversize/held/vanished modes are explicit below.
-    //◆ Every wait has a 60 s watchdog; exit order ends the child. No product codec creates these peer frames.
+    //◆ Invariant:    Publish ready PID/start ticks, authentication and frame outcomes through atomic control files. Use
+    //◆               raw UTF-16LE credentials, explicit peer modes and a 60-second watchdog per wait.
+    //◆ Scope:
+    //◆   Owns:       Independent raw peer frames.
+    //◆   Excludes:   A production codec as the wire oracle.
     public static class PipePeerChild
     {
         public const int Completed = 0;
@@ -72,8 +73,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             }
         }
 
-        //◆ delayhost publishes its identity first and creates the pipe only on the listen order, then
-        //◆  echoes.
+        //◆ Invariant:    The delayed host publishes identity before the listen order, then creates its pipe and echoes.
         private static int Host(string endpoint, string expectedCredential, string script, string control)
         {
             bool delayed = script == "delayhost";
@@ -154,8 +154,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             return AwaitOrder(control, "exit") ? Completed : Abandoned;
         }
 
-        //◆ An int32 little-endian length, then the bytes; null when the pipe ends or the length is out of
-        //◆  range first.
+        //◆ Invariant:    Read an int32 little-endian count followed by bytes. Null marks pipe end or an invalid length.
         private static byte[] ReadFrame(Stream pipe, int maxBytes)
         {
             byte[] head = ReadExactly(pipe, 4);
@@ -180,8 +179,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             return bytes;
         }
 
-        //◆ Starts writing one frame without waiting, so the answer can still be read while the host leaves
-        //◆  it unread; the pending write ends with the pipe.
+        //◇ Reason:
+        //◇   Choice:     Start one frame write without waiting for it.
+        //◇   Because:    The host may leave it unread while replying. Pipe close ends the pending write.
         private static void StartFrame(Stream pipe, byte[] frame)
         {
             byte[] bytes = new byte[4 + frame.Length];
@@ -235,7 +235,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Publish(control, "ready", "ready " + Process.GetCurrentProcess().Id + " " + ticks);
         }
 
-        //◆ This process's creation time as UTC ticks, read the way a pipe peer's identity is read.
         internal static bool SelfStart(out long ticks)
         {
             long created, exited, kernel, user;
@@ -275,8 +274,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             return false;
         }
 
-        //◇ xUnit supplies this assembly's generated config in its own AppDomain: the bound output entry,
-        //◇ not a shadow-copy image.
+        //◇ Assumption:
+        //◇   Source:     xUnit's bound output AppDomain.
+        //◇   Fact:       The generated assembly config is supplied by the bound output, without shadow copy.
         internal static string BoundEntry()
         {
             string configuration = AppDomain.CurrentDomain.SetupInformation.ConfigurationFile;
@@ -293,7 +293,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             return "\"" + argument + "\"";
         }
 
-        //◆ True once an instance of the endpoint's pipe exists and waits for a client; it connects nothing.
+        //◆ Meaning:
+        //◆   From:       The readiness probe returning true.
+        //◆   Warrants:   A listening pipe instance exists for the endpoint.
+        //◆   Excludes:   A connection by the probe.
         internal static bool Listening(string endpoint)
         {
             return WaitNamedPipe(@"\\.\pipe\" + endpoint, 1);
@@ -309,10 +312,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         private static extern bool GetProcessTimes(IntPtr process, out long created, out long exited, out long kernel, out long user);
     }
 
-    //◆ One child launched through JobLaunch on a dedicated thread, so the case acts while the child plays
-    //◆  its role; JobLaunch's bound and kill-on-close Job contain it whatever the case does. The case's control
-    //◆  directory is created fresh under the process TEMP and removed after the launcher returned with its cleanup
-    //◆  confirmed.
+    //◆ Duty:
+    //◆   Actor:      Peer case.
+    //◆   Do:         Launch one child under the bounded kill-on-close Job on a dedicated thread. Own a fresh control
+    //◆               directory and remove it only after launcher cleanup is confirmed.
     internal sealed class PipePeerRun : IDisposable
     {
         private const int ChildBoundMilliseconds = 90000;
@@ -326,8 +329,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         private bool _joined;
         private bool _killed;
 
-        //◆ Run first by Complete and Dispose: the case's own release (its transport's Close), so a failing
-        //◆  case's peer sees the pipe end instead of waiting for its bound.
+        //◇ Reason:
+        //◇   Choice:     Close the case transport before Complete and Dispose finish.
+        //◇   Because:    The child can see the pipe end even after assertion failure, without waiting for its watchdog.
         internal Action Release;
         internal readonly string Control;
         internal int Pid;
@@ -353,7 +357,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             StartTicks = long.Parse(ready[2], System.Globalization.CultureInfo.InvariantCulture);
         }
 
-        //◆ The named event's content once the child published it; throws with diagnostics otherwise.
         internal string Await(string name)
         {
             string path = PipePeerChild.EventFile(Control, name);
@@ -372,7 +375,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
 
         internal void Order(string name) { PipePeerChild.Order(Control, name); }
 
-        //◆ Kills the exact child (pid and creation time, while its launcher still holds it) from outside.
+        //◆ Precondition: The launcher still holds the child's exact PID and creation time when the case kills it.
         internal void Kill()
         {
             if (!_launcher.IsAlive) throw new InvalidOperationException("the launcher has returned; the pid may be reused");
@@ -392,8 +395,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             }
         }
 
-        //◆ Orders the exit, joins the launcher and requires one process whose cleanup was confirmed, with
-        //◆  normal completion unless the case killed it.
+        //◆ Duty:
+        //◆   Actor:      Peer case.
+        //◆   Do:         Order exit and join the launcher. Require confirmed cleanup of one process and normal
+        //◆               completion unless the case killed it.
         internal JobLaunchResult Complete()
         {
             RunRelease();

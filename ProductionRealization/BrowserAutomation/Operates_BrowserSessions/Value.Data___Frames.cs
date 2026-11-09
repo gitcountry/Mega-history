@@ -1,4 +1,4 @@
-//◆ Frame offers to the consumer's sink and the stream's control answers.
+//◆ Scope: Carry frame offers and retirement standing across the capture seam.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -27,27 +27,21 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 
     public enum FrameLossStage { Provider, Ingress, TemporaryStorage }
     public enum FrameLossGroup { Ordinary, Cutoff }
-    //◆ FramingRefused: the consumer's own representation rules rejected the bytes, distinct from a declared
-    //◆  bound (OverBound), its capacity (Full) and a failed or unfinished retention (WriteFailed). Value 4 stays
-    //◆  unused. Flags states the bitset these values already were; a reader reports the stage with the cause
-    //◆  rather than treating a combined integer as a diagnosis.
-    //◆ StartUnconfirmed: a capture attachment this provider could not establish, so that session's capture is
-    //◆  unestablished. It is the one distinction provider stage text could not carry, because a summary omits
-    //◆  that text and counts only its bytes. It never states a lost frame, a missing interval, a process death
-    //◆  or an automation failure, and it is no degradation trigger: it accompanies Provider on a report whose
-    //◆  count and source stay unknown, and a reader that treats it as a counted loss is reading it wrong.
+    //◆ Meaning:
+    //◆   From:       FramingRefused
+    //◆   Warrants:   Consumer representation checks rejected the bytes. Value 4 remains unused.
+    //◆   Excludes:   Capacity or storage failure. Report the stage with flags.
+    //◆ Meaning:
+    //◆   From:       StartUnconfirmed
+    //◆   Warrants:   Provider could not establish attachment. The provider report leaves source and count unknown.
+    //◆   Excludes:   A counted loss, missing interval, process death or failure trigger.
     [Flags]
     public enum FrameLossReason { None = 0, Full = 1, Oversize = 2, Provider = 8, OverBound = 16, WriteFailed = 32, UnorderedCutoff = 64, FramingRefused = 128, StartUnconfirmed = 256 }
-    //◆ counters/flags of actually observed losses, never a synthesized screenshot count. Counts saturate;
-    //◆  CountComplete becomes false on a countless report or overflow. SourceComplete only when every contribution has
-    //◆  a comparable observed source: First/Last are then an envelope, never an exact missing interval. Partial known
-    //◆  source extent is retained separately from the receipt bracket. Provider marks only that a provider report
-    //◆  contributed; provider stage text is omitted and its bytes counted. A summary contains fixed fields, no growing
-    //◆  reason string. Group separates Ordinary pipeline loss from Ingress Cutoff ordering uncertainty; they never
-    //◆  widen each other's envelope. Ingress/TemporaryStorage First/LastSource are the lost sample's represented point
-    //◆  (FrameOffer.Source convention), not the image's older production time. Provider First/LastSource are the actual
-    //◆  reported loss extent, never a notification time; incomplete/unmapped extent stays incomplete rather than
-    //◆  inventing a sampled occurrence.
+    //◆ Invariant:    Loss counts saturate and lose CountComplete on overflow or unknown count. SourceComplete requires
+    //◆               every extent comparable; endpoints are an envelope. Keep receipt brackets separate from source,
+    //◆               and never widen ordinary loss with cutoff uncertainty. Provider reports keep actual reported
+    //◆               extent; ingress/storage use represented sample points. Provider stage text contributes
+    //◆               omitted-byte counts only.
     public sealed class FrameLoss
     {
         public FrameLoss(FrameLossStage stage, FrameLossGroup group, FrameLossReason reasons, long knownCount, bool countComplete, long reports,
@@ -72,15 +66,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public long OmittedStageBytes { get; }
     }
 
-    //◆ sink offers contain JPEGs only; degradation stays at ingress and in final loss summaries.
+    //◆ Invariant:    The sink receives JPEGs only. Degradation travels in final loss summaries.
     public enum FrameOfferKind { Frame, HeldFrame }
 
     public sealed class FrameOffer
     {
         public FrameOffer(FrameOfferKind kind, string executionId, SessionRef session, ImmutableArray<byte> jpeg, int width, int height, ObservationTime source, long sequence)
         { Sequence = sequence; Kind = kind; ExecutionId = executionId; Session = session; Jpeg = jpeg; Width = width; Height = height; Source = source; }
-        //◆ increasing admission mark for a JPEG; assigned by ingress, preserved by the single delivery
-        //◆  activity.
         public long Sequence { get; }
         public FrameOfferKind Kind { get; }
         public string ExecutionId { get; }
@@ -88,20 +80,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public ImmutableArray<byte> Jpeg { get; }
         public int Width { get; }
         public int Height { get; }
-        //◆ canonical local frame-sample convention, for BOTH Frame and HeldFrame. SourceTick/SourceKnown
-        //◆  and source UTC retain the image's actual production provenance (Held: the original), which may be old or
-        //◆  unknown. ReceiptTick is the independently observed local receipt/cadence sampling point in ClockDomain,
-        //◆  stamped at that occurrence and never re-timed by queue, delivery, storage or acceptance. Membership,
-        //◆  nearest-before still, cutoff, inline lost-slot extent and represented video timing all use that SAMPLE
-        //◆  point, not image provenance. To compare/store this local sample point as ObservationTime: SourceKnown=true,
-        //◆  SourceTick=ReceiptTick, same ClockDomain/Precision, Point; clear image-source UTC to Unavailable (no sample
-        //◆  UTC is established by it). Preserve the original tuple unchanged beside the Held flag through
-        //◆  buffer/index/SourceOccurrence. This is a real Mega-local sampled occurrence, never a generic rule inferring
-        //◆  external event time from receipt. A later sample of an old image remains a distinct Held occurrence, not a
-        //◆  claim that a fresh image was produced.
-        //◆ ClockDomain is the host's producing clock context (the ClockDomain of
-        //◆  IHostObservation.ReadClock().Observed, read at the session's first stamp, never at construction); a stored,
-        //◆  copied or worker-read frame keeps it, so two frames of one source stay comparable in any reader.
+        //◆ Invariant:    Frame and HeldFrame use ReceiptTick as the local sample point for membership, nearest still,
+        //◆               cutoff, lost slots and represented video timing. Keep original image provenance unchanged,
+        //◆               including for a held repeat. For the sample ObservationTime use ReceiptTick as the known
+        //◆               source, same domain and precision, Point, and unavailable source UTC.
+        //◆ Invariant:    The host supplies the producing clock domain at the first session stamp. Copies and worker
+        //◆               reads preserve that domain. A held sample is a new sampled occurrence with old image
+        //◆               provenance; receipt never implies external event time.
         public ObservationTime Source { get; }
     }
 
@@ -115,8 +100,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public BrowserRefusal Refusal { get; }
     }
 
-    //◆ no cut: retirement is a nonblocking request whose progress the stream owns, so nothing the caller
-    //◆  holds can skip or bound it.
+    //◆ Invariant:    Retirement is an unskippable nonblocking request. The stream owns progress without a caller cut.
     public sealed class RetireFramesRequest
     {
         public RetireFramesRequest(ExecutionBinding binding, ObservationTime captureCutoff) { Binding = binding; CaptureCutoff = captureCutoff; }
@@ -132,12 +116,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public FrameRetireAnswer(FrameRetireStatus status, long delivered, long discarded, FrameOwedStage owed, ImmutableArray<FrameLoss> losses) { Status = status; Delivered = delivered; Discarded = discarded; Owed = owed; Losses = losses; }
         public FrameRetireStatus Status { get; }
         public long Delivered { get; }
-        //◆ every non-Accepted IngressAnswer; diagnostic only, never a loss count or evidence of coverage.
+        //◆ Meaning:
+        //◆   From:       Discarded
+        //◆   Warrants:   Counts refused events and candidates actually discarded, including supersedes and cutoff
+        //◆               discards.
+        //◆   Excludes:   Buffered arrival, evidence loss total or coverage.
         public long Discarded { get; }
         public FrameOwedStage Owed { get; }
-        //◆ immutable final Provider Ordinary/Ingress Ordinary/Ingress Cutoff summaries only on Retired;
-        //◆  empty then means observed no such loss. A non-Retired default array is not an observation of none. Equal
-        //◆  retirement retries keep identical summaries.
+        //◆ Meaning:
+        //◆   From:       Retired loss summaries
+        //◆   Warrants:   Immutable Provider Ordinary, Ingress Ordinary and Ingress Cutoff. Empty establishes no
+        //◆               reported loss.
+        //◆   Excludes:   A default array on an unfinished answer establishing no loss.
         public ImmutableArray<FrameLoss> Losses { get; }
     }
 }

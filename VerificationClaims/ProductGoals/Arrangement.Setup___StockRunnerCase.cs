@@ -1,4 +1,4 @@
-//◆ Stages a verified stock runner and actual fixture closure with isolated process inputs.
+//◆ Scope: Stages a verified stock runner and actual fixture closure with isolated process inputs.
 //◆ Best-known arts: reproducible deployment; isolated child environment.
 //◇ Minimal sufficiency: One finite runner case avoids machine-wide test settings.
 using System;
@@ -15,8 +15,10 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.ProductGoals
 {
-    //◆ The local profile deploys the complete pinned FitSharp 2022.11.13 lib/net462 package, rehashed each time.
-    //◆ No patched fork, substitute or download; the company 2.2.4498 profile still needs laptop commissioning.
+    //◇ Assumption:
+    //◇   Source:     The local stock-runner profile.
+    //◇   Fact:       Rehash the pinned FitSharp 2022.11.13 lib/net462 package. Company 2.2.4498 commissioning stays
+    //◇               outside this profile.
     internal static class PinnedStockRunner
     {
         internal static readonly KeyValuePair<string, string>[] Files =
@@ -38,8 +40,8 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    //◆ Use the pinned bundled Chromium image, never system Chrome or a download. An explicit browser-root
-    //◆ override, including empty, never falls back; ResolveImage verifies the hash for every caller.
+    //◆ Invariant:    Resolve the pinned Chromium image and check its hash. An explicit browser-root override, including
+    //◆               empty, never falls back to a system browser.
     internal static class PinnedBrowserImage
     {
         private const string DefaultRoot = @"C:\MegaTools\ms-playwright";
@@ -53,7 +55,6 @@ namespace Mega.Tests.ProductGoals
             string root = Environment.GetEnvironmentVariable("PLAYWRIGHT_BROWSERS_PATH");
             if (root != null && root.Length == 0) throw new InvalidOperationException(
                 "PLAYWRIGHT_BROWSERS_PATH is explicitly set empty; refused, no fallback to the default root");
-            //◆ Use the Windows path spelling returned by owned process observations.
             string image = Path.GetFullPath(Path.Combine(root ?? DefaultRoot, PinnedRelativePath));
             string actual;
             using (SHA256 hash = SHA256.Create())
@@ -64,42 +65,34 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    //◆ Lifetime: every process it starts lives and ends inside one JobLaunch call. The case root and its
-    //◆  one short publication root stay as run-owned diagnostic evidence, including after failed setup or assertions;
-    //◆  publication-root.txt locates that root. Removal belongs to the run owner after inspection, not case teardown.
+    //◆ Duty:
+    //◆   Actor:      Stock-runner case.
+    //◆   Do:         Contain each invocation in its owned Job. Retain the case root and separate publication root, with
+    //◆               a publication-root.txt locator, for the run owner's inspection and cleanup.
     internal sealed class StockRunnerCase
     {
         internal const string FixtureAssembly = "Mega.Automation.RunnerIntegration.dll";
 
         private const string EntryOutput = "Exposes_FitSharpFixture.Entry";
-        //◆ The host package's own folder name, the name the stage and this build's output both give it, and the
-        //◆  name the fixture derives beside its own package. Independent of production's own two constants.
+        //◇ Assumption:
+        //◇   Source:     The shipped sibling package layout.
+        //◇   Fact:       The case names the runtime package independently of production's constants.
         private const string HostPackage = "Runs_RuntimeCommands.Entry";
         private const int SlimRunBoundMs = 420000;
         private const int ReviewBoundMs = 60000;
         private readonly string _root;
-        //◆ The stage this case's fixture package sits in: shared immutable code for a reader of default
-        //◆  policy, this case's own when it edits policy (OwnStage) or has no host package at all.
         private readonly string _stage;
         private int _runs;
 
-        //◆ One deployment root per host package, holding that 105 MB package staged once with every case's own
-        //◆  1.3 MB fixture package beside it: the fixture derives its host image from its own package's parent, so
-        //◆  the sibling must really be there, and a copy per case would buy nothing. Only immutable deployed code
-        //◆  and the one identical default policy are shared; every mutable root (data, publication, site, TEMP)
-        //◆  stays this case's own.
-        //◆ The runtime now derives its active policy file from the stage it was deployed into, so that file is a
-        //◆  property of the STAGE, not of a case. It is published exactly once, here, while the shared immutable
-        //◆  stage is prepared, and never rewritten afterwards: a case that rewrote it would silently change the
-        //◆  policy of every other case staged on the same package, including ones already running.
-        //◆ A case that MUTATES policy therefore cannot use a shared stage at all; it asks for its own
-        //◆  (OwnStage) and gets a private package copy whose adjacent file is its own to edit.
-        //◇ Keyed by source package so a staged-bytes profile never silently runs the build output's host.
+        //◆ Invariant:    Share only immutable host package bytes and the identical once-published default policy, keyed
+        //◆               by source package. Keep mutable data, publication, site and TEMP roots separate.
+        //◇ Reason:
+        //◇   Choice:     Use OwnStage for a policy edit.
+        //◇   Because:    The active policy belongs to the stage. Rewriting the shared one would change other cases,
+        //◇               including ones already running.
         private static readonly Dictionary<string, string> StagedHostPackages =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-        //◆ The shared stage for this host package, prepared once. Every reader of identical default policy uses
-        //◆  it; no caller may edit its adjacent policy file.
         private static string SharedDeploymentRootFor(string hostImage)
         {
             string source = Path.GetDirectoryName(Path.GetFullPath(hostImage));
@@ -115,9 +108,6 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ One private stage of the same package, for a case that edits policy. It is the ordinary plain copy
-        //◆  the shared stage also uses, so nothing new is introduced to own it: the cost is one package copy for
-        //◆  that case, paid deliberately to keep its edit out of every other case's policy.
         private static string OwnDeploymentRootFor(string hostImage)
         {
             return StageHostPackage(Path.GetDirectoryName(Path.GetFullPath(hostImage)), hostImage);
@@ -127,9 +117,10 @@ namespace Mega.Tests.ProductGoals
         {
             string staged = Path.Combine(Path.GetTempPath(), "mega-sh-" + Guid.NewGuid().ToString("N"));
             string destination = Path.Combine(staged, HostPackage);
-            //◆ Native path admission is a property of the supported deployment, not an incidental detail:
-            //◆  a root too long for the package's deepest file refuses here, naming both lengths, instead of
-            //◆  failing mid-copy.
+            //◇ Reason:
+            //◇   Choice:     Check the deepest staged destination path before copying.
+            //◇   Because:    An inadmissible native path fails early with both lengths, not midway through launch
+            //◇               setup.
             int longest = 0;
             foreach (string file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
                 longest = Math.Max(longest, file.Length - source.Length);
@@ -137,8 +128,6 @@ namespace Mega.Tests.ProductGoals
                 throw new IOException("staging " + source + " under " + destination + " needs "
                     + (destination.Length + longest) + " characters");
             CopyPackage(source, destination);
-            //◆ A partial or absent package fails here, before any child runs, rather than looking like a
-            //◆  fixture derivation fault.
             string copiedImage = Path.Combine(destination, Path.GetFileName(hostImage));
             if (!File.Exists(copiedImage))
                 throw new InvalidOperationException("staging " + source + " did not produce " + copiedImage);
@@ -146,9 +135,8 @@ namespace Mega.Tests.ProductGoals
             return staged;
         }
 
-        //◆ The one active editable policy of a stage, beside that immutable stage and named after it, exactly
-        //◆  as the runtime derives it. Written once with the shipped default terms; CreateNew so a second
-        //◆  publication of the same stage would fail loudly rather than overwrite an edit.
+        //◆ Invariant:    Publish default policy once at the stage-derived path with CreateNew. A second publication
+        //◆               cannot overwrite the owned active file.
         private static void PublishDefaultPolicy(string stage)
         {
             using (var file = new FileStream(SettingsFileFor(stage), FileMode.CreateNew, FileAccess.Write))
@@ -156,15 +144,12 @@ namespace Mega.Tests.ProductGoals
                 writer.Write(string.Join("\n", EvidenceSettings) + "\n");
         }
 
-        //◆ The derived location the runtime itself computes: the stage path plus the fixed suffix.
         internal static string SettingsFileFor(string stage)
         {
             return stage.TrimEnd('\\') + ".evidence.settings";
         }
 
-        //◆ A private stage holding the shipping host package and its own default policy file, for a course
-        //◆  that drives the runner itself instead of through this case but still mutates policy. It is the same
-        //◆  plain copy this case uses; the caller puts its own fixture package beside it with CopyPackage.
+        //◆ Scope:        An owned private host stage and default policy for a course staging its own fixture package.
         internal static string StageOwnHostPackage()
         {
             return OwnDeploymentRootFor(ShippingRuntimeCommand.ExecutablePath);
@@ -179,16 +164,16 @@ namespace Mega.Tests.ProductGoals
                 CopyPackage(folder, Path.Combine(destination, Path.GetFileName(folder)));
         }
 
-        //◆ A case whose fixture package has no host package beside it, for the genuinely absent image: its own
-        //◆  1.3 MB fixture closure in its own root, never the staged 105 MB host.
+        //◆ Scope:        A real fixture deployment with its sibling host package absent.
         internal static StockRunnerCase WithoutHostPackage()
         {
             return new StockRunnerCase(PinnedStockRunner.Folder,
                 Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", EntryOutput)), null, false);
         }
 
-        //◆ A case that EDITS this stage's policy: it owns a private stage, so its adjacent active file is its
-        //◆  own and no other case's policy moves. Use this, and only this, before writing SettingsFile.
+        //◆ Precondition:
+        //◆   Requires:   Own the stage before writing SettingsFile.
+        //◆   By:         Use OwnStage for a policy-mutating case.
         internal static StockRunnerCase OwnStage()
         {
             return new StockRunnerCase(PinnedStockRunner.Folder,
@@ -196,8 +181,10 @@ namespace Mega.Tests.ProductGoals
                 ShippingRuntimeCommand.ExecutablePath, true);
         }
 
-        //◆ Copy and reverify pinned runner plus every top-level Entry closure file; subfolders refuse before launch.
-        //◆ Isolate runner/data/.frames/settings/page/TEMP and retain own publication root as diagnostic evidence.
+        //◆ Duty:
+        //◆   Actor:      Stock-runner arrangement.
+        //◆   Do:         Copy and reverify the pinned runner and every top-level fixture closure file. Refuse an
+        //◆               unexpected subfolder. Isolate mutable roots and retain publication evidence.
         internal StockRunnerCase()
             : this(PinnedStockRunner.Folder,
                 Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", EntryOutput)),
@@ -210,11 +197,9 @@ namespace Mega.Tests.ProductGoals
         {
         }
 
-        //◆ Explicit deployment profile: all three paths come from one verified immutable stage. The named host
-        //◆  image's own package is staged once beside this case's fixture package, so the fixture derives exactly
-        //◆  that image and a staged-bytes profile never runs the build output's host. A null image is the
-        //◆  no-host-package case (WithoutHostPackage), whose fixture package has no sibling at all.
-        //◆  The same pin, complete-copy and subfolder checks apply before any child can start.
+        //◆ Invariant:    The explicit profile uses all three paths from the same verified stage. Stage the exact named
+        //◆               sibling host or omit it only for WithoutHostPackage. Apply the same pin and complete-copy
+        //◆               checks before launch.
         internal StockRunnerCase(string runnerSourceFolder, string fixtureEntryFolder, string runtimeImage,
             bool ownStage)
         {
@@ -222,7 +207,6 @@ namespace Mega.Tests.ProductGoals
             _root = Path.Combine(Path.GetTempPath(), "mega-sr-" + Guid.NewGuid().ToString("N"));
             if (runtimeImage == null)
             {
-                //◆ No host package at all, so this case's own root is its stage and its policy file is its own.
                 _stage = _root;
                 Deployment = Path.Combine(_root, "runner");
                 RuntimeImage = Path.Combine(_root, HostPackage, Path.GetFileName(ShippingRuntimeCommand.ExecutablePath));
@@ -257,19 +241,18 @@ namespace Mega.Tests.ProductGoals
         internal string DataRoot { get; }
         internal string PublicationRoot { get; }
         internal string RuntimeImage { get; }
-        //◆ This stage's one active policy file, at the location the runtime derives for itself. Writing it is
-        //◆  only legitimate on a stage this case owns (OwnStage or no host package); on the shared stage it is
-        //◆  read-only, because every case staged on that package reads the same file.
         internal string SettingsFile { get { return SettingsFileFor(_stage); } }
 
-        //◆ A local page: #greeting's text is exactly "Hello Mega", #field an empty text input, #empty an
-        //◆  element with no text.
+        //◇ Assumption:
+        //◇   Source:     The owned local greeting page.
+        //◇   Fact:       It supplies literal Hello Mega, an empty input and an empty text element.
         internal string Page { get { return new Uri(Path.Combine(_root, "site", "page.html")).AbsoluteUri; } }
 
-        //◆ The first shipping journey's scoped terms: the PRODUCT Bounds profile values, the operational
-        //◆  admission defaults (start below 90, pause at 95), no FailureVideo or VerificationStills obligation (so no
-        //◆  frame buffer begins; the resource series is unconditional), and a zero worker idle bound so the shared
-        //◆  worker censuses once more and exits instead of lingering.
+        //◇ Assumption:
+        //◇   Source:     The selected first-journey settings.
+        //◇   Fact:       Product admission uses below 90 to start and 95 to pause. No video/still obligation starts a
+        //◇               buffer, while resource series remain enabled. Zero worker idle permits one more census then
+        //◇               exit.
         internal static readonly string[] EvidenceSettings =
         {
             "MEGA-EVIDENCE-SETTINGS-V1",
@@ -300,14 +283,11 @@ namespace Mega.Tests.ProductGoals
             "end",
         };
 
-        //◆ The environment the Slim child receives, which the runner, the fixture, the private host and
-        //◆  Chrome inherit: this launcher's own actual Windows/user context (so the target app's browser-check sees
-        //◆  real profile/machine identity, for example ALLUSERSPROFILE, instead of only a hand-picked subset) plus
-        //◆  this case's own run-owned overrides below (TEMP/TMP, every fixture-entry setting, every live
-        //◆  RuntimeDeployment setting). RuntimeImage is the shipping EXE beside this assembly for the ordinary
-        //◆  constructor, or the explicit staged EXE for the deployment profile. The browser is the pinned image.
-        //◇ Indexer assignment, not a collection initializer, so an inherited name that collides with a later
-        //◇  override (there are none today, but a future addition must stay safe) replaces rather than throws.
+        //◆ Scope:
+        //◆   Owns:       Copy actual inherited Windows/user context for the stock course, then replace case TEMP/TMP
+        //◆               and selected deployment inputs for the owned child. The real staged host image and pinned
+        //◆               browser belong to this case.
+        //◆   Excludes:   A portability guarantee or any fixture-entry setting.
         internal Dictionary<string, string> CompleteEnvironment()
         {
             string temp = Path.Combine(_root, "temp");
@@ -316,18 +296,16 @@ namespace Mega.Tests.ProductGoals
                 environment[(string)inherited.Key] = (string)inherited.Value;
             environment["TEMP"] = temp;
             environment["TMP"] = temp;
-            //◆ The complete supported deployment input: exactly the three external values, plus the standard
-            //◆  TEMP above. Every other finite value the runtime and the fixture need is their own selected
-            //◆  profile, and the runtime derives its own image and its active policy file from this stage's
-            //◆  layout, so nothing here names either. A retired name set here would be ignored, which is why
-            //◆  none is set: this dictionary is the honest shape of a supported run.
+            //◆ Scope:
+            //◆   Owns:       Exactly three external Mega deployment inputs in addition to standard child settings.
+            //◆   Excludes:   Budget, capacity, viewport or active policy override. The runtime uses its profile and the
+            //◆               stage layout.
             environment["MEGA_DATA_ROOT"] = DataRoot;
             environment["MEGA_PUBLICATION_ROOT"] = PublicationRoot;
             environment["MEGA_BROWSER_EXECUTABLE"] = PinnedBrowserImage.Image;
             return environment;
         }
 
-        //◆ One step for SlimSteps: an action and its fields, each any text but null.
         internal static string Step(string action, params string[] fields)
         {
             var line = new StringBuilder(action);
@@ -335,29 +313,30 @@ namespace Mega.Tests.ProductGoals
             return line.ToString();
         }
 
-        //◆ Runs this test executable's slim mode in an owned kill-on-close Job with CompleteEnvironment():
-        //◆  the runner, every private host, every Chrome process and the shared worker are members of that Job.
+        //◆ Invariant:    Run the neutral Slim child in an owned kill-on-close Job that contains the runner and its
+        //◆               launched members.
         internal SlimRun Run(params string[] steps)
         {
             return Run(CompleteEnvironment(), steps);
         }
 
-        //◆ Supply a complete case-local child environment without changing the caller's dictionary or default profile.
         internal SlimRun Run(IDictionary<string, string> environment, params string[] steps)
         {
             return Run(environment, null, steps);
         }
 
-        //◆ The course receives this owned machine-report path before launch, so it can observe flushed
-        //◆  complete protocol records while the child is held at an existing nonce barrier. No Job completion is
-        //◆  invented, no product state is inspected and this does not alter the ordinary Run route or its bounds.
+        //◆ Scope:
+        //◆   Owns:       Expose the owned report path before launch so a case can observe flushed records at its nonce
+        //◆               barrier.
+        //◆   Excludes:   Certifying Job completion or inspecting product state.
         internal SlimRun Run(IDictionary<string, string> environment, Action<string> reportReady, params string[] steps)
         {
             return RunWithin(environment, reportReady, SlimRunBoundMs, (string)null, steps);
         }
 
-        //◆ A longer inner Slim budget needs outer exit/stderr/drain headroom; its optional sixth argument
-        //◆ leaves existing five-argument callers on their unchanged default route.
+        //◇ Reason:
+        //◇   Choice:     Keep outer exit/stderr/drain headroom when extending the inner steps budget.
+        //◇   Because:    The optional sixth argument leaves the original default route available.
         internal SlimRun RunWithin(IDictionary<string, string> environment, Action<string> reportReady, int boundMs, int stepsBudgetMs, params string[] steps)
         {
             return RunWithin(environment, reportReady, boundMs, stepsBudgetMs.ToString(CultureInfo.InvariantCulture), steps);
@@ -378,16 +357,15 @@ namespace Mega.Tests.ProductGoals
             return new SlimRun(launch, reported, error, _root);
         }
 
-        //◆ Runs the shipping runtime command EXE (an offline review or final wait) over this case's roots
-        //◆  in its own owned Job, after the Slim run ended. The Job is bounded at ReviewBoundMs, so a command's own
-        //◆  timeout must stay below it (the final waits ask 45 s) for its report to be written.
+        //◆ Precondition: Run offline review or final wait under its own owned Job after the Slim run. Its command
+        //◆               timeout must leave headroom before ReviewBoundMs.
         internal CommandRun Command(params string[] arguments)
         {
             return Command(CompleteEnvironment(), arguments);
         }
 
-        //◆ The case supplies a complete environment for an explicit receiving root. RunWithEnvironment
-        //◆  clears inheritance; neither this overload nor the default one mutates the caller's dictionary.
+        //◆ Invariant:    RunWithEnvironment uses the provided environment for the receiving root and never mutates the
+        //◆               caller's dictionary.
         internal CommandRun Command(IDictionary<string, string> environment, params string[] arguments)
         {
             int run = ++_runs;
@@ -399,8 +377,6 @@ namespace Mega.Tests.ProductGoals
             return new CommandRun(result, Shared(stdout), Shared(stderr));
         }
 
-        //◆ A child's output file read while a contained descendant may still hold an inherited handle to
-        //◆  it; empty when absent.
         private static string Shared(string path)
         {
             if (!File.Exists(path)) return "";
@@ -434,8 +410,9 @@ namespace Mega.Tests.ProductGoals
 
     }
 
-    //◆ A partial typed report observation, not a completed SlimRun. Only newline-terminated records and
-    //◆  complete observe/observed blocks are returned. The final real SlimRun/Job remains the completion authority.
+    //◆ Scope:
+    //◆   Owns:       An incremental report of complete newline-terminated records and observation blocks.
+    //◆   Excludes:   Completed SlimRun or Job standing.
     internal sealed class StockRunnerProgress
     {
         internal int RunnerPid;
@@ -471,12 +448,14 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    //◆ A per-case transient observer: on its own owned Task, polls this run's incremental report
-    //◆  (StockRunnerProgress) for one named complete driver-clock label, locates the public binding
-    //◆  by run/test/attempt, invokes the caller's neutral action with it, then always releases the
-    //◆  marker nonce so the blocked script can proceed, merging the action's and its own cleanup's
-    //◆  faults for Join to re-throw. Neutral: it knows no Mega field; the action owns every oracle.
-    //◇ Case-local per this file's own Lifetime precedent; not a shared watcher or query framework.
+    //◆ Duty:
+    //◆   Actor:      Case-local report observer.
+    //◆   Do:         Wait on the owned task for the selected complete driver-clock label, locate by run/test/attempt,
+    //◆               run the caller's action and always release the marker. Preserve action and cleanup faults for
+    //◆               Join.
+    //◆ Scope:
+    //◆   Owns:       The rendezvous and public binding lookup.
+    //◆   Excludes:   Scenario oracles, which the action owns.
     internal sealed class StockRunnerAfterLabelObserver
     {
         private readonly Task _task;
@@ -497,9 +476,6 @@ namespace Mega.Tests.ProductGoals
                     var waited = System.Diagnostics.Stopwatch.StartNew();
                     while (!StockRunnerProgress.Read(reportPath).ClockLabels.Contains(label))
                     {
-                        //◆ A caller that already failed stops this wait rather than leaving the Task
-                        //◆  polling and launching review children past its own Fact; the stop is reported
-                        //◆  as this observer's fault, never as a satisfied oracle.
                         if (_stopped)
                             throw new OperationCanceledException("the observer was stopped before the label "
                                 + label + " completed");
@@ -540,17 +516,19 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ Asks the label wait to end early. It is a request, not a join: only Join's own observed wait
-        //◆  says the Task actually ended, and an in-flight bounded read is never abandoned mid-way.
+        //◆ Meaning:
+        //◆   From:       Stop on the label observer.
+        //◆   Warrants:   A request to end its wait.
+        //◆   Excludes:   Actual task join or abandoning an in-flight bounded read.
         internal void Stop()
         {
             _stopped = true;
         }
 
-        //◆ Joins the owned Task under its own bound and re-throws any merged action/cleanup fault; a
-        //◆  timeout here is itself the failure (the Task may still be alive and is reported as such),
-        //◆  never a silent pass. Idempotent: the outcome is surfaced once, so a caller may join on its
-        //◆  own happy path and again from its unconditional cleanup without doubling the fault.
+        //◆ Duty:
+        //◆   Actor:      Case-local report observer.
+        //◆   Do:         Join under its supplied bound and surface merged faults once. Timeout reports the task may
+        //◆               still act. Later cleanup can rejoin without duplicating an already surfaced fault.
         internal void Join(int boundMs)
         {
             if (_joined) return;
@@ -563,7 +541,6 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    //◆ One Slim child run as observed: the owned Job's facts and SlimSteps' report, parsed.
     internal sealed class SlimRun
     {
         internal SlimRun(JobLaunchResult launch, string[] report, string error, string caseRoot)
@@ -612,7 +589,6 @@ namespace Mega.Tests.ProductGoals
         internal string RunnerExit { get; }
         internal bool Drained { get; }
 
-        //◆ The last explicit kill step's outcome; null when no such step ran.
         internal SlimKill Killed { get; }
 
         internal string Describe()
@@ -638,8 +614,6 @@ namespace Mega.Tests.ProductGoals
         internal List<string> Mapped { get; } = new List<string>();
     }
 
-    //◆ One explicit kill outcome: the exact member's pid, creation UTC ticks and exit code (null when its
-    //◆  exit was not observed), or Refusal (why nothing was killed) with Pid 0.
     internal sealed class SlimKill
     {
         private SlimKill(int pid, long createdTicks, int? exitCode, string refusal) { Pid = pid; CreatedTicks = createdTicks; ExitCode = exitCode; Refusal = refusal; }
