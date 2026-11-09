@@ -720,10 +720,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
             Task<IPlaywright> starting;
             string staged = null;
-            string priorOptions = null;
-            string priorAdmission = null;
-            bool admissionSet = false;
-            bool optionsSet = false;
             try
             {
                 staged = StageWitnessDirectory();
@@ -732,39 +728,45 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     providerCode = "witness-stage-refused";
                     return ProviderStatus.Failed;
                 }
-                else
+                string priorOptions = Environment.GetEnvironmentVariable(NodeOptionsVariable);
+                string priorAdmission = Environment.GetEnvironmentVariable(WitnessVariable);
+                bool admissionSet = false;
+                bool optionsSet = false;
+                //◆ Invariant:    This scope is the whole lifetime of the staged process environment: it ends at the
+                //◆               submission that inherits it, before identification waits on the same cut.
+                try
                 {
                     //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Transfer channel custody before synchronous CreateAsync submission.
                     //◇   Because:    Submission may spend the whole cut before any identification step runs.
-                    priorOptions = Environment.GetEnvironmentVariable(NodeOptionsVariable);
-                    priorAdmission = Environment.GetEnvironmentVariable(WitnessVariable);
                     Environment.SetEnvironmentVariable(WitnessVariable, Admission(staged, asset, priorOptions, cut));
                     admissionSet = true;
                     Environment.SetEnvironmentVariable(NodeOptionsVariable, Required(priorOptions, asset));
                     optionsSet = true;
+                    //◆ Invariant:    Submission is this start’s first irreversible act and consumes the sole attempt.
+                    //◆               Admit it on the original cut and token after staging, so an elapsed or withdrawn
+                    //◆               start submits no driver, retains no custody and leaves its stage to drain.
+                    Ended admission = Admitted(cut, cancellation);
+                    if (admission != Ended.Completed) return Unsettled(admission, "driver-not-admitted", ref providerCode);
                     Retain(new DriverCustody(staged));
                     lock (_gate) _driverCreated = true;
                     starting = Run(() => Playwright.CreateAsync());
                     lock (_gate) _startingDriver = starting;
-                    Identify(scope, cut, cancellation);
-                }
-            }
-            finally
-            {
-                try
-                {
-                    if (optionsSet) Environment.SetEnvironmentVariable(NodeOptionsVariable, priorOptions);
                 }
                 finally
                 {
                     try
                     {
+                        if (optionsSet) Environment.SetEnvironmentVariable(NodeOptionsVariable, priorOptions);
+                    }
+                    finally
+                    {
                         if (admissionSet) Environment.SetEnvironmentVariable(WitnessVariable, priorAdmission);
                     }
-                    finally { ReleaseStagedWitness(staged); }
                 }
+                Identify(scope, cut, cancellation);
             }
+            finally { ReleaseStagedWitness(staged); }
             Ended ended = Await(starting, cut, cancellation);
             if (ended != Ended.Completed) return Unsettled(ended, "driver", ref providerCode);
             if (starting.Status != TaskStatus.RanToCompletion || starting.Result == null)
