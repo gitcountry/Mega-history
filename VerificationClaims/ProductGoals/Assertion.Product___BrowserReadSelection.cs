@@ -1,4 +1,4 @@
 Withheld from the public mirror: every version of this file held company-specific test-fixture names.
 Path: VerificationClaims/ProductGoals/Assertion.Product___BrowserReadSelection.cs
-Original blob: a8c7253e0e804a181b3977fb8a6f6b9d272f25cd (81140 bytes)
+Original blob: 9a4d2c0650d18b42e0dd9d01cef6df11772f0604 (78738 bytes)
 The unedited version is in the private full-history bundle.
