@@ -1,4 +1,4 @@
-//◆ Order source start/stop/join and append exact windows, stills and closed capture.
+//◆ Scope:        Orders source start, stop and join and appends exact windows, stills and capture closure.
 //◆ Best-known arts: imperative shell; interface segregation; durable promise before reclamation.
 //◇ Minimal sufficiency: necessary submissions only; no producer registry, batch or generic queue.
 using System;
@@ -17,8 +17,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
     {
         private readonly IRecordCapture _record;
         private readonly IFrameStreamControl _stream;
-        //◆ The pool's own sink, handed to the frame stream and never called here: frames travel from the stream
-        //◆  to the pool, so this unit holds no frame bytes and keeps no second catalogue of them.
+        //◆ Scope:        Passes the pool's sink to the frame stream. The pool owns frame bytes and their inventory.
         private readonly IFrameSink _sink;
         private readonly IFrameProtection _protection;
         private readonly IWindowFrames _frames;
@@ -26,8 +25,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         private readonly ISeriesControl _samples;
         private readonly IWindowRules _bounds;
         private readonly CapturePending _state;
-        //◆ Supplied clock, read only to decide whether an operation's own cut has already ended before this
-        //◆  unit submits or answers.
         private readonly TimeProvider _time;
 
         internal CaptureLifecycle(IRecordCapture record, IFrameStreamControl stream, IFrameSink sink,
@@ -46,7 +43,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             _time = time;
         }
 
-        //◇ NoConfiguredCoverage is intentional absence; other missing frozen terms mean unknown coverage.
+        //◆ Meaning:
+        //◆   From:       NoConfiguredCoverage.
+        //◆   Warrants:   The activation deliberately has no configured coverage.
+        //◆   Excludes:   Other missing frozen terms, which leave coverage unknown.
         public CaptureAnswer StartCapture(ActivationSnapshot activation, MonotonicCut executionCut, MonotonicCut cut,
             CancellationToken cancellation)
         {
@@ -89,25 +89,39 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return sampling ? Started() : Degraded("the resource series did not start");
         }
 
-        //◆ Protects an authored line's extent at its Start and settles it at its ending. An ending qualifies
-        //◆  for itself whether footage is actually requested: a FailureVideo obligation of the frozen policy
-        //◆  scoped to THIS boundary's trigger class asks for a window, so a NotPerformed with a blocking
-        //◆  failure asks for footage, while a null trigger class is the stored-result presentation and asks for
-        //◆  none. A null trigger and a healthy EndSucceeded therefore release the extent without invoking the
-        //◆  window rule at all.
-        //◆ Outcomes: Protected (an extent now stands), Recorded (a window or still was appended), Owed (an
-        //◆  append is unknown, or refused Busy while its cut runs, so the frames stay protected), Degraded (this
-        //◆  policy asked for footage this capture could not establish), Refused (no running capture, or a
-        //◆  second extent for one command), Expired/Cancelled (the caller's own cut ended first).
-        //◆ Started here is a STANDING, not an event: this capture's own sources stand, and this boundary
-        //◆  appended nothing and owes nothing, which is what a released extent and a capture asked for no
-        //◆  footage both are. It claims no appended fact; Recorded is the only standing that does.
-        //◆ A known operational storage failure of a received port is contained and answered Degraded with its
-        //◆  truthful fault, never thrown into the authored line (REQ-047). Containment loses no custody: the
-        //◆  pending value was owned before its submission and an unknown append's extent is left standing.
-        //◆ The requested failure extent is never narrowed here. The window keeps the pure rule's own
-        //◆  coordinates and the pool's own Missing carries whatever could not be borrowed, including a whole
-        //◆  wanted extent nothing covered (PRODUCT:732); no capture-start floor or first-frame clip exists.
+        //◆ Duty:
+        //◆   Actor:      Capture.
+        //◆   Do:         Protect a command's extent at Start and settle it at the ending. Ask for a window only for the
+        //◆               ending's matching frozen FailureVideo trigger class.
+        //◆ Meaning:
+        //◆   From:       Protected.
+        //◆   Warrants:   This command's extent now stands.
+        //◆ Meaning:
+        //◆   From:       Recorded.
+        //◆   Warrants:   A window or still append was established.
+        //◆ Meaning:
+        //◆   From:       Started.
+        //◆   Warrants:   Sources stand and the boundary has neither appended nor owed a fact.
+        //◆   Excludes:   An append, which requires Recorded.
+        //◆ Meaning:
+        //◆   From:       Owed from a boundary append.
+        //◆   Warrants:   Its append is unknown or Busy within its live original cut. The frames stay protected.
+        //◆   Excludes:   Known absence or permission to release frames.
+        //◆ Meaning:
+        //◆   From:       Degraded.
+        //◆   Warrants:   Requested footage was unestablished or a known operational port fault was contained.
+        //◆ Meaning:
+        //◆   From:       Refused.
+        //◆   Warrants:   Capture is not running or this command already has an extent.
+        //◆ Invariant:    The boundary's own elapsed cut or cancellation is reported as Expired or Cancelled.
+        //◆ Invariant:    Only capture's actual boundary trigger class can ask for footage. Null trigger and healthy
+        //◆               EndSucceeded skip the window rule and release the extent.
+        //◆ Duty:
+        //◆   Actor:      Capture.
+        //◆   Do:         Contain the known operational storage fault as truthful degradation under REQ-047. Keep the
+        //◆               owned pending value and its extent while the append is unknown.
+        //◆ Invariant:    A requested failure window keeps the rule's full extent and the pool's Missing disclosure,
+        //◆               including a wholly missing extent under PRODUCT:732.
         public CaptureAnswer RecordCommandBoundary(CommandReference command,
             BoundaryPhase phase,
             TriggerClass? triggerClass,
@@ -128,24 +142,20 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             catch (UnauthorizedAccessException) { return Contained(); }
         }
 
-        //◆ One evidence window for an execution-level boundary no authored command caused. The cause is the
-        //◆  caller's own already-owned LifecycleFact: this records a window that REFERENCES its Identity and
-        //◆  takes its observed time from that same fact, so no command is fabricated, no cause is minted and
-        //◆  no second time parameter can disagree with it.
-        //◆ Only an actually qualifying cause is accepted: a recorded deadline, or an original boundary loss
-        //◆  whose own closure scope is None and whose boundary and observation both confirm one. Anything else
-        //◆  is Refused rather than turned into footage, and the frozen policy still decides whether this
-        //◆  class asks for a window at all.
-        //◆ A stopped-but-unretired capture still admits this window, because the sources were only asked to
-        //◆  stop; a never-started, retired or cut-ended capture refuses truthfully. The reservation, the
-        //◆  unknown-reply custody and the closure barrier are the same ones a command window uses, so a
-        //◆  CaptureClosed can never overtake this window's own unsettled reservation.
-        //◆ Repeating one cause while this capture runs is answered from what that cause's window already IS:
-        //◆  still owed answers Owed with the original retained, already accepted answers Recorded, and neither
-        //◆  reads a protection, asks for an extent, borrows a frame or appends. Only after an original that
-        //◆  settled as not appended is the window built and submitted again, and one that lands withdraws that
-        //◆  loss. A caller whose own acknowledgement was lost may therefore repeat safely. After retirement the
-        //◆  refusal above still governs, because a closed capture is not reopened to re-answer anything.
+        //◆ Precondition: The caller supplies its already-owned LifecycleFact. The cause is a recorded deadline or an
+        //◆               original qualifying boundary loss with closure scope None.
+        //◆ Invariant:    The window references the cause identity and uses the same observation. It creates no command,
+        //◆               cause or separate time.
+        //◆ Invariant:    The frozen policy decides whether the qualifying class asks for footage. A stopped capture can
+        //◆               still admit it until retirement.
+        //◆ Invariant:    Unstarted, retired and ended calls admit no window. An unsettled reservation prevents capture
+        //◆               closure.
+        //◆ Meaning:
+        //◆   From:       A repeat of an owed or accepted cause window during a running capture.
+        //◆   Warrants:   Owed retains the original and Recorded reports the accepted window.
+        //◆   Excludes:   Re-reading protections or extent, borrowing or appending again.
+        //◆ Invariant:    Rebuild only after the original settled as not appended. A later landed member withdraws that
+        //◆               loss.
         public CaptureAnswer RecordExecutionBoundary(LifecycleFact cause, MonotonicCut cut,
             CancellationToken cancellation)
         {
@@ -173,8 +183,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 return Started("this boundary's class asks for no footage, so no window was recorded");
             if (!_state.FramesStarted)
                 return Degraded("no frame source runs for this capture, so no footage could be promised");
-            //◆ This window's identity is its own global scope, derived from the cause's own identity and class:
-            //◆  deterministic for a retry, distinct from any command window's scope, and minting nothing.
+            //◆ Invariant:    Execution-window identity derives from the cause identity and trigger class, in its own
+            //◆               scope distinct from command windows.
             string windowId = BoundaryWindowId(cause, triggerClass.Value);
             if (!_state.ClaimBoundarySubmission(windowId, null))
             {
@@ -190,25 +200,22 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             EvidenceObligation footage, ObservationTime observed, string windowId, MonotonicCut cut,
             CancellationToken cancellation)
         {
-            //◆ A retry of the SAME cause whose original is still owed recomputes nothing at all: that original
-            //◆  value, its own extent and its own cut stay the only thing any flush resubmits, so no selection,
-            //◆  no held-protection reading and no content of this window can be rebuilt behind it.
             if (OwedUnder(windowId))
                 return new CaptureAnswer(CaptureStanding.Owed, null, RecordFault.Unestablished,
                     "this boundary window's identity is already owed, so its original stays the one retried");
-            //◆ And a retry of a cause this capture ALREADY ACCEPTED answers that accepted window's own standing
-            //◆  rather than rebuilding it. This is not the same question as the owed one: the FlushOwed above
-            //◆  can settle this very window's original into the accepted membership and free its owed slot
-            //◆  within this call, after which it is no longer owed but is established, promised and already
-            //◆  named by the closure. Asking only whether it is owed would then let a second extent, a second
-            //◆  admitted mark and a second actual frame borrow produce a DIFFERENT value under the same
-            //◆  identity and submit it over accepted evidence, leaving those borrowed frames promised to
-            //◆  nobody. Nothing below this line may run for an identity that already stands.
+            //◇ Reason:
+            //◇   Choice:     Check accepted membership after flushing owed work.
+            //◇   Because:    The flush can land this original. Reborrowing would then rebuild different content under
+            //◇               its accepted identity.
             if (_state.HasWindow(windowId))
                 return new CaptureAnswer(CaptureStanding.Recorded, null, RecordFault.None,
                     "this boundary window already stands for this cause, so nothing was recomputed or resubmitted");
-            //◆ The extent is the shared pure rule's, over exactly the extents this capture holds now: no
-            //◆  fabricated execution start. Its own protection uses that exact extent.
+            //◆ Invariant:    The shared rule receives this owner's retained protection rows and the cause observation.
+            //◆               The protection uses the rule's returned extent.
+            //◆ Meaning:
+            //◆   From:       The retained protection rows supplied here.
+            //◆   Warrants:   Capture has reserved those rule-issued rows.
+            //◆   Excludes:   Confirmation that every row was accepted by the pool.
             WindowDecision extent = _bounds.OnExecutionBoundary(_state.Terms, _state.HeldProtections(), observed);
             if (extent == null || extent.Kind != WindowDecisionKind.Window || extent.From == null
                 || extent.To == null)
@@ -269,14 +276,16 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             }
         }
 
-        //◆ The established qualifying causes, read from the cause's own recorded fields: a recorded deadline is
-        //◆  the execution timeout, and an original Runner/RuntimeHost/PageLifecycle/Chrome loss qualifies only
-        //◆  where its own closure scope is None and its boundary and observation both confirm a real
-        //◆  disconnection or process exit. An own closure, an unknown, ambiguous or identity-only observation,
-        //◆  and an encoder or shared-worker exit are each not a confirmed source loss, and nothing is inferred
-        //◆  from the order of timestamps.
-        //◇ The same rule the review reader already applies to these same shared facts; this owner refuses a
-        //◇ cause it cannot qualify rather than trusting that its caller already did.
+        //◆ Meaning:
+        //◆   From:       A qualifying execution cause.
+        //◆   Warrants:   A deadline or original Runner, RuntimeHost, PageLifecycle or Chrome boundary loss with closure
+        //◆               scope None and its own confirmed disconnect or exit.
+        //◆   Excludes:   An own closure, uncertain or identity-only observation, encoder or shared-worker exit, or
+        //◆               time-order inference.
+        //◇ Reason:
+        //◇   Choice:     Apply the shared fact classification at this boundary.
+        //◇   Because:    The same recorded shape governs review, and capture cannot rely on a caller's unverified
+        //◇               classification.
         private static TriggerClass? QualifyingCause(LifecycleFact cause)
         {
             if (cause.Kind == LifecycleFactKind.Deadline) return TriggerClass.ExecutionTimeout;
@@ -297,19 +306,20 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return "window-boundary-" + cause.Identity + "-" + triggerClass;
         }
 
-        //◆ A request only: it latches this capture's source cutoff, asks the frame stream and the series to
-        //◆  stop, and returns at once. No record append, no collaborator join, no clock or cancellation
-        //◆  decision takes part, and the State monitor is released before any port is reached.
-        //◆ The first latched cutoff holds, so a later stop or retirement cannot move the boundary the sources
-        //◆  were already given. The series' stop answer carries its own gap, which is deliberately NOT appended
-        //◆  here: the one appended series gap is the final frozen snapshot its retirement hands back, so the
-        //◆  record never receives a mutated second version of the same event.
-        //◆ EVERY source this capture started is asked, even after a first fault: the frame request and the
-        //◆  series stop are contained independently, so one known operational failure can never leave the
-        //◆  other source unasked. Both receive the same latched cutoff, and the answer is StopRequested only
-        //◆  when every such request was actually made; otherwise it is the truthful contained degradation.
-        //◇ This path's only caller requests the stop once and never retries, so a source skipped after a
-        //◇ first fault would never be asked again at all; the later retirement join would then mask it.
+        //◆ Duty:
+        //◆   Actor:      Capture.
+        //◆   Do:         Latch the first cutoff and request stop from every source started, with independent fault
+        //◆               containment for each request.
+        //◆ Meaning:
+        //◆   From:       StopRequested.
+        //◆   Warrants:   Every started source was asked to stop with the first cutoff.
+        //◆   Excludes:   A source join, final loss, record append, elapsed decision or cancellation decision.
+        //◆ Invariant:    The state monitor is released before source calls. The provisional series gap is not recorded
+        //◆               here.
+        //◇ Reason:
+        //◇   Choice:     Ask the second source even after a known fault from the first.
+        //◇   Because:    The stop caller issues one request, so a skipped source would only be reached by later
+        //◇               retirement.
         public CaptureAnswer StopCaptureSources(ObservationTime sourceCutoff)
         {
             if (_state.CloseUnusedAdmission()) return Refused("this capture never started");
@@ -328,43 +338,42 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return new CaptureAnswer(CaptureStanding.StopRequested, null, RecordFault.None, null);
         }
 
-        //◆ Retires this capture in one order: retry owed appends, JOIN the actual source owners, read the final
-        //◆  losses and the series gap, answer Owed while any applicable gap or member is unestablished,
-        //◆  then freeze and append CaptureClosed once membership is stable.
-        //◆ Recovery forms jobs from that closed membership.
-        //◆ Only accepted windows ever feed recovery's union, and they feed it only after the closed membership is
-        //◆  stable, so no job can name an identity its closure does not contain.
-        //◆ A source owner that has not ended answers Owed with that fact: no final loss is read, no snapshot is
-        //◆  frozen, no closure is appended and nothing is deleted while any source can still act. The closure
-        //◆  is frozen once, so every later attempt appends the identical value.
-        //◆ Outcomes: Retired (sources joined, closure established, nothing owed), Owed (named work unestablished,
-        //◆  retryable and never a deletion permit), Degraded (a known operational port failure was contained),
-        //◆  Refused,
-        //◆  Expired/Cancelled.
-        //◆ Retired under a live cut also states two settled shapes: a never-started capture, whose same step
-        //◆  atomically closes start admission and invents no terminal or closure, and a fully completed one,
-        //◆  which reports its frozen closure again and redoes nothing. An incomplete retirement still retries
-        //◆  its identical values, and a call whose own cut ended reports that end, with no effect and no loss.
-        //◆ The closure's reason is Ended for EVERY actual terminal outcome: it states that this capture owner
-        //◆  actually ended its own capture at that terminal, and never restates the execution's automation
-        //◆  outcome, whose cause stays owned by TerminalBasis and the lifecycle facts. An interrupted terminal
-        //◆  therefore closes as Ended and is never Owed for an absent cause, and Deadline, LostOwner or
-        //◆  Withdrawn would need this capture closure's own specific cause to be actually established.
+        //◆ Duty:
+        //◆   Actor:      Capture.
+        //◆   Do:         Retry owed appends, join source owners, read and append final losses, then freeze and append
+        //◆               CaptureClosed when membership is stable.
+        //◆ Meaning:
+        //◆   From:       Owed retirement.
+        //◆   Warrants:   Named work remains unestablished and can be retried.
+        //◆   Excludes:   A deletion permit. While a source acts there is no final loss, frozen closure or deletion.
+        //◆ Meaning:
+        //◆   From:       Retired with a completed capture.
+        //◆   Warrants:   The sources joined, its closure is established and nothing remains owed. A live-cut retry
+        //◆               returns the same frozen closure.
+        //◆ Meaning:
+        //◆   From:       Retired before any start.
+        //◆   Warrants:   Start admission is closed atomically. No terminal or closure is required or fabricated.
+        //◆ Invariant:    A call with an ended cut returns that standing before effects. An incomplete retirement
+        //◆               retries the original values and the frozen closure unchanged.
+        //◆ Meaning:
+        //◆   From:       Degraded retirement.
+        //◆   Warrants:   A known operational port failure was contained.
+        //◆ Meaning:
+        //◆   From:       Refused retirement after a start.
+        //◆   Warrants:   No accepted terminal was supplied.
+        //◆ Invariant:    Capture closes accepted membership. Recovery owns any later job formation from that
+        //◆               membership.
+        //◆ Meaning:
+        //◆   From:       An Ended closure.
+        //◆   Warrants:   This owner ended its capture at the terminal, whatever the automation outcome.
+        //◆   Excludes:   A new deadline, owner loss or withdrawal without that cause being independently established.
         public CaptureAnswer RetireCapture(TerminalSnapshot terminal, ObservationTime sourceCutoff, MonotonicCut cut,
             CancellationToken cancellation)
         {
-            //◆ This call's own original cut is read before every branch below, because each one either closes
-            //◆  start admission or answers for this owner's retirement, and an operation whose own cut has
-            //◆  already ended may do neither: it reports that end and changes nothing. A later call with a
-            //◆  live cut answers the same established facts, so nothing known is lost by ending here.
             CaptureAnswer ended = Ended(cut, cancellation, "this capture could be retired");
             if (ended != null) return ended;
-            //◆ A settled retirement is reported, not redone: no source is touched, no fact is re-appended and
-            //◆  the already frozen closure travels again unchanged.
             if (_state.Completed)
                 return new CaptureAnswer(CaptureStanding.Retired, _state.Closure, RecordFault.None, null);
-            //◆ Nothing ever started here, so there is nothing to join, freeze, close or delete, and this same
-            //◆  step refuses every later start. A terminal is neither required nor invented for it.
             if (_state.CloseUnusedAdmission())
                 return new CaptureAnswer(CaptureStanding.Retired, null, RecordFault.None, null);
             if (terminal == null) return Refused("the retirement names no accepted terminal");
@@ -391,13 +400,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             if (gapFault != RecordFault.None)
                 return new CaptureAnswer(CaptureStanding.Owed, _state.Closure, gapFault,
                     "a final capture gap is not established");
-            //◆ Membership before closure: this capture neither freezes nor commits its closed membership while
-            //◆  a membership-bearing original of its own can still JOIN that set. An owed window or still whose
-            //◆  append or promise has not settled may land on a later retirement, and a membership frozen
-            //◆  without its identity would leave it outside the closed set for good, so recovery could not form
-            //◆  a job that includes it. Answering Owed first is this capture's honest
-            //◆  conditional retirement: the sources are already joined and stopped, so nothing waits or spins
-            //◆  on them, and a later attempt settles the promise and then closes one stable membership.
+            //◆ Invariant:    A member whose append or pool promise is unsettled can still join the closed set.
+            //◆               Retirement reports Owed until that membership is decided.
             if (OwesMembership())
                 return new CaptureAnswer(CaptureStanding.Owed, _state.Closure, RecordFault.PrerequisiteMissing,
                     "a window or still of this capture's own membership has not settled, so its closed"
@@ -418,29 +422,33 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 "this capture's closure is not established");
             if (_state.OwedCount > 0) return new CaptureAnswer(CaptureStanding.Owed, closure,
                 RecordFault.Unestablished, "this capture is closed and an append's outcome is still unknown");
-            //◆ Everything this retirement owes is established here and only here, so this is the one place
-            //◆  that may settle it. Every earlier return left real work named and retryable.
             _state.MarkCompleted();
             return new CaptureAnswer(CaptureStanding.Retired, closure, RecordFault.None, null);
         }
 
-        //◆ One inline sample: a short state-only priority decision, then the record append OUTSIDE that
-        //◆  monitor, so a held append never blocks the next command's own capture decision. The one frozen
-        //◆  original uncertain sample is retried first, under its own original cut and with its exact value, so
-        //◆  no replacement sample, time, identity or batch sequence is ever invented for it.
-        //◆ Outcomes: Written (durably appended), Owed (submitted and not established: unknown, an established
-        //◆  negative answer, or a contained known operational failure; the port's own answer travels in Write
-        //◆  and is null when the port gave none), Deferred (the frozen owed bound is held by required windows
-        //◆  and stills, so this optional sample is declined and nothing is owed for it), Refused (no admitting
-        //◆  capture, no sample, or the sample's own original cut has ended).
-        //◆ Custody precedes the submission: the one frozen original is taken BEFORE the record is reached, so
-        //◆  an unknown or contained outcome keeps that exact value and cut, and a landed append settles it. An
-        //◆  already frozen original is kept, so this sample is submitted without custody rather than replacing
-        //◆  the first unknown value, which stays the one every retry resubmits.
-        //◇ A sample is deliberately still submitted in that case, unlike a window or still that cannot be
-        //◇ owned: a sample bears no closure membership and reaches no merged job, the record admits samples
-        //◇ and resource gaps after a closure, and an unlanded sample is disclosed by the series' own gap. So
-        //◇ submitting it can neither leave a membership outside its closure nor evict the frozen original.
+        //◆ Duty:
+        //◆   Actor:      Capture.
+        //◆   Do:         Retry the one frozen sample under its original cut, decide admission under the state monitor
+        //◆               and append outside that monitor.
+        //◆ Meaning:
+        //◆   From:       Written.
+        //◆   Warrants:   The sample append was established.
+        //◆ Meaning:
+        //◆   From:       Owed.
+        //◆   Warrants:   The sample submission was not established. Write carries the port's own answer when it gave
+        //◆               one.
+        //◆ Meaning:
+        //◆   From:       Deferred.
+        //◆   Warrants:   The owed bound is held by required windows or stills and this new sample is not owed.
+        //◆ Meaning:
+        //◆   From:       Refused.
+        //◆   Warrants:   No admitting capture or sample stands, or the sample's original cut ended.
+        //◆ Invariant:    Reserve the original sample and cut before submission when the single uncertain slot is free.
+        //◆               A later sample cannot replace an occupied slot.
+        //◇ Reason:
+        //◇   Choice:     An admissible later sample can still submit without replacing the frozen original.
+        //◇   Because:    Samples are outside closure membership, Record accepts them after closure, and the series
+        //◇               discloses unlanded samples in its own gap.
         public SampleAdmissionAnswer Admit(ResourceSample sample, MonotonicCut originalCut,
             CancellationToken cancellation)
         {
@@ -469,22 +477,23 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             }
             if (wrote != null && wrote.Status == FactWriteStatus.Uncertain)
                 return new SampleAdmissionAnswer(SampleAdmissionStanding.Owed, wrote);
-            //◆ An established negative answer is not an unknown one: this capture keeps no custody for it and
-            //◆  the port's own answer is what the series' own gap discloses.
+            //◆ Meaning:
+            //◆   From:       An established negative answer.
+            //◆   Warrants:   Capture releases that sample's uncertain custody and the series owns its gap.
             if (frozen) _state.SettleUncertainSample();
             return new SampleAdmissionAnswer(SampleAdmissionStanding.Owed, wrote);
         }
 
-        //◆ A contained known operational failure gives no port answer, so none is invented: the standing says
-        //◆  the submission is not established, and the original stays frozen for its own later retry.
+        //◆ Meaning:
+        //◆   From:       Owed with no Write after a contained failure.
+        //◆   Warrants:   No port answer was established and the frozen original remains available for retry.
         private static SampleAdmissionAnswer Owed()
         {
             return new SampleAdmissionAnswer(SampleAdmissionStanding.Owed, null);
         }
 
-        //◆ Holds this command's extent here before the pool is asked to protect it, so a second Start for one
-        //◆  command is refused without touching the pool and the first extent keeps its coordinates. A refusal
-        //◆  holds nothing: the retained extent is dropped again, leaving the unprotected span honestly unknown.
+        //◆ Invariant:    Retain the command's first extent before asking the pool. A duplicate touches no pool, and
+        //◆               refusal drops the unconfirmed row.
         private CaptureAnswer BeginProtection(CommandReference command, string key, TimeSpan lineTimeout,
             ObservationTime observed)
         {
@@ -504,13 +513,15 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return new CaptureAnswer(CaptureStanding.Protected, null, RecordFault.None, null);
         }
 
-        //◆ Settles one ending: owed appends are retried first, then this boundary's own requested footage and
-        //◆  verification still are promised, and only then is the extent ended. An unknown append leaves it
-        //◆  standing (Unresolved), because frames whose record acceptance is unknown must stay protected.
-        //◆ The boundary holds its extent's claim throughout, so a flush that lands one of its items meanwhile
-        //◆  cannot end the extent before the next item is selected. An extent its own ending left standing is
-        //◆  settled here afterwards, for the case that such a flush already settled every owed item. A refused
-        //◆  claim means another caller is ending this extent right now, so none stands for this boundary.
+        //◆ Duty:
+        //◆   Actor:      Capture.
+        //◆   Do:         Claim the command extent, retry owed appends, promise this ending's window and still, then end
+        //◆               or settle the extent.
+        //◆ Invariant:    The boundary keeps the claim through selection. An unknown append leaves the extent standing
+        //◆               and a concurrent flush cannot end it prematurely.
+        //◆ Meaning:
+        //◆   From:       A declined ending claim.
+        //◆   Warrants:   Another caller holds the claim. This boundary ends no extent.
         private CaptureAnswer EndBoundary(CommandReference command, string key, BoundaryPhase phase,
             TriggerClass? triggerClass, bool verification, ObservationTime observed, MonotonicCut cut,
             CancellationToken cancellation)
@@ -567,8 +578,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             bool ended = EndExtent(command, key, unknown ? ProtectionStanding.Unresolved
                 : appended ? ProtectionStanding.Selected : ProtectionStanding.Released, protection);
             standing = ended && unknown;
-            //◆ Unresolved custody governs the answer, because it is what keeps the frames protected; a
-            //◆  declined promise says so in its own shortfall instead of the generic unknown wording.
+            //◆ Invariant:    Unresolved frame custody governs the answer. A declined promise carries its own shortfall.
             if (unknown) return new CaptureAnswer(CaptureStanding.Owed, null, RecordFault.Unestablished,
                 shortfall ?? (_state.OwesCommand(command)
                     ? "this boundary's append outcome is unknown, so its frames stay protected"
@@ -578,17 +588,16 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return Degraded(shortfall);
         }
 
-        //◆ One window promise: the rule's own candidate extent selects exactly the frames the pool can
-        //◆  actually lend, and what it could not lend stays declared in this window's own Missing. The promise
-        //◆  is marked on the pool BEFORE the extent ends.
-        //◆ Nothing here synthesizes frame membership: an unresolved selection yields an empty membership and a
-        //◆  declared missing extent, never an invented frame, and never a separate appended gap for a shortage
-        //◆  this window already states.
-        //◆ The requested extent is kept whole, deliberately: the pure rule assumes no capture start and the
-        //◆  pool preserves the request and declares what it could not borrow, so a window whose lead-in or
-        //◆  whose whole wanted extent precedes any captured frame is recorded with that full extent and a
-        //◆  visible Missing, never clipped, floored to another event's coordinate, or dropped for a bare
-        //◆  Degraded. Narrowing it here would relocate the rule and destroy the disclosure PRODUCT:732 needs.
+        //◆ Duty:
+        //◆   Actor:      Capture.
+        //◆   Do:         Use the rule's full extent and the pool's exact lendable membership. Promise before ending the
+        //◆               extent.
+        //◆ Meaning:
+        //◆   From:       An unresolved selection.
+        //◆   Warrants:   Membership is empty and the full request is visibly missing.
+        //◆   Excludes:   A synthesized frame or a separate gap for the same shortage.
+        //◆ Invariant:    Do not clip the request to capture start, the first frame or another event's coordinate.
+        //◆               PRODUCT:732 requires the full request and its Missing disclosure.
         private string PromiseWindow(CommandReference command, ProtectionSpec protection, BoundaryPhase phase,
             TriggerClass triggerClass, EvidenceObligation obligation, ObservationTime observed, long mark,
             MonotonicCut cut, CancellationToken cancellation, ref bool appended, ref bool unknown)
@@ -604,13 +613,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 ProfileDigest(), extent.From, extent.To, extent.Clamped, observed,
                 borrowed ? selected.Frames : ImmutableArray<FrameReference>.Empty,
                 Missing(selected, extent));
-            //◆ Reserve before the effect: this exact value and this exact cut are owned BEFORE the record is
-            //◆  reached, so an unknown or contained outcome can never become a known absence, and the promise
-            //◆  settles that custody again only once the append actually landed.
-            //◆ What cannot be owned is NOT submitted. Nothing here submits a membership-bearing original it
-            //◆  could not take custody of first, because that custody is the only thing that can retry it and
-            //◆  the only thing retirement's membership gate can see; and an unknown fact already owned is
-            //◆  never evicted to fund a newer one, whatever its priority.
+            //◆ Precondition: Before submitting a membership-bearing fact, own its exact original value and cut in the
+            //◆               bounded pending state.
+            //◆ Invariant:    Unknown custody is never evicted. If the new original cannot be owned, do not submit it.
             string refusal = ClaimOptionalFrames(obligation, window.Frames);
             if (refusal != null || !_state.OweWindow(window, cut))
             {
@@ -628,11 +633,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             FactWriteAnswer wrote = _record.RecordWindow(window, cut, cancellation);
             if (Landed(wrote))
             {
-                //◆ A DECLINED promise is not a landed one. The record append may already stand, so this owed
-                //◆  record and this command's extent are both kept and a later flush resubmits the same value,
-                //◆  which that record answers as the existing one: the retry converges without a second window
-                //◆  or a second job. Nothing enters the accepted membership until the pool actually protected
-                //◆  the frames, so no merged job can name frames the pool declined to keep.
+                //◆ Invariant:    A declined pool promise keeps the original owed and its command extent standing, even
+                //◆               when the Record append already landed.
+                //◆ Duty:
+                //◆   Actor:      Capture.
+                //◆   Do:         Retry the same value and admit it to accepted membership only after the pool promises
+                //◆               it.
                 if (!Promised(window.Frames))
                 {
                     unknown = true;
@@ -654,7 +660,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 unknown = true;
                 return null;
             }
-            //◆ One established refusal cannot settle a window while another submission may still land it.
+            //◆ Invariant:    One established refusal cannot settle a window while another submission may still land it.
             _state.CountOwedWindowUnwritten(window);
             if (!_state.SettleOwedWindow(window, requireUnwritten: true))
             {
@@ -666,11 +672,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return "this window was not appended to the record";
         }
 
-        //◆ One verification still: the nearest borrowable frame at or before the observed ending, taken from
-        //◆  this command's own protected extent, which is the only extent a frame may be borrowed from. The
-        //◆  extent's end is the observed point and the pool lends only what a standing extent actually covers,
-        //◆  so no still comes from outside the protected span and no coordinate is invented for it. No frame to
-        //◆  lend means no still: a missing still is completeness, not an appended event here.
+        //◆ Duty:
+        //◆   Actor:      Capture.
+        //◆   Do:         Borrow the nearest eligible frame at or before the observed ending from the command's own
+        //◆               protected span.
+        //◆ Meaning:
+        //◆   From:       No eligible frame.
+        //◆   Warrants:   No still is appended.
+        //◆   Excludes:   An invented coordinate or a separate still event.
         private string PromiseStill(CommandReference command, ProtectionSpec protection,
             EvidenceObligation obligation, BoundaryPhase phase, ObservationTime observed, long mark, MonotonicCut cut,
             CancellationToken cancellation, ref bool appended, ref bool unknown)
@@ -757,9 +766,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 _protection.ReleaseOptional(window.Frames);
         }
 
-        //◆ This window's own missing extents: exactly what the pool declared unborrowable, preserved as it
-        //◆  declared it. An unresolved selection established nothing, so the whole extent is missing rather
-        //◆  than a healthy empty membership. This owner adds no extent of its own invention here.
+        //◆ Invariant:    Keep the pool's missing extents as stated. If selection was unresolved, report the whole
+        //◆               request missing.
         private static ImmutableArray<MissingExtent> Missing(WindowFrames selected, WindowDecision window)
         {
             bool established = selected != null && selected.Standing == ProtectionStanding.Selected
@@ -770,15 +778,15 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return selected.Missing;
         }
 
-        //◆ Retries every owed append under its OWN original cut and exact original value, so an unknown
-        //◆  outcome is settled before new work is admitted. A record whose original cut has ended, or whose
-        //◆  caller has withdrawn, is resubmitted by nobody here: an unknown one keeps its place and its value,
-        //◆  because re-stamping it would invent an observation and dropping it would retire a real obligation.
-        //◆ One whose every submission was refused before writing, by Busy or any other established negative, is
-        //◆  a known non-write: once that cut has elapsed, and never on a withdrawal, it settles as not appended.
-        //◆ Every such settle keeps the loss as a gap for retirement, which holds a live cut; this flush has none.
-        //◇ The original cancellation token is not retained, so the current caller's withdrawal is what is
-        //◇ checked beside that original cut.
+        //◆ Duty:
+        //◆   Actor:      Capture.
+        //◆   Do:         Retry the original value under its own cut, using the current caller's cancellation token.
+        //◆               Keep its position and payload while unknown.
+        //◆ Meaning:
+        //◆   From:       All submissions positively refused before writing and the original cut elapsed.
+        //◆   Warrants:   The item can settle as not appended and leave a loss for retirement.
+        //◆   Excludes:   Withdrawal alone as proof of expiry.
+        //◆ Invariant:    Flush does not append the retained loss gap. Retirement uses its own live cut to append it.
         private void FlushOwed(CancellationToken cancellation)
         {
             ResourceSample sample;
@@ -804,7 +812,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                     {
                         if (!_state.TryCountOwedWindowSubmission(window)) continue;
                         FactWriteAnswer wrote = _record.RecordWindow(window, windowCut, cancellation);
-                        //◆ A boundary submission without an answer retains its custody.
+                        //◆ Invariant:    A boundary submission without an answer retains custody.
                         if ((!boundary || wrote != null) && Unwritten(wrote))
                             _state.CountOwedWindowUnwritten(window);
                         if (Landed(wrote) && Promised(window.Frames))
@@ -867,9 +875,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             }
         }
 
-        //◆ True while an owed window of this exact identity is unsettled, and the same for a still: a
-        //◆  saturated bound and a reused identity are different facts, so they are never answered alike. Both
-        //◆  are asked of the owed queues this capture already keeps; no second copy or registry exists.
+        //◆ Meaning:
+        //◆   From:       OwedUnder.
+        //◆   Warrants:   The exact identity remains unsettled.
+        //◆   Excludes:   A merely full owed bound.
         private bool OwedUnder(string windowId)
         {
             WindowFact owed;
@@ -888,14 +897,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return false;
         }
 
-        //◆ True while a membership-bearing original can still join this capture's accepted set: an owed window
-        //◆  or still whose append or promise has not settled. It is asked of the owed queues this capture
-        //◆  already keeps, so no second ledger exists that could disagree with them.
-        //◆ Because nothing membership-bearing is ever submitted without being owned first, this question now
-        //◆  sees every such original there is: a value that reached the record but not this queue cannot exist.
-        //◆ The one frozen uncertain sample is deliberately NOT asked. The record admits samples and resource
-        //◆  gaps after a closure, so that optional tail stays owed in the answer without freezing out a
-        //◆  required membership, and a closed capture with an unsettled sample is Owed, not blocked.
+        //◆ Meaning:
+        //◆   From:       OwesMembership.
+        //◆   Warrants:   An owed window or still can still join the closure's membership.
+        //◆   Excludes:   An uncertain sample, which remains owed but does not prevent closure.
+        //◆ Invariant:    Every membership-bearing submission was reserved before Record, so the existing owed queues
+        //◆               cover the unsettled set.
         private bool OwesMembership()
         {
             WindowFact window;
@@ -906,9 +913,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 || _state.PeekOwedStill(0, out still, out stillCut);
         }
 
-        //◆ Joins this capture's actual source owners before any final loss, snapshot or closure: the frame
-        //◆  delivery, then this pool's own native custody, then the resource series. A stage that has not ended
-        //◆  answers its own owed reason, and nothing is read as final, appended or removed while it can act.
+        //◆ Duty:
+        //◆   Actor:      Capture.
+        //◆   Do:         Join frame delivery, pool custody and the resource series in order before reading final losses
+        //◆               or closing.
+        //◆ Meaning:
+        //◆   From:       An owed source stage.
+        //◆   Warrants:   That owner can still act.
+        //◆   Excludes:   Any final snapshot, append or removal at that stage.
         private string JoinSources(MonotonicCut cut, CancellationToken cancellation, out FrameRetireAnswer frames,
             out SeriesStopAnswer series)
         {
@@ -930,10 +942,13 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return null;
         }
 
-        //◆ Appends each ACTUALLY OBSERVED final loss once, after the actual join: the frame stream's own final
-        //◆  summaries, this pool's temporary-storage summaries, and the series' single final frozen gap. An
-        //◆  empty summary set is an observation of none and appends nothing; a default (missing) set is no
-        //◆  observation and appends nothing either. A window's own frame shortage is never appended here.
+        //◆ Duty:
+        //◆   Actor:      Capture.
+        //◆   Do:         After joined retirement, append each observed source summary and the series' final gap once.
+        //◆ Meaning:
+        //◆   From:       An empty or missing summary set.
+        //◆   Warrants:   Neither produces a gap append. Empty establishes none and missing establishes no summary.
+        //◆ Invariant:    A window's own frame shortage stays in that window.
         private RecordFault AppendFinalGaps(FrameRetireAnswer frames, SeriesStopAnswer series, MonotonicCut cut,
             CancellationToken cancellation)
         {
@@ -957,8 +972,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return series == null ? RecordFault.None : AppendGap(series.Gap, cut, cancellation);
         }
 
-        //◆ Appends each kept loss of a window or still settled as not appended, once membership has settled,
-        //◆  and never one whose item a later attempt landed after all; one that cannot land stays kept.
+        //◆ Duty:
+        //◆   Actor:      Capture.
+        //◆   Do:         Append retained loss gaps after membership settles. Skip the loss when its member landed, and
+        //◆               keep an unlanded gap.
         private RecordFault AppendLosses(MonotonicCut cut, CancellationToken cancellation)
         {
             ImmutableArray<GapFact> lost = _state.PendingGaps();
@@ -973,15 +990,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return RecordFault.None;
         }
 
-        //◆ True when one of these accepted members is the item that loss was kept for.
         private static bool NamesLoss(ImmutableArray<string> members, string loss)
         {
             for (int i = 0; i < members.Length; i++) if (LossIdentity(members[i]) == loss) return true;
             return false;
         }
 
-        //◆ Once: a gap this capture already appended is not appended again by a retried retirement, while one
-        //◆  whose own append never landed still is, because an unestablished append observed nothing.
+        //◆ Invariant:    A retried retirement resubmits an unestablished gap and never appends an already accepted gap
+        //◆               again.
         private RecordFault AppendGap(GapFact gap, MonotonicCut cut, CancellationToken cancellation)
         {
             GapFact original = _state.PendGap(gap);
@@ -1019,10 +1035,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return fault == RecordFault.None ? RecordFault.Unestablished : fault;
         }
 
-        //◆ The refused row's own origin, carried through to the disclosure of its refusal, so the disclosure says
-        //◆  which source was degraded. An origin outside the declared set is the reason that row was refused, so it
-        //◆  becomes an explicit unestablished origin here: keeping it would make this disclosure refusable in turn,
-        //◆  and substituting a source would attribute the degradation to one that was never observed.
+        //◆ Invariant:    A refusal disclosure keeps the original valid source. An out-of-vocabulary source stays
+        //◆               unestablished rather than being replaced.
         private static EvidenceSourceKind? DisclosedOrigin(EvidenceSourceKind? origin)
         {
             return origin.HasValue && origin.Value >= EvidenceSourceKind.BrowserFrames
@@ -1036,11 +1050,15 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                     || answer.Fault == RecordFault.ForeignBinding || answer.Fault == RecordFault.Capacity)));
         }
 
-        //◆ One observed frame-loss summary as this capture's gap. Missing only when every contribution was
-        //◆  counted and carries a comparable observed source, which is what makes the envelope an observation
-        //◆  of lost samples; anything else stays Unknown and never upgrades to Missing. The extent is that
-        //◆  envelope, or the reports' receipt bracket when no source extent is established, and its reason says
-        //◆  which it is. Identity is this cause's stage and group, so a retried retirement appends it once.
+        //◆ Meaning:
+        //◆   From:       Missing frame loss.
+        //◆   Warrants:   Every contribution was counted and has a comparable observed source. The extent is their
+        //◆               observed envelope.
+        //◆ Meaning:
+        //◆   From:       Unknown frame loss.
+        //◆   Warrants:   Source envelope or count was unestablished. An available source envelope is retained.
+        //◆               Otherwise the report keeps its receipt bracket.
+        //◆ Invariant:    The gap identity comes from the loss stage and group so retirement retries the same gap.
         private static GapFact FrameLossGap(FrameLoss loss, EvidenceObligation obligation)
         {
             if (loss == null) return null;
@@ -1061,7 +1079,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         private const string LapsedUnwritten =
             "the original cut elapsed and every submission was established unwritten";
 
-        //◆ Missing over the requested extent at its own boundary, distinguishing admission from record append.
+        //◆ Invariant:    A window loss keeps the full requested extent and distinguishes admission from Record append.
         private static GapFact WindowLossGap(WindowFact window, string answer, bool admission = false)
         {
             return new GapFact(LossIdentity(window.WindowId), nameof(EvidenceSourceKind.FailureVideo),
@@ -1071,8 +1089,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                     "this window's whole requested extent, which no record holds"), window.Obligation, window.Mark);
         }
 
-        //◆ The same for a verification still, which belongs to no window: its one named frame is its extent and
-        //◆  its observation, because a still keeps no boundary observation of its own.
+        //◆ Invariant:    A still loss uses its own named frame as extent and observation. It belongs to no window and
+        //◆               has no separate boundary observation.
         private static GapFact StillLossGap(StillFact still, string answer, bool admission = false)
         {
             ObservationTime frame = still.Frame == null ? null : still.Frame.Source;
@@ -1089,23 +1107,22 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 : "record append: " + member + " was not appended") + " (" + answer + "); not recovered";
         }
 
-        //◆ A lost window's or still's own gap identity: its id already names its kind, so one prefix suffices.
         private static string LossIdentity(string lostId)
         {
             return "gap-" + lostId;
         }
 
-        //◆ The record's own established answer to a first submission, as its status and fault.
         private static string Answered(FactWriteAnswer wrote)
         {
             return wrote == null ? "no answer" : wrote.Status + "/" + wrote.Fault;
         }
 
-        //◆ Ends an extent through the pool and forgets a positively resolved one here ONLY once the pool
-        //◆  actually ended it: the pool repeats the standing it accepted, and anything else is not an ending.
-        //◆  Unresolved deliberately keeps both, because an unknown record acceptance must stay protected and
-        //◆  promisable. False means the pool declined, and then this owner keeps the extent it is holding, so
-        //◆  no protection is forgotten here while the pool may still hold one, and its caller is told.
+        //◆ Invariant:    Forget the extent only after the pool positively ended it. Unresolved and declined endings
+        //◆               leave the extent standing.
+        //◆ Meaning:
+        //◆   From:       A declined ending.
+        //◆   Warrants:   Capture still holds its extent and reports the refusal.
+        //◆   Excludes:   Release or permission to discard.
         private bool EndExtent(CommandReference command, string key, ProtectionStanding standing,
             ProtectionSpec protection)
         {
@@ -1116,13 +1133,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return true;
         }
 
-        //◆ Ends a command's extent once its last owed append has settled, and not before: another unknown
-        //◆  append of the same command still needs those frames borrowable. A declined ending keeps this
-        //◆  owner's own extent, for the same reason EndExtent does.
-        //◆ The ending is EndBoundary's own rule: Selected once the command has accepted membership, Released
-        //◆  when every append of it settled as not appended.
-        //◆ It ends nothing while another caller holds the extent's claim: that command's own running boundary
-        //◆  ends it or settles it afterwards, and another settle is already ending it.
+        //◆ Duty:
+        //◆   Actor:      Capture.
+        //◆   Do:         After the exact command's last owed append settles, claim its extent and end it as Selected if
+        //◆               membership landed or Released otherwise.
+        //◆ Invariant:    A competing ending claim or a declined end leaves the extent retained.
         private void SettleExtent(CommandReference command)
         {
             string key = Key(command);
@@ -1138,7 +1153,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             }
         }
 
-        //◆ True once a window or still of this command joined this capture's accepted membership.
         private bool Accepted(CommandReference command)
         {
             string key = Key(command);
@@ -1150,20 +1164,18 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return false;
         }
 
-        //◆ The pool's own answer to a promise: Protected means that accepted membership is now protected
-        //◆  retention. The pool promises all or nothing and refuses a membership naming a frame it does not
-        //◆  retain or whose own file removal is owed, so anything else is a declined promise and is never
-        //◆  treated here as one that landed.
+        //◆ Meaning:
+        //◆   From:       Protected from the pool's membership promise.
+        //◆   Warrants:   The entire accepted membership is protected for retention.
+        //◆   Excludes:   A partial promise or protection when a frame is no longer retained or its removal is owed.
         private bool Promised(ImmutableArray<FrameReference> frames)
         {
             ProtectionAnswer answer = _protection.MarkPromised(frames);
             return answer != null && answer.Standing == ProtectionStanding.Protected;
         }
 
-        //◆ The frame-consuming obligation this capture runs under: the failure-video coverage a frame loss
-        //◆  shortens, or else the verification stills. A frame source runs only when one of them is frozen, so
-        //◆  a frame-loss gap always names an actual obligation and never an invented browser-frames one, which
-        //◆  the settings support in no scope.
+        //◆ Invariant:    A frame-loss gap names the frozen failure-video obligation or verification stills, never an
+        //◆               invented browser-frames obligation.
         private EvidenceObligation FrameObligation()
         {
             EvidenceObligation video = FirstOfSource(EvidenceSourceKind.FailureVideo);
@@ -1171,9 +1183,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return FirstOfSource(EvidenceSourceKind.VerificationStills);
         }
 
-        //◆ Any frozen obligation of this source, whatever trigger class scopes it. Whether a frame source runs
-        //◆  at all, and which obligation a frame loss concerns, follows from this execution having
-        //◆  frame-consuming coverage at all, never from one boundary's own class.
+        //◆ Invariant:    Frame-source operation and attribution use the execution's frame-consuming obligations,
+        //◆               regardless of a particular boundary's trigger.
         private EvidenceObligation FirstOfSource(EvidenceSourceKind source)
         {
             ImmutableArray<EvidenceObligation> obligations = Obligations();
@@ -1186,9 +1197,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return null;
         }
 
-        //◆ The first frozen obligation of this source that applies to THIS boundary: one scoped to its own
-        //◆  trigger class, or, where the caller admits a per-run obligation, one that no class scopes. A null
-        //◆  trigger class matches no scoped obligation, and no class's requirement is upgraded by another's.
+        //◆ Invariant:    A scoped obligation matches only its own class. A per-run obligation matches only where the
+        //◆               caller admits it.
         private EvidenceObligation FirstMatching(EvidenceSourceKind source, TriggerClass? triggerClass,
             bool perRun)
         {
@@ -1206,8 +1216,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return null;
         }
 
-        //◆ The frozen obligation set, or a default (missing) array when this activation froze no terms: no
-        //◆  empty obligation set is ever invented for unknown coverage.
+        //◆ Meaning:
+        //◆   From:       A missing obligation array.
+        //◆   Warrants:   This activation froze no terms.
+        //◆   Excludes:   Known empty coverage.
         private ImmutableArray<EvidenceObligation> Obligations()
         {
             ActivationSnapshot activation = _state.Activation;
@@ -1216,9 +1228,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return activation.Policy.Terms.Obligations;
         }
 
-        //◆ This capture's closure identity and its windows' identities are derived from the execution and the
-        //◆  authored command the record already names, with the trigger class that asked for the window. A
-        //◆  later writer rebuilding the same facts therefore reaches the same identities without a registry.
+        //◆ Invariant:    Closure and command-window identities are deterministic from existing execution and command
+        //◆               identities and the applicable class.
         private string ClosureIdentity()
         {
             return "capture-closed-" + _state.Activation.Binding.ExecutionId;
@@ -1247,16 +1258,18 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return activation.Policy == null ? null : activation.Policy.Digest;
         }
 
-        //◆ The stream's immutable final admission mark, read only once its delivery has actually ended; a
-        //◆  capture that started no frame source admitted no frame and says so.
+        //◆ Invariant:    Read the final admission mark only after frame delivery has ended. No started frame source
+        //◆               means zero admitted frames.
         private long AdmissionMark()
         {
             if (!_state.FramesStarted) return 0L;
             return _stream.ReadAdmitted(_state.Activation.Binding);
         }
 
-        //◆ A durable fact: Committed, or Existing for an exact retry of the same value. Every other status
-        //◆  leaves the append unestablished and is never reported as a promise.
+        //◆ Meaning:
+        //◆   From:       Committed or Existing for the exact retry.
+        //◆   Warrants:   The append landed durably.
+        //◆   Excludes:   A promise from any unestablished reply.
         private static bool Landed(FactWriteAnswer wrote)
         {
             if (wrote == null) return false;
@@ -1268,21 +1281,27 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return wrote == null ? RecordFault.Unestablished : wrote.Fault;
         }
 
-        //◆ A Busy refusal means the Evidence slot was held by another Evidence operation and nothing was written:
-        //◆  a command's required window or still stays owed while its original cut runs, and FlushOwed retries it.
+        //◆ Meaning:
+        //◆   From:       A Busy refusal.
+        //◆   Warrants:   The other Evidence operation held the slot and this call wrote nothing.
+        //◆ Duty:
+        //◆   Actor:      Capture.
+        //◆   Do:         Keep the required command window or still owed and retry while its original cut runs.
         private static bool Contended(FactWriteAnswer wrote)
         {
             return wrote != null && wrote.Status == FactWriteStatus.Refused && Fault(wrote) == RecordFault.Busy;
         }
 
-        //◆ The record wrote nothing for this submission: Busy, or any other answer a first submission settles
-        //◆  as not appended. Landed and Uncertain are not such answers; a thrown submission gives no answer.
+        //◆ Meaning:
+        //◆   From:       An established unwritten reply.
+        //◆   Warrants:   This submission wrote nothing.
+        //◆   Excludes:   A landed, uncertain, unanswered or thrown submission.
         private static bool Unwritten(FactWriteAnswer wrote)
         {
             return !Landed(wrote) && (wrote == null || wrote.Status != FactWriteStatus.Uncertain);
         }
 
-        //◆ Elapsed time is read first, so a lapsed cut answers Expired even when the caller also withdrew.
+        //◆ Invariant:    Elapsed wins over cancellation when both have ended.
         private CaptureAnswer Ended(MonotonicCut cut, CancellationToken cancellation, string what)
         {
             CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
@@ -1297,7 +1316,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 == CutEnd.None;
         }
 
-        //◆ The cut's own elapsed reading alone: the current caller's withdrawal is not that cut's expiry.
         private bool Lapsed(MonotonicCut cut)
         {
             return cut.Lapsed(_time.GetElapsedTime(cut.EntryTimestamp));
@@ -1313,9 +1331,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return new CaptureAnswer(CaptureStanding.Started, null, RecordFault.None, reason);
         }
 
-        //◆ The pool declined to end an extent this owner still holds. Nothing is discarded here and nothing is
-        //◆  claimed released: the extent stays in both owners until an ending is actually accepted, and the
-        //◆  caller is told rather than left with a protection capture had silently forgotten.
+        //◆ Meaning:
+        //◆   From:       Unended.
+        //◆   Warrants:   The pool declined the end and both owners retain the extent.
+        //◆   Excludes:   Release or deletion.
         private static CaptureAnswer Unended()
         {
             return new CaptureAnswer(CaptureStanding.Degraded, null, RecordFault.Unestablished,
@@ -1332,15 +1351,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return new CaptureAnswer(CaptureStanding.Refused, null, RecordFault.Invalid, reason);
         }
 
-        //◆ A known operational storage failure of a received port, contained here so that evidence degradation
-        //◆  never reaches automation as a thrown failure (REQ-047), and reported with the record vocabulary's
-        //◆  own IoFailure because that is what it is. It is never reported as success and never as an absence:
-        //◆  the original pending value was owned BEFORE its submission, and the extent of an append whose
-        //◆  outcome is unknown is deliberately left standing, so its frames stay protected and that exact
-        //◆  value is resubmitted unchanged by a later flush.
-        //◇ Exactly the two known operational storage failures are contained. A caller or configuration defect
-        //◇ and a fatal condition such as OutOfMemory are never turned into a healthy or a degraded answer:
-        //◇ they keep propagating, because reporting them as contained degradation would hide a real defect.
+        //◆ Duty:
+        //◆   Actor:      Capture.
+        //◆   Do:         Contain the two known operational storage exceptions as IoFailure degradation under REQ-047.
+        //◆               Keep an unknown pending value and extent for exact retry.
+        //◆ Meaning:
+        //◆   From:       Contained degradation.
+        //◆   Warrants:   The original append outcome remains unknown.
+        //◆   Excludes:   Success, absence, a caller or configuration defect, or a fatal condition.
         private static CaptureAnswer Contained()
         {
             return new CaptureAnswer(CaptureStanding.Degraded, null, RecordFault.IoFailure,

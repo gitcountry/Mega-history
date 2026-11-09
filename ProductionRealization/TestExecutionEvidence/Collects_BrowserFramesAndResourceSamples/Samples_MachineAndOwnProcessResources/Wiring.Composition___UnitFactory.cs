@@ -1,4 +1,4 @@
-//◆ Construct resource sampling independently of optional frame capture.
+//◆ Scope:        Construct resource sampling independently of optional frame capture.
 //◆ Best-known arts: composition root; producer-declared sink; dependency inversion.
 //◇ Minimal sufficiency: no Lifecycle or RecordCapture back-reference enters the sampling unit.
 using System;
@@ -8,9 +8,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
 {
     public static class UnitFactory
     {
-        //◆ One series activity per execution, holding only the two observation surfaces and the one supplied clock.
-        //◆  Its sample sink arrives later, at Start, so this construction carries no capture lifecycle, frame or
-        //◆  Record back-reference and cannot be wired into one.
+        //◆ Scope:
+        //◆   Owns:       One series activity over the two observations and the clock, with admission supplied at Start.
+        //◆   Excludes:   Capture lifecycle, frames and Record are outside this construction.
         public static ISeriesControl Create(IHostObservation observation, IOwnedProcessRead own, TimeProvider time)
         { return new ResourceSampling(observation, own, time); }
     }

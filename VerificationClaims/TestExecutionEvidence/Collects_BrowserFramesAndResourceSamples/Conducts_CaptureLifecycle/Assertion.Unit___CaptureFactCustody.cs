@@ -1,4 +1,4 @@
-//◆ Checks bounded pending promises and original uncertain values.
+//◆ Scope:        Checks capture custody, bounded pending promises and original uncertain values.
 //◆ Best-known arts: bounded backpressure; deterministic fault injection.
 //◇ Minimal sufficiency: Required windows/stills take priority without a batch or producer platform.
 using System;
@@ -358,9 +358,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Empty(arrangement.Record.Windows[2].Frames);
                 Assert.Same(unavailable, Assert.Single(arrangement.Record.Windows[2].Missing));
 
-                //◆ One order for all three boundaries: the extent is protected, the window is appended, the
-                //◆  accepted membership is promised, and only then is the extent ended. No gap, no closure, no
-                //◆  job and no frame offer happened on this path.
+                //◆ Meaning:
+                //◆   From:       The exact call journal for all three boundaries.
+                //◆   Warrants:   Protection precedes append, the membership promise follows the append, and only then
+                //◆               does the extent end.
                 Assert.Equal(new string[]
                 {
                     "series.start", "pool.begin", "stream.start",
@@ -571,7 +572,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ Crash between closure and job definition; recovery uses the same union rule and identities.
+        //◆ Meaning:
+        //◆   From:       Two accepted windows and a scripted unestablished closure response.
+        //◆   Warrants:   After the controlled sources and final losses settle, retirement retries the same closure
+        //◆               value.
+        //◆   Excludes:   Crash recovery, union or job formation.
         [Fact]
         public void Retire_RetriesTheSameClosureAfterSourcesAndLossesSettle()
         {
@@ -979,7 +984,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Same(closure, retired.Closure);
                 Assert.Equal(CaptureClosureReason.Ended, closure.Reason);
                 Assert.Same(cutoff, closure.SourceCutoff);
-                //◆ Nothing is invented for the absent cause: no gap, no job, no window and no admitted mark.
+                //◆ Meaning:
+                //◆   From:       Retirement with no established cause or frame source.
+                //◆   Warrants:   The closure reports zero admitted frames and no window or gap.
                 Assert.Empty(arrangement.Record.Gaps);
                 Assert.Empty(closure.WindowIds);
                 Assert.Equal(0L, closure.AdmissionMark);
@@ -1368,12 +1375,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ A membership-bearing original that has not settled keeps this capture's closed membership unfrozen:
-        //◆ a window whose append is unknown, or whose promise the pool declined, must be able to join the set
-        //◆ its closure names, so no later job can name an identity that closure does not contain.
-        //◇ Freezing the membership from only the accepted set, while an owed window can still land, would let
-        //◇ a closure commit without that identity and then define a job for it on the next attempt; both legs
-        //◇ assert the absence of that premature CloseCapture and job.
+        //◆ Meaning:
+        //◆   From:       A scripted unknown window append or declined pool promise.
+        //◆   Warrants:   Retirement leaves closure uncommitted while that member can still join the accepted set.
+        //◆   Excludes:   A recovery job or durable Record result.
         [Fact]
         public void Retire_WaitsForAnUnsettledMembershipBeforeFreezingItsClosedMembership()
         {
@@ -1405,8 +1410,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     unknown.UnknownSample("tick-1", 6000L), unknown.Cut(), CancellationToken.None).Standing);
                 Assert.Single(unknown.Record.Samples);
 
-                //◆ The first retirement joins and reports the unsettled membership: NO closure is appended and
-                //◆  NO job is defined, so nothing can later name an identity outside a committed closure.
+                //◆ Meaning:
+                //◆   From:       The first retirement response.
+                //◆   Warrants:   Capture reports unsettled membership as Owed and makes no closure append.
                 CaptureAnswer first = control.RetireCapture(unknown.Terminal(TerminalOutcome.Failed),
                     unknown.Sample(8000L), unknown.Cut(), CancellationToken.None);
                 Assert.Equal(CaptureStanding.Owed, first.Standing);
@@ -1420,8 +1426,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     unknown.Pool.Endings.ToArray());
                 Assert.Equal(3, unknown.Record.Windows.Count);
 
-                //◆ The next attempt settles that exact original under its own original cut, and only then is
-                //◆  one stable membership frozen, closed, and merged into one canonical job.
+                //◆ Meaning:
+                //◆   From:       The next retirement after the scripted Existing response.
+                //◆   Warrants:   Capture resubmits the same original and cut, then closes membership naming that window
+                //◆               once.
                 CaptureAnswer retired = control.RetireCapture(unknown.Terminal(TerminalOutcome.Failed),
                     unknown.Sample(8000L), unknown.Cut(), CancellationToken.None);
                 Assert.Equal(CaptureStanding.Retired, retired.Standing);
@@ -1466,9 +1474,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(RecordFault.PrerequisiteMissing, first.Fault);
                 Assert.Empty(declined.Record.Closures);
 
-                //◆ Once the pool accepts that promise the membership is stable, so the closure IS frozen and
-                //◆  committed and one job is defined, while the still unknown sample keeps the answer Owed
-                //◆  rather than blocking the closed membership.
+                //◆ Meaning:
+                //◆   From:       The later accepted pool promise while the sample remains unknown.
+                //◆   Warrants:   Capture records the stable window membership and still reports the separate sample
+                //◆               debt as Owed.
                 declined.Pool.AcceptPromise();
                 CaptureAnswer closed = control.RetireCapture(declined.Terminal(TerminalOutcome.Failed),
                     declined.Sample(8000L), declined.Cut(), CancellationToken.None);
@@ -1520,13 +1529,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ A promise the pool declines is not a promise that landed: the appended record stays owed with its
-        //◆ exact value and its extent, and a healthy retry converges on one window and one job.
-        //◇ Frame 5ce promises all or nothing and refuses a membership naming a frame it does not retain or
-        //◇ whose own removal is owed. Under lawful reachability from this unit that refusal cannot occur today
-        //◇ (a selection lends only retained frames a standing extent covers, and eviction skips those frames
-        //◇ while the extent stands), so this case states the fail-closed duty the Frame hardening exists for,
-        //◇ driven through the port's own declared answer, and claims no live loss.
+        //◆ Meaning:
+        //◆   From:       A scripted declined pool promise after a window append.
+        //◆   Warrants:   The exact original and extent stay owed until a healthy retry admits one window to membership.
+        //◆   Excludes:   A real pool loss or proof that the refusal occurs through the normal protected selection path.
         [Fact]
         public void WindowPromise_StaysOwedAndProtectedWhenThePoolDeclinesThePromise()
         {
@@ -1565,8 +1571,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(new ProtectionStanding[]
                     { ProtectionStanding.Unresolved, ProtectionStanding.Selected },
                     arrangement.Pool.Endings.ToArray());
-                //◆ One window reaches the membership and one job is defined: the declined attempt fabricated
-                //◆  no second window, no duplicate identity and no second job.
+                //◆ Meaning:
+                //◆   From:       Retirement after the pool accepts the original promise.
+                //◆   Warrants:   One closure names the accepted window identity exactly once.
                 Assert.Equal(CaptureStanding.Retired, control.RetireCapture(
                     arrangement.Terminal(TerminalOutcome.Failed), arrangement.Sample(8000L),
                     arrangement.Cut(), CancellationToken.None).Standing);
@@ -2687,8 +2694,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal("window-boundary-life-deadline-1-ExecutionTimeout", window.WindowId);
                 Assert.Equal("life-deadline-1", window.LifecycleFactIdentity);
 
-                //◆ Retirement then closes a membership that names that global window, and the merged union
-                //◆  sees it exactly once: no command identity was invented to carry it.
+                //◆ Meaning:
+                //◆   From:       Retirement after the execution-boundary window.
+                //◆   Warrants:   The closure names that global window once, retaining its own cutoff.
                 Assert.Equal(CaptureStanding.Retired, control.RetireCapture(
                     arrangement.Terminal(TerminalOutcome.Failed), arrangement.Sample(9999L),
                     arrangement.Cut(), CancellationToken.None).Standing);
@@ -2756,9 +2764,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(1, arrangement.Journal.Count("pool.select"));
                 Assert.Equal(1, arrangement.Rules.OnExecutionBoundaryCalls);
 
-                //◆ The closure cannot outrun that reservation: retirement joins, reports the unsettled
-                //◆  membership and appends NO closure and NO job, so nothing can later name an identity
-                //◆  outside a committed closure.
+                //◆ Meaning:
+                //◆   From:       Retirement while the global window reservation is unsettled.
+                //◆   Warrants:   Capture reports membership Owed and sends no closure append.
                 CaptureAnswer blocked = control.RetireCapture(arrangement.Terminal(TerminalOutcome.Failed),
                     arrangement.Sample(9800L), arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(CaptureStanding.Owed, blocked.Standing);
@@ -2768,8 +2776,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Empty(arrangement.Record.Closures);
                 Assert.Equal(3, arrangement.Record.Windows.Count);
 
-                //◆ Healthy progress and cleanup: the next attempt settles that exact original, and only then
-                //◆  is one stable membership frozen, closed and merged into one canonical job.
+                //◆ Meaning:
+                //◆   From:       The later settled window append and pool promise.
+                //◆   Warrants:   Capture resubmits the original and closes once with its global window identity.
                 CaptureAnswer retired = control.RetireCapture(arrangement.Terminal(TerminalOutcome.Failed),
                     arrangement.Sample(9800L), arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(CaptureStanding.Retired, retired.Standing);
@@ -3069,16 +3078,13 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ Once a retirement actually established everything, a later attempt reports that settled fact instead
-        //◆ of redoing it. The record this capture wrote to is closed by its own owner right after this capture
-        //◆ retires, so a second CloseCapture would be refused and the capture would answer Owed for ever, which
-        //◆ is what kept composing hosts alive: their run control retires the capture, then closes the record,
-        //◆ and every later retirement attempt asked for that same closure again.
-        //◇ The refusal scripted here is that neighbour's own behaviour, not a weakening: a committed close
-        //◇ followed by a refused one is exactly what a closed record answers, and the case proves the second
-        //◇ status is never reached. An INCOMPLETE retirement keeps retrying, which the closure/job-crash case
-        //◇ above still asserts. An ended call still answers its own end, so the settled report is a live-cut
-        //◇ answer and not an override of this operation's own cut.
+        //◆ Meaning:
+        //◆   From:       A completed retirement followed by a live-cut retry.
+        //◆   Warrants:   Capture reports the same established result without another close submission.
+        //◆   Excludes:   The distinct incomplete-retirement retry or permission to ignore the current call's ended cut.
+        //◇ Reason:
+        //◇   Choice:     Script refusal if the second close reaches the controlled record.
+        //◇   Because:    The real record can already be closed after the capture's first successful retirement.
         [Fact]
         public void RetireCapture_ReportsTheEstablishedRetirementWithoutReclosingARecordThatIsNowClosed()
         {

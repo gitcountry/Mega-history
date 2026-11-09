@@ -1,4 +1,4 @@
-//◆ Scripts the machine, own-process and clock readings this series asks its two observation ports for.
+//◆ Scope:        Scripts the machine, own-process and clock readings this series asks its two observation ports for.
 //◆ Best-known arts: test double; recorded requests; scripted answers with a visible overrun.
 //◇ Minimal sufficiency: one source answers one tick; no counter, processor-group or free-disk mechanism is faked.
 using System;
@@ -10,15 +10,11 @@ using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Samples_MachineAndOwnProcessResources
 {
-    //◆ The two read ports are scripted together because one tick is one coherent host observation: the membership
-    //◆ a sample is taken over and the reading taken over it have to agree within a case.
-    //◆ Scope of the claim: this establishes the series' protocol and cadence only. It proves nothing about real
-    //◆ processor counters, processor groups, free disk or process identity, whose home is the Observes_HostMachine
-    //◆ and Controls_OwnedProcesses arrangements.
+    //◆ Scope:
+    //◆   Owns:       Script and record paired membership and resource observations for one series tick.
+    //◆   Excludes:   Real machine counters, processor groups, free disk and process identity.
     internal sealed class ScriptedResourceSource : IHostObservation, IOwnedProcessRead
     {
-        //◆ The clock domain every reading of this source is stamped in; a value of another domain is deliberately
-        //◆ foreign to it.
         internal const string Domain = "clock-domain-1";
         private static readonly DateTimeOffset Anchor = new DateTimeOffset(2026, 10, 31, 17, 0, 0, TimeSpan.Zero);
         private readonly List<MachineSampleResult> _answers = new List<MachineSampleResult>();
@@ -30,12 +26,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private long _receipt = 500000000L;
         private int _holdAt = -1;
 
-        //◆ The membership the next read answers, and whether that read fails outright instead.
         internal OwnedMembers Members { get; set; }
         internal bool MembersFail { get; set; }
         internal int MemberReads { get; private set; }
-        //◆ Readings asked for beyond this case's script. A case asserts this stays zero, so an extra or repeated
-        //◆ port call cannot pass unnoticed behind a convenient default.
         internal int Overruns { get; private set; }
         internal int ClockReads { get; private set; }
 
@@ -43,29 +36,24 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal MachineSampleRequest RequestAt(int index) { lock (_custody) { return _requests[index]; } }
         internal OwnedScope ScopeAsked(int index) { lock (_custody) { return _scopes[index]; } }
 
-        //◆ Enqueue one answer for one reading, in the order the case expects them to be asked for.
         internal void Script(MachineSampleResult answer) { lock (_custody) { _answers.Add(answer); } }
 
-        //◆ The reading with this number, counted from one, stays inside the port until ReleaseReading. It holds a
-        //◆ case at the one boundary between a tick being measured and that measurement being owned and submitted,
-        //◆ which is reachable only from inside this received port.
+        //◆ Scope:        Hold the numbered measurement after the tick is owned and before the series can offer its
+        //◆               sample.
         internal void HoldReading(int readingNumber) { lock (_custody) { _holdAt = readingNumber; } }
 
-        //◆ Wait until the held reading is actually inside the port, so a case never asserts on a rendezvous that
-        //◆ has not happened; false means it never arrived and the case must fail instead of continuing.
+        //◆ Meaning:
+        //◆   From:       A successful rendezvous wait.
+        //◆   Warrants:   The measurement has reached its port and can be held while the case acts.
         internal bool WaitUntilReading(TimeSpan bound) { return _reached.Wait(bound); }
 
         internal void ReleaseReading() { _released.Set(); }
 
-        //◆ A reading is inside the port right now and has not been released.
         internal bool ReadingHeld { get { return _reached.IsSet && !_released.IsSet; } }
 
-        //◆ The held reading waited out its bound and was never released, which fails the case rather than hanging
-        //◆ the run on a subject that never returns.
         internal bool HeldReadingExpired { get; private set; }
 
-        //◆ One persisted observation of one reading: this source's own clock domain, an increasing receipt tick in
-        //◆ persisted 100 ns units, and no source time, which is what a clock finding actually carries.
+        //◆ Invariant:    Each persisted reading has a receipt tick in 100 ns units and carries no source time.
         internal static ObservationTime At(long receiptTick)
         {
             return new ObservationTime(Domain, false, 0L, receiptTick, Disposition.Observed,
@@ -73,8 +61,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 TimeSpan.FromMilliseconds(1));
         }
 
-        //◆ A value of a clock domain this source never produces, for a cutoff that must not end this series'
-        //◆ extent or retime any reading in it.
+        //◆ Scope:        Supply an intentionally foreign cutoff to distinguish same-domain closure.
         internal static ObservationTime Foreign(long receiptTick)
         {
             return new ObservationTime("clock-domain-elsewhere", false, 0L, receiptTick, Disposition.Observed,
@@ -116,15 +103,14 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return answer;
         }
 
-        //◆ The resource series observes no process lifecycle, so a call here is a defect in the subject rather than
-        //◆ an answer this source is entitled to script.
+        //◆ Scope:
+        //◆   Owns:       Resource measurements.
+        //◆   Excludes:   Process lifecycle calls are unexpected here.
         public ObserveProcessesResult ObserveProcesses(ObserveProcessesRequest request, CancellationToken cancellation)
         { throw new InvalidOperationException("the resource series must not observe process lifecycle"); }
 
-        //◆ One reading per call, with a receipt tick strictly later than the last, so a case can tell which actual
-        //◆ reading an extent endpoint came from.
-        //◆ Limit: the raw Timestamp here is this source's own counter, not the case's clock, so a body that treated
-        //◆ it as a TimeProvider timestamp would be reading a foreign unit. This series reads only the observation.
+        //◆ Invariant:    Each read yields an increasing receipt observation. Raw Timestamp belongs to this source's
+        //◆               counter and is foreign to the injected series clock.
         public ClockReading ReadClock()
         {
             lock (_custody)

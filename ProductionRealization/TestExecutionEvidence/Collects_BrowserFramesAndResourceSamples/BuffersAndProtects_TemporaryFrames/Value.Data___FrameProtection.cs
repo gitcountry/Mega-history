@@ -1,4 +1,4 @@
-//◆ Exact selected frame membership and native temporary-write custody.
+//◆ Scope:        Exact selected frame membership and native temporary-write custody.
 using System.Collections.Immutable;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 
