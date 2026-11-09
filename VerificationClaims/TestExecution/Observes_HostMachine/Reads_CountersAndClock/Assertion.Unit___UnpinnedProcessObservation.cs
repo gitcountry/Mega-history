@@ -32,7 +32,6 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         //◇ Reason:
         //◇   Choice:     Read Exited while pinned, then release all owned handles.
         //◇   Because:    A retained handle would make the final read another pinned observation.
-        //◇  names another running process. No handle is kept anywhere to preserve the second reading's answer.
         [Fact]
         public void ObserveProcesses_LosesTheEstablishedExit_WhenEveryHandleToTheOwnedChildIsReleased()
         {

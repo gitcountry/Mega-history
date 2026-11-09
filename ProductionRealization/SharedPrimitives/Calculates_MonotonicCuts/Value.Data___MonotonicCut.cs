@@ -7,7 +7,13 @@ namespace Mega.SharedPrimitives.Calculates_MonotonicCuts
 
     //◆ Duty:
     //◆   Actor:      Operation owner.
-    //◆   Do:         Stamp the finite cut at entry. Pass the same cut across all in-process seams.
+    //◆   Do:         Stamp the finite cut at entry using the process’s one TimeProvider. Pass the same cut across its
+    //◆               in-process seams.
+    //◆ Precondition: Lapsed, Remaining and End use elapsed since EntryTimestamp on this cut’s own TimeProvider.
+    //◆ Duty:
+    //◆   When:       Starting a separate internal operation.
+    //◆   Actor:      Internal operation owner.
+    //◆   Do:         Stamp its named finite budget, declared beside the operation.
     //◆ Invariant:    An internal cut never extends or replaces its caller’s cut. Each process stamps its own.
     //◇ Assumption:
     //◇   Source:     A32.
@@ -18,7 +24,6 @@ namespace Mega.SharedPrimitives.Calculates_MonotonicCuts
         public long EntryTimestamp { get; }
         public TimeSpan Bound { get; }
 
-        //◆ Precondition: Elapsed is read since EntryTimestamp on the cut’s own TimeProvider.
         //◆ Invariant:    Negative elapsed is zero. The cut lapses at Bound, including a nonpositive Bound.
         public bool Lapsed(TimeSpan elapsed)
         {

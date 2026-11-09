@@ -7,6 +7,9 @@ using Xunit;
 
 namespace Mega.Tests.SharedPrimitives.Derives_ObservationTiming
 {
+    //◇ Reason:
+    //◇   Choice:     Use independent literal results.
+    //◇   Because:    Arbitrary-precision floor arithmetic establishes expected ticks without Mega’s conversion.
     public sealed class ObservedDurationUnitTest
     {
         private const long Max = long.MaxValue;

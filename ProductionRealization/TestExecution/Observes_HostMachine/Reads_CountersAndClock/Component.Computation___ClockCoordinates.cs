@@ -14,9 +14,9 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         //◆   Excludes:   Detection of a clock step between two brackets.
         internal static bool UtcUsable(RawClock clock) { return clock.UtcAfter >= clock.UtcBefore; }
 
-        //◆ Invariant:    Persisted precision is at least one unit and one clock period.
         internal static long Tick(RawClock clock, long frequency) { return ObservedDuration.ToPersistedUnits(clock.Timestamp, frequency); }
 
+        //◆ Invariant:    Persisted precision is at least one unit and one clock period.
         internal static TimeSpan Precision(long frequency)
         {
             long period = (ObservedDuration.UnitsPerSecond + frequency - 1) / frequency;
@@ -25,7 +25,7 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 
         //◆ Meaning:
         //◆   From:       Finding.
-        //◆   Warrants:   Receipt timestamp and usable UTC bracket.
+        //◆   Warrants:   Receipt timestamp and UTC bracket when usable. Otherwise UTC is Unavailable.
         //◆   Excludes:   Source occurrence time.
         internal static ObservationTime Finding(RawClock clock, long frequency)
         {
