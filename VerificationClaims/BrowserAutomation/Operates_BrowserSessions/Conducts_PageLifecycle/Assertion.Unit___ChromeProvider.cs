@@ -883,7 +883,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 var ingress = new RecordingIngress();
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), ingress, TimeProvider.System);
                 Assert.Equal(BrowserLaunchContainment.None, provider.ReadBrowserLaunchContainment());
+                SessionDiagnosticsReading bootstrap = provider.ReadSessionDiagnostics(0);
                 IProviderPage page = Opened(provider, launcher);
+                SessionDiagnosticsReading quiet = provider.ReadSessionDiagnostics(0);
                 Assert.Equal(ProcessContainment.OwnedJob, launcher.Containment);
                 Assert.Equal(BrowserLaunchContainment.Contained, provider.ReadBrowserLaunchContainment());
                 Assert.True(Within(() => launcher.Observations == 1));
@@ -926,12 +928,35 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ProviderCloseOutcome closed = page.Close(Cut(Budget), CancellationToken.None);
                 Assert.Equal(ProviderStatus.Done, closed.Status);
                 Assert.False(page.ReadPageClosed().Closed);
+                SessionDiagnosticsReading explicitlyClosed = provider.ReadSessionDiagnostics(0);
+                ProviderStatus reopened = provider.Open(Terms(), Scope, new SessionRef("exec-provider", "session-2", 2),
+                    Cut(Budget), CancellationToken.None, out IProviderPage implicitlyClosed,
+                    out ImmutableArray<ProcessRef> newMembers, out _, out _);
+                Assert.Equal(ProviderStatus.Done, reopened);
+                Assert.NotNull(implicitlyClosed);
+                Assert.Empty(newMembers);
                 RetiredWithAccountedCleanup(provider, launcher);
+                Assert.False(implicitlyClosed.ReadPageClosed().Closed);
                 Assert.Equal("0/none", Field(provider.ReadRetirementDiagnosis(), "cutFaultsEver"));
                 Assert.Equal("closed", Field(provider.ReadRetirementDiagnosis(), "evidenceAdmission"));
                 Assert.False(provider.ReadDisconnect().Disconnected);
                 Assert.Equal(0, ingress.LateEnqueues);
                 Assert.Equal(1, launcher.Launches);
+
+                SessionDiagnosticsReading retired = provider.ReadSessionDiagnostics(0);
+                Assert.Equal(SessionDiagnosticsReadingStatus.Read, bootstrap.Status);
+                Assert.Equal(DiagnosticsCollection.NotApplicable, bootstrap.Collection);
+                Assert.Equal(SessionDiagnosticsReadingStatus.Read, quiet.Status);
+                Assert.Empty(quiet.Events);
+                Assert.Equal(0, quiet.Received);
+                Assert.Equal(0, quiet.Dropped);
+                Assert.Equal(0, quiet.DroppedBytes);
+                Assert.Equal(0, quiet.CallbacksActing);
+                Assert.True(quiet.CountsExact);
+                Assert.False(quiet.Retired);
+                Assert.True(retired.Retired);
+                Assert.Equal(new[] { DiagnosticsCollection.Observed, DiagnosticsCollection.Observed, DiagnosticsCollection.Observed },
+                    new[] { quiet.Collection, explicitlyClosed.Collection, retired.Collection });
             }
         }
 
