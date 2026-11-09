@@ -1,4 +1,4 @@
-//◆ Checks exact execution occurrence lookup and honest traversal coverage.
+//◆ Scope:        Checks exact execution occurrence lookup and honest traversal coverage.
 //◆ Best-known arts: keyset pagination testing; failure partition testing.
 //◇ Minimal sufficiency: Ordinary folders and activation facts need no test-name registry.
 using System;
@@ -13,9 +13,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 {
     public sealed class SourceBoundLocateTest
     {
-        //◆ The real clock's own current timestamp, never a literal zero: this composition runs over
-        //◆  TimeProvider.System, whose own GetTimestamp is a real large tick count, so a hardcoded zero entry
-        //◆  reads as an already astronomically elapsed cut and every read answers Expired at once.
+        //◆ Precondition: Construct the cut from the same live clock as the composed subject.
         private static MonotonicCut Cut() { return new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30)); }
         private static ReviewReadLimits Limits(int sourcePageFacts)
         { return new ReviewReadLimits(2, 16, 64, 65536, sourcePageFacts, 65536); }
@@ -26,7 +24,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 null, null, null, null, null, 1L, "meaning-1");
         }
 
-        //◆ Test-name equality is not execution identity; preserve run/occurrence and quoted or separator-rich names.
+        //◆ Scope:        Exercise exact run and occurrence lookup with repeated test names and separator-rich
+        //◆               references.
         [Fact]
         public void LocateExecutions_ResolvesRepeatedEscapedTestNamesToExactRunOccurrences()
         {
@@ -54,7 +53,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             });
         }
 
-        //◆ New folders behind After may be missed; unchanged entries and continuation order remain exact.
+        //◆ Scope:
+        //◆   Owns:       Feed returned continuations through real stable folders and assert exact occurrence order.
+        //◆   Excludes:   Insertion or removal during the traversal.
         [Fact]
         public void LocateExecutions_ReportsObservedTraversalWithoutPromisingSnapshot()
         {
@@ -68,7 +69,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                     record.SetDiscovered(name, new ActivationRead(RecordReadStatus.Read, RecordFault.None,
                         Activation(root.Physical, name, "run-1", "test-1", name), null));
                 }
-                //◆ One native folder name per bounded ask, forcing the Protocol to page across several asks.
                 ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, Limits(1), TimeProvider.System);
                 ExecutionSelector anyAttempt = new ExecutionSelector(null, new ExternalReferences("run-1", "test-1", null));
 
@@ -89,7 +89,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             });
         }
 
-        //◆ A failed directory/activation observation is disclosed and does not silently remove a matching test.
+        //◆ Scope:        Disclose an unreadable activation supplied by the header substitute while keeping the healthy
+        //◆               matching occurrence.
         [Fact]
         public void LocateExecutions_ReportsPartialForUnreadableFoldersWithoutInventedAbsence()
         {
@@ -118,7 +119,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             });
         }
 
-        //◆ A valid never-activated execution does not poison a clean traversal or impersonate a test-name match.
+        //◆ Scope:        Distinguish a valid never-activated execution from an unreadable header and a matching test
+        //◆               name.
         [Fact]
         public void LocateExecutions_MatchesValidNoActivationHeaderOnlyByExactExecution()
         {
@@ -130,9 +132,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 
                 ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, Limits(16), TimeProvider.System);
 
-                //◆ By test name: never matches, since there is no activation to read a name from; the clean
-                //◆ traversal flag is preserved (an empty, non-null continuation is unnecessary -- the listing
-                //◆ reached its real end).
                 ExecutionSelector byName = new ExecutionSelector(null, new ExternalReferences("run-1", "test-1", null));
                 LocateAnswer byNameAnswer = offer.Locate.LocateExecutions(
                     new LocateRequest(root.Physical, byName, 10, 65536, null, Cut()), CancellationToken.None);
@@ -141,7 +140,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 Assert.True(byNameAnswer.TraversalComplete);
                 Assert.True(byNameAnswer.UnreadableFolders.IsDefaultOrEmpty);
 
-                //◆ By exact execution id: matches, even with no activation at all.
+                //◆ Invariant:    A never-activated header can match its exact execution ID.
                 ExecutionSelector byId = new ExecutionSelector("exec-never", null);
                 LocateAnswer byIdAnswer = offer.Locate.LocateExecutions(
                     new LocateRequest(root.Physical, byId, 10, 65536, null, Cut()), CancellationToken.None);
