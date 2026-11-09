@@ -49,6 +49,9 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal("invalid invocation: unknown reserved mode", unknownMode.Error.Trim());
                 Assert.DoesNotContain(UnknownMode, unknownMode.Error, StringComparison.Ordinal);
 
+                command.StagePrivateRuntimePackage();
+                Assert.True(File.Exists(command.DerivedSettingsFile), command.DerivedSettingsFile);
+
                 CommandRun overflowPid = command.Run(command.CompleteEnvironment(), 30000,
                     "ep", "2147483648", "0", new string('a', 64));
                 Assert.True(overflowPid.Launch.NormalCompletion && overflowPid.Launch.SingleProcess, overflowPid.Describe());

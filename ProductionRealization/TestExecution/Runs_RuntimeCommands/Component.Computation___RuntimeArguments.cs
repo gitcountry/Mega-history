@@ -46,9 +46,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆               nonnegative UTC start ticks and a 64-character lowercase hex digest. Preserve these values for
         //◆               the private host.
         //◇ Reason:
-        //◇   Choice:     Bound PID by int.MaxValue and start ticks by DateTimeOffset.MaxValue.Ticks, not long.MaxValue.
-        //◇   Because:    RunLive composes ProcessRef's int Pid and a DateTimeOffset from these same tokens; a decimal
-        //◇               within long but past either ceiling must refuse here, not surface past that composition.
+        //◇   Choice:     Use Int32 and the literal value of DateTimeOffset.MaxValue.Ticks.
+        //◇   Because:    Bootstrap conversion uses those two ranges. The tick constant keeps this parser pure.
         private static RuntimeInvocation ParseLive(string[] arguments)
         {
             if (arguments.Length != LaunchBootstrap.ArgumentCount)
