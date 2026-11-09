@@ -1,4 +1,4 @@
 Withheld from the public mirror: every version of this file held company-specific test-fixture names.
 Path: VerificationClaims/TestRunnerIntegration/Connects_FitSharpToRuntime/Serves_FitSharpFixture/Assertion.Unit___FixtureEndpoint.cs
-Original blob: df62cf88318a0baf1c21c7d050a8ce592cb29be5 (109797 bytes)
+Original blob: 783cdbd1386446978bb4836f6ef173d8acdfc3c1 (112076 bytes)
 The unedited version is in the private full-history bundle.

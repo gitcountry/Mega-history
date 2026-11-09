@@ -28,13 +28,22 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private ProcessRef _runner;
         private bool _activateAttempted;
         private ExecutionBinding _activated;
-        private bool _rowsStopped;
+        private RowStopOrigin _rowStop;
+        private ScriptRowStatus _stoppingStatus;
+        private long _rowCalls;
+        private long _stoppingCall;
+        private bool _rowsEnded;
         //◆ Invariant:    EndRequest.SupportedCompletionFailed keeps any supported completion failure this endpoint
         //◆               observed. A later passing row cannot clear it.
         private bool _supportedCompletionFailed;
         private bool _released;
         private bool _retireFrameReached;
         private long _frames;
+
+        private enum RowStopOrigin { None, Endpoint, Entry }
+
+        public string EntryRowStopMessage => _rowStop == RowStopOrigin.Entry
+            ? "Mega row refused: an earlier row was refused, so the script stopped; nothing was sent." : null;
 
         //◆ Scope:
         //◆   Covers:     This fixture's channel, codec, launch and retry pause.
@@ -266,15 +275,53 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         public ScriptRowAnswer Execute(ScriptRowRequest request, CancellationToken cancellation)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
-            if (_activated == null) return Stop(LineStatus.Refused, "no activated execution");
-            if (_rowsStopped) return Stop(LineStatus.Refused, "an earlier row stopped the script; nothing was sent");
+            if (_activated == null && _rowStop != RowStopOrigin.Entry)
+                return Stop(LineStatus.Refused, "no activated execution");
+            long call = CountRowCall();
+            int? sourceRow = request.HasSourceRow ? (int?)request.Row : null;
+            if (_rowStop != RowStopOrigin.None || _rowsEnded)
+                return new ScriptRowAnswer(ScriptRowStatus.Refused, false, RefusalAfterStop(call, sourceRow));
             string refusal = FitSharpVocabulary.Refusal(request);
-            if (refusal != null) return Stop(LineStatus.Refused, refusal);
-            if (CompanyRowVocabulary.IsLoginCourse(request)) return ExecuteLoginCourse(request, cancellation);
-            MonotonicCut cut = Stamp(request.Budget);
-            AuthoredLine line = FitSharpVocabulary.Translate(request);
-            return SendLine(line, cut, cancellation);
+            ScriptRowAnswer answer;
+            if (refusal != null) answer = Stop(LineStatus.Refused, refusal);
+            else if (CompanyRowVocabulary.IsLoginCourse(request)) answer = ExecuteLoginCourse(request, cancellation);
+            else
+            {
+                MonotonicCut cut = Stamp(request.Budget);
+                answer = SendLine(FitSharpVocabulary.Translate(request), cut, cancellation);
+            }
+            if (_rowStop == RowStopOrigin.None) return answer;
+            _stoppingCall = call;
+            return new ScriptRowAnswer(answer.Status, answer.ContinueScript, WithRowCall(answer.Message, call, sourceRow),
+                answer.ObservedValue);
         }
+
+        public string RejectEntryRow(string message, int? sourceRow)
+        {
+            long call = CountRowCall();
+            if (_rowStop == RowStopOrigin.Entry || (_activated != null && (_rowStop != RowStopOrigin.None || _rowsEnded)))
+                return RefusalAfterStop(call, sourceRow);
+            _rowStop = RowStopOrigin.Entry;
+            _stoppingStatus = ScriptRowStatus.Refused;
+            _stoppingCall = call;
+            return WithRowCall(message, call, sourceRow);
+        }
+
+        private long CountRowCall() => _activated != null && !_rowsEnded ? ++_rowCalls : 0;
+
+        private string RefusalAfterStop(long call, int? sourceRow)
+        {
+            string message = EntryRowStopMessage ?? "Refused: an earlier row stopped the script; nothing was sent";
+            if (call == 0 || _stoppingCall == 0) return message;
+            return message + "; call #" + Decimal(call) + " stopped by call #" + Decimal(_stoppingCall)
+                + " (" + _stoppingStatus + ")" + SourceRow(sourceRow);
+        }
+
+        private static string WithRowCall(string message, long call, int? sourceRow) => call == 0 ? message
+            : message + "; call #" + Decimal(call) + SourceRow(sourceRow);
+
+        private static string SourceRow(int? sourceRow) => sourceRow.HasValue && sourceRow.Value >= 0
+            ? "; source row " + Decimal(sourceRow.Value) : "";
 
         //◆ Duty:
         //◆   Actor:      Fixture endpoint.
@@ -299,7 +346,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             }
             if (!result.Passed && result.ContinueScript)
             {
-                _rowsStopped = true;
+                RememberStop(result.Status);
                 result = new ScriptRowAnswer(result.Status, false, result.Message, result.ObservedValue);
             }
             return result;
@@ -357,7 +404,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (row.ContinueScript && row.Status != ScriptRowStatus.Passed
                 && FitSharpVocabulary.IsRequireVisibleCommand(line.Command))
                 row = new ScriptRowAnswer(row.Status, false, row.Message, row.ObservedValue);
-            if (!row.ContinueScript) _rowsStopped = true;
+            if (!row.ContinueScript) RememberStop(row.Status);
             return row;
         }
 
@@ -380,8 +427,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
             MonotonicCut cut = Stamp(request.Budget);
-            bool stoppedBeforeEnd = _rowsStopped;
-            _rowsStopped = true;
+            bool stoppedBeforeEnd = _rowStop != RowStopOrigin.None || _rowsEnded;
+            _rowsEnded = true;
             ScriptEndAnswer answer = _activated == null
                 ? new ScriptEndAnswer(ScriptEndStatus.ReleaseOwed, default(TerminalOutcome), false, "no activated execution to end")
                 : EndAndRelease(_activated, cut, cancellation);
@@ -391,7 +438,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (stoppedBeforeEnd && answer.Status == ScriptEndStatus.Released
                 && answer.OutcomeKnown && answer.Outcome == TerminalOutcome.Succeeded)
                 return new ScriptEndAnswer(answer.Status, answer.Outcome, answer.OutcomeKnown,
-                    "fixture rows stopped before End");
+                    _rowStop == RowStopOrigin.Entry ? "entry refused an authored row before dispatch" : "fixture rows stopped before End");
             return answer;
         }
 
@@ -514,8 +561,17 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
 
         private ScriptRowAnswer Stop(LineStatus status, string message)
         {
-            _rowsStopped = true;
-            return FitSharpVocabulary.Answer(new LineAnswer(status, message, ContinuationKind.Stop, null, TerminalPersistence.NotApplicable));
+            ScriptRowAnswer answer = FitSharpVocabulary.Answer(new LineAnswer(status, message, ContinuationKind.Stop,
+                null, TerminalPersistence.NotApplicable));
+            RememberStop(answer.Status);
+            return answer;
+        }
+
+        private void RememberStop(ScriptRowStatus status)
+        {
+            if (_rowStop != RowStopOrigin.None) return;
+            _rowStop = RowStopOrigin.Endpoint;
+            _stoppingStatus = status;
         }
 
         //◆ Duty:
@@ -533,19 +589,19 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return new MonotonicCut(_time.GetTimestamp(), budget);
         }
 
-        private string NextId()
+        private string NextId() => "f" + Decimal(++_frames);
+
+        private static string Decimal(long value)
         {
-            _frames++;
             char[] digits = new char[20];
             int at = digits.Length;
-            long value = _frames;
             do
             {
                 digits[--at] = (char)('0' + (int)(value % 10));
                 value /= 10;
             }
             while (value > 0);
-            return "f" + new string(digits, at, digits.Length - at);
+            return new string(digits, at, digits.Length - at);
         }
 
         //◆ BoundInference:
