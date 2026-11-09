@@ -76,6 +76,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         private readonly Queue<ScriptedPage> _prepared = new Queue<ScriptedPage>();
         private readonly List<ScriptedPage> _opened = new List<ScriptedPage>();
         private readonly List<int> _retireThreads = new List<int>();
+        private readonly List<int> _closeThreads = new List<int>();
+        private readonly List<MonotonicCut> _closeCuts = new List<MonotonicCut>();
+        private readonly List<CancellationToken> _closeTokens = new List<CancellationToken>();
         private OwnedScope _lastRelayedScope;
         private RetireOwnedResult _lastRelayedResult;
         private int _relays;
@@ -96,6 +99,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         internal ProviderDiagnostics OpenDiagnostics { get; set; } = new ProviderDiagnostics(ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.NotCollected);
 
         internal Func<MonotonicCut, CancellationToken, ProviderCloseOutcome> OnRetire { get; set; }
+        internal Func<MonotonicCut, CancellationToken, ProviderCloseOutcome> OnCloseOwnPages { get; set; }
+        internal ProviderCloseOutcome CloseOwnPagesOutcome { get; set; } = new ProviderCloseOutcome(ProviderStatus.Done, 0);
         //◆ Invariant:    Record the exact relayed scope and answer references, including null, to test the real
         //◆               composition’s relay.
         internal OwnedScope LastRelayedScope { get { lock (_gate) return _lastRelayedScope; } }
@@ -194,6 +199,38 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 _lastRelayedResult = retired;
             }
             return OnRetire == null ? RetireOutcome : OnRetire(cut, cancellation);
+        }
+
+        //◆ Invariant:    Record the exact cut and token each caller joined its own pages with, per calling thread, so
+        //◆               a composed order and the caller's own cut can be checked without a production hook.
+        public ProviderCloseOutcome CloseOwnPages(MonotonicCut cut, CancellationToken cancellation)
+        {
+            Log.Add("CloseOwnPages");
+            lock (_gate)
+            {
+                _closeThreads.Add(Thread.CurrentThread.ManagedThreadId);
+                _closeCuts.Add(cut);
+                _closeTokens.Add(cancellation);
+            }
+            return OnCloseOwnPages == null ? CloseOwnPagesOutcome : OnCloseOwnPages(cut, cancellation);
+        }
+
+        internal MonotonicCut[] ClosesOn(int thread)
+        {
+            var found = new List<MonotonicCut>();
+            lock (_gate)
+                for (int at = 0; at < _closeCuts.Count; at++)
+                    if (_closeThreads[at] == thread) found.Add(_closeCuts[at]);
+            return found.ToArray();
+        }
+
+        internal CancellationToken[] CloseTokensOn(int thread)
+        {
+            var found = new List<CancellationToken>();
+            lock (_gate)
+                for (int at = 0; at < _closeTokens.Count; at++)
+                    if (_closeThreads[at] == thread) found.Add(_closeTokens[at]);
+            return found.ToArray();
         }
 
         public ProviderDisconnect ReadDisconnect()

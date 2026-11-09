@@ -400,5 +400,63 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             var boundary = world.Pages.ReadBoundary(new ReadBoundaryRequest(world.Binding, 0, world.Cut(PageLifecycleWorld.Budget)), CancellationToken.None);
             Assert.Equal(ClosureScope.None, Assert.Single(boundary.Losses).ClosureScope);
         }
+
+        //◆ Scope:
+        //◆   Covers:     The composed order this owner issues on the public caller's own thread: its own page closes
+        //◆               are joined under that caller's exact cut and token, the teardown request that detaches
+        //◆               follows, and only then does the owned-process request go out carrying that same exact cut
+        //◆               and token, even though the join itself lapsed.
+        //◆   Excludes:   The provider's own close and detach mechanics, the activity thread's later passes, and any
+        //◆               diagnostics standing.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Answer the join Expired, and record each scripted call only from the caller's own thread.
+        //◇   Because:    A lapsed join is exactly the case where skipping the owned-process request would strand the
+        //◇               browser processes, and the retirement activity issues the same sequence concurrently on its
+        //◇               own thread, so only the caller's own entries establish this order.
+        [Fact]
+        public void RetireBrowser_JoinsItsOwnPagesUnderTheCallersExactCut_ThenDetaches_BeforeThatCutReachesTheProcessOwner()
+        {
+            var world = World();
+            world.Chrome.Prepare(new ScriptedPage(world.Log, "order-page"));
+            world.Established();
+            int caller = Thread.CurrentThread.ManagedThreadId;
+            world.Chrome.OnCloseOwnPages = (cut, token) =>
+            {
+                if (Thread.CurrentThread.ManagedThreadId == caller) world.Log.Add("caller-join");
+                return new ProviderCloseOutcome(ProviderStatus.Expired, 1);
+            };
+            world.Chrome.OnRetire = (cut, token) =>
+            {
+                if (Thread.CurrentThread.ManagedThreadId == caller) world.Log.Add("caller-detach");
+                return new ProviderCloseOutcome(ProviderStatus.Done, 0);
+            };
+            world.Processes.OnRetire = (request, token) =>
+            {
+                if (Thread.CurrentThread.ManagedThreadId == caller) world.Log.Add("caller-owned");
+                return new RetireOwnedResult(RetireOwnedStatus.Retired, ImmutableArray<ProcessRef>.Empty);
+            };
+
+            RetireBrowserRequest request = world.Retire(PageLifecycleWorld.Budget);
+            using (var withdrawn = new CancellationTokenSource())
+            {
+                world.Pages.RetireBrowser(request, withdrawn.Token);
+
+                string[] calls = world.Log.Calls();
+                string order = string.Join(",", calls);
+                int join = Array.LastIndexOf(calls, "caller-join");
+                int detach = Array.IndexOf(calls, "caller-detach");
+                int owned = Array.IndexOf(calls, "caller-owned");
+                Assert.True(join >= 0, "the caller never joined its own page closes: " + order);
+                Assert.True(detach > join, "the caller detached before joining its own closes: " + order);
+                Assert.True(owned > detach, "the caller reached the process owner before its join and detach: " + order);
+
+                Assert.Contains(request.Cut, world.Chrome.ClosesOn(caller));
+                Assert.Contains(withdrawn.Token, world.Chrome.CloseTokensOn(caller));
+                RetireOwnedRequest[] stops = world.Processes.RetiresOn(caller);
+                Assert.NotEmpty(stops);
+                Assert.Equal(request.Cut, stops[stops.Length - 1].Cut);
+                Assert.Contains(withdrawn.Token, world.Processes.TokensOn(caller));
+            }
+        }
     }
 }

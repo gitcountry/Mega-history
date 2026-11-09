@@ -46,6 +46,29 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆               retries.
         ProviderCloseOutcome Retire(OwnedScope retiredScope, RetireOwnedResult retired, MonotonicCut cut, CancellationToken cancellation);
 
+        //◆ Duty:
+        //◆   Actor:      Provider
+        //◆   Do:         Close Open admission, request each own page's existing closure once, and join the context
+        //◆               close tasks this provider already owns within the caller's own cut and token. Make no
+        //◆               connection or driver teardown, no relay, no quiet wait and no evidence sealing here, and take
+        //◆               no page from the caller's own table.
+        //◆ Duty:
+        //◆   When:       The caller will retire owned processes
+        //◆   Actor:      Retirement caller
+        //◆   Do:         Join here first, under that same cut and token, so an own close can still complete over a
+        //◆               live connection. Then issue the owned-process request regardless of this answer.
+        //◆ BoundInference:
+        //◆   From:       Done
+        //◆   Warrants:   Every own page close actually joined its own context closure, or this provider holds no page.
+        //◆               The reported count is this provider's acting work at the answer, which this operation never
+        //◆               waits for, so it carries no completion promise of its own.
+        //◆   LeavesOpen: Every other retirement join, including setup, driver, callbacks and profiles.
+        //◆ BoundInference:
+        //◆   From:       Failed or Closed
+        //◆   Warrants:   A close settled without its own join. A faulted or unattributed close is never own-close
+        //◆               success, and the loss it implies stays visible to Retire's own accounting.
+        ProviderCloseOutcome CloseOwnPages(MonotonicCut cut, CancellationToken cancellation);
+
         //◆ Invariant:    Read retained console/page-error events without blocking. The independent durable cursor,
         //◆               scope and coverage rules belong to IBrowserSessions.ReadSessionDiagnostics.
         SessionDiagnosticsReading ReadSessionDiagnostics(long afterSequence);

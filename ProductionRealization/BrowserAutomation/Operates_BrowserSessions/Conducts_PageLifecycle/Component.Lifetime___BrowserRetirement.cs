@@ -130,6 +130,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             OwnedScope scope;
             lock (_gate) scope = _scope;
             //◆ Invariant:    Activity cuts cannot replace the public caller’s exact B1 cut or token.
+            JoinOwnPagesAndDetachBeforeOwnedProcesses(cut, cancellation);
             try
             {
                 RetireOwnedResult owned = _processes.Retire(new RetireOwnedRequest(scope, cut), cancellation);
@@ -250,6 +251,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             ProviderCloseOutcome provider = null;
             BrowserRetireStatus operations = BrowserRetireStatus.Owed;
             int outstanding = 1;
+            JoinOwnPagesAndDetachBeforeOwnedProcesses(cut, CancellationToken.None);
             try { owned = _processes.Retire(new RetireOwnedRequest(scope, cut), CancellationToken.None); }
             catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.OwnedProcessRetirement, fault, true); }
             //◇ JustifyNonobviousChoice:
@@ -297,10 +299,28 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.StopOperations, fault, true); }
             var request = new MonotonicCut(_time.GetTimestamp(), TimeSpan.Zero);
             //◆ Invariant:    The zero-cut provider request starts context closure before page fan-out or any B1
-            //◆               retirement fact.
-            try { _chrome.Retire(null, null, request, CancellationToken.None); }
+            //◆               retirement fact, and starts no connection teardown that could race a closure still
+            //◆               pending here. The joins and that teardown belong to each caller's own cut below.
+            try { _chrome.CloseOwnPages(request, CancellationToken.None); }
             catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.ProviderRetirement, fault, true); }
             ClosePages(request);
+        }
+
+        //◆ Duty:
+        //◆   When:       Immediately before an owned-process request on this caller's own cut
+        //◆   Actor:      Retirement caller
+        //◆   Do:         Join this provider's own page closures under that exact cut and token, while the connection
+        //◆               can still carry them, then issue the existing zero-cut teardown request so the disconnect
+        //◆               handler is detached before the browser processes are stopped.
+        //◆ Invariant:    Neither step may skip, delay past its own cut, or replace the owned-process request that
+        //◆               follows it. A refused, expired, withdrawn, failed or faulted join changes nothing here and
+        //◆               leaves the loss it implies visible to the provider's own retirement accounting.
+        private void JoinOwnPagesAndDetachBeforeOwnedProcesses(MonotonicCut cut, CancellationToken cancellation)
+        {
+            try { _chrome.CloseOwnPages(cut, cancellation); }
+            catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.ProviderRetirement, fault, true); }
+            try { _chrome.Retire(null, null, new MonotonicCut(_time.GetTimestamp(), TimeSpan.Zero), CancellationToken.None); }
+            catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.ProviderRetirement, fault, true); }
         }
 
         private void ClosePages(MonotonicCut cut)
