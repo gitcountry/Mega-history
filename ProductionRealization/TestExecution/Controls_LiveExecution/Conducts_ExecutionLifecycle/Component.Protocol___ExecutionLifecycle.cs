@@ -136,8 +136,25 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 {
                     SettlementAnswer settled = ReadPredecessorSettlement(predecessor, request.Cut, cancellation);
                     if (settled == null || settled.Status != SettlementStatus.Settled)
+                    {
+                        //◆ Duty:
+                        //◆   When:       The predecessor's own host is positively departed and the only thing
+                        //◆               its settlement still owes is that unbound handoff.
+                        //◆   Actor:      This owner.
+                        //◆   Do:         Hand that predecessor's owed work over once, with no idle bound of
+                        //◆               its own, and still refuse this activation.
+                        //◆ Invariant:    The refusal is unchanged by the handover, and this owner holds no
+                        //◆               record of having handed it over: a later refused successor hands the
+                        //◆               same owed work over again.
+                        //◇ Reason:
+                        //◇   Choice:     Pass no idle bound for the predecessor.
+                        //◇   Because:    Its frozen policy is not this activation's to read, and an existing
+                        //◇               shared worker keeps the bound it was launched with.
+                        if (Departed(predecessor, settled))
+                            KickOwedWorkQuietly(predecessor.Execution, null);
                         return new RunActivationAnswer(UnsettledStatus(settled), null, null,
                             RefusalExplanation.None);
+                    }
                 }
 
                 ClockReading reading = ReadClockQuietly();
@@ -1512,7 +1529,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                     //◆   From:       A kick of finite durable handoff.
                     //◆   Warrants:   An attempt to dispatch, with Busy admitting nothing.
                     //◆   Excludes:   Settlement of the handed-off work or a wait for it before release.
-                    KickOwedWorkQuietly(activation);
+                    KickOwedWorkQuietly(activation.Binding, FrozenWorkerIdleBound(activation));
                     RecordCloseAnswer closed = CloseRecordQuietly(cut, cancellation);
                     recordCloseOwed = closed == null || !closed.CommandsClosed || !closed.EvidenceClosed;
                 }
@@ -1916,6 +1933,24 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             catch (Exception) { return null; }
         }
 
+        //◆ Meaning:
+        //◆   From:       True for this predecessor and answer.
+        //◆   Warrants:   Its exact host was observed gone, it reported its own terminal identity, and the one
+        //◆               and only thing its settlement owes is a handoff no writer has bound.
+        //◆   Excludes:   Every other unsettled shape. A present origin writer, an alive or unestablished
+        //◆               host, a wrong or missing terminal, and any second blocker beside the unbound
+        //◆               handoff all answer false, because none of them names a departed owner whose work a
+        //◆               later writer could take.
+        private static bool Departed(RunnerPredecessor predecessor, SettlementAnswer settled)
+        {
+            return settled != null && settled.Status == SettlementStatus.Owed
+                && !settled.Blockers.IsDefault && settled.Blockers.Length == 1
+                && settled.Blockers[0] == SettlementBlocker.HandoffNotBound
+                && !string.IsNullOrEmpty(predecessor.ReportedTerminalIdentity)
+                && predecessor.Execution != null && predecessor.Execution.Root != null
+                && !string.IsNullOrEmpty(predecessor.Execution.ExecutionId);
+        }
+
         private SettlementAnswer ReadPredecessorSettlement(RunnerPredecessor predecessor, MonotonicCut cut,
             CancellationToken cancellation)
         {
@@ -2132,9 +2167,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
         }
 
-        private void KickOwedWorkQuietly(ActivationSnapshot activation)
+        private void KickOwedWorkQuietly(ExecutionBinding binding, TimeSpan? workerIdleBound)
         {
-            try { _kick.Kick(new KickRequest(activation.Binding, FrozenWorkerIdleBound(activation))); }
+            try { _kick.Kick(new KickRequest(binding, workerIdleBound)); }
             catch (Exception error) { RememberFault(CategoryOf(error), LifecycleFaultStep.Kick); }
         }
 
