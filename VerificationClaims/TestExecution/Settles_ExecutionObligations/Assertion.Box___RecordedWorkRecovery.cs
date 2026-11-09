@@ -163,11 +163,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         //◆ A later pass asks that job again under the SAME attempt key and the SAME scratch locator, because
         //◆ both are pure derivations of this binding, this job and this worker process rather than values the
         //◆ dropped slot was holding: what is given back is a reservation, and no identity goes with it.
-        //◇ The media seam is the one substitution. The port answers one named job with the shape the real
-        //◇ encoder answers only after an ended session, an established scratch absence and a returned hold, and
-        //◇ for every other job writes known bytes where that encoder's output would go. So the publication, the
-        //◇ record writes, the custody and the paging are real; the encode is not, and a Verified answer here
-        //◇ certifies only that these known bytes were written at the locator the real WorkFiles named.
+        //◇ The media seam is the one substitution. The port answers one named job of one named execution with
+        //◇ the shape the real encoder answers only after an ended session, an established scratch absence and a
+        //◇ returned hold, and for every other request writes known bytes where that encoder's output would go.
+        //◇ So the publication, the record writes, the custody and the paging are real; the encode is not, and a
+        //◇ Verified answer here certifies only that these known bytes were written at the locator the real
+        //◇ WorkFiles named.
         //◇ That a REAL provider actually answers this value over a real image-decode refusal is
         //◇ Assertion.Box___VideoProcessing's own claim; no single Fact spans that refusal and this dispatcher.
         //◇ The pass count is the real page and fold shape, not an arrangement convenience: one bounded page per
@@ -196,7 +197,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 //◆ The later page was not reached at all on this pass: page zero holds only the target, which
                 //◆ the sweep skips as the execution it already attempted.
                 Assert.Empty(JobsOf(prepared.LaterRecord, prepared.Root, prepared.LaterPage));
-                prepared.Media.Ends(ended, VideoPendingReason.AttemptEnded, CleanupOutcome.Removed);
+                prepared.Media.Ends(prepared.Target, ended, VideoPendingReason.AttemptEnded,
+                    CleanupOutcome.Removed);
 
                 //◆ Pass two: the first job's attempt ends its own session, and the sibling of that SAME
                 //◆ execution takes the freed slot and completes within this one pass.
@@ -290,7 +292,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 string owing = JobNaming(jobs, FirstWindowId);
                 //◆ An owed native tail keeps its own partial scratch, so the port answers the retained shape
                 //◆ rather than an established removal.
-                prepared.Media.Ends(owing, VideoPendingReason.NativeTail, CleanupOutcome.Remaining);
+                prepared.Media.Ends(prepared.Target, owing, VideoPendingReason.NativeTail,
+                    CleanupOutcome.Remaining);
 
                 //◆ Exactly one job of this execution reached the media surface on the pass that found the
                 //◆ encoder owing, and the sibling was not asked beside it.
@@ -496,15 +499,16 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         //◆  publication then moves that real file, so what recovery records names bytes that stand on disk.
         //◆ What is NOT real: the encode. No frame is read and no media timeline is produced, so a Verified
         //◆  answer certifies only that these known bytes were written where the encoder's output would go.
-        //◆ The one named job answers the exact shape the real encoder answers for an attempt whose own session
-        //◆  reached a terminal ending: Pending with that reason, no verified output, no irrecoverable cause, and
-        //◆  the scratch disposition the case states. Every other job is encoded.
+        //◆ The one named job of the one named execution answers the exact shape the real encoder answers for an
+        //◆  attempt whose own session reached a terminal ending: Pending with that reason, no verified output, no
+        //◆  irrecoverable cause, and the scratch disposition the case states. Every other request is encoded.
         //◇ The scratch disposition is the case's, not derived here: an ended attempt establishes its own
         //◇ absence while an owed native tail keeps its partial file, and a port that chose one for the other
         //◇ would offer a stimulus the real producer never answers.
         private sealed class EndsOneAttemptThenEncodes : IVideoProcessing
         {
             private readonly List<ProcessVideoRequest> _asked = new List<ProcessVideoRequest>();
+            private string _endedExecution;
             private string _ended;
             private VideoPendingReason _reason = VideoPendingReason.Unknown;
             private CleanupOutcome _scratch = CleanupOutcome.Remaining;
@@ -514,10 +518,14 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 
             internal int Verifications { get; private set; }
 
-            //◆ The ONE job whose attempt answers an ended session, with the reason and scratch disposition that
-            //◆  ending carries, on every call for it.
-            internal void Ends(string jobId, VideoPendingReason reason, CleanupOutcome scratch)
+            //◆ The ONE job of the ONE execution whose attempt answers an ended session, with the reason and
+            //◆  scratch disposition that ending carries, on every call for that pair.
+            //◇ Both keys are needed: a job id is a digest of profile, clock domain and window ids and never of
+            //◇ the execution, so another execution's same window forms the very same job id.
+            internal void Ends(ExecutionBinding binding, string jobId, VideoPendingReason reason,
+                CleanupOutcome scratch)
             {
+                _endedExecution = binding.ExecutionId;
                 _ended = jobId;
                 _reason = reason;
                 _scratch = scratch;
@@ -525,11 +533,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 
             public VideoProcessingAnswer ProcessVideo(ProcessVideoRequest request, CancellationToken cancellation)
             {
-                if (request == null || request.Job == null || string.IsNullOrEmpty(request.ScratchLocator))
+                if (request == null || request.Binding == null || request.Job == null
+                    || string.IsNullOrEmpty(request.ScratchLocator))
                     return new VideoProcessingAnswer(VideoProcessingStatus.Refused, null,
                         VideoPendingReason.None, null, null);
                 this._asked.Add(request);
-                if (string.Equals(request.Job.JobId, _ended, StringComparison.Ordinal))
+                if (string.Equals(request.Binding.ExecutionId, _endedExecution, StringComparison.Ordinal)
+                    && string.Equals(request.Job.JobId, _ended, StringComparison.Ordinal))
                     return new VideoProcessingAnswer(VideoProcessingStatus.Pending, null, _reason, null, _scratch);
                 File.WriteAllBytes(request.ScratchLocator, KnownBytes);
                 return new VideoProcessingAnswer(VideoProcessingStatus.Verified,
