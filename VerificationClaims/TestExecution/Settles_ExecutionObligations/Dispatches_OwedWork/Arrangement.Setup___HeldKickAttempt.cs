@@ -1,4 +1,4 @@
-//◆ Owns one arranged kick: its launch port, the kick and retirement, and the end of its launch call.
+//◆ Scope:        Owns one arranged kick: its launch port, the kick and retirement, and the end of its launch call.
 //◆ Best-known arts: explicit resource lifetime; composed primary and cleanup failures.
 //◇ Minimal sufficiency: one scope ends the one activity, so the cases need no duplicated try/finally leg.
 using System;
@@ -9,15 +9,13 @@ using Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork;
 
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
 {
-    //◆ The arrangement, not an oracle: it claims nothing about the subject and leaves every expectation to its
-    //◆ case. It owns the one launch activity an admitted kick starts, so a case may hold that call and fail
-    //◆ anywhere without leaving it running, and nothing here reports cleanup that was not observed.
+    //◆ Scope:
+    //◆   Owns:       Own the one arranged launch call, kick and teardown so a failing case cannot leave an unreported
+    //◆               held call.
+    //◆   Excludes:   Assertions about the subject.
     internal sealed class HeldKickAttempt
     {
-        //◆ The configured launch budget of every kick arranged here, so a case can compare the cut this owner
-        //◆ stamped against what it was actually configured with.
         internal static readonly TimeSpan LaunchBudget = TimeSpan.FromSeconds(7);
-        //◆ This arrangement's own finite bound for ending its activity, never a case's cut.
         private static readonly TimeSpan CleanupBound = TimeSpan.FromSeconds(30);
         private readonly HeldIndependentLaunch _port = new HeldIndependentLaunch();
         private readonly IWorkKick _kick;
@@ -37,9 +35,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         internal IWorkKick Kick { get { return _kick; } }
         internal IKickRetirement Retirement { get { return _retirement; } }
 
-        //◆ Runs one case body against a fresh arrangement and ends that arrangement on every exit, an assertion
-        //◆ or admission fault included. A primary failure keeps its own stack, and a cleanup failure beside it is
-        //◆ surfaced together with it instead of replacing it.
+        //◆ Duty:
+        //◆   Actor:      The arrangement.
+        //◆   Do:         End the fresh scenario on every case exit. Preserve a primary failure and its stack and report
+        //◆               cleanup failure alongside it.
         internal static void Run(Action<HeldKickAttempt> body)
         {
             var arranged = new HeldKickAttempt();
@@ -56,10 +55,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             arranged.End();
         }
 
-        //◆ Ends this arrangement's own lifetime in order: release the held call, retire the kick under a fresh
-        //◆ cleanup cut, which is what joins the launch activity, require that the activity actually ended, and
-        //◆ only then dispose the gates. A retirement that did not report Retired leaves the call's custody and
-        //◆ both gates retained and says so, rather than reporting an end it did not observe.
+        //◆ Duty:
+        //◆   Actor:      The arrangement.
+        //◆   Do:         Release the held launch, retire under a fresh cleanup cut, and require the actual call to end
+        //◆               before disposing its gates. Keep both gates and report custody if retirement is unsettled.
         private void End()
         {
             if (_ended) return;

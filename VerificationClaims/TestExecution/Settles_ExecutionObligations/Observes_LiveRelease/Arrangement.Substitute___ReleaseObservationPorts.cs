@@ -1,4 +1,4 @@
-//◆ Scripts the two read-only ports this observer receives, in one ordered call log.
+//◆ Scope:        Scripts the two read-only ports this observer receives, in one ordered call log.
 //◆ Best-known arts: recording test double; port answers paired with their producer's own faults.
 //◇ Minimal sufficiency: one log and one answer per port; the ordering claim spans both, so they share a double.
 using System;
@@ -12,12 +12,14 @@ using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRelease
 {
-    //◆ Scripted ports, not the real Record or host: no file exclusion, digest, process or clock is established
-    //◆ here, so no case below claims native release. The reads this owner may take are answered and recorded in
-    //◆ order; every other member of either port throws, so an unexpected read, write or clock call fails loudly.
-    //◆ The bound handoff is handed back only with WriterExcluded, as the origin probe does: a handoff accepted in
-    //◆ the record is not readable release evidence while a writer still holds the source.
-    //◆ The case owns coherence of the values it scripts; this double judges none of them.
+    //◆ Scope:
+    //◆   Owns:       Script the observer's permitted reads with an ordered log. Fail on any other read, write or clock
+    //◆               call.
+    //◆   Excludes:   Actual Record bytes, file exclusion, digest, process and clock observations. The case is
+    //◆               responsible for coherent scripted values.
+
+    //◆ Invariant:    The double returns the accepted bound handoff only with WriterExcluded, matching the origin
+    //◆               probe's readability rule.
     internal sealed class ScriptedReleasePorts : IRecordRead, IHostObservation
     {
         internal ScriptedReleasePorts()
@@ -29,7 +31,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             Standings = ImmutableArray<ProcessStanding>.Empty;
         }
 
-        //◆ Port calls in the order they arrived: "sources", "host", "release", "activation".
         internal List<string> Calls { get; } = new List<string>();
         internal List<StorageRoot> ReadRoots { get; } = new List<StorageRoot>();
         internal List<RecordPrefix> RereadExtents { get; } = new List<RecordPrefix>();
@@ -43,9 +44,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
         internal RecordPrefix SourceCommands { get; set; }
         internal RecordPrefix SourceEvidence { get; set; }
         internal ReleaseReadStatus ReleaseStatus { get; set; }
-        //◆ The handoff the origin's Commands actually holds, readable only once the writer is excluded.
         internal HandoffFact BoundHandoff { get; set; }
-        //◆ The extent the origin names when it no longer matches the supplied one.
         internal RecordPrefix MovedExtent { get; set; }
         internal RecordReadStatus ActivationStatus { get; set; }
         internal ActivationSnapshot Activation { get; set; }
@@ -68,8 +67,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             return new ActivationRead(ActivationStatus, RecordFault.None, Activation, SourceCommands);
         }
 
-        //◆ Faults follow the origin probe's own pairing: an excluded writer with no bound handoff is
-        //◆ PrerequisiteMissing, a moved or copied extent is a refused ForeignBinding, and Busy carries Busy.
+        //◆ Invariant:    Match the origin probe's fault pairing: WriterExcluded without a bound handoff gives
+        //◆               PrerequisiteMissing, moved or copied extent gives ForeignBinding, and Busy carries Busy.
         public ReleaseRead ReadReleasedHandoff(ExecutionBinding binding, RecordPrefix commands, MonotonicCut cut,
             CancellationToken cancellation)
         {

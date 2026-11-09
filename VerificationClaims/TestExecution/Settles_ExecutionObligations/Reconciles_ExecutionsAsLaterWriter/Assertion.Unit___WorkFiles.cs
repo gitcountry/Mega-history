@@ -1,4 +1,4 @@
-//◆ Checks real no-replace output, retained-payload staging, namespace publication and eligible cleanup.
+//◆ Scope:        Check real no-replace output, retained-payload staging, namespace publication and selective cleanup.
 //◆ Best-known arts: filesystem integration tests; no-replace rename; commit-before-reclamation ordering.
 //◇ Minimal sufficiency: isolated owned directories per case; no record course, encoder or recovery composition.
 using System;
@@ -19,18 +19,19 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsAsLaterWriter
 {
-    //◆ Proof scope: actual output and namespace publication, retained-payload copying and eligible cleanup.
-    //◆ Raw-prefix authentication and the complete recovery/publication course belong to their own proofs.
-    //◆ Each case owns its own isolated execution root and removes it, so no case depends on another.
-    //◇ A lapsed cut is arranged as a zero bound, which MonotonicCut reports lapsed at once. That is exact, so
-    //◇ these cases need no clock substitute and never infer a transition from how fast the host ran.
+    //◆ Scope:
+    //◆   Owns:       Exercise actual no-replace output and namespace publication, retained-payload copying and eligible
+    //◆               cleanup.
+    //◆   Excludes:   Raw-prefix authentication and the full recovery course.
+
+    //◇ Reason:
+    //◇   Choice:     Use an isolated case-owned root and zero-bound cuts.
+    //◇   Because:    No other case supplies files or timing, and the elapsed state is established at entry.
     public sealed class WorkFilesUnitTest
     {
-        //◆ The private leaf this unit's own layout must answer for, derived HERE from the shared digest
-        //◆  primitive over the same framed tuple rather than read back from the answer under test, so a layout
-        //◆  that silently changed fails these cases instead of agreeing with whatever it returned.
-        //◇ Both the job and the attempt enter it, length-framed, so these cases also state that the name is
-        //◇ not a concatenation and that one attempt id cannot be made to serve two jobs.
+        //◇ Reason:
+        //◇   Choice:     Derive the expected private leaf independently from the length-framed job and attempt tuple.
+        //◇   Because:    The subject's returned name cannot serve as its own oracle or hide a tuple collision.
         private static string Leaf(string jobId, string attemptId)
         {
             return ValueDigest.Of(ImmutableArray.Create("mega-media-attempt-file-v1", jobId, attemptId)) + ".mp4";
@@ -54,15 +55,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                     Healthy(), CancellationToken.None);
                 Assert.Equal(OutputPublicationStanding.Published, answer.Standing);
                 Assert.Equal(Relative("job-7", "attempt-3"), answer.RelativePath);
-                //◆ Published under this execution's own public videos folder, and NOT under the old readable
-                //◆  concatenation, so the layout actually changed rather than being asserted by its own answer.
+                //◆ Scope:        Check the public videos location, removal of scratch after the move and return of the
+                //◆               exact accepted binding instance.
                 Assert.StartsWith("videos/", answer.RelativePath, StringComparison.Ordinal);
                 Assert.NotEqual("videos/job-7-attempt-3.mp4", answer.RelativePath);
-                //◇ The same binding instance, not an equal one: the candidate's accepted bytes are handed back
-                //◇ and nothing is re-hashed, so this unit cannot invent a second verification.
                 Assert.Same(accepted, answer.Content);
                 Assert.Equal(bytes, File.ReadAllBytes(root.Published(Leaf("job-7", "attempt-3"))));
-                //◆ A move, not a copy: the scratch name is gone once the output holds the bytes.
                 Assert.False(File.Exists(scratch));
             }
         }
@@ -82,16 +80,16 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                     Healthy(), CancellationToken.None);
                 Assert.Equal(OutputPublicationStanding.AlreadyPresent, answer.Standing);
                 Assert.Equal(Relative("job-7", "attempt-3"), answer.RelativePath);
-                //◇ A binding here would let a caller treat the existing file as verified and skip the
-                //◇ verify-existing course it still owes.
+                //◆ Meaning:
+                //◆   From:       AlreadyPresent at the same output name.
+                //◆   Warrants:   The existing file remains unchanged.
+                //◆   Excludes:   A verified binding for that file, which still needs independent qualification.
                 Assert.Null(answer.Content);
                 Assert.Equal(existing, File.ReadAllBytes(root.Published(Leaf("job-7", "attempt-3"))));
                 Assert.Equal(fresh, File.ReadAllBytes(scratch));
             }
         }
 
-        //◇ After a completed publication the scratch name is gone and the output is there. Answering Refused
-        //◇ for the missing scratch would hide an established publication from an exact retry.
         [Fact]
         public void PublishNoReplace_AnswersAlreadyPresent_WhenAnExactRetryFindsItsScratchAlreadyPublished()
         {
@@ -107,7 +105,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 OutputPublicationAnswer retry = files.PublishNoReplace(root.Activation, Job("job-7"), "attempt-3",
                     candidate, Healthy(), CancellationToken.None);
                 Assert.Equal(OutputPublicationStanding.AlreadyPresent, retry.Standing);
-                //◆ The exact retry composed the SAME name again, which is why it found its own output present.
                 Assert.Equal(Relative("job-7", "attempt-3"), retry.RelativePath);
                 Assert.Null(retry.Content);
                 Assert.Equal(bytes, File.ReadAllBytes(root.Published(Leaf("job-7", "attempt-3"))));
@@ -141,7 +138,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                         "refusal " + i + " answered " + refused[i].Standing);
                     Assert.Null(refused[i].Content);
                 }
-                //◆ A refusal submits nothing: no output folder appears and neither candidate file is touched.
                 Assert.False(Directory.Exists(root.PublishedFolder));
                 Assert.Equal(bytes, File.ReadAllBytes(scratch));
                 Assert.Equal(bytes, File.ReadAllBytes(outside));
@@ -175,9 +171,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             }
         }
 
-        //◆ The whole purpose of this locator: the encoder writes there and THIS unit's own publication accepts
-        //◆  it, as one same-volume rename. A scratch root in another namespace is refused at publication, so
-        //◆  naming it here is what keeps the two settings from drifting apart.
+        //◆ Scope:        Observe the exact contained scratch locator and the publication that accepts it. The
+        //◆               preparation creates only its parent.
         [Fact]
         public void VideoScratch_NamesAContainedAttemptScratchItsOwnPublicationThenAccepts()
         {
@@ -188,14 +183,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                     CancellationToken.None);
                 Assert.NotNull(locator);
                 Assert.True(Path.IsPathRooted(locator), "the locator must be absolute: " + locator);
-                //◇ Contained under the owned root, and on the one volume the published name also lives on.
                 Assert.StartsWith(root.Path + "\\", locator, StringComparison.OrdinalIgnoreCase);
                 Assert.Equal(Path.GetPathRoot(root.Published(Leaf("job-7", "attempt-3"))),
                     Path.GetPathRoot(locator));
-                //◆ Only the parent was created. The name itself is free for the encoder to write.
                 Assert.True(Directory.Exists(Path.GetDirectoryName(locator)), "the parent folder must stand");
                 Assert.False(File.Exists(locator));
-                //◆ And the publication this scratch exists for actually takes it.
                 byte[] encoded = Pattern(1024);
                 File.WriteAllBytes(locator, encoded);
                 var accepted = new ContentBinding(encoded.Length, "digest-of-the-verified-scratch");
@@ -208,11 +200,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             }
         }
 
-        //◆ The private leaf names BOTH the job and the attempt, so one attempt id serving two different jobs
-        //◆  cannot collide onto one file and no caller precondition about how attempt ids are minted is relied
-        //◆  on. Each job publishes to its own output name, so neither can take the other's.
-        //◇ It is a FRAMED digest, not a joined string: ("job-7","attempt-3") and ("job-7-","attempt-3") share
-        //◇ one concatenation, so this case states they are not one name.
+        //◇ Reason:
+        //◇   Choice:     Use one attempt id for two different jobs and a second differently split tuple.
+        //◇   Because:    Each distinct framed tuple needs its own scratch leaf and later no-replace publication.
         [Fact]
         public void VideoScratch_NamesADifferentFileForEachJob_WhenTwoJobsShareOneAttemptId()
         {
@@ -226,12 +216,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.NotNull(first);
                 Assert.NotNull(second);
                 Assert.NotEqual(first, second);
-                //◆ Each is the leaf this unit's own tuple derives, inside the one private scratch namespace.
                 Assert.Equal(Leaf("job-7", "attempt-3"), Path.GetFileName(first));
                 Assert.Equal(Leaf("job-8", "attempt-3"), Path.GetFileName(second));
                 Assert.Equal(root.ScratchFolder, Path.GetDirectoryName(first));
                 Assert.Equal(root.ScratchFolder, Path.GetDirectoryName(second));
-                //◆ Framed, so a differently split tuple of the same joined text is a different name.
                 Assert.NotEqual(Leaf("job-7", "attempt-3"), Leaf("job-7-", "attempt-3"));
                 Assert.NotEqual(Leaf("job-7", "attempt-3"), Leaf("job", "7-attempt-3"));
                 byte[] bytes = Pattern(256);
@@ -242,7 +230,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                     new VerifiedVideoCandidate(first, accepted), Healthy(), CancellationToken.None);
                 OutputPublicationAnswer eight = files.PublishNoReplace(root.Activation, Job("job-8"), "attempt-3",
                     new VerifiedVideoCandidate(second, accepted), Healthy(), CancellationToken.None);
-                //◆ Both published: the second was no-replace onto its OWN name, not refused by the first's.
                 Assert.Equal(OutputPublicationStanding.Published, seven.Standing);
                 Assert.Equal(OutputPublicationStanding.Published, eight.Standing);
                 Assert.Equal(Relative("job-7", "attempt-3"), seven.RelativePath);
@@ -250,17 +237,15 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             }
         }
 
-        //◆ An owned root that composes past this platform's own path limit establishes NOTHING: the locator is
-        //◆  refused here, before any folder is created and before any over-long name reaches the encoder,
-        //◆  where it would surface only as a missing directory naming neither the cause nor its owner.
-        //◇ This is the platform's MAX_PATH bound, not a quota this product chose, and no long-path opt-in is
-        //◇ assumed anywhere. So the supported profile is a BOUNDED root, which this case states exactly
-        //◇ rather than promising a root of any length.
-        //◇ The lengths here are this case's own arithmetic: its execution id is short, so a composed name adds
-        //◇ 84 characters to the root (separator, exec-01, separator, the private namespace, separator and the
-        //◇ 64-character leaf with its suffix). 180 therefore overruns the 259 the platform allows and 170 does
-        //◇ not. A production execution id is 64 characters, so the real deployment floor is lower; this case
-        //◇ states the MECHANISM fails closed and is served either side of the bound, not that one number.
+        //◆ Scope:
+        //◆   Owns:       Check the finite no-long-path-opt-in profile by bracketing the composed path and requiring an
+        //◆               overlong request to refuse before scratch or publication effects.
+        //◆   Excludes:   Universal path length or a production deployment floor inferred from this shorter specimen ID.
+
+        //◇ Reason:
+        //◇   Choice:     Use a 180-character and 170-character root around the composed file limit of 259.
+        //◇   Because:    This fixture adds 84 characters. Production's 64-character execution id consumes more of the
+        //◇               path budget.
         [Fact]
         public void VideoScratch_EstablishesNothing_WhenTheOwnedRootComposesPastThePlatformsPathLimit()
         {
@@ -271,10 +256,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 var files = new WorkFiles(new StorageRoot(deep), TimeProvider.System);
                 Assert.Null(files.VideoScratch(activation, Job("job-7"), "attempt-3", Healthy(),
                     CancellationToken.None));
-                //◆ Fail closed: no private scratch namespace was created under that root at all.
                 Assert.False(Directory.Exists(Path.Combine(deep, "exec-01", ".video")));
-                //◆ A publication of that same over-long name is Refused and submits nothing, so the caller's
-                //◆ own verified scratch still stands exactly where it was and no output folder appears.
                 byte[] bytes = Pattern(128);
                 string scratch = root.WriteAt(Path.Combine(deep, "exec-01", "scratch", "s.mp4"), bytes);
                 OutputPublicationAnswer answer = files.PublishNoReplace(activation, Job("job-7"), "attempt-3",
@@ -284,13 +266,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.Null(answer.Content);
                 Assert.False(Directory.Exists(Path.Combine(deep, "exec-01", "videos")));
                 Assert.Equal(bytes, File.ReadAllBytes(scratch));
-                //◆ The SAME request under this case's own shorter root is served, so the refusals above are
-                //◆ the composed length and nothing else about the request.
                 Assert.NotNull(new WorkFiles(root.Root, TimeProvider.System).VideoScratch(root.Activation,
                     Job("job-7"), "attempt-3", Healthy(), CancellationToken.None));
-                //◆ And the bound is bracketed from the other side: a root just INSIDE it is served normally,
-                //◆ with only its parent created, so the refusal is a boundary and not a long root refusing
-                //◆ everything. This is where an honest supported profile has to be stated from.
                 string realistic = root.CreateRootOfLength(170);
                 string served = new WorkFiles(new StorageRoot(realistic), TimeProvider.System).VideoScratch(
                     root.ActivationFor(realistic), Job("job-7"), "attempt-3", Healthy(), CancellationToken.None);
@@ -303,42 +280,34 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             }
         }
 
-        //◆ The path bound is measured on the NORMALIZED text, which is what is actually submitted. A root whose
-        //◆ own text carries redundant segments is textually longer than the path it names, so measuring the raw
-        //◆ combined text would refuse a request this platform can serve perfectly well.
-        //◇ The reverse error is the dangerous one: drive-relative text passes a rooted check while qualifying
-        //◇ LONGER, so a raw measurement would admit the very submission the bound exists to refuse. Both
-        //◇ directions are closed by qualifying once, before admission, at each site that composes a path.
+        //◇ Reason:
+        //◇   Choice:     Use a root whose qualified path fits even though its raw spelling does not.
+        //◇   Because:    The real submission uses normalized text. Raw length can refuse a supported path or admit a
+        //◇               path that grows when qualified.
         [Fact]
         public void PublishNoReplace_ServesARootWhoseTextIsLongerThanThePathItNames()
         {
             using (var root = new OwnedWorkRoot())
             {
-                //◆ Inside the bound once normalized (258), outside it if the raw text is measured (262).
                 string plain = root.CreateRootOfLength(174);
                 string noisy = Path.Combine(plain, ".", ".");
                 Assert.True(noisy.Length > Path.GetFullPath(noisy).Length,
                     "this control needs a root whose own text is longer than the path it names");
                 ActivationSnapshot activation = root.ActivationFor(noisy);
                 var files = new WorkFiles(new StorageRoot(noisy), TimeProvider.System);
-                //◆ The scratch is served, and what comes back is the qualified path rather than the noisy text.
                 string locator = files.VideoScratch(activation, Job("job-7"), "attempt-3", Healthy(),
                     CancellationToken.None);
                 Assert.NotNull(locator);
                 Assert.Equal(Path.GetFullPath(locator), locator);
                 Assert.True(locator.Length <= 259, "the served locator must lie inside the bound: " + locator);
-                //◆ Containment still holds against the root this request actually named.
                 Assert.StartsWith(Path.GetFullPath(noisy), locator, StringComparison.OrdinalIgnoreCase);
                 byte[] encoded = Pattern(512);
                 File.WriteAllBytes(locator, encoded);
                 var accepted = new ContentBinding(encoded.Length, "digest-of-the-verified-scratch");
-                //◆ And the publication that composes its own name from that same root is served too, which is
-                //◆  the site a raw measurement would have refused.
                 OutputPublicationAnswer answer = files.PublishNoReplace(activation, Job("job-7"), "attempt-3",
                     new VerifiedVideoCandidate(locator, accepted), Healthy(), CancellationToken.None);
                 Assert.Equal(OutputPublicationStanding.Published, answer.Standing);
                 Assert.Equal(Relative("job-7", "attempt-3"), answer.RelativePath);
-                //◆ A lapsed cut is still read first, and a refusal still submits nothing native.
                 Assert.Null(files.VideoScratch(activation, Job("job-8"), "attempt-9", Lapsed,
                     CancellationToken.None));
                 Assert.False(File.Exists(Path.Combine(Path.GetFullPath(noisy), "exec-01", ".video",
@@ -346,8 +315,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             }
         }
 
-        //◇ A retained native attempt is still writing its own file, so a second request for the same binding,
-        //◇ job and attempt must hand back that same name and leave its bytes exactly as they stand.
+        //◇ Reason:
+        //◇   Choice:     Retain a native attempt's own scratch path and ask again for the same binding, job and
+        //◇               attempt.
+        //◇   Because:    The retry must return that exact locator without replacing the file. A different attempt needs
+        //◇               a different path.
         [Fact]
         public void VideoScratch_RepeatsTheSameLocator_WithoutTouchingARetainedAttemptsBytes()
         {
@@ -362,7 +334,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                     CancellationToken.None);
                 Assert.Equal(first, again);
                 Assert.Equal(partial, File.ReadAllBytes(again));
-                //◆ A different attempt of the same job is a different file, so no attempt can land on another's.
                 Assert.NotEqual(first, files.VideoScratch(root.Activation, Job("job-7"), "attempt-4", Healthy(),
                     CancellationToken.None));
             }
@@ -390,10 +361,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                     Assert.Null(files.VideoScratch(root.Activation, Job("job-7"), "attempt-3", Healthy(),
                         withdrawn.Token));
                 }
-                //◆ Nothing was submitted for any of them: not even the parent folder stands yet.
                 Assert.False(Directory.Exists(root.ScratchFolder));
                 Assert.False(Directory.Exists(root.ForeignPath));
-                //◆ And the healthy request that follows still establishes its own scratch.
                 Assert.NotNull(files.VideoScratch(root.Activation, Job("job-7"), "attempt-3", Healthy(),
                     CancellationToken.None));
                 Assert.True(Directory.Exists(root.ScratchFolder));
@@ -428,16 +397,17 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.Equal("frames/frame-000000000001.jpg", absence.RelativePath);
                 Assert.Equal("job-7", absence.CompletedJobId);
                 Assert.False(File.Exists(reclaimed));
-                //◆ Selective, never a sweep: a retained still and an unnamed frame of the same folder stay, and
-                //◆  the folder itself is never removed.
+                //◆ Scope:        Exercise selective eligible reclamation while retained still and unnamed frame bytes
+                //◆               remain.
                 Assert.True(File.Exists(sibling));
                 Assert.True(File.Exists(still));
                 Assert.True(Directory.Exists(root.InputFolder));
             }
         }
 
-        //◇ A Completed standing with no qualified output, or one naming another job, would reclaim an input
-        //◇ that nothing stands in for; that is the ordering this case discriminates.
+        //◇ Reason:
+        //◇   Choice:     Include a Completed standing without a qualified output and one naming another job.
+        //◇   Because:    Neither may authorize removal of this input.
         [Fact]
         public void RemoveCompletedInput_KeepsTheInput_WhenNoCompletedJobWithAQualifiedOutputStandsInForIt()
         {
@@ -484,8 +454,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.Equal(Disposition.Unavailable, files.RemoveCompletedInput(root.Foreign,
                     Frame("frame-1", "frames/frame-000000000001.jpg"), Completed("job-7"), Healthy(),
                     CancellationToken.None).Absence);
-                //◆ Nothing outside the owned execution folder is removed, and a path naming the folder itself
-                //◆  removes no folder: the one eligible input is still the only thing a healthy call reclaims.
+                //◆ Scope:        Observe refusal to remove paths outside the execution or the execution directory
+                //◆               itself.
                 Assert.True(File.Exists(outside));
                 Assert.True(Directory.Exists(root.InputFolder));
                 Assert.True(File.Exists(input));
@@ -518,8 +488,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             }
         }
 
-        //◆ An already absent eligible input is the same established absence, so a repeated reclamation of a
-        //◆  completed job converges instead of reporting a failure its caller would have to resolve.
+        //◆ Meaning:
+        //◆   From:       An eligible input was already absent.
+        //◆   Warrants:   The retry observes the same established absence.
         [Fact]
         public void RemoveCompletedInput_EstablishesAbsence_WhenTheEligibleInputIsAlreadyGone()
         {
@@ -543,14 +514,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 string written = root.WriteInput("frames/frame-1.jpg", Pattern(64));
                 Assert.Equal(written, files.CandidateLocator(root.Activation, Frame("frame-1",
                     "frames/frame-1.jpg")), StringComparer.OrdinalIgnoreCase);
-                //◆ It names, it does not look: a candidate that is not there yet still has its one place, and
-                //◆  whether those bytes are the represented frame stays the qualification's own fact.
+                //◆ Scope:        Check the candidate's deterministic location, including a candidate absent from disk,
+                //◆               and its agreement with reclamation containment.
                 string absent = files.CandidateLocator(root.Activation, Frame("frame-9",
                     "frames/frame-9.jpg"));
                 Assert.NotNull(absent);
                 Assert.False(File.Exists(absent));
-                //◆ The locator and the reclamation agree about where one frame lives, so neither can reach a
-                //◆  file the other would refuse.
                 Assert.Equal(Disposition.Absent, files.RemoveCompletedInput(root.Activation, Frame("frame-1",
                     "frames/frame-1.jpg"), Completed("job-7"), Healthy(), CancellationToken.None).Absence);
                 Assert.False(File.Exists(written));
@@ -572,7 +541,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.Null(files.CandidateLocator(root.Activation, Frame("frame-1", "frames/")));
                 Assert.Null(files.CandidateLocator(root.Activation, null));
                 Assert.Null(files.CandidateLocator(null, Frame("frame-1", "frames/frame-1.jpg")));
-                //◆ And a contained reference still resolves afterwards.
                 Assert.NotNull(files.CandidateLocator(root.Activation, Frame("frame-1", "frames/frame-1.jpg")));
             }
         }
@@ -584,8 +552,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 () => { _ = new WorkFiles(new StorageRoot("C:\\unreached-work-root"), null); });
         }
 
-        //◇ 200 KiB is several of the mechanism's copy steps, so the staged bytes prove streaming rather than
-        //◇ one whole-payload write.
+        //◆ Scope:
+        //◆   Owns:       Check exact source and destination bytes, the accepted binding and retained source
+        //◆               preservation for a 200 KiB payload.
+        //◆   Excludes:   Whether the mechanism used bounded streaming rather than one whole-payload operation.
         [Fact]
         public void CopyRetainedArtifact_CopiesTheExactQualifiedBytesIntoTheStage_AndBindsTheAcceptedContent()
         {
@@ -603,20 +573,17 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.Equal("videos/job-7-attempt-3.mp4", answer.RelativePath);
                 Assert.Same(accepted, answer.Content);
                 Assert.Equal(bytes, File.ReadAllBytes(root.Staged("videos/job-7-attempt-3.mp4")));
-                //◆ A copy, not a move: the retained artifact stays where the execution owns it.
                 Assert.Equal(bytes, File.ReadAllBytes(source));
             }
         }
 
-        //◆ The CONFIGURED DESTINATION has its own supported bound, because a staged payload path carries this
-        //◆ execution's id twice — once in the stage name and once as the execution directory within it. A
-        //◆ destination too long for this platform is refused BEFORE any effect: no stage directory for it, no
-        //◆ partial payload, and the retained artifact untouched. A short destination is then served.
-        //◇ This states the supported profile and the order of the refusal, not a universal path claim. The
-        //◇ lengths are this case's own arithmetic: a short execution id and a short relative path add only 52
-        //◇ characters to the destination here, so 212 overruns the 259 the platform allows while the staged
-        //◇ directory stays inside its own tighter bound — the FILE bound is what refuses. A production
-        //◇ 64-character id and digest leaf add 215, which is where the 44-character profile comes from.
+        //◆ Scope:        Check the configured destination's finite path profile and pre-effect refusal of an overlong
+        //◆               staged file, with a healthy shorter control.
+
+        //◇ Reason:
+        //◇   Choice:     Bracket the composed file while keeping the staged directory within its separate limit.
+        //◇   Because:    The fixture's shorter id and relative path add 52 characters. The production 64-character id
+        //◇               and digest leaf add 215, giving the supported 44-character destination profile.
         [Fact]
         public void CopyRetainedArtifact_RefusesAnOverLongDestination_BeforeAnyEffect_AndServesAShortOne()
         {
@@ -635,12 +602,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                     Healthy(), CancellationToken.None);
                 Assert.Equal(OutputPublicationStanding.Refused, refused.Standing);
                 Assert.Null(refused.Content);
-                //◆ Refused before any effect: that stage holds nothing at all, not even a folder for it.
                 Assert.False(Directory.Exists(overLong.Identity),
                     "an over-long destination must establish no stage: " + overLong.Identity);
                 Assert.Equal(bytes, File.ReadAllBytes(source));
-                //◆ And this case's own short destination is served, so the refusal is the composed length and
-                //◆ nothing else about the request.
                 root.CreateStage();
                 Assert.Equal(OutputPublicationStanding.Published, files.CopyRetainedArtifact(root.Activation,
                     payload, root.StageRoot, Healthy(), CancellationToken.None).Standing);
@@ -648,8 +612,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             }
         }
 
-        //◇ Discarding the partial copy is what lets the healthy retry succeed: a left-behind file would answer
-        //◇ AlreadyPresent forever, and a kept partial could later be renamed in as if it were complete.
+        //◇ Reason:
+        //◇   Choice:     Discard the partial copied file before retry.
+        //◇   Because:    A stale file would make a healthy retry appear to collide with itself.
         [Fact]
         public void CopyRetainedArtifact_RefusesAChangedPayload_LeavesNoPartialStageFile_AndThenCopiesIt()
         {
@@ -683,13 +648,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             }
         }
 
-        //◇ An unadmitted rule is how a temporary frame or an unqualified still is kept out: only the two
-        //◇ rule ids their own producers declare are copied as retained payloads.
+        //◆ Scope:
+        //◆   Owns:       Refuse unadmitted rules and pin the admitted JPEG and MP4 identifier literals.
+        //◆   Excludes:   Detection of semantic changes that keep the same identifier.
         [Fact]
         public void CopyRetainedArtifact_RefusesUnqualifiedForeignOrEscapingPayloads_AndThenCopiesAHealthyOne()
         {
-            //◆ Both admitted ids pinned as literals, so a rename or an edit under the same id fails here
-            //◆  rather than moving this check and its subject together.
             Assert.Equal("jpeg-decoded-facts-v1", RepresentationRules.JpegV1RuleId);
             Assert.Equal("mp4-mega-encoder-layout-v1", VideoRules.Mp4V1RuleId);
             using (var root = new OwnedWorkRoot())
@@ -749,8 +713,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             }
         }
 
-        //◆ One rename makes every staged payload visible together; nothing is visible under the namespace
-        //◆  before it, which is what keeps a stage from masquerading as finalized material.
+        //◆ Scope:        Check one execution-directory rename makes the staged payloads visible together. Releasing the
+        //◆               emptied stage shell preserves the publication.
         [Fact]
         public void PublishStagedNamespace_MakesTheWholeFilledStageVisibleAtOnce()
         {
@@ -769,9 +733,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.Equal(Pattern(128),
                     File.ReadAllBytes(Path.Combine(root.NamespacePath, "videos", "job-7-attempt-3.mp4")));
                 Assert.Equal(Pattern(64), File.ReadAllBytes(Path.Combine(root.NamespacePath, "commands.mrf")));
-                //◆ What was renamed is the EXECUTION DIRECTORY the stage held, so the stage itself remains as
-                //◆ an emptied shell. This call answers only for what it renamed and never for that shell's
-                //◆ fate, so the shell is its CALLER's to release — which it then does, observably.
                 Assert.True(Directory.Exists(root.StagePath),
                     "the emptied stage shell belongs to the caller, so publication must not remove it");
                 Assert.Empty(Directory.GetFileSystemEntries(root.StagePath));
@@ -779,15 +740,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                     .RemovePublicationStage(root.Activation, root.StageRoot, root.Destination, Healthy(),
                         CancellationToken.None));
                 Assert.False(Directory.Exists(root.StagePath));
-                //◆ And releasing the shell never touches the published namespace it was renamed out of.
                 Assert.Equal(Pattern(64), File.ReadAllBytes(Path.Combine(root.NamespacePath, "commands.mrf")));
             }
         }
 
-        //◆ This execution's OWN stage already holding that one expected payload name is what a lost copy
-        //◆ acknowledgement leaves behind. The bytes standing there are verified read-only by the artifact's
-        //◆ own accepted length and digest: equal converges as Published, and a DIFFERENT payload is refused
-        //◆ and left exactly as it stands rather than repaired into agreement.
+        //◇ Reason:
+        //◇   Choice:     Arrange the staged payload's own filename as after a lost copy acknowledgement.
+        //◇   Because:    The exact accepted bytes converge while differing bytes are refused and preserved.
         [Fact]
         public void CopyRetainedArtifact_ConvergesOnItsOwnAlreadyStagedPayload_AndRefusesADifferentOne()
         {
@@ -800,8 +759,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                     VideoRules.Mp4V1RuleId);
                 var files = new WorkFiles(root.Root, TimeProvider.System);
                 root.CreateStage();
-                //◆ The exact accepted bytes already stand at that one staged name, as a lost acknowledgement
-                //◆  of this same copy leaves them.
                 root.WriteStaged("videos/job-7-attempt-3.mp4", bytes);
                 OutputPublicationAnswer converged = files.CopyRetainedArtifact(root.Activation, payload,
                     root.StageRoot, Healthy(), CancellationToken.None);
@@ -809,7 +766,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.Same(accepted, converged.Content);
                 Assert.Equal(bytes, File.ReadAllBytes(root.Staged("videos/job-7-attempt-3.mp4")));
 
-                //◆ A DIFFERENT payload at that same name is never accepted and never replaced.
                 byte[] foreign = Pattern(777);
                 root.WriteStaged("stills/still-1.jpg", foreign);
                 OutputPublicationAnswer refused = files.CopyRetainedArtifact(root.Activation,
@@ -822,9 +778,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             }
         }
 
-        //◆ The filesystem side of a healthy retry over a PARTIAL stage of this execution's own making: the
-        //◆ stage is released and observed gone, a fresh copy then fills it completely, and the seal publishes
-        //◆ it. Releasing a partial stage is what lets a retry proceed instead of meeting it for ever.
+        //◆ Scope:        Clean up the partial stage, then copy all payloads into a fresh stage and publish without
+        //◆               modifying the previous namespace during stage release.
         [Fact]
         public void RemovePublicationStage_ClearsItsOwnPartialStage_SoAFreshCopyCompletesAndPublishes()
         {
@@ -835,18 +790,15 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 root.WriteInput("videos/job-7-attempt-3.mp4", video);
                 root.WriteInput("stills/still-1.jpg", still);
                 var files = new WorkFiles(root.Root, TimeProvider.System);
-                //◆ A partial stage: the record pair and one of the two payloads it names.
                 root.CreateStage();
                 root.WriteStaged("commands.mrf", Pattern(64));
                 root.WriteStaged("videos/job-7-attempt-3.mp4", video);
                 Assert.True(File.Exists(root.Staged("videos/job-7-attempt-3.mp4")));
 
-                //◆ Released and observed gone, which is the precondition a fresh copy needs.
                 Assert.Equal(Disposition.Absent, files.RemovePublicationStage(root.Activation, root.StageRoot,
                     root.Destination, Healthy(), CancellationToken.None));
                 Assert.False(Directory.Exists(root.StagePath));
 
-                //◆ A fresh complete copy into an empty stage, then one seal that publishes all of it.
                 root.CreateStage();
                 root.WriteStaged("commands.mrf", Pattern(64));
                 Assert.Equal(OutputPublicationStanding.Published, files.CopyRetainedArtifact(root.Activation,
@@ -863,16 +815,14 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                     "job-7-attempt-3.mp4")));
                 Assert.Equal(still, File.ReadAllBytes(Path.Combine(root.NamespacePath, "stills",
                     "still-1.jpg")));
-                //◆ And the emptied shell this caller owns is released afterwards, leaving the namespace alone.
                 Assert.Equal(Disposition.Absent, files.RemovePublicationStage(root.Activation, root.StageRoot,
                     root.Destination, Healthy(), CancellationToken.None));
                 Assert.True(Directory.Exists(root.NamespacePath));
             }
         }
 
-        //◆ Verifying an already-published payload is READ-ONLY by construction: it observes the exact accepted
-        //◆ bytes, reports a different or missing one as absent, and creates, writes and removes nothing — so
-        //◆ it can never fill in a payload a publication is missing.
+        //◆ Scope:        Check read-only observation of exact published bytes. Missing paths, different binding or
+        //◆               elapsed cuts supply no binding.
         [Fact]
         public void VerifyPublishedPayload_ObservesTheExactBytes_AndEstablishesNothingItCannotRead()
         {
@@ -883,30 +833,26 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 QualifiedArtifact payload = Payload("videos/job-7-attempt-3.mp4", accepted,
                     VideoRules.Mp4V1RuleId);
                 var files = new WorkFiles(root.Root, TimeProvider.System);
-                //◆ Nothing published yet: absent, and this call established nothing of its own.
                 Assert.Equal(Disposition.Absent, files.VerifyPublishedPayload(root.Activation, payload,
                     root.Destination, Healthy(), CancellationToken.None));
                 Assert.False(Directory.Exists(root.NamespacePath));
-                //◆ The exact accepted bytes at the one path the artifact's own relative path names, beneath the
-                //◆  configured PARENT and this execution.
                 root.WriteNamespace("videos\\job-7-attempt-3.mp4", bytes);
                 Assert.Equal(Disposition.Observed, files.VerifyPublishedPayload(root.Activation, payload,
                     root.Destination, Healthy(), CancellationToken.None));
-                //◆ A different binding over those same bytes is absent, not observed, and nothing is rewritten.
                 Assert.Equal(Disposition.Absent, files.VerifyPublishedPayload(root.Activation,
                     Payload("videos/job-7-attempt-3.mp4", new ContentBinding(bytes.Length, Sha256(Pattern(64))),
                         VideoRules.Mp4V1RuleId),
                     root.Destination, Healthy(), CancellationToken.None));
                 Assert.Equal(bytes, File.ReadAllBytes(Path.Combine(root.NamespacePath, "videos",
                     "job-7-attempt-3.mp4")));
-                //◆ A lapsed cut establishes nothing at all.
                 Assert.Equal(Disposition.Unavailable, files.VerifyPublishedPayload(root.Activation, payload,
                     root.Destination, Lapsed, CancellationToken.None));
             }
         }
 
-        //◇ AlreadyPresent must not merge or repair: a published namespace missing a payload would otherwise be
-        //◇ silently completed from a newer stage, and only the caller can compare prefixes and every binding.
+        //◇ Reason:
+        //◇   Choice:     Leave a payload absent from an already-present namespace.
+        //◇   Because:    No-replace publication must preserve that namespace rather than merging or repairing it.
         [Fact]
         public void PublishStagedNamespace_AnswersAlreadyPresent_AndKeepsBothTheNamespaceAndTheStage()
         {
@@ -968,14 +914,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                     root.Activation, root.StageRoot, root.Destination, Healthy(), CancellationToken.None);
                 Assert.Equal(Disposition.Absent, absence);
                 Assert.False(Directory.Exists(root.StagePath));
-                //◆ Another execution's stage and this execution's published namespace are never reached.
+                //◆ Scope:        Check stage cleanup preserves another execution's stage and this execution's published
+                //◆               namespace.
                 Assert.True(File.Exists(otherStage));
                 Assert.True(File.Exists(published));
             }
         }
 
-        //◇ An already absent own stage is the same established absence, so a retry after a successful cleanup
-        //◇ converges instead of reporting a failure the caller would have to resolve.
         [Fact]
         public void RemovePublicationStage_RefusesForeignOrUncontainedFolders_AndConvergesOnItsOwnAbsentStage()
         {
@@ -1016,8 +961,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 content, "source-digest", null);
         }
 
-        //◆ The independently computed digest of the bytes the case itself wrote, so the accepted binding does
-        //◆  not come from the mechanism under test.
+        //◆ Invariant:    The case computes the digest independently from the bytes it wrote.
         private static string Sha256(byte[] bytes)
         {
             const string digits = "0123456789abcdef";
@@ -1037,7 +981,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             return new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30));
         }
 
-        //◆ A zero bound is lapsed at once for any elapsed reading, so the cut has ended before the call.
         private static readonly MonotonicCut Lapsed = new MonotonicCut(0, TimeSpan.Zero);
 
         private static VideoJob Job(string jobId)
@@ -1075,10 +1018,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             return bytes;
         }
 
-        //◆ Owns one isolated storage root holding one execution's folders, and removes only that root and its
-        //◆  beside-the-root sibling. Teardown that cannot complete is reported, never ignored.
-        //◇ Anything left under the isolated build output also fails the acceptance run, which hashes every file
-        //◇ under out-x\bin before and after; this root reports it first, against the case that owned it.
+        //◆ Scope:
+        //◆   Owns:       Own one isolated TEMP tree and its named sibling. Report incomplete removal against that case.
+        //◆   Excludes:   Writing to the build output.
         private sealed class OwnedWorkRoot : IDisposable
         {
             private const string Prefix = "workfiles-";
@@ -1095,11 +1037,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Directory.CreateDirectory(Path);
                 Root = new StorageRoot(Path);
                 Activation = Snapshot(Root);
-                //◆ A root this unit does not own; it is never created, because no call may reach it.
                 ForeignPath = System.IO.Path.Combine(_output, Prefix + "foreign");
                 Foreign = Snapshot(new StorageRoot(ForeignPath));
-                //◆ An OWNED root that is simply not there, for the rule that a data root is startup's fact:
-                //◆  it is never created here either, and a case asserts that no call establishes it.
                 MissingPath = System.IO.Path.Combine(_output,
                     Prefix + "absent-" + Guid.NewGuid().ToString("N").Substring(0, 12));
                 MissingRoot = new StorageRoot(MissingPath);
@@ -1115,18 +1054,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             internal StorageRoot MissingRoot { get; }
             internal ActivationSnapshot MissingActivation { get; }
 
-            //◆ this execution's own scratch folder, the one parent a scratch request may create.
             internal string ScratchFolder
             {
                 get { return System.IO.Path.Combine(Path, ExecutionId, ".video"); }
             }
 
-            //◆ the beside-the-root sibling whose name extends the root's, for the containment cases; created
-            //◆  under the same isolated output and removed with this root.
             internal string Sibling { get { return Path + "x"; } }
 
-            //◆ the configured destination root: a different root from the owned storage root, on the same
-            //◆  volume as its own stage so the publishing rename is same-volume, and removed with this root.
             internal string Destination { get { return System.IO.Path.Combine(Sibling, "configured"); } }
 
             internal string StagePath { get { return System.IO.Path.Combine(Destination, ".staging-" + ExecutionId); } }
@@ -1135,17 +1069,14 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
             internal StorageRoot StageRoot { get { return new StorageRoot(StagePath); } }
 
-            //◆ a stage name belonging to another execution; created only where a case needs it to stay intact.
             internal string ForeignStagePath { get { return System.IO.Path.Combine(Destination, ".staging-exec-99"); } }
 
             internal StorageRoot ForeignStageRoot { get { return new StorageRoot(ForeignStagePath); } }
 
             internal void CreateStage() { Directory.CreateDirectory(StagePath); }
 
-            //◆ Where a staged execution-relative path actually lives: under this execution's OWN directory
-            //◆  inside the stage, because a stage is a physical storage root. That is where the record's own
-            //◆  stable copy puts its two streams and where the retained payload copy puts its payloads, and it
-            //◆  is the one directory the seal renames.
+            //◆ Invariant:    A staged relative path is rooted in this execution's own directory inside its private
+            //◆               stage.
             internal string Staged(string relativePath)
             {
                 return System.IO.Path.Combine(StagePath, ExecutionId, relativePath.Replace('/', '\\'));
@@ -1172,8 +1103,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
             internal string Published(string name) { return System.IO.Path.Combine(PublishedFolder, name); }
 
-            //◆ a scratch beside the published folder and inside the owned root, as a verified candidate of this
-            //◆  execution actually is before publication.
             internal string WriteScratch(string name, byte[] bytes)
             {
                 return Write(System.IO.Path.Combine(Path, ExecutionId, "scratch", name), bytes);
@@ -1193,9 +1122,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
             internal string WriteAt(string file, byte[] bytes) { return Write(file, bytes); }
 
-            //◆ An owned root of exactly this many characters, created INSIDE this case's own boundary so it is
-            //◆  removed with it. A real deployment reaches this length without trying: a default user TEMP, a
-            //◆  service folder and an execution namespace already spend most of the platform's own budget.
+            //◇ Reason:
+            //◇   Choice:     Create exact-length roots inside the case-owned tree.
+            //◇   Because:    The path-bound cases can bracket the composed length without naming ambient files.
             internal string CreateRootOfLength(int length)
             {
                 int pad = length - Path.Length - 1;
@@ -1224,8 +1153,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                     "invocation-01", null, null, null, null, null, null, null, 1, "meaning-digest");
             }
 
-            //◇ Windows finishes deleting a file only when its last handle closes (a scanner can hold one for a
-            //◇ moment), so removal is retried for at most 2 s; a hold that outlasts it is reported.
+            //◇ Assumption:
+            //◇   Source:     Windows file deletion and transient scanner handles.
+            //◇   Fact:       A deletion settles only after the last handle closes, so the arrangement observes physical
+            //◇               absence within its own cleanup bound.
             public void Dispose()
             {
                 if (_disposed) return;
@@ -1259,16 +1190,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                     + directory, refused);
             }
 
-            //◆ One process-local base for this case's own mutable files, under this process's own TEMP.
-            //◇ These roots are created and deleted while a case runs. The build output is NEVER written,
-            //◇ because an acceptance run hashes every file under out-*\bin before and after: a root appearing
-            //◇ and vanishing there fails a CONCURRENT run of another assembly, which is a tangle between
-            //◇ unrelated cases rather than a fact about this unit. That is exactly what was observed.
-            //◇ The former out-*\bin shape check is gone with it: its only purpose was to prove the output this
-            //◇ writes into is an isolated build output, and the build provenance already binds the actual
-            //◇ assembly these cases ran from.
-            //◇ The shared parent is left standing. Removing it would race a concurrent case under the same
-            //◇ TEMP, and each case still removes its own uniquely named roots below.
+            //◇ Reason:
+            //◇   Choice:     Use process TEMP and leave its shared parent in place.
+            //◇   Because:    Mutable files under the build output can corrupt a concurrent run's output hash, and
+            //◇               deleting the shared TEMP parent would race another case.
             private static string IsolatedOutput()
             {
                 string temp = System.IO.Path.GetFullPath(System.IO.Path.GetTempPath()).TrimEnd('\\');
