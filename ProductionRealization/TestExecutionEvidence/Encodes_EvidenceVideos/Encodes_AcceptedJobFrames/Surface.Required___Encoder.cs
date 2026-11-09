@@ -63,9 +63,12 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         internal EncodeJob Acting { get; }
     }
     //◆ Meaning:
-    //◆   From:       Finalized, Abandoned, Failed or StartupFailed from a job session.
+    //◆   From:       Finalized, Abandoned or Failed from a job session.
     //◆   Warrants:   The session's writer, sample and frame resources were released and its live-session slot is free.
     //◆               A distinct job can enter this owner before full-owner retirement.
+    //◆ Meaning:
+    //◆   From:       StartupFailed before a session action enters the native queue.
+    //◆   Warrants:   No session ending is established. The caller still owes a terminal answer or full retirement.
 
     //◆ Meaning:
     //◆   From:       Escaped or uncertain cleanup.

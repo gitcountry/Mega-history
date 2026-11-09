@@ -113,9 +113,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆               key is Busy. A consumed or replaced Work cannot trigger a new opening, and a retained cleanup
         //◆               fault remains observable.
 
-        //◆ Precondition: Establish the configured source root, command execution, contained frame and scratch names,
-        //◆               frozen limits and a representable timeline before submitting native work. The original cut
-        //◆               takes precedence over refusal.
+        //◆ Precondition: Use the configured source root, command execution, contained frame and scratch names,
+        //◆               frozen limits, and a representable frame buffer and timeline. Begin checks these before
+        //◆               native submission. The original cut takes precedence over refusal.
         public EncodeOutcome Begin(EncodeJob job, MonotonicCut cut, CancellationToken cancellation, out IEncodeSession session)
         {
             session = null;
@@ -279,8 +279,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
         //◆ Meaning:
         //◆   From:       Removed or AlreadyAbsent from scratch cleanup.
-        //◆   Warrants:   The file is absent at the scoped locator. Removed means this call deleted it. AlreadyAbsent
-        //◆               means an established not-found observation preceded deletion.
+        //◆   Warrants:   The file is absent at the scoped locator. Removed establishes absence after a delete
+        //◆               request. AlreadyAbsent establishes absence before any delete request.
 
         //◆ Meaning:
         //◆   From:       Remaining or RemovalUnconfirmed.

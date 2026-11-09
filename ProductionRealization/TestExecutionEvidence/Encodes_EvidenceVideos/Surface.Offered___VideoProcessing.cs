@@ -19,7 +19,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
 
         //◆ Meaning:
         //◆   From:       Pending from processing.
-        //◆   Warrants:   The work has retired or this offer retains its exact native tail.
+        //◆   Warrants:   Deferred or unsettled work. Its reason and scratch outcome identify what remains owed.
 
         //◆ Meaning:
         //◆   From:       A definite contradiction in the accepted bytes.
@@ -38,8 +38,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
 
         //◆ Duty:
         //◆   Actor:      The accepting, publication or recovery caller.
-        //◆   Do:         Select the exact accepted job and attempt's published candidate and name its
-        //◆               execution-relative path.
+        //◆   Do:         Select the exact accepted job and attempt's published candidate. Reuse its execution-relative
+        //◆               path and frozen byte limit on retry. The offer uses both from the current request.
 
         //◆ Meaning:
         //◆   From:       A verification of the execution-relative path.
