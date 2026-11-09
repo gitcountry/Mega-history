@@ -1,9 +1,10 @@
-//◆ What a reply payload's header says it carries.
+//◆ Scope:        What a reply payload's header says it carries.
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
-    //◆ A header classification only (IPayloadCodec.ReplyKindOf). Result: a run-control answer tag
-    //◆  (RunActivationAnswer, LineAnswer, EndAnswer or ReleaseAnswer). Timeout: the TimeoutNotice tag, the notice the
-    //◆  execution deadline answered the open request with first; it is not a result of the request and states only the
-    //◆  lapse, the stop so far and the terminal's durability.
+    //◆ Meaning:
+    //◆   From:       Result or Timeout from IPayloadCodec.ReplyKindOf.
+    //◆   Warrants:   The header carries a run-control answer tag (activation, line, end or release) or the distinct
+    //◆               TimeoutNotice tag.
+    //◆   Excludes:   Body validity or a command result inferred from a deadline notice.
     public enum ReplyPayloadKind { Result, Timeout }
 }
