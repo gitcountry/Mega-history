@@ -88,10 +88,14 @@ $runName='jenkins-'+$RunId
 $fixedPowershell=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 if(-not(Test-Path -LiteralPath $fixedPowershell -PathType Leaf)){throw 'the fixed PowerShell route is unavailable'}
 & $fixedPowershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Invoke-Acceptance.ps1') -BuildName $BuildName -Assemblies Mega.Tests.ProductGoals -Cases $case -RunName $runName -TimeoutSeconds 900
-$actualExit=$LASTEXITCODE
+# The aggregate acceptance wrapper's own exit (PASS/FAIL across every gate it checks) controls this
+# script's own exit below; it is not the native VSTest root process exit, which is read independently
+# from the bound receipt once normalCompletion (and so rootExitEstablished) is confirmed.
+$wrapperExit=$LASTEXITCODE
 $receipt=Get-Content -LiteralPath (Join-Path $source ('runs\'+$runName+'\receipt.json')) -Raw -Encoding UTF8|ConvertFrom-Json
 $completion=$receipt.runner
 if(@($receipt.expected).Count -ne 1 -or @($receipt.executed).Count -ne 1 -or $receipt.expected[0] -cne $case -or $receipt.executed[0] -cne $case -or -not $completion.normalCompletion -or -not $completion.launcherConsoleAttached -or $completion.timedOut -or $completion.forcedCleanup -or -not $completion.cleanupConfirmed -or $completion.liveMembers -ne 0 -or $completion.accountedActive -ne 0){throw 'course identity/normal process/console/cleanup gate failed; this is not intentional assertion red'}
+$nativeExit=$completion.exitCode
 foreach($listing in $receipt.listingHosts){if(-not $listing.completion.normalCompletion -or -not $listing.completion.launcherConsoleAttached -or $listing.completion.exitCode -ne 0 -or -not $listing.completion.cleanupConfirmed -or $listing.completion.liveMembers -ne 0 -or $listing.completion.forcedCleanup){throw 'metadata listing did not end normally and cleanly'}}
 if($Course -eq 'LocalHttp'){
  $front=Get-Content -LiteralPath (Join-Path $workspacePath 'mega-run.json') -Raw -Encoding UTF8|ConvertFrom-Json
@@ -104,9 +108,9 @@ if($Course -eq 'LocalHttp'){
  if(@($facts.occurrences).Count -ne $expectedCount -or $facts.course.gates.actualStockProcesses -ne 3 -or -not $facts.course.overlapProved){throw 'actual occurrence/three-runner overlap gate failed'}
  $failed=@($facts.occurrences|Where-Object {$_.assertion.status -ceq 'Failed'})
  if($Stimulus -ceq 'green'){
-  if($actualExit -ne 0 -or $receipt.verdict -cne 'PASS' -or $failed.Count -ne 0 -or @($receipt.notPassed).Count -ne 0){throw 'green course did not genuinely pass'}
+  if($wrapperExit -ne 0 -or $nativeExit -ne 0 -or $receipt.verdict -cne 'PASS' -or $failed.Count -ne 0 -or @($receipt.notPassed).Count -ne 0){throw 'green course did not genuinely pass'}
  }else{
-  if($actualExit -ne 1 -or $receipt.verdict -cne 'FAIL' -or $failed.Count -ne 1 -or $failed[0].testName -cne 'Jenkins.Assertion.Http200AndConsole500' -or @($receipt.notPassed).Count -ne 1 -or $receipt.notPassed[0].message -notlike 'COURSE_ASSERTION_FAILURE:*'){throw 'red is not the one actual authored T10 assertion failure after artifact gates'}
+  if($wrapperExit -ne 1 -or $nativeExit -ne 1 -or $receipt.verdict -cne 'FAIL' -or $failed.Count -ne 1 -or $failed[0].testName -cne 'Jenkins.Assertion.Http200AndConsole500' -or @($receipt.notPassed).Count -ne 1 -or $receipt.notPassed[0].message -notlike 'COURSE_ASSERTION_FAILURE:*' -or @($receipt.failures).Count -ne 1){throw 'red is not the one actual authored T10 assertion failure after artifact gates, free of any independent binding/resource/input failure'}
  }
  # Archive primary run evidence only. The fixed front doors and exact run subtree already come from the ONE Report.
  $canonicalRun=Split-Path $factsPath -Parent
@@ -143,15 +147,15 @@ if($Course -eq 'LocalHttp'){
  $trxResult=TrxResult $trxPath $case
  $failureMessage=$null
  if($Stimulus -ceq 'green'){
-  if($actualExit -ne 0 -or $receipt.verdict -cne 'PASS' -or @($receipt.notPassed).Count -ne 0 -or $trxResult.outcome -cne 'Passed'){throw 'green Giga course did not genuinely pass'}
+  if($wrapperExit -ne 0 -or $nativeExit -ne 0 -or $receipt.verdict -cne 'PASS' -or @($receipt.notPassed).Count -ne 0 -or $trxResult.outcome -cne 'Passed'){throw 'green Giga course did not genuinely pass'}
  }else{
   #◇ "the real Quick Entry confirmation ('" is the one literal this exact Fact's own final Assert.True
   #◇ message starts with (confirmed read-only against mi31-giga-video429's current source); any other
   #◇ notPassed/TRX outcome is a real defect upstream of the business result, never the intended red.
-  if($actualExit -ne 1 -or $receipt.verdict -cne 'FAIL' -or @($receipt.notPassed).Count -ne 1 -or $receipt.notPassed[0].id -cne $case -or
+  if($wrapperExit -ne 1 -or $nativeExit -ne 1 -or $receipt.verdict -cne 'FAIL' -or @($receipt.notPassed).Count -ne 1 -or $receipt.notPassed[0].id -cne $case -or @($receipt.failures).Count -ne 1 -or
      $trxResult.outcome -ceq 'Passed' -or $null -eq $trxResult.message -or
      -not $trxResult.message.StartsWith("the real Quick Entry confirmation ('",[StringComparison]::Ordinal)){
-   throw 'red is not the one actual authored final Quick Entry confirmation assertion after artifact/prerequisite gates'
+   throw 'red is not the one actual authored final Quick Entry confirmation assertion after artifact/prerequisite gates, free of any independent binding/resource/input failure'
   }
   $failureMessage=$trxResult.message
  }
@@ -200,7 +204,7 @@ if($Course -eq 'LocalHttp'){
  }
  $record=[ordered]@{
   schema='mega-giga-jenkins-course/v2';campaignId=$CampaignId;controllerId=$ControllerId;runId=$RunId
-  stimulus=$Stimulus;case=$case;buildUrl=$buildUri.AbsoluteUri;actualExit=$actualExit;verdict=$receipt.verdict
+  stimulus=$Stimulus;case=$case;buildUrl=$buildUri.AbsoluteUri;actualExit=$nativeExit;verdict=$receipt.verdict
   failureMessage=$failureMessage;gigaCheckoutRoot=$giga;gigaOracleSha256=(Sha $oracle)
   caseRoot=$caseFolderRelative;links=$links;humanEntry='giga-index.html'
  }
@@ -223,7 +227,7 @@ if($Course -eq 'LocalHttp'){
  $html=New-Object Text.StringBuilder
  [void]$html.Append('<!doctype html><meta charset="utf-8"><title>Giga run '+(HtmlText $RunId)+'</title><h1>Giga run '+(HtmlText $RunId)+'</h1>')
  [void]$html.Append('<p>Test '+(HtmlText $case)+'<br>Build '+(HtmlText $env:JOB_NAME)+' #'+(HtmlText $env:BUILD_NUMBER)+' / run '+(HtmlText $RunId)+'<br>')
- [void]$html.Append('Declared stimulus: '+(HtmlText $Stimulus)+'<br>Observed outcome: exit code '+$actualExit+', VSTest verdict '+(HtmlText $receipt.verdict)+'<br><a href="'+(HtmlText $buildUri.AbsoluteUri)+'">Jenkins build status</a></p>')
+ [void]$html.Append('Declared stimulus: '+(HtmlText $Stimulus)+'<br>Observed outcome: exit code '+$nativeExit+', VSTest verdict '+(HtmlText $receipt.verdict)+'<br><a href="'+(HtmlText $buildUri.AbsoluteUri)+'">Jenkins build status</a></p>')
  if($failureMessage){
   $summary=($failureMessage -split '\r?\n',2)[0].Trim()
   if($summary.Length -gt 512){$summary=$summary.Substring(0,512)+'...'}
@@ -256,7 +260,10 @@ if($Course -eq 'LocalHttp'){
  Write-Output ('MEGA_GIGA_HUMAN '+$buildUri.AbsoluteUri+'artifact/run/'+$RunId+'/giga-index.html')
  Write-Output ('MEGA_GIGA_FRONT_DOOR '+$buildUri.AbsoluteUri+'artifact/run/'+$RunId+'/mega-giga-run.json')
 }
-# $actualExit is the real VSTest exit for the one declared case; every prerequisite/launch/artifact gap
-# above already threw before this line, so a genuine business failure is never relabeled or hidden here.
-Write-Output ('MEGA_COURSE_NATIVE_EXIT '+$actualExit+'; source-qualified media; post-course decode still owed')
-exit $actualExit
+# $nativeExit is the independently observed native VSTest root exit for the one declared case; every
+# prerequisite/launch/artifact gap above already threw before this line, so a genuine business failure
+# is never relabeled or hidden here. $wrapperExit (the aggregate acceptance command's own PASS/FAIL exit)
+# remains this script's control-flow result, so Jenkins still fails on any aggregate problem, not only
+# a classified business red.
+Write-Output ('MEGA_COURSE_NATIVE_EXIT '+$nativeExit+'; source-qualified media; post-course decode still owed')
+exit $wrapperExit
