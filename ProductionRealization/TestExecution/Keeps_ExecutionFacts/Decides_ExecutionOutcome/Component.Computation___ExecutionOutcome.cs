@@ -115,9 +115,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
                 observations != null ? observations.Observed : fact.Admission.Started);
         }
 
-        public bool HasSupportedFailure(OutcomeFacts facts)
-        { return facts.Commands.SupportedFailure; }
-
         private static ExecutionDecision Terminal(TerminalOutcome outcome, CommandOutcomeSummary effective,
             TerminalBasis basis, Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime observed,
             OutcomeFacts facts)

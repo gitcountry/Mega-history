@@ -1536,23 +1536,35 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(2, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
         }
 
-        //◆ The wait itself is the last step, so a non-Passed answer there stops the course the same way as
-        //◆ any earlier step, with no reset and no ninth frame -- the only frame left after it is this End.
+        //◆ FailedContinue/Continue is the shape that exposed the latch gap (SendLine's own per-line latch
+        //◆ never fires for it); Expired/Stop is kept alongside it as the distinct already-latched shape.
         [Fact]
-        public void ExecuteLoginCourse_WhenTheToolbarWaitFails_StopsWithExactlyEightFrames_AndNoGlobalSettingFrame()
+        public void ExecuteLoginCourse_WhenTheToolbarWaitFails_StopsWithExactlyEightFrames_LatchesEitherWay_AndSendsNoLaterRow()
         {
-            var c = new Case();
-            c.Activated();
-            PassLines(c, 7);
-            c.Answer(new LineAnswer(LineStatus.Expired, "wrong credentials: no toolbar", ContinuationKind.Stop, null, TerminalPersistence.NotApplicable));
-            ScriptRowAnswer answer = c.Subject.Execute(LoginRow(), CancellationToken.None);
-            Assert.Equal(ScriptRowStatus.Expired, answer.Status);
-            Assert.False(answer.Passed);
-            Assert.False(answer.ContinueScript);
-            Assert.Equal("WaitCondition(feature toolbar visible): Expired: wrong credentials: no toolbar", answer.Message);
-            ChannelFrame[] sent = c.Channel.Sent.Where(frame => frame.Kind == ChannelFrameKind.Execute).ToArray();
-            Assert.Equal(8, sent.Length);
-            Assert.DoesNotContain(sent, frame => c.Codec.DecodeExecute(frame.Payload, frame.RequestId).Line.Intent == CommandIntent.ResetOperationTimeout);
+            foreach (var shape in new[]
+            {
+                Tuple.Create(LineStatus.FailedContinue, ContinuationKind.Continue, ScriptRowStatus.FailedContinue),
+                Tuple.Create(LineStatus.Expired, ContinuationKind.Stop, ScriptRowStatus.Expired)
+            })
+            {
+                var c = new Case();
+                c.Activated();
+                PassLines(c, 7);
+                c.Answer(new LineAnswer(shape.Item1, "wrong credentials: no toolbar", shape.Item2, null, TerminalPersistence.NotApplicable));
+                ScriptRowAnswer answer = c.Subject.Execute(LoginRow(), CancellationToken.None);
+                Assert.Equal(shape.Item3, answer.Status);
+                Assert.False(answer.Passed);
+                Assert.False(answer.ContinueScript);
+                Assert.Equal("WaitCondition(feature toolbar visible): " + shape.Item3 + ": wrong credentials: no toolbar", answer.Message);
+                ChannelFrame[] sent = c.Channel.Sent.Where(frame => frame.Kind == ChannelFrameKind.Execute).ToArray();
+                Assert.Equal(8, sent.Length);
+                Assert.DoesNotContain(sent, frame => c.Codec.DecodeExecute(frame.Payload, frame.RequestId).Line.Intent == CommandIntent.ResetOperationTimeout);
+                ScriptRowAnswer later = c.Subject.Execute(Row("ActivateTarget", "#next"), CancellationToken.None);
+                Assert.Equal(ScriptRowStatus.Refused, later.Status);
+                Assert.False(later.ContinueScript);
+                Assert.Equal("Refused: an earlier row stopped the script; nothing was sent", later.Message);
+                Assert.Equal(8, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
+            }
         }
 
         //◆ The real proof the review asked for: a genuine caller CancellationTokenSource, flipped by the

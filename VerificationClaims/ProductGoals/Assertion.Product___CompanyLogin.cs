@@ -78,17 +78,20 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(5, run.Answers.Length);
             Assert.StartsWith("__EXCEPTION__:", run.Answers[1], StringComparison.Ordinal);
             Assert.Contains("WaitCondition(feature toolbar visible): FailedContinue", run.Answers[1]);
-            Assert.Equal(Void, run.Answers[2]);
+            //◆ Close is the discriminating sent-vs-refused action: it ran unrefused (as Void) before this fix.
+            Assert.StartsWith(SlimException, run.Answers[2], StringComparison.Ordinal);
+            Assert.Contains("an earlier row stopped the script; nothing was sent", run.Answers[2]);
             Assert.Equal("Released: Failed", run.Answers[3]);
             Assert.Equal(Void, run.Answers[4]);
 
-            JsonElement[] login = Commands(fixture, testName).Where(command =>
-                Meaning(command).GetProperty("originalCommand").GetString() == Login).ToArray();
-            Assert.Equal(8, login.Length);
-            AssertLogin(login, page, wrong);
-            Assert.Equal("WaitExpired", login[7].GetProperty("result").GetProperty("kind").GetString());
-            Assert.Equal("None", login[7].GetProperty("uncertainty").GetString());
-            Assert.True(long.Parse(login[7].GetProperty("result").GetProperty("observations")
+            List<JsonElement> commands = Commands(fixture, testName);
+            //◆ The refused Close leaves no row of its own: exactly the eight Login substeps are recorded.
+            Assert.Equal(8, commands.Count);
+            Assert.All(commands, command => Assert.Equal(Login, Meaning(command).GetProperty("originalCommand").GetString()));
+            AssertLogin(commands.ToArray(), page, wrong);
+            Assert.Equal("WaitExpired", commands[7].GetProperty("result").GetProperty("kind").GetString());
+            Assert.Equal("None", commands[7].GetProperty("uncertainty").GetString());
+            Assert.True(long.Parse(commands[7].GetProperty("result").GetProperty("observations")
                 .GetProperty("elapsedTicks").GetString(), CultureInfo.InvariantCulture) >= TimeSpan.FromSeconds(30).Ticks);
         }
 

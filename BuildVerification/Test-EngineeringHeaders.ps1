@@ -1,4 +1,4 @@
-#◆ Exercises the actual boundary/component analyzers against isolated header and specimen controls.
+﻿#◆ Exercises the actual boundary/component analyzers against isolated header and specimen controls.
 #◆ Best-known arts: differential positive/negative controls; isolated compiler inputs.
 #◇ Minimal sufficiency: one small compiler harness; no test framework or product process.
 param([string]$OutName = 'out-engineering-headers', [string]$Dotnet = $(if ($env:DOTNET_ROOT) { Join-Path $env:DOTNET_ROOT 'dotnet.exe' } else { Join-Path $env:USERPROFILE '.dotnet/dotnet.exe' }))
@@ -198,6 +198,6 @@ $results = Join-Path $out 'results.json'
 & $Dotnet (Join-Path $harness 'bin/Debug/net10.0/HeaderControls.dll') $out $results 2>&1 | Tee-Object -FilePath (Join-Path $out 'controls.log')
 $exit = $LASTEXITCODE
 if ($exit -ne 0) { throw "Header controls failed; inspect $results" }
-$cases = @(Get-Content -Raw -LiteralPath $results | ConvertFrom-Json)
+$cases = @((Get-Content -Raw -LiteralPath $results | ConvertFrom-Json))
 if ($cases.Count -ne 57 -or @($cases | Where-Object {-not $_.Passed}).Count) { throw 'Missing or failed control result' }
 Write-Output "PASS $($cases.Count) actual-analyzer controls; $results"

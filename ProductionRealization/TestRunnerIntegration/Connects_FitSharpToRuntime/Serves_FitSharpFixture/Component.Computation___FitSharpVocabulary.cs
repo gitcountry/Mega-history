@@ -19,111 +19,52 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //◆ or unestablished reply stops the script.
     internal static class FitSharpVocabulary
     {
+        private const string RequireVisibleCommand = "RequireVisibleWithin";
         private const long MaximumMilliseconds = long.MaxValue / TimeSpan.TicksPerMillisecond;
 
-        //◆ The one company Login spelling this vertical supports, and the fixed course it expands to: this
-        //◆  name alone selects TranslateLoginCourse instead of the single-line Translate fast path.
-        private const string LoginCommand = "LoginWithWebAddressClientNameUserNamePassword";
-        private const string RequireVisibleCommand = "RequireVisibleWithin";
-        private const string HWaitForAppearCommand = "HWaitForWidgetElementIdentifiedByAppearWithTimeout";
-        private const string HWaitForGoneCommand = "HWaitForWidgetElementIdentifiedByGoneWithTimeout";
-        private const string WidgetTextFullCommand = "HWidgetElementIsDisplayingTextByIdentifiers";
-        private const string WidgetTextPartialCommand = "HWidgetElementIsDisplayingPartialTextByIdentifiers";
-        private const string WidgetTextNotFullCommand = "HWidgetElementIsNotDisplayingTextByIdentifiers";
-        private const string WidgetTextNotPartialCommand = "HWidgetElementIsNotDisplayingPartialTextByIdentifiers";
-        private const string WidgetTextSlotSeparator = "::";
-        //◇ The no-pause spelling shares the full-value target; Browser owns the action budget.
-        private const string DropDownClickCommand = "HDropDownClickOnValue";
-        private const string DropDownClickPartialCommand = "HDropDownClickOnPartialValue";
-        private const string DropDownClickNoPauseCommand = "HDropDownClickOnValueNoBuiltInPause";
-        private const string DropDownPresenceCommand = "HDropDownElementIsDisplayingByValue";
-        private const string DropDownPartialPresenceCommand = "HDropDownElementIsDisplayingByPartialValue";
-        private const string HGetAttributeCommand = "HGetElementAttributeAndAttributeName";
-        private const string HSetPollingCommand = "HSetPollingTimeout";
-        private const string HResetPollingCommand = "HResetPollingTimeout";
-        private const string LoginCompanyIdTarget = "#txtCompanyId";
-        private const string LoginUserNameTarget = "#txtNewUserName";
-        private const string LoginPasswordTarget = "#txtNewUserPass";
-        private const string LoginNextTarget = "#MainContent_loginUI_cmdLogin";
-        //◆ Legacy's own success predicate (Navigation.cs/PayrollFeatureToolbar.cs), read only, narrowed to one
-        //◆  positive first-VISIBLE witness: the pinned Playwright 1.63.0 CSS :visible union of both candidate
-        //◆  ids, chained to its own first match (`>> nth=0`) -- supported engine grammar, not a new query shape.
-        //◆  Effects keep their own separate strict locators; this narrowing is for this one read only.
-        private const string LoginToolbarTarget =
-            "css=[id*='Client_FeatureToolbar_0']:visible, #DAYFORCE_GLOBAL_HEADER:visible >> nth=0";
-        //◆ A fixed 60 s ceiling supplied directly as this one WaitCondition line's own OperationTimeout --
-        //◆  no SetOperationTimeout/ResetOperationTimeout frame, no ambient mutation, and not derived from any
-        //◆  Login argument. Core's own admission of a present OperationTimeout for WaitCondition/Verification
-        //◆  is a separate change; this unit only supplies the typed line.
-        private static readonly TimeSpan LoginToolbarTimeout = TimeSpan.FromSeconds(60);
-
-        //◆ null when the row crosses; otherwise why it is refused, naming the command or field.
+        //◆ null when the row crosses; otherwise why it is refused, naming the command or field. Every
+        //◆  company-only row is refused by its own owner before this unit's own Target-bearing check below
+        //◆  ever runs (the order trap: a missing Target field for a company row is still that owner's own
+        //◆  message, not this one's).
         internal static string Refusal(ScriptRowRequest row)
         {
             if (row == null || row.Cells.IsDefault || row.Cells.Length == 0) return "no command cell";
             ImmutableArray<string> cells = row.Cells;
             for (int at = 0; at < cells.Length; at++) if (cells[at] == null) return "a missing field";
             string command = cells[0];
-            //◆ Company Close is the one supported command with no Target cell at all (A06): its own single
-            //◆  raw cell, mapped to the existing generic EndSession, which the Target-bearing check below
-            //◆  still requires and keeps unchanged.
-            if (Is(command, "Close") || Is(command, HResetPollingCommand)) return Exactly(cells, 1, command);
-            if (cells.Length < 2) return "missing Target field for " + command;
-            string target = cells[1];
-            if (Is(command, LoginCommand))
-                return Required(target, command) ?? Exactly(cells, 5, command);
             if (CompanyRowVocabulary.Recognizes(command))
                 return CompanyRowVocabulary.Refusal(cells, command);
-            if (CompanyWidgetText(command))
-            {
-                string refusal = Exactly(cells, 5, command) ?? CompanyRowVocabulary.CompanyIdRefusal(cells, command, identifierAt: 4);
-                return refusal ?? CompanyWidgetTextRefusal(cells[3], command);
-            }
-            //◆ 0 and a representable over-90 value are not malformed here; the existing
-            //◆  OperationTimeout admission refuses them.
-            if (Is(command, HWaitForAppearCommand) || Is(command, HWaitForGoneCommand))
-            {
-                string shape = Exactly(cells, 5, command) ?? CompanyRowVocabulary.CompanyIdRefusal(cells, command);
-                if (shape != null) return shape;
-                return WholeSeconds(cells[4]) < 0 ? "malformed seconds field for " + command : null;
-            }
+            if (cells.Length < 2) return "missing Target field for " + command;
+            string target = cells[1];
             if (IsHVerifyAttribute(command))
             {
-                string shape = Required(target, command) ?? Exactly(cells, 4, command);
+                string shape = ScriptRowFields.Required(target, command) ?? ScriptRowFields.Exactly(cells, 4, command);
                 if (shape != null) return shape;
                 return string.IsNullOrEmpty(cells[2]) ? "missing Property field for " + command : null;
             }
-            if (Is(command, HSetPollingCommand))
-                return Exactly(cells, 2, command)
-                    ?? (WholeSeconds(cells[1]) < 0 ? "malformed seconds field for " + command : null);
-            if (Is(command, DropDownClickCommand) || Is(command, DropDownClickPartialCommand)
-                || Is(command, DropDownClickNoPauseCommand) || Is(command, DropDownPresenceCommand)
-                || Is(command, DropDownPartialPresenceCommand))
-                return Exactly(cells, 2, command)
-                    ?? (XmlBlank(target) ? "missing value field for " + command : null);
-            if (Is(command, "EndSession") || Is(command, "ResetOperationTimeout")
-                || Is(command, "SetVerificationPoint"))
-                return Unused(target, command) ?? Exactly(cells, 2, command);
-            if (Is(command, "EstablishSession") || Is(command, "Navigate") || Is(command, "ActivateTarget"))
-                return Required(target, command) ?? Exactly(cells, 2, command);
-            if (Is(command, "SetOperationTimeout"))
+            if (ScriptRowFields.Is(command, "EndSession") || ScriptRowFields.Is(command, "ResetOperationTimeout")
+                || ScriptRowFields.Is(command, "SetVerificationPoint"))
+                return Unused(target, command) ?? ScriptRowFields.Exactly(cells, 2, command);
+            if (ScriptRowFields.Is(command, "EstablishSession") || ScriptRowFields.Is(command, "Navigate") || ScriptRowFields.Is(command, "ActivateTarget"))
+                return ScriptRowFields.Required(target, command) ?? ScriptRowFields.Exactly(cells, 2, command);
+            if (ScriptRowFields.Is(command, "SetOperationTimeout"))
             {
-                string shape = Unused(target, command) ?? Exactly(cells, 3, command);
+                string shape = Unused(target, command) ?? ScriptRowFields.Exactly(cells, 3, command);
                 if (shape != null) return shape;
                 return Milliseconds(cells[2]) < 0 ? "malformed Milliseconds field for SetOperationTimeout" : null;
             }
-            if (Is(command, RequireVisibleCommand))
+            if (ScriptRowFields.Is(command, RequireVisibleCommand))
             {
-                string shape = Required(target, command) ?? Exactly(cells, 3, command);
+                string shape = ScriptRowFields.Required(target, command) ?? ScriptRowFields.Exactly(cells, 3, command);
                 if (shape != null) return shape;
                 return Milliseconds(cells[2]) < 0 ? "malformed Milliseconds field for " + command : null;
             }
-            if (Is(command, "ConfigureViewport")) return Unused(target, command) ?? Exactly(cells, 3, command);
-            if (Is(command, "EnterText") || Is(command, "SelectOption") || Is(command, "ReplaceText"))
-                return Required(target, command) ?? Exactly(cells, 3, command);
-            if (Is(command, "VerifyProperty"))
+            if (ScriptRowFields.Is(command, "ConfigureViewport")) return Unused(target, command) ?? ScriptRowFields.Exactly(cells, 3, command);
+            if (ScriptRowFields.Is(command, "EnterText") || ScriptRowFields.Is(command, "SelectOption") || ScriptRowFields.Is(command, "ReplaceText"))
+                return ScriptRowFields.Required(target, command) ?? ScriptRowFields.Exactly(cells, 3, command);
+            if (ScriptRowFields.Is(command, "VerifyProperty"))
             {
-                string required = Required(target, command);
+                string required = ScriptRowFields.Required(target, command);
                 if (required != null) return required;
                 //◆ Five cells is the comparing shape over the closed Property set; four is the existing
                 //◆  text|value shape. Any other count is refused, never trimmed or padded into one of them.
@@ -136,28 +77,28 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                     //◆  refused here rather than sent to settle as a negative. A non-breaking space is not XML
                     //◆  whitespace and is a real side.
                     if (ProbeKind(cells[2]).HasValue)
-                        return XmlBlank(cells[3]) || XmlBlank(cells[4])
+                        return ScriptRowFields.XmlBlank(cells[3]) || ScriptRowFields.XmlBlank(cells[4])
                             ? "blank probe field for VerifyProperty" : null;
                     if (PatternRule(cells[3]))
                     {
-                        if (Is(cells[2], "childElementCount")) return "unsupported Property field for a pattern Rule";
+                        if (ScriptRowFields.Is(cells[2], "childElementCount")) return "unsupported Property field for a pattern Rule";
                         return string.IsNullOrEmpty(cells[4]) ? "empty pattern field for VerifyProperty" : null;
                     }
                     return RuleOf(cells[3]).HasValue ? null : "unsupported Rule field";
                 }
-                string shape = Exactly(cells, 4, command);
+                string shape = ScriptRowFields.Exactly(cells, 4, command);
                 if (shape != null) return shape;
-                return Is(cells[2], "text") || Is(cells[2], "value") ? null : "unsupported Property field";
+                return ScriptRowFields.Is(cells[2], "text") || ScriptRowFields.Is(cells[2], "value") ? null : "unsupported Property field";
             }
-            if (Is(command, "ObserveValue") || Is(command, HGetAttributeCommand))
+            if (ScriptRowFields.Is(command, "ObserveValue"))
             {
-                string shape = Required(target, command) ?? Exactly(cells, 3, command);
+                string shape = ScriptRowFields.Required(target, command) ?? ScriptRowFields.Exactly(cells, 3, command);
                 if (shape != null) return shape;
                 return string.IsNullOrEmpty(cells[2]) ? "missing Property field for ObserveValue" : null;
             }
-            if (Is(command, "VerifyCollection") || Is(command, "VerifyCollectionMatches"))
+            if (ScriptRowFields.Is(command, "VerifyCollection") || ScriptRowFields.Is(command, "VerifyCollectionMatches"))
             {
-                string shape = Required(target, command);
+                string shape = ScriptRowFields.Required(target, command);
                 if (shape != null) return shape;
                 if (cells.Length < 6 || (cells.Length - 4) % 2 != 0) return command + " needs KeyColumn, RowKey and Column/Expected pairs";
                 if (string.IsNullOrEmpty(cells[2])) return "missing KeyColumn field";
@@ -167,7 +108,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                     for (int prior = 4; prior < at; prior += 2)
                         if (string.Equals(cells[prior], cells[at])) return "duplicate Column field";
                 }
-                if (Is(command, "VerifyCollectionMatches"))
+                if (ScriptRowFields.Is(command, "VerifyCollectionMatches"))
                     for (int at = 5; at < cells.Length; at += 2)
                         //◆ Length alone tells "REGEX()" apart from a real pattern; no substring is built just
                         //◆  to check it here, and Translate below decodes the real one exactly once.
@@ -175,16 +116,16 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                             return "empty pattern field for VerifyCollectionMatches";
                 return null;
             }
-            if (Is(command, "WaitCondition"))
+            if (ScriptRowFields.Is(command, "WaitCondition"))
             {
-                string shape = Required(target, command) ?? (cells.Length < 4 ? "missing field for WaitCondition" : null);
+                string shape = ScriptRowFields.Required(target, command) ?? (cells.Length < 4 ? "missing field for WaitCondition" : null);
                 if (shape != null) return shape;
-                if (!Is(cells[2], "Neutral") && !Is(cells[2], "Verification")) return "malformed wait kind for WaitCondition";
-                if (Is(cells[3], "visible/v1")) return Exactly(cells, 4, command);
-                if (Is(cells[3], "text_equals/v1")) return Exactly(cells, 5, command);
-                if (Is(cells[3], "text_matches/v1"))
+                if (!ScriptRowFields.Is(cells[2], "Neutral") && !ScriptRowFields.Is(cells[2], "Verification")) return "malformed wait kind for WaitCondition";
+                if (ScriptRowFields.Is(cells[3], "visible/v1")) return ScriptRowFields.Exactly(cells, 4, command);
+                if (ScriptRowFields.Is(cells[3], "text_equals/v1")) return ScriptRowFields.Exactly(cells, 5, command);
+                if (ScriptRowFields.Is(cells[3], "text_matches/v1"))
                 {
-                    string waitShape = Exactly(cells, 5, command);
+                    string waitShape = ScriptRowFields.Exactly(cells, 5, command);
                     if (waitShape != null) return waitShape;
                     return string.IsNullOrEmpty(cells[4]) ? "empty pattern field for WaitCondition" : null;
                 }
@@ -193,72 +134,64 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return "unsupported command " + command;
         }
 
-        //◆ Precondition: Refusal(row) is null. The row's typed line.
+        //◆ Precondition: Refusal(row) is null. The row's typed line. Every company-only row, including the
+        //◆  no-Target Close/HResetPollingTimeout shapes, is translated by its own owner before this unit's
+        //◆  own cells[1] (Target) access below ever runs; the Login spelling never reaches here at all
+        //◆  (FixtureEndpoint routes it to the bounded course instead).
         internal static AuthoredLine Translate(ScriptRowRequest row)
         {
             ImmutableArray<string> cells = row.Cells;
             string command = cells[0];
             string authoredId = row.Row.ToString(System.Globalization.CultureInfo.InvariantCulture);
             ImmutableArray<string> none = ImmutableArray<string>.Empty;
-            //◆ Close has no Target cell to read (Refusal), so it is translated before any cells[1] access.
-            if (Is(command, "Close"))
-                return Line(row, authoredId, CommandIntent.EndSession, WaitIntent.NotAWait, null, "", "", none, null, Selection(BrowserReadKind.None));
-            if (Is(command, HResetPollingCommand))
-                return Line(row, authoredId, CommandIntent.ResetOperationTimeout, WaitIntent.NotAWait, null, "", "", none, null, Selection(BrowserReadKind.None));
+            if (CompanyRowVocabulary.Recognizes(command))
+                return CompanyRowVocabulary.Translate(row, authoredId, command, cells);
             string target = cells[1];
-            if (Is(command, "SetOperationTimeout"))
+            if (ScriptRowFields.Is(command, "SetOperationTimeout"))
             {
                 TimeSpan setting = new TimeSpan(Milliseconds(cells[2]) * TimeSpan.TicksPerMillisecond);
-                return Line(row, authoredId, CommandIntent.SetOperationTimeout, WaitIntent.NotAWait, setting, target, "", none, null, Selection(BrowserReadKind.None));
+                return ScriptRowFields.Line(row, authoredId, CommandIntent.SetOperationTimeout, WaitIntent.NotAWait, setting, target, "", none, null, ScriptRowFields.Selection(BrowserReadKind.None));
             }
-            if (Is(command, HSetPollingCommand))
-            {
-                long seconds = WholeSeconds(cells[1]);
-                if (seconds == 0)
-                    return Line(row, authoredId, CommandIntent.SetVerificationPoint, WaitIntent.NotAWait, null, "", "", none, null, Selection(BrowserReadKind.None));
-                TimeSpan setting = new TimeSpan(seconds * TimeSpan.TicksPerSecond);
-                return Line(row, authoredId, CommandIntent.SetOperationTimeout, WaitIntent.NotAWait, setting, "", "", none, null, Selection(BrowserReadKind.None));
-            }
-            if (Is(command, RequireVisibleCommand))
+            if (ScriptRowFields.Is(command, RequireVisibleCommand))
             {
                 TimeSpan setting = new TimeSpan(Milliseconds(cells[2]) * TimeSpan.TicksPerMillisecond);
-                return Line(row, authoredId, CommandIntent.WaitCondition, WaitIntent.Verification, setting, target, "visible/v1", none, null, Selection(BrowserReadKind.Visibility));
+                return ScriptRowFields.Line(row, authoredId, CommandIntent.WaitCondition, WaitIntent.Verification, setting, target, "visible/v1", none, null, ScriptRowFields.Selection(BrowserReadKind.Visibility));
             }
-            if (Is(command, "WaitCondition"))
+            if (ScriptRowFields.Is(command, "WaitCondition"))
             {
-                WaitIntent wait = Is(cells[2], "Neutral") ? WaitIntent.Neutral : WaitIntent.Verification;
-                BrowserReadKind kind = Is(cells[3], "visible/v1") ? BrowserReadKind.Visibility : BrowserReadKind.TextContent;
-                ImmutableArray<bool> waitFlags = Is(cells[3], "text_matches/v1") ? ImmutableArray.Create(true) : default(ImmutableArray<bool>);
-                return Line(row, authoredId, CommandIntent.WaitCondition, wait, null, target, cells[3], Tail(cells, 4), null, Selection(kind), waitFlags);
+                WaitIntent wait = ScriptRowFields.Is(cells[2], "Neutral") ? WaitIntent.Neutral : WaitIntent.Verification;
+                BrowserReadKind kind = ScriptRowFields.Is(cells[3], "visible/v1") ? BrowserReadKind.Visibility : BrowserReadKind.TextContent;
+                ImmutableArray<bool> waitFlags = ScriptRowFields.Is(cells[3], "text_matches/v1") ? ImmutableArray.Create(true) : default(ImmutableArray<bool>);
+                return ScriptRowFields.Line(row, authoredId, CommandIntent.WaitCondition, wait, null, target, cells[3], Tail(cells, 4), null, ScriptRowFields.Selection(kind), waitFlags);
             }
             //◆ The probe shape polls like the legacy retry it replaces, so it asks for no single observation of
             //◆  its own; the execution's ambient verification point still makes it one read. It supplies no
             //◆  expected value and no rule: its expected result is the fixed true the browser box states.
-            if (Is(command, "VerifyProperty") && cells.Length == 5 && ProbeKind(cells[2]).HasValue)
-                return Line(row, authoredId, CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, target,
+            if (ScriptRowFields.Is(command, "VerifyProperty") && cells.Length == 5 && ProbeKind(cells[2]).HasValue)
+                return ScriptRowFields.Line(row, authoredId, CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, target,
                     cells[2], ImmutableArray<string>.Empty, null,
                     new BrowserReadSelection(ProbeKind(cells[2]).Value, null, null,
                         ImmutableArray<string>.Empty, null, cells[3], cells[4]));
-            if (Is(command, "VerifyProperty") && cells.Length == 5)
+            if (ScriptRowFields.Is(command, "VerifyProperty") && cells.Length == 5)
                 return new AuthoredLine(authoredId, row.Row, command, CommandIntent.VerifyProperty,
                     WaitIntent.NotAWait, null, target, cells[2], Tail(cells, 4), row.Group, row.Page, row.Cells,
-                    null, ObservedProperty(cells[2]), singleObservationRequested: true,
+                    null, ScriptRowFields.ObservedProperty(cells[2]), singleObservationRequested: true,
                     match: RuleOf(cells[3]).Value, negated: NegatedBy(cells[3]),
                     expectedPatternFlags: PatternRule(cells[3]) ? ImmutableArray.Create(true) : default(ImmutableArray<bool>));
             if (IsHVerifyAttribute(command))
                 return new AuthoredLine(authoredId, row.Row, command, CommandIntent.VerifyProperty,
                     WaitIntent.NotAWait, null, target, cells[2], ImmutableArray.Create(cells[3]), row.Group, row.Page, row.Cells,
-                    null, ObservedProperty(cells[2]), singleObservationRequested: true,
+                    null, ScriptRowFields.ObservedProperty(cells[2]), singleObservationRequested: true,
                     match: HVerifyAttributeRule(command), negated: HVerifyAttributeNegated(command));
-            if (Is(command, "VerifyProperty"))
-                return Line(row, authoredId, CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, target, cells[2], Tail(cells, 3), null,
-                    Selection(Is(cells[2], "text") ? BrowserReadKind.TextContent : BrowserReadKind.ControlValue));
-            if (Is(command, "ObserveValue") || Is(command, HGetAttributeCommand))
-                return Line(row, authoredId, CommandIntent.ObserveValue, WaitIntent.NotAWait, null, target, cells[2], none, null,
-                    ObservedProperty(cells[2]));
-            if (Is(command, "SetVerificationPoint"))
-                return Line(row, authoredId, CommandIntent.SetVerificationPoint, WaitIntent.NotAWait, null, target, "", none, null, Selection(BrowserReadKind.None));
-            if (Is(command, "VerifyCollection") || Is(command, "VerifyCollectionMatches"))
+            if (ScriptRowFields.Is(command, "VerifyProperty"))
+                return ScriptRowFields.Line(row, authoredId, CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, target, cells[2], Tail(cells, 3), null,
+                    ScriptRowFields.Selection(ScriptRowFields.Is(cells[2], "text") ? BrowserReadKind.TextContent : BrowserReadKind.ControlValue));
+            if (ScriptRowFields.Is(command, "ObserveValue"))
+                return ScriptRowFields.Line(row, authoredId, CommandIntent.ObserveValue, WaitIntent.NotAWait, null, target, cells[2], none, null,
+                    ScriptRowFields.ObservedProperty(cells[2]));
+            if (ScriptRowFields.Is(command, "SetVerificationPoint"))
+                return ScriptRowFields.Line(row, authoredId, CommandIntent.SetVerificationPoint, WaitIntent.NotAWait, null, target, "", none, null, ScriptRowFields.Selection(BrowserReadKind.None));
+            if (ScriptRowFields.Is(command, "VerifyCollection") || ScriptRowFields.Is(command, "VerifyCollectionMatches"))
             {
                 //◆ One shared row construction for the literal command and its pattern-decoding alias: the
                 //◆  literal fast path hands its own Alternating result straight through, untouched and with
@@ -266,7 +199,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 ImmutableArray<string> expectedRaw = Alternating(cells, 5);
                 ImmutableArray<string> expectedValues = expectedRaw;
                 ImmutableArray<bool> patternFlags = default(ImmutableArray<bool>);
-                if (Is(command, "VerifyCollectionMatches"))
+                if (ScriptRowFields.Is(command, "VerifyCollectionMatches"))
                 {
                     string[] decoded = new string[expectedRaw.Length];
                     bool[] flags = new bool[expectedRaw.Length];
@@ -282,62 +215,28 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                         patternFlags = ImmutableArray.Create(flags);
                     }
                 }
-                return Line(row, authoredId, CommandIntent.VerifyCollection, WaitIntent.NotAWait, null, target, cells[3],
+                return ScriptRowFields.Line(row, authoredId, CommandIntent.VerifyCollection, WaitIntent.NotAWait, null, target, cells[3],
                     expectedValues, cells[3],
                     new BrowserReadSelection(BrowserReadKind.TableRow, cells[2], cells[3], Alternating(cells, 4)),
                     patternFlags);
             }
-            if (Is(command, "ConfigureViewport"))
-                return Line(row, authoredId, CommandIntent.ConfigureViewport, WaitIntent.NotAWait, null, target, cells[2], none, null, Selection(BrowserReadKind.None));
-            if (Is(command, "EnterText"))
-                return Line(row, authoredId, CommandIntent.EnterText, WaitIntent.NotAWait, null, target, cells[2], none, null, Selection(BrowserReadKind.None));
-            if (Is(command, "ReplaceText"))
-                return Line(row, authoredId, CommandIntent.ReplaceText, WaitIntent.NotAWait, null, target, cells[2], none, null, Selection(BrowserReadKind.None));
-            if (CompanyRowVocabulary.Recognizes(command))
-                return CompanyRowVocabulary.Translate(row, authoredId, command, cells);
-            if (CompanyWidgetText(command))
-            {
-                string text = cells[3];
-                int split = text.IndexOf(WidgetTextSlotSeparator, StringComparison.Ordinal);
-                int textStart = split + WidgetTextSlotSeparator.Length;
-                string expectedValue = split < 0 ? text : CopyText(text, 0, split);
-                string expectedText = split < 0 ? text : CopyText(text, textStart, text.Length - textStart);
-                bool partial = Is(command, WidgetTextPartialCommand) || Is(command, WidgetTextNotPartialCommand);
-                bool expectMatch = Is(command, WidgetTextFullCommand) || Is(command, WidgetTextPartialCommand);
-                return CompanyRowVocabulary.CompanyTargetCheck(row, authoredId, CompanyTargetMapping.BuildWidgetTextTarget(
-                    cells[1], cells[2], cells[4], expectedValue, expectedText, partial), expectMatch);
-            }
-            if (Is(command, HWaitForAppearCommand) || Is(command, HWaitForGoneCommand))
-                return CompanyRowVocabulary.CompanyWaitCheck(row, authoredId, CompanyTargetMapping.BuildTestIdTarget(cells[1], cells[2], cells[3]),
-                    new TimeSpan(WholeSeconds(cells[4]) * TimeSpan.TicksPerSecond), negated: Is(command, HWaitForAppearCommand));
-            if (Is(command, DropDownClickCommand) || Is(command, DropDownClickNoPauseCommand))
-                return Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null,
-                    CompanyTargetMapping.BuildDropDownValueTarget(target, partial: false), "", none, null, Selection(BrowserReadKind.None));
-            if (Is(command, DropDownClickPartialCommand))
-                return Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null,
-                    CompanyTargetMapping.BuildDropDownValueTarget(target, partial: true), "", none, null, Selection(BrowserReadKind.None));
-            if (Is(command, DropDownPresenceCommand) || Is(command, DropDownPartialPresenceCommand))
-                return CompanyRowVocabulary.CompanyTargetCheck(row, authoredId,
-                    CompanyTargetMapping.BuildDropDownValueTarget(target, partial: Is(command, DropDownPartialPresenceCommand)),
-                    expectMatch: true);
-            if (Is(command, "SelectOption"))
-                return Line(row, authoredId, CommandIntent.SelectOption, WaitIntent.NotAWait, null, target, cells[2], none, null, Selection(BrowserReadKind.None));
-            if (Is(command, "Navigate"))
-                return Line(row, authoredId, CommandIntent.Navigate, WaitIntent.NotAWait, null, target, "", none, null, Selection(BrowserReadKind.None));
-            if (Is(command, "ActivateTarget"))
-                return Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null, target, "", none, null, Selection(BrowserReadKind.None));
-            if (Is(command, "EstablishSession"))
-                return Line(row, authoredId, CommandIntent.EstablishSession, WaitIntent.NotAWait, null, target, "", none, null, Selection(BrowserReadKind.None));
-            if (Is(command, "EndSession"))
-                return Line(row, authoredId, CommandIntent.EndSession, WaitIntent.NotAWait, null, target, "", none, null, Selection(BrowserReadKind.None));
-            return Line(row, authoredId, CommandIntent.ResetOperationTimeout, WaitIntent.NotAWait, null, target, "", none, null, Selection(BrowserReadKind.None));
-        }
-
-        //◆ Precondition: Refusal(row) is null. True only for the one Login spelling this vertical supports --
-        //◆  the caller routes it to TranslateLoginCourse and never to the single-line Translate above.
-        internal static bool IsLoginCourse(ScriptRowRequest row)
-        {
-            return Is(row.Cells[0], LoginCommand);
+            if (ScriptRowFields.Is(command, "ConfigureViewport"))
+                return ScriptRowFields.Line(row, authoredId, CommandIntent.ConfigureViewport, WaitIntent.NotAWait, null, target, cells[2], none, null, ScriptRowFields.Selection(BrowserReadKind.None));
+            if (ScriptRowFields.Is(command, "EnterText"))
+                return ScriptRowFields.Line(row, authoredId, CommandIntent.EnterText, WaitIntent.NotAWait, null, target, cells[2], none, null, ScriptRowFields.Selection(BrowserReadKind.None));
+            if (ScriptRowFields.Is(command, "ReplaceText"))
+                return ScriptRowFields.Line(row, authoredId, CommandIntent.ReplaceText, WaitIntent.NotAWait, null, target, cells[2], none, null, ScriptRowFields.Selection(BrowserReadKind.None));
+            if (ScriptRowFields.Is(command, "SelectOption"))
+                return ScriptRowFields.Line(row, authoredId, CommandIntent.SelectOption, WaitIntent.NotAWait, null, target, cells[2], none, null, ScriptRowFields.Selection(BrowserReadKind.None));
+            if (ScriptRowFields.Is(command, "Navigate"))
+                return ScriptRowFields.Line(row, authoredId, CommandIntent.Navigate, WaitIntent.NotAWait, null, target, "", none, null, ScriptRowFields.Selection(BrowserReadKind.None));
+            if (ScriptRowFields.Is(command, "ActivateTarget"))
+                return ScriptRowFields.Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null, target, "", none, null, ScriptRowFields.Selection(BrowserReadKind.None));
+            if (ScriptRowFields.Is(command, "EstablishSession"))
+                return ScriptRowFields.Line(row, authoredId, CommandIntent.EstablishSession, WaitIntent.NotAWait, null, target, "", none, null, ScriptRowFields.Selection(BrowserReadKind.None));
+            if (ScriptRowFields.Is(command, "EndSession"))
+                return ScriptRowFields.Line(row, authoredId, CommandIntent.EndSession, WaitIntent.NotAWait, null, target, "", none, null, ScriptRowFields.Selection(BrowserReadKind.None));
+            return ScriptRowFields.Line(row, authoredId, CommandIntent.ResetOperationTimeout, WaitIntent.NotAWait, null, target, "", none, null, ScriptRowFields.Selection(BrowserReadKind.None));
         }
 
         //◆ True only for the one authored spelling FixtureEndpoint's row latch must force to stop on a
@@ -345,73 +244,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆  continuing Verification classification.
         internal static bool IsRequireVisibleCommand(string command)
         {
-            return Is(command, RequireVisibleCommand);
-        }
-
-        //◆ Precondition: Refusal(row) is null and IsLoginCourse(row). One source row -> a finite, fixed
-        //◆  course of real typed substeps (REQ-022's exact Command/OriginalFields/coordinates are the SAME
-        //◆  on every line, from the existing Line(...) helper -- the row they each actually came from);
-        //◆  intent/target/value alone identify the honest physical substep. The password cell stays verbatim
-        //◆  in OriginalFields (approved fake-data scope) rather than a closed null slot.
-        //◆ The fixed shape: navigate; three ReplaceText+ActivateTarget pairs on the new-login control ids;
-        //◆  then one WaitCondition(Verification, toolbar visible) carrying its own 60 s OperationTimeout
-        //◆  directly -- no SetOperationTimeout/ResetOperationTimeout frame and no global setting mutation
-        //◆  anywhere in this course.
-        internal static ImmutableArray<LoginCourseStep> TranslateLoginCourse(ScriptRowRequest row)
-        {
-            ImmutableArray<string> cells = row.Cells;
-            string authoredId = row.Row.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            string webAddress = cells[1];
-            string clientName = cells[2];
-            string userName = cells[3];
-            string password = cells[4];
-            ImmutableArray<string> none = ImmutableArray<string>.Empty;
-            ImmutableArray<LoginCourseStep> steps = ImmutableArray.Create(
-                new LoginCourseStep(
-                    Line(row, authoredId, CommandIntent.EstablishSession, WaitIntent.NotAWait, null, webAddress, "", none, null, Selection(BrowserReadKind.None)),
-                    "EstablishSession"),
-                new LoginCourseStep(
-                    Line(row, authoredId, CommandIntent.ReplaceText, WaitIntent.NotAWait, null, LoginCompanyIdTarget, clientName, none, null, Selection(BrowserReadKind.None)),
-                    "ReplaceText(txtCompanyId)"),
-                new LoginCourseStep(
-                    Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null, LoginNextTarget, "", none, null, Selection(BrowserReadKind.None)),
-                    "ActivateTarget(cmdLogin after client)"),
-                new LoginCourseStep(
-                    Line(row, authoredId, CommandIntent.ReplaceText, WaitIntent.NotAWait, null, LoginUserNameTarget, userName, none, null, Selection(BrowserReadKind.None)),
-                    "ReplaceText(txtNewUserName)"),
-                new LoginCourseStep(
-                    Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null, LoginNextTarget, "", none, null, Selection(BrowserReadKind.None)),
-                    "ActivateTarget(cmdLogin after user)"),
-                new LoginCourseStep(
-                    Line(row, authoredId, CommandIntent.ReplaceText, WaitIntent.NotAWait, null, LoginPasswordTarget, password, none, null, Selection(BrowserReadKind.None)),
-                    "ReplaceText(txtNewUserPass)"),
-                new LoginCourseStep(
-                    Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null, LoginNextTarget, "", none, null, Selection(BrowserReadKind.None)),
-                    "ActivateTarget(cmdLogin after password)"),
-                new LoginCourseStep(
-                    Line(row, authoredId, CommandIntent.WaitCondition, WaitIntent.Verification, LoginToolbarTimeout, LoginToolbarTarget, "visible/v1", none, null, Selection(BrowserReadKind.Visibility)),
-                    "WaitCondition(feature toolbar visible)"));
-            return steps;
-        }
-
-        private static bool CompanyWidgetText(string command)
-        {
-            return Is(command, WidgetTextFullCommand) || Is(command, WidgetTextPartialCommand)
-                || Is(command, WidgetTextNotFullCommand) || Is(command, WidgetTextNotPartialCommand);
-        }
-
-        //◆ A single literal applies to both branches. A pair supplies value first, then text.
-        //◇ Empty pair branches could match a missing @value and are refused before evaluation.
-        private static string CompanyWidgetTextRefusal(string text, string command)
-        {
-            if (XmlBlank(text)) return "missing text field for " + command;
-            int split = text.IndexOf(WidgetTextSlotSeparator, StringComparison.Ordinal);
-            if (split < 0) return null;
-            int textStart = split + WidgetTextSlotSeparator.Length;
-            if (text.IndexOf(WidgetTextSlotSeparator, textStart, StringComparison.Ordinal) >= 0
-                || XmlBlank(CopyText(text, 0, split)) || XmlBlank(CopyText(text, textStart, text.Length - textStart)))
-                return "expected two nonblank text slots for " + command;
-            return null;
+            return ScriptRowFields.Is(command, RequireVisibleCommand);
         }
 
         internal static ScriptRowAnswer Answer(LineAnswer answer)
@@ -438,60 +271,50 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             }
         }
 
-        private static AuthoredLine Line(ScriptRowRequest row, string authoredId, CommandIntent intent, WaitIntent wait, TimeSpan? timeout, string target, string value, ImmutableArray<string> expected, string rowKey, BrowserReadSelection selection, ImmutableArray<bool> expectedPatternFlags = default(ImmutableArray<bool>))
-        {
-            return new AuthoredLine(authoredId, row.Row, row.Cells[0], intent, wait, timeout, target, value, expected, row.Group, row.Page, row.Cells, rowKey, selection, expectedPatternFlags: expectedPatternFlags);
-        }
-
-        private static BrowserReadSelection Selection(BrowserReadKind kind)
-        {
-            return new BrowserReadSelection(kind, null, null, ImmutableArray<string>.Empty);
-        }
-
         //◆ The closed alias set of the Rule field: the one comparison that spelling names, and absent for every
         //◆ other text, which is what makes an unsupported spelling a refusal rather than a default. Matches and
         //◆ NotMatches ask for a pattern decision (PatternRule), not a different MatchRule; nothing here is
         //◆ trimmed, folded or defaulted.
         private static MatchRule? RuleOf(string field)
         {
-            if (Is(field, "Equals") || Is(field, "NotEquals") || Is(field, "Matches") || Is(field, "NotMatches")) return MatchRule.OrdinalEquals;
-            if (Is(field, "Contains") || Is(field, "NotContains")) return MatchRule.Contains;
-            if (Is(field, "StartsWith")) return MatchRule.StartsWith;
-            if (Is(field, "EqualsIgnoreCase")) return MatchRule.EqualsAsciiIgnoreCase;
+            if (ScriptRowFields.Is(field, "Equals") || ScriptRowFields.Is(field, "NotEquals") || ScriptRowFields.Is(field, "Matches") || ScriptRowFields.Is(field, "NotMatches")) return MatchRule.OrdinalEquals;
+            if (ScriptRowFields.Is(field, "Contains") || ScriptRowFields.Is(field, "NotContains")) return MatchRule.Contains;
+            if (ScriptRowFields.Is(field, "StartsWith")) return MatchRule.StartsWith;
+            if (ScriptRowFields.Is(field, "EqualsIgnoreCase")) return MatchRule.EqualsAsciiIgnoreCase;
             return null;
         }
 
         //◆ These spellings invert the result of their selected comparison.
         private static bool NegatedBy(string field)
         {
-            return Is(field, "NotEquals") || Is(field, "NotContains") || Is(field, "NotMatches");
+            return ScriptRowFields.Is(field, "NotEquals") || ScriptRowFields.Is(field, "NotContains") || ScriptRowFields.Is(field, "NotMatches");
         }
 
         private static bool IsHVerifyAttribute(string command)
         {
-            return Is(command, "HVerifyElementAttributeEquals") || Is(command, "HVerifyElementAttributeContains")
-                || Is(command, "HVerifyElementAttributeStartsWith") || Is(command, "HVerifyElementAttributeEqualsIgnoreCase")
-                || Is(command, "HVerifyElementAttributeNotEquals") || Is(command, "HVerifyElementAttributeNotContains");
+            return ScriptRowFields.Is(command, "HVerifyElementAttributeEquals") || ScriptRowFields.Is(command, "HVerifyElementAttributeContains")
+                || ScriptRowFields.Is(command, "HVerifyElementAttributeStartsWith") || ScriptRowFields.Is(command, "HVerifyElementAttributeEqualsIgnoreCase")
+                || ScriptRowFields.Is(command, "HVerifyElementAttributeNotEquals") || ScriptRowFields.Is(command, "HVerifyElementAttributeNotContains");
         }
 
         private static MatchRule HVerifyAttributeRule(string command)
         {
-            if (Is(command, "HVerifyElementAttributeContains") || Is(command, "HVerifyElementAttributeNotContains")) return MatchRule.Contains;
-            if (Is(command, "HVerifyElementAttributeStartsWith")) return MatchRule.StartsWith;
-            if (Is(command, "HVerifyElementAttributeEqualsIgnoreCase")) return MatchRule.EqualsAsciiIgnoreCase;
+            if (ScriptRowFields.Is(command, "HVerifyElementAttributeContains") || ScriptRowFields.Is(command, "HVerifyElementAttributeNotContains")) return MatchRule.Contains;
+            if (ScriptRowFields.Is(command, "HVerifyElementAttributeStartsWith")) return MatchRule.StartsWith;
+            if (ScriptRowFields.Is(command, "HVerifyElementAttributeEqualsIgnoreCase")) return MatchRule.EqualsAsciiIgnoreCase;
             return MatchRule.OrdinalEquals;
         }
 
         private static bool HVerifyAttributeNegated(string command)
         {
-            return Is(command, "HVerifyElementAttributeNotEquals") || Is(command, "HVerifyElementAttributeNotContains");
+            return ScriptRowFields.Is(command, "HVerifyElementAttributeNotEquals") || ScriptRowFields.Is(command, "HVerifyElementAttributeNotContains");
         }
 
         //◆ Matches/NotMatches keep the OrdinalEquals rule above but ask for a pattern decision instead of a
         //◆  literal one; this names only that intent, not a new MatchRule member.
         private static bool PatternRule(string field)
         {
-            return Is(field, "Matches") || Is(field, "NotMatches");
+            return ScriptRowFields.Is(field, "Matches") || ScriptRowFields.Is(field, "NotMatches");
         }
 
         //◆ "REGEX(" + ")" wrapping nothing: the shortest a pattern cell can be, so Refusal tells that empty
@@ -512,14 +335,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private static string PatternOf(string cell)
         {
             int prefixLength = PatternCellPrefix.Length;
-            return CopyText(cell, prefixLength, cell.Length - prefixLength - 1);
-        }
-
-        private static string CopyText(string text, int start, int length)
-        {
-            char[] buffer = new char[length];
-            for (int at = 0; at < buffer.Length; at++) buffer[at] = text[start + at];
-            return new string(buffer);
+            return ScriptRowFields.CopyText(cell, prefixLength, cell.Length - prefixLength - 1);
         }
 
         //◆ The closed alias set of the Property field: the three named reads select their own kind
@@ -531,30 +347,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆  no attribute name may contain a solidus.
         private static BrowserReadKind? ProbeKind(string field)
         {
-            if (Is(field, "selfOrChildValueOrTextFull/v1")) return BrowserReadKind.TextProbeFull;
-            if (Is(field, "selfOrChildValueOrTextPartial/v1")) return BrowserReadKind.TextProbePartial;
+            if (ScriptRowFields.Is(field, "selfOrChildValueOrTextFull/v1")) return BrowserReadKind.TextProbeFull;
+            if (ScriptRowFields.Is(field, "selfOrChildValueOrTextPartial/v1")) return BrowserReadKind.TextProbePartial;
             return null;
-        }
-
-        //◆ Nothing the predicate can ask for: empty, or only the four characters XML whitespace normalization
-        //◆  collapses. Every other space, U+00A0 included, is real text here.
-        private static bool XmlBlank(string field)
-        {
-            for (int at = 0; at < field.Length; at++)
-            {
-                char unit = field[at];
-                if (unit != ' ' && unit != '\t' && unit != '\r' && unit != '\n') return false;
-            }
-            return true;
-        }
-
-        private static BrowserReadSelection ObservedProperty(string property)
-        {
-            if (Is(property, "textContent")) return Selection(BrowserReadKind.TextContent);
-            if (Is(property, "value")) return Selection(BrowserReadKind.ControlValue);
-            if (Is(property, "childElementCount")) return Selection(BrowserReadKind.ChildElementCount);
-            return new BrowserReadSelection(BrowserReadKind.Attribute, null, null,
-                ImmutableArray<string>.Empty, property);
         }
 
         private static ImmutableArray<string> Alternating(ImmutableArray<string> cells, int first)
@@ -571,58 +366,16 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return ImmutableArray.Create(tail);
         }
 
-        private static bool Is(string cell, string spelling)
-        {
-            return string.Equals(cell, spelling);
-        }
-
-        private static string Exactly(ImmutableArray<string> cells, int count, string command)
-        {
-            if (cells.Length < count) return "missing field for " + command;
-            return cells.Length > count ? "extra field for " + command : null;
-        }
-
-        private static string Required(string target, string command)
-        {
-            return string.IsNullOrEmpty(target) ? "missing Target field for " + command : null;
-        }
-
         private static string Unused(string target, string command)
         {
             return string.IsNullOrEmpty(target) ? null : "unused Target field for " + command + " is not empty";
         }
 
-        //◆ whole decimal digits at most bound; -1 for anything else (empty, a sign, a fraction,
-        //◆  a separator, another digit form, or too large). Shared by Milliseconds and WholeSeconds,
-        //◆  whose only difference is the bound.
-        private static long Digits(string field, long bound)
-        {
-            if (string.IsNullOrEmpty(field)) return -1;
-            long value = 0;
-            for (int at = 0; at < field.Length; at++)
-            {
-                char digit = field[at];
-                if (digit < '0' || digit > '9') return -1;
-                long next = digit - '0';
-                if (value > (bound - next) / 10) return -1;
-                value = value * 10 + next;
-            }
-            return value;
-        }
-
-        //◆ the whole milliseconds of one or more invariant decimal digits whose ticks are representable;
-        //◆  -1 for anything else, same discipline as Digits above (the long-standing bound here).
+        //◆ This unit's own alias-specific wrapper: only SetOperationTimeout and RequireVisibleWithin need a
+        //◆  milliseconds reading, so ScriptRowFields keeps just the shared Digits primitive and its bound.
         private static long Milliseconds(string field)
         {
-            return Digits(field, MaximumMilliseconds);
+            return ScriptRowFields.Digits(field, MaximumMilliseconds);
         }
-
-        //◆ The legacy int domain: whole seconds, same discipline as Digits above with int.MaxValue
-        //◆  as the bound.
-        private static long WholeSeconds(string field)
-        {
-            return Digits(field, int.MaxValue);
-        }
-
     }
 }

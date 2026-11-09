@@ -656,7 +656,6 @@ namespace Mega.Tests.ProductGoals
 
         private const string Void = "/__VOID__/";
         private const string SlimException = "__EXCEPTION__:";
-        private const string IdleMs = "22000";
 
         //◆ Exactly this many UTF-16 code units, in groups of four: one ASCII, one non-ASCII BMP and one
         //◆  astral character, so the text's code-unit count is known exactly here while its character count is

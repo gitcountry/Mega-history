@@ -90,8 +90,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         internal void ReleaseHeldClose() { _closeHeld = false; }
 
         //◆ Actual crossings of the write side, counted per stream: a re-flush with no further append is visible as a
-        //◆ flush whose append count did not move. Flushes stay Commands-scoped, which is also the only stream whose
-        //◆ flush a case may fault.
+        //◆ flush whose append count did not move. Flushes stay Commands-scoped and counted only there; the Evidence
+        //◆ stream's own flush fault is armed and consumed independently of that count.
         internal int Appends { get { return _appends; } }
 
         internal int EvidenceAppends { get { return _evidenceAppends; } }

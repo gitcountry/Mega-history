@@ -1,4 +1,4 @@
-//◆ Checks version 5 lifecycle-fault custody, enum bounds and bounded strict decoding.
+//◆ Checks this channel's lifecycle-fault custody, enum bounds and bounded strict decoding.
 //◆ Best-known arts: golden-vector regression tests; boundary-value decoding.
 //◇ Minimal sufficiency: one payload grammar; no lifecycle execution claim.
 using System;

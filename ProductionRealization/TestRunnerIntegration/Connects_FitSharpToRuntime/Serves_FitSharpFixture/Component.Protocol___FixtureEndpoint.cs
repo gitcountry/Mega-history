@@ -214,7 +214,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆ After activation: vocabulary refusal, translation, one frame under row budget, strict answer decoding.
         //◆ Unknown/malformed/Undelivered/lost means Unestablished/Stop; local or OverBound refusal is Refused/Stop.
         //◆ Timeout is Expired/Stop. Once Stop is answered, later rows are refused locally; no uncertain effect replays.
-        //◆ The one closed Login spelling is the sole bounded-course branch (FitSharpVocabulary.IsLoginCourse);
+        //◆ The one closed Login spelling is the sole bounded-course branch (CompanyRowVocabulary.IsLoginCourse);
         //◆  every other row keeps this exact single-line fast path, with no list allocated for it.
         public ScriptRowAnswer Execute(ScriptRowRequest request, CancellationToken cancellation)
         {
@@ -223,7 +223,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (_rowsStopped) return Stop(LineStatus.Refused, "an earlier row stopped the script; nothing was sent");
             string refusal = FitSharpVocabulary.Refusal(request);
             if (refusal != null) return Stop(LineStatus.Refused, refusal);
-            if (FitSharpVocabulary.IsLoginCourse(request)) return ExecuteLoginCourse(request, cancellation);
+            if (CompanyRowVocabulary.IsLoginCourse(request)) return ExecuteLoginCourse(request, cancellation);
             MonotonicCut cut = Stamp(request.Budget);
             AuthoredLine line = FitSharpVocabulary.Translate(request);
             return SendLine(line, cut, cancellation);
@@ -234,13 +234,14 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆  with it unchanged (the toolbar WaitCondition carries its fixed 60 s; every other step carries
         //◆  none; no SetOperationTimeout/ResetOperationTimeout frame and no paired cleanup effect). Before
         //◆  every frame, SendLine's own pre-dispatch check is the stop/cancel authority, the same one the
-        //◆  ordinary single-line fast path already relies on -- no second latch. The first non-Passed step
-        //◆  (a pre-dispatch Cancelled/Expired included, same as the channel's own Refused/FailedStop/
-        //◆  Unestablished) stops this course and returns that exact answer and continuation, its message
-        //◆  renamed to the step's own fixed label, never parsed from the opaque reply and never a typed cell.
+        //◆  ordinary single-line fast path already relies on -- no second latch for dispatch. The first
+        //◆  non-Passed step (a pre-dispatch Cancelled/Expired included, same as the channel's own Refused/
+        //◆  FailedStop/Unestablished) stops this course and names that exact answer.
+        //◆ This course's own duty: a non-Passed result that still continues gets latched and closed here.
+        //◆  Status, Message and ObservedValue are preserved; an already-stopping result is returned as named.
         private ScriptRowAnswer ExecuteLoginCourse(ScriptRowRequest request, CancellationToken cancellation)
         {
-            ImmutableArray<LoginCourseStep> steps = FitSharpVocabulary.TranslateLoginCourse(request);
+            ImmutableArray<LoginCourseStep> steps = CompanyRowVocabulary.TranslateLoginCourse(request);
             ScriptRowAnswer result = null;
             for (int at = 0; at < steps.Length; at++)
             {
@@ -248,6 +249,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 ScriptRowAnswer answer = SendLine(step.Line, Stamp(request.Budget), cancellation);
                 result = NameStep(answer, step.Label);
                 if (at == steps.Length - 1 || !answer.Passed) break;
+            }
+            if (!result.Passed && result.ContinueScript)
+            {
+                _rowsStopped = true;
+                result = new ScriptRowAnswer(result.Status, false, result.Message, result.ObservedValue);
             }
             return result;
         }

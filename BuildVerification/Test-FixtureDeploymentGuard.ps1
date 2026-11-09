@@ -1,4 +1,4 @@
-# Controls for the one admitted self-location capability: Assembly.GetExecutingAssembly().Location at
+﻿# Controls for the one admitted self-location capability: Assembly.GetExecutingAssembly().Location at
 # Mega.Automation.RunnerIntegration.FixtureDeployment, kind Mechanism, in the fixture Entry assembly.
 # Each case is compiled twice against the pinned references: once with no analyzer, which must succeed, so a
 # guarded failure is the guard's verdict and never an incidental C# error; then with a guard. The admitted

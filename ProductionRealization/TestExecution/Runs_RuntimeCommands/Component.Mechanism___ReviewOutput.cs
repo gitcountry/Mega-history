@@ -46,7 +46,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private MonotonicCut _cut;
         private CancellationToken _cancellation;
         private bool _began;
-        private bool _attempted;
         private bool _capExceeded;
         private bool _writeFailed;
         private CutEnd _endedDuringRender;
@@ -76,8 +75,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             _endedDuringRender = CutEnd.None;
         }
 
-        public bool OutputAttempted { get { return _attempted; } }
-
         //◆ One owned stage per instance: a fresh unexposed name under stageRoot, never the view text, so no
         //◆ caller-chosen view string ever reaches a path. The one handle this opens is read/write and stays
         //◆ open through Complete's readback and Publish's stdout stream; neither closes it and reopens a path.
@@ -97,7 +94,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             _cut = cut;
             _cancellation = cancellation;
             _began = true;
-            _attempted = true;
             _written = 0;
             _capExceeded = false;
             _writeFailed = false;
@@ -296,12 +292,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return _destination.CreateNew(directory, fileName, _stage, _written, _bufferBytes, _cut, _cancellation);
         }
 
-        public OutputRetirement Abandon(MonotonicCut cut, CancellationToken cancellation)
-        {
-            CleanupStage();
-            return DrainRetained();
-        }
-
         public OutputRetirement Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             CleanupStage();
@@ -321,7 +311,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 
         //◆ Ordinary best effort, never falsely joined: _stagePath is cleared only once File.Delete's own
         //◆ absence is confirmed, so a failed or swallowed delete keeps the owned path retained for the next
-        //◆ Retire/Abandon attempt instead of a handle-only check reporting Retired while the file remains.
+        //◆ Retire attempt instead of a handle-only check reporting Retired while the file remains.
         private void TryRemoveStagePath()
         {
             if (_stagePath == null) return;

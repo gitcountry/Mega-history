@@ -1,4 +1,4 @@
-//◆ Declares owed pure outcome precedence shared by live and recovered execution.
+//◆ Checks pure outcome precedence shared by live and recovered execution.
 //◆ Best-known arts: decision-table testing; independent expected values.
 //◇ Minimal sufficiency: One policy owner replaces duplicated live/recovery outcome classifiers.
 using System;
@@ -328,30 +328,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
                 MakeFacts(MakeSummary(4), softFailureMaximum: 4), stillUncertain, null);
             Assert.Equal(ContinuationKind.Continue, uncertainAtMaximum.Continuation);
             Assert.Equal(4, uncertainAtMaximum.NextCommands.SoftFailureCount);
-        }
-
-        //◆ Reads the already-folded Commands.SupportedFailure flag; it never reclassifies raw Uncertainty
-        //◆ (ProviderLost, CompletionUnobserved or an unaffected probe) into a supported failure itself.
-        [Fact]
-        public void HasSupportedFailure_ReadsAlreadyFoldedSummaryWithoutReclassifyingUncertainty()
-        {
-            OutcomeCommand providerLost = MakeCommand("c1", EffectiveClassification.ContinuationPermitted,
-                CommandStage.Uncertain, null, UncertaintyKind.ProviderLost);
-            Assert.False(_subject.HasSupportedFailure(MakeFacts(MakeSummary(supportedFailure: false),
-                priorCommand: providerLost)));
-
-            OutcomeCommand completionUnobserved = MakeCommand("c2", EffectiveClassification.ContinuationPermitted,
-                CommandStage.Uncertain, null, UncertaintyKind.CompletionUnobserved);
-            Assert.False(_subject.HasSupportedFailure(MakeFacts(MakeSummary(supportedFailure: false),
-                priorCommand: completionUnobserved)));
-
-            OutcomeCommand clean = MakeCommand("c3", EffectiveClassification.ContinuationPermitted,
-                CommandStage.Completed, ObjectiveResultKind.Succeeded);
-            Assert.False(_subject.HasSupportedFailure(MakeFacts(MakeSummary(supportedFailure: false),
-                priorCommand: clean, sessionEndCommand: clean)));
-
-            Assert.True(_subject.HasSupportedFailure(MakeFacts(MakeSummary(supportedFailure: true),
-                priorCommand: providerLost)));
         }
 
         //◆ LiveOwnershipEnded fails with a supported failure, otherwise interrupts; it never implies NormalEnd.

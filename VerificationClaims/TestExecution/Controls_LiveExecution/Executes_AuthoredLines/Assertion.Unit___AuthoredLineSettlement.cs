@@ -1,4 +1,4 @@
-//◆ Declares owed single-line custody and exact result settlement.
+//◆ Checks single-line custody and exact result settlement.
 //◆ Best-known arts: state-transition testing; deterministic rendezvous.
 //◇ Minimal sufficiency: One original unsettled line replaces replay and a deferred-work registry.
 using System;

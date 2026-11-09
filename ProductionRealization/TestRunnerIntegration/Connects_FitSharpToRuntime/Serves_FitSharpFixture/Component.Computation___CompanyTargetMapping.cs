@@ -1,4 +1,4 @@
-//◆ Maps company widget identities, text checks and option text to literal-safe browser targets.
+//◆ Maps company widget identities, text checks, option text and grid coordinates to literal-safe browser targets.
 //◆ Best-known arts: anti-corruption boundary; literal-safe query construction.
 //◇ Minimal sufficiency: fixed company predicates; Browser owns strict effect selection.
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpFixture

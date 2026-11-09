@@ -1,4 +1,4 @@
-//◆ Declares owed live command, release and exact boundary observations.
+//◆ Checks live command, release and exact boundary observations.
 //◆ Best-known arts: public contract testing; causal concurrency controls.
 //◇ Minimal sufficiency: Foreground cleanup is independent of media completion and needs no grant platform.
 using System.Collections.Immutable;

@@ -977,15 +977,15 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Refused("LoginWithWebAddressClientNameUserNamePassword", "https://login.example/", "acme", "ada", "secret", "extra");
             ScriptRowRequest row = Row("LoginWithWebAddressClientNameUserNamePassword", "https://login.example/", "acme", "ada", "secret");
             Assert.Null(FitSharpVocabulary.Refusal(row));
-            Assert.True(FitSharpVocabulary.IsLoginCourse(row));
-            Assert.False(FitSharpVocabulary.IsLoginCourse(Row("EstablishSession", "https://login.example/")));
+            Assert.True(CompanyRowVocabulary.IsLoginCourse(row));
+            Assert.False(CompanyRowVocabulary.IsLoginCourse(Row("EstablishSession", "https://login.example/")));
         }
 
         [Fact]
         public void LoginCourse_ExpandsToTheFixedSubsteps_WithTheSameRawRowOnEveryLine_AndThe60sOnlyOnTheWait()
         {
             ScriptRowRequest row = Row("LoginWithWebAddressClientNameUserNamePassword", "https://login.example/", "acme", "ada", "s3cr3t");
-            ImmutableArray<LoginCourseStep> steps = FitSharpVocabulary.TranslateLoginCourse(row);
+            ImmutableArray<LoginCourseStep> steps = CompanyRowVocabulary.TranslateLoginCourse(row);
             Assert.Equal(8, steps.Length);
             string[] rawCells = { "LoginWithWebAddressClientNameUserNamePassword", "https://login.example/", "acme", "ada", "s3cr3t" };
             foreach (LoginCourseStep step in steps)

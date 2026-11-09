@@ -10,8 +10,7 @@ using Microsoft.Win32.SafeHandles;
 namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_DeployedSettingsFile
 {
     //◆ Each case owns its own root, so parallel cases never share a file.
-    //◇ Anything left under the isolated output also fails the acceptance run, which hashes every file
-    //◇  under out-x\bin before and after; this setup reports it first, against the case that owned the root.
+    //◇ As OwnedEvidenceRoot: anything left here also fails the acceptance run's before/after hash of out-x\bin.
     internal sealed class OwnedSettingsRoot : IDisposable
     {
         private const string Prefix = "settings-";

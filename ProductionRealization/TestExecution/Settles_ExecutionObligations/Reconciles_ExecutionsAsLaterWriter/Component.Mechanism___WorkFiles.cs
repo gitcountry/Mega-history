@@ -266,10 +266,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
 
         //◆ Name the one candidate this frame reference points at, beneath the very execution folder the
         //◆  reclamation removes from, so a locator and a removal can never disagree about where it lives.
-        //◆ Null names no contained candidate: an incomplete reference, a relative path that is not one
-        //◆  ordinary contained file, a path that escapes the execution folder, or another storage root.
-        //◇ Nothing is observed, opened or read. Whether a file stands at that name, and whether its bytes are
-        //◇ the represented candidate, are the qualification's own facts against the producer's own binding.
+        //◆ Null meaning and read-nothing promise: Surface.Required___WorkFiles.cs's CandidateLocator.
         public string CandidateLocator(ActivationSnapshot activation, FrameReference frame)
         {
             if (activation == null || activation.Binding == null || activation.Binding.Root == null
@@ -425,17 +422,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return new OutputPublicationAnswer(OutputPublicationStanding.Published, name, null, null);
         }
 
-        //◆ Observe, WITHOUT WRITING, whether one already-published payload in this execution's namespace is
-        //◆  exactly the accepted bytes its own recorded artifact names. Its only purpose is to let a caller
-        //◆  whose rename acknowledgement was lost establish that the namespace standing there is its own
-        //◆  finished work, instead of either claiming an unverified success or looping forever.
-        //◆ Observed means that one file is exactly that length and digest. Absent means it definitely is not
-        //◆  those bytes, or is not there at all. Unavailable means this call could not establish which.
-        //◆ The destination is the configured PARENT, so the path is composed as this unit always composes a
-        //◆  published payload: destination, then this execution, then the artifact's own recorded path.
-        //◇ Read-only by construction: it creates nothing, opens nothing for write, truncates nothing, removes
-        //◇ nothing and enumerates no directory. It reads the ONE path that artifact names, which is why it can
-        //◇ never fill in a payload that is missing or repair one that differs.
+        //◆ Promise: Surface.Required___WorkFiles.cs's VerifyPublishedPayload.
+        //◆ The path is composed as this unit always composes a published payload: destination, then this
+        //◆  execution, then the artifact's own recorded path.
         public Disposition VerifyPublishedPayload(ActivationSnapshot activation, QualifiedArtifact artifact,
             string destination, MonotonicCut cut, CancellationToken cancellation)
         {
