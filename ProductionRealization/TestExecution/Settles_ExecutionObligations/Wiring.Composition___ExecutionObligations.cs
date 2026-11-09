@@ -1,4 +1,4 @@
-//◆ Compose foreground release/launch separately from actual background recovery and dispatch.
+//◆ Scope:        Compose foreground release/launch separately from actual background recovery and dispatch.
 //◆ Best-known arts: composition root; least authority; independent execution and native lifetimes.
 //◇ Minimal sufficiency: no catalog, grant, epoch, fake retained-graph quota or extra orchestration layer is configured.
 using System;
@@ -48,16 +48,16 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         { Recovery = recovery; Dispatch = dispatch; DispatchRetirement = dispatchRetirement; }
         public IRecovery Recovery { get; }
         public IWorkDispatch Dispatch { get; }
-        //◆ The dispatcher's own native exclusion retirement, separate from Recovery's course retirement: a
-        //◆  process root that reaches the dispatcher must retire both, or its Run and Waiter handles outlive it.
+        //◆ Duty:
+        //◆   Actor:      The process root that composes dispatch.
+        //◆   Do:         Retire both the dispatcher's exclusion owner and Recovery's course owner.
         public IWorkDispatchRetirement DispatchRetirement { get; }
     }
     public static class ExecutionObligationsBox
     {
-        //◆ The foreground offer: a read-only release observer and the one kick with its retirement. No recovery,
-        //◆  dispatch, media or publication owner is constructed or reachable from here. Reads exactly the two
-        //◆  inputs the kick needs, received directly rather than through WorkerOptions, which carries fields
-        //◆  this offer has no use for.
+        //◆ Scope:
+        //◆   Owns:       Foreground read-only settlement and one kick with its retirement.
+        //◆   Excludes:   Recovery, dispatch, media and publication construction or reach.
         public static LiveObligationsOffer CreateLive(TimeSpan launchBudget, TimeProvider time, IRecordRead read,
             IHostObservation observation, IIndependentLaunch launch)
         {
@@ -68,8 +68,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
             return new LiveObligationsOffer(Observes_LiveRelease.UnitFactory.Create(read, observation), kick,
                 kickRetirement);
         }
-        //◆ The background offer: the real later-writer recovery and the real bounded dispatcher, over the
-        //◆  same received root/time/bounds this box was given. Neither owner's native work starts here.
+        //◆ Invariant:    Composition starts no background native work.
         public static WorkerObligationsOffer CreateWorker(WorkerOptions options, IRecordCourseFactory courses,
             IRecordRead read, IExecutionOutcomeRules outcomes, IWindowUnion union, ITemporaryFrameCleanup cleanup,
             IVideoProcessing video, IVideoRetirement videoRetirement, IRepresentationQualification qualifier,
