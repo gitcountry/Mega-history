@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Text;
 using System.Text.Json;
 using Xunit;
 using Xunit.Abstractions;
@@ -44,7 +45,10 @@ namespace Mega.Tests.ProductGoals
         [Fact]
         public void ControlledLiveMemberExit_KeepsItsExactIdentity_InThePublishedShippingRows()
         {
-            var runnerCase = new StockRunnerCase();
+            var runnerCase = StockRunnerCase.OwnStage();
+            var policy = new List<string>(StockRunnerCase.EvidenceSettings);
+            policy.Insert(policy.Count - 1, "obligation=BrowserDiagnostics,Required,run");
+            File.WriteAllText(runnerCase.SettingsFile, string.Join("\n", policy) + "\n", new UTF8Encoding(false));
             SlimRun run = runnerCase.Run(
                 StockRunnerCase.Step("make"),
                 StockRunnerCase.Step("call", "BeginExecution", "bp-attempt-1", "", "bp-invocation-1",
@@ -150,6 +154,11 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal("Found", answer.GetProperty("status").GetString());
                 Assert.Equal("Published", answer.GetProperty("readiness").GetProperty("kind").GetString());
                 JsonElement body = answer.GetProperty("overview");
+                JsonElement diagnostics = Assert.Single(body.GetProperty("completeness").GetProperty("items").EnumerateArray(),
+                    item => item.GetProperty("source").GetString() == "BrowserDiagnostics");
+                Assert.Equal("Required", diagnostics.GetProperty("requirement").GetString());
+                Assert.Equal("Missing", diagnostics.GetProperty("standing").GetString());
+                Assert.True(long.Parse(diagnostics.GetProperty("missing").GetString(), CultureInfo.InvariantCulture) > 0);
                 JsonElement terminal = body.GetProperty("terminal");
                 Assert.Equal("Failed", terminal.GetProperty("outcome").GetString());
                 JsonElement basis = terminal.GetProperty("basis");

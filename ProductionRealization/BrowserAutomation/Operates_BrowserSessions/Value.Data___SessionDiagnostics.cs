@@ -44,9 +44,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 
     //◆ BoundInference:
     //◆   From:       Session diagnostics reading
-    //◆   Warrants:   Events follow the durable cursor and can outlive retirement. Observed means a callback was taken
-    //◆               with no observed loss or disconnect; Interrupted records one after collection began. NotCollected
-    //◆               means no console or page-error callback was taken. An empty Events does not establish absence.
+    //◆   Warrants:   Events follow the durable cursor and can outlive retirement. NotApplicable precedes attachment.
+    //◆               Observed covers the attached prefix without a recorded loss; Interrupted records a loss in it.
+    //◆               An empty Events alone does not establish absence.
     //◆ BoundInference:
     //◆   From:       Diagnostic counters
     //◆   Warrants:   Received counts entered callbacks; Dropped counts refused or unaccounted callbacks; DroppedBytes

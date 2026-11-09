@@ -103,7 +103,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private readonly BrowserDiagnosticWindow _consoleWindow = new BrowserDiagnosticWindow();
         private long _diagnosticSequence;
         private int _consoleActing;
-        private bool _consoleEverAttached;
+        private bool _diagnosticsEverAttached;
         //◆ Invariant:    Fold counts before renewing console retention; acknowledgement cannot erase prior omissions.
         private long _consoleReceivedFolded;
         private long _consoleDroppedFolded;
@@ -380,9 +380,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 ConsoleWindowCounts counts = _consoleWindow.ReadConsole();
                 //◆ BoundInference:
                 //◆   From:       Console collection standing
-                //◆   Warrants:   An entered callback establishes collection. An observed loss or disconnect interrupts
-                //◆               it. Drops remain disclosed omissions.
-                DiagnosticsCollection collection = !_consoleEverAttached ? DiagnosticsCollection.NotCollected
+                //◆   Warrants:   An attached observer covers the application interval even without events. A loss or
+                //◆               disconnect interrupts it. Drops remain disclosed omissions.
+                DiagnosticsCollection collection = !_diagnosticsEverAttached ? DiagnosticsCollection.NotApplicable
                     : _losses != 0 || _disconnect.Disconnected ? DiagnosticsCollection.Interrupted
                     : DiagnosticsCollection.Observed;
                 long last = kept.Count == 0 ? afterSequence : kept[kept.Count - 1].Sequence;
@@ -1854,6 +1854,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             {
                 acting = ActingLocked();
                 if (acting != 0 || _opens != 0) return false;
+                foreach (SdkPage page in _pages) page.SettleDiagnosticClose(final: true);
                 _evidenceCallbacksClosed = true;
                 return true;
             }
@@ -2045,10 +2046,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             lock (_gate) _callbacks--;
         }
 
-        private int Losses()
-        {
-            lock (_gate) return _losses;
-        }
 
         //◇ CiteReliedOnFact:
         //◇   Source:     Pinned Playwright SDK
@@ -2139,7 +2136,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             private string _association;
             private int _httpCallbacks;
             private int _consoleCallbacks;
-            private bool _httpAttached;
+            private bool _diagnosticsAttached;
             private bool _windowAttachedAtStart;
             private bool _identityExact = true;
             private const string ScreencastFrameEvent = "Page.screencastFrame";
@@ -2150,6 +2147,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             private ProviderPageClosure _closure = new ProviderPageClosure(false, null);
             private bool _closing;
             private bool _closureDuringOwnClose;
+            private bool _closeCoverageSettled;
             private bool _crashed;
             private Task _close;
             private SessionRef _session;
@@ -2173,18 +2171,23 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 _page = page;
                 _diagnosticSession = session;
                 _diagnosticWindow = new BrowserDiagnosticWindow();
-                StartDiagnosticWindow("establish", HttpTime());
                 page.Response += OnResponse;
                 page.Console += OnConsole;
                 page.PageError += OnPageError;
                 page.Close += OnClose;
                 page.Crash += OnCrash;
                 context.Close += OnContextClosed;
-                _httpAttached = true;
-                _operationEverAttached = true;
-                _spanLosses = owner.Losses();
-                _operationLosses = _spanLosses;
-                _operationAttached = false;
+                ObservationTime attached = HttpTime();
+                lock (owner._gate)
+                {
+                    _diagnosticsAttached = true;
+                    owner._diagnosticsEverAttached = true;
+                    _operationEverAttached = true;
+                    _spanLosses = owner._losses;
+                    _operationLosses = _spanLosses;
+                    _operationAttached = _attached && !owner._disconnect.Disconnected;
+                    StartDiagnosticWindow("establish", attached);
+                }
             }
 
             public ProviderOperationOutcome Execute(CommandIntent intent, string authoredTarget, string value, MonotonicCut cut, CancellationToken cancellation)
@@ -2574,13 +2577,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
             //◆ BoundInference:
             //◆   From:       Opening diagnostics
-            //◆   Warrants:   Read the establishment prefix without sealing it. Late attachment is partial.
+            //◆   Warrants:   Read the attached establishment prefix without sealing it.
             //◆   LeavesOpen: Whether later SDK work joins.
             internal ProviderDiagnostics OpeningDiagnostics()
             {
                 DiagnosticsCollection collection;
                 ImmutableArray<DiagnosticEntry> entries = TakeEntries(out collection);
-                return new ProviderDiagnostics(entries, _operationEverAttached ? DiagnosticsCollection.Interrupted : collection);
+                return new ProviderDiagnostics(entries, collection);
             }
 
             public ProviderDiagnostics EndOperationSpan()
@@ -2590,7 +2593,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 {
                     SealDiagnosticWindow(observed, "returned-snapshot");
                     DiagnosticsCollection collection = !_operationEverAttached ? DiagnosticsCollection.NotCollected
-                        : !_operationAttached || !_attached || _owner._disconnect.Disconnected || _owner._losses != _operationLosses ? DiagnosticsCollection.Interrupted : DiagnosticsCollection.Observed;
+                        : !_operationAttached || DiagnosticsInterruptedSince(_operationLosses) ? DiagnosticsCollection.Interrupted : DiagnosticsCollection.Observed;
                     var entries = new DiagnosticEntry[_entries.Count - _cursor];
                     for (int at = 0; at < entries.Length; at++) entries[at] = _entries[_cursor + at];
                     _entries.Clear();
@@ -2618,15 +2621,33 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 Ended cast = AwaitCast(cut, cancellation);
                 int running = CastActing();
                 bool closedContext;
-                lock (_owner._gate) closedContext = _contextClosed;
-                bool done = ended == Ended.Completed && cast == Ended.Completed && running == 0 && close != null && (close.Status == TaskStatus.RanToCompletion || closedContext);
                 lock (_owner._gate)
                 {
-                    if (done && _closureDuringOwnClose && !_crashed) _closure = new ProviderPageClosure(false, null);
+                    closedContext = _contextClosed;
+                    SettleDiagnosticClose(final: false);
                 }
+                bool done = ended == Ended.Completed && cast == Ended.Completed && running == 0 && close != null && (close.Status == TaskStatus.RanToCompletion || closedContext);
                 if (done) return new ProviderCloseOutcome(ProviderStatus.Done, 0);
                 if (ended == Ended.Completed && cast == Ended.Completed && close != null && close.Status != TaskStatus.RanToCompletion) return new ProviderCloseOutcome(_owner.Disconnected() ? ProviderStatus.Closed : ProviderStatus.Failed, running);
                 return new ProviderCloseOutcome(ended == Ended.Cancelled || cast == Ended.Cancelled ? ProviderStatus.Unknown : ProviderStatus.Expired, running);
+            }
+
+            internal void SettleDiagnosticClose(bool final)
+            {
+                if (_closeCoverageSettled || _close == null || !_close.IsCompleted) return;
+                bool joined = JoinedOwnContextClose();
+                if (!joined && !final && _close.Status == TaskStatus.RanToCompletion) return;
+                _closeCoverageSettled = true;
+                if (joined && _closureDuringOwnClose) _closure = new ProviderPageClosure(false, null);
+                if (!joined && !_crashed && !_owner._disconnect.Disconnected && (_attached || _closureDuringOwnClose))
+                    _owner._losses++;
+                _closureDuringOwnClose = false;
+            }
+
+            private bool JoinedOwnContextClose()
+            {
+                return _close != null && _close.Status == TaskStatus.RanToCompletion && _contextClosed
+                    && !_crashed && !_owner._disconnect.Disconnected;
             }
 
             public ProviderPageClosure ReadPageClosed()
@@ -2675,6 +2696,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             internal int ActingLocked()
             {
                 int acting = _castCallbacks;
+                if (_closing && _close == null) acting++;
                 if (_castStop != null && !_castStop.IsCompleted) acting++;
                 if (_castDetach != null && !_castDetach.IsCompleted) acting++;
                 if (_reserved && !_ended) acting++;
@@ -2945,7 +2967,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆               without inventing a correlation key.
             private void OnResponse(object sender, IResponse args)
             {
-                lock (_owner._gate) { if (!_owner.EnterEvidenceCallback()) return; _httpCallbacks++; }
+                lock (_owner._gate) { if (!_diagnosticsAttached || !_owner.EnterEvidenceCallback()) return; _httpCallbacks++; }
                 bool accounted = false;
                 try
                 {
@@ -3001,7 +3023,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (_windowOrdinal == long.MaxValue) _identityExact = false;
                 else _windowOrdinal++;
                 _association = association;
-                _windowAttachedAtStart = _httpAttached && _attached && !_owner._disconnect.Disconnected;
+                _windowAttachedAtStart = _diagnosticsAttached && _attached && !_owner._disconnect.Disconnected;
                 _diagnosticWindow.Reset();
                 _entries.Add(new DiagnosticEntry(HttpCollectionKind, CollectionMessage(false, "attached", observed), 0, observed));
             }
@@ -3070,7 +3092,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                             writer.WriteNumber("retainedBytes", counts.RetainedBytes); writer.WriteNumber("lastResponseOrdinal", _responseOrdinal);
                             writer.WriteNumber("callbacksAtCut", _httpCallbacks);
                             writer.WriteBoolean("countsExact", counts.Exact && _identityExact && _httpCallbacks == 0);
-                            writer.WriteBoolean("interrupted", !_windowAttachedAtStart || !_attached || _owner._disconnect.Disconnected || _owner._losses != _operationLosses || _httpCallbacks != 0);
+                            writer.WriteBoolean("interrupted", !_windowAttachedAtStart || DiagnosticsInterruptedSince(_operationLosses) || _httpCallbacks != 0);
                             writer.WriteBoolean("timeKnown", observed != null); writer.WriteString("closeReason", reason);
                         }
                         writer.WriteEndObject(); writer.Flush();
@@ -3112,7 +3134,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◇   Because:    Renewing that budget at a page’s operation boundary could discard unacknowledged events.
             private void Record(string kind, string text)
             {
-                lock (_owner._gate) { if (!_owner.EnterEvidenceCallback()) return; _consoleCallbacks++; _owner._consoleActing++; _owner._consoleEverAttached = true; }
+                lock (_owner._gate)
+                {
+                    if (!_diagnosticsAttached || !_owner.EnterEvidenceCallback()) return;
+                    _consoleCallbacks++;
+                    _owner._consoleActing++;
+                }
                 bool accounted = false;
                 try
                 {
@@ -3170,21 +3197,26 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 Closed(true);
             }
 
-            //◆ Invariant:    A crash takes precedence over an earlier page Close event.
+            //◆ Invariant: A crash takes precedence. An ordinary close during owned close waits for context join.
             private void Closed(bool crash)
             {
-                if (!_owner.EnterEvidenceCallback()) return;
+                bool duringOwnClose;
+                lock (_owner._gate)
+                {
+                    if (!_owner.EnterEvidenceCallback()) return;
+                    duringOwnClose = _closing && !crash;
+                }
                 try
                 {
                     ClockReading reading = _owner._observation.ReadClock();
                     lock (_owner._gate)
                     {
-                        _owner._losses++;
                         _attached = false;
                         if (crash) _crashed = true;
-                        if (_closure.Closed) return;
+                        if (!duringOwnClose) _owner._losses++;
+                        if (_closure.Closed || duringOwnClose && JoinedOwnContextClose()) return;
                         _closure = new ProviderPageClosure(true, reading == null ? null : reading.Observed);
-                        _closureDuringOwnClose = _closing && !crash;
+                        _closureDuringOwnClose = duringOwnClose && !_closeCoverageSettled;
                     }
                 }
                 finally
@@ -3243,12 +3275,16 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     var taken = new DiagnosticEntry[_entries.Count - _cursor];
                     for (int at = 0; at < taken.Length; at++) taken[at] = _entries[_cursor + at];
                     _cursor = _entries.Count;
-                    bool interrupted = _owner._losses != _spanLosses;
-                    bool attached = _attached && !_owner._disconnect.Disconnected;
-                    collection = !attached && !interrupted ? DiagnosticsCollection.NotCollected : interrupted ? DiagnosticsCollection.Interrupted : DiagnosticsCollection.Observed;
+                    collection = DiagnosticsInterruptedSince(_spanLosses) ? DiagnosticsCollection.Interrupted : DiagnosticsCollection.Observed;
                     _spanLosses = _owner._losses;
                     return ImmutableArray.Create(taken);
                 }
+            }
+
+            private bool DiagnosticsInterruptedSince(int losses)
+            {
+                return _owner._losses != losses || _owner._disconnect.Disconnected || _crashed
+                    || (!_attached && !_closureDuringOwnClose && !(_closeCoverageSettled && !_closure.Closed));
             }
 
             private static bool Viewport(string value, out int width, out int height)
