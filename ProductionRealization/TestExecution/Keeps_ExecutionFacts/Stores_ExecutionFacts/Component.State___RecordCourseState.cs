@@ -136,9 +136,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         //◆ The Evidence extent that same accepted row bound, kept beside the Commands one because a course that
         //◆  reopened a finalized record holds no Evidence prefix of its own, and this is the only extent its
-        //◆  publication may name. Null means, and means only, that the accepted row bound no Evidence: the caller
-        //◆  supplies it from that row alone, and a finalized row whose body did not decode is damage that latches
-        //◆  neither extent, so an absence here is never a reading somebody failed to take.
+        //◆  publication may name. Two callers supply it: a replay takes it from that row's own decoded body, and an
+        //◆  append supplies this course's accepted prefix, which Finalizable has just proved equal to that row's
+        //◆  extent or SealExistingEvidence has just accepted from it -- so that equality is this latch's own
+        //◆  precondition. Null means, and means only, that the accepted row bound no Evidence, and a finalized row
+        //◆  whose body did not decode is damage that latches neither extent, so an absence here is never a reading
+        //◆  somebody failed to take.
         internal RecordPrefix FinalizedEvidence { get { return _finalizedEvidence; } }
 
         //◆ First finalized boundary wins, like the terminal latch: an exact retry converges on the accepted row and

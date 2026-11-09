@@ -930,6 +930,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             if (finalized.Terminal.Kind != accepted.Basis.Kind
                 || !string.Equals(finalized.Terminal.FactId, accepted.Basis.FactId))
                 return Answer(FactWriteStatus.Refused, RecordFault.ForeignBinding);
+            //◇ Not a redundant second check of the supplied extent: the accepted row's Evidence latch is filled from
+            //◇  this same course prefix, so proving them equal here is what makes that latch the row's own extent.
             RecordPrefix evidence = _state.Prefix(RecordStream.Evidence);
             if (evidence == null
                 ? finalized.Evidence != null

@@ -6238,9 +6238,10 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         //◆ The post-seal state is new: this course holds an accepted Evidence prefix while holding no Evidence write
-        //◆ handle at all. Two EXISTING consumers read that prefix and were authored when a fresh course's was always
-        //◆ null — the handoff's own prefix law and the publication's Evidence prerequisite. Both must now bind the
-        //◆ real sealed extent rather than conflict against null, and neither may assume a writable file.
+        //◆ handle at all. Two EXISTING consumers were authored when a fresh course's was always null — the handoff's
+        //◆ own prefix law, which reads that prefix, and the finalized row's own Evidence latch, which this course
+        //◆ fills from it and the publication then compares against. Both must now bind the real sealed extent rather
+        //◆ than conflict against null, and neither may assume a writable file.
         //◇ Discriminating rather than vacuous: the same handoff, with the same supplied prefix, conflicts BEFORE the
         //◇ seal on this very course, so what changes the answer is the sealed prefix and nothing else.
         [Fact]
@@ -6357,6 +6358,16 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(RecordOpenStatus.Opened, reopened.Status);
                 Assert.Null(reopened.Evidence);
 
+                //◆ That this course holds no Evidence prefix of its own is observed through the record's own law
+                //◆ rather than asserted about the answer's field: a finalized record holding no Evidence handle
+                //◆ refuses to acquire one, and the sample is the family an accepted capture closure leaves writable,
+                //◆ so this refusal is that law and nothing else. No Evidence byte is written to reach it.
+                FactWriteAnswer late = freshCapture.RecordSample(arrangement.Sample("tick-BH-late", 19.5),
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Refused, late.Status);
+                Assert.Equal(RecordFault.Closed, late.Fault);
+                Assert.Equal(evidenceBytes, new FileInfo(arrangement.EvidencePath).Length);
+
                 //◆ Independently read: the finalized row stands and bound exactly the staged Evidence extent, and no
                 //◆ row of any kind follows it, so this record holds no publication of either scope yet.
                 SourceRead before = freshRead.ReadSources(arrangement.Root, arrangement.Binding, arrangement.Cut(),
@@ -6385,7 +6396,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     CancellationToken.None).Status);
                 Assert.Equal(afterLocal, new FileInfo(arrangement.CommandsPath).Length);
 
-                //◆ A grown extent: the same source, sequence and chain, one byte further on.
                 FactWriteAnswer grown = freshWork.RecordPublication(arrangement.Publication("pub-BH-grown",
                     before.FinalizedCommands, new RecordPrefix(arrangement.Binding, RecordStream.Evidence,
                         evidence.SourceId, evidence.End + 1L, evidence.LastSequence, evidence.ChainDigest),
@@ -6394,7 +6404,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Conflict, grown.Status);
                 Assert.Equal(RecordFault.ForeignBinding, grown.Fault);
 
-                //◆ A foreign source at the very same extent.
                 FactWriteAnswer foreign = freshWork.RecordPublication(arrangement.Publication("pub-BH-foreign",
                     before.FinalizedCommands, new RecordPrefix(arrangement.Binding, RecordStream.Evidence,
                         "another-executions-source", evidence.End, evidence.LastSequence, evidence.ChainDigest),
@@ -6403,7 +6412,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Conflict, foreign.Status);
                 Assert.Equal(RecordFault.ForeignBinding, foreign.Fault);
 
-                //◆ A re-chained extent: the same end and sequence over a different chain digest.
                 FactWriteAnswer rechained = freshWork.RecordPublication(arrangement.Publication("pub-BH-rechained",
                     before.FinalizedCommands, new RecordPrefix(arrangement.Binding, RecordStream.Evidence,
                         evidence.SourceId, evidence.End, evidence.LastSequence, "a-different-chain-digest"),
@@ -6483,8 +6491,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆ The reopened row that bound NO Evidence at all: the only admitted publication prefix is still an absent
         //◆ one, and a claimed extent is still a conflict. That absence is the truthful absence of a source this
         //◆ execution never had, and it is the accepted row's own, never a reading this course failed to take.
-        //◇ The control for the case above: a correction that let a reopened course accept any extent, or that read
-        //◇ an unlatched or undecoded absence as "the row bound none", would have to pass this Fact too.
+        //◇ The control for the case above: a correction that let a reopened course accept any extent would have to
+        //◇ pass this Fact too.
         [Fact]
         public void Publication_StillAdmitsOnlyAnAbsentEvidencePrefix_WhenTheReopenedFinalizedRowBoundNone()
         {
