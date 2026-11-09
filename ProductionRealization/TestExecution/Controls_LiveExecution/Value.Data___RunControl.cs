@@ -382,7 +382,8 @@ namespace Mega.TestExecution.Controls_LiveExecution
     //◆   Excludes:   A transport write, runner receipt or any established terminal delivery.
     //◆ Meaning:
     //◆   From:       NoOutstanding.
-    //◆   Warrants:   No open request dispatches that operation now, or another answer already won it.
+    //◆   Warrants:   No script operation of that identity is dispatching now — the runner may be idle or already in
+    //◆               its own cleanup — or another answer already won it.
     //◆   Excludes:   Established delivery and established non-delivery alike.
     //◆ Meaning:
     //◆   From:       ChannelGone.

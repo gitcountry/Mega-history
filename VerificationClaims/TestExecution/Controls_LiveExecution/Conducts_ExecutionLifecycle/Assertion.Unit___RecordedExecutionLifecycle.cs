@@ -86,25 +86,26 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
         //◆ Meaning:
         //◆   From:       The bare lifecycle standing and the public End case below.
-        //◆   Warrants:   First closure is retained even when its observed time is unestablished.
+        //◆   Warrants:   First closure is retained even when its observed time is unestablished, and only the call
+        //◆               that performed it reports so.
         [Fact]
-        public void CloseAdmission_FreezesItsFirstClosureIncludingAnUnestablishedOne()
+        public void CloseAdmission_FreezesItsFirstClosureIncludingAnUnestablishedOne_AndOnlyThatCallReportsIt()
         {
             LifecycleStanding unknownFirst = new LifecycleStanding();
-            unknownFirst.CloseAdmission(null);
+            Assert.True(unknownFirst.CloseAdmission(null));
             Assert.Equal(LifecyclePhase.Ending, unknownFirst.ReadPhase());
             Assert.Null(unknownFirst.ReadAdmissionClosure());
-            unknownFirst.CloseAdmission(LifecycleValues.At(70000000L));
+            Assert.False(unknownFirst.CloseAdmission(LifecycleValues.At(70000000L)));
             Assert.Null(unknownFirst.ReadAdmissionClosure());
             Assert.Equal(LifecyclePhase.Ending, unknownFirst.ReadPhase());
 
             ObservationTime established = LifecycleValues.At(50000000L);
             LifecycleStanding knownFirst = new LifecycleStanding();
-            knownFirst.CloseAdmission(established);
+            Assert.True(knownFirst.CloseAdmission(established));
             Assert.Same(established, knownFirst.ReadAdmissionClosure());
-            knownFirst.CloseAdmission(LifecycleValues.At(70000000L));
+            Assert.False(knownFirst.CloseAdmission(LifecycleValues.At(70000000L)));
             Assert.Same(established, knownFirst.ReadAdmissionClosure());
-            knownFirst.CloseAdmission(null);
+            Assert.False(knownFirst.CloseAdmission(null));
             Assert.Same(established, knownFirst.ReadAdmissionClosure());
             Assert.Equal(LifecyclePhase.Ending, knownFirst.ReadPhase());
         }

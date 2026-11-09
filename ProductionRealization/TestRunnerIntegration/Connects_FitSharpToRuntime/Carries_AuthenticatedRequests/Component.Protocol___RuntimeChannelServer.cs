@@ -96,7 +96,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         //◆               envelope bound and Undelivered rule.
         //◆ Meaning:
         //◆   From:       NoOutstanding.
-        //◆   Warrants:   No open request dispatches that operation now, or another answer already won it.
+        //◆   Warrants:   No script operation of that identity is dispatching now — the runner may be idle or already
+        //◆               in its own cleanup — or another answer already won it.
         //◆   Excludes:   Delivery, non-delivery or a terminal's durability.
         public ScriptStopAnswer AnswerTimeout(ScriptStopRequest request)
         {
@@ -134,9 +135,13 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         //◆               answer is replayed as the same answer without dispatching later Activate. Execute, End and
         //◆               AwaitRelease remain available for the failed binding's exit.
         //◆ Invariant:    A valid decode names on the open request the operation identity that frame dispatches, before
-        //◆               its callee is reached: Activate's invocation, which is known before any binding is
-        //◆               published, and the exact decoded binding otherwise. A refused, replayed, Observe or unknown
-        //◆               frame names nothing, so no stop is associated with it.
+        //◆               its callee is reached, for the two script operations a runner waits on: Activate's
+        //◆               invocation, which is known before any binding is published, and the authored line's exact
+        //◆               decoded binding. A refused, replayed, Observe or unknown frame names nothing.
+        //◆ Invariant:    End and AwaitRelease name nothing, because they are the runner's own cleanup and an
+        //◆               out-of-band script timeout is not their answer. That holds even when End is where the
+        //◆               lapse is first observed. Their ordinary, malformed and valid decode paths are unchanged,
+        //◆               and the first-answer gate still protects whichever answer wins.
         private void OnRequest(ChannelFrame frame, long receiptTimestamp)
         {
             ImmutableArray<byte> payload = Answer(frame, new MonotonicCut(receiptTimestamp, _exchangeBudget));
@@ -193,12 +198,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                 case ChannelFrameKind.End:
                     EndRequest end = _codec.DecodeEnd(frame.Payload, frame.RequestId, cut);
                     if (end == null) return _codec.EncodeEndAnswer(new EndAnswer(EndStatus.Refused, null, true, ImmutableArray<ReleaseBlocker>.Empty, null));
-                    _requests.ScopeDispatch(frame.RequestId, null, end.Binding);
                     return _codec.EncodeEndAnswer(_run.End(end, CancellationToken.None));
                 case ChannelFrameKind.AwaitRelease:
                     AwaitReleaseRequest release = _codec.DecodeAwaitRelease(frame.Payload, cut);
                     if (release == null) return _codec.EncodeReleaseAnswer(new ReleaseAnswer(ReleaseStatus.Refused, ImmutableArray<ReleaseBlocker>.Empty, null));
-                    _requests.ScopeDispatch(frame.RequestId, null, release.Binding);
                     return _codec.EncodeReleaseAnswer(_run.AwaitRelease(release, CancellationToken.None));
                 default:
                     return ImmutableArray<byte>.Empty;

@@ -1362,12 +1362,15 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //◆   Do:         Latch the first observed or unestablished admission cutoff, request all source stops and
         //◆               retain the original ending cause. Later closes cannot restamp the cutoff or replace an elected
         //◆               cause.
+        //◆ Invariant:    Only the close that actually performed the latch offers the runner's timeout answer, so one
+        //◆               lapse is reported once however it is discovered. Every End reaches this and the retained
+        //◆               cut stays lapsed once it has lapsed, so an ungated offer would repeat on every later End.
         private void CloseAdmissionAndStopSources(ActivationSnapshot activation, MonotonicCut cut,
             CancellationToken cancellation)
         {
             ClockReading reading = ReadClockQuietly();
             ObservationTime observed = reading != null ? reading.Observed : null;
-            _state.CloseAdmission(observed);
+            bool firstClose = _state.CloseAdmission(observed);
             ObservationTime cutoff = _state.ReadAdmissionClosure();
             MonotonicCut? retainedCut = LiveExecutionCut();
             bool lapsed = reading != null && retainedCut.HasValue
@@ -1377,7 +1380,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             RequestDeadlineStopQuietly();
             if (cutoff != null)
                 _state.RetainEndingCause(EndingCause(activation, lapsed, cutoff));
-            if (lapsed) AnswerRunnerTimeout(activation, intervened, cutoff);
+            if (lapsed && firstClose) AnswerRunnerTimeout(activation, intervened, cutoff);
         }
 
         //◆ Invariant:    A wake follows an actual lapse of the original cut. End independently reads that same cut. The
