@@ -1,4 +1,4 @@
-//◆ Build and authenticate one chained record frame, and separate a complete frame, clean end, torn tail and damage.
+//◆ Scope:        Authenticate a chained frame and distinguish complete, clean end, torn tail and damage.
 //◆ Best-known arts: length-framed append records; hash-chained log authentication; forward-only decoding.
 //◇ Minimal sufficiency: one fixed head and trailing chain digest, one format for both streams, no index or sidecar.
 using System;
@@ -12,21 +12,20 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 {
     internal static class RecordFraming
     {
-        //◆ "MRF1" read as one little-endian int32: the first four bytes of every frame of either stream.
+        //◆ Invariant:    Every frame starts with little-endian MRF1.
         internal const int FrameMagic = 0x3146524D;
-        //◆ The head is magic, payload length and sequence; the payload follows, then the 32-byte chain digest.
+        //◆ Invariant:    The fixed head carries magic, payload length and sequence. The payload is followed by the
+        //◆               32-byte chain digest.
         internal const int HeadBytes = 16;
         internal const int DigestBytes = 32;
         internal const int OverheadBytes = HeadBytes + DigestBytes;
-        //◆ The chain starts from 32 zero bytes, so the first frame's digest already covers only its own bytes and no
-        //◆  reader needs an out-of-band genesis value.
+        //◆ Invariant:    The chain starts from 32 zero bytes and needs no external genesis value.
         internal const string GenesisChainDigest =
             "0000000000000000000000000000000000000000000000000000000000000000";
 
         internal static long FrameBytes(int payloadLength) { return (long)HeadBytes + payloadLength + DigestBytes; }
 
-        //◆ The complete frame bytes, the chain through it and its own payload identity. Precondition:
-        //◆  previousChainDigest is 64 lowercase hex characters, which is what this operation itself returns.
+        //◆ Precondition: The previous chain digest is exactly 64 lowercase hexadecimal characters.
         internal static BuiltFrame Build(string previousChainDigest, long sequence, ImmutableArray<byte> payload)
         {
             byte[] payloadBytes = new byte[payload.Length];
@@ -55,8 +54,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return new BuiltFrame(ImmutableArray.Create(frame), HexText.Of(chain), PayloadDigest(payload));
         }
 
-        //◆ The identity of a canonical payload alone, independent of its position in the chain: an exact retry of the
-        //◆  same key converges on an equal payload digest, and any changed field conflicts.
+        //◆ Meaning:
+        //◆   From:       The payload digest.
+        //◆   Warrants:   It identifies canonical payload independently of chain position. An exact retry of the same
+        //◆               key converges, and changed payload conflicts.
         internal static string PayloadDigest(ImmutableArray<byte> payload)
         {
             byte[] payloadBytes = new byte[payload.Length];
@@ -66,9 +67,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return HexText.Of(hash);
         }
 
-        //◆ Judge the fixed head alone: no bytes is End, fewer than HeadBytes is a torn tail, and a wrong magic,
-        //◆  negative field or a frame larger than the configured row bound is damage. A declared length is never
-        //◆  trusted for allocation before this refusal.
+        //◆ Invariant:    An empty fixed head is End, a short head is torn, and bad magic, negative fields or oversize
+        //◆               are damage. Validate length before allocation.
         internal static FrameHeadScan ScanHead(ImmutableArray<byte> head, long maximumFrameBytes)
         {
             if (head.IsDefault || head.Length == 0) return new FrameHeadScan(FrameScanOutcome.End, 0, 0);
@@ -82,8 +82,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return new FrameHeadScan(FrameScanOutcome.Frame, payloadLength, sequence);
         }
 
-        //◆ Authenticate the declared payload and trailing digest against the chain. Fewer bytes than declared is a
-        //◆  torn tail; all bytes present with a digest that does not hold is committed damage.
+        //◆ Invariant:    A short declared payload or digest is a torn tail. Present bytes that fail authentication are
+        //◆               committed damage.
         internal static FrameScan Authenticate(string previousChainDigest, ImmutableArray<byte> head,
             ImmutableArray<byte> tail, int payloadLength)
         {
@@ -104,10 +104,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 payload);
         }
 
-        //◆ Authenticate one already accepted row read back at its own locator: its head must declare exactly that
-        //◆  row's length and sequence, and its payload bytes must hash to exactly that row's canonical identity.
-        //◆  ChainDigest is null here on purpose: the chain through this row was established when the row was accepted
-        //◆  or when the stream was replayed, and this operation re-establishes the payload's identity, not the chain.
+        //◆ Meaning:
+        //◆   From:       Accepted-row readback.
+        //◆   Warrants:   It re-establishes the exact payload at its accepted length, sequence and digest.
+        //◆   Excludes:   A new chain proof. ChainDigest is null because acceptance or replay already established it.
         internal static FrameScan AuthenticateRow(ImmutableArray<byte> head, ImmutableArray<byte> tail, RecordRow row,
             long maximumFrameBytes)
         {
@@ -141,8 +141,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return low | high << 32;
         }
 
-        //◆ Precondition: a chain digest is exactly 64 lowercase hex characters; anything else is a caller defect, not
-        //◆  a decoding outcome, because every value here comes from this unit's own HexText.Of call.
+        //◆ Precondition: A chain digest is exactly 64 lowercase hexadecimal characters produced by this unit.
         private static byte[] DigestOf(string chainDigest)
         {
             if (chainDigest == null || chainDigest.Length != DigestBytes * 2)

@@ -1,4 +1,4 @@
-//◆ Checks registration under the original cut: only StillRunning admits; other answers release the pin.
+//◆ Scope:        Checks registration under the original cut: only StillRunning admits; other answers release the pin.
 //◆ Best-known arts: boundary-value tests; explicit ownership accounting.
 //◇ Minimal sufficiency: one controlled exit observation; no native-process inference.
 using System.Linq;
@@ -29,8 +29,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        //◇ A port that keeps its contract answers Expired once the cut it was given has lapsed; a live
-        //◇  process under an open caller cut is then still admitted.
+        //◇ Reason:
+        //◇   Choice:     Use a port result derived from the original cut and a healthy live twin.
+        //◇   Because:    A port that keeps its contract answers Expired once the cut it was given has lapsed; a live
+        //◇               process under an open caller cut is then still admitted.
         [Fact]
         public void Register_AdmitsALiveProcess_WhenTheObservationHonoursItsCut()
         {
@@ -44,9 +46,12 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(77, o.Processes.ReadMembers(o.Scope).Members.Single().Pid);
         }
 
-        //◇ The lapse lands inside Pin, where the handoff answers an Expired snapshot and the slot releases
-        //◇  the pin, and inside ObserveSelf, where Register checks the cut again before its observation and releases
-        //◇  the delivered pin itself. Neither observes, and each pin is released untouched.
+        //◇ Reason:
+        //◇   Choice:     Place lapse both in Pin and in the later ObserveSelf step.
+        //◇   Because:    The lapse lands inside Pin, where the handoff answers an Expired snapshot and the slot
+        //◇               releases the pin, and inside ObserveSelf, where Register checks the cut again before its
+        //◇               observation and releases the delivered pin itself. Neither observes, and each pin is released
+        //◇               untouched.
         [Fact]
         public void Register_LapseBeforeObservation_AnswersExpired_WithoutObserving_AndReleasesThePin()
         {

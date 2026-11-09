@@ -1,4 +1,4 @@
-//◆ One exact merged job's selected frame bindings and the native verification observation; no durable completion claim.
+//◆ Scope:        Carry exact selected frame bindings and a native verification observation for one merged job.
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
@@ -9,22 +9,28 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
 {
     public enum VideoProcessingStatus { Verified, Pending, Irrecoverable, Busy, Refused, Uncertain, Unavailable, Expired, Cancelled }
 
-    //◆ Persisted rule for this encoder's single video track with declared Baseline AVC, named here at its own
-    //◆  producer. Already recorded artifacts carry these exact bytes, so a changed rule would take a new id.
+    //◆ Invariant:    This persisted rule names one video track with declared Baseline AVC. A changed rule takes a new
+    //◆               id because existing artifacts carry this id.
     public sealed class VideoRules
     {
         private VideoRules() { }
         public const string Mp4V1RuleId = "mp4-mega-encoder-layout-v1";
     }
 
-    //◆ AttemptEnded is one attempt's own custody, and nothing else: that attempt's native session reached a
-    //◆  terminal ending, its own scratch has an ESTABLISHED absence, its exclusion hold is back with the port
-    //◆  that granted it, and the answering unit retains no session, slot or turn of it. Nothing acts.
-    //◆ It states nothing about the JOB: no verified output, no irrecoverable cause and no claim about a later
-    //◆  attempt. The job is still Pending, and its standing is authored only where a terminal fact is recorded.
-    //◆ What a caller may do with it, and only with it: drop a reservation it holds for THAT job's attempt. An
-    //◆  unconfirmed scratch removal is NOT this reason - it keeps the narrower thing owed and says Unknown -
-    //◆  and NativeTail keeps its own meaning, a possibly acting call whose tail is retained.
+    //◆ Meaning:
+    //◆   From:       Pending with AttemptEnded.
+    //◆   Warrants:   The exact attempt's session ended, scratch absence is established, exclusion was returned, and the
+    //◆               unit holds no turn, slot or session for it. The caller may drop that attempt's reservation.
+    //◆   Excludes:   A verified output, an irrecoverable cause, or a verdict on another attempt. Job standing is
+    //◆               authored by the recorded terminal fact.
+    //◆ Meaning:
+    //◆   From:       Unconfirmed scratch removal after the session ends.
+    //◆   Warrants:   Unknown. The narrower removal remains owed.
+    //◆ Meaning:
+    //◆   From:       NativeTail.
+    //◆   Warrants:   The exact possibly acting call remains held.
+    //◆ Invariant:    Append new public pending reasons without changing existing ordinals. Do not introduce a switch
+    //◆               over this enum.
     public enum VideoPendingReason { None, Cpu, Disk, EncoderBusy, Sharing, IoFailure, Unknown, NativeTail, AttemptEnded }
 
     public enum CleanupOutcome { Removed, AlreadyAbsent, Remaining, RemovalUnconfirmed }
@@ -57,24 +63,24 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
         public ExecutionBinding Binding { get; }
         public VideoJob Job { get; }
         public ImmutableArray<WindowFact> Windows { get; }
-        //◆ This field's whole meaning, for every consumer of it.
-        //◆ Exactly the frame-source losses the caller's own Evidence prefix ESTABLISHED: the extent of each gap
-        //◆  whose producer stated BrowserFrames as its origin and whose kind is Missing. It is not every loss this
-        //◆  execution may have suffered, and it is NOT filtered to this job's windows: which of these extents
-        //◆  falls inside a window is the consumer's own interval judgment.
-        //◆ Empty therefore means "none of THOSE established extents", never that the job was loss-free. A gap of
-        //◆  unknown kind, or one whose origin was never established, is deliberately absent here and stays in the
-        //◆  gap rows for assessment to treat conservatively; a consumer may not read this array's emptiness as
-        //◆  completeness.
-        //◆ A default array is a caller that states nothing at all, which this request may not carry: it is refused
-        //◆  rather than read as none. A caller may NOT use default to mean "unknown gaps exist", because that
-        //◆  refuses the encode forever.
+        //◆ Meaning:
+        //◆   From:       A present Losses array.
+        //◆   Warrants:   Each established Missing gap in the caller's Evidence prefix whose recorded origin is
+        //◆               BrowserFrames. Consumers judge which extents reach their own windows. An empty array
+        //◆               establishes none of those extents.
+        //◆   Excludes:   Completeness. Unknown-kind and unknown-origin gaps remain in Evidence for conservative
+        //◆               assessment.
+        //◆ Precondition:
+        //◆   Requires:   An explicitly present Losses array. A default array is refused and cannot stand for unknown
+        //◆               gaps.
+        //◆   By:         The processing caller.
         public ImmutableArray<MissingExtent> Losses { get; }
         public VideoSpecification Specification { get; }
         public CaptureTerms Capture { get; }
-        //◆ this exact execution's frozen PolicyTerms.Admission, carried unchanged: the thresholds and the
-        //◆  exclusion scope encoding admission decides by. Absent stays unknown through the admission contract,
-        //◆  never a default and never another execution's settings.
+        //◆ Precondition:
+        //◆   Requires:   The exact execution's frozen PolicyTerms.Admission, including thresholds and exclusion scope.
+        //◆               Absence remains unknown.
+        //◆   By:         The processing caller.
         public AdmissionTerms Admission { get; }
         public string AttemptId { get; }
         public string ScratchLocator { get; }

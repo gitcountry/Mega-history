@@ -1,4 +1,4 @@
-//◆ Owns real shipping-command calls, isolated roots and preserved primary/cleanup failures.
+//◆ Scope:        Owns real shipping-command calls, isolated roots and preserved primary/cleanup failures.
 //◆ Best-known arts: exclusive resource acquisition; exception-safe cleanup.
 //◇ Minimal sufficiency: One owned invocation needs no product-private composition.
 using System;
@@ -21,12 +21,12 @@ namespace Mega.Tests.ProductGoals
         private readonly List<string> _publicationRoots = new List<string>();
         private int _runs;
         private bool _retainOriginalEvidence;
-        //◆ Set only when a denied leaf's original DACL could not be confirmably restored. Unlike the evidence
-        //◆  flag above, a successful failure-evidence copy never clears it: Dispose still refuses to delete.
+        //◆ Invariant:    An unconfirmed original DACL restoration keeps deletion forbidden, even after evidence is
+        //◆               copied.
         private string _unrestoredLeaf;
 
-        //◆ Root names may contain spaces; own data/.frames/publication/TEMP exist before child launch.
-        //◆ Native path admission, not a deleted store-specific length quota, decides supported product targets.
+        //◆ Precondition: Own data, frame, publication and TEMP roots before launch. Spaces in names are permitted and
+        //◆               native path admission owns its own limits.
         internal ShippingRuntimeCommand(string dataRootLeaf)
         {
             string parent = Path.GetTempPath().TrimEnd('\\');
@@ -50,8 +50,10 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ Captures the assertion before cleanup so a cleanup fault cannot replace it. Failed cases keep
-        //◆  complete copies of all owned roots, or retain the originals if copying fails. Run already joined its Job.
+        //◆ Duty:
+        //◆   Actor:      Shipping command case.
+        //◆   Do:         Preserve the primary assertion before cleanup. On failure copy all owned roots, or keep the
+        //◆               originals if the copy fails. Run has already joined the Job.
         internal static void WithRoots(string dataRootLeaf, Action<ShippingRuntimeCommand> body)
         {
             ShippingRuntimeCommand command = null;
@@ -78,9 +80,10 @@ namespace Mega.Tests.ProductGoals
             if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
         }
 
-        //◆ Creates one new, empty publication-root folder directly under the platform temp path whose full
-        //◆  path is exactly length characters, and removes it on Dispose. The precondition is that the temp path leaves
-        //◆  room for a name of at least one character; a longer temp path fails the case rather than shortening it.
+        //◆ Precondition:
+        //◆   Requires:   The platform TEMP path leaves at least one character for the owned leaf at the requested full
+        //◆               length.
+        //◆   By:         Fail the arrangement instead of shortening the path.
         internal string PublicationRootOfLength(int length)
         {
             string parent = Path.GetTempPath().TrimEnd('\\');
@@ -91,10 +94,11 @@ namespace Mega.Tests.ProductGoals
             return path;
         }
 
-        //◆ Runs body with file creation denied for this test's own principal on ONE fresh leaf of this case's
-        //◆  owned root, then always restores that leaf's exact original DACL before any root cleanup. An
-        //◆  uncontained or reparse leaf, a denial that never took effect, or a restoration this owner cannot
-        //◆  confirm refuses instead of proceeding; nothing is removed under a state it never established.
+        //◆ Duty:
+        //◆   Actor:      Shipping command case.
+        //◆   Do:         Deny only file creation for the test principal on one new, contained non-reparse leaf.
+        //◆               Positively observe denial. Restore its exact original DACL before root cleanup and retain
+        //◆               custody if restoration is unconfirmed.
         internal void WithCreateDeniedLeaf(Action<string> body)
         {
             string leaf = Path.GetFullPath(NewDirectory(_root, 16, "denied-"));
@@ -105,8 +109,6 @@ namespace Mega.Tests.ProductGoals
                 throw new InvalidOperationException("the denial leaf is a reparse point: " + leaf);
             string original = Directory.GetAccessControl(leaf)
                 .GetSecurityDescriptorSddlForm(AccessControlSections.Access);
-            //◆ Exactly this one leaf, this one principal and the create-file right alone: no inheritance to
-            //◆  children, no parent or sibling, no machine or user policy.
             var denial = new FileSystemAccessRule(WindowsIdentity.GetCurrent().User, FileSystemRights.CreateFiles,
                 InheritanceFlags.None, PropagationFlags.None, AccessControlType.Deny);
             DirectorySecurity denied = Directory.GetAccessControl(leaf);
@@ -140,7 +142,6 @@ namespace Mega.Tests.ProductGoals
 
             if (restoration != null)
             {
-                //◆ Dispose must not delete under a permission state this owner could not confirm.
                 _unrestoredLeaf = leaf;
                 if (primary != null)
                     throw new AggregateException("the denied case failed and its leaf's original permissions "
@@ -151,9 +152,10 @@ namespace Mega.Tests.ProductGoals
             if (primary != null) ExceptionDispatchInfo.Capture(primary).Throw();
         }
 
-        //◆ One probe create-new in this leaf, removed again when it succeeds: the actual observed answer to
-        //◆  whether this principal may create a file there, never a guess read off the DACL text. Any other
-        //◆  failure propagates rather than counting as the denial this case wanted.
+        //◇ Reason:
+        //◇   Choice:     Probe actual file creation on the selected leaf and remove a successfully created file.
+        //◇   Because:    The DACL text cannot establish this principal's access. Other errors do not count as the
+        //◇               intended denial.
         private static bool CreatesFile(string leaf)
         {
             string probe = Path.Combine(leaf, "probe-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".tmp");
@@ -163,8 +165,8 @@ namespace Mega.Tests.ProductGoals
             return true;
         }
 
-        //◆ CreateDirectory's native create-new answer owns the directory; an existing file or directory
-        //◆  is never adopted or later deleted. Retry only name collisions, before any product operation begins.
+        //◆ Invariant:    Only a native create-new directory result grants ownership. Retry a name collision before
+        //◆               product use without adopting or deleting the existing path.
         internal static string NewDirectory(string parent, int leafLength, string prefix)
         {
             if (leafLength < prefix.Length + 1 || leafLength > 255)
@@ -185,52 +187,49 @@ namespace Mega.Tests.ProductGoals
         internal string FailureEvidenceRoot { get; private set; }
         internal string Root { get { return _root; } }
 
-        //◆ The complete process environment the EXE receives: the platform's SystemRoot, this case's TEMP
-        //◆  and TMP, and every RuntimeDeployment setting with an ordinary valid value; a case removes or replaces names
-        //◆  to establish its condition. Nothing of the test host's environment reaches the child.
+        //◆ Scope:
+        //◆   Owns:       Supply this child's selected SystemRoot, TEMP, TMP and valid deployment inputs, with
+        //◆               case-specific removals or substitutions.
+        //◆   Excludes:   Inherited test-host environment or a proof of portability to other profiles.
         internal Dictionary<string, string> CompleteEnvironment()
         {
             string temp = Path.Combine(_root, "temp");
             return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
                 { "SystemRoot", Environment.GetEnvironmentVariable("SystemRoot") },
-                //◆ The platform's own actual SystemDrive, and still only the named platform values: a child
-                //◆ without it resolves CommonApplicationData to empty text, so a producing mode refuses before
-                //◆ it constructs anything. ProgramData and ALLUSERSPROFILE do not stand in for it.
+                //◇ Assumption:
+                //◇   Source:     This Windows child profile.
+                //◇   Fact:       Its actual SystemDrive is needed to resolve CommonApplicationData. ProgramData and
+                //◇               ALLUSERSPROFILE do not stand in for it.
                 { "SystemDrive", Environment.GetEnvironmentVariable("SystemDrive") },
                 { "TEMP", temp },
                 { "TMP", temp },
-                //◆ The three supported deployment inputs. Every budget and capacity, and the initial viewport,
-                //◆ is the runtime's own internal profile now, and the active policy file is derived from this
-                //◆ program's own stage, so none of them appears here. A read that wants a larger or smaller
-                //◆ page asks publicly with --max-items/--max-bytes.
+                //◆ Scope:
+                //◆   Owns:       Three deployment inputs. The runtime profile owns budgets, capacity, viewport and the
+                //◆               stage-derived policy.
+                //◆   Excludes:   Environment knobs for review page size, which is requested publicly with --max-items
+                //◆               and --max-bytes.
                 { "MEGA_DATA_ROOT", DataRoot },
                 { "MEGA_PUBLICATION_ROOT", PublicationRoot },
                 { "MEGA_BROWSER_EXECUTABLE", ExecutablePath },
             };
         }
 
-        //◆ The EXE this test assembly's declared reference copied beside it.
         internal static string ExecutablePath
         {
             get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Executable); }
         }
 
-        //◆ Set when a case needs the runtime's own derived policy file, which the runtime takes from the stage
-        //◆  its package sits in. Run in place, that stage is this build's output folder and the file beside it
-        //◆  would be shared by every case here; so a case that needs one takes a private staged copy of the
-        //◆  package instead, and the default policy published with that stage is its own.
+        //◇ Reason:
+        //◇   Choice:     Use a private copy of the build's package when a case needs the stage-derived policy.
+        //◇   Because:    The policy adjacent to the shared build output would not belong to the case.
         private string _ownStage;
 
-        //◆ A mode that requires the active evidence policy (Live) needs a stage whose adjacent policy file
-        //◆  exists. This stages this build's own runtime package privately, through the same plain copy
-        //◆  StockRunnerCase uses, and runs the EXE from there so the derived file is this case's.
         internal void StagePrivateRuntimePackage()
         {
             _ownStage = StockRunnerCase.StageOwnHostPackage();
         }
 
-        //◆ The policy the runtime will derive for whatever stage this case runs from.
         internal string DerivedSettingsFile
         {
             get { return StockRunnerCase.SettingsFileFor(_ownStage ?? Path.GetDirectoryName(AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\'))); }

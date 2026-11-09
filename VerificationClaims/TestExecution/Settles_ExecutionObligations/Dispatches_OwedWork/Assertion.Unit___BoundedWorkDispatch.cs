@@ -1,4 +1,4 @@
-//◆ Checks one bounded dispatch pass: target first, real Run exclusion, bounded page and disclosed reads.
+//◆ Scope:        Checks one bounded dispatch pass: target first, real Run exclusion, bounded page and disclosed reads.
 //◆ Best-known arts: counted-work testing; deterministic resource ownership; test-owned rendezvous.
 //◇ Minimal sufficiency: One coalesced Run/Waiter protocol needs no permanent watcher or queue database.
 using System;
@@ -14,20 +14,19 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
 {
-    //◇ Every Busy and every held Run here is established by a second real DispatchFiles instance on the same
-    //◇  real exclusion file: an instance's own memory alone cannot prove the OS refuses a competing open. The
-    //◇  record and recovery sides are scripted, so no case claims an actual recovery, publication or record.
+    //◆ Scope:
+    //◆   Owns:       Observe Run exclusion with a second real DispatchFiles instance on the same file. Record and
+    //◆               recovery responses are scripted.
+    //◆   Excludes:   Actual reconciliation, publication or Record writes.
     public sealed class BoundedWorkDispatchTest : IDisposable
     {
         private static readonly TimeSpan Long = TimeSpan.FromHours(1);
         private static readonly TimeSpan Join = TimeSpan.FromSeconds(30);
         private readonly DispatchFilesRootSetup _root = new DispatchFilesRootSetup();
-        //◆ Set once a held pass's join did not confirm its end; Dispose then retains the root instead
-        //◆  of deleting it under a worker that may still act.
+        //◆ Invariant:    An unconfirmed join keeps the owned root and reports its path. Only an ended pass permits
+        //◆               removal.
         private Thread _unjoinedPass;
 
-        //◆ Deletes the owned root only once no held pass is left unjoined; otherwise retains it and
-        //◆  reports the path, never a silent false success or a delete racing a live actor.
         public void Dispose()
         {
             if (_unjoinedPass != null)
@@ -36,8 +35,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             _root.Dispose();
         }
 
-        //◆ Positive rendezvous establishes real contenders; after release, accepted durable work receives a
-        //◆ healthy attempt.
+        //◇ Reason:
+        //◇   Choice:     Observe the real Run holder and the competing caller before releasing custody.
+        //◇   Because:    The deferred invocation consumes no work. The healthy retry must reach the kicked target once
+        //◇               even when it also appears in the folder page.
         [Fact]
         public void RunDispatch_CoalescesRunAndWaiterWithoutLosingBusyKickWork()
         {
@@ -60,7 +61,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(DispatchStanding.Pending, busy.Standing);
             Assert.Equal(0, busy.Visited);
             Assert.False(busy.NativeCustodyOwed);
-            //◇ A deferred invocation attempts nothing at all, so the kicked work is neither consumed nor lost.
             Assert.Empty(recovery.Asked);
 
             Assert.Equal(ReaderCloseStatus.Retired, contender.CloseRun(Cut(), CancellationToken.None).Status);
@@ -72,13 +72,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(1, healthy.Settled);
             Assert.True(healthy.TraversalComplete);
             Assert.False(healthy.Partial);
-            //◇ The kicked target also appears as a folder of the same pass; attempting it twice would show here.
             Assert.Equal(1, recovery.AskedFor("alpha"));
             Assert.Equal(ReaderCloseStatus.Retired, retirement.Retire(Cut(), CancellationToken.None).Status);
         }
 
-        //◆ Transient scarcity stays Pending and yields only after actual native tenure ends, avoiding retry
-        //◆ spinning.
+        //◆ Scope:        Observe one pending target attempt and still reach a healthy folder in the same pass. Retry is
+        //◆               paced by the next invocation.
         [Fact]
         public void RunDispatch_YieldsRetiredPendingAttemptToHealthyWorkBeforeRetry()
         {
@@ -105,7 +104,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(1, first.Settled);
             Assert.Equal(1, first.Pending);
             Assert.True(first.TraversalComplete);
-            //◇ One attempt of the pending target, and the healthy folder still reached: no retry spin.
             Assert.Equal(1, recovery.AskedFor("alpha"));
             Assert.Equal(1, recovery.AskedFor("beta"));
 
@@ -114,12 +112,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(DispatchStanding.Idle, second.Standing);
             Assert.Equal(2, second.Settled);
             Assert.Equal(0, second.Pending);
-            //◇ The retry belongs to the next invocation, which its caller paces.
             Assert.Equal(2, recovery.AskedFor("alpha"));
             Assert.Equal(ReaderCloseStatus.Retired, retirement.Retire(Cut(), CancellationToken.None).Status);
         }
 
-        //◆ A timed return/stop request cannot permit a second encoder inside still-held native custody.
+        //◆ Scope:
+        //◆   Owns:       Observe that a bounded caller return cannot give a second owner the still-held OS Run place.
+        //◆   Excludes:   Actual encoder custody in the scripted reconciliation.
         [Fact]
         public void RunDispatch_DoesNotYieldExclusionWhileNativeAttemptStillActs()
         {
@@ -146,8 +145,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             try
             {
                 Assert.True(recovery.AwaitEntered());
-                //◇ The pass is inside its reconcile and still holds Run, so a competing owner is refused by
-                //◇ the operating system, not by this instance's own memory.
                 Assert.Equal(WorkerExclusionStanding.Busy, contender.AcquireRun(Cut(), CancellationToken.None));
             }
             catch (Exception primary)
@@ -160,16 +157,17 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             if (ended != null) throw new InvalidOperationException(ended);
             Assert.Equal(DispatchStanding.Pending, summary.Standing);
             Assert.True(summary.NativeCustodyOwed);
-            //◇ An ended pass does not give its Run place back: this worker keeps it for its process lifetime, so
-            //◇ the competing owner is still refused by the operating system. Only the actual retirement releases
-            //◇ it, which is what the earlier per-call close expectation was replaced by.
+            //◆ Meaning:
+            //◆   From:       The dispatch pass returns while its worker still owns Run.
+            //◆   Warrants:   A second real worker stays excluded until actual retirement.
             Assert.Equal(WorkerExclusionStanding.Busy, contender.AcquireRun(Cut(), CancellationToken.None));
             Assert.Equal(ReaderCloseStatus.Retired, retirement.Retire(Cut(), CancellationToken.None).Status);
             Assert.Equal(WorkerExclusionStanding.Held, contender.AcquireRun(Cut(), CancellationToken.None));
             Assert.Equal(ReaderCloseStatus.Retired, contender.CloseRun(Cut(), CancellationToken.None).Status);
         }
 
-        //◆ Count the actual reached discovery port; finite healthy profile and over-limit/failure are distinct.
+        //◆ Scope:        Observe the actual discovery arguments, bounded page, reused continuation and disclosed read
+        //◆               failures.
         [Fact]
         public void RunDispatch_BoundsFolderDiscoveryAndDisclosesPartialOrFailedReads()
         {
@@ -192,19 +190,16 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(2, first.Settled);
             Assert.False(first.TraversalComplete);
             Assert.False(first.Partial);
-            //◇ A pass gives up its queued place and keeps its Run place: that retained place is the coalescing.
             Assert.Equal(0, ports.RunCloses);
             Assert.Equal(1, ports.WaiterCloses);
 
             ports.Pages(ImmutableArray.Create("c"), "c", false, true);
             DispatchSummary second = dispatch.RunDispatch(new RunDispatchRequest(null, Cut()),
                 CancellationToken.None);
-            //◇ The cursor advanced to the page's own continuation rather than restarting the listing.
             Assert.Equal("b", ports.Cursors[1]);
             Assert.True(second.Partial);
             Assert.False(second.TraversalComplete);
             Assert.Equal(1, second.Visited);
-            //◇ A read the reader did not establish is observed and disclosed, never counted as settled work.
             Assert.Equal(0, second.Settled);
 
             ports.Pages(ImmutableArray<string>.Empty, null, true, false);
@@ -216,21 +211,17 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
 
             ports.Pages(ImmutableArray.Create("a"), "a", false, false);
             dispatch.RunDispatch(new RunDispatchRequest(null, Cut()), CancellationToken.None);
-            //◇ A completed traversal starts the next pass at the beginning of the listing again.
             Assert.Null(ports.Cursors[3]);
         }
 
-        //◆ The pass-cut law itself, not a collaborator's say-so: one real cut is stamped healthy, this case's
-        //◆  own scenario knowledge places a real elapsed-time advance immediately before the already-observed
-        //◆  reconcile of beta (never a counted read, so an innocuous extra read anywhere cannot move this to
-        //◆  the wrong step), and the honoring recovery below measures the SAME cut against the SAME clock and
-        //◆  answers Expired only because it actually has, never because a case told it to. The pass stops
-        //◆  there, settles nothing further, and leaves its continuation exactly where it was.
-        //◇ The control is a FRESH cut, stamped after the advance, so it reads healthy throughout its own pass:
-        //◇ the identical page served again, the same unadvanced cursor recorded twice, and this time every
-        //◇ name settles, completing the traversal. Every cut the recovery substitute was asked about is
-        //◇ recorded, so this proves the SAME cut reached it across both calls of one pass, and a materially
-        //◇ different one reached it in the next.
+        //◇ Reason:
+        //◇   Choice:     Advance the actual case clock immediately before the named beta reconciliation.
+        //◇   Because:    The recovery substitute reads the same original cut and answers Expired only after the
+        //◇               advance, independent of incidental clock-read count.
+        //◇ Reason:
+        //◇   Choice:     Retry with a fresh cut after the advance on the same continuation.
+        //◇   Because:    Each reached name receives its pass's entry timestamp. The driven beta lapse and fresh
+        //◇               pass exercise the two boundaries over the same page and input cursor.
         [Fact]
         public void RunDispatch_StopsAtAGenuinelyLapsedCut_AndAFreshCutOverTheSamePageThenProgresses()
         {
@@ -245,9 +236,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             recovery.Answers("beta", ReconcileStatus.Settled);
             var dispatch = new WorkDispatch(storage, recovery, record, ports, ports, 10, clock);
 
-            //◆ This case's own scenario knowledge, not the substitute's: the real lapse belongs immediately
-            //◆  before beta is actually reconciled, named by its own execution id rather than by counting
-            //◆  reads, and fires exactly once for this one pass.
             recovery.BeforeCutReading = executionId =>
             {
                 if (executionId == "alpha") clock.Advance(TimeSpan.FromTicks(1));
@@ -264,21 +252,15 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.False(exhausted.Partial);
             Assert.Null(ports.Cursors[0]);
             Assert.Equal(2, recovery.Asked.Count);
-            //◇ The SAME originally stamped cut reached the recovery substitute for both names of this pass.
             Assert.Equal(cut1.EntryTimestamp, recovery.Asked[0].EntryTimestamp);
             Assert.Equal(cut1.EntryTimestamp, recovery.Asked[1].EntryTimestamp);
 
-            //◆ Disarmed before this second pass, so its own reconcile of beta reads this clock, genuinely
-            //◆  healthy, and never advances it again; the cut below is stamped after the one real advance
-            //◆  above, so it carries the clock's now-advanced reading and reads healthy against itself
-            //◆  throughout this whole pass.
             recovery.BeforeCutReading = null;
             var cut2 = new MonotonicCut(clock.GetTimestamp(), Long);
             Assert.NotEqual(cut1.EntryTimestamp, cut2.EntryTimestamp);
             ports.Pages(ImmutableArray.Create("alpha", "beta"), null, true, false);
             DispatchSummary healthy = dispatch.RunDispatch(new RunDispatchRequest(null, cut2),
                 CancellationToken.None);
-            //◇ The same unadvanced continuation reached the folder again: nothing this cut cost was skipped.
             Assert.Null(ports.Cursors[1]);
             Assert.Equal(DispatchStanding.Idle, healthy.Standing);
             Assert.Equal(2, healthy.Visited);
@@ -290,11 +272,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(cut2.EntryTimestamp, recovery.Asked[3].EntryTimestamp);
         }
 
-        //◆ A reconcile that answers unavailable while still NAMING its own owed obligation is work this worker
-        //◆ cannot advance, not an untrusted read: a completed traversal reaching only such work is Unavailable,
-        //◆ so its caller can finish honestly instead of reading a still-owed root as quiet.
-        //◇ The control is the same folder and the same completed page answered Settled, which is Idle, so the
-        //◇ standing follows the reconcile's own named owed answer and not every pass that settles nothing new.
+        //◇ Reason:
+        //◇   Choice:     Change the reached reconcile from Unavailable with a named owed obligation to Settled on the
+        //◇               same complete page.
+        //◇   Because:    The blocked work is trusted but still owed. The healthy control is Idle, so no-work progress
+        //◇               alone cannot explain Unavailable.
         [Fact]
         public void RunDispatch_ReportsUnavailable_WhenItsCompletedTraversalReachedOnlyBlockedWork()
         {
@@ -310,14 +292,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             DispatchSummary blocked = dispatch.RunDispatch(new RunDispatchRequest(null, Cut()),
                 CancellationToken.None);
             Assert.Equal(DispatchStanding.Unavailable, blocked.Standing);
-            //◇ It was actually reached and its answer trusted: counted as visited, owed by neither the pending
-            //◇ nor the settled count, and disclosed as no partial read.
             Assert.Equal(1, blocked.Visited);
             Assert.Equal(0, blocked.Pending);
             Assert.Equal(0, blocked.Settled);
             Assert.True(blocked.TraversalComplete);
             Assert.False(blocked.Partial);
-            //◇ Its disclosed custody still travels, so no caller reads this standing as custody handed back.
             Assert.True(blocked.NativeCustodyOwed);
             Assert.Equal(1, recovery.AskedFor("alpha"));
 
@@ -331,9 +310,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.True(healthy.TraversalComplete);
         }
 
-        //◆ Blocked work never swallows work that can still progress: reached eligible work and Busy both keep
-        //◆ this pass runnable Pending. And one blocked pass certifies no root — its own traversal and trust
-        //◆ standings travel unchanged, so an incomplete or untrusted page is reached again, never abandoned.
+        //◆ Scope:
+        //◆   Owns:       Check a blocked execution does not hide eligible work or Busy. Preserve partial and unfinished
+        //◆               traversal on the pass.
+        //◆   Excludes:   A root-wide conclusion from one incomplete or untrusted page.
         [Fact]
         public void RunDispatch_KeepsProgressableWorkRunnable_AndCertifiesNoRootFromOneBlockedPass()
         {
@@ -348,8 +328,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             recovery.Answers("video-eligible", ReconcileStatus.Pending, true);
             var dispatch = new WorkDispatch(storage, recovery, record, ports, ports, 5, TimeProvider.System);
 
-            //◆ A mixed root: the blocked record does not hide the still-eligible video work, and both of them
-            //◆  were actually attempted in that one pass.
             ports.Pages(ImmutableArray.Create("record-blocked", "video-eligible"), null, true, false);
             DispatchSummary mixed = dispatch.RunDispatch(new RunDispatchRequest(null, Cut()),
                 CancellationToken.None);
@@ -360,21 +338,14 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(1, recovery.AskedFor("record-blocked"));
             Assert.Equal(1, recovery.AskedFor("video-eligible"));
 
-            //◆ This standing answers for the PASS, never for the root: an incomplete page of blocked work
-            //◆  alone still reports its own traversal as unfinished, so no caller may conclude the root from
-            //◆  it while pages it has not reached may hold eligible work.
             ports.Pages(ImmutableArray.Create("record-blocked"), "record-blocked", false, false);
             DispatchSummary unfinished = dispatch.RunDispatch(new RunDispatchRequest(null, Cut()),
                 CancellationToken.None);
             Assert.Equal(DispatchStanding.Unavailable, unfinished.Standing);
             Assert.False(unfinished.TraversalComplete);
             Assert.False(unfinished.Partial);
-            //◇ It reached one, which is what separates this standing from a request this dispatcher could not
-            //◇ act on at all.
             Assert.Equal(1, unfinished.Visited);
 
-            //◆ A read this pass could not trust is disclosed Partial beside that standing and certifies no
-            //◆  complete traversal, so an untrusted observation is never read as a blocked root.
             ports.Pages(ImmutableArray.Create("record-blocked", "untrusted"), null, true, true);
             DispatchSummary untrusted = dispatch.RunDispatch(new RunDispatchRequest(null, Cut()),
                 CancellationToken.None);
@@ -382,8 +353,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.False(untrusted.TraversalComplete);
             Assert.Equal(0, untrusted.Pending);
 
-            //◆ An execution another activation still holds answers Busy, which is live work progressing
-            //◆  elsewhere: it stays runnable Pending and is never read as blocked.
+            //◆ Meaning:
+            //◆   From:       Busy from another activation's live work.
+            //◆   Warrants:   The pass remains runnable Pending rather than classifying that execution as blocked.
             var contended = new ScriptedRecovery();
             contended.Answers("record-blocked", ReconcileStatus.Busy, true);
             var busyDispatch = new WorkDispatch(storage, contended, record, ports, ports, 5,
@@ -395,8 +367,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(1, busy.Pending);
         }
 
-        //◆ The queued successor reaches durable work on its own paced call, with no later kick, and the place it
-        //◆ gives up when it takes Run is reservable again by a late worker.
+        //◆ Scope:        Observe the queued successor's own paced discovery without another kick. A late worker can
+        //◆               reserve its released queued place while Run stays held.
         [Fact]
         public void RunDispatch_QueuedSuccessorProgressesWithoutALaterKickAndFreesItsWaiter()
         {
@@ -423,12 +395,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(0, queued.Visited);
             Assert.Empty(successorRecovery.Asked);
 
-            //◇ The Run holder's own process ends, which is the only thing that gives its place back.
             Assert.Equal(ReaderCloseStatus.Retired,
                 holderRetirement.Retire(Cut(), CancellationToken.None).Status);
 
-            //◇ No later kick and no other caller: the successor's own paced call names no kicked execution, and
-            //◇ it still reaches the durable folder work.
             DispatchSummary progressed = successor.RunDispatch(new RunDispatchRequest(null, Cut()),
                 CancellationToken.None);
             Assert.Equal(DispatchStanding.Idle, progressed.Standing);
@@ -437,8 +406,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.True(progressed.TraversalComplete);
             Assert.Equal(1, successorRecovery.AskedFor("alpha"));
 
-            //◇ Taking Run released its queued place, so one late worker can reserve that successor place again
-            //◇ while the sweeping worker keeps Run.
             var late = new DispatchFiles(locks, TimeProvider.System);
             Assert.Equal(WorkerExclusionStanding.Held, late.AcquireWaiter(Cut(), CancellationToken.None));
             Assert.Equal(WorkerExclusionStanding.Busy, late.AcquireRun(Cut(), CancellationToken.None));
@@ -447,7 +414,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 successorRetirement.Retire(Cut(), CancellationToken.None).Status);
         }
 
-        //◆ A worker that holds neither place is told so and sweeps nothing, leaving both real holders intact.
+        //◆ Scope:        Observe a worker holding neither place reach no record or recovery, while both independent
+        //◆               holders keep their places.
         [Fact]
         public void RunDispatch_ThirdWorkerHoldingNeitherIsCoalescedAndSweepsNothing()
         {
@@ -475,12 +443,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.False(coalesced.TraversalComplete);
             Assert.False(coalesced.Partial);
             Assert.False(coalesced.NativeCustodyOwed);
-            //◇ It attempted nothing at all: neither the record reader nor recovery was reached.
             Assert.Empty(record.Asked);
             Assert.Empty(thirdRecovery.Asked);
 
             Assert.Equal(ReaderCloseStatus.Retired, thirdRetirement.Retire(Cut(), CancellationToken.None).Status);
-            //◇ Retiring a worker that held neither place gives back nothing and leaves both owners holding.
             Assert.Equal(WorkerExclusionStanding.Held, runHolder.AcquireRun(Cut(), CancellationToken.None));
             Assert.Equal(WorkerExclusionStanding.Held,
                 successorHolder.AcquireWaiter(Cut(), CancellationToken.None));
@@ -489,8 +455,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 successorHolder.Retire(Cut(), CancellationToken.None).Status);
         }
 
-        //◆ A release of the queued place that did not end is disclosed as owed custody, and the pass still
-        //◆ sweeps healthily rather than refusing its work.
+        //◆ Meaning:
+        //◆   From:       The scripted Waiter release leaves native custody owed.
+        //◆   Warrants:   The healthy pass continues sweeping and discloses the owed custody.
         [Fact]
         public void RunDispatch_DisclosesCustodyWhenReleasingTheQueuedWaiterFails()
         {
@@ -511,17 +478,15 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(0, ports.RunCloses);
         }
 
-        //◆ Retirement observes only its own native acquisitions, closes and enumeration; a caller's reconcile
-        //◆  still acting elsewhere is not this owner's custody to track. A real held reconcile proves exactly
-        //◆  that scope: Retire truthfully reports Retired because nothing of its own remains unsettled, the
-        //◆  real Run handle it actually closed is immediately reservable by a fresh worker, and the
-        //◆  still-acting pass's own later native step is honestly refused once admission has actually closed
-        //◆  under it -- disclosed Partial with TraversalComplete false, never a silently claimed healthy sweep.
-        //◇ The held collaborator is a managed reconcile, which this unit's own call order reaches only after
-        //◇  every DispatchFiles-owned native step of that same pass already returned and reset its acting
-        //◇  claim. The opposite window, a retirement meeting this owner's own native open still in flight, is
-        //◇  established on real OS custody by
-        //◇  DispatchFilesUnitTest.Retire_KeepsOwnRunCustodyOwedWhileItsNativeOpenActs_AndIssuesNoPlaceAfterwards.
+        //◇ Reason:
+        //◇   Choice:     Hold the scripted managed reconcile after all dispatch-owned native calls returned.
+        //◇   Because:    Retirement can join its own work and give up its real Run handle while the reconcile still
+        //◇               acts. The resumed pass must then disclose its own later admission refusal.
+        //◆ Scope:
+        //◆   Owns:       Observe Retired for dispatch-owned native custody, second-instance Run acquisition, then a
+        //◆               partial incomplete pass and healthy independent progress.
+        //◆   Excludes:   Retirement of a real reconcile or encoder. The DispatchFiles unit covers the opposite
+        //◆               interleaving with the dispatcher's own native open still in flight.
         [Fact]
         public void Retire_ClosesOwnCustodyAndRefusesTheLaterSweep_WhileACallersReconcileStillActs()
         {
@@ -548,12 +513,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             try
             {
                 Assert.True(recovery.AwaitEntered());
-                //◇ The pass's own AcquireRun and CloseWaiter already ended before it ever reached the one
-                //◇ held call this Unit can drive, so nothing of this owner's own native state is acting right
-                //◇ now: Retire truthfully closes the real Run handle rather than falsely reporting it owed.
                 Assert.Equal(ReaderCloseStatus.Retired, retirement.Retire(Cut(), CancellationToken.None).Status);
-                //◇ The handle this Retire actually closed is a real OS release, immediately reservable by a
-                //◇ fresh worker, never a place merely marked given back.
                 Assert.Equal(WorkerExclusionStanding.Held, contender.AcquireRun(Cut(), CancellationToken.None));
                 Assert.Equal(ReaderCloseStatus.Retired, contender.CloseRun(Cut(), CancellationToken.None).Status);
             }
@@ -566,8 +526,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             string ended = ReleaseAndJoin(recovery, pass);
             if (ended != null) throw new InvalidOperationException(ended);
 
-            //◆ The still-acting pass resumes once released, reaches its own later native step and finds this
-            //◆  owner's admission already closed underneath it.
             Assert.Equal(1, summary.Visited);
             Assert.Equal(1, summary.Settled);
             Assert.Equal(0, summary.Pending);
@@ -576,8 +534,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.False(summary.NativeCustodyOwed);
             Assert.Equal(DispatchStanding.Idle, summary.Standing);
 
-            //◆ Independent healthy progress and cleanup: a fresh worker on the same real exclusion files, after
-            //◆  the prior owner's actual close, sweeps and retires cleanly.
             var freshRecovery = new ScriptedRecovery();
             freshRecovery.Answers("alpha", ReconcileStatus.Settled, false);
             UnitFactory.CreateDispatch(storage, freshRecovery, record, locks, 10, TimeProvider.System,
@@ -590,9 +546,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(ReaderCloseStatus.Retired, freshRetirement.Retire(Cut(), CancellationToken.None).Status);
         }
 
-        //◆ Releases a held reconcile and joins its pass within this class's own bound, reporting what
-        //◆  stays unconfirmed: null only once the thread actually ended. An unjoined pass is recorded
-        //◆  in `_unjoinedPass`, read by this instance's own Dispose.
+        //◆ Duty:
+        //◆   Actor:      The arrangement.
+        //◆   Do:         Release the held reconcile and join its pass within the independent cleanup bound. Preserve
+        //◆               the root if the join remains unconfirmed.
         private string ReleaseAndJoin(ScriptedRecovery recovery, Thread pass)
         {
             string failure = null;

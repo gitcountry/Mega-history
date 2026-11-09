@@ -1,4 +1,4 @@
-//◆ Supplies gradient JPEG(quality 55)/PNG bytes; transient drawing resources close before return.
+//◆ Scope:        Supplies gradient JPEG and PNG bytes with drawing resources closed before return.
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -13,7 +13,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
 
         internal static byte[] Png(int width, int height) { return Encode(width, height, false); }
 
-        //◆ a copy that stops `drop` bytes before the end, so a JPEG loses its EOI and part of its scan.
+        //◆ Meaning:
+        //◆   From:       The one-byte truncation used by the protocol cases.
+        //◆   Warrants:   The final JPEG marker is incomplete.
         internal static byte[] Shortened(byte[] bytes, int drop)
         {
             byte[] shorter = new byte[bytes.Length - drop];

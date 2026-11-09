@@ -1,4 +1,4 @@
-//◆ Record live commands, observations and a caller-proposed terminal in one Commands course.
+//◆ Scope:        Record live commands, observations and a caller-proposed terminal in one Commands course.
 //◆ Best-known arts: idempotent append; capability segregation; atomic compare-and-set.
 //◇ Minimal sufficiency: the record latches the first terminal but never duplicates outcome classification.
 using System.Threading;
@@ -8,13 +8,16 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
 {
     public interface IRecordCommands : IEffectAuthorization
     {
-        //◆ Acknowledge only flushed bytes; exact canonical retries converge, mismatches conflict, admitted I/O may be
-        //◆ Uncertain.
+        //◆ Invariant:    Only flushed bytes are acknowledged. Exact canonical retries converge, changed payloads
+        //◆               conflict and admitted I/O may answer Uncertain.
         FactWriteAnswer Activate(ActivationSnapshot activation, MonotonicCut cut, CancellationToken cancellation);
+        //◆ Precondition: An authored admission requires a live course whose Commands stream uses the current write
+        //◆               format.
         CommandWriteAnswer Admit(CommandAdmission command, MonotonicCut cut, CancellationToken cancellation);
-        //◆ The fact and first terminal latch commit atomically; Basis.Command names its AdmissionId.
-        //◆ attemptId names the stored effect issuance when one was recorded, and is null or empty for a result that
-        //◆ has none, including a read-only, local or not-started one. The command's admission is always required.
+        //◆ Invariant:    A result and its first terminal latch commit together. The terminal's Command basis names this
+        //◆               admission identity.
+        //◆ Precondition: Every result requires its own admission. AttemptId names the recorded issuance when present. A
+        //◆               read-only, local or not-started result without an issuance supplies no attempt.
         CommandWriteAnswer RecordResult(CommandReference command, string attemptId, ObjectiveResult result,
             ContinuationKind continuation,
             int softFailureCount,

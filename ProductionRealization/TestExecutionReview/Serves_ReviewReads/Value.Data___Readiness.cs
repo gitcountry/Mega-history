@@ -1,4 +1,4 @@
-//◆ Readiness from recorded source standing, terminal, work and publication; never an external runner verdict.
+//◆ Scope:        Readiness from recorded source, terminal, work and publication facts, separate from runner verdict.
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
@@ -41,11 +41,12 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
             PublicationFact localPublication,
             PublicationFact configuredPublication,
             ObservedEffect cleanup,
-            //◆ The canonical physical root this read was actually served from, which is NOT provenance: the
-            //◆  binding inside these facts carries the original persisted root the record's own head frame
-            //◆  authenticates against. The two differ exactly when this is a portable copy being read without
-            //◆  its origin, which is the one situation where a missing publication fact is unknown rather than
-            //◆  owed. Null leaves every answer exactly as it was.
+            //◆ Meaning:
+            //◆   From:       ReadRoot.
+            //◆   Warrants:   This is the canonical physical root that served the read. The binding retains the original
+            //◆               root authenticated by the Record head. For a portable copy read away from its origin, a
+            //◆               missing local publication fact leaves acceptance unknown. A null ReadRoot does not
+            //◆               establish that the source was read away from its origin.
             StorageRoot readRoot = null)
         {
             CommandsStatus = commandsStatus;

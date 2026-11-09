@@ -1,4 +1,4 @@
-//◆ Calibrates explicit child environment isolation against a real child, and the launcher's quote/split inverse.
+//◆ Scope:        Calibrates real child environment isolation and the launcher’s argument quote and split.
 //◆ Best-known arts: positive and negative calibration; process isolation.
 //◇ Minimal sufficiency: Two environment modes separate explicit child values from inherited ones.
 using System;
@@ -18,8 +18,9 @@ namespace Mega.Tests.TestFacilities.Controls_TestProcesses
             try
             {
                 IDictionary<string, string> before = HostEnvironment();
-                //◇ cmd.exe supplies its own COMSPEC, PATHEXT and PROMPT only when they are absent, so the
-                //◇  block names them; any other listed variable came from the launch.
+                //◇ Reason:
+                //◇   Choice:     Check ordinary variables independently of shell-supplied defaults.
+                //◇   Because:    cmd.exe can supply COMSPEC, PATHEXT and PROMPT when absent.
                 var given = new Dictionary<string, string>
                 {
                     { "SystemRoot", Environment.GetEnvironmentVariable("SystemRoot") },
@@ -31,12 +32,15 @@ namespace Mega.Tests.TestFacilities.Controls_TestProcesses
                 };
                 JobLaunchResult explicitRun = JobLaunch.RunWithEnvironment(SetCommand(), root, given, Path.Combine(root, "explicit.out"), Path.Combine(root, "explicit.err"), 30000);
                 Assert.True(explicitRun.NormalCompletion && explicitRun.SingleProcess && explicitRun.ExitCode == 0, explicitRun.Describe());
-                //◆ Listings may hold the host's real values when the launcher leaks them; each comparison
-                //◆  that reads one fails with a fixed message and never prints, hashes or logs a value.
+                //◆ Duty:
+                //◆   Actor:      The probe
+                //◆   Do:         Compare variable presence or expected values without printing host values from
+                //◆               environment listings.
                 Assert.True(Same(Sorted(given), Sorted(Listed(Path.Combine(root, "explicit.out")))), "the explicit child's environment differs from the given block (values withheld)");
 
-                //◇ The probe can see an inherited variable: the same child under Run lists the host's own
-                //◇  variables, so the explicit run's missing host names are an observed absence.
+                //◇ Reason:
+                //◇   Choice:     Run the same child in inherited mode as a control.
+                //◇   Because:    It detects the host value that explicit isolation must omit.
                 JobLaunchResult inherited = JobLaunch.Run(SetCommand(), root, Path.Combine(root, "inherited.out"), Path.Combine(root, "inherited.err"), 30000, IntPtr.Zero);
                 Assert.True(inherited.NormalCompletion && inherited.ExitCode == 0, inherited.Describe());
                 IDictionary<string, string> inheritedListing = Listed(Path.Combine(root, "inherited.out"));
@@ -90,8 +94,8 @@ namespace Mega.Tests.TestFacilities.Controls_TestProcesses
                 "a\\\"b",
                 "a\tb",
             };
-            //◇ CommandLineToArgvW parses argv[0] by its own rules, so the inverse is claimed only for the
-            //◇  positions after a fixed dummy image name.
+            //◆ Scope:        The quoting inverse covers arguments after argv[0], which CommandLineToArgvW parses
+            //◆               specially.
             string line = JobLaunch.Quote(Argv0);
             foreach (string original in originals) line = line + " " + JobLaunch.Quote(original);
             string[] parts = JobLaunch.Arguments(line);

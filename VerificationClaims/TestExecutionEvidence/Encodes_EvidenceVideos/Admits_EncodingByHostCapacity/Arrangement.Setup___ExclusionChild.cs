@@ -1,4 +1,4 @@
-//◆ Runs the actual encoder exclusion in an owned compiled child process.
+//◆ Scope:        Runs the actual encoder exclusion in an owned compiled child process.
 //◆ Best-known arts: cross-process exclusion probe; process containment.
 //◇ Minimal sufficiency: no runtime discovery or external script.
 using System;
@@ -12,10 +12,10 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHostCapacity
 {
-    //◆ Child protocol over whole files (written beside, then renamed) in a control directory the case owns:
-    //◆  the child acquires, publishes "held <pid> <creation filetime>" (or "refused <status>"), waits for the release
-    //◆  order, releases, publishes "released", waits for the exit order and exits. Each wait is bounded by a 60 s
-    //◆  watchdog after which it exits Abandoned; process exit ends any hold it still has.
+    //◆ Invariant:    The child and case exchange whole files by writing beside and renaming. The child publishes held
+    //◆               with pid and creation filetime or refused with status. It waits for release, publishes released,
+    //◆               then waits for exit. Either wait can end Abandoned after the 60 s watchdog, with process exit
+    //◆               ending any hold.
     internal static class ExclusionChildSetup
     {
         public const int Released = 0;
@@ -43,7 +43,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_Encodin
             }
         }
 
-        //◆ Nothing here releases before the release order; an abrupt end is the case's external kill.
+        //◆ Invariant:    The child releases after the case's order. The abrupt-exit case kills the child externally
+        //◆               while it still holds.
         private static int Hold(string directory, string scope, string control)
         {
             TimeProvider clock = TimeProvider.System;
@@ -64,16 +65,17 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_Encodin
             return Released;
         }
 
-        //◆ Touches no exclusion: publishes "idle" and waits for the exit order, holding whatever handles it
-        //◆  inherited until it exits.
+        //◆ Scope:
+        //◆   Owns:       Publish idle and keep inherited handles until ordered to exit.
+        //◆   Excludes:   Acquiring an exclusion hold in this child.
         private static int Idle(string control)
         {
             Publish(ReadyFile(control), "idle");
             return AwaitFile(ExitOrder(control)) ? Released : Abandoned;
         }
 
-        //◆ xUnit supplies this assembly's generated config in its own AppDomain. Use that bound output, not
-        //◆  a shadow-copy image.
+        //◆ Precondition: Use xUnit's original bound assembly and generated AppDomain config rather than the shadow-copy
+        //◆               image.
         internal static string BoundEntry()
         {
             string configuration = AppDomain.CurrentDomain.SetupInformation.ConfigurationFile;
@@ -95,8 +97,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_Encodin
         internal static string ReleasedFile(string control) { return Path.Combine(control, "released.txt"); }
         internal static string ExitOrder(string control) { return Path.Combine(control, "exit.order"); }
 
-        //◇ A scanner can hold a just-renamed control file for a moment, so a read shares everything and
-        //◇  retries a sharing failure for at most 1 s before failing.
+        //◇ Reason:
+        //◇   Choice:     Share the control-file read and retry sharing failure for up to one second.
+        //◇   Because:    A scanner can briefly hold a newly renamed control file.
         internal static string ReadControl(string path)
         {
             IOException last = null;
@@ -146,8 +149,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_Encodin
         private static extern bool GetProcessTimes(IntPtr process, out long created, out long exited, out long kernel, out long user);
     }
 
-    //◆ Runs one child through JobLaunch on a dedicated thread so the case can act while the child holds;
-    //◆  JobLaunch's own bound and kill-on-close Job contain the child whatever the case does.
+    //◆ Invariant:    One JobLaunch child runs on a dedicated launcher thread. The launch bound and the kill-on-close
+    //◆               Job contain it while the case acts.
     internal sealed class ExclusionChildRunSetup : IDisposable
     {
         private const int ChildBoundMilliseconds = 90000;
@@ -163,8 +166,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_Encodin
         private int _pid;
         private long _created;
 
-        //◆ Use the original bound test output. WinExe gives this file-only child no console-helper
-        //◆  lifetime.
+        //◇ Reason:
+        //◇   Choice:     Launch the original bound WinExe.
+        //◇   Because:    A file-only child needs no console-helper lifetime.
         internal ExclusionChildRunSetup(string directory, string scope, string control)
         {
             string entry = ExclusionChildSetup.BoundEntry();
@@ -181,8 +185,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_Encodin
             _launcher.Start();
         }
 
-        //◆ True only once the child published "held" with its identity; false if it refused, ended first or
-        //◆  never got ready.
+        //◆ Meaning:
+        //◆   From:       A true acquisition observation.
+        //◆   Warrants:   The child published held with its exact identity. Refusal, early exit or missing readiness
+        //◆               gives false.
         internal bool WaitReady()
         {
             string ready = ExclusionChildSetup.ReadyFile(_control);
@@ -203,7 +209,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_Encodin
             return false;
         }
 
-        //◆ Orders the child's own release; true once it published that it released.
+        //◆ Meaning:
+        //◆   From:       A successful release order.
+        //◆   Warrants:   The child published released after its own release.
         internal bool RequestRelease()
         {
             ExclusionChildSetup.Publish(ExclusionChildSetup.ReleaseOrder(_control), "release");
@@ -218,7 +226,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_Encodin
             return false;
         }
 
-        //◆ The exact child (its pid and creation time) is still running now.
+        //◆ Meaning:
+        //◆   From:       The live check succeeds.
+        //◆   Warrants:   The child with the published pid and creation time is still running.
         internal bool ChildAlive()
         {
             IntPtr process = OpenChild(Synchronize | ProcessQueryLimitedInformation);
@@ -231,9 +241,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_Encodin
             return "ready=" + Shared(ExclusionChildSetup.ReadyFile(_control)) + " stderr=" + Shared(Path.Combine(_control, "child.stderr.txt")) + " result=" + (_result == null ? "pending" : _result.Describe());
         }
 
-        //◆ One-child arrangement: the facility's normal completion of exactly one process; anything else is
-        //◆  preserved and fails. `crash` kills the exact child from outside while it still holds (no managed code of
-        //◆  the child runs again); otherwise the child is ordered to exit after its own release.
+        //◆ Duty:
+        //◆   Actor:      The case arrangement.
+        //◆   Do:         Require the facility's normal completion of one process. For a crash, kill the exact
+        //◆               still-holding child externally so no child release code runs. Otherwise order exit after
+        //◆               release.
         internal JobLaunchResult Complete(bool crash)
         {
             if (crash) Kill();
@@ -243,8 +255,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_Encodin
             return _result;
         }
 
-        //◆ Orders a release and an exit if the case did not, then requires the launcher to have returned
-        //◆  with its cleanup confirmed.
+        //◆ Duty:
+        //◆   Actor:      The case arrangement.
+        //◆   Do:         Order release and exit if still owed and require confirmed launcher cleanup.
         public void Dispose()
         {
             if (_completed) return;
@@ -269,8 +282,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_Encodin
             finally { CloseHandle(process); }
         }
 
-        //◆ Opens the published pid only while the launcher still holds the child's handle (so the pid
-        //◆  cannot have been reused), and only if its creation time equals the one the child published.
+        //◆ Precondition:
+        //◆   Requires:   The launcher still holds the child's process handle and the opened pid's creation time matches
+        //◆               the published identity.
+        //◆   By:         The case arrangement.
         private IntPtr OpenChild(uint access)
         {
             if (_pid == 0 || !_launcher.IsAlive) throw new InvalidOperationException("the child's identity is not established or its launcher has returned");

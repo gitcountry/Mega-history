@@ -1,4 +1,4 @@
-//◆ Append actual background, recovery, completion and publication observations.
+//◆ Scope:        Append actual background, recovery, completion and publication observations.
 //◆ Best-known arts: least authority; crash-consistent commit before reclamation.
 //◇ Minimal sufficiency: work cannot admit or issue commands, replay browser work, or replace an accepted terminal.
 using System.Threading;
@@ -11,19 +11,19 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
     {
         FactWriteAnswer RecordProgress(JobProgress progress, MonotonicCut cut, CancellationToken cancellation);
         FactWriteAnswer RecordArtifact(QualifiedArtifact artifact, MonotonicCut cut, CancellationToken cancellation);
-        //◆ Only established absence opens a frame key after its job completes. Failed deletion stays owed.
-        //◆ Existing rows, including historical failures, converge on the same payload and conflict on change.
+        //◆ Precondition: Only established absence after a completed job opens a new frame key.
+        //◆ Invariant:    Failed removal remains owed. An existing key, including a historical failure, converges on the
+        //◆               same payload and conflicts on changed meaning.
         FactWriteAnswer RecordAbsence(InputAbsence absence, MonotonicCut cut, CancellationToken cancellation);
         FactWriteAnswer RecordGap(GapFact gap, MonotonicCut cut, CancellationToken cancellation);
-        //◆ Only the verified end of live ownership permits recovered closure or outcome proposal, never an ordinary
-        //◆ exit guess.
-        //◆ One inert Participant observation -- a host or shared-worker process identity, exit or absence finding
-        //◆ carrying no terminal, command, effect, delivery, own closure or session -- is also accepted after the
-        //◆ recording closed and before it is finalized. An absence finding carries no observation source at all.
-        //◆ Every other fact, and every fact after finalization, stays refused Closed there, as does any fact
-        //◆ through the live RecordLifecycle entry.
-        //◆ Precondition: a retry re-submits the first accepted observation's own payload and time. A re-observed
-        //◆ time is a changed meaning under an established identity, which conflicts rather than converging.
+        //◆ Precondition: Recovered closure or outcome needs verified end of live ownership.
+        //◆ Invariant:    After recording closes and before finalization, recovery may append an inert Participant
+        //◆               observation of the host or shared worker's identity, exit or absence. It carries no terminal,
+        //◆               command, effect, delivery, own closure or session. An absence carries no observed source.
+        //◆ Invariant:    Other new facts of this family, new facts after finalization, and the live lifecycle entry
+        //◆               remain Closed.
+        //◆ Precondition: A retry resubmits the first accepted observation with its own payload and time. Re-observation
+        //◆               time changes the meaning under that key.
         FactWriteAnswer RecordRecoveredLifecycle(LifecycleFact fact, TerminalProposal terminal,
             MonotonicCut cut, CancellationToken cancellation);
         FactWriteAnswer CloseRecoveredRecording(RecordingClosure closure, MonotonicCut cut,
@@ -31,24 +31,34 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         FactWriteAnswer CloseRecoveredCapture(CaptureClosure closure, MonotonicCut cut, CancellationToken cancellation);
         FactWriteAnswer DefineRecoveredJob(VideoJob job, MonotonicCut cut, CancellationToken cancellation);
         FactWriteAnswer BindRecoveredHandoff(HandoffFact handoff, MonotonicCut cut, CancellationToken cancellation);
-        //◆ Finalized binds the stable Evidence prefix; its own post-append Commands digest is returned, not circular
-        //◆ input.
+        //◆ Meaning:
+        //◆   From:       The Finalize acknowledgment.
+        //◆   Warrants:   Its first successful commit returns the post-append Commands prefix. An exact retry may return
+        //◆               current Commands. ReadSources owns the stable finalized boundary.
+        //◆ Invariant:    Finalized binds the stable Evidence prefix.
         FactWriteAnswer Finalize(FinalizedFact finalized, MonotonicCut cut, CancellationToken cancellation);
-        //◆ Keep local and configured-target standing separate; a failed copy cannot erase verified local readiness.
-        //◆ The named pair is the FINALIZED row's own two extents, so a course that reopened an already finalized
-        //◆ record publishes against them; any other extent conflicts.
+        //◆ Invariant:    Publication names the exact accepted finalized Commands and Evidence extents, including after
+        //◆               the course reopens. Any other extent conflicts.
+        //◆ Invariant:    Local and configured publication standing stay separate. Configured-copy failure cannot erase
+        //◆               verified local readiness.
         FactWriteAnswer RecordPublication(PublicationFact publication,
             MonotonicCut cut,
             CancellationToken cancellation);
-        //◆ Copy exactly the supplied accepted prefixes, byte for byte over [0,End), into this binding's own two
-        //◆ stream files under a caller-owned stage, and answer with the pair re-validated from that copy. The
-        //◆ answer's prefixes keep the original Binding, SourceId, End, LastSequence and ChainDigest; only the read
-        //◆ root differs. A newer origin tail is not copied, and a legitimately older accepted prefix is not refused
-        //◆ because the live head grew. Null evidence stays absent: no empty file is created for it.
-        //◆ An existing stage file holding the exact COMPLETE prefix is idempotent; a failed or interrupted copy may
-        //◆ leave a partial stage file instead, which Record never adopts or overwrites. The owning caller must
-        //◆ clear its own stage before a fresh retry can succeed. This is the raw pair only, and it certifies no
-        //◆ configured publication.
+        //◆ Precondition: Commands and optional Evidence belong to one accepted original binding, including the same
+        //◆               origin root.
+        //◆ Invariant:    Copy exactly the accepted [0, End) pair under the caller-owned stage and validate the result
+        //◆               there. Preserve original Binding, SourceId, End, LastSequence and ChainDigest. A newer tail is
+        //◆               excluded and a valid older accepted prefix remains eligible. Absent Evidence creates no file.
+        //◆ Meaning:
+        //◆   From:       An existing exact complete stage file.
+        //◆   Warrants:   The copy is idempotent. A partial file is neither adopted nor overwritten.
+        //◆ Duty:
+        //◆   When:       A failed or interrupted copy left an incomplete file.
+        //◆   Actor:      The stage owner.
+        //◆   Do:         Clear the partial stage before retrying.
+        //◆ Scope:
+        //◆   Owns:       Stage the raw pair only.
+        //◆   Excludes:   Configured publication certification.
         SourceRead CopyStablePrefixes(RecordPrefix commands, RecordPrefix evidence, StorageRoot stage,
             MonotonicCut cut, CancellationToken cancellation);
     }

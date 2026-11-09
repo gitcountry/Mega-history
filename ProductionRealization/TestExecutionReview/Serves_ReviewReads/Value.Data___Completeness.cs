@@ -1,4 +1,4 @@
-//◆ Compact recorded coverage facts and pure completeness answers; no frame catalogue or finalized-state dependency.
+//◆ Scope:        Carry compact coverage facts and pure answers without a frame catalogue or finalized-state dependency.
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Keeps_ExecutionFacts;
@@ -72,24 +72,25 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         public CommandReference Command { get; }
         public EvidenceObligation Obligation { get; }
         public long? SelectedFrames { get; }
-        //◆ This window's recorded derived bounds, carried from WindowFact exactly as its producer recorded them,
-        //◆  so a consumer can compare an interval against them. Either being null is honestly unestablished.
-        //◆ These are derived bounds: SourceKnown on them is a property of how the bound was obtained and is not
-        //◆  establishment, so neither producer nor consumer may read a false SourceKnown as missing timing.
+        //◆ Meaning:
+        //◆   From:       From and To.
+        //◆   Warrants:   These are the producer's recorded derived bounds. Null leaves a bound unestablished.
+        //◆               SourceKnown says how the bound was obtained.
         public ObservationTime From { get; }
         public ObservationTime To { get; }
         public ImmutableArray<string> JobIds { get; }
-        //◆ The already-owned LifecycleFact.Identity this window's recorded cause was observed as, carried from
-        //◆ WindowFact unchanged, for a boundary window that belongs to no command. Null is honestly
-        //◆ unestablished and never means a match; a command window keeps its own Command instead.
+        //◆ Meaning:
+        //◆   From:       LifecycleFactIdentity.
+        //◆   Warrants:   It preserves the recorded lifecycle cause of a boundary window that belongs to no command.
+        //◆               Null establishes no match. A command window keeps its own Command.
         public string LifecycleFactIdentity { get; }
     }
     public sealed class UnassignedDiagnosticCoverage
     {
-        //◆ Dropped/DroppedBytes/CountsExact/CallbacksActing are this row's own observer-wide scalars at the
-        //◆  reading it was recorded with, per ROOT-DIAGNOSTIC-COVERAGE-RULING30; EvidenceSequence is that same
-        //◆  row's own persisted Evidence sequence, never a newly authored ordinal, so a caller can find the
-        //◆  actually latest row without trusting array position.
+        //◆ Meaning:
+        //◆   From:       The observer-wide counts, exactness and acting gauge.
+        //◆   Warrants:   Each belongs to this row's reading. EvidenceSequence is its persisted sequence and establishes
+        //◆               order independently of array position.
         public UnassignedDiagnosticCoverage(ObservedSession session, ObservationTime observed,
             DiagnosticsCollection collection, long? recordedDiagnostics, long dropped, long droppedBytes,
             bool countsExact, int callbacksActing, long evidenceSequence)
@@ -165,12 +166,14 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         public bool? SourcesComplete { get; }
         public bool Finalized { get; }
         public ObservedEffect Cleanup { get; }
-        //◆ The actual frozen per-run soft-failure allowance, carried from the activation that already holds
-        //◆ it; null is unknown and never an invented default threshold. Needed to tell a ContinuationPermitted
-        //◆ failure's ContinuedFailure from its ContinuationThreshold class, exactly as the reader already does.
+        //◆ Meaning:
+        //◆   From:       FrozenSoftFailureMaximum.
+        //◆   Warrants:   This is the activation's frozen allowance for distinguishing continued failure from
+        //◆               continuation threshold. Null leaves the allowance unknown.
         public int? FrozenSoftFailureMaximum { get; }
     }
-    //◆ One aggregate per frozen source/class/requirement, plus mandatory resources; no per-command overview carrier.
+    //◆ Invariant:    The overview carries one aggregate per frozen source, class and requirement, with mandatory
+    //◆               resources and no per-command carrier.
     public sealed class CoverageItem
     {
         public CoverageItem(

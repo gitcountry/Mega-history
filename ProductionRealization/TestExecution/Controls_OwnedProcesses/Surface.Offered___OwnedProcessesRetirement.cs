@@ -1,4 +1,4 @@
-//◆ Retires native acquisition and cleanup activities for the composing process root.
+//◆ Scope:        Retires native acquisition and cleanup activities for the composing process root.
 //◆ Best-known arts: interface segregation; cooperative shutdown.
 //◇ Minimal sufficiency: root-only retirement capability; ordinary callers cannot stop the owner.
 using System.Threading;
@@ -8,22 +8,24 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
 {
     public interface IOwnedProcessesRetirement
     {
-        //◆ RetireAcquisitions [REQ-034]: from the first call no new acquisition is admitted (Launch,
-        //◆  Register and LaunchIndependent answer Refused with AcquisitionClosed, nothing submitted), and a caller
-        //◆  still waiting for an earlier acquisition is answered at once with a bounded snapshot (Unknown, or
-        //◆  Unavailable for a registration); its late result is settled by this box, never admitted, and an earlier
-        //◆  acquisition not yet submitted when the call closes admission is never submitted. Retired only once
-        //◆  no acquisition acts and the box's acquisition activity has ended and been joined, or never started: the
-        //◆  physical quiescence of this box's Create and Pin calls and of each late result's settlement (an unpublished
-        //◆  cleanup, a never-owned release, an independent creation's temporary pin release). Owed while one still
-        //◆  acts when the caller's cut lapses or it withdraws. A result already delivered to its caller is that
-        //◆  caller's, covered by the caller's own retirement. An independent launch's temporary pin whose Release
-        //◆  threw stays owed by this box, so retirement answers Owed while it is held, even after the join. It also
-        //◆  joins every scope cleanup a Retire(scope) requested, and ends each created process the box could not issue
-        //◆  from a faulted owned launch (killed, observed exited, then released), answering Owed until each has
-        //◆  actually ended; it never kills an independently launched process. It never waits for or ends a launched
-        //◆  scope member itself: those stay with Retire(scope). Repeated calls are safe; Owed becomes Retired only
-        //◆  after the real joins and exits.
+        //◆ RetireAcquisitions [REQ-034]
+        //◆ Duty:
+        //◆   Actor:      The owned-process box
+        //◆   Do:         At the first call close acquisition admission, including contained creation and membership
+        //◆               rounds that reach the slot. Refuse new slot work with AcquisitionClosed. Do not submit a prior
+        //◆               course whose last pre-submission check sees closure. Give a waiting caller a bounded snapshot,
+        //◆               Unknown or Unavailable for registration unless lapse or withdrawal already decided. Settle
+        //◆               each late result without admitting it. Join every requested scope cleanup. Stop, observe exit
+        //◆               and release an unissued owned creation, including its Job where present. Never kill an
+        //◆               independent launch or retire an admitted member in place of Retire(scope).
+        //◆ Meaning:
+        //◆   From:       Retired
+        //◆   Warrants:   Acquisition did not start or actually ended and joined, no acquisition or late settlement
+        //◆               acts, no unissued owned creation or failed temporary release stays owed, and all requested
+        //◆               scope cleanups actually joined. Owed can become Retired on a later call only after these facts
+        //◆               are established. A result delivered before closure remains its caller’s responsibility.
+        //◆   Excludes:   Caller cut lapse, withdrawal or an earlier stop request does not prove the work ended. A
+        //◆               temporary independent pin whose Release threw remains owed even after the join.
         AcquisitionRetirementStatus Retire(MonotonicCut cut, CancellationToken cancellation);
     }
 }

@@ -1,4 +1,4 @@
-//◆ Construct live kick or background dispatch without starting either during composition.
+//◆ Scope:        Construct live kick or background dispatch without starting either during composition.
 //◆ Best-known arts: composition root; explicit independent lifetimes; least authority.
 //◇ Minimal sufficiency: foreground callers need only launch retirement, not recovery and encoder owners.
 using System;
@@ -9,8 +9,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
 {
     public static class UnitFactory
     {
-        //◆ One owner behind both offers, so the retirement joins the very launch call the kick admitted; the
-        //◆  retirement reaches only the process root that composed the box.
+        //◆ Invariant:    Kick and kick retirement share one instance and one process-root lifetime.
         public static void CreateKick(IIndependentLaunch launch, TimeSpan launchBudget, TimeProvider time,
             out IWorkKick kick, out IKickRetirement retirement)
         {
@@ -18,12 +17,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
             kick = worker;
             retirement = worker;
         }
-        //◆ One actual DispatchFiles instance serves both the folder-read and the exclusion ports and is the one
-        //◆  retirement owner, so the same real Run/Waiter handles and the same real folder observation stay
-        //◆  behind one owner, and the retirement closes the very handles the dispatcher's passes acquired and
-        //◆  keeps holding between them.
-        //◇ No idle argument is taken here: the dispatcher never waits, so the idle budget stays the runtime
-        //◇ caller's own pacing and exit timing, and no owner below claims it.
+        //◆ Invariant:    One DispatchFiles instance owns enumeration, Run and Waiter handles, and their retirement.
         public static void CreateDispatch(StorageRoot root, IRecovery recovery, IRecordRead record,
             string exclusionDirectory, int pageItems, TimeProvider time,
             out IWorkDispatch dispatch, out IWorkDispatchRetirement retirement)

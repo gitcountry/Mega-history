@@ -1,20 +1,21 @@
-//◆ Encodes the channel envelope around opaque request or reply payload bytes.
+//◆ Scope:        Encodes the channel envelope around opaque request or reply payload bytes.
 //◆ Best-known arts: length-prefixed framing; explicit wire grammar.
 //◇ Minimal sufficiency: one envelope per frame; no object serializer.
 using System.Collections.Immutable;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
-    //◆ One transport frame holds exactly one envelope. Request: the ChannelFrameKind as one byte, the
-    //◆  request id, the payload. Reply: the ChannelReplyStatus as one byte, the request id, the payload. The request id
-    //◆  is an int32 little-endian count of UTF-16 code units (-1 for null) and those raw UTF-16LE units; the payload is
-    //◆  an int32 little-endian byte count (-1 for a missing payload) and its bytes unchanged; nothing follows. Decoding
-    //◆  answers null for an unknown kind or status, any other negative count, a truncated field or trailing bytes,
-    //◆  never a defaulted field. The payload's own fields are its owners' format, opaque here.
-    //◆ Wire direction: a host reply's tag is Answered, OverBound or Undelivered only (a command's timeout
-    //◆  or result travels inside Answered's payload). Disconnected, Expired and Cancelled are the client's local
-    //◆  outcomes, so a received reply carrying one of them is malformed (null), as is any undeclared tag and an
-    //◆  Undelivered reply carrying a payload (empty included).
+    //◆ Invariant:    One envelope occupies a frame. Its first byte is the request kind or reply status. Then come an
+    //◆               int32 little-endian request-ID unit count (-1 for null) and raw UTF-16LE units, then an int32 byte
+    //◆               count (-1 for absent) and unchanged payload bytes.
+    //◆ Duty:
+    //◆   Actor:      Envelope decoder.
+    //◆   Do:         Reject unknown tags, other negative counts, truncation and trailing bytes. Accept host reply tags
+    //◆               Answered, OverBound and Undelivered only. Require absent payload for Undelivered, including
+    //◆               refusal of an empty payload.
+    //◆ Scope:
+    //◆   Owns:       Envelope framing and direction-specific tags.
+    //◆   Excludes:   Typed payload interpretation.
     internal static class ChannelEnvelope
     {
         private const int HeadBytes = 1 + 4 + 4;
@@ -45,8 +46,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return new ChannelReply((ChannelReplyStatus)bytes[0], Id(bytes), payload);
         }
 
-        //◆ the byte length of the one envelope a request or reply with these fields encodes to (head, two
-        //◆  bytes per request id unit, the payload), computed without encoding it; Encode allocates exactly this.
+        //◆ Invariant:    Length is the envelope head plus two bytes per request-ID code unit and one per payload byte.
+        //◆               Encode allocates that size.
         internal static long Length(string requestId, ImmutableArray<byte> payload)
         {
             return HeadBytes + 2L * (requestId == null ? 0 : requestId.Length) + (payload.IsDefault ? 0 : payload.Length);
@@ -79,7 +80,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return ImmutableArray.Create(bytes);
         }
 
-        //◆ the payload count's offset when the whole envelope is well formed, otherwise -1.
+        //◆ Meaning:
+        //◆   From:       The offset result.
+        //◆   Warrants:   A valid envelope yields its payload-count offset. -1 means malformed.
         private static int PayloadAt(byte[] bytes)
         {
             if (bytes == null || bytes.Length < HeadBytes) return -1;

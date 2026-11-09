@@ -1,4 +1,4 @@
-//◆ Queues transport answers, holds selected operations and records every call.
+//◆ Scope:        Queues transport answers, holds selected operations and records every call.
 //◆ Best-known arts: coherent transport test double; explicit interleavings.
 //◇ Minimal sufficiency: no native pipe or authentication effects.
 using System;
@@ -12,10 +12,9 @@ using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenticate
 
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
-    //◆ A Read with nothing queued waits (bounded by the case's watchdog) until the case queues one or the
-    //◆  supplied token is cancelled, which answers Disconnected; its cancellation registration only signals. A Write
-    //◆  or Close waits while its gate is held. ThrowNextRead and ThrowNextWrite make the next queued Read, or the next
-    //◆  Write, throw instead. Every wait releases on its own bound so a failed case cannot hang.
+    //◆ Invariant:    An unqueued Read waits for a reply, watchdog or token cancellation. Cancellation only signals and
+    //◆               reports Disconnected. Held Write and Close wait on their case gates. A configured throw replaces
+    //◆               that operation, and every wait has its own bound.
     internal sealed class ScriptedTransport : ITransport
     {
         internal static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(20);
@@ -185,7 +184,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
 
         internal MonotonicCut[] WriteCuts { get { lock (_gate) return _writeCuts.ToArray(); } }
 
-        //◆ True once count writes were recorded; false at the watchdog.
         internal bool AwaitWrites(int count)
         {
             DateTime bound = DateTime.UtcNow + Watchdog;
@@ -196,7 +194,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             }
         }
 
-        //◆ True once count reads were entered (the reader is waiting in its count-th Read).
+        //◆ Meaning:
+        //◆   From:       The read-count witness.
+        //◆   Warrants:   The expected number of reads entered. It does not establish completed reads.
         internal bool AwaitReadCalls(int count)
         {
             DateTime bound = DateTime.UtcNow + Watchdog;
@@ -207,7 +207,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             }
         }
 
-        //◇ A disposed CancellationTokenSource refuses its WaitHandle; a live or default token does not.
+        //◇ Assumption:
+        //◇   Source:     CancellationToken.WaitHandle.
+        //◇   Fact:       A disposed source refuses the property, while a live or default token allows it.
         internal static bool IsDisposed(CancellationToken token)
         {
             try
@@ -221,7 +223,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             }
         }
 
-        //◆ The release-everything path for a case's cleanup.
         internal void ReleaseAll()
         {
             AcceptGate.Set();

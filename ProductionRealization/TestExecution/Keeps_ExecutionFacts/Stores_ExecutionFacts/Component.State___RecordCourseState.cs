@@ -1,4 +1,4 @@
-//◆ Admit one operation per stream and retain the accepted prefixes, row locators and first terminal independently.
+//◆ Scope:        Admit one operation per stream and retain its accepted state and first terminal.
 //◆ Best-known arts: explicit state transitions; separation of independent consistency courses.
 //◇ Minimal sufficiency: per-stream slots, one latch and one owed-set gate replace epochs and fact residency.
 using System.Collections.Generic;
@@ -8,57 +8,45 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 {
     internal sealed class RecordCourseState
     {
-        //◆ One slot per stream: Commands and Evidence progress independently, so a held Evidence operation never
-        //◆  blocks a Commands append. Each slot admits one operation at a time — the exclusion keeping each
-        //◆  stream's own prefix, standings and row map single-writer, with no monitor and no cross-stream wait.
+        //◆ Invariant:    One slot per stream serializes its prefix, standing and row map. Held Evidence work does not
+        //◆               block an ordinary Commands append.
         private int _commandsOperation;
         private int _evidenceOperation;
         private RecordPrefix _commandsPrefix;
         private RecordPrefix _evidencePrefix;
         private TerminalSnapshot _terminal;
-        //◆ Set last by an acquiring open and cleared by retirement, through an atomic exchange so the prefixes,
-        //◆  rows and handles that open established are published before any other stream's operation can read
-        //◆  this as open.
+        //◆ Invariant:    Open publishes acquired state before marking the course open. Retirement clears that fence.
         private int _open;
-        //◆ A submission that failed with that stream's own end unknown leaves that one stream unestablished: further
-        //◆  appends to it would land after bytes nobody authenticated, so they are refused until a fresh open re-reads
-        //◆  them. The standing is per stream, so a lost Evidence append never refuses an ordinary Commands append,
-        //◆  and an Evidence stream that merely failed to open or replay sets nothing at all.
+        //◆ Meaning:
+        //◆   From:       A failed submission with an unknown end.
+        //◆   Warrants:   Only that stream becomes unestablished. It refuses further append until a fresh open reads it
+        //◆               again. An Evidence open or replay failure alone does not set this standing.
         private bool _commandsUnestablished;
         private bool _evidenceUnestablished;
-        //◆ Zero means this tenure holds no uncertain completed prefix; a positive end must be re-flushed before any
-        //◆  writer may answer Existing for a key accepted while that flush was unproved.
+        //◆ Invariant:    Reflush a known uncertain end before acknowledging Existing for a key accepted under that
+        //◆               unproved flush.
         private long _uncertainCommandsEnd;
         private long _uncertainEvidenceEnd;
-        //◆ The accepted rows, never the accepted facts: one activation row, one recording-closure row and one slot
-        //◆  set per command. A retry is judged against the row's canonical payload digest, and a value the contract
-        //◆  must return is read back from its own bounded row. Residency is therefore independent of payload size.
+        //◆ Invariant:    Keep locators and canonical payload digests rather than resident facts. A value the contract
+        //◆               needs is read back from its bounded row.
         private RecordRow _activationRow;
         private bool _recordingClosed;
         private RecordRow _captureClosure;
         private RecordPrefix _finalizedCommands;
         private RecordPrefix _finalizedEvidence;
         private readonly Dictionary<string, CommandRows> _commands = new Dictionary<string, CommandRows>();
-        //◆ The rows of the Commands families keyed by their own identity rather than by a command: lifecycle,
-        //◆  unassigned diagnostics, the handoff and the recording closure. One key space, formed by the caller from
-        //◆  the fact kind and identity, so no field lives in two registries.
+        //◆ Invariant:    Identified Commands facts are keyed by family and identity outside the per-command slots.
         private readonly Dictionary<string, RecordRow> _identified = new Dictionary<string, RecordRow>();
-        //◆ Evidence-family rows keyed by identity (resource sample, gap): the Evidence stream's own bookkeeping,
-        //◆  kept separate from _commands/_identified/_activationRow/_terminal because the two streams' writers
-        //◆  run under different slots. No dictionary is mutated from both slots, so the writers stay exclusive
-        //◆  with no lock on the ordinary append path.
+        //◆ Invariant:    Evidence keys belong to the Evidence slot. No ordinary append mutates a map owned by the other
+        //◆               slot.
         private readonly Dictionary<string, RecordRow> _evidenceRows = new Dictionary<string, RecordRow>();
-        //◆ The exact handles this course asked to close and whose custody it has not yet observed end, held opaquely
-        //◆  and never called from here. A close request is not an ended custody.
-        //◆ This small set is the one piece of bookkeeping both streams and the slotless read probes reach, so one
-        //◆  private gate guards it. Only adding to and taking from the set happens under that gate: closing a handle
-        //◆  is native work and stays outside it, and the cleanup admission below never blocks on it.
+        //◆ Invariant:    Retain exact handles whose close is unestablished. The gate protects the shared set while
+        //◆               actual closes run outside it.
         private readonly object _gate = new object();
         private readonly List<IRecordFile> _owed = new List<IRecordFile>();
-        //◆ Nonzero while one cleanup of this course's owed handles is actually running. A second caller meeting
-        //◆  it is told the duty is still owed, never that cleanup is complete or that new native custody may be
-        //◆  acquired. Compare-and-set, never a gate: a caller that meets a running cleanup is answered at once
-        //◆  instead of waiting behind native work.
+        //◆ Meaning:
+        //◆   From:       Another cleanup is active.
+        //◆   Warrants:   The request reports Owed and cannot acquire new custody or wait behind the native close.
         private int _cleaning;
 
         internal bool TryBegin(RecordStream stream)
@@ -84,7 +72,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return stream == RecordStream.Commands ? _commandsPrefix : _evidencePrefix;
         }
 
-        //◆ First proposal wins: a later proposal, however it arrives, never replaces the accepted terminal.
+        //◆ Invariant:    The first accepted terminal proposal remains latched.
         internal bool TryLatchTerminal(TerminalSnapshot terminal)
         {
             if (_terminal != null) return false;
@@ -111,42 +99,32 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             else _evidenceUnestablished = true;
         }
 
-        //◆ Derived from accepting a recording-closure row, so it can never disagree with the accepted rows.
         internal bool RecordingClosed { get { return _recordingClosed; } }
 
         internal void MarkRecordingClosed() { _recordingClosed = true; }
 
-        //◆ The same derivation for the capture closure on the Evidence stream: set by accepting a CaptureClosed row,
-        //◆  whether this tenure appended it or a replay restored it, so the seal survives close and reopen and can
-        //◆  never disagree with the accepted rows. Reached only under the Evidence slot.
+        //◆ Invariant:    Accepting or replaying the CaptureClosed row restores the Evidence seal under its own slot.
         internal bool CaptureClosed { get { return _captureClosure != null; } }
 
         internal RecordRow CaptureClosureRow { get { return _captureClosure; } }
 
         internal void MarkCaptureClosed(RecordRow row) { _captureClosure = row; }
 
-        //◆ Derived from accepting a finalized row, exactly as the two closures above are, so it survives close and
-        //◆  reopen and can never disagree with the accepted rows. The retained prefix is that row's own post-append
-        //◆  Commands extent: the stable finalized boundary, which an operational Publication tail appended later
-        //◆  does not move. Reached under the Commands slot, and read under the Evidence slot only by an operation
-        //◆  that holds both, which is why finalizing takes both slots.
+        //◆ Invariant:    The accepted finalized row fixes Commands at its post-append extent across reopen and later
+        //◆               operational append. Finalization holds both stream slots.
         internal bool Finalized { get { return _finalizedCommands != null; } }
 
         internal RecordPrefix FinalizedCommands { get { return _finalizedCommands; } }
 
-        //◆ The Evidence extent that same accepted row bound, kept beside the Commands one because a course that
-        //◆  reopened a finalized record holds no Evidence prefix of its own, and this is the only extent its
-        //◆  publication may name. Two callers supply it: a replay takes it from that row's own decoded body, and an
-        //◆  append supplies this course's accepted prefix, which Finalizable has just proved equal to that row's
-        //◆  extent or SealExistingEvidence has just accepted from it -- so that equality is this latch's own
-        //◆  precondition. Null means, and means only, that the accepted row bound no Evidence, and a finalized row
-        //◆  whose body did not decode is damage that latches neither extent, so an absence here is never a reading
-        //◆  somebody failed to take.
+        //◆ Meaning:
+        //◆   From:       FinalizedEvidence.
+        //◆   Warrants:   Replay latches Evidence from the decoded finalized row, even after reopen without a handle.
+        //◆               Append latches the accepted course prefix only after Finalizable establishes equality with
+        //◆               the row. Null means that row bound no Evidence.
+        //◆   Excludes:   An unattempted read or damaged finalized payload.
         internal RecordPrefix FinalizedEvidence { get { return _finalizedEvidence; } }
 
-        //◆ First finalized boundary wins, like the terminal latch: an exact retry converges on the accepted row and
-        //◆  never re-latches, so the boundary a reader was given stays the one it was given. Both extents are latched
-        //◆  in the one step, so they can never name two different rows.
+        //◆ Invariant:    The first finalized row latches both extents together. Exact retry cannot replace either one.
         internal void MarkFinalized(RecordPrefix finalizedCommands, RecordPrefix finalizedEvidence)
         {
             if (_finalizedCommands != null) return;
@@ -158,8 +136,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         internal void AcceptActivationRow(RecordRow row) { _activationRow = row; }
 
-        //◆ Null unless this exact key is the accepted one, so a different identity of the same family is a new fact
-        //◆  rather than something that converges on an accepted row.
         internal RecordRow IdentifiedRow(string key)
         {
             RecordRow row;
@@ -168,7 +144,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         internal void AcceptIdentifiedRow(string key, RecordRow row) { _identified[key] = row; }
 
-        //◆ The same law on the Evidence stream's own map, reached only under the Evidence slot.
         internal RecordRow EvidenceRow(string key)
         {
             RecordRow row;
@@ -183,8 +158,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return _commands.TryGetValue(admissionId, out rows) ? rows : null;
         }
 
-        //◆ Fill this command's named slot and keep the other two as they stand, so a stage transition replaces one
-        //◆  locator and never accumulates a history.
         internal void AcceptCommandRow(string admissionId, CommandFactKind kind, RecordRow row)
         {
             CommandRows existing = Command(admissionId);
@@ -199,14 +172,15 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             _commands[admissionId] = new CommandRows(admission, issuance, uncertainty, result);
         }
 
-        //◆ Admit exactly one cleanup of the owed handles at a time. True means this caller owns that duty and must
-        //◆  end it; false means another cleanup is acting right now.
+        //◆ Meaning:
+        //◆   From:       Cleanup admission true.
+        //◆   Warrants:   The caller owns this cleanup. False means another cleanup already acts.
         internal bool TryBeginCleanup() { return Interlocked.CompareExchange(ref _cleaning, 1, 0) == 0; }
 
         internal void EndCleanup() { Interlocked.Exchange(ref _cleaning, 0); }
 
-        //◆ Take the whole owed set and leave none behind, in one step. A handle retained after this step therefore
-        //◆  stays retained: it is added to the live set, and no cleanup ever writes its own stale view back over it.
+        //◆ Invariant:    Taking the owed set cannot erase a handle retained after the take. The live set is never
+        //◆               replaced by a stale snapshot.
         internal IRecordFile[] TakeOwed()
         {
             lock (_gate)

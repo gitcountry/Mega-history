@@ -1,4 +1,4 @@
-//◆ Runs a bounded child course with exact identity and observed owned-Job cleanup.
+//◆ Scope:        Launches one bounded child in an owned Windows Job and observes exact cleanup.
 //◆ Best-known arts: process containment; explicit resource ownership.
 //◇ Minimal sufficiency: One Job contains the child tree without process-name cleanup.
 using System;
@@ -14,40 +14,43 @@ namespace Mega.Tests.TestFacilities.Controls_TestProcesses
 {
 public sealed class JobLaunchResult
 {
-    //◆ ExitCode is a known value only when RootExitEstablished (the root ended and its exit code and time
-    //◆  were read).
+    //◆ Meaning:
+    //◆   From:       RootExitEstablished.
+    //◆   Warrants:   The exact root exited and its code and exit time are known.
     public int ExitCode;
     public bool RootExitEstablished;
     public bool TimedOut;
-    //◆ The launcher's own console as observed just before the launch (not a fact about the child). When
-    //◆  attached, CREATE_NO_WINDOW is omitted so a console-subsystem child inherits that console; a GUI child starts
-    //◆  unattached either way. When not attached, a console child gets its own windowless console, whose host is an
-    //◆  ordinary Job member.
+    //◆ Meaning:
+    //◆   From:       The launcher console observation before launch.
+    //◆   Warrants:   An attached launcher can supply its console to a console child. A GUI child starts unattached.
     public bool LauncherConsoleAttached;
-    //◆ The root's exact identity (its handle is retained until the deciding observation, so the pid cannot
-    //◆  be reused).
+    //◆ Invariant:    The retained root handle prevents PID reuse until the deciding observation.
     public int ChildPid;
-    //◆ Null when the initial creation-time observation was unavailable; never a default timestamp fact.
+    //◆ Meaning:
+    //◆   From:       Null initial creation time.
+    //◆   Warrants:   No creation-time reading was established.
     public DateTime? ChildCreatedUtc;
     public DateTime ChildExitedUtc;
-    //◆ Raw Job accounting at the deciding observation: every process ever associated, and the accounting
-    //◆  count that keeps an exited process while any handle references it. Neither is evidence of a live process.
+    //◆ Meaning:
+    //◆   From:       Job accounting counts.
+    //◆   Warrants:   AccountedActive can include exited members with retained handles, so a count alone cannot
+    //◆               establish liveness.
     public int TotalProcesses;
     public int AccountedActive;
-    //◆ The deciding observation of the Job's own members and how many were observed still running.
     public JobMember[] Members = new JobMember[0];
     public int LiveMembers;
-    //◆ The Job's membership changed while the deciding observation was taken (recorded with the adverse
-    //◆  fact it kept).
+    //◆ Meaning:
+    //◆   From:       Membership changed during observation.
+    //◆   Warrants:   The observed set cannot establish complete retirement.
     public bool MembershipChanged;
-    //◆ Why the observation could not establish every member's state (null when it did); such a run fails
-    //◆  closed.
+    //◆ Meaning:
+    //◆   From:       A membership-observation fault.
+    //◆   Warrants:   The result cannot establish each member’s state and cannot pass.
     public string Unestablished;
     public bool ForcedCleanup;
     public bool CleanupConfirmed;
     public long ElapsedMs;
-    //◆ Generic completion: the root ended within its bound and no member was live or unestablished after
-    //◆  it. Descendants that ended are allowed here; a one-child arrangement also requires SingleProcess.
+    //◆ Invariant:    Normal completion permits exited descendants. A one-process course also requires SingleProcess.
     public bool NormalCompletion { get { return RootExitEstablished && !TimedOut && !ForcedCleanup && CleanupConfirmed && Unestablished == null && LiveMembers == 0; } }
     public bool SingleProcess { get { return TotalProcesses == 1; } }
     public string Describe()
@@ -62,9 +65,8 @@ public sealed class JobLaunchResult
     }
 }
 
-//◆ One observed member of the launcher's own Job. Identity is the pid plus the creation time read through
-//◆  an opened handle whose Job membership was confirmed; the image name is diagnostic only. State: live, exited, gone
-//◆  (no longer exists) or unknown.
+//◆ Invariant:    Member identity uses PID and creation time through an opened handle whose Job membership was
+//◆               confirmed.
 public sealed class JobMember
 {
     public int Pid;
@@ -88,7 +90,9 @@ public sealed class JobMember
     }
 }
 
-//◇ Windows PowerShell Add-Type compiles this helper as C# 5.
+//◇ Reason:
+//◇   Choice:     Use C# 5 syntax.
+//◇   Because:    Windows PowerShell compiles this source with Add-Type.
 public static class JobLaunch
 {
     public static JobLaunchResult Run(string commandLine, string workingDirectory, string stdoutPath, string stderrPath, int timeoutMs, IntPtr extraInheritable)
@@ -96,10 +100,8 @@ public static class JobLaunch
         return Launch(commandLine, workingDirectory, stdoutPath, stderrPath, timeoutMs, extraInheritable, IntPtr.Zero, 0);
     }
 
-    //◆ The child receives exactly this complete environment and nothing of the launcher's: a mandatory
-    //◆  block, passed as a sorted Unicode block. Every name is nonempty and holds no '=' or NUL, every value is
-    //◆  non-null without NUL, and names are distinct ignoring case; otherwise ArgumentException before any Job or child
-    //◆  exists. Containment, inheritance and observation are Run's.
+    //◆ Precondition: RunWithEnvironment requires a complete block. Use distinct case-insensitive names without equals
+    //◆               or NUL, and non-null values without NUL. Run inherits instead.
     public static JobLaunchResult RunWithEnvironment(string commandLine, string workingDirectory, IDictionary<string, string> environment, string stdoutPath, string stderrPath, int timeoutMs)
     {
         if (environment == null) throw new ArgumentNullException("environment");
@@ -114,12 +116,11 @@ public static class JobLaunch
             if (i > 0 && string.Equals(names[i - 1], name, StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("environment names differ only in case: " + name, "environment");
             block.Append(name).Append('=').Append(value).Append('\0');
         }
-        //◇ an empty block is still terminated by two NULs; the marshaller appends the final one.
+        //◆ Invariant:    An empty environment still ends in two NULs. The marshaller adds the final one.
         if (names.Count == 0) block.Append('\0');
         IntPtr native = Marshal.StringToHGlobalUni(block.ToString());
         try
         {
-            //◆ CREATE_UNICODE_ENVIRONMENT.
             return Launch(commandLine, workingDirectory, stdoutPath, stderrPath, timeoutMs, IntPtr.Zero, native, 0x400);
         }
         finally { Marshal.FreeHGlobal(native); }
@@ -137,7 +138,6 @@ public static class JobLaunch
         try
         {
             var limits = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
-            //◇ JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE retires job members when its handle closes.
             limits.BasicLimitInformation.LimitFlags = 0x2000;
             int size = Marshal.SizeOf(typeof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION));
             if (!SetInformationJobObject(job, 9, ref limits, (uint)size)) throw new Win32Exception();
@@ -147,12 +147,11 @@ public static class JobLaunch
             using (SafeFileHandle stderr = CreateFile(stderrPath, 0x40000000, 1, ref security, 2, 0x80, IntPtr.Zero))
             {
                 if (stdout.IsInvalid || stderr.IsInvalid) throw new Win32Exception();
-                //◆ Only these handles may be inherited (plus an explicitly named calibration handle, never
-                //◆  by default).
+                //◆ Invariant:    Only the selected standard handles and an explicitly supplied calibration handle can
+                //◆               be inherited.
                 IntPtr[] list = extraInheritable == IntPtr.Zero ? new[] { stdout.DangerousGetHandle(), stderr.DangerousGetHandle() } : new[] { stdout.DangerousGetHandle(), stderr.DangerousGetHandle(), extraInheritable };
                 IntPtr listMemory = Marshal.AllocHGlobal(IntPtr.Size * list.Length);
-                //◆ the owned Job itself, given at creation so the child is never outside it (no unassigned
-                //◆  interval).
+                //◆ Invariant:    The child is created in the owned Job, with no unassigned interval.
                 IntPtr jobMemory = Marshal.AllocHGlobal(IntPtr.Size);
                 IntPtr attributes = IntPtr.Zero;
                 try
@@ -164,33 +163,33 @@ public static class JobLaunch
                     attributes = Marshal.AllocHGlobal(attributeSize);
                     if (!InitializeProcThreadAttributeList(attributes, 2, 0, ref attributeSize)) throw new Win32Exception();
                     if (!UpdateProcThreadAttribute(attributes, 0, (IntPtr)0x20002, listMemory, (IntPtr)(IntPtr.Size * list.Length), IntPtr.Zero, IntPtr.Zero)) throw new Win32Exception();
-                    //◆ PROC_THREAD_ATTRIBUTE_JOB_LIST (Windows 10 / Server 2016+): the child is created
-                    //◆  already in this kill-on-close Job. Where unsupported this fails here, before any child exists.
+                    //◆ Invariant:    At-creation Job assignment through PROC_THREAD_ATTRIBUTE_JOB_LIST requires Windows
+                    //◆               10 or Server 2016.
                     if (!UpdateProcThreadAttribute(attributes, 0, (IntPtr)0x2000D, jobMemory, (IntPtr)IntPtr.Size, IntPtr.Zero, IntPtr.Zero)) throw new Win32Exception();
 
                     var info = new STARTUPINFOEX();
                     info.StartupInfo.cb = Marshal.SizeOf(typeof(STARTUPINFOEX));
-                    //◇ STARTF_USESTDHANDLES selects only the explicitly supplied standard handles.
                     info.StartupInfo.dwFlags = 0x100;
                     info.StartupInfo.hStdInput = IntPtr.Zero;
                     info.StartupInfo.hStdOutput = stdout.DangerousGetHandle();
                     info.StartupInfo.hStdError = stderr.DangerousGetHandle();
                     info.lpAttributeList = attributes;
                     PROCESS_INFORMATION process;
-                    //◆ A console child inherits the launcher's own console when there is one, so no further
-                    //◆  console host joins this Job; without one it gets its own windowless console (CREATE_NO_WINDOW),
-                    //◆  whose host is an ordinary Job member.
+                    //◇ Reason:
+                    //◇   Choice:     Keep an attached launcher’s console.
+                    //◇   Because:    A child without one uses CREATE_NO_WINDOW. Standard handles are explicit in either
+                    //◇               case.
                     result.LauncherConsoleAttached = LauncherConsoleAttached();
-                    //◆ CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT, plus CREATE_NO_WINDOW only without
-                    //◆  a console to share
                     if (!CreateProcess(null, commandLine, IntPtr.Zero, IntPtr.Zero, true, 0x4 | 0x80000 | environmentFlags | (result.LauncherConsoleAttached ? 0u : 0x08000000u), environment, workingDirectory, ref info, out process)) throw new Win32Exception();
                     result.ChildPid = process.dwProcessId;
                     rootHandle = process.hProcess;
                     try
                     {
-                        //◆ from here the child exists inside the owned Job: a failed read, resume or wait
-                        //◆  is recorded in rootFailure and goes through the one containment block below; nothing throws
-                        //◆  past an owned child.
+                        //◆ Duty:
+                        //◆   When:       After successful creation.
+                        //◆   Actor:      The launcher
+                        //◆   Do:         Keep the root handle and clean the owned Job on observation, resume or wait
+                        //◆               failure.
                         long started, unusedExit, unusedKernel, unusedUser;
                         if (!GetProcessTimes(process.hProcess, out started, out unusedExit, out unusedKernel, out unusedUser)) rootFailure = "root creation time could not be read (error " + Marshal.GetLastWin32Error() + ")";
                         else result.ChildCreatedUtc = DateTime.FromFileTimeUtc(started);
@@ -207,8 +206,7 @@ public static class JobLaunch
                             WaitForSingleObject(process.hProcess, 10000);
                         }
                         else if (wait != 0 && rootFailure == null) rootFailure = "root wait failed";
-                        //◆ The root's exit facts count only after its end is established and both reads
-                        //◆  succeed; otherwise the failure is kept (never a default exit code or a zero exit time).
+                        //◆ Invariant:    Root exit facts require an established end and both exit readings.
                         uint code; long created, exited, kernel, user;
                         if (rootFailure == null)
                         {
@@ -228,10 +226,10 @@ public static class JobLaunch
                 }
             }
 
-            //◆ After the root (still held): one complete observation of the Job's own members decides. A
-            //◆  live member or an unestablished observation is contained here and fails the run; exited members are
-            //◆  recorded and never closed for anyone else. The bounded loop below only confirms containment after a
-            //◆  failure; it never decides a verdict.
+            //◆ Meaning:
+            //◆   From:       The deciding Job observation with the exact root held.
+            //◆   Warrants:   Live or unestablished members fail the run. Later observations can confirm containment,
+            //◆               not change the verdict.
             JobObservation verdict = Observe(job, result.ChildPid, result.ChildCreatedUtc);
             result.TotalProcesses = verdict.Total; result.AccountedActive = verdict.Active; result.Members = verdict.Members; result.LiveMembers = verdict.Live; result.MembershipChanged = verdict.Changed;
             result.Unestablished = rootFailure ?? verdict.Unestablished;
@@ -240,11 +238,15 @@ public static class JobLaunch
                 result.ForcedCleanup = true;
                 TerminateJobObject(job, 3);
                 JobObservation after = Observe(job, result.ChildPid, result.ChildCreatedUtc);
-                //◇ A never-resumed single root cannot create a new application descendant.
-                //◆ When this complete stable observation establishes no other member, close its kill-on-close Job
-                //◆  before joining its retained exact handle. Other member/unknown courses retain the Job observation
-                //◆  handle.
-                //◇ Closing it cannot prove their complete join.
+                //◆ Invariant:    A never-resumed root cannot create an application descendant.
+                //◆ Duty:
+                //◆   Actor:      The launcher
+                //◆   Do:         Close the kill-on-close Job before joining the exact root if the stable observation
+                //◆               established only a never-resumed root. Otherwise retain the Job for observation.
+                //◆ Meaning:
+                //◆   From:       Closing a Job with other members.
+                //◆   Warrants:   Requests termination.
+                //◆   Excludes:   Does not establish their complete join.
                 bool onlyUnstartedRoot = !rootResumed && !after.Changed && after.Unestablished == null && after.Total == 1 &&
                     (after.Members.Length == 0 || (after.Members.Length == 1 && after.Members[0].IsRoot));
                 if (onlyUnstartedRoot && CloseHandle(job))
@@ -255,8 +257,7 @@ public static class JobLaunch
                 else
                 {
                     for (int i = 0; i < 100 && (after.Live > 0 || after.Unestablished != null); i++) { System.Threading.Thread.Sleep(50); after = Observe(job, result.ChildPid, result.ChildCreatedUtc); }
-                    //◆ confirmed only when the retained exact root handle is signalled too, so the root's
-                    //◆  end is observed itself.
+                    //◆ Invariant:    Confirmed cleanup also requires the exact retained root handle to be signalled.
                     result.CleanupConfirmed = after.Live == 0 && after.Unestablished == null && WaitForSingleObject(rootHandle, 0) == 0;
                 }
             }
@@ -267,13 +268,8 @@ public static class JobLaunch
         return result;
     }
 
-    //◆ Whether this launcher process is attached to a console now: a pre-launch observation, not a fact
-    //◆  about any child.
     public static bool LauncherConsoleAttached() { return GetConsoleProcessList(new uint[1], 1) > 0; }
 
-    //◆ The standard Windows argument split (CommandLineToArgvW), the way the CLR's own argument split
-    //◆  follows; element 0 is the image as written. Null when there is no command line. The one shared home
-    //◆  for every owner that selects a member by an exact argument position, never by searching raw text.
     public static string[] Arguments(string commandLine)
     {
         if (commandLine == null) return null;
@@ -289,10 +285,6 @@ public static class JobLaunch
         finally { LocalFree(list); }
     }
 
-    //◆ The standard Windows argument quoting that CommandLineToArgvW and the CLR invert exactly.
-    //◆ Assertion.Product___GigaWalkingCourse.cs keeps its own copy of this body deliberately:
-    //◆  Invoke-JenkinsCampaign.ps1 -Course Giga hashes that file as the Jenkins oracle, so its bytes are
-    //◆  evidence identity rather than a duplicate to fold in here.
     public static string Quote(string argument)
     {
         if (argument.Length > 0 && argument.IndexOfAny(new[] { ' ', '\t', '"' }) < 0) return argument;
@@ -310,10 +302,8 @@ public static class JobLaunch
 
     private sealed class JobObservation { public int Total; public int Active; public JobMember[] Members; public int Live; public string Unestablished; public bool Changed; }
 
-    //◆ One complete observation: accounting, the Job's own pid list, each member's identity and state,
-    //◆  accounting again. A round with a live or unknown member decides at once (even if membership also changed): an
-    //◆  adverse fact is never retried away. Only a round whose members all ended or are gone repeats when
-    //◆  TotalProcesses changed (a member joined meanwhile); bounded, and membership that never settles fails closed.
+    //◆ Invariant:    A deciding membership observation compares Job accounting with the PID list and exact state of
+    //◆               each member.
     private static JobObservation Observe(IntPtr job, int rootPid, DateTime? rootCreated)
     {
         for (int round = 0; round < 8; round++)
@@ -341,14 +331,13 @@ public static class JobLaunch
     private static JobMember Member(IntPtr job, int pid, int rootPid, DateTime? rootCreated)
     {
         var member = new JobMember { Pid = pid, State = "unknown" };
-        //◆ SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION: enough to confirm membership, identity and
-        //◆  state; nothing that acts.
         IntPtr handle = OpenProcess(0x00100000 | 0x1000, false, pid);
         if (handle == IntPtr.Zero)
         {
             int error = Marshal.GetLastWin32Error();
-            //◆ ERROR_INVALID_PARAMETER: no process has this identifier now, so the listed member no longer
-            //◆  exists.
+            //◆ Meaning:
+            //◆   From:       ERROR_INVALID_PARAMETER from the member open.
+            //◆   Warrants:   No process currently owns that PID.
             if (error == 87) member.State = "gone"; else member.Detail = "pid " + pid + " could not be opened (error " + error + ")";
             return member;
         }
@@ -356,22 +345,19 @@ public static class JobLaunch
         {
             bool inJob;
             if (!IsProcessInJob(handle, job, out inJob)) { member.Detail = "membership of pid " + pid + " could not be read (error " + Marshal.GetLastWin32Error() + ")"; return member; }
-            //◆ The identifier now names a process outside this Job: the listed member ended and its pid was
-            //◆  reused.
+            //◆ Meaning:
+            //◆   From:       An opened PID outside this Job.
+            //◆   Warrants:   The old member is gone. The PID now identifies a different process.
             if (!inJob) { member.State = "gone"; return member; }
             long created, exited, kernel, user;
             if (!GetProcessTimes(handle, out created, out exited, out kernel, out user)) { member.Detail = "times of pid " + pid + " could not be read (error " + Marshal.GetLastWin32Error() + ")"; return member; }
             member.CreatedUtc = DateTime.FromFileTimeUtc(created);
-            //◆ the root's handle is held, so its pid cannot be reused: the pid identifies it, and a known
-            //◆  creation time must agree.
             member.IsRoot = pid == rootPid;
             if (member.IsRoot && rootCreated.HasValue && member.CreatedUtc != rootCreated.Value) { member.Detail = "pid " + pid + " matches the retained root but not its creation time"; return member; }
             member.ImageName = ImageNameOf(handle);
             uint state = WaitForSingleObject(handle, 0);
             if (state == 0x102) { member.State = "live"; return member; }
             if (state != 0) { member.Detail = "state of pid " + pid + " could not be read"; return member; }
-            //◆ Exit facts are read only now that the wait established the exit; an unreadable code or a
-            //◆  zero exit time stays unknown.
             uint code;
             if (!GetExitCodeProcess(handle, out code)) { member.Detail = "exit code of pid " + pid + " could not be read"; return member; }
             if (!GetProcessTimes(handle, out created, out exited, out kernel, out user) || exited == 0) { member.Detail = "exit time of pid " + pid + " could not be established"; return member; }
@@ -381,8 +367,7 @@ public static class JobLaunch
         finally { CloseHandle(handle); }
     }
 
-    //◆ Diagnostic only, never a decision input: the member's executable file name (no directory, so no user
-    //◆  path).
+    //◆ Scope:        Reports a member executable leaf only for diagnostics, without paths or decision authority.
     private static string ImageNameOf(IntPtr process)
     {
         var name = new StringBuilder(1024);
@@ -397,8 +382,6 @@ public static class JobLaunch
         return accounting;
     }
 
-    //◆ JobObjectBasicProcessIdList (two DWORD counts, then ULONG_PTR identifiers); the buffer grows until
-    //◆  the list is complete.
     private static int[] ProcessIds(IntPtr job)
     {
         int capacity = 16;
@@ -408,7 +391,7 @@ public static class JobLaunch
             IntPtr buffer = Marshal.AllocHGlobal(size);
             try
             {
-                //◇ ERROR_MORE_DATA (234) still reports the assigned count.
+                //◆ Invariant:    ERROR_MORE_DATA still supplies the assigned process count.
                 if (!QueryInformationJobObject(job, 3, buffer, (uint)size, IntPtr.Zero) && Marshal.GetLastWin32Error() != 234) throw new Win32Exception();
                 int assigned = Marshal.ReadInt32(buffer, 0), listed = Marshal.ReadInt32(buffer, 4);
                 if (listed < assigned) { capacity = assigned + 32; continue; }
@@ -421,7 +404,7 @@ public static class JobLaunch
         throw new InvalidOperationException("the Job's process identifier list kept growing");
     }
 
-    //◆ Calibration only: an inheritable event the caller may pass (or not) to see what a child can open.
+    //◆ Scope:        Offers a caller-selected inheritable event only for calibration.
     public static IntPtr CreateInheritableEvent()
     {
         var security = new SECURITY_ATTRIBUTES { nLength = Marshal.SizeOf(typeof(SECURITY_ATTRIBUTES)), bInheritHandle = true };

@@ -1,4 +1,4 @@
-//◆ Supplies literal settings bytes/lines and independently computed SHA-256 digests.
+//◆ Scope:        Supplies literal settings bytes/lines and independently computed SHA-256 digests.
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -7,8 +7,9 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
 {
     internal static class SettingsSpecimen
     {
-        //◇ a complete file in which every numeric field has a distinct value, so a field read into the
-        //◇  wrong term is caught, with four obligations in a deliberate order.
+        //◇ Reason:
+        //◇   Choice:     Use distinct numeric values in the complete profile.
+        //◇   Because:    Swapping field wiring then fails the literal expectation.
         internal static readonly string[] Typical =
         {
             "MEGA-EVIDENCE-SETTINGS-V1",
@@ -43,9 +44,9 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             "end",
         };
 
-        //◆ the smallest complete file: every value at its lowest permitted value (zero reserve, zero idle
-        //◆  bound, equal CPU percents, the exact lead-in and the minimum active protection), sample cadence omitted
-        //◆  and no obligations.
+        //◇ Reason:
+        //◇   Choice:     Use the lowest supported values and omit cadence.
+        //◇   Because:    The specimen exercises both numeric boundaries and the one permitted default.
         internal static readonly string[] Minimal =
         {
             "MEGA-EVIDENCE-SETTINGS-V1",
@@ -75,7 +76,9 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             "end",
         };
 
-        //◇ Fixed SHA-256 expectations come from literal corpus bytes, independently of the parser.
+        //◇ Reason:
+        //◇   Choice:     Compute digest literals outside the parser.
+        //◇   Because:    The expected digest must not share the reader’s mistakes.
         internal const string TypicalLfDigest = "19a4030927d5e4a079763e03c91161892a53ac27dcdedc37b9a313a4562f1f26";
         internal const string TypicalCrlfDigest = "bb2025c2eb8cca5f78d4dc34f24da8ddae7a89b2b2a8b5ecdfdb61dd892ec3b8";
         internal const string TypicalBomDigest = "abf11c92b637a5f985e0659b0027adb94a95b40c2c899e88b0713043dedb3629";
@@ -103,7 +106,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             return marked;
         }
 
-        //◆ a copy of `lines` with the line starting with `prefix` replaced (null removes it).
         internal static string[] With(string[] lines, string prefix, string replacement)
         {
             var result = new List<string>();
@@ -124,7 +126,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             return result.ToArray();
         }
 
-        //◆ a copy of `lines` with `extra` inserted just before the end line.
         internal static string[] Plus(string[] lines, params string[] extra)
         {
             var result = new List<string>(lines);

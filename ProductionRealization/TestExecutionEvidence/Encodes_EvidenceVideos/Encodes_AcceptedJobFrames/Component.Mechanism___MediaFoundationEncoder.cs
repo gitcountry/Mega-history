@@ -1,4 +1,4 @@
-//◆ Owns Media Foundation encoding, source reads and painting on one native thread.
+//◆ Scope:        Owns Media Foundation encoding, source reads and painting on one native thread.
 //◆ Best-known arts: thread affinity; single native resource owner.
 //◇ Minimal sufficiency: one attempt thread and scratch owner; no media pipeline framework.
 using System;
@@ -23,43 +23,28 @@ using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    //◆ Owner thread protocol (IEncoder's native owner thread): every Media Foundation call of this
-    //◆  instance runs on one dedicated MTA thread, started while preparing the first native call; MFStartup precedes
-    //◆  this owner's first native object on whichever course needs it first - an opening or a verification alike,
-    //◆  since a fresh owner may only ever verify - and MFShutdown runs there at retirement for whatever this owner
-    //◆  actually started. One call acts at a time. A caller waits on its own cut, elapsed first: if the cut or token
-    //◆  ended before submission nothing is submitted (Expired); if it lapses while the call acts, or the call's reply
-    //◆  comes after it, the caller gets Unfinished and the acting call is never cancelled.
-    //◆ Admission inside admitted work (CONVENTIONS Admission): an already admitted storage read may finish
-    //◆  late, and owned cleanup always runs, but NO further native or filesystem submission is made once that same
-    //◆  original cut or token has ended. A slice, a frame read, an image decode, an opening and a verification each
-    //◆  recheck before their next submission and then stop, leaving one elapsed-first answer after their cleanup. An
-    //◆  opening does not run to its end past its own cut: its partial sink is released and no session goes live. A
-    //◆  single DoFinalize stays one already admitted call that completes, because a container stopped midway is not
-    //◆  a container. Stopping is never loss: a slice keeps its written intervals, a verification keeps its held
-    //◆  bytes, digest, container facts and counted samples, and a later fresh cut resumes from exactly there.
-    //◆ Every operation retains its owner state: session keys fold only execution spelling; a verification's
-    //◆  key is its whole admitted target tuple, so the same path under another binding, job, attempt, location or
-    //◆  requested count neither borrows its pending work nor receives its completed answer.
-    //◆  An opening keeps its exact Work/result and partial owner through late waits; an admitted matching return
-    //◆  consumes only clean fact delivery. Partial cleanup failure stays owned and observable as an escaped failure.
-    //◆  Another key is Busy while work/session is held. Retirement or uncertain cleanup closes new native admission;
-    //◆  observing an already retained failure admits no native work. Caller storage operations remain separate.
-    //◆ Presentation: one MP4 sample per EncodeTimeline interval, in order, submitted with its exact time
-    //◆  and duration (100 ns, the persisted unit) on a contiguous timeline from zero (the container then quantizes as
-    //◆  EncodeTimeline.Compare states); each sample shows the image or card and the bands FrameDisclosure decides,
-    //◆  painted into the sample buffer here. No text, no fabricated image.
-    //◆ Scratch: a locator must be a full path strictly under the scratch root; anything else is refused
-    //◆  before a native call. Only the given locator's file is ever written or removed; the sink writes the MPEG-4
-    //◆  container there directly, and an abandoned or failed partial file stays for RemoveScratch.
+    //◆ Invariant:    One dedicated MTA thread owns this instance's Media Foundation calls. MFStartup precedes the first
+    //◆               native object, including for a verification-only owner. Retirement shuts down the context on its
+    //◆               owner thread.
+    //◆ Duty:
+    //◆   Actor:      The native owner.
+    //◆   Do:         Check the original cut and token before each new submission, including native preparation and
+    //◆               storage reads. Owned cleanup and an already submitted finalization finish on that same budget
+    //◆               without a further submission.
+    //◆ Invariant:    An opening that stops cleans up its partial sink before admitting a live session. A stopped slice
+    //◆               preserves written intervals, and a stopped verification preserves its held file and established
+    //◆               progress for its exact retry.
+    //◆ Invariant:    Write one MP4 sample per represented interval, in order, with its exact 100 ns time and duration
+    //◆               on a contiguous timeline from zero. The container quantizes it under EncodeTimeline.Compare.
+    //◆               FrameDisclosure controls the image or card and bands, without text or invented imagery.
+    //◆ Invariant:    Scratch creation and removal affect only the supplied locator strictly under the configured
+    //◆               scratch root. The sink writes there directly. An abandoned or failed partial file is left for
+    //◆               RemoveScratch.
     internal sealed class MediaFoundationEncoder : IEncoder
     {
         private static readonly TimeSpan Poll = TimeSpan.FromMilliseconds(50);
-        //◆ Bounded materialization: an output is hashed one mebibyte at a time and a frame file is read
-        //◆  through a 64 KiB window, so neither a whole video nor a frame history is ever held.
         private const int ChunkBytes = 1024 * 1024;
         private const int ReadBytes = 64 * 1024;
-        //◆ The metadata body this owner will materialize: one mebibyte plus 64 bytes per counted sample.
         private const long MetadataFloor = 1024 * 1024;
         private const int MetadataPerSample = 64;
         private readonly string _scratchRoot;
@@ -85,23 +70,16 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         private IMFMediaType _decodeType;
         private IMFSample _decodeSample;
         private Exception _decodePrimary = null;
-        //◆ The one file operation this owner actually had in flight, named immediately before it and
-        //◆  cleared the moment it completes. Null therefore means no file operation was outstanding, so an
-        //◆  answer can name the operation that did not complete without ever naming one that had finished.
+        //◆ Invariant:    A managed file-operation name is set just before its submission and cleared only after it
+        //◆               completes, so a failure can name the actual outstanding operation.
         private string _decodeIo = null;
         private bool _decodeReleaseBatchDone, _decodeSampleReleaseFailed;
         private readonly List<Exception> _decodeCleanup = new List<Exception>(5);
-        //◆ One verification's retained progress, owned beside the handles holding its bytes: its admitted
-        //◆  target tuple, length/digest once established, parsed container facts, samples counted and whether
-        //◆  the reader reached its end. A cut-stopped verification resumes from exactly here on a later cut
-        //◆  instead of rehashing/recounting, and since the held handle is never released meanwhile, the
-        //◆  resumed bytes are the same bytes; progress belongs to its tuple alone and is never handed to another.
+        //◆ Invariant:    The held verification tuple owns its file handles, length, digest, container facts, counted
+        //◆               samples and end observation across a pause. Only that tuple can resume those facts.
         private string _decodeKey;
         private long _decodeLength = -1;
         private ContentBinding _decodeBinding;
-        //◆ This owner's own metadata scan progress: the top-level box offset reached, the header bytes
-        //◆  already read for the box being examined, and the body already allocated with the bytes already read
-        //◆  into it at its own file offset. A paused walk resumes from exactly here.
         private readonly byte[] _decodeHeader = new byte[16];
         private long _decodeScanAt;
         private int _decodeHeaderFilled;
@@ -111,8 +89,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         private Mp4Track _decodeTrack;
         private int _decodeCounted;
         private bool _decodeEnded;
-        //◆ How far this verification's reader configuration actually got: each completed native
-        //◆  submission advances it, so a stop at any one of those boundaries resumes from exactly there.
         private const int ReaderReady = 8;
         private int _decodeReaderStage;
 
@@ -121,7 +97,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             get { return _decodeCleanup.Count != 0 || _decodeFile != null || _decodeHash != null || _decodeReader != null || _decodeType != null || _decodeSample != null; }
         }
 
-        //◆ Selected frame references remain rooted in the job's execution source; no catalog capability is received.
         internal MediaFoundationEncoder(StorageRoot sourceRoot, string scratchRoot, IJpegFramingRules jpeg, TimeProvider time)
         {
             _scratchRoot = scratchRoot;
@@ -130,14 +105,12 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             _time = time;
         }
 
-        //◆ One opening Work retains its exact owner/result until an admitted delivery. Waiters recheck
-        //◆  that reference after every wait; a consumed/replaced Work is Busy, never a new implicit opening. A
-        //◆  partial owner's escaped failure stays observable without admitting work or replaying cleanup.
-        //◆ Nothing native is submitted until the job is established as this owner's own: the configured
-        //◆  source root, any window command's execution, contained frame and scratch paths, and frozen
-        //◆  representation limits are decided before opening, where the
-        //◆  original cut takes precedence over the refusal. The order, timing and disclosures come from the pure
-        //◆  timeline, so an unrepresentable job is refused here instead of acquiring a substitute policy.
+        //◆ Invariant:    An opening reserves its exact work and partial owner until clean admitted delivery. Another
+        //◆               key is Busy. A consumed or replaced Work cannot trigger a new opening, and a retained cleanup
+        //◆               fault remains observable.
+        //◆ Precondition: Use the configured source root, command execution, contained frame and scratch names,
+        //◆               frozen limits, and a representable frame buffer and timeline. Begin checks these before
+        //◆               native submission. The original cut takes precedence over refusal.
         public EncodeOutcome Begin(EncodeJob job, MonotonicCut cut, CancellationToken cancellation, out IEncodeSession session)
         {
             session = null;
@@ -160,17 +133,12 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 while (true)
                 {
                     Work opening = _opening;
-                    //◆ A late Begin of the same key joins that exact retained opening, with its own
-                    //◆  result and partial owner; it never starts a second native opening for it. An opening is
-                    //◆  the ONLY retained work a Begin may ever join.
                     if (opening != null && opening.Key == key) { work = opening; break; }
                     if (_tornDown || _retiring || opening != null)
                         return new EncodeOutcome(Before(cut, cancellation, EncodeStatus.Busy), full, null, null, null);
-                    //◆ An exact retry of a LIVE session is served by that very session, decided here on the
-                    //◆  caller with its own cut first. It submits nothing: opening a second native sink for a
-                    //◆  session this owner already holds would acquire a second writer over the one file that
-                    //◆  session is writing, and would leave a second session object owning nothing. Another job
-                    //◆  stays Busy until this one actually releases.
+                    //◇ Reason:
+                    //◇   Choice:     Return the same live session on an exact retry without submitting a new opening.
+                    //◇   Because:    A second writer could truncate the file the original session owns.
                     if (_live != null)
                     {
                         if (_live.Key != key)
@@ -180,19 +148,15 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                         session = _live;
                         return new EncodeOutcome(EncodeStatus.Started, _live.Path, null, null, null);
                     }
-                    //◆ A completed answer that no admitted delivery has taken yet reserves this owner
-                    //◆  against a NEW opening, whatever job it belongs to. A shared job key is not the same
-                    //◆  operation: an undelivered terminal answer of this very key has already released its
-                    //◆  session, so admitting an opening over it would create a second writer at that job's own
-                    //◆  scratch locator and truncate the bytes its retained answer is about, before its caller
-                    //◆  ever receives that answer. The reservation ends at the admitted delivery of that answer
-                    //◆  or at an actual full-owner retirement, never at a Begin.
+                    //◇ Reason:
+                    //◇   Choice:     Reserve an undelivered answer even against a new Begin for the same key.
+                    //◇   Because:    An undelivered terminal answer can describe bytes already released by its session.
+                    //◇               Another opening could truncate those bytes before delivery.
                     if (_late != null || DecodeResourcesOwned)
                         return new EncodeOutcome(Before(cut, cancellation, EncodeStatus.Busy), full, null, null, null);
                     Work held = _acting != null ? _acting : _queued;
                     if (held != null)
                     {
-                        //◆ This key's own acting call is waited out; another key is Busy at once.
                         if (held.Key != key || !WaitTurn(cut, cancellation))
                             return new EncodeOutcome(Before(cut, cancellation, EncodeStatus.Busy), full, null, null, null);
                         continue;
@@ -200,8 +164,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     if (!Admitted(cut, cancellation))
                         return new EncodeOutcome(EncodeStatus.Expired, full, null, null, null);
                     var owner = new SinkWriterSession(this, job, key, timeline);
-                    //◆ The opening carries this caller's own original cut and token, so every native
-                    //◆  submission inside it is admitted against the same cut that admitted the opening itself.
                     work = new Work(key, job, full, () => owner.Open(cut, cancellation), NativeStep.Opening, 0, owner);
                     try { EnsureThread(); }
                     catch (Exception failure)
@@ -250,17 +212,16 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             }
         }
 
-        //◆ This status projection keeps only this completed opening's immutable facts. A final admitted
-        //◆  return consumes the exact Work under the gate; no later After can turn that delivery into Unfinished.
         private static EncodeOutcome OpeningAnswer(EncodeStatus status, string path, EncodeOutcome fact)
         {
             return new EncodeOutcome(status, path, fact == null ? null : fact.Failure,
                 fact == null ? null : fact.NativeCall, fact == null ? (int?)null : fact.NativeHResult);
         }
 
-        //◆ Caller thread: the target's own scope is established before any file is touched, then the one
-        //◆  held read runs on the owner thread. A body that stopped at the cut, or a reply later than it, is
-        //◆  Unfinished here and keeps only the independently established binding; nothing else is claimed.
+        //◆ Meaning:
+        //◆   From:       A decode that stops at its own cut or whose delivery misses that cut.
+        //◆   Warrants:   Unfinished without a binding or other content verdict on the answer. Any established binding
+        //◆               stays with the exact internal verification.
         public DecodeBackOutcome DecodeBack(VideoDecodeTarget target, int expectedFrames, MonotonicCut cut, CancellationToken cancellation)
         {
             string full = Scoped(target);
@@ -271,23 +232,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             EncodeStatus refused;
             object result = Run(key, null, full, cut, cancellation,
                 () => Decode(key, full, expectedFrames, cut, cancellation), NativeStep.Decode, expectedFrames, null, out refused);
-            //◆ The hand-over already applied this operation's one final cut classification, so a fact
-            //◆  delivered here is reported exactly as it was established and is never downgraded a second time.
             if (result == null)
                 return new DecodeBackOutcome(Refusal(refused), 0, null, default(ImmutableArray<DecodedSample>), 0);
             return (DecodeBackOutcome)result;
         }
 
-        //◆ What this owner can actually establish, and nothing more: the configured source root is the
-        //◆  target's own root, the execution is an admitted contained name, the activation, merged job and attempt
-        //◆  are named, and the resolved file lies strictly inside this owner's configured scope. A Scratch
-        //◆  locator is absolute and must be strictly under the configured scratch root; a PublishedOutput locator
-        //◆  is execution-relative, as its producer declares, and is resolved only under the configured source root
-        //◆  and that execution's own lowercased folder. Absolute, drive-relative, rooted-relative, stream and
-        //◆  traversal forms are refused before any path is built, and the process current directory is never used.
-        //◆ Scope is all this establishes. Which candidate belongs to the accepted job and attempt is the
-        //◆  caller's selection, not an inference available here: two same-shaped videos of one execution are
-        //◆  indistinguishable to a reader of bytes. The identity fields fix retained custody, never authorship.
         private string Scoped(VideoDecodeTarget target)
         {
             if (target == null || target.Binding == null || target.Binding.Root == null
@@ -315,8 +264,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             }
         }
 
-        //◆ A refusal that submitted nothing, or a lapsed wait, is reported as itself; a failed owner
-        //◆  thread leaves the file unread, mapped here to Unavailable.
         private static DecodeBackStatus Refusal(EncodeStatus refused)
         {
             if (refused == EncodeStatus.Expired) return DecodeBackStatus.Expired;
@@ -325,12 +272,15 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return DecodeBackStatus.Busy;
         }
 
-        //◆ Removed or AlreadyAbsent only when no file remains at the locator afterwards: Removed when this
-        //◆  call deleted it, AlreadyAbsent when a not-found answer of a successful query came before any deletion.
-        //◆  Remaining while a live session or an acting or queued call may use it, when the cut ended first, or when
-        //◆  the cleanup call is not admitted. RemovalUnconfirmed means no native holder was found but disk
-        //◆  absence was not established.
-        //◆ Scratch removal runs on the caller, separately from native-thread retirement.
+        //◆ Meaning:
+        //◆   From:       Removed or AlreadyAbsent from scratch cleanup.
+        //◆   Warrants:   The file is absent at the scoped locator. Removed establishes absence after a delete
+        //◆               request. AlreadyAbsent establishes absence before any delete request.
+        //◆ Meaning:
+        //◆   From:       Remaining or RemovalUnconfirmed.
+        //◆   Warrants:   Remaining means held native work or refusal prevents removal. RemovalUnconfirmed means no
+        //◆               native holder was found and absence was not established.
+        //◆ Invariant:    Scratch removal runs on the caller, separately from native-thread retirement.
         public CleanupOutcome RemoveScratch(string scratchLocator, MonotonicCut cut, CancellationToken cancellation)
         {
             if (!UnderRoot(scratchLocator) || !Admitted(cut, cancellation)) return CleanupOutcome.Remaining;
@@ -355,10 +305,14 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             }
         }
 
-        //◆ The root must be a full path. Only an established not-found query permits the nonrecursive
-        //◆  CreateDirectoryW call; it cannot recreate an ancestor removed between that query and creation. A failed
-        //◆  query remains unknown. The following disk sample, never this void call, establishes volume readability.
-        //◆ Scratch-root preparation runs on the caller; it submits no Media Foundation work.
+        //◆ Duty:
+        //◆   Actor:      The scratch-root preparer.
+        //◆   Do:         Require a full path and an established not-found observation before the nonrecursive
+        //◆               CreateDirectoryW. A failed probe stays unknown.
+        //◆ Meaning:
+        //◆   From:       PrepareScratchRoot returns.
+        //◆   Warrants:   The caller-side preparation ended without Media Foundation work.
+        //◆   Excludes:   A readable volume, which the following disk sample must establish.
         public void PrepareScratchRoot(MonotonicCut cut, CancellationToken cancellation)
         {
             if (string.IsNullOrEmpty(_scratchRoot) || !Path.IsPathRooted(_scratchRoot) || !Admitted(cut, cancellation)) return;
@@ -376,7 +330,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             }
         }
 
-        //◆ Throws for anything but a not-found answer, so an indeterminate query is never absence.
+        //◆ Meaning:
+        //◆   From:       Absent succeeds.
+        //◆   Warrants:   File or directory not found. Other query failures escape.
         private static bool Absent(string path)
         {
             try
@@ -390,10 +346,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             }
         }
 
-        //◆ Retired is answered only after this owner's dedicated thread has actually ended. Every native
-        //◆  call, its callbacks and the platform teardown ran on that one thread, so its end is the single
-        //◆  observable completion of all of them; a closing flag, a cancelled caller or a lapsed cut never
-        //◆  substitutes for the join, and a thread this call could not join stays Owed with its custody intact.
         public EncoderRetirement Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             EncoderRetirement answer = RetireCore(cut, cancellation);
@@ -401,7 +353,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 return answer;
             Thread thread;
             lock (_gate) { thread = _thread; }
-            //◆ An owner that never started a thread submitted no native work and needs no join.
             if (thread == null) return answer;
             while (!thread.Join(TimeSpan.Zero))
             {
@@ -449,10 +400,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return RetireAnswer(cut, cancellation);
         }
 
-        //◆ Retired requires successful native-context teardown. One submitted teardown stays owned even
-        //◆  after an adverse result: its Work keeps the actual failure and later Retire calls never replay it. The
-        //◆  acting job (or none for teardown) is Owed; a cut ended before submission is Expired.
-        //◆ Failed teardown ends the owner thread and is delivered only after that thread joins.
+        //◆ Invariant:    One submitted teardown owns its result, including failure, without replay. Deliver Failed only
+        //◆               after the owner thread joins. Retired additionally requires successful teardown.
         private EncoderRetirement RetireAnswer(MonotonicCut cut, CancellationToken cancellation)
         {
             lock (_gate)
@@ -501,11 +450,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return EncodeStatus.Abandoned;
         }
 
-        //◆ Submits one body to the owner thread and waits on the caller's cut. Returns the body's result
-        //◆  (even when it completed after the cut: the caller then answers Unfinished, never Expired), or null with the
-        //◆  refusal: Expired (cut or token ended before submission), Busy (another key acts or is queued, another
-        //◆  key's session is live, a DecodeBack names the live session's file, or retirement began, checked again
-        //◆  after every wait) or Unfinished (the cut lapsed while the body acts).
+        //◆ Scope:        Submit one native body to the owner and wait on the caller's own cut.
+        //◆ Meaning:
+        //◆   From:       The caller's wait lapses after submission.
+        //◆   Warrants:   Unfinished while its exact operation may still act or retain delivery.
         private object Run(string key, EncodeJob job, string path, MonotonicCut cut, CancellationToken cancellation,
             Func<object> body, NativeStep step, int argument, SinkWriterSession sourceSession, out EncodeStatus refused)
         {
@@ -515,24 +463,15 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             {
                 while (true)
                 {
-                    //◆ A retained reply belongs to this exact operation - same key, step, argument and
-                    //◆  session - and is rechecked here after EVERY wake, so a waiter of this operation finds a
-                    //◆  reply published while it slept instead of submitting the same work again.
                     if (Retained(key, step, argument, sourceSession))
                         return Deliver(_late, sourceSession, cut, cancellation, out refused);
                     if (work != null) break;
-                    //◆ A completed answer that NO admitted delivery has taken yet keeps this owner
-                    //◆  reserved. An unrelated operation is refused rather than admitted over it, so it cannot
-                    //◆  replace that answer and force its owner to repeat completed work. The reservation ends
-                    //◆  at the admitted delivery above, or at actual retirement.
                     if (_late != null)
                     { refused = Before(cut, cancellation, EncodeStatus.Busy); return null; }
                     if (_tornDown || _retiring || (_opening != null && _opening.Key != key))
                     { refused = Before(cut, cancellation, EncodeStatus.Busy); return null; }
-                    //◆ A live session of another key holds this owner. A verification is refused for
-                    //◆  the very file a live session writes, which it alone may read back, AND while a paused
-                    //◆  verification of another tuple still holds its own file, digest and counted samples:
-                    //◆  those belong to that tuple and no other caller may release, reset or inherit them.
+                    //◆ Invariant:    A live session bars decode of the file it writes. A paused verification's held
+                    //◆               file, digest and counted samples exclude every other decode tuple.
                     bool occupied = step == NativeStep.Decode
                         ? (_live != null && string.Equals(_live.Path, path, StringComparison.OrdinalIgnoreCase))
                             || (DecodeResourcesOwned && _decodeKey != key)
@@ -558,8 +497,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     bool waiting = WaitTurn(cut, cancellation);
                     if (!waiting && !work.Done)
                     {
-                        //◆ The body is never cancelled: it keeps acting, and whatever it establishes
-                        //◆  stays owned for this exact operation until an admitted delivery takes it.
                         refused = EncodeStatus.Unfinished;
                         return null;
                     }
@@ -568,7 +505,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             }
         }
 
-        //◆ Called under the gate: whether a retained reply is this exact operation's own.
         private bool Retained(string key, NativeStep step, int argument, SinkWriterSession sourceSession)
         {
             return _late != null && _late.Key == key && _late.Step == step && _late.Argument == argument
@@ -576,12 +512,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 && (_late.Failure != null || _late.Result != null);
         }
 
-        //◆ Called under the gate: the ONE place a completed body's answer is handed over, used both by the
-        //◆  original waiter and by any later call of that exact operation, and the ONE final cut classification
-        //◆  of the operation. A fact or failure is consumed only when this caller's own cut still admits
-        //◆  delivering it; otherwise it stays owned, untouched, so nothing is erased because a projection was
-        //◆  late and no completed work is ever repeated. A body that established nothing stopped at its own cut:
-        //◆  its real progress is in this owner's own state, so its Work is released and carries no answer.
+        //◆ Precondition: The caller holds the native gate.
+        //◆ Invariant:    Deliver is the single final cut classification for an admitted native body. An in-budget
+        //◆               waiter takes its exact fact or failure. A late delivery keeps it owned. If the body paused
+        //◆               without establishing an answer, release Work and keep resumable progress with the owner.
         private object Deliver(Work work, SinkWriterSession sourceSession, MonotonicCut cut,
             CancellationToken cancellation, out EncodeStatus refused)
         {
@@ -589,8 +523,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             if (work.Failure != null)
             {
                 if (!Admitted(cut, cancellation)) { refused = EncodeStatus.Unfinished; return null; }
-                //◆ A failure whose owner still holds resources stays observable: observing it once
-                //◆  cannot clear retained uncertainty. One whose owner holds nothing is consumed here.
+                //◆ Invariant:    Observing a failure consumes it only after its resources are released. A failure with
+                //◆               retained custody stays observable.
                 if (sourceSession == null ? !DecodeResourcesOwned : !sourceSession.HasResources) Release(work);
                 throw new InvalidOperationException("the encoder's native call established no result", work.Failure);
             }
@@ -607,14 +541,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return result;
         }
 
-        //◆ Called under the gate: this exact Work no longer reserves the owner.
         private void Release(Work work)
         {
             if (ReferenceEquals(_late, work)) _late = null;
         }
 
-        //◆ Called holding the gate: one bounded wait for a change; false once the caller's cut or token
-        //◆  ended.
         private bool WaitTurn(MonotonicCut cut, CancellationToken cancellation)
         {
             TimeSpan remaining = cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp));
@@ -623,9 +554,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested) == CutEnd.None;
         }
 
-        //◆ Called under the gate, before publishing work. The sole starter configures a local candidate;
-        //◆  failure before Start cannot leave a reservation. A failed Start drops only a positively unstarted thread;
-        //◆  ambiguous ownership is retained and closes admission. No IsAlive snapshot proves absence or completion.
+        //◆ Precondition: The native gate is held before publishing work.
+        //◆ Invariant:    A failed Start drops only a positively unstarted thread. Ambiguous ownership closes admission
+        //◆               and remains retained. IsAlive cannot prove absence or completion.
         private void EnsureThread()
         {
             if (_thread != null) return;
@@ -668,13 +599,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     if (failure != null && ReferenceEquals(_opening, work) && _openingOwner.HasResources) _retiring = true;
                     if (failure != null && (DecodeResourcesOwned || (_live != null && _live.CleanupUncertain))) _retiring = true;
                     work.Done = true; _acting = null;
-                    //◆ A completed body that established something - a fact or a failure - stays OWNED
-                    //◆  here until an admitted delivery consumes it, whether or not its original waiter is
-                    //◆  still present. Done, the retained reply and the cleared acting slot are published in
-                    //◆  this one lock, so there is no instant in which that answer is named by neither, and
-                    //◆  therefore no window in which a duplicate can be enqueued or an unrelated operation
-                    //◆  admitted over it. A body that stopped at its own cut established nothing and is not
-                    //◆  retained: its real progress is in this owner's own state.
+                    //◇ Reason:
+                    //◇   Choice:     Publish Done and the retained result and clear the acting slot under one gate.
+                    //◇   Because:    A gap with neither the acting work nor its exact completed answer would admit a
+                    //◇               duplicate or unrelated operation.
                     if (work.Step != NativeStep.Opening && work.Step != NativeStep.Retire
                         && (result != null || failure != null)) _late = work;
                     Monitor.PulseAll(_gate);
@@ -695,7 +623,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested) == CutEnd.None;
         }
 
-        //◆ An answer decided before anything was submitted: Expired once the cut or token ended.
         private EncodeStatus Before(MonotonicCut cut, CancellationToken cancellation, EncodeStatus established)
         {
             return Admitted(cut, cancellation) ? established : EncodeStatus.Expired;
@@ -716,11 +643,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             }
         }
 
-        //◆ Platform restrictions only, no product ceiling: NV12 (4:2:0) needs even dimensions, and the one
-        //◆  BGRA frame buffer of width x height x 4 bytes must fit a .NET array (at most int.MaxValue bytes). The
-        //◆  frozen capture terms must be positive.
-        //◆ A missing specification or missing capture terms is an absent frozen input, answered by the
-        //◆  caller's declared elapsed-first refusal; neither is ever dereferenced to decide it.
+        //◆ Precondition: The frozen NV12 dimensions must be positive and even, and the BGRA buffer of width x height x
+        //◆               4 bytes must fit a .NET array of at most int.MaxValue bytes. Capture terms must be present and
+        //◆               positive. Missing specification or terms are refused elapsed-first before native opening.
         private static bool Encodable(VideoSpecification specification, CaptureTerms capture)
         {
             if (specification == null) return false;
@@ -728,9 +653,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return specification.Width >= 2 && specification.Height >= 2 && specification.Width % 2 == 0 && specification.Height % 2 == 0 && (long)specification.Width * specification.Height * 4 <= int.MaxValue && specification.FramesPerSecond >= 1 && specification.TargetBitsPerSecond >= 1;
         }
 
-        //◆ Native custody distinguishes exact root, activation, merged job and attempt, with unambiguous framing.
-        //◆ Only the execution spelling folds, so the same merged job identity on another execution, another
-        //◆  activation or another attempt is another key and never borrows this one's held custody.
+        //◆ Invariant:    A session key frames the exact root, activation, merged job and attempt. Only execution
+        //◆               spelling folds.
         private static string Key(EncodeJob job)
         {
             var text = new StringBuilder(128);
@@ -742,10 +666,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return text.ToString();
         }
 
-        //◆ A verification's custody is the whole admitted target: this owner's root, the folded execution,
-        //◆  the exact activation, merged job and attempt, the location, the resolved path and the requested count.
-        //◆  The same path under any other tuple is another verification and can neither borrow this one's pending
-        //◆  work nor be handed its completed answer. The leading segment keeps it distinct from a session key.
+        //◆ Invariant:    A verification key is separate from a session key and includes the entire admitted target and
+        //◆               expected count.
         private static string DecodeKey(VideoDecodeTarget target, string resolved, int expectedFrames)
         {
             var text = new StringBuilder(resolved.Length + 160);
@@ -761,14 +683,16 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return text.ToString();
         }
 
-        //◆ Length before content, so no part's own separators can spell another part's boundary.
+        //◇ Reason:
+        //◇   Choice:     Frame key parts by length before content.
+        //◇   Because:    A part's own separators cannot spell another part boundary.
         private static void Framed(StringBuilder text, string part)
         {
             text.Append((part == null ? -1 : part.Length).ToString(CultureInfo.InvariantCulture))
                 .Append(':').Append(part).Append('|');
         }
 
-        //◆ The caller selects the accepted windows. A window with a command must name this job's execution.
+        //◆ Precondition: Use the caller's accepted windows. A window with a command must name this job's execution.
         private static bool Bound(EncodeJob job)
         {
             if (job == null || job.Binding == null || job.Binding.Root == null || job.Job == null
@@ -792,8 +716,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return true;
         }
 
-        //◆ Only an ordinary contained name may become a folder of the source root, so a separator, a
-        //◆  drive or a relative segment in an execution identity is refused before any path is built.
         private static bool Contained(string executionId)
         {
             if (string.IsNullOrEmpty(executionId) || executionId.Length > 128) return false;
@@ -806,8 +728,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return true;
         }
 
-        //◆ A frame item names a file inside its own execution's folder: ordinary segment characters and
-        //◆  separators only, never rooted, never a drive and never a current or upward segment.
         private static bool Relative(string relativePath)
         {
             if (string.IsNullOrEmpty(relativePath) || relativePath.Length > 200
@@ -827,8 +747,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return true;
         }
 
-        //◆ A full path strictly inside `root`: the root itself, a sibling whose name merely starts with
-        //◆  it and any escaping segment are all outside.
         private static bool Within(string root, string locator)
         {
             if (string.IsNullOrEmpty(root) || string.IsNullOrEmpty(locator) || !Path.IsPathRooted(root)) return false;
@@ -837,34 +755,21 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return full.Length > prefix.Length && full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
         }
 
-        //◆ A reported cause stays a bounded observation, never an unbounded provider text.
         private static string Short(string reason)
         {
             const int Maximum = 256;
             return reason == null || reason.Length <= Maximum ? reason : reason.Substring(0, Maximum);
         }
 
-        //◆ Container facts are read from the file's own boxes (mdhd timescale, stts, ctts, elst), never
-        //◆  assumed; frames are counted by actually decoding with the Media Foundation source reader. Nothing is
-        //◆  materialized beyond a bound: the whole file is hashed in 1 MiB chunks (the binding is its length and
-        //◆  SHA-256), only the top-level 'moov' box is read, and only when it is at most 1 MiB plus 64 bytes per
-        //◆  counted sample; at most min(expectedFrames + 1, file length) samples are expanded or decoded, since every
-        //◆  sample occupies at least one byte (status meanings: IEncoder.DecodeBackStatus). Actual partial cleanup
-        //◆  stays owned; a body stopped by the cut is Expired here (the caller reports it Unfinished).
-        //◆ Owner thread. Only the exact admitted tuple resumes its own retained progress. A paused
-        //◆  verification's held bytes, digest, container facts and counted samples belong to that tuple alone:
-        //◆  another tuple is refused admission before it reaches here and can never release or reset them, so
-        //◆  the held-byte guarantee survives every other caller. Such a pause ends only when its own tuple
-        //◆  resumes it to an answer or actual retirement tears this owner down.
-        //◆ A body that stopped at its own cut produces NO fact and keeps its handles; every established
-        //◆  answer and every failure gives them up here, before a caller may remove the file, and a failed
-        //◆  release escapes with the primary rather than folding into an answer.
+        //◆ Invariant:    The native reader counts actual decoded samples. Container timing comes from the held file's
+        //◆               boxes. Hash incrementally and materialize only moov within one MiB plus 64 bytes per bounded
+        //◆               sample. Expand or count at most the lesser of expectedFrames plus one and held file length.
+        //◆ Invariant:    A pause keeps held decode resources and progress until the exact tuple resumes or actual
+        //◆               retirement tears down the owner. Completed facts and settled failures release their resources
+        //◆               first. An unestablished release escapes with its primary and remains held.
         private DecodeBackOutcome Decode(string key, string full, int expectedFrames, MonotonicCut cut, CancellationToken cancellation)
         {
-            //◆ An already retained cleanup uncertainty is re-reported and admits no new native read.
             if (_decodeCleanup.Count != 0) throw new AggregateException("decode cleanup remains unestablished", _decodeCleanup);
-            //◆ Admission should already have refused another tuple while a pause is held; this guard
-            //◆  answers Busy rather than taking that pause's resources even if one ever arrives here.
             if (DecodeResourcesOwned && _decodeKey != key) return DecodeObservation(DecodeBackStatus.Busy, null);
             if (!DecodeResourcesOwned)
             {
@@ -899,26 +804,16 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return answer != null ? answer : DecodeObservation(DecodeBackStatus.Unavailable, _decodeBinding);
         }
 
-        //◆ Owner thread: the one named file is held open for reading with write and delete denied from
-        //◆  its first hashed byte through its parsed boxes and its natively counted samples, so the bound bytes,
-        //◆  the container facts and the decoded samples are one held content and never a replaced file.
-        //◆ The file's own boxes are the only positive container contradiction this owner draws; a native
-        //◆  reader, materialization or resource failure stays unavailability with its exact call and HRESULT, so
-        //◆  no provider code is interpreted as a verdict about the content.
-        //◆ That exactness covers this owner's OWN file access too, which is not a native call. Holding the
-        //◆  file with write and delete denied is the guarantee, and its price is that this owner's own open can
-        //◆  itself be refused while another writer holds the file. When a managed file operation is the one
-        //◆  that did not complete, the answer names THAT operation and carries that exception's own HResult,
-        //◆  said to be managed file I/O: a sharing refusal is reported as what it is, this file being
-        //◆  unavailable to this reader right now, and never dressed as a Media Foundation call or as a Win32
-        //◆  reason this owner never observed. Such a refusal establishes no content fact, so it carries no
-        //◆  binding and no count, and it retains nothing: the next fresh cut may read the same file healthily.
-        //◆ Each stage is entered only while the same original cut and token still admit it, and each
-        //◆  completed stage is retained. A stop therefore produces NO answer at all - a null, not a verdict -
-        //◆  because a pause is not a fact about the content; the real progress behind it stays in this owner's
-        //◆  fields and the caller's next fresh cut carries it on. The digest resumes from the held stream's own
-        //◆  position with the same incremental hash, so the bytes a later cut finishes are the bytes an earlier
-        //◆  cut began, and the metadata walk is re-entered only within its own bounded ceiling.
+        //◆ Invariant:    One read handle denies write and delete from the first hashed byte through container parsing
+        //◆               and native counting. The retained digest, box scan and reader resume on those held bytes.
+        //◆ Meaning:
+        //◆   From:       A contradiction from the file's own boxes.
+        //◆   Warrants:   A content verdict. Native or managed read, materialization and resource failures instead
+        //◆               report Unavailable with the observed cause.
+        //◆ Meaning:
+        //◆   From:       A refused open under a competing writer.
+        //◆   Warrants:   Managed file I/O unavailability with the actual operation and HResult. No binding, count or
+        //◆               retained read follows.
         private DecodeBackOutcome Decoded(string full, int expectedFrames, MonotonicCut cut, CancellationToken cancellation)
         {
             if (!Admitted(cut, cancellation)) return null;
@@ -936,8 +831,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 var chunk = new byte[ChunkBytes];
                 while (true)
                 {
-                    //◆ The open, and each read, may themselves have finished late, so every further
-                    //◆  read is preceded by a check; the digest already accumulated is kept.
                     if (!Admitted(cut, cancellation)) return null;
                     _decodeIo = "read the held file for its digest";
                     int read = _decodeFile.Read(chunk, 0, chunk.Length);
@@ -948,16 +841,15 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 _decodeHash.TransformFinalBlock(chunk, 0, 0);
                 _decodeBinding = new ContentBinding(_decodeLength, HexText.Of(_decodeHash.Hash));
             }
-            //◆ Every sample occupies at least one byte, so the held file's own length bounds the
-            //◆  expansion as tightly as the requested count plus the one sample that would already be excess.
+            //◇ Reason:
+            //◇   Choice:     Bound sample expansion by the held file length as well as the requested count plus one.
+            //◇   Because:    Every valid sample occupies at least one byte.
             long bounded = expectedFrames < 0 ? 1 : (long)expectedFrames + 1;
             if (bounded > _decodeLength) bounded = _decodeLength;
             int limit = (int)bounded;
             if (_decodeTrack == null)
             {
                 if (!Admitted(cut, cancellation)) return null;
-                //◆ This owner's own box offset, part-read header and part-read body carry across every
-                //◆  pause, so a stopped walk resumes where it stopped instead of re-reading its prefix.
                 bool limited, stopped;
                 _decodeIo = "read the held file's metadata boxes";
                 byte[] moov = Mp4Track.Moov(_decodeFile, _decodeLength, MetadataFloor + (long)MetadataPerSample * limit,
@@ -968,31 +860,21 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 if (limited) return DecodeObservation(DecodeBackStatus.Unavailable, _decodeBinding);
                 _decodeTrack = moov == null ? null : Mp4Track.Read(moov, limit);
                 if (_decodeTrack == null) return DecodeObservation(DecodeBackStatus.Undecodable, _decodeBinding);
-                //◆ The container facts are established, so the materialized body is given up here
-                //◆  rather than held for the rest of the verification.
                 _decodeBody = null;
             }
             if (!Admitted(cut, cancellation)) return null;
             int counted = CountDecoded(full, limit, cut, cancellation);
             if (counted < 0) return null;
-            //◆ An actually counted zero is observed, never synthesized: the reader accepted the
-            //◆  container and produced no sample, which contradicts a complete video.
             if (counted == 0) return DecodeObservation(DecodeBackStatus.Undecodable, _decodeBinding);
             return new DecodeBackOutcome(counted > expectedFrames ? DecodeBackStatus.ExcessSamples : DecodeBackStatus.Decoded,
                 counted, _decodeBinding, _decodeTrack.Samples, _decodeTrack.TimescaleHz);
         }
 
-        //◆ A native counting failure is no synthetic count or content verdict. The actual owner retains
-        //◆  each acquired reader/type/sample until release returns; primary and cleanup uncertainty stay separate.
-        //◆ This owner's own platform context precedes its own first native object, on the very course that
-        //◆  needs it: a fresh owner that only verifies an already published output never went through an opening,
-        //◆  so no other component's ambient startup may stand in for this one's lifetime. MFStartup is idempotent
-        //◆  for this owner and the retirement teardown shuts down whatever this owner actually started.
-        //◆ Every one of this reader's submissions - the platform startup, the reader, each stream
-        //◆  selection, the media type and each of its setters, and the current-type call - is preceded by a check
-        //◆  against the same original cut and token, with no exception for a setter on an owned object. Each one
-        //◆  that actually completed advances the retained stage, so a stop at any boundary resumes from exactly
-        //◆  there: nothing already submitted is submitted twice and no configured object is used unconfigured.
+        //◆ Invariant:    Verification can start this instance's own platform context without a prior encode. Each
+        //◆               completed reader-configuration step is retained so a pause resumes without repeating a native
+        //◆               submission.
+        //◆ Invariant:    The owner retains each reader, type and sample until release returns. Counting failure
+        //◆               establishes no synthetic count or content verdict.
         private int CountDecoded(string path, int limit, MonotonicCut cut, CancellationToken cancellation)
         {
             if (_decodeReaderStage < ReaderReady)
@@ -1058,19 +940,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     }
                 }
                 if ((flags & Native.StreamError) != 0) throw new InvalidOperationException("source reader reported a stream error");
-                //◆ The reader's own established end is retained, so a resumed verification neither
-                //◆  submits a further read past it nor mistakes the stop for unfinished counting.
                 if ((flags & Native.EndOfStream) != 0) _decodeEnded = true;
             }
             return _decodeCounted;
         }
 
-        //◆ One answer carries one named cause, and only a cause this owner actually observed. A failed
-        //◆  native call names that call and its own HRESULT. A managed file operation that was in flight and
-        //◆  did not complete names THAT operation and carries that exception's own HResult, said to be managed
-        //◆  file I/O so no reader can mistake it for a provider call. An answer that rests on no failure at
-        //◆  all - a bounded metadata walk, an undecodable container, an actually counted zero - names nothing,
-        //◆  because nothing failed; a null call and a null HResult are that absence, never an unknown.
         private DecodeBackOutcome DecodeObservation(DecodeBackStatus status, ContentBinding binding)
         {
             var native = _decodePrimary as NativeCallFailure;
@@ -1084,8 +958,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return new DecodeBackOutcome(status, 0, binding, default(ImmutableArray<DecodedSample>), 0, call, hresult);
         }
 
-        //◆ Independent references are attempted in this batch even after another fails. A failed release
-        //◆  remains reachable and is never replayed; neither normal Unavailable nor Retired can hide that uncertainty.
+        //◆ Duty:
+        //◆   Actor:      The decode owner.
+        //◆   Do:         Attempt each independent release once. Retain a failed release and report its uncertainty
+        //◆               rather than returning ordinary Unavailable or Retired.
         private void ReleaseDecodeResources()
         {
             if (_decodeReleaseBatchDone && _decodeCleanup.Count != 0) throw new AggregateException("decode cleanup remains unestablished", _decodeCleanup);
@@ -1119,10 +995,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         }
         private enum NativeStep { Opening, Slice, Finalize, Abandon, Decode, Retire }
 
-        //◆ A completed reply is retained for its exact operation - key, step, argument and session - and is
-        //◆  never borrowed as another type. Its ownership lasts through the admitted delivery that consumes it,
-        //◆  not merely until the native body ended, so no waiter or unrelated operation can erase it. Body is
-        //◆  severed only after actual return, so no cached closure keeps a session graph alive.
+        //◆ Invariant:    The exact key, step, argument and session own a completed reply until admitted delivery. A
+        //◆               work body retains its closure through actual return only.
         private sealed class Work
         {
             internal Work(string key, EncodeJob job, string path, Func<object> body, NativeStep step, int argument, SinkWriterSession session)
@@ -1139,10 +1013,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             internal bool Done;
         }
 
-        //◆ Native writer, decoder and drawing resources stay on their owner thread through actual release.
-        //◆ Read selected frame paths only, scoped under the execution root, with exact accepted length and digest.
-        //◆ Check MaxJpegBytes and header dimensions before decoding; definite malformed bytes fail the session.
-        //◆ Storage/resource uncertainty or a lapsed read never certifies output or proves irrecoverable work.
         private sealed class SinkWriterSession : IEncodeSession
         {
             private const int MaximumReason = 256;
@@ -1169,7 +1039,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             private Image _frameImage;
             private Graphics _frameGraphics;
             private BitmapData _frameLock;
-            //◆ One release attempt per acquisition: an unknown physical release is never replayed.
+            //◆ Invariant:    Each acquisition permits one release attempt. An uncertain physical release remains held
+            //◆               without replay.
             private bool _frameUnlockAttempted, _frameGraphicsReleaseAttempted, _frameImageReleaseAttempted, _frameStreamReleaseAttempted;
             private EncodeOutcome _primaryOpening;
             private NativeCallFailure _primaryNativeFailure;
@@ -1202,17 +1073,15 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             internal bool CleanupUncertain { get { return _cleanupFailures.Count != 0; } }
             internal bool HasResources { get { return CleanupUncertain || _writer != null || _surface != null || _openingInput != null || _openingOutput != null || _openingAttributes != null || _sample != null || _buffer != null || _frameImage != null || _frameStream != null || _frameGraphics != null || _frameLock != null; } }
 
-            //◆ Caller thread: the slice is submitted to the owner thread and awaited on the caller's own
-            //◆  cut. A refusal reports this session's already established cumulative progress and claims nothing
-            //◆  new; a reply later than the cut is Unfinished, whose effect this session's next call finds in its
-            //◆  own state, because FramesWritten counts from the session's start and not from this slice.
+            //◆ Meaning:
+            //◆   From:       A slice answer.
+            //◆   Warrants:   FramesWritten is cumulative for the session. A refusal carries only already established
+            //◆               progress. Late delivery leaves its effects with the exact session.
             public EncodeSlice EncodeFor(TimeSpan slice, MonotonicCut cut, CancellationToken cancellation)
             {
                 EncodeStatus refused;
                 object result = _owner.Run(Key, Job, Path, cut, cancellation,
                     () => Slice(slice, cut, cancellation), NativeStep.Slice, 0, this, out refused);
-                //◆ The hand-over applied this operation's one final cut classification, so a delivered
-                //◆  slice is reported exactly as it was established.
                 if (result == null) return new EncodeSlice(refused, _written, false);
                 return (EncodeSlice)result;
             }
@@ -1227,10 +1096,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 return End(cut, cancellation, false);
             }
 
-            //◆ Caller thread: finalizing and abandoning are the same submitted ending, told apart by the
-            //◆  owner thread's own Close, so neither runs the other's effect twice. A refusal carries only the
-            //◆  cause this session already established, never a new status, and a late reply is Unfinished: the
-            //◆  same key's next ending finds the exact retained result and partial owner.
+            //◆ Invariant:    Finalize and Abandon share one submitted ending. The owner's Close decides its effect and
+            //◆               the same session owns any late answer.
             private EncodeOutcome End(MonotonicCut cut, CancellationToken cancellation, bool finalize)
             {
                 EncodeStatus refused;
@@ -1244,22 +1111,17 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                         retained == null ? null : retained.NativeCall,
                         retained == null ? (int?)null : retained.NativeHResult);
                 }
-                //◆ The hand-over applied this operation's one final cut classification. A Finalized or
-                //◆  Abandoned fact established after an earlier caller's cut is retained there and delivered to
-                //◆  the next admitted ending of this exact session, never erased and never run twice.
                 return (EncodeOutcome)result;
             }
 
-            //◆ Owner thread: a live session of this key answers Started without a second sink; another
-            //◆  key's live session answers Busy. Otherwise creates the scratch directory and the sink writer (software
-            //◆  transforms only, throttling off) with H.264 baseline output and NV12 input at the job's size, frame
-            //◆  rate and bit rate.
-            //◆ Admission law (CONVENTIONS Admission): EVERY native or filesystem submission of this
-            //◆  opening is preceded by a check against the SAME original cut and token the caller stamped, with
-            //◆  no exception for a setter on an already created attribute store or media type: bounded
-            //◆  own-object preparation is still native work. Once either has ended nothing further is
-            //◆  submitted; only this opening's owned cleanup runs, and one elapsed-first answer follows it. An
-            //◆  opening does NOT run to its end past its own cut.
+            //◆ Invariant:    Only the native owner opens the scratch MPEG-4 sink. It uses software transforms with
+            //◆               throttling disabled, Baseline AVC output and NV12 input at the job's frozen dimensions,
+            //◆               rate and bitrate.
+            //◆ Duty:
+            //◆   Actor:      The opening owner.
+            //◆   Do:         Check the original cut before each new submission, including setters on owned objects.
+            //◆               After a stop, finish partial cleanup and report the elapsed-first result without making
+            //◆               the session live.
             internal object Open(MonotonicCut cut, CancellationToken cancellation)
             {
                 lock (_owner._gate)
@@ -1300,15 +1162,14 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     Native.Check(_openingInput.SetUINT32(ref stride, video.Width), "SetUINT32(stride)");
                     Admit(cut, cancellation);
                     int inputResult = _writer.SetInputMediaType(_stream, _openingInput, null);
-                    //◆ MF_E_INVALIDMEDIATYPE at this INITIAL call rejects the frozen representation.
-                    //◆  No streaming/dynamic change has begun; other failures remain startup uncertainty.
+                    //◆ Meaning:
+                    //◆   From:       MF_E_INVALIDMEDIATYPE from initial SetInputMediaType.
+                    //◆   Warrants:   The initial frozen representation was rejected before streaming. Other startup
+                    //◆               failures remain uncertainty.
                     initialInputRejected = inputResult == unchecked((int)0xc00d36b4);
                     Native.Check(inputResult, "SetInputMediaType");
                     Admit(cut, cancellation);
                     Native.Check(_writer.BeginWriting(), "BeginWriting");
-                    //◆ BeginWriting may itself have finished late, and the drawing surface is a new
-                    //◆  external object of its own, so the same original cut is checked again before it. The
-                    //◆  two managed staging buffers follow it as ordinary allocations of this opening.
                     Admit(cut, cancellation);
                     _surface = new Bitmap(video.Width, video.Height, PixelFormat.Format32bppArgb);
                     _pixels = new byte[video.Width * video.Height * 4];
@@ -1316,9 +1177,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 }
                 catch (CutStopped stopped)
                 {
-                    //◆ Nothing further was submitted. The partial opening is released below and this
-                    //◆  opening's one elapsed-first answer follows that cleanup: the session is not live, so the
-                    //◆  same key's next call starts a fresh opening rather than inheriting a half-built sink.
                     primary = stopped;
                     _primaryOpening = new EncodeOutcome(EncodeStatus.Unfinished, Path,
                         "the opening stopped at its own cut before admitting further native work", null, null);
@@ -1357,10 +1215,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 return new EncodeOutcome(EncodeStatus.Started, Path, null, null, null);
             }
 
-            //◆ Owner thread: writes intervals in order until the slice's time on the received clock is
-            //◆  spent, every interval is written, or the cut or token ends (checked before each sample's reads and
-            //◆  write; an acting native call is never interrupted). FramesWritten is cumulative, so a lost reply loses
-            //◆  nothing.
+            //◆ Invariant:    A slice writes successive intervals until it reaches the slice bound, completes the
+            //◆               timeline or reaches the original cut or token. A native call already acting may finish.
             private object Slice(TimeSpan slice, MonotonicCut cut, CancellationToken cancellation)
             {
                 if (_ended != null) return new EncodeSlice(_ended.Status, _written, _written == _timeline.Length);
@@ -1380,8 +1236,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     Composed composed = Compose(interval, _pixels, cut, cancellation, out failure);
                     if (composed == Composed.Transient) break;
                     if (composed == Composed.Failed) return Fail(failure);
-                    //◆ The unlatched refusal of this one frame read stays Unavailable, because this session
-                    //◆  may still get past it; a refusal it latched says it cannot.
                     if (composed == Composed.Unavailable)
                         return new EncodeSlice(_operationFault == null ? EncodeStatus.Unavailable : Latched(),
                             _written, false);
@@ -1390,9 +1244,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     try
                     {
                         ToNv12(_pixels, _planes, video.Width, video.Height);
-                        //◆ The conversion is bounded managed work but not instantaneous, and the sample
-                        //◆  write is a new native submission, so WriteSample rechecks this same original cut
-                        //◆  before each of its own calls and reports whether the writer actually took it.
                         written = WriteSample(_planes, _presented, interval.End - interval.Start, cut, cancellation);
                     }
                     catch (Exception thrown)
@@ -1401,8 +1252,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                         ThrowCleanup(thrown);
                         return new EncodeSlice(Latched(), _written, false);
                     }
-                    //◆ An interval the writer did not take is not written: this slice stops with its
-                    //◆  exact cumulative progress and a later cut writes that interval.
                     if (!written) break;
                     _presented += interval.End - interval.Start;
                     _written++;
@@ -1431,26 +1280,24 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     native == null ? null : native.Call, native == null ? (int?)null : native.ErrorCode);
             }
 
-            //◆ What an ALREADY established session fault reports to a later caller, and nothing more. A
-            //◆  positive contradiction of the accepted frames stays the exact Failed it established; every
-            //◆  other cause says only that THIS session cannot resume, which Slice and Close make true of it
-            //◆  for good. No media verdict, no ending and no terminal is claimed here.
+            //◆ Meaning:
+            //◆   From:       The already latched session fault.
+            //◆   Warrants:   Failed for a positive accepted-frame contradiction. Otherwise Unresumable for this
+            //◆               session, whose ending stays owed.
             private EncodeStatus Latched()
             {
                 return _operationFault.Status == EncodeStatus.Failed
                     ? EncodeStatus.Failed : EncodeStatus.Unresumable;
             }
 
-            //◆ That same established fault as this session's answer to an ending it cannot perform, carrying
-            //◆  the cause the session itself established and inventing none.
             private EncodeOutcome LatchedEnding()
             {
                 return new EncodeOutcome(Latched(), Path, _operationFault.Failure, _operationFault.NativeCall,
                     _operationFault.NativeHResult);
             }
 
-            //◆ A fault or completed Finalize observation is not a clean ending. Release must positively
-            //◆  return before Failed/Finalized/Abandoned is cached. Effects and ambiguous releases are never replayed.
+            //◆ Invariant:    Release must establish cleanup before a clean Failed, Finalized or Abandoned can be
+            //◆               cached. Native effects and uncertain releases cannot be replayed.
             private object Close(bool finalize)
             {
                 if (_ended != null) return _ended;
@@ -1493,8 +1340,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 return _ended = _finalizeObserved;
             }
 
-            //◆ Attempt independent cleanup once, preserving dependent lock/surface and image/stream
-            //◆  ownership on uncertainty. No clean ending or retired context bypasses retained references.
+            //◆ Duty:
+            //◆   Actor:      The session owner.
+            //◆   Do:         Attempt independent cleanup once and retain dependent lock/surface and image/stream
+            //◆               custody when release is uncertain.
             internal void Release()
             {
                 if (_cleanupFailure != null) throw _cleanupFailure;
@@ -1550,11 +1399,12 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 catch (Exception failure) { _cleanupFailures.Add(failure); }
             }
 
-            //◆ Converts packed BGRA pixels (4 bytes each, alpha ignored) into NV12 planes in the same row order,
-            //◆  BT.601 studio range, each chroma sample the mean of its 2 x 2 pixel block.
-            //◇ NV12 is converted here, not left to the sink writer: its inserted RGB32-to-NV12 processor re-times
-            //◇  variable-duration samples to uniform durations (C4 evidence enc-532b878/controls/ctl-enc-5); with NV12
-            //◇  input nothing sits between the submitted samples and the H.264 encoder.
+            //◆ Invariant:    Convert packed BGRA, ignoring alpha, to same-row-order BT.601 studio-range NV12. Chroma
+            //◆               averages each 2 x 2 pixel block.
+            //◇ Reason:
+            //◇   Choice:     Submit NV12 directly to the sink.
+            //◇   Because:    The inserted RGB32-to-NV12 processor retimes variable-duration samples. The C4 control at
+            //◇               enc-532b878/controls/ctl-enc-5 observed that change.
             private static void ToNv12(byte[] pixels, byte[] planes, int width, int height)
             {
                 int chroma = width * height;
@@ -1586,11 +1436,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     }
             }
 
-            //◆ Every submission of this sample is preceded by a check against the same original cut and
-            //◆  token; the buffer's own unlock is owned cleanup of an already admitted lock and still runs. A stop
-            //◆  before the writer accepted the sample returns false, having submitted nothing onward, so the
-            //◆  interval stays unwritten and a later cut writes it from the owner's own cumulative state. Once
-            //◆  the writer HAS accepted it, this returns true and the interval counts.
+            //◆ Invariant:    A sample counts only once the writer accepts it. A stopped submission keeps the interval
+            //◆               unwritten for retry. Unlocking an acquired sample buffer remains owned cleanup.
             private bool WriteSample(byte[] pixels, long time, long duration, MonotonicCut cut, CancellationToken cancellation)
             {
                 Exception primary = null;
@@ -1625,8 +1472,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 }
                 catch (CutStopped)
                 {
-                    //◆ Nothing was submitted onward and no fault is recorded: this is a stop, not a
-                    //◆  provider failure, so the session keeps its exact cumulative progress.
                 }
                 catch (Exception failure)
                 {
@@ -1653,9 +1498,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 if (!_bufferLocked) ReleaseCom(ref _buffer);
             }
 
-            //◆ Each drawing release is attempted exactly once per acquisition. A release whose physical
-            //◆  effect is unknown keeps its reference, is never retried by a later pass over the same resources, and
-            //◆  stays visible through HasResources until retirement observes it.
             private void ReleaseFrameLock()
             {
                 if (_frameLock == null || _frameUnlockAttempted) return;
@@ -1687,9 +1529,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             }
             private enum Composed { Done, Transient, Failed, Unavailable }
 
-            //◆ Fills `pixels` (the managed top-down BGRA staging buffer, later converted into the native
-            //◆  NV12 sample) for one interval with the image or card and the bands FrameDisclosure decides from
-            //◆  Job.Windows AND this attempt's own frozen Job.Losses; it decides none of them itself.
+            //◆ Invariant:    Compose paints the FrameDisclosure decision for the held job's windows and its frozen
+            //◆               attempt-level losses.
             private Composed Compose(TimelineInterval interval, byte[] pixels, MonotonicCut cut, CancellationToken cancellation, out string failure)
             {
                 failure = null;
@@ -1707,26 +1548,13 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 return Markers(shown, pixels, width, height, out failure);
             }
 
-            //◆ The one presentation layout FrameDisclosure's policy states: image-selection uncertainty
-            //◆  directly below the Missing band, the held frame as an amber perimeter, Missing on the top edge
-            //◆  and the boundary band on the bottom edge, each one band thick (height/40, at least 2). This
-            //◆  ordinary layout is used, byte for byte, wherever its own disclosures survive it, which includes
-            //◆  every ordinary product and lower-profile size.
-            //◆ The ordinary layout is admitted only when it leaves every applicable disclosure its own rows
-            //◆  AND some of the image or card still visible, in both directions: a two-row frame whose Missing
-            //◆  band would fill it, or a narrow frame whose own amber border would cover every column, is not
-            //◆  admitted to it merely because the bands happen to fit.
-            //◆ Where it is not admitted, the same meanings are placed on this surface's own NV12 cell grid:
-            //◆  markers become partial-width patches aligned to 2 x 2 pixels, so two differently named colours
-            //◆  never share one chroma sample; Held keeps its perimeter meaning by taking the two extreme cells
-            //◆  of the grid, opposite outer ends, rather than a reserved column on every row or an interior
-            //◆  stripe; Missing and selection take disjoint cells from the near end; the boundary takes a cell
-            //◆  from the far end, against the bottom; and at least one cell of the image or card is reserved
-            //◆  unpainted. The COMPLETE placement is decided before a pixel is painted, so no marker is ever
-            //◆  partially painted and then silently dropped.
-            //◆ Only a configuration this surface genuinely cannot represent is refused, with its actual
-            //◆  reason as a count of this frame's own chroma cells against its own applicable markers plus one
-            //◆  image cell. Height alone never decides that, and no painter convenience ever does.
+            //◆ Invariant:    The ordinary layout uses a held amber perimeter, Missing at the top, selection uncertainty
+            //◆               just below it and boundary at the bottom. Bands use height/40 with a minimum of 2, and
+            //◆               apply only if each mark and some content remain visible across both dimensions.
+            //◆ Invariant:    The fallback assigns disjoint 2 x 2 NV12 cells. Held uses opposite outer cells, Missing
+            //◆               and selection use near-end cells, and boundary uses a far-end cell. Preserve at least one
+            //◆               unpainted content cell. Decide the whole placement before painting, and refuse only if the
+            //◆               required cells exceed the actual surface.
             private Composed Markers(Disclosures shown, byte[] pixels, int width, int height, out string failure)
             {
                 failure = null;
@@ -1740,13 +1568,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 int thick = Math.Max(2, height / 40);
                 int frame = Math.Max(2, Math.Min(width, height) / 50);
                 int stacked = selection ? 2 * thick : (missing ? thick : 0);
-                //◆ The ordinary layout is admitted only when it leaves BOTH every applicable disclosure on
-                //◆  its own rows AND some of the image or card still visible. Its bands are disjoint when the
-                //◆  stacked ones and the bottom one fit the height; content survives when the rows the bands and
-                //◆  the amber frame take do not reach across the frame, and the columns the amber frame takes do
-                //◆  not reach across its width either. Width is part of that, because a narrow frame's own border
-                //◆  can cover every column. At the product and lower ordinary profiles all of this holds, so
-                //◆  their output is unchanged.
                 int rowsTaken = Math.Max(stacked, held ? frame : 0) + Math.Max(boundary ? thick : 0, held ? frame : 0);
                 int columnsTaken = held ? 2 * frame : 0;
                 if (stacked + (boundary ? thick : 0) <= height && rowsTaken < height && columnsTaken < width)
@@ -1757,17 +1578,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     if (boundary) Band(pixels, width, height, height - thick, height, boundaryRed, boundaryGreen, 0xE0);
                     return Composed.Done;
                 }
-                //◆ This surface's own chroma cells, counted as cells and nothing else. Each applicable
-                //◆  disclosure takes ONE cell, except Held, which keeps its perimeter meaning by taking the two
-                //◆  extreme cells of the grid - opposite outer ends - and never a reserved column on every row,
-                //◆  which would be a helper's choice rather than this surface's capacity.
                 int columns = width / 2, rows = height / 2;
                 int cells = columns * rows;
                 int amber = held ? (cells >= 2 ? 2 : 1) : 0;
                 int markers = amber + (missing ? 1 : 0) + (selection ? 1 : 0) + (boundary ? 1 : 0);
-                //◆ The complete placement is decided HERE, before a pixel is painted, and it reserves one
-                //◆  cell of the image or card as well as every applicable marker. Only a surface whose own cells
-                //◆  cannot hold both is refused, with that actual count as the reason.
                 if (cells < markers + 1)
                 {
                     failure = "this frame's " + columns.ToString(CultureInfo.InvariantCulture) + " x "
@@ -1781,7 +1595,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 int amberTail = held && amber == 2 ? tail-- : -1;
                 int missingAt = missing ? head++ : -1;
                 int selectionAt = selection ? head++ : -1;
-                //◆ The boundary is taken from the far end, so it lands against the bottom of the grid.
                 int boundaryAt = boundary ? tail-- : -1;
                 if (amberHead >= 0) Cell(pixels, width, height, amberHead % columns, amberHead / columns, 0xFF, 0xB0, 0x00);
                 if (amberTail >= 0) Cell(pixels, width, height, amberTail % columns, amberTail / columns, 0xFF, 0xB0, 0x00);
@@ -1796,38 +1609,32 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 for (int at = 0; at < width * height * 4; at += 4) Paint(pixels, at, shade, shade, shade);
             }
 
-            //◆ The accepted frame, decoded by GDI+ and drawn aspect-preserved and centred on black at the
-            //◆  video size.
-            //◆ The borrowed bytes are decoded exactly once, by this drawing itself: no second whole-image
-            //◆  pass qualifies them and the decoded image never outlives its own interval.
-            //◆ An opaque provider refusal of bytes whose framing was accepted proves nothing about the
-            //◆  accepted work, so it is retained as this session's Unavailable cause instead of failing it.
-            //◇ GDI+ reports some images it cannot decode as OutOfMemoryException, so that is a decode
-            //◇  answer here; the materialized buffers are already bounded by the frozen capture terms above.
+            //◆ Invariant:    Decode the accepted bytes once for drawing. Draw the image aspect-preserved and centered
+            //◆               on black, and release it within its interval.
+            //◆ Meaning:
+            //◆   From:       Opaque provider refusal after accepted framing.
+            //◆   Warrants:   An unresumable session until its actual ending.
+            //◆   Excludes:   An established contradiction in the accepted bytes.
+            //◇ Assumption:
+            //◇   Source:     GDI+ image decoding.
+            //◇   Fact:       The provider can use OutOfMemoryException for unreadable images even with input
+            //◇               materialization bounded by the frozen capture terms.
             private Composed FrameImage(FrameReference frame, byte[] pixels, int width, int height, MonotonicCut cut, CancellationToken cancellation, out string failure)
             {
                 byte[] bytes;
                 Composed read = ReadFrame(frame, cut, cancellation, out bytes, out failure);
                 if (read != Composed.Done) return read;
-                //◆ The read above is an admitted storage call that may have finished late. Decoding and
-                //◆  painting are a NEW external effect, so the same original cut and token are rechecked before it;
-                //◆  nothing further is submitted once either ended, and this interval is simply not yet written.
                 if (!_owner.Admitted(cut, cancellation)) return Composed.Transient;
                 Exception primary = null;
                 bool stopped = false;
                 try
                 {
-                    //◆ Fresh resources, so each gets its own single release attempt. A retained failed
-                    //◆  release cannot reach here: ThrowCleanup below escapes before another interval begins.
                     _frameUnlockAttempted = false;
                     _frameGraphicsReleaseAttempted = false;
                     _frameImageReleaseAttempted = false;
                     _frameStreamReleaseAttempted = false;
                     _frameStream = new MemoryStream(bytes, 0, bytes.Length, false, false);
                     _frameImage = Image.FromStream(_frameStream, false, false);
-                    //◆ The decode above may itself have finished late. Creating the drawing surface,
-                    //◆  drawing and locking the bits are each a NEW external submission, so the same original
-                    //◆  cut and token are rechecked before each of them.
                     Admit(cut, cancellation);
                     int sourceWidth = _frameImage.Width, sourceHeight = _frameImage.Height;
                     if (sourceWidth < 1 || sourceHeight < 1)
@@ -1840,9 +1647,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     }
                     if (drawnWidth < 1) drawnWidth = 1;
                     if (drawnHeight < 1) drawnHeight = 1;
-                    //◆ Creating the drawing surface, each property it carries into the device context
-                    //◆  and the clear are each their own external operation, so each is preceded by a check
-                    //◆  against the same original cut and token.
                     Admit(cut, cancellation);
                     _frameGraphics = Graphics.FromImage(_surface);
                     Admit(cut, cancellation);
@@ -1856,8 +1660,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     Admit(cut, cancellation);
                     _frameGraphics.DrawImage(_frameImage, new Rectangle((width - drawnWidth) / 2,
                         (height - drawnHeight) / 2, drawnWidth, drawnHeight));
-                    //◆ The decode and its stream are given up before the painted surface is read, so
-                    //◆  one interval's image never overlaps the next one's.
                     ReleaseFrameDrawing();
                     Admit(cut, cancellation);
                     _frameLock = _surface.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.ReadOnly,
@@ -1871,8 +1673,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 }
                 catch (CutStopped)
                 {
-                    //◆ A stop, not a provider failure: no fault is recorded and this interval is
-                    //◆  simply not yet painted, so a later cut composes it again from the start.
                     stopped = true;
                 }
                 catch (Exception thrown) when (thrown is ExternalException || thrown is ArgumentException
@@ -1892,11 +1692,15 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 return Composed.Unavailable;
             }
 
-            //◆ The job's own accepted bytes: the exact bound length and digest of the file inside this
-            //◆  execution's own folder, read whole under that bound, then admitted by the one framing rule before
-            //◆  anything decodes it. Definite contradictions - a foreign or escaping name, an established absence,
-            //◆  a length or digest that is not the accepted binding, a refused representation - fail the session.
-            //◆  Sharing or temporary storage uncertainty only defers this slice and certifies nothing.
+            //◆ Invariant:    Read only the selected path inside the execution folder. Check the whole accepted length
+            //◆               and digest and the one received framing rule before image decode.
+            //◆ Meaning:
+            //◆   From:       An established absence, foreign or escaping name, binding contradiction or representation
+            //◆               refusal.
+            //◆   Warrants:   Session failure for definite contradiction.
+            //◆ Meaning:
+            //◆   From:       Sharing or temporary storage uncertainty.
+            //◆   Warrants:   This slice defers without certifying the candidate.
             private Composed ReadFrame(FrameReference item, MonotonicCut cut, CancellationToken cancellation, out byte[] bytes, out string failure)
             {
                 bytes = null;
@@ -1925,11 +1729,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                         int filled = 0;
                         while (filled < buffer.Length)
                         {
-                            //◆ The open already admitted may itself have finished late, and so may each
-                            //◆  read, so EVERY read of this frame - the first one included - is preceded by a
-                            //◆  check against the same original cut and token. A frame left part-read writes no
-                            //◆  interval and is simply read again on a later cut, because real progress is kept
-                            //◆  per written interval and nothing of this frame was submitted onward.
+                            //◆ Invariant:    A stopped partial frame read leaves the represented interval unwritten. A
+                            //◆               later cut starts that frame read again from the last completed interval.
                             if (!_owner.Admitted(cut, cancellation)) return Composed.Transient;
                             int read = file.Read(buffer, filled, buffer.Length - filled);
                             if (read == 0)
@@ -1980,8 +1781,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 return Composed.Done;
             }
 
-            //◆ Only this job's own execution folder under the owned source root: the joined name must
-            //◆  stay strictly inside it, so no foreign or escaping reference reaches another execution's bytes.
             private string FramePath(FrameReference item)
             {
                 try
@@ -1998,9 +1797,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 }
             }
 
-            //◆ Each setter on this owned media type is a native submission like any other, so each is
-            //◆  preceded by a check against the same original cut and token; a stop leaves the partly prepared
-            //◆  type to this opening's own cleanup and submits nothing further.
             private void VideoType(Guid subtype, VideoSpecification video, ref IMFMediaType type,
                 MonotonicCut cut, CancellationToken cancellation)
             {
@@ -2039,21 +1835,19 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                         if (x < thick || y < thick || x >= width - thick || y >= height - thick) Paint(pixels, (y * width + x) * 4, r, g, b);
             }
 
-            //◆ The ordinary full-width band, as one clipped rectangle of this surface.
             private static void Band(byte[] pixels, int width, int height, int top, int bottom, byte r, byte g, byte b)
             {
                 Patch(pixels, width, height, 0, top, width, bottom, r, g, b);
             }
 
-            //◆ One 2 x 2 chroma cell of this surface, so a named colour occupies a whole NV12 chroma
-            //◆  sample and never shares one with a differently named colour.
+            //◇ Reason:
+            //◇   Choice:     Align colored cells to 2 x 2 pixels.
+            //◇   Because:    Each marker then occupies a whole NV12 chroma sample without mixing with another marker.
             private static void Cell(byte[] pixels, int width, int height, int column, int row, byte r, byte g, byte b)
             {
                 Patch(pixels, width, height, column * 2, row * 2, column * 2 + 2, row * 2 + 2, r, g, b);
             }
 
-            //◆ The one rectangle painter, clipped to the admitted surface, so no size this component
-            //◆  admits can index past its own frame buffer.
             private static void Patch(byte[] pixels, int width, int height, int fromX, int fromY, int toX, int toY,
                 byte r, byte g, byte b)
             {
@@ -2071,50 +1865,49 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 pixels[at + 3] = 0xFF;
             }
 
-            //◆ Called before every native or filesystem submission of this session's bodies: once the
-            //◆  caller's own cut or token has ended, nothing further is submitted and the body unwinds into its
-            //◆  own owned cleanup, which is still allowed to finish.
+            //◆ Duty:
+            //◆   Actor:      The session owner.
+            //◆   Do:         Before each new native or filesystem call, check the original cut and token. On stop,
+            //◆               unwind into owned cleanup.
             private void Admit(MonotonicCut cut, CancellationToken cancellation)
             {
                 if (!_owner.Admitted(cut, cancellation)) throw new CutStopped();
             }
 
-            //◆ This body's own unwind signal, never a provider fault: it carries no native call and no
-            //◆  HRESULT, so no cause is invented for a submission that was deliberately not made.
+            //◆ Meaning:
+            //◆   From:       The private cut-stop signal.
+            //◆   Warrants:   The next submission was deliberately withheld.
+            //◆   Excludes:   A provider failure, native call or HRESULT.
             private sealed class CutStopped : Exception
             {
                 internal CutStopped() : base("this call stopped at its own cut before admitting further work") { }
             }
         }
 
-        //◆ The MPEG-4 boxes of the only admitted video track ('hdlr' vide): the media timescale from 'mdhd', sample
-        //◆  durations from 'stts', composition offsets from 'ctts' and the first edit's media time from 'elst'. Each
-        //◆  sample's presentation is its decode time plus its offset minus that media time. At most `limit` samples are
-        //◆  expanded. Null when the boxes are absent, truncated or inconsistent.
+        //◆ Invariant:    The sole admitted video track supplies timescale from mdhd, durations from stts, offsets from
+        //◆               ctts and the first edit's media time from elst. Presentation is decode time plus offset minus
+        //◆               media time. Expand at most limit samples.
+        //◆ Meaning:
+        //◆   From:       Absent, truncated or inconsistent required track boxes.
+        //◆   Warrants:   No admitted track.
         private sealed class Mp4Track
         {
             private Mp4Track(long timescaleHz, ImmutableArray<DecodedSample> samples) { TimescaleHz = timescaleHz; Samples = samples; }
             internal long TimescaleHz { get; }
             internal ImmutableArray<DecodedSample> Samples { get; }
 
-            //◆ The first top-level 'moov' body, walking headers by seeking. A positive absent/truncated
-            //◆  or inconsistent box yields null; limited separately marks an unmaterialized over-ceiling body.
-            //◆ This walk reads the held file, so `admitted` is consulted before each seek and before EVERY
-            //◆  read including the first, because the previous seek, read or allocation may itself have
-            //◆  exhausted the cut. `stopped` then distinguishes "the caller's cut ended" from a positive
-            //◆  contradiction, so a pause is never read as a verdict about the container.
-            //◆ The scan's progress is the VERIFICATION OWNER'S own state, passed in and advanced here: the
-            //◆  box offset reached, the header bytes already read for the box being examined, and the body
-            //◆  already allocated with the bytes already read into it at its own file offset. A paused walk
-            //◆  therefore resumes from exactly where it stopped instead of re-reading its prefix on every cut.
+            //◆ Invariant:    The metadata scan retains the top-level offset, partial header and allocated partial moov
+            //◆               body, resuming those bytes after a stop. It checks the cut before each seek and read.
+            //◆ Meaning:
+            //◆   From:       The first top-level moov scan result.
+            //◆   Warrants:   A positive absent, truncated or inconsistent box yields null. A limit refusal leaves the
+            //◆               body unmaterialized. A cut stop establishes no container verdict.
             internal static byte[] Moov(FileStream stream, long length, long ceiling, Func<bool> admitted,
                 byte[] header, ref long at, ref int headerFilled,
                 ref byte[] body, ref long bodyAt, ref int bodyFilled, out bool limited, out bool stopped)
             {
                 limited = false;
                 stopped = false;
-                //◆ A body an earlier cut already allocated and partly read is finished from where it
-                //◆  stopped, at its own retained file offset, never re-read from zero.
                 if (body != null)
                 {
                     if (!admitted()) { stopped = true; return null; }
@@ -2135,8 +1928,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     if (size == 1)
                     {
                         if (at + 16 > length) return null;
-                        //◆ The extended size continues the SAME retained header buffer, so a stop
-                        //◆  between its two halves resumes at the byte it reached.
                         if (headerFilled < 16)
                         {
                             if (!admitted()) { stopped = true; return null; }
@@ -2159,17 +1950,12 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                         stream.Position = bodyAt;
                         return Fill(stream, body, (int)bodyLength, admitted, ref stopped, ref bodyFilled) ? body : null;
                     }
-                    //◆ This box is finished with, so the owner's own offset advances and the next box
-                    //◆  starts its own header: a later cut continues from here and not from the file's start.
                     at += size;
                     headerFilled = 0;
                 }
                 return null;
             }
 
-            //◆ Every read is a submission, the FIRST one included, because the seek or the previous read
-            //◆  may itself have finished late. The bytes already read stay in the caller's own retained buffer
-            //◆  and its own retained count, so a stop is reported as itself and costs no re-read.
             private static bool Fill(FileStream stream, byte[] buffer, int count, Func<bool> admitted,
                 ref bool stopped, ref int filled)
             {
@@ -2261,7 +2047,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 return new Mp4Track(timescale, ImmutableArray.Create(samples.ToArray()));
             }
 
-            //◆ The sole video entry must describe the same H.264 profile the writer requests.
+            //◆ Invariant:    The sole video entry must declare the same H.264 profile the writer requests.
             private static bool BaselineDescription(byte[] file, int stbl, int stblEnd)
             {
                 const int VisualSampleHeaderBytes = 78;
@@ -2276,8 +2062,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     && configEnd - config >= 2 && file[config] == 1 && file[config + 1] == Native.H264ProfileBase;
             }
 
-            //◆ the first child box of `type` within [from, to): its body start (after the 8- or 16-byte
-            //◆  header; a full box's version and flags stay in the body) and end.
             private static bool Find(byte[] file, int from, int to, string type, out int body, out int end)
             {
                 int at = from;
@@ -2332,9 +2116,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             internal string Call { get; }
         }
 
-        //◆ Media Foundation declarations: vtable slots in the SDK's declaration order (mfobjects.h, mfreadwrite.h);
-        //◆  slots this owner never calls are never invoked.
-        //◇ Those slots are declared only to keep that order; their placeholder signatures are not the SDK's.
+        //◇ Assumption:
+        //◇   Source:     Media Foundation SDK declarations in mfobjects.h and mfreadwrite.h.
+        //◇   Fact:       Keep SDK vtable slot order. Uncalled placeholder signatures reserve their slots and are never
+        //◇               invoked.
         private static class Native
         {
             internal const int MfVersion = 0x00020070;
@@ -2396,7 +2181,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             internal static extern int MFCreateSourceReaderFromURL([MarshalAs(UnmanagedType.LPWStr)] string url, IMFAttributes attributes, out IMFSourceReader reader);
         }
 
-        //◆ Media Foundation interfaces of this one component (vtable order as in Native's note).
         [ComImport, Guid("2cd2d921-c447-44a7-a13c-4adabfc247e3"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         private interface IMFAttributes
         {

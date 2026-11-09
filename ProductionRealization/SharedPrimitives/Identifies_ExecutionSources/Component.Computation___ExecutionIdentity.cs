@@ -1,4 +1,4 @@
-//◆ Derive stable execution and activation identifiers from one exact invocation without creating storage.
+//◆ Scope:        Derive stable execution and activation identifiers from one exact invocation without creating storage.
 //◆ Best-known arts: deterministic domain-separated identity; functional core.
 //◇ Minimal sufficiency: two tagged identifiers replace lookup catalogs and mutable identity registries.
 using System.Collections.Immutable;
@@ -8,7 +8,7 @@ namespace Mega.SharedPrimitives.Identifies_ExecutionSources
 {
     public static class ExecutionIdentity
     {
-        //◆ IDs are distinct tagged 64-character digests of the exact invocation; location does not alter either ID.
+        //◆ Invariant:    The two distinct identity tags bind the exact invocation independently of location.
         public static ExecutionBinding BindInvocation(StorageRoot root, string invocationId)
         {
             string executionId = ValueDigest.Of(ImmutableArray.Create("execution", invocationId));

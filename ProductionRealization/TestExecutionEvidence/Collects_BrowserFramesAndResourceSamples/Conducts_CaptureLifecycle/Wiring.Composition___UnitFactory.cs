@@ -1,4 +1,4 @@
-//◆ Compose capture ordering with actual pool, sampler and shared pure window capabilities.
+//◆ Scope:        Composes capture ordering with the pool, sampler and shared window rules.
 //◆ Best-known arts: composition root; producer-declared sink; ownership-based decomposition.
 //◇ Minimal sufficiency: actual pool, sampling and pure rule ports; no lifecycle back-reference.
 using System;
@@ -10,10 +10,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
 {
     public static class UnitFactory
     {
-        //◆ One capture for one execution: this unit's own pending-state owner, the pool's four roles, the
-        //◆  frame stream, the series control, the shared pure rules, the record and the one process clock.
-        //◆ The sample admission this capture offers is not returned here: the capture hands itself to the
-        //◆  series control when it starts it, so no caller can admit a sample into a capture it did not start.
+        //◆ Scope:        Composes one capture for one execution.
+        //◆ Invariant:    Capture gives its sample admission to the series when starting it.
         public static ICaptureControl Create(IRecordCapture record, IFrameStreamControl stream, IFrameSink sink,
             IFrameProtection protection, IWindowFrames frames, IFramePoolRetirement pool, ISeriesControl samples,
             IWindowRules bounds, TimeProvider time)

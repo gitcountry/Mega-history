@@ -1,4 +1,4 @@
-//◆ Checks component roles and resolved operations against the shared admission catalogue.
+//◆ Scope:        Checks component roles and resolved operations against the shared admission catalogue.
 //◆ Best-known arts: least authority; closed-world operation admission.
 //◇ Minimal sufficiency: one symbol policy covers implicit and explicit calls; no per-file exceptions.
 using System;
@@ -15,15 +15,13 @@ using Microsoft.CodeAnalysis.Operations;
 
 namespace Mega.ArchitectureChecks
 {
-    //◆ Runs beside BoundaryGuard in every skeleton compilation (same assembly, same attachment and suppression
-    //◆ refusal). Its limits are stated in CHECKS.md: it checks resolved targets and declared shapes, not semantic
-    //◆ purity, aliasing, joins or runtime behaviour. Tests share the runtime/declaration restrictions; their
-    //◆ arrangement markers and effectful setup remain BoundaryGuard/test-standard concerns.
+    //◆ Scope:
+    //◆   Owns:       Resolved targets and declared component shapes in the same compilation as BoundaryGuard.
+    //◆   Excludes:   Semantic purity, aliasing, runtime joins and test arrangement ownership.
     [DiagnosticAnalyzer(LanguageNames.CSharp)]
     public sealed class ComponentGuard : DiagnosticAnalyzer
     {
         private const string FrameworkDirectory = @"C:\Program Files (x86)\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.7.2\";
-        //◆ The one admitted collection library, by exact assembly identity; its file bytes are pinned by the targets.
         private const string ImmutableIdentity = "System.Collections.Immutable, Version=1.2.3.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a";
 
         private static DiagnosticDescriptor Rule(string id, string title) { return new DiagnosticDescriptor(id, title, "{0}", "Mega.Component", DiagnosticSeverity.Error, true, customTags: WellKnownDiagnosticTags.NotConfigurable); }
@@ -33,11 +31,12 @@ namespace Mega.ArchitectureChecks
         internal static readonly DiagnosticDescriptor Escape = Rule("MEGA014", "Scoped memory resource use not admitted");
         internal static readonly DiagnosticDescriptor Partial = Rule("MEGA015", "Partial type has conflicting component kinds");
         internal static readonly DiagnosticDescriptor Capability = Rule("MEGA016", "Capability not received through construction");
-        //◆ Derived fact, not a boundary: one per visibly owed member body. Its id does not start with MEGA (see
-        //◆ Mega.Skeleton.targets).
+        //◆ Meaning:
+        //◆   From:       OWED001.
+        //◆   Warrants:   One visibly owed member body.
+        //◆   Excludes:   A boundary violation.
         internal static readonly DiagnosticDescriptor Owed = new DiagnosticDescriptor("OWED001", "Owed member body", "{0}", "Mega.Facts", DiagnosticSeverity.Info, true, customTags: WellKnownDiagnosticTags.NotConfigurable);
 
-        //◆ The one marker catalogue (CONVENTIONS.md). Each marker names one kind; checks below use the kind.
         private static readonly Dictionary<string, string> KindOfMarker = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "Component.Computation", "Computation" }, { "Component.State", "State" }, { "Component.Protocol", "Protocol" },
@@ -64,7 +63,9 @@ namespace Mega.ArchitectureChecks
             {
                 string root;
                 start.Options.AnalyzerConfigOptionsProvider.GlobalOptions.TryGetValue("build_property.MegaSourceRoot", out root);
-                //◇ Returning silently is safe: BoundaryGuard reports an unplaced compilation (MEGA001).
+                //◇ Reason:
+                //◇   Choice:     Leave unplaced compilation reporting to BoundaryGuard.
+                //◇   Because:    It owns MEGA001.
                 if (string.IsNullOrEmpty(root)) return;
                 string sourceRoot = Path.GetFullPath(root).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
                 string testRoot;
@@ -73,9 +74,8 @@ namespace Mega.ArchitectureChecks
                 var corlib = start.Compilation.GetSpecialType(SpecialType.System_Object).ContainingAssembly;
                 var corlibReference = corlib == null ? null : start.Compilation.GetMetadataReference(corlib) as PortableExecutableReference;
                 if (corlib != null) { TrustedCorlib.Remove(corlib); if (corlibReference != null && corlibReference.FilePath != null && Path.GetFullPath(corlibReference.FilePath).StartsWith(FrameworkDirectory, StringComparison.OrdinalIgnoreCase)) TrustedCorlib.Add(corlib, corlib); }
-                //◆ The same pinned targeting-pack anchor for every framework reference (System.dll and the rest, not
-                //◆ only corlib), so the shared ambient/activation families are recognised by resolved assembly and
-                //◆ file, never by a type name.
+                //◆ Invariant:    Resolved assembly and file identity share the targeting-pack anchor, including
+                //◆               non-corlib framework references.
                 foreach (var reference in start.Compilation.References.OfType<PortableExecutableReference>())
                 {
                     var assembly = start.Compilation.GetAssemblyOrModuleSymbol(reference) as IAssemblySymbol;
@@ -119,8 +119,9 @@ namespace Mega.ArchitectureChecks
                 else if (sharedPrimitives && kind != "Computation" && kind != "Value") c.ReportDiagnostic(Diagnostic.Create(Marker, at, Path.GetFileName(c.Tree.FilePath) + ": SharedPrimitives holds only Component.Computation and Value.Data declarations"));
             }
 
-            //◆ One native-form placement rule, including safe declarations in an unsafe context. It does not inspect
-            //◆ strings or run code.
+            //◆ Scope:
+            //◆   Owns:       Native-form placement, including safe declarations in an unsafe context.
+            //◆   Excludes:   Strings and runtime behavior.
             internal void CheckNativeSyntax(SyntaxTreeAnalysisContext c)
             {
                 if (!Governed(c.Tree) || NativeOwner(c.Tree)) return;
@@ -131,21 +132,14 @@ namespace Mega.ArchitectureChecks
                     c.ReportDiagnostic(Diagnostic.Create(Target, token.RawKind != 0 ? token.GetLocation() : node.GetLocation(), "Native syntax belongs to a production Mechanism or an owned test Setup or native Facility"));
             }
 
-            //◆ Kinds of symbols: source by file marker; first-party metadata by its producer's role; everything else
-            //◆ External.
             internal static string Kind(ISymbol symbol)
             {
                 var type = (symbol as INamedTypeSymbol ?? symbol.ContainingType)?.OriginalDefinition;
                 var refs = type == null ? symbol.DeclaringSyntaxReferences : type.DeclaringSyntaxReferences;
                 if (refs.Length > 0) return KindOf(refs[0].SyntaxTree);
                 if (type == null || type.ContainingAssembly == null) return "External";
-                //◇ The producer's role is the placement its own compilation was checked under (BoundaryGuard.Classify),
-                //◇ and each role's premise is enforced there: an API compiles only offered-interface and value files, a
-                //◇ composition only wiring files (MEGA005 file roles); a unit makes public only offered interfaces,
-                //◇ values and its static UnitFactory (MEGA005); SharedPrimitives holds only Computation and Value files
-                //◇ (MEGA011).
-                //◆ That the referenced image is this build's checked output of that producer is enforced by build.ps1
-                //◆ (reference closure), not here.
+                //◆ Precondition: Use a build-bound reference from a producer whose own role and file membership passed
+                //◆               its guard.
                 switch (BoundaryGuard.Classify(type.ContainingAssembly.Identity.Name).Role)
                 {
                     case Role.Api: return type.TypeKind == TypeKind.Interface ? "Offered" : "Value";
@@ -158,15 +152,12 @@ namespace Mega.ArchitectureChecks
             }
             private static bool Pure(string kind) { return kind == "Computation" || kind == "Value"; }
 
-            //◆ Admitted external types and members, by resolved identity.
             private static bool Corlib(ITypeSymbol type) { object trusted; return type != null && type.ContainingAssembly != null && TrustedCorlib.TryGetValue(type.ContainingAssembly, out trusted); }
             private static bool Framework(ITypeSymbol type, string metadataName)
             {
                 var t = type == null ? null : type.OriginalDefinition as INamedTypeSymbol;
                 return t != null && Corlib(t) && FullName(t) == metadataName;
             }
-            //◆ Any reference assembly of the pinned targeting pack (same anchor as corlib), by resolved assembly and
-            //◆ full metadata name.
             private static bool FrameworkAny(ITypeSymbol type, string metadataName)
             {
                 var t = type == null ? null : type.OriginalDefinition as INamedTypeSymbol;
@@ -181,33 +172,21 @@ namespace Mega.ArchitectureChecks
                 return t != null && t.ContainingAssembly != null && t.ContainingAssembly.Identity.ToString() == ImmutableIdentity && FullName(t) == metadataName;
             }
             private static bool Special(ITypeSymbol type, SpecialType special) { return type != null && type.SpecialType == special && Corlib(type); }
-            //◆ Scoped carriers: in-memory streams, and SHA256Managed (the managed implementation; SHA256.Create
-            //◆ resolves one through machine configuration and stays refused). Each lives only as a using local in a
-            //◆ pure body.
+            //◆ Invariant:    Pure bodies may use admitted memory streams and SHA256Managed only as using locals.
+            //◆               SHA256.Create stays refused.
             private static bool Carrier(ITypeSymbol type) { return Framework(type, "System.IO.MemoryStream") || Framework(type, "System.IO.BinaryReader") || Framework(type, "System.IO.BinaryWriter") || Framework(type, "System.Security.Cryptography.SHA256Managed"); }
 
-            //◆ A closed shape that carries no authority: primitives, strings, enums, the admitted corlib values,
-            //◆ Value.Data types and ImmutableArray<T> over those. Raw arrays are allowed only as constrained inputs,
-            //◆ never as Value members (MemberShape).
-            //◆ Where a shape is used decides whether a Required observation (a transport shape) may appear:
-            //◆   Direct    a constrained kind's input or output: the transient view of a port answer; admitted.
-            //◆   Transport inside an observation's own members: nested observations and transfer buffers; admitted.
-            //◆   Retained  inside a Value (its members or type arguments, through ImmutableArray/Nullable too):
-            //◆             refused, so a Value stays recursively closed and cannot launder transfer buffers
-            //◆             or capabilities.
+            //◆ Invariant:    Direct port observations and nested transport may hold transfer buffers. Retained Value
+            //◆               shapes are recursively closed.
             private enum ShapeUse { Direct, Transport, Retained }
             internal static bool SafeType(ITypeSymbol type) { return Reason(type, new HashSet<string>(), true, ShapeUse.Direct) == null; }
             internal static string Why(ITypeSymbol type) { return Reason(type, new HashSet<string>(), true, ShapeUse.Direct); }
-            //◆ A shape a pure kind retains in its own field: checked like a Value's member.
             private static string RetainedReason(ITypeSymbol type) { return Reason(type, new HashSet<string>(), false, ShapeUse.Retained); }
-            //◆ Null when the type is closed; otherwise the first reason it can carry authority (one implementation for
-            //◆ checks and messages).
             private static string Reason(ITypeSymbol type, HashSet<string> seen, bool arrays, ShapeUse use)
             {
                 if (type == null || type.TypeKind == TypeKind.Error) return "unresolved type";
                 if (type is IPointerTypeSymbol) return "pointer " + type;
                 if (!seen.Add(use + "|" + type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))) return null;
-                //◆ Type parameter definitions are admitted; closed uses are checked where they occur.
                 if (type is ITypeParameterSymbol) return null;
                 var array = type as IArrayTypeSymbol;
                 if (array != null) return arrays ? Reason(array.ElementType, seen, false, use) : "raw array " + type + " inside a value";
@@ -223,14 +202,13 @@ namespace Mega.ArchitectureChecks
                 if (kind == "Required" && named.TypeKind != TypeKind.Interface)
                 {
                     if (use == ShapeUse.Retained) return type + " is a Required observation (transport shape) retained in a Value; a Value holds only closed shapes";
-                    //◆ The transient answer of a port may hold transfer buffers.
                     return Members(named, seen, true, ShapeUse.Transport);
                 }
                 if (kind != "Value") return type + " is " + kind + " kind";
-                //◆ A first-party Value from another assembly: only its sealedness and closed generic arguments are
-                //◆ checked here.
-                //◇ Its full closed shape was checked in its own compilation (placement plus this rule), and its members
-                //◇ may name types this compilation does not reference.
+                //◇ Reason:
+                //◇   Choice:     Check external first-party values by sealedness and generic arguments here.
+                //◇   Because:    The producer checked full shape and may reference members unavailable to this
+                //◇               compilation.
                 if (named.DeclaringSyntaxReferences.Length == 0) return named.TypeKind == TypeKind.Class && !named.IsSealed ? type + " is not sealed" : named.TypeArguments.Select(a => Reason(a, seen, false, ShapeUse.Retained)).FirstOrDefault(r => r != null);
                 if (named.TypeKind == TypeKind.Class && (!named.IsSealed || named.BaseType == null || named.BaseType.SpecialType != SpecialType.System_Object)) return type + " is not a sealed class over object";
                 string inner = named.TypeArguments.Select(a => Reason(a, seen, false, ShapeUse.Retained)).FirstOrDefault(r => r != null);
@@ -258,8 +236,6 @@ namespace Mega.ArchitectureChecks
                 }
                 return null;
             }
-            //◆ Any Value-kind type used anywhere, at any depth of generic arguments or arrays, must itself be a closed
-            //◆ shape.
             private static string ValueMisuse(ITypeSymbol type) { return ValueMisuse(type, new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default)); }
             private static string ValueMisuse(ITypeSymbol type, HashSet<ITypeSymbol> seen)
             {
@@ -273,9 +249,8 @@ namespace Mega.ArchitectureChecks
                 return null;
             }
 
-            //◆ The one owed-sentinel shape: a member whose whole body is a single `throw` of a `new` corlib
-            //◆ `System.NotImplementedException`, with no object initializer. Shared by the production and test forms
-            //◆ below; they differ only in which constructor arguments and which declared member each admits.
+            //◆ Invariant:    The owed sentinel is an entire body throwing a new resolved corlib NotImplementedException
+            //◆               without an initializer.
             private static ObjectCreationExpressionSyntax SentinelCreation(SyntaxNode body)
             {
                 ExpressionSyntax thrown = null;
@@ -286,18 +261,14 @@ namespace Mega.ArchitectureChecks
                 var creation = thrown as ObjectCreationExpressionSyntax;
                 return creation != null && creation.Initializer == null ? creation : null;
             }
-            //◆ The production owed sentinel: no constructor arguments (CONVENTIONS, Owed bodies).
             private static bool IsSentinel(SyntaxNode body, SemanticModel model)
             {
                 var creation = SentinelCreation(body);
                 if (creation == null || (creation.ArgumentList != null && creation.ArgumentList.Arguments.Count > 0)) return false;
                 return Framework(model.GetTypeInfo(creation).Type, "System.NotImplementedException");
             }
-            //◆ The test owed sentinel: a declared [Fact]/[Theory] whole body is the same sentinel, admitting its one
-            //◆ prescribed string message argument (`NotImplementedException("owed: ...")`) as well as the bare form,
-            //◆ judged by the actual resolved constructor overload (never the argument expression's own static or
-            //◆ converted type); BoundaryGuard.IsTestMethod's own resolved identity gates which declared member ever
-            //◆ reaches this, so a private helper, substitute or non-Fact method's identical throw never qualifies.
+            //◆ Invariant:    Only a resolved xUnit test method may use the prescribed string-argument owed sentinel.
+            //◆               Helpers cannot.
             private static bool IsTestSentinel(SyntaxNode body, SemanticModel model)
             {
                 var creation = SentinelCreation(body);
@@ -370,9 +341,6 @@ namespace Mega.ArchitectureChecks
                     c.ReportDiagnostic(Diagnostic.Create(Target, location, "Native entry " + m.Name + " belongs to a production Mechanism or an owned test Setup or native Facility"));
                 if (!InScope(location.SourceTree))
                 {
-                    //◆ A test-owed fact names a declared [Fact]/[Theory] whose whole body is the owed sentinel
-                    //◆ (bare or its prescribed message form), separately scoped and kinded from a production owed
-                    //◆ member so existing production consumers of OWED001/owed.json are unaffected (CHECKS.md).
                     if (m != null && InTests(location.SourceTree) && BoundaryGuard.IsTestMethod(m))
                         foreach (var reference in m.DeclaringSyntaxReferences)
                         {
@@ -394,9 +362,8 @@ namespace Mega.ArchitectureChecks
                 if (!Pure(kind))
                 {
                     foreach (var type in used) { string misuse = ValueMisuse(type); if (misuse != null) c.ReportDiagnostic(Diagnostic.Create(Shape, location, kind + " member " + symbol.Name + " uses non-closed Value shape " + misuse + " (" + Why(type) + ")")); }
-                    //◆ R6: representation fields are private or belong to a private nested representation type.
-                    //◇ C# lexical access still admits a nonprivate nested type's enclosing-field access, so the common
-                    //◇ representation read/write judgments below enforce the declared component boundary as well.
+                    //◆ Invariant:    Representation fields remain private or privately nested. Compiler lexical access
+                    //◆               alone does not grant declared ownership.
                     var representation = symbol as IFieldSymbol;
                     if (representation != null && !representation.IsImplicitlyDeclared && !representation.IsConst && (kind == "State" || kind == "Protocol" || kind == "Mechanism" || kind == "Lifetime") && representation.DeclaredAccessibility != Accessibility.Private && !(representation.ContainingType.ContainingType != null && representation.ContainingType.DeclaredAccessibility == Accessibility.Private))
                         c.ReportDiagnostic(Diagnostic.Create(Shape, location, kind + " representation field " + symbol.Name + " must be private to its component (private, or in a private nested representation type)"));
@@ -421,8 +388,8 @@ namespace Mega.ArchitectureChecks
                 if (f != null && !f.IsImplicitlyDeclared && (!SafeType(f.Type) || RetainedReason(f.Type) != null)) c.ReportDiagnostic(Diagnostic.Create(Shape, location, "Field carries non-value: " + f.Type + " (" + (Why(f.Type) ?? RetainedReason(f.Type)) + ")"));
                 var property = symbol as IPropertySymbol;
                 if (property != null && !SafeType(property.Type)) c.ReportDiagnostic(Diagnostic.Create(Shape, location, "Property carries non-value: " + property.Type));
-                //◆ An auto-property's compiler backing field is retained storage like an explicit field; a computed
-                //◆ property has none and keeps the direct shape.
+                //◆ Invariant:    An auto-property backing field counts as retained storage. A computed getter keeps the
+                //◆               direct shape.
                 bool autoStored = property != null && kind != "Value" && property.ContainingType.GetMembers().OfType<IFieldSymbol>().Any(b => SymbolEqualityComparer.Default.Equals(b.AssociatedSymbol, property));
                 if (autoStored && SafeType(property.Type) && RetainedReason(property.Type) != null) c.ReportDiagnostic(Diagnostic.Create(Shape, location, "Auto-property storage carries non-value: " + property.Type + " (" + RetainedReason(property.Type) + ")"));
                 if (kind == "Value" && (f != null && !f.IsStatic && f.Type is IArrayTypeSymbol || property != null && !property.IsStatic && property.Type is IArrayTypeSymbol)) c.ReportDiagnostic(Diagnostic.Create(Shape, location, "A Value holds no raw array; use ImmutableArray<T> (" + symbol.Name + ")"));
@@ -434,9 +401,9 @@ namespace Mega.ArchitectureChecks
                 return method.DeclaringSyntaxReferences.Any(r => r.GetSyntax().DescendantNodes(n => !(n is AnonymousFunctionExpressionSyntax) && !(n is LocalFunctionStatementSyntax)).OfType<YieldStatementSyntax>().Any());
             }
             private static IOperation Unwrap(IOperation op) { while (op is IConversionOperation) op = ((IConversionOperation)op).Operand; return op; }
-            //◇ ITimer declares no Dispose of its own, so an explicit timer.Dispose() binds to IDisposable.Dispose.
-            //◆ With a receiver statically the pinned ITimer, that call is the same disposal the using row admits
-            //◆ implicitly; no other IDisposable gains it.
+            //◇ Reason:
+            //◇   Choice:     Admit resolved IDisposable.Dispose on the exact ITimer receiver.
+            //◇   Because:    It is the same target as the admitted implicit using close.
             private static bool TimerDisposal(IMethodSymbol m, IOperation operation)
             {
                 var invocation = operation as IInvocationOperation;
@@ -460,10 +427,8 @@ namespace Mega.ArchitectureChecks
                     var creation = operation as IObjectCreationOperation;
                     if (Framework(t, "System.IO.MemoryStream"))
                     {
-                        //◆ A buffer-backed stream must be explicitly read-only; an empty or capacity-allocated stream
-                        //◆ owns writable storage.
-                        //◇ A buffer-backed stream borrows its array, and local wrapper lifetime alone does not prevent
-                        //◇ a writer mutating caller input.
+                        //◆ Invariant:    A buffer-backed stream borrows a read-only array. Capacity-allocated streams
+                        //◆               own writable storage.
                         bool owned = m.Parameters.Length == 0 || m.Parameters.Length == 1 && m.Parameters[0].RefKind == RefKind.None && Special(m.Parameters[0].Type, SpecialType.System_Int32);
                         int writable = ReadOnlyBufferOrdinal(m);
                         bool readOnly = owned || writable >= 0 && creation != null && creation.Arguments.Any(a => a.Parameter.Ordinal == writable && a.Value.ConstantValue.HasValue && object.Equals(a.Value.ConstantValue.Value, false));
@@ -476,24 +441,21 @@ namespace Mega.ArchitectureChecks
                 var property = operation as IPropertyReferenceOperation;
                 IOperation receiver = invocation != null ? invocation.Instance : property != null ? property.Instance : null;
                 if (receiver == null || !LocalCarrier(receiver)) return false;
-                //◆ Owned-memory observation: a getter declared on MemoryStream itself and returning a closed corlib
-                //◆ value (its position, size and capability flags) observes the scoped stream over its own or read-only
-                //◆ borrowed buffer. Setters and other carriers' getters stay outside; CheckResourceReference judges a
-                //◆ property use through this same predicate, passing the setter for a write.
+                //◆ Invariant:    Only scoped MemoryStream getters returning closed corlib values may observe its owned
+                //◆               or read-only buffer.
                 if (property != null) return Framework(t, "System.IO.MemoryStream") && m.MethodKind == MethodKind.PropertyGet && SymbolEqualityComparer.Default.Equals(m, property.Property.GetMethod) && m.ReturnType.SpecialType != SpecialType.None && SafeType(m.ReturnType);
                 if (Framework(t, "System.IO.MemoryStream")) return m.Name == "ToArray" || m.Name == "Dispose";
-                //◆ The scoped reader mirrors the writer: its parameterless Read members returning a closed corlib value
-                //◆ decode bytes the owner already holds. Members with parameters (caller-buffer fills, sized reads),
-                //◆ PeekChar and BaseStream stay outside; receiver, construction, escape and kind scope are the carrier
-                //◆ rules above.
+                //◆ Invariant:    Scoped BinaryReader reads are parameterless and return closed corlib values.
+                //◆               Caller-buffer reads and BaseStream remain outside.
                 if (Framework(t, "System.IO.BinaryReader")) return m.Name == "Dispose" || !m.IsStatic && m.Parameters.Length == 0 && m.Name.StartsWith("Read", StringComparison.Ordinal) && m.ReturnType.SpecialType != SpecialType.None && SafeType(m.ReturnType);
                 if (Framework(t, "System.IO.BinaryWriter")) return m.Name == "Write" || m.Name == "Flush" || m.Name == "Dispose";
                 if (Framework(t, "System.Security.Cryptography.HashAlgorithm") && Framework(Unwrap(invocation.Instance).Type, "System.Security.Cryptography.SHA256Managed"))
                     return m.Name == "ComputeHash" && m.Parameters.Length >= 1 && m.Parameters[0].Type is IArrayTypeSymbol && (m.Parameters.Length == 1 || m.Parameters.Length == 3) || m.Name == "Dispose";
                 return false;
             }
-            //◆ The pinned MemoryStream buffer constructors: writable is ordinal 1, or 3 after index/count; the optional
-            //◆ fifth Boolean controls visibility, never writability. Metadata parameter spelling is irrelevant.
+            //◇ Assumption:
+            //◇   Source:     Pinned MemoryStream constructors.
+            //◇   Fact:       Writability is ordinal 1 or 3. The fifth Boolean controls visibility.
             private static int ReadOnlyBufferOrdinal(IMethodSymbol m)
             {
                 var p = m.Parameters;
@@ -514,13 +476,8 @@ namespace Mega.ArchitectureChecks
                 return invocation.Arguments.Where(a => Framework(a.Parameter.Type, "System.StringComparison")).All(a => a.Value.ConstantValue.HasValue && (Convert.ToInt32(a.Value.ConstantValue.Value) == (int)StringComparison.Ordinal || Convert.ToInt32(a.Value.ConstantValue.Value) == (int)StringComparison.OrdinalIgnoreCase))
                     && m.Parameters.All(p => p.Type.SpecialType == SpecialType.System_String || p.Type.SpecialType == SpecialType.System_Char || p.Type.SpecialType == SpecialType.System_Int32 || Framework(p.Type, "System.StringComparison"));
             }
-            //◆ Invariant integral text: an integral primitive's ToString(IFormatProvider) whose one argument is exactly
-            //◆ the framework CultureInfo.InvariantCulture, reached through implicit non-user conversions only, and that
-            //◆ inert static getter. Corlib identity is checked. Pure kinds and Lifetime gain this narrow form; their
-            //◆ default, other-provider, format-string, provider-variable/helper, concatenation and non-integral forms
-            //◆ remain refused. Entry gains the inert getter while retaining its broader primitive startup profile;
-            //◆ Mechanism already admits external technology. Protocol and State stay unchanged: MEGA016 refuses their
-            //◆ CultureInfo acquisition; a real need can use an existing pure Computation.
+            //◆ Invariant:    The narrow invariant text form is a resolved integral ToString with the exact corlib
+            //◆               invariant provider and implicit non-user conversions.
             private static bool AdmittedInvariantText(IMethodSymbol m, IOperation operation)
             {
                 if (m.IsStatic && m.Name == "get_InvariantCulture" && Framework(m.ContainingType, "System.Globalization.CultureInfo")) return true;
@@ -551,33 +508,24 @@ namespace Mega.ArchitectureChecks
                 if (m.MethodKind == MethodKind.UserDefinedOperator || m.MethodKind == MethodKind.Constructor || m.MethodKind == MethodKind.PropertyGet) return true;
                 return m.Name.StartsWith("From", StringComparison.Ordinal) || m.Name == "Add" || m.Name == "Subtract" || m.Name == "Negate" || m.Name == "Duration" || m.Name == "CompareTo" || m.Name == "Equals" && m.Parameters.All(p => Framework(p.Type, "System.TimeSpan") || Framework(p.Type, "System.DateTimeOffset"));
             }
-            //◆ ImmutableArray<T>: read members and the copying factory only; never CreateRange/ToImmutableArray over
-            //◆ arbitrary sequences.
             private static bool AdmittedImmutable(IMethodSymbol m)
             {
                 var t = m.ContainingType;
                 if (Immutable(t, "System.Collections.Immutable.ImmutableArray`1") || Immutable(t, "System.Collections.Immutable.ImmutableArray`1+Enumerator"))
                     return m.Name == "get_Length" || m.Name == "get_IsDefault" || m.Name == "get_IsDefaultOrEmpty" || m.Name == "get_Item" || m.Name == "GetEnumerator" || m.Name == "MoveNext" || m.Name == "get_Current";
-                //◆ Create over element values only: the fixed-arity overloads and Create(params T[]), which copies the
-                //◆ array it is given.
                 if (Immutable(t, "System.Collections.Immutable.ImmutableArray")) { var d = m.OriginalDefinition; return d.Name == "Create" && d.TypeParameters.Length == 1 && d.Parameters.All(p => p.IsParams ? p.Type is IArrayTypeSymbol && SymbolEqualityComparer.Default.Equals(((IArrayTypeSymbol)p.Type).ElementType, d.TypeParameters[0]) : SymbolEqualityComparer.Default.Equals(p.Type, d.TypeParameters[0])); }
                 return false;
             }
             private static bool AdmittedOwnedCollection(IMethodSymbol m, IOperation operation, ISymbol owner)
             {
                 var type = m.ContainingType;
-                //◆ Enumerating: the framework's struct enumerators and a dictionary entry's Key/Value read stored slots
-                //◆ and dispatch nothing on an element; GetEnumerator itself is checked below like any other member.
                 if (Framework(type, "System.Collections.Generic.List`1+Enumerator") || Framework(type, "System.Collections.Generic.Dictionary`2+Enumerator"))
                     return m.Name == "MoveNext" || m.Name == "get_Current" || m.Name == "Dispose";
                 if (Framework(type, "System.Collections.Generic.KeyValuePair`2")) return m.Name == "get_Key" || m.Name == "get_Value";
                 if (!Framework(type, "System.Collections.Generic.List`1") && !Framework(type, "System.Collections.Generic.Dictionary`2")) return false;
                 if (!(new[] { ".ctor", "Add", "Remove", "RemoveAt", "Contains", "ContainsKey", "TryGetValue", "Clear", "get_Count", "get_Item", "set_Item", "ToArray", "GetEnumerator" }).Contains(m.Name)) return false;
-                //◆ Admission follows the behavior actually dispatched: a Dictionary key is compared by every keyed
-                //◆ member, and a List element by Contains/Remove (Equals/GetHashCode run on them), so those must be
-                //◆ pure arguments. A value only stored and handed back (Dictionary values; List elements for Add,
-                //◆ indexer, Count, Clear, ToArray) is opaque: its members are never called by the collection, and
-                //◆ calling them stays governed by the owner's own rules.
+                //◆ Invariant:    Where collection members dispatch equality or hashing, the key or element must be a
+                //◆               pure argument. Mere storage grants no dispatch.
                 bool dictionary = Framework(type, "System.Collections.Generic.Dictionary`2");
                 bool dispatchesElement = dictionary || m.Name == "Contains" || m.Name == "Remove";
                 if (dispatchesElement && !PureArgument(type.TypeArguments[0])) return false;
@@ -590,8 +538,6 @@ namespace Mega.ArchitectureChecks
             }
             private static bool Covers(ITypeSymbol received, INamedTypeSymbol target)
             {
-                //◆ A type parameter covers what its compiler-declared constraints cover: `T work where T : IWork` holds
-                //◆ IWork.
                 var parameter = received as ITypeParameterSymbol;
                 if (parameter != null) return parameter.ConstraintTypes.Any(constraint => Covers(constraint, target));
                 var named = received as INamedTypeSymbol;
@@ -604,20 +550,14 @@ namespace Mega.ArchitectureChecks
                 if (ComponentContexts(type).Any(t => t.AllInterfaces.Any(i => SymbolEqualityComparer.Default.Equals(i, target.ContainingType)) || t.InstanceConstructors.SelectMany(m => m.Parameters).Any(p => Covers(p.Type, target.ContainingType)))) return true;
                 return DerivedCapabilities(type).Any(d => Covers(d, target.ContainingType));
             }
-            //◆ The declared capability graph: starting from the interfaces the owner receives through construction, or
-            //◆ as an input of its own implemented offered operation, an Offered or Required interface that a member of
-            //◆ a reached interface returns, or hands back through an out/ref parameter, is reached too
-            //◆ (IChromeProvider.Open gives IProviderPage; IEncoder.Begin gives IEncodeSession). Another received
-            //◆ interface's inputs grant nothing. This is a type graph, not runtime instance provenance.
+            //◆ Invariant:    Returned, ref or out interfaces of a received capability extend its declared type graph.
+            //◆               That capability’s inputs grant nothing.
             private static IEnumerable<INamedTypeSymbol> DerivedCapabilities(INamedTypeSymbol owner)
             {
                 return Derive(ComponentContexts(owner).SelectMany(t => t.InstanceConstructors.SelectMany(m => m.Parameters).SelectMany(p => Declared(p.Type)).Concat(ImplementedOperationInputs(t))));
             }
-            //◆ A caller supplies a capability as an input of an offered operation the owner implements
-            //◆ (IRunControl.Activate's IScriptStop, IFrameStreamControl.StartFrames's IFrameSink): it is received, as a
-            //◆ constructor input is. Only the implemented offered interfaces' own member signatures count (inherited
-            //◆ ones included), never a private helper's parameters; an out parameter is produced, not received.
-            //◆ Type-level only: how long it may be held is the offered contract's declared lifetime.
+            //◆ Invariant:    Implemented offered signatures, including inherited members, can receive capabilities.
+            //◆               Private helper parameters and out parameters do not.
             private static IEnumerable<INamedTypeSymbol> ImplementedOperationInputs(INamedTypeSymbol owner)
             {
                 return owner.AllInterfaces.Where(i => Kind(i) == "Offered")
@@ -625,7 +565,6 @@ namespace Mega.ArchitectureChecks
                     .SelectMany(m => m.Parameters.Where(p => p.RefKind != RefKind.Out))
                     .SelectMany(p => Declared(p.Type));
             }
-            //◆ The named types a received type declares: itself, or a type parameter's compiler-declared constraints.
             private static IEnumerable<INamedTypeSymbol> Declared(ITypeSymbol type)
             {
                 var parameter = type as ITypeParameterSymbol;
@@ -654,13 +593,8 @@ namespace Mega.ArchitectureChecks
                 }
                 return reached;
             }
-            //◆ Inert corlib reads shared by pure kinds, State/Protocol, Lifetime/Entry and Composition: string/array
-            //◆ length, static equality and Math.Min/Max read inputs and dispatch nothing. Corlib identity is checked.
             private static bool AdmittedInert(IMethodSymbol m)
             {
-                //◆ Corlib Nullable<T> copies/reads an already evaluated closed value; these members dispatch nothing on
-                //◆ T. Equals/GetHashCode/ToString are deliberately outside this family. Argument operations are checked
-                //◆ separately.
                 var nullable = m.ContainingType;
                 if (!m.IsStatic && Special(nullable.OriginalDefinition, SpecialType.System_Nullable_T) && nullable.TypeArguments.All(SafeType))
                 {
@@ -673,12 +607,8 @@ namespace Mega.ArchitectureChecks
                 if (Special(m.ContainingType, SpecialType.System_Array) && m.Name == "get_Length") return true;
                 return Framework(m.ContainingType, "System.Math") && (m.Name == "Min" || m.Name == "Max");
             }
-            //◆ Closed text, for the operation kinds (pure, Lifetime, Entry, Protocol, State; Mechanism already admits
-            //◆ external technology; Composition wires and creates no text): corlib String's code-unit indexer read,
-            //◆ static IsNullOrEmpty(String), and constructors whose every parameter is closed Char, Int32 or Char[]
-            //◆ data (whole array, range, or repeated character). These copy or read existing UTF-16 code units: no
-            //◆ culture, encoding, pointer, interning or dispatch. Other String members stay with their own named
-            //◆ predicates (AdmittedInert, AdmittedOrdinal) or refused. Corlib identity is checked.
+            //◆ Invariant:    Admitted closed string operations copy or read UTF-16 units without culture, dispatch or
+            //◆               external state.
             private static bool AdmittedClosedText(IMethodSymbol m)
             {
                 if (!Special(m.ContainingType, SpecialType.System_String)) return false;
@@ -686,7 +616,6 @@ namespace Mega.ArchitectureChecks
                 if (!m.IsStatic && m.Name == "get_Chars") return m.Parameters.Length == 1 && Special(m.Parameters[0].Type, SpecialType.System_Int32) && Special(m.ReturnType, SpecialType.System_Char);
                 return m.IsStatic && m.Name == "IsNullOrEmpty" && m.Parameters.Length == 1 && Special(m.Parameters[0].Type, SpecialType.System_String);
             }
-            //◆ Pure kinds may decode supplied base64 with this exact trusted corlib member only.
             private static bool AdmittedBase64(IMethodSymbol m)
             {
                 var result = m.ReturnType as IArrayTypeSymbol;
@@ -696,12 +625,9 @@ namespace Mega.ArchitectureChecks
                     && Special(m.Parameters[0].Type, SpecialType.System_String)
                     && result != null && result.Rank == 1 && Special(result.ElementType, SpecialType.System_Byte);
             }
-            //◆ An inert static field: a constant, exact corlib String.Empty (the known literal-equivalent readonly
-            //◆ field, not a general string field), or a static readonly TimeSpan or ImmutableArray of pure elements
-            //◆ whose declaring type's initializer is already governed: corlib, the pinned immutable-collections
-            //◆ identity, a first-party pure kind (its initializers pass the pure rules, judged in this compilation by
-            //◆ file marker and from a referenced image by its producer's checked role), or the reader's own type.
-            //◇ Reading a static runs its declaring type's initializer, so an inert field type alone grants nothing.
+            //◇ Reason:
+            //◇   Choice:     Check the declaring type as well as the field shape.
+            //◇   Because:    A static read can run its initializer. An inert field type alone grants no authority.
             private static bool InertStatic(IFieldSymbol f, ISymbol owner)
             {
                 if (f.IsConst) return true;
@@ -712,9 +638,8 @@ namespace Mega.ArchitectureChecks
                 bool immutablePackage = declaring.ContainingAssembly != null && declaring.ContainingAssembly.Identity.ToString() == ImmutableIdentity;
                 return Corlib(declaring) || immutablePackage || Pure(Kind(declaring)) || reader != null && SymbolEqualityComparer.Default.Equals(declaring, reader.OriginalDefinition);
             }
-            //◆ One lexical component may represent its own private entries with nested helper types. Their bodies are
-            //◆ checked with the same component kind. This grants no access to another component, even in the same unit
-            //◆ or source file.
+            //◆ Invariant:    Private nested representation uses the containing component kind and confers no access to
+            //◆               another component.
             private static INamedTypeSymbol ComponentOwner(INamedTypeSymbol type)
             {
                 while (type != null && type.ContainingType != null && type.DeclaredAccessibility == Accessibility.Private)
@@ -727,12 +652,10 @@ namespace Mega.ArchitectureChecks
                 string tk = Kind(m);
                 bool test = kind == "Test" || kind == "NativeTest";
                 if (m.MethodKind == MethodKind.Constructor && (Framework(m.ContainingType, "System.ArgumentException") || Framework(m.ContainingType, "System.ArgumentNullException") || FrameworkAny(m.ContainingType, "System.IO.InvalidDataException")) && m.Parameters.All(p => SafeType(p.Type))) return null;
-                //◆ Shared runtime construction restrictions apply to both roots. Product decisions use supplied time;
-                //◆ test watchdogs keep OS time.
+                //◆ Invariant:    Product decisions use supplied time. Test watchdogs retain independent OS time.
                 if (UnsupportedRuntimeTarget(m) && !OwnPackageAnchor(m, kind, owner, operation) || !test && AmbientTimeTarget(m) && !RootClock(m, owner)) return "unsupported runtime construction/discovery or ambient time: " + m.ToDisplayString();
                 if (NativeBridge(m) && kind != "Mechanism" && kind != "NativeTest") return "native bridge belongs to a Mechanism or owned test Setup or native Facility: " + m.ToDisplayString();
                 if (test) return null;
-                //◆ R2: naming an operating-system object makes it interprocess technology, which only a Mechanism owns.
                 if (kind != "Mechanism" && NamedKernelObject(m)) return "a named operating-system object is interprocess technology (Mechanism only): " + m.ToDisplayString();
                 if (Pure(kind))
                 {
@@ -740,7 +663,6 @@ namespace Mega.ArchitectureChecks
                     if (AdmittedMemory(m, operation) || AdmittedOrdinal(m, operation) || AdmittedInvariantText(m, operation) || AdmittedDuration(m) || AdmittedImmutable(m) || AdmittedBase64(m)) return null;
                     if (AdmittedInert(m) || AdmittedClosedText(m)) return null;
                     if (Special(m.ContainingType, SpecialType.System_Object) && m.MethodKind == MethodKind.Constructor) return null;
-                    //◆ A pure body reads the observation it was given: an auto-implemented getter runs no user code.
                     if (tk == "Required" && AutoGetter(m)) return null;
                     return m.ToDisplayString();
                 }
@@ -748,8 +670,8 @@ namespace Mega.ArchitectureChecks
                     return m.MethodKind == MethodKind.Constructor && Special(m.ContainingType, SpecialType.System_Object) || AutoGetter(m) ? null : m.ToDisplayString();
                 if (kind == "Composition")
                 {
-                    //◆ Construction and wiring do not call product operations. Constructor inertness remains an owning
-                    //◆ promise.
+                    //◆ Invariant:    Wiring does not call product operations. Inert construction remains the owner’s
+                    //◆               promise.
                     if (m.MethodKind == MethodKind.Constructor && (Pure(tk) || tk == "State" || tk == "Protocol" || tk == "Lifetime" || tk == "Mechanism" || tk == "Composition" || Special(m.ContainingType, SpecialType.System_Object))) return null;
                     if (tk == "Composition") return null;
                     if (tk == "Value" && AutoGetter(m) || AdmittedImmutable(m) || AdmittedInert(m) || RootClock(m, owner)) return null;
@@ -765,8 +687,6 @@ namespace Mega.ArchitectureChecks
                     if (kind == "Entry" && tk == "Composition") return null;
                     if (SuppliedTime(m) && OperationalReceived(m, owner) || RootClock(m, owner)) return null;
                     if (tk != "External") return m.ToDisplayString();
-                    //◆ Technology is isolated in Mechanism; it still cannot construct/call a first-party implementation
-                    //◆ above.
                     if (kind == "Mechanism") return null;
                     if (AdmittedOrdinal(m, operation) || AdmittedInvariantText(m, operation) || AdmittedDuration(m) || AdmittedImmutable(m) || AdmittedInert(m) || AdmittedClosedText(m)) return null;
                     if (kind == "Lifetime" && AdmittedOwnedCollection(m, operation, owner)) return null;
@@ -781,21 +701,16 @@ namespace Mega.ArchitectureChecks
                     if (m.MethodKind == MethodKind.Constructor && Special(m.ContainingType, SpecialType.System_Object)) return null;
                     if (PassiveCancellation(m)) return null;
                     if (tk == "Computation" || tk == "Value" || SameComponent(m.ContainingType, owner)) return null;
-                    //◆ A Protocol uses the surfaces it receives through construction or implements: offered (a box or
-                    //◆ sibling Contract) or required (its unit's own port). The admitted time rows follow below; the
-                    //◆ rest stays owed (CHECKS.md). The observation a unit's own port returned: its auto-implemented
-                    //◆ getters run no user code (as in the pure kinds).
+                    //◆ Invariant:    Protocol uses received or implemented offers, its own required ports, and received
+                    //◆               time. A passive port auto-getter dispatches no user code.
                     if (tk == "Required" && AutoGetter(m) && SymbolEqualityComparer.Default.Equals(m.ContainingAssembly, owner.ContainingAssembly)) return null;
                     if ((tk == "Offered" || tk == "Required") && kind == "Protocol" && Received(m, owner)) return null;
-                    //◆ A Protocol uses its own unit's invariant owner (State types are internal), whether received or
-                    //◆ owned; it creates one only while constructing itself.
+                    //◆ Invariant:    Protocol uses its own unit’s State and constructs it only during its own
+                    //◆               construction.
                     if (tk == "State" && kind == "Protocol" && SymbolEqualityComparer.Default.Equals(m.ContainingAssembly, owner.ContainingAssembly) && (m.MethodKind != MethodKind.Constructor || ConstructionSite(owner))) return null;
                     if (kind == "State" && Framework(m.ContainingType, "System.Threading.Interlocked")) return null;
                     var monitorCall = operation as IInvocationOperation;
                     if (kind == "State" && Framework(m.ContainingType, "System.Threading.Monitor") && (m.Name == "Enter" || m.Name == "TryEnter" || m.Name == "Exit") && monitorCall != null && monitorCall.Arguments.Length > 0 && OwnLock(monitorCall.Arguments[0].Value, owner)) return null;
-                    //◆ Supplied time and cancellation: reads of the TimeProvider received through construction; the
-                    //◆ operation-scoped timer (Protocol only); cancellation token reads. TimeProvider.System stays an
-                    //◆ ambient capability.
                     if (SuppliedTime(m) && Received(m, owner)) return null;
                     if (kind == "Protocol" && ScopedTimer(m, operation, owner)) return null;
                     if (AdmittedOwnedCollection(m, operation, owner) || AdmittedOrdinal(m, operation) || AdmittedDuration(m) || AdmittedImmutable(m) || AdmittedInert(m) || AdmittedClosedText(m)) return null;
@@ -803,9 +718,6 @@ namespace Mega.ArchitectureChecks
                 }
                 return m.ToDisplayString();
             }
-            //◆ One passive token family for Entry and State/Protocol, resolved against corlib and exact shapes.
-            //◆ Lifetime/Mechanism retain their separate activity/technology permission; this grants no registration or
-            //◆ handle.
             private static bool PassiveCancellation(IMethodSymbol m)
             {
                 if (!Framework(m.ContainingType, "System.Threading.CancellationToken") || m.Arity != 0 || m.Parameters.Length != 0 || m.ReturnsByRef || m.ReturnsByRefReadonly) return false;
@@ -814,13 +726,8 @@ namespace Mega.ArchitectureChecks
                         : (m.Name == "get_IsCancellationRequested" || m.Name == "get_CanBeCanceled") && Special(m.ReturnType, SpecialType.System_Boolean);
                 return !m.IsStatic && m.MethodKind == MethodKind.Ordinary && m.Name == "ThrowIfCancellationRequested" && m.ReturnsVoid;
             }
-            //◆ The one admitted exception to that family: a deployed assembly asking which file it is running
-            //◆ from, so its own staged package can name the sibling package beside it. Exactly two resolved pinned
-            //◆ corlib members, GetExecutingAssembly() (static, nongeneric, no arguments) and get_Location, and
-            //◆ get_Location only on that same admitted call, never on a stored, received or foreign Assembly.
-            //◆ GetExecutingAssembly answers about its own call site, so the site is the control: one named
-            //◆ Mechanism type in the one assembly that answer is about. Another kind, type, assembly or reflection
-            //◆ member stays refused here, tests included, because this is decided before any kind dispatch.
+            //◆ Invariant:    Only the named deployment Mechanism can read Location directly on the resolved
+            //◆               executing-assembly call. Stored or foreign assemblies grant nothing.
             private static bool OwnPackageAnchor(IMethodSymbol m, string kind, ISymbol owner, IOperation operation)
             {
                 if (kind != "Mechanism" || owner == null) return false;
@@ -841,8 +748,6 @@ namespace Mega.ArchitectureChecks
                 return m != null && m.IsStatic && m.MethodKind == MethodKind.Ordinary && m.Name == "GetExecutingAssembly"
                     && m.Parameters.Length == 0 && !m.IsGenericMethod && m.TypeArguments.Length == 0;
             }
-            //◆ One supported runtime-construction family for both governed roots. External library internals remain
-            //◆ adoption evidence.
             private static bool UnsupportedRuntimeTarget(IMethodSymbol m)
             {
                 string ns = m.ContainingNamespace == null ? "" : m.ContainingNamespace.ToDisplayString();
@@ -853,23 +758,18 @@ namespace Mega.ArchitectureChecks
                 if (Framework(m.ContainingType, "System.AppDomain") && (m.Name.StartsWith("CreateInstance", StringComparison.Ordinal) || m.Name == "Load" || m.Name.StartsWith("ExecuteAssembly", StringComparison.Ordinal) || m.Name == "DefineDynamicAssembly" || m.Name == "CreateDomain")) return true;
                 if (FrameworkAny(m.ContainingType, "System.ComponentModel.TypeDescriptor") && m.Name == "CreateInstance") return true;
                 if (AutomaticObjectGraphFamily(m.ContainingType)) return true;
-                //◆ A default CLR factory may construct only a recursively closed retained value. Explicit factories are
-                //◆ checked at their own bodies.
                 if (Framework(m.ContainingType, "System.Lazy`1") && m.MethodKind == MethodKind.Constructor && !m.Parameters.Any(p => p.Type.TypeKind == TypeKind.Delegate))
                     return m.ContainingType.TypeArguments.Any(t => RetainedReason(t) != null);
                 if (Framework(m.ContainingType, "System.Threading.LazyInitializer") && m.Name == "EnsureInitialized" && !m.Parameters.Any(p => p.Type.TypeKind == TypeKind.Delegate))
                     return m.TypeArguments.Any(t => RetainedReason(t) != null);
                 return false;
             }
-            //◆ Classify the resolved family once, including inherited implementations and overrides. The family anchors
-            //◆ must come from the pinned framework references; a same-named source type is no authority.
             private static bool AutomaticObjectGraphFamily(INamedTypeSymbol type)
             {
                 for (var current = type; current != null; current = current.BaseType)
                     if (FrameworkAny(current, "System.Runtime.Serialization.FormatterServices") || FrameworkAny(current, "System.Runtime.Serialization.ObjectManager") || FrameworkAny(current, "System.Runtime.Serialization.XmlObjectSerializer") || FrameworkAny(current, "System.Xml.Serialization.XmlSerializer")) return true;
                 return type != null && (FrameworkAny(type, "System.Runtime.Serialization.IFormatter") || type.AllInterfaces.Any(i => FrameworkAny(i, "System.Runtime.Serialization.IFormatter")));
             }
-            //◆ Real OS test arrangements keep independent clocks/watchdogs; product decisions use their supplied clock.
             private static bool AmbientTimeTarget(IMethodSymbol m)
             {
                 if (Framework(m.ContainingType, "System.DateTime") || Framework(m.ContainingType, "System.DateTimeOffset")) return m.Name == "get_Now" || m.Name == "get_UtcNow" || m.Name == "get_Today";
@@ -887,15 +787,11 @@ namespace Mega.ArchitectureChecks
             private static bool NativeBridge(IMethodSymbol m)
             {
                 if (FrameworkAny(m.ContainingType, "System.Runtime.InteropServices.Marshal") || FrameworkAny(m.ContainingType, "System.Runtime.InteropServices.GCHandle")) return true;
-                //◆ These package identities are supplied only by the verified build's approved reference closure, not
-                //◆ arbitrary DLLs.
                 var t = m.ContainingType;
                 return t != null && t.DeclaringSyntaxReferences.Length == 0 &&
                     (FullName(t.OriginalDefinition) == "System.Runtime.CompilerServices.Unsafe" && t.ContainingAssembly.Identity.Name == "System.Runtime.CompilerServices.Unsafe" ||
                      FullName(t.OriginalDefinition) == "System.Runtime.InteropServices.MemoryMarshal" && t.ContainingAssembly.Identity.Name == "System.Memory");
             }
-            //◆ Pinned named WaitHandle operations by resolved framework signature, never parameter spelling. Semaphore
-            //◆ lives in System.dll; FrameworkAny keeps the targeting-pack anchor for all three families.
             private static bool NamedKernelObject(IMethodSymbol m)
             {
                 var type = m.ContainingType;
@@ -925,8 +821,8 @@ namespace Mega.ArchitectureChecks
                 return p[result].RefKind == RefKind.Out && SymbolEqualityComparer.Default.Equals(p[result].Type, type)
                     && (p.Length == 2 || p[1].RefKind == RefKind.None && FrameworkAny(p[1].Type, access + "Rights"));
             }
-            //◆ Private containment is representation; the first nonprivate type is its own component boundary. That
-            //◆ boundary is reflexive and contributes no enclosing component's received inputs.
+            //◆ Invariant:    The first nonprivate containing type starts its own boundary and receives none of its
+            //◆               enclosing type’s capabilities.
             private static IEnumerable<INamedTypeSymbol> ComponentContexts(INamedTypeSymbol type)
             {
                 var component = ComponentOwner(type);
@@ -959,10 +855,8 @@ namespace Mega.ArchitectureChecks
             {
                 return Received(target, owner) || OperationalReceivedType(target.ContainingType, owner);
             }
-            //◆ The declared supply of a capability type: construction, the calling operation's own parameters,
-            //◆ Lifetime's declared operations, and (R4) for an Entry the offers its own assembly's composition
-            //◆ factories deliberately return. A parameter only supplies what callers already hold typed: R3 refuses
-            //◆ manufacturing a capability by conversion.
+            //◆ Invariant:    Authority comes from declared typed input, own Lifetime operations, or an Entry’s own
+            //◆               Composition factory offers. Conversion grants none.
             private static bool OperationalReceivedType(INamedTypeSymbol type, ISymbol owner)
             {
                 if (type == null) return false;
@@ -973,15 +867,14 @@ namespace Mega.ArchitectureChecks
                 foreach (var t in ComponentContexts(self))
                 {
                     if (t.InstanceConstructors.SelectMany(c => c.Parameters).Any(p => Covers(p.Type, type))) return true;
-                    //◆ Lifetime's declared operations may supply callbacks retained until retirement. This is declared
-                    //◆ type provenance, not proof of instance origin, capture safety or a completed join.
+                    //◆ Scope:
+                    //◆   Owns:       Declared callback type supply.
+                    //◆   Excludes:   Instance origin, capture safety and completed joins.
                     if (Kind(owner) == "Lifetime" && t.GetMembers().OfType<IMethodSymbol>().Where(DeclaredOperation).SelectMany(c => c.Parameters).Any(p => Covers(p.Type, type))) return true;
                 }
                 if (Kind(owner) == "Entry" && owner.ContainingAssembly != null && Derive(ComposedSeeds(owner.ContainingAssembly)).Any(d => Covers(d, type))) return true;
                 return false;
             }
-            //◆ R4: what the Entry's own assembly's Composition-kind factories return: an offered/required interface, or
-            //◆ the interface properties of a returned offer class declared in a wiring file.
             private static IEnumerable<INamedTypeSymbol> ComposedSeeds(IAssemblySymbol assembly)
             {
                 foreach (var type in AllTypes(assembly.GlobalNamespace))
@@ -1010,16 +903,12 @@ namespace Mega.ArchitectureChecks
             private static bool ActivityTarget(IMethodSymbol m, ISymbol owner)
             {
                 if (m.ContainingType.TypeKind == TypeKind.Delegate) return OperationalReceived(m, owner);
-                //◆ R1/R5: the received clock's instance members, and the standard provider-aware helpers over it; the
-                //◆ static ambient System clock is refused before any kind admission.
                 if (Bcl(m.ContainingType, "System.TimeProvider")) return !m.IsStatic && OperationalReceived(m, owner);
                 if (Bcl(m.ContainingType, "System.Threading.Tasks.TimeProviderTaskExtensions")) return m.Parameters.Length > 0 && OperationalReceivedType(m.Parameters[0].Type as INamedTypeSymbol, owner);
                 if (Bcl(m.ContainingType, "System.Threading.ITimer")) return true;
                 if (TrustedAsyncType(m.ContainingType)) return true;
                 if (!Corlib(m.ContainingType)) return false;
                 string ns = m.ContainingNamespace.ToDisplayString();
-                //◆ The bounded native join/capture semantics of these activity primitives remain unit behavioral
-                //◆ obligations.
                 return ns == "System.Threading" || ns == "System.Threading.Tasks";
             }
             private static bool TrustedAsyncType(ITypeSymbol type)
@@ -1040,14 +929,8 @@ namespace Mega.ArchitectureChecks
                 if (Framework(m.ContainingType, "System.Lazy`1")) return true;
                 return Corlib(m.ContainingType) && (m.ContainingType.SpecialType == SpecialType.System_String || m.ContainingType.SpecialType != SpecialType.None && m.ContainingType.SpecialType != SpecialType.System_Object && m.ContainingType.SpecialType != SpecialType.System_Delegate && m.ContainingType.SpecialType != SpecialType.System_MulticastDelegate);
             }
-            //◆ The startup/CLI boundary's one admitted standard-error presentation, for explaining its own refusal:
-            //◆  exactly `Console.Error.WriteLine(TEXT)` written as one expression. The write is admitted only where
-            //◆  its own direct receiver is that property read, and the read only where it is that write's own direct
-            //◆  receiver, so Console.Out, every other Console and TextWriter member, and a stored, received,
-            //◆  field-held or foreign writer all stay refused. Console.Write/WriteLine policy is unchanged.
-            //◇ Decided on the resolved operation, like the own-package anchor above, because the receiver and not the
-            //◇  member name is what holds this to the one stream a refusal may be explained on; a general TextWriter
-            //◇  or Console capability would also reach the machine-readable stdout this boundary must leave alone.
+            //◆ Invariant:    Admit only the resolved Console.Error.WriteLine expression with its direct Error receiver.
+            //◆               Stored writers and stdout remain outside it.
             private static bool StandardErrorLine(IMethodSymbol m)
             {
                 return m != null && !m.IsStatic && m.MethodKind == MethodKind.Ordinary && m.Name == "WriteLine"
@@ -1080,13 +963,8 @@ namespace Mega.ArchitectureChecks
                 while (parent is IConversionOperation) parent = parent.Parent;
                 return parent;
             }
-            //◆ The refusal text of the exception a catch clause actually caught, as exactly System.ArgumentException's
-            //◆  own Message override read on that catch variable. A stored, received, field-held or rethrown
-            //◆  exception, a System.Exception.Message read (including from a derived catch that does not override
-            //◆  it), and every other exception member stay refused, here and in every other role: no general
-            //◆  exception access, reflection or message capability is granted anywhere by this rule.
-            //◇ The catch origin does survive in the operation tree: the receiver is a local whose single declaration
-            //◇  is the catch clause's own declaration syntax, which no ordinary local, parameter or field presents.
+            //◆ Invariant:    Only the resolved ArgumentException.Message override on the actual catch declaration is
+            //◆               admitted.
             private static bool CaughtRefusalText(IMethodSymbol m, IOperation operation)
             {
                 if (m.MethodKind != MethodKind.PropertyGet || m.IsStatic || m.Name != "get_Message" || m.Parameters.Length != 0) return false;
@@ -1106,8 +984,6 @@ namespace Mega.ArchitectureChecks
             {
                 return !m.IsStatic && Bcl(m.ContainingType, "System.TimeProvider") && (m.Name == "GetUtcNow" || m.Name == "GetTimestamp" || m.Name == "GetElapsedTime" || m.Name == "get_TimestampFrequency");
             }
-            //◆ CreateTimer on the received provider only as a using declaration's initializer; Change and Dispose only
-            //◆ on such a local.
             private static bool ScopedTimer(IMethodSymbol m, IOperation operation, ISymbol owner)
             {
                 var invocation = operation as IInvocationOperation;
@@ -1137,11 +1013,10 @@ namespace Mega.ArchitectureChecks
                 var argument = parent as IArgumentOperation;
                 return argument != null && argument.Parameter != null && (argument.Parameter.RefKind == RefKind.Ref || argument.Parameter.RefKind == RefKind.Out);
             }
-            //◆ One write-location judgement. Write sites: simple, compound and deconstruction assignment, ++/--, ref
-            //◆ and out arguments, and taking a writable reference (a ref local's initializer, ref reassignment, return
-            //◆ ref). Each site's destination is resolved to its leaves (tuple elements, declaration expressions, both
-            //◆ arms of a conditional ref). Type-level and member-local: no inter-procedural alias, escape or instance
-            //◆ analysis.
+            //◆ Scope:
+            //◆   Owns:       Resolved destination leaves for writes and writable references, including conditional and
+            //◆               tuple leaves.
+            //◆   Excludes:   Interprocedural alias, escape or instance analysis.
             private static IEnumerable<KeyValuePair<IOperation, bool>> WriteSites(IOperation operation, ISymbol owner, IInvocationOperation invocation, IObjectCreationOperation creation)
             {
                 var assignment = operation as IAssignmentOperation;
@@ -1178,12 +1053,8 @@ namespace Mega.ArchitectureChecks
                 if (conditional != null && conditional.IsRef) { foreach (var leaf in Leaves(conditional.WhenTrue)) yield return leaf; foreach (var leaf in Leaves(conditional.WhenFalse)) yield return leaf; yield break; }
                 if (destination != null) yield return destination;
             }
-            //◆ The permission of one destination leaf. Pure kinds: only their own fields in their own constructor,
-            //◆ locals and fresh local arrays. Non-pure kinds: locals and parameter variables (a ref/out parameter's
-            //◆ referent was judged where the caller took the reference), the writer's own component, fresh local or
-            //◆ own-field arrays, and, for Mechanism only, a supplied array (its port's transfer) or a writable
-            //◆ reference returned by an external call. A writable reference is judged where it is taken: its referent
-            //◆ receives no ownership merely because a local now holds it.
+            //◆ Invariant:    Writable-reference authority is checked when the reference is taken. A local alias gains
+            //◆               no new authority.
             private static void JudgeWrite(OperationAnalysisContext c, string kind, IOperation leaf, bool takesReference)
             {
                 var owner = c.ContainingSymbol;
@@ -1231,15 +1102,11 @@ namespace Mega.ArchitectureChecks
                 }
                 if (problem != null) Emit(c, Pure(kind) ? Target : Capability, problem);
             }
-            //◆ A local array is fresh only if it is created by its own declaration and nothing else in the member
-            //◆ (closures and local functions included) writes the local again: no assignment, deconstruction leaf,
-            //◆ ref/out argument or writable reference bound to it. Conservative and member-local; an array that escapes
-            //◆ is not tracked.
+            //◆ Invariant:    Freshness requires local array creation and no later writable use of its variable within
+            //◆               the member, including nested bodies.
             private static bool FreshLocal(OperationAnalysisContext c, ILocalSymbol local)
             {
                 if (local.RefKind != RefKind.None) return false;
-                //◆ Created by its declaration, as the compiler binds it: `new byte[2]`, `new byte[] { 1, 2 }` and the
-                //◆ bare `byte[] b = { 1, 2 }` all bind the declarator's initializer to an array creation.
                 bool created = local.DeclaringSyntaxReferences.Any(r =>
                 {
                     var d = r.GetSyntax() as VariableDeclaratorSyntax;
@@ -1262,9 +1129,6 @@ namespace Mega.ArchitectureChecks
                 }
                 return true;
             }
-            //◆ One capability-origin judgement (R3): the target is a first-party offered/required interface or a type
-            //◆ parameter, and the source's static type does not already cover it. A State or other own-unit class
-            //◆ target is own memory, not authority.
             private static bool ManufacturesAuthority(ITypeSymbol from, ITypeSymbol to)
             {
                 if (to == null || SymbolEqualityComparer.Default.Equals(from, to)) return false;
@@ -1290,10 +1154,7 @@ namespace Mega.ArchitectureChecks
                 return declaration != null && declaration.Parent is UsingStatementSyntax;
             }
 
-            //◆ A generic declared in a pure kind assumes closed type arguments, so `new T()` and calls through T inside
-            //◆ it stay pure. Each use of a constructed pure generic is checked where it is instantiated: every type
-            //◆ argument is a pure argument, or a type parameter of a pure generic (whose own instantiations are checked
-            //◆ the same way). No flow analysis is needed.
+            //◆ Invariant:    A pure generic relies on closed type arguments, checked at each construction.
             private static string OpenInstantiation(ISymbol member)
             {
                 if (member == null) return null;
@@ -1311,9 +1172,6 @@ namespace Mega.ArchitectureChecks
                 }
                 return null;
             }
-            //◆ A pure argument: a type whose construction and members are pure targets. A closed transport shape (a
-            //◆ Required observation) or an interface is not one: inside a pure generic its constructor or dispatch
-            //◆ would run unchecked.
             private static bool PureArgument(ITypeSymbol type)
             {
                 if (type == null) return false;
@@ -1336,13 +1194,8 @@ namespace Mega.ArchitectureChecks
                 return null;
             }
 
-            //◆ Implicit dispatch with no operator method: string concatenation calls ToString on a non-string operand,
-            //◆ and using calls Dispose on its resource. Each resolved target goes through TargetProblem. Admitted
-            //◆ without user code: object, ValueType and Enum ToString, char and bool (culture-invariant), the scoped
-            //◆ carriers' lifetime and a Protocol's scoped timer. Pure kinds and Lifetime refuse culture-dependent
-            //◆ primitive formatting/concatenation; their narrow invariant form is AdmittedInvariantText. Entry and
-            //◆ Mechanism retain their broader startup/technology target profiles. Unknown dispatch (interface, type
-            //◆ parameter, object, unsealed class) is refused.
+            //◆ Invariant:    Implicit string formatting and disposal use the same resolved target policy as an explicit
+            //◆               call. Unknown dispatch is refused.
             private static IEnumerable<string> ImplicitDispatch(OperationAnalysisContext c, string kind, IBinaryOperation binary, ICompoundAssignmentOperation compound)
             {
                 var operands = new List<IOperation>();
@@ -1372,9 +1225,6 @@ namespace Mega.ArchitectureChecks
             {
                 if (kind == "Mechanism" && type != null && Kind(type) == "External") return null;
                 var named = type as INamedTypeSymbol;
-                //◆ R5: outside the pure kinds, an implicit call on a trusted framework class is checked as the same
-                //◆ explicit call resolves; interfaces, object and first-party or third-party unsealed classes stay
-                //◆ unknown implementations.
                 bool frameworkClass = named != null && named.TypeKind == TypeKind.Class && !Pure(kind) && FrameworkAssembly(named);
                 if (named == null || named.TypeKind == TypeKind.Interface || Special(named, SpecialType.System_Object) || named.TypeKind == TypeKind.Class && !named.IsSealed && !frameworkClass)
                     return kind == "Test" || kind == "NativeTest" ? null : name + " on " + type + " dispatches to an unknown implementation";
@@ -1405,21 +1255,15 @@ namespace Mega.ArchitectureChecks
                 var inv = c.Operation as IInvocationOperation; if (inv != null) target = inv.TargetMethod;
                 var creation = c.Operation as IObjectCreationOperation; if (creation != null) target = creation.Constructor;
                 var prop = c.Operation as IPropertyReferenceOperation; if (prop != null) target = prop.Property.GetMethod ?? prop.Property.SetMethod;
-                //◆ A property written (assignment, compound, ++/--, ref) dispatches its setter, which is checked like
-                //◆ any call.
                 if (prop != null && prop.Property.SetMethod != null && IsWriteTarget(prop)) target = prop.Property.SetMethod;
                 var conv = c.Operation as IConversionOperation; if (conv != null) target = conv.OperatorMethod;
                 var binary = c.Operation as IBinaryOperation; if (binary != null) target = binary.OperatorMethod;
                 var unary = c.Operation as IUnaryOperation; if (unary != null) target = unary.OperatorMethod;
-                //◆ User-defined ++/-- and compound assignment dispatch to their operator (and its conversions) without
-                //◆ an explicit call.
                 var stepOperation = c.Operation as IIncrementOrDecrementOperation; if (stepOperation != null) target = stepOperation.OperatorMethod;
                 var compoundOperation = c.Operation as ICompoundAssignmentOperation; if (compoundOperation != null) target = compoundOperation.OperatorMethod;
                 var targets = new List<IMethodSymbol> { target };
                 if (prop != null && prop.Property.GetMethod != null && SymbolEqualityComparer.Default.Equals(target, prop.Property.SetMethod) && (prop.Parent is ICompoundAssignmentOperation || prop.Parent is IIncrementOrDecrementOperation)) targets.Add(prop.Property.GetMethod);
                 if (compoundOperation != null) { targets.Add(compoundOperation.InConversion.MethodSymbol); targets.Add(compoundOperation.OutConversion.MethodSymbol); }
-                //◆ An event += or -= calls the resolved add or remove accessor; outside the pure kinds, which refuse
-                //◆ event assignment wholesale below, that accessor is checked like an explicit call.
                 var eventAssignment = c.Operation as IEventAssignmentOperation;
                 var eventReference = eventAssignment == null ? null : Unwrap(eventAssignment.EventReference) as IEventReferenceOperation;
                 if (eventReference != null && !Pure(kind)) targets.Add(eventAssignment.Adds ? eventReference.Event.AddMethod : eventReference.Event.RemoveMethod);
@@ -1460,10 +1304,8 @@ namespace Mega.ArchitectureChecks
                 if (c.Operation.Kind == OperationKind.Await && (kind == "Composition" || kind == "Entry" || kind == "Required" || kind == "Offered")) Emit(c, Target, kind + " cannot own asynchronous activity");
                 var awaitOperation = c.Operation as IAwaitOperation;
                 if (awaitOperation != null && (kind == "Lifetime" || kind == "Mechanism") && !Framework(awaitOperation.Operation.Type, "System.Threading.Tasks.Task") && !Framework(awaitOperation.Operation.Type, "System.Threading.Tasks.Task`1") && !Framework(awaitOperation.Operation.Type, "System.Runtime.CompilerServices.ConfiguredTaskAwaitable") && !Framework(awaitOperation.Operation.Type, "System.Runtime.CompilerServices.ConfiguredTaskAwaitable`1") && !Framework(awaitOperation.Operation.Type, "System.Runtime.CompilerServices.YieldAwaitable") && !TrustedAsyncType(awaitOperation.Operation.Type)) Emit(c, Target, kind + " awaits an unassessed custom awaiter");
-                //◆ R3: a capability is never manufactured. Every conversion, implicit or explicit (dynamic included),
-                //◆ every type test and declaration pattern that manufactures authority (ManufacturesAuthority) is
-                //◆ refused in every non-pure kind; capabilities arrive typed through construction or an operation
-                //◆ contract (a private parameter grants nothing).
+                //◆ Invariant:    Conversions, type tests and patterns cannot manufacture capability authority. Private
+                //◆               parameters grant nothing.
                 ITypeSymbol testedType = null, testedFrom = null;
                 if (conv != null) { testedType = conv.Type; testedFrom = conv.Operand.Type; }
                 var typeTest = c.Operation as IIsTypeOperation; if (typeTest != null) { testedType = typeTest.TypeOperand; testedFrom = typeTest.ValueOperand.Type; }
@@ -1486,9 +1328,6 @@ namespace Mega.ArchitectureChecks
                 }
                 if (kind == "Protocol" || kind == "State")
                 {
-                    //◆ No resolved target (dynamic) and no supported async operation profile (await) in State or
-                    //◆ Protocol: both fail closed, as in the pure kinds. Asynchronous activity is Lifetime/Mechanism
-                    //◆ scope.
                     if (c.Operation.Kind == OperationKind.DynamicInvocation || c.Operation.Kind == OperationKind.DynamicMemberReference || c.Operation.Kind == OperationKind.DynamicObjectCreation) Emit(c, Target, kind + " uses " + c.Operation.Kind + ": dynamic dispatch has no resolved target");
                     if (c.Operation.Kind == OperationKind.Await) Emit(c, Target, kind + " uses await: no async operation profile is admitted for " + kind);
                     ISymbol member = null; ITypeSymbol memberType = null;
@@ -1496,9 +1335,6 @@ namespace Mega.ArchitectureChecks
                     if (prop != null && prop.Property.IsStatic) { member = prop.Property; memberType = prop.Property.Type; }
                     bool external = member != null && !SameComponent(member.ContainingType, c.ContainingSymbol);
                     if (external && !SafeType(memberType) && !Framework(memberType, "System.Threading.CancellationToken")) Emit(c, Capability, kind + " acquires ambient " + memberType + " through static " + member + "; capabilities arrive through construction");
-                    //◆ Another type's static field is shared external state, as in the pure kinds: only constants and
-                    //◆ static readonly TimeSpan/ImmutableArray values are inert. The owner's own statics are its own
-                    //◆ memory.
                     else if (external && staticField != null && !InertStatic(staticField.Field, c.ContainingSymbol)) Emit(c, Target, kind + " reads mutable or static external state: " + staticField.Field);
                 }
                 if (kind == "Protocol" && inv != null && (Kind(inv.TargetMethod) == "Offered" || Kind(inv.TargetMethod) == "Required") && !Received(inv.TargetMethod, c.ContainingSymbol)) Emit(c, Capability, "Surface is not received: " + inv.TargetMethod.ContainingType);
@@ -1560,10 +1396,8 @@ namespace Mega.ArchitectureChecks
                 if (!allowed) c.ReportDiagnostic(Diagnostic.Create(Escape, c.Node.GetLocation(), "Unsupported scoped resource use/escape: " + symbol));
             }
 
-            //◆ The calls the compiler generates for foreach (GetEnumerator, MoveNext, Current, Dispose) and
-            //◆ deconstruction (Deconstruct and its conversions) go through TargetProblem in every constrained kind, as
-            //◆ concatenation and using do. A surface target in a non-pure kind is a capability finding, as for an
-            //◆ explicit call.
+            //◆ Invariant:    Compiler-generated foreach and deconstruction calls use the same target policy as explicit
+            //◆               calls.
             internal void CheckImplicit(SyntaxNodeAnalysisContext c)
             {
                 if (!Governed(c.Node.SyntaxTree)) return;
@@ -1577,9 +1411,6 @@ namespace Mega.ArchitectureChecks
                     if (c.SemanticModel.GetTypeInfo(loop.Expression).Type is IArrayTypeSymbol) return;
                     var info = c.SemanticModel.GetForEachStatementInfo(loop);
                     var loopOperation = c.SemanticModel.GetOperation(loop);
-                    //◆ The compiler names IDisposable.Dispose; the call lands on the enumerator's own implementation
-                    //◆ when its type is known (as for using), and stays unknown dispatch when the enumerator is an
-                    //◆ interface.
                     var dispose = info.DisposeMethod;
                     var enumerator = info.GetEnumeratorMethod == null ? null : info.GetEnumeratorMethod.ReturnType as INamedTypeSymbol;
                     if (dispose != null && enumerator != null && enumerator.TypeKind != TypeKind.Interface && (enumerator.IsSealed || enumerator.IsValueType))

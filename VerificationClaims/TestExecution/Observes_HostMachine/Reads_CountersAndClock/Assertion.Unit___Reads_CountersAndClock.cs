@@ -1,4 +1,4 @@
-//◆ Checks observation protocol, resource intervals and clock coordinates over controlled inputs.
+//◆ Scope:        Checks observation protocol, resource intervals and clock coordinates over controlled inputs.
 //◆ Best-known arts: deterministic protocol tests; scripted native port.
 //◇ Minimal sufficiency: native behavior belongs to WindowsCounters cases.
 using System;
@@ -248,8 +248,9 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             Assert.Equal("", unresolved.Observed.ClockDomain);
         }
 
-        //◇ A frequency of 3 per second makes the persisted coordinates overstate this 2/3 s interval by one unit: the
-        //◇  raw reading leaves a cut of 6666667 units open while the persisted ticks would call it lapsed.
+        //◇ Reason:
+        //◇   Choice:     Use a 3 Hz clock and a 6666667-unit cut.
+        //◇   Because:    Raw elapsed is below the bound. Persisted coordinates would wrongly mark it lapsed.
         [Fact]
         public void ReadClock_ExposesTheRawTimestampOfTheSameReading_BesideItsFloorConvertedObservation()
         {

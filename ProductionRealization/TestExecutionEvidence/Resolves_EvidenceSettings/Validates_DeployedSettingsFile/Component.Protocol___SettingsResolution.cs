@@ -1,4 +1,4 @@
-//◆ Resolves a deployed snapshot into frozen evidence terms or typed failure.
+//◆ Scope:        Resolves a deployed snapshot into frozen evidence terms or typed failure.
 //◆ Best-known arts: snapshot validation; explicit failure results.
 //◇ Minimal sufficiency: one read and one grammar; no partial or cached policy.
 using System;
@@ -18,7 +18,6 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
             _time = time;
         }
 
-        //◆ Resolve one snapshot under the offered policy contract; final expiry precedes withdrawal.
         public PolicyResolutionResult ResolvePolicy(PolicyResolutionRequest request, CancellationToken cancellation)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));

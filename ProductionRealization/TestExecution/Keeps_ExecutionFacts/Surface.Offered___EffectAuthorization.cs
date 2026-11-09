@@ -1,4 +1,4 @@
-//◆ Issue an exact admitted browser effect immediately before its native dispatch.
+//◆ Scope:        Issue an exact admitted browser effect immediately before its native dispatch.
 //◆ Best-known arts: capability segregation; idempotent intent recording; no replay after uncertainty.
 //◇ Minimal sufficiency: Browser receives issuance only, without record reads, general writes or writer-grant objects.
 using System.Threading;
@@ -8,9 +8,14 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
 {
     public interface IEffectAuthorization
     {
-        //◆ Match actual execution binding and operation to this course's admission before flushed FreshIssued;
-        //◆ a fresh acknowledgement alone permits dispatch under the original cut.
-        //◆ Exact retries preserve issuance/result, and Existing or Uncertain never permits a second effect.
+        //◆ Precondition: Match the actual execution binding and operation to this course's accepted admission.
+        //◆ Meaning:
+        //◆   From:       FreshIssued after a proved flush.
+        //◆   Warrants:   The caller may dispatch this effect under the original cut.
+        //◆ Meaning:
+        //◆   From:       Existing or Uncertain.
+        //◆   Warrants:   The original issuance or result is preserved where established. No second effect is
+        //◆               authorized.
         IssueAnswer Issue(CommandReference command, OperationBinding operation, string attemptId,
             EffectReason reason, string justification,
             MonotonicCut cut, CancellationToken cancellation);

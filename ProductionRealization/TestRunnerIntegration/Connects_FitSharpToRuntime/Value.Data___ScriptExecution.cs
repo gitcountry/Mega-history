@@ -1,4 +1,4 @@
-//◆ Fixture/server requests and original configured operation durations, never translated remaining cuts.
+//◆ Scope:        Fixture/server requests and original configured operation durations, never translated remaining cuts.
 using System;
 using System.Collections.Immutable;
 using Mega.TestExecution.Controls_OwnedProcesses;
@@ -6,16 +6,13 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
 {
-    //◆ immutable per-launch input acquired once by the FitSharp Entry. Private bootstrap data, never
-    //◆  evidence, a command result, log or public StartRuntimeAnswer. The host receives only the matching digest, not
-    //◆  the credential.
-    //◆ the private live host's one logical launch-argument vector, owned here for producer
-    //◆  (PrivateHostLaunch) and consumer (LiveRuntimeEntry): exactly ArgumentCount positional values:
-    //◆  [ArgumentEndpoint] this Endpoint; [ArgumentRunnerPid] the launching runner's actual PID and
-    //◆  [ArgumentRunnerStartUtcTicks] its actual start time as UTC ticks, both invariant decimal integers
-    //◆  (ToString/Parse with CultureInfo.InvariantCulture, no sign or grouping for these non-negative values);
-    //◆  [ArgumentAuthenticationDigest] this AuthenticationDigest. The Credential is never an argument. A missing, extra
-    //◆  or malformed value is a visible startup refusal, never a guessed identity.
+    //◆ Scope:
+    //◆   Owns:       One immutable per-launch bootstrap acquired by FitSharp Entry.
+    //◆   Excludes:   Publishing credential material as evidence, logs, command results or StartRuntimeAnswer.
+    //◆ Invariant:    The launch vector is exactly endpoint, actual runner PID, actual start UTC ticks and
+    //◆               authentication digest at their named positions. Encode PID and ticks as invariant nonnegative
+    //◆               decimal integers. The credential is never a launch argument. Missing, extra or malformed values
+    //◆               refuse startup.
     public sealed class LaunchBootstrap
     {
         public const int ArgumentEndpoint = 0;
@@ -26,10 +23,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
         public LaunchBootstrap(string endpoint, string credential, string authenticationDigest) { Endpoint = endpoint; Credential = credential; AuthenticationDigest = authenticationDigest; }
         public string Endpoint { get; }
         public string Credential { get; }
-        //◆ matching digest computed once at the Entry along with this launch's credential, not an ambient
-        //◆  lookup: exactly ValueDigest.Of over the one-element list [Credential], case-sensitive. The Credential is
-        //◆  fresh per launch from a cryptographic random source with at least 128 bits of entropy (its text form is
-        //◆  representation only). The host recomputes that primitive over the credential its exact peer presents.
+        //◆ Invariant:    Entry draws a fresh cryptographic credential with at least 128 bits of entropy and computes
+        //◆               the case-sensitive ValueDigest.Of([Credential]) once. The host recomputes it over the
+        //◆               credential presented by the exact peer.
         public string AuthenticationDigest { get; }
     }
 
@@ -40,12 +36,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
         public ProcessRef Host { get; }
     }
 
-    //◆ the one supported whole-frame wire bound, owned here because both sides of this channel must agree on
-    //◆  it and both entries construct from this box: the FitSharp Entry's runner-side client and the runtime
-    //◆  Entry's host-side server. It is no longer an operator value, so no environment can set the two sides
-    //◆  differently; the codec's own ceiling and the connection's read bound are this same number.
-    //◇ Published as a box-level value rather than from the private codec unit, so neither entry references
-    //◇  that unit and MEGA003 stays as it is.
+    //◆ Invariant:    Both entries use the same published whole-frame limit for codec and connection, without an
+    //◆               environment override.
+    //◇ Reason:
+    //◇   Choice:     Publish the limit through the box.
+    //◇   Because:    Both entries must agree while avoiding a dependency on the private codec unit (MEGA003).
     public sealed class ChannelFraming
     {
         public const int MaximumFrameBytes = 65536;
@@ -79,8 +74,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
         public string DurationOverride { get; }
         public string SoftMaximumOverride { get; }
         public TimeSpan Budget { get; }
-        //◆ the configured duration of the startup-failure delivery exit (End, then AwaitRelease), a
-        //◆  separate operation stamped when that exit begins; it is the same release bound EndExecution uses.
+        //◆ Invariant:    Startup-failure delivery stamps a separate End and AwaitRelease cut using the same configured
+        //◆               release duration as EndExecution.
         public TimeSpan ReleaseBudget { get; }
     }
 
@@ -106,12 +101,15 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
 
     public enum ScriptRowStatus { Unestablished, Passed, FailedContinue, FailedStop, Neutral, Terminal, Refused, Expired, Cancelled }
 
-    //◆ Status is the boundary's closed row result, independent of diagnostic text. Default, unknown and
-    //◆  explicit Unestablished stop; Passed is derived only from Passed, never from Neutral or continuation.
-    //◆ ObservedValue is the value a pure read row returned, and it is kept only with a Passed status: the
-    //◆  runtime's own observed text, the empty string when that is what was there, or null for an attribute the
-    //◆  element does not set. It is null for every other row and under every other status, so a caller reads the
-    //◆  outcome from Status and never from a null value.
+    //◆ Meaning:
+    //◆   From:       ScriptRowAnswer.Status.
+    //◆   Warrants:   Passed means the typed Passed result. Default, unknown and Unestablished stop. Neutral or
+    //◆               continuation does not imply Passed.
+    //◆   Excludes:   Classifying by message text.
+    //◆ Meaning:
+    //◆   From:       ObservedValue on a Passed pure read.
+    //◆   Warrants:   The exact observed text, including empty, or null for an unset attribute.
+    //◆   Excludes:   Inferring outcome from a null. Non-passing and non-read rows carry null as well.
     public sealed class ScriptRowAnswer
     {
         public ScriptRowAnswer(ScriptRowStatus status, bool continueScript, string message,

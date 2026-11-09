@@ -1,13 +1,10 @@
-//◆ Serializes attempts to end the provider connection and retains their faults.
+//◆ Scope:        Serialize connection-end attempts and retain their faults.
 //◆ Best-known arts: mutual exclusion; explicit completion state.
 //◇ Minimal sufficiency: one active attempt; no retry scheduler.
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    //◆ State: one private gate guards every field and nothing is called under it. One attempt at a time:
-    //◆  TryBegin admits an attempt only when none acts and there is fresh work or the last attempt threw, so an
-    //◆  attempt that threw is retried by the next request whether or not new work arrived. Faulted holds from an
-    //◆  attempt that threw until a later attempt returned, so the provider never counts its connection ended before
-    //◆  an attempt actually returned. Faults and LastFault keep every throw's fact; nothing clears them.
+    //◆ Invariant:    One gate guards all state and spans no calls. Admit one attempt only with fresh work or a prior
+    //◆               throw. Retain fault standing until an attempt returns. Fault count and last fault survive retries.
     internal sealed class CutAttempts
     {
         private readonly object _gate = new object();
@@ -27,7 +24,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        //◆ the admitted attempt ended: it returned (fault null) or threw (fault is its fixed category).
+        //◆ Meaning:
+        //◆   From:       Attempt ended
+        //◆   Warrants:   Null fault means returned; a fixed fault category means threw.
         internal void Ended(string fault)
         {
             lock (_gate)
@@ -49,13 +48,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             get { lock (_gate) return _faulted; }
         }
 
-        //◆ diagnostic only, and ONE reading of all three facts under this gate, because a reader correlates
-        //◆  them: taken separately, an attempt ending between two reads (from its own thread, holding no gate of
-        //◆  its caller's) would let a receipt compose a phantom attempt out of two instants.
-        //◆ admitted is the bit TryBegin sets on admission, before its caller schedules any work, so it says
-        //◆  nothing about whether that work has started, is running or is still queued, and nothing about any
-        //◆  task's status, which stays a separate fact. faults and lastFault are CUMULATIVE over every attempt
-        //◆  this ledger has ever recorded and are never the admitted attempt's own failure.
+        //◆ Meaning:
+        //◆   From:       Attempt snapshot
+        //◆   Warrants:   Admitted means TryBegin set the bit before scheduling. Fault count and last fault are
+        //◆               cumulative.
+        //◆   Excludes:   Task state or a fault belonging to the currently admitted attempt.
+        //◇ Reason:
+        //◇   Choice:     Read all fields under one gate.
+        //◇   Because:    Separate reads across a concurrent attempt end can describe a state that never existed.
         internal void ReadAttempts(out bool admitted, out int faults, out string lastFault)
         {
             lock (_gate)

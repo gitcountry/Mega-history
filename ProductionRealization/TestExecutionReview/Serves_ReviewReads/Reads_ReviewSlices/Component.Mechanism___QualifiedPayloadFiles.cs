@@ -1,4 +1,4 @@
-//◆ Own digest-checked payload range I/O and its actual close.
+//◆ Scope:        Own digest-checked payload range I/O and its actual close.
 //◆ Best-known arts: bounded streaming; exact content binding; resource ownership.
 //◇ Minimal sufficiency: one streamed digest verifies each range without a second index or requalification.
 using System;
@@ -15,23 +15,21 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 {
     internal sealed class QualifiedPayloadFiles : IQualifiedPayloadFiles
     {
-        //◆ The bounds of the established ASCII execution identity and of one ordinary relative payload location.
         private const int MaximumNameLength = 96;
         private const int MaximumRelativeLength = 240;
-        //◆ One range's own transfer ceiling, so a caller's Int64 bound can never ask for an array this process
-        //◆ could not hold. This bounds returned bytes; the original cut bounds the streamed verification work.
+        //◆ Invariant:    The range ceiling bounds returned allocation. The original cut bounds streamed verification.
         private const long MaximumRangeBytes = 64L * 1024 * 1024;
 
         private readonly TimeProvider time;
-        //◆ The whole critical section is this flag, this counter and the retained handle list: no native call and
-        //◆ no allocation happens inside it, so one payload's I/O never gates another range or an unrelated read.
+        //◆ Invariant:    The gate protects admission and retained handles. Native file calls run outside it.
         private readonly object gate = new object();
-        //◆ Every handle this owner has opened and not yet seen actually released, including one whose own close
-        //◆ threw. Never dropped: losing a handle is the one failure this retained set exists to prevent, and the
-        //◆ set is bounded by the reads the admitting caller allows at once.
+        //◆ Duty:
+        //◆   Actor:      QualifiedPayloadFiles.
+        //◆   Do:         Keep every opened handle until its release is observed, including a handle whose close threw.
         private readonly List<FileStream> retained = new List<FileStream>();
-        //◆ Nonzero while a range of this owner is submitted and has not returned, so retirement reports owed
-        //◆ custody rather than treating its own stop request as ended work.
+        //◆ Meaning:
+        //◆   From:       An acting range.
+        //◆   Warrants:   Native custody remains owed until the range returns.
         private int acting;
         private bool closed;
 
@@ -41,12 +39,12 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             if (this.time == null) throw new ArgumentNullException("time");
         }
 
-        //◆ Address a payload whose binding the Record source already decoded and validated, by the one existing
-        //◆ convention retained payloads use: physical read root, lowercase execution identity, accepted relative
-        //◆ path. The physical root is the supplied one and never the binding's own logical root, so a copied
-        //◆ source reads its own bytes. No Record stream name is known or formed here.
-        //◆ Containment is decided on resolved full paths before any I/O: a rooted or escaping relative path, or a
-        //◆ folder that does not resolve inside the supplied root, is refused without opening anything.
+        //◆ Precondition: Use the physical read root, the lowercased execution ID and the accepted relative path. Reject
+        //◆               rooted or lexically escaping paths before opening the file.
+        //◆ Meaning:
+        //◆   From:       The logical root in the binding.
+        //◆   Warrants:   It records provenance.
+        //◆   Excludes:   The address of a copied payload.
         public PayloadRead Read(StorageRoot readRoot, ExecutionBinding binding, string relativePath, ContentBinding expected,
             long offset, long maximumBytes, MonotonicCut cut, CancellationToken cancellation)
         {
@@ -58,15 +56,13 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             string folder = Path.Combine(readRoot.Identity, binding.ExecutionId.ToLowerInvariant());
             string path = Path.Combine(folder, relativePath.Replace('/', '\\'));
             if (!Within(readRoot.Identity, folder) || !Within(folder, path)) return Refused();
-            //◆ The caller's own cut is read before anything is allocated or submitted, so a spent cut opens no
-            //◆ file at all rather than being discovered after the native work began.
+            //◆ Precondition: The caller's cut must still be live before submitting a native open.
             CutEnd before = End(cut, cancellation);
             if (before != CutEnd.None) return Ended(before);
 
             lock (this.gate)
             {
-                //◆ No new range starts once retirement closed this owner: a later open would hide custody that
-                //◆ retirement has already promised to join.
+                //◆ Invariant:    Closing admission prevents new range starts.
                 if (this.closed) return Refused();
                 this.acting = this.acting + 1;
             }
@@ -77,14 +73,18 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 {
                     stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1, false);
                 }
-                //◆ A path that names nothing is an absence of that payload. Any other I/O or permission failure
-                //◆ is a loss of access, never reported as an absent or empty artifact.
+                //◆ Meaning:
+                //◆   From:       FileNotFound or DirectoryNotFound.
+                //◆   Warrants:   The payload is absent.
+                //◆ Meaning:
+                //◆   From:       Another I/O or permission failure.
+                //◆   Warrants:   Access is unavailable, and no absence was established.
                 catch (FileNotFoundException) { return Absent(); }
                 catch (DirectoryNotFoundException) { return Absent(); }
                 catch (IOException) { return Unavailable(); }
                 catch (UnauthorizedAccessException) { return Unavailable(); }
-                //◆ Retained from the instant the handle exists, so a retirement racing this open joins this exact
-                //◆ handle instead of missing it.
+                //◆ Invariant:    Keep a handle after open so retirement can find it. An admitted range remains active
+                //◆               until its finally completes.
                 Retain(stream);
                 try
                 {
@@ -92,8 +92,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 }
                 catch (IOException) { return Unavailable(); }
                 catch (UnauthorizedAccessException) { return Unavailable(); }
-                //◆ A retirement that closed this handle mid-range ends the read as a loss of access, which is the
-                //◆ truth: the bytes were not established and no absence was observed.
+                //◆ Meaning:
+                //◆   From:       Retirement closes an in-use handle.
+                //◆   Warrants:   The read reports unavailable because its bytes were not established.
                 catch (ObjectDisposedException) { return Unavailable(); }
             }
             finally
@@ -102,15 +103,15 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             }
         }
 
-        //◆ Retirement closes this owner first, so no further range starts, then asks every retained handle again
-        //◆ outside the critical section. Retired requires that every handle actually released and that no range is
-        //◆ still acting; anything short of that is Owed with the handles still held, so a stop request is never
-        //◆ reported as ended custody. Only this owner's own current handles are joined, and the gate is never held
-        //◆ across a close, so no unrelated read or execution is serialized behind this.
+        //◆ Duty:
+        //◆   Actor:      QualifiedPayloadFiles.
+        //◆   Do:         Close admission and retry retained handles outside the gate.
+        //◆ Meaning:
+        //◆   From:       Retired.
+        //◆   Warrants:   Every owned handle has released and no range remains active.
         public ReaderCloseAnswer Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             lock (this.gate) { this.closed = true; }
-            //◆ Backwards, so releasing a drained handle cannot skip one still to be asked.
             for (int i = RetainedCount() - 1; i >= 0; i--)
             {
                 FileStream held = RetainedAt(i);
@@ -125,9 +126,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return new ReaderCloseAnswer(ReaderCloseStatus.Owed, RecordFault.IoFailure);
         }
 
-        //◆ One bounded range of an already opened payload. The accepted length is part of the artifact's identity,
-        //◆ so a file of another length yields no byte of it; the observed length still travels as the real
-        //◆ knowledge it is.
+        //◆ Meaning:
+        //◆   From:       Observed length differs from the accepted length.
+        //◆   Warrants:   The observed length is known but no bytes are established for the accepted artifact.
         private PayloadRead Ranged(FileStream stream, ContentBinding expected, long offset, long maximumBytes,
             MonotonicCut cut, CancellationToken cancellation)
         {
@@ -137,7 +138,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             long available = length - offset;
             long wanted = maximumBytes < available ? maximumBytes : available;
             if (wanted > MaximumRangeBytes) return Refused();
-            //◆ A partial transfer still requires the accepted whole digest, on this same open handle.
+            //◆ Invariant:    A partial transfer still verifies the accepted whole digest on the same open handle.
             CutEnd before = End(cut, cancellation);
             if (before != CutEnd.None) return Ended(before);
             byte[] bytes = new byte[wanted];
@@ -187,8 +188,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return new PayloadRead(PayloadReadStatus.Read, bytes, actual, true);
         }
 
-        //◆ One owned ending for every exit of a range read: the handle is released only when its own close
-        //◆ actually returned, and one whose close threw stays retained for retirement to join again.
+        //◆ Duty:
+        //◆   Actor:      QualifiedPayloadFiles.
+        //◆   Do:         Retain a handle whose close has not returned successfully so retirement can retry it.
         private void Finish(FileStream stream)
         {
             bool released = stream == null || Closed(stream);
@@ -199,7 +201,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             }
         }
 
-        //◆ Whether this exact handle's own close actually returned. A close that threw leaves the handle held.
         private static bool Closed(FileStream stream)
         {
             try { stream.Dispose(); return true; }
@@ -216,14 +217,11 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         {
             lock (this.gate) { Forget(stream); }
         }
-        //◆ Called under the gate only; released on the one observed fact that ends the custody of that handle.
         private void Forget(FileStream stream)
         {
             for (int i = this.retained.Count - 1; i >= 0; i--)
                 if (object.ReferenceEquals(this.retained[i], stream)) this.retained.RemoveAt(i);
         }
-        //◆ Handed out one at a time so every close runs outside the critical section and no collection of handles
-        //◆ ever leaves this owner.
         private int RetainedCount()
         {
             lock (this.gate) { return this.retained.Count; }
@@ -245,8 +243,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         {
             return new PayloadRead(PayloadReadStatus.Unavailable, null, null, null);
         }
-        //◆ What was observed of the file travels even when its content is refused: the length is real knowledge
-        //◆ and the digest stays null, because no whole file was hashed to establish one.
+        //◆ Meaning:
+        //◆   From:       A changed length.
+        //◆   Warrants:   Actual carries the observed length. The whole digest remains unknown.
         private static PayloadRead ChangedLength(long length)
         {
             return new PayloadRead(PayloadReadStatus.Changed, null, new ContentBinding(length, null), null);
@@ -257,8 +256,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 null, null, null);
         }
 
-        //◆ The established ASCII execution identity: letters, digits, '-' or '_' only, so no separator, device or
-        //◆ relative segment can enter the folder name.
+        //◆ Precondition: This mechanism accepts only ASCII letters, digits, hyphen and underscore in the folder
+        //◆               component.
         private static bool ContainedName(string name)
         {
             if (string.IsNullOrEmpty(name) || name.Length > MaximumNameLength) return false;
@@ -272,9 +271,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return true;
         }
 
-        //◆ A relative location of one ordinary file beneath the execution folder: forward or backward separators
-        //◆ between nonempty segments of letters, digits, '-', '_' or '.', no segment being '.' or '..', and no
-        //◆ root, drive or trailing separator. The producing unit owns the names themselves.
+        //◆ Precondition: Use ordinary relative path segments made of ASCII letters, digits, hyphen, underscore or dot.
+        //◆               Empty or all-dot segments, rooted paths and trailing separators are refused.
         private static bool ContainedRelative(string relative)
         {
             if (string.IsNullOrEmpty(relative) || relative.Length > MaximumRelativeLength) return false;
@@ -300,8 +298,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return segment != 0 && !dotsOnly;
         }
 
-        //◆ The resolved candidate lies strictly inside the resolved container; an unresolvable path is not
-        //◆ contained. This is the containment check, never a claim that the candidate exists.
+        //◆ Meaning:
+        //◆   From:       The normalized path prefix check.
+        //◆   Warrants:   It establishes lexical containment.
+        //◆   Excludes:   Existence or link resolution.
         private static bool Within(string container, string candidate)
         {
             if (string.IsNullOrEmpty(container) || string.IsNullOrEmpty(candidate)

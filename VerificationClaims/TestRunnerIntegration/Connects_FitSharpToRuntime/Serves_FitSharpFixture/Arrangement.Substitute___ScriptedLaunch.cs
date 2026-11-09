@@ -1,4 +1,4 @@
-//◆ Records Start/Retire and returns the case's selected private-host launch outcome.
+//◆ Scope:        Records Start/Retire and returns the case's selected private-host launch outcome.
 //◆ Best-known arts: recording launch-port substitute.
 //◇ Minimal sufficiency: launches no process.
 using System.Threading;

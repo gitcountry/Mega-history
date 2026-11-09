@@ -1,4 +1,4 @@
-//◆ Derives represented intervals and compares them with decoded samples.
+//◆ Scope:        Derives represented intervals and compares them with decoded samples.
 //◆ Best-known arts: interval partitioning; pure reduction.
 //◇ Minimal sufficiency: one union timeline; no per-window duplicate output.
 using System;
@@ -10,18 +10,27 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 {
     internal static class EncodeTimeline
     {
-        //◆ Coordinate union, once per clock domain, split at accepted membership, image and Missing
-        //◆  boundaries. Domains keep first-encounter presentation order; no cross-domain duration is invented.
-        //◆  Latest applicable ReceiptTick supplies the image ONLY inside its original clipped window/sample span.
-        //◆  All covering windows and equal-tick alternatives remain compact source indices. Equal coordinates use
-        //◆  last recorded array order for rendering, never as inferred occurrence chronology. Nonidentical candidates
-        //◆  within combined precision disclose image-selection uncertainty independently of timing uncertainty.
-        //◆  Unrequested separations beyond bound precision are Between; shorter separations have no invented duration
-        //◆  and mark the next displayed interval. Missing/invalid within-window time or unrepresentable duration is
-        //◆  default, so Begin follows its existing pre-native Failed path (with original cut precedence).
-        //◆ Borrow immutable source graphs instead of copying them per cell; bound interval/contributor allocation.
-        //◇ One body, with read-only helpers: a pure kind writes no out/ref parameter, so the coordinate,
-        //◇  mark and interval working sets stay fresh locals here.
+        //◆ Invariant:    Represented forms one coordinate union per clock domain, split at membership, image and
+        //◆               Missing boundaries. Domains follow first-encounter order without cross-domain duration.
+        //◆ Invariant:    The latest applicable ReceiptTick supplies the image only inside its original clipped window
+        //◆               and sample span. Compact source indices keep all covering windows and equal-tick alternatives.
+        //◆ Meaning:
+        //◆   From:       Equal image coordinates or nonidentical candidates within combined precision.
+        //◆   Warrants:   Last recorded order renders equal coordinates. Nonidentical candidates within precision
+        //◆               disclose image-selection uncertainty separately from timing.
+        //◆   Excludes:   Chronology inferred from array order.
+        //◆ Meaning:
+        //◆   From:       An unrequested separation.
+        //◆   Warrants:   Between when it exceeds bound precision. A shorter separation has no established duration and
+        //◆               marks the next displayed interval.
+        //◆ Meaning:
+        //◆   From:       Missing or invalid within-window time, or unrepresentable duration.
+        //◆   Warrants:   The default timeline. Begin refuses before native work, with the original cut taking
+        //◆               precedence.
+        //◇ Reason:
+        //◇   Choice:     Keep compact indices into immutable source graphs and bounded fresh working sets.
+        //◇   Because:    Repeated graph copies per cell would duplicate the accepted observations. The pure computation
+        //◇               returns its output directly.
         internal static ImmutableArray<TimelineInterval> Represented(ImmutableArray<WindowFact> windows)
         {
             var unrepresentable = default(ImmutableArray<TimelineInterval>);
@@ -241,12 +250,13 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return ImmutableArray.Create(timeline);
         }
 
-        //◆ No frame's clipped coordinate: a window's own From is a real coordinate, so this cannot be one.
+        //◆ Meaning:
+        //◆   From:       The NotApplicable coordinate.
+        //◆   Warrants:   No frame applies. A window's actual From remains a valid coordinate.
         private const long NotApplicable = long.MinValue;
 
-        //◆ Every bound and frame coordinate of one clock domain, ordered, with the window's own frames
-        //◆  present: an absent window, bound, frame list or frame, a bound or frame of another domain, an empty
-        //◆  domain and a To before its From leave the whole timeline unrepresentable.
+        //◆ Precondition: Every window, bound, frame list and frame is present. Bounds and frame coordinates share one
+        //◆               nonempty clock domain, and To follows or equals From.
         private static bool Representable(WindowFact window)
         {
             if (window == null || window.From == null || window.To == null) return false;
@@ -263,18 +273,18 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return true;
         }
 
-        //◆ An extent whose own ReceiptTick coordinates this window can compare at all, so a boundary may be
-        //◆  split there; ReceiptTick is this process's own received time and is meaningful independently of
-        //◆  SourceKnown, so SourceKnown is never consulted here. Any other extent discloses the whole window
-        //◆  instead (FrameDisclosure).
+        //◆ Invariant:    Comparable ReceiptTick bounds split the window even if SourceKnown is false. An uncomparable
+        //◆               extent warns over the whole window in FrameDisclosure.
         private static bool Established(MissingExtent extent, string domain)
         {
             if (extent == null || extent.From == null || extent.To == null) return false;
             return string.Equals(extent.From.ClockDomain, domain) && string.Equals(extent.To.ClockDomain, domain);
         }
 
-        //◆ Where this window shows the frame: its ReceiptTick, from From for an earlier one; NotApplicable
-        //◆  at or after To, so no footage trails the window.
+        //◆ Meaning:
+        //◆   From:       A frame's ReceiptTick relative to the window.
+        //◆   Warrants:   Earlier frames can apply at From. At or after To the frame is NotApplicable, with no trailing
+        //◆               footage.
         private static long Clipped(WindowFact window, FrameReference frame)
         {
             long tick = frame.Represented.ReceiptTick;
@@ -282,8 +292,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return tick < window.From.ReceiptTick ? window.From.ReceiptTick : tick;
         }
 
-        //◆ The combined bound precision of two coordinates, each counted as at least nothing and never
-        //◆  overflowing: beyond it, their separation is established.
+        //◆ Invariant:    Combined precision adds nonnegative allowances without overflow. Separation beyond the
+        //◆               allowance is established.
         private static long Allowance(ObservationTime one, ObservationTime other)
         {
             long first = one.Precision.Ticks < 0 ? 0 : one.Precision.Ticks;
@@ -292,8 +302,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return first + second;
         }
 
-        //◆ True when the two coordinates are no further apart than `allowance`, so their order and the
-        //◆  duration between them are not established; a separation the arithmetic cannot represent is established.
+        //◆ Meaning:
+        //◆   From:       Coordinates within allowance.
+        //◆   Warrants:   Their ordering and separation duration are unestablished. An arithmetically unrepresentable
+        //◆               separation exceeds the allowance.
         private static bool Near(long one, long other, long allowance)
         {
             long low = Math.Min(one, other);
@@ -302,8 +314,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return high - low <= allowance;
         }
 
-        //◆ True when one window's To and another's From bound exactly this unrequested span and their
-        //◆  separation is within their combined precision, so it has no established duration to show.
+        //◆ Meaning:
+        //◆   From:       A window To and another window From bound the unrequested span within combined precision.
+        //◆   Warrants:   There is no established duration to display.
         private static bool Separated(ImmutableArray<WindowFact> windows, int[] own, int ownCount, long begins, long ends)
         {
             for (int a = 0; a < ownCount; a++)
@@ -318,8 +331,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return false;
         }
 
-        //◆ The requested window this unrequested span runs up to: the first recorded one starting exactly
-        //◆  at its end, otherwise the earliest-starting recorded window after its beginning.
+        //◆ Invariant:    An unrequested span points to the first recorded window starting exactly at its end, or the
+        //◆               earliest-starting recorded window after its beginning.
         private static int Next(ImmutableArray<WindowFact> windows, int[] own, int ownCount, long begins, long ends)
         {
             for (int o = 0; o < ownCount; o++) if (windows[own[o]].From.ReceiptTick == ends) return own[o];
@@ -334,34 +347,38 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return nearest;
         }
 
-        //◆ True when this interval's own duration, or the timeline's running total with it, cannot be
-        //◆  represented, so no invented or wrapped elapsed time can reach a consumer.
+        //◆ Meaning:
+        //◆   From:       The interval duration or its addition to the running total cannot be represented.
+        //◆   Warrants:   The timeline must refuse rather than publish invented elapsed time.
         private static bool Overflows(long begins, long ends, long total)
         {
             if (begins < 0 && ends > long.MaxValue + begins) return true;
             return ends - begins > long.MaxValue - total;
         }
 
-        //◆ the represented intervals quantized to the decoded container's TimescaleHz with the one
-        //◆  observed conversion model below, then compared sample by sample on presentation and duration, interior and
-        //◆  accumulated timing included; equal count and total with different interior timing is TimingDiffers. No
-        //◆  tolerance, per-rate table or total-only comparison.
-        //◆ Current conversion model: each sample's duration is round-half-up(d_i x TimescaleHz / 10^7),
-        //◆  d_i its represented duration in 100 ns units. Correct by one unit when the running written total would
-        //◆  otherwise differ from the exact running total by strictly more than one unit: one less ahead, one more
-        //◆  behind. Exactly one unit is kept. The last sample is never corrected and keeps plain round-half-up;
-        //◆  presentations sum earlier written durations.
-        //◇ This conversion model is observed behavior of this host's software H.264 baseline/NV12 MPEG-4 provider,
-        //◇  not a universal provider/profile guarantee. Saved observations cover the product 960x600 at 4 fps and
-        //◇  320x200 at 1/4/10/30 fps, with targeted drift and held-out product-shaped series. Exact experiment inputs,
-        //◇  output tables, counts and raw evidence belong to the freeze evidence, not this rule.
-        //◆ A mismatch disproves verification under this model; it does not prove irrecoverable accepted work.
-        //◆  ExcessSamples answers an ExcessSamples decode; a decoded sample or decoded frame count unequal to
-        //◆  the intervals answers CountDiffers. Unestablished answers whatever no comparison can be made for, so
-        //◆  nothing is verified or contradicted: a missing timeline or decode, a decode that is not Decoded (nothing
-        //◆  was counted), missing samples, a non-positive timescale, an empty timeline with no decoded sample (nothing
-        //◆  to compare), a missing or empty interval or sample, or a running total x TimescaleHz the exact integer
-        //◆  arithmetic cannot represent. Any sample that differs from the conversion answers TimingDiffers.
+        //◆ Invariant:    Compare quantizes represented intervals to the observed container timescale and checks each
+        //◆               sample's presentation and duration. Equal totals or counts cannot substitute for interior
+        //◆               timing.
+        //◆ Invariant:    The conversion rounds half up from represented 100 ns units. Adjust one unit toward the exact
+        //◆               running total only when the difference would exceed one unit. The last duration keeps plain
+        //◆               rounding, and presentation sums earlier written durations.
+        //◇ Assumption:
+        //◇   Source:     Recorded software H.264 Baseline/NV12 MPEG-4 sink observations.
+        //◇   Fact:       The observed product 960x600 at 4 fps and 320x200 at 1/4/10/30 fps, including targeted drift
+        //◇               and held-out series, support this model for the observed host. The saved sink rows and freeze
+        //◇               evidence preserve the exact inputs and results.
+        //◆ Meaning:
+        //◆   From:       A differing presentation or duration under this conversion.
+        //◆   Warrants:   TimingDiffers and verification is unestablished.
+        //◆   Excludes:   Irrecoverable accepted work inferred from the observed timing model.
+        //◆ Meaning:
+        //◆   From:       An excess decode or frame/sample count that differs from interval count.
+        //◆   Warrants:   ExcessSamples for the excess decode, otherwise CountDiffers for a counted mismatch.
+        //◆ Meaning:
+        //◆   From:       A missing or empty timeline, interval or sample, unavailable counted decode, invalid timescale
+        //◆               or arithmetic beyond representation.
+        //◆   Warrants:   Unestablished.
+        //◆   Excludes:   Verified timing and a positive contradiction.
         internal static TimelineVerdict Compare(ImmutableArray<TimelineInterval> represented, DecodeBackOutcome decoded)
         {
             if (decoded != null && decoded.Status == DecodeBackStatus.ExcessSamples) return TimelineVerdict.ExcessSamples;
@@ -402,7 +419,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return TimelineVerdict.Matches;
         }
 
-        //◆ round-half-up(units x timescale / 10^7) for positive units, without intermediate overflow.
+        //◆ Invariant:    Positive units are converted by round-half-up(units x timescale / 10^7) without intermediate
+        //◆               overflow.
         private static long Rounded(long units, long timescale)
         {
             return units / ObservedDuration.UnitsPerSecond * timescale + (units % ObservedDuration.UnitsPerSecond * timescale + ObservedDuration.UnitsPerSecond / 2) / ObservedDuration.UnitsPerSecond;

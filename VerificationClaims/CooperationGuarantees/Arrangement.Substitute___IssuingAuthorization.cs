@@ -1,4 +1,4 @@
-//◆ Supplies scripted issuance for contained-browser native cooperation, without a real Record contributor.
+//◆ Scope:        Scripts issuance for browser cooperation without a durable Record write.
 //◆ Best-known arts: narrow contributing-owner isolation; explicit test-double scope.
 //◇ Minimal sufficiency: One monotonically numbered answer needs no grant, request ledger or durable Record fixture.
 using System.Threading;

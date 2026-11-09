@@ -1,4 +1,4 @@
-//◆ Owns a fresh browser Box and fixed callers for start/retire before binding.
+//◆ Scope:        Own a fresh Browser box and callers for start/retire before binding.
 //◆ Best-known arts: public-interface testing; owned concurrent callers.
 //◇ Minimal sufficiency: One Box isolates pending-start retirement without a provider session.
 using System;
@@ -13,7 +13,9 @@ using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
 {
-    //◆ Real queue/protocol/delivery through the public composition; browser neighbours remain uncalled.
+    //◆ Scope:
+    //◆   Owns:       Real queue, protocol and delivery through the public composition.
+    //◆   Excludes:   Browser neighbors, provider and image.
     internal sealed class PendingFrameStartCase
     {
         internal static readonly TimeSpan CallBudget = TimeSpan.FromSeconds(30);
@@ -111,7 +113,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
             return _startAnswer;
         }
 
-        //◆ request at least once; status rereads observe the real delivery's end, not a delay or flag.
+        //◇ Reason:
+        //◇   Choice:     Request retirement at least once, then read standing.
+        //◇   Because:    The real delivery end is the witness, rather than a local flag or elapsed delay.
         internal FrameRetireAnswer RetireToEnd()
         {
             var elapsed = Stopwatch.StartNew();

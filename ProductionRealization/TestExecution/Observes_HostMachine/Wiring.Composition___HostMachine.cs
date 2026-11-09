@@ -1,18 +1,15 @@
-//◆ Composes exact process, resource and clock observations over Windows counters.
+//◆ Scope:        Composes exact process, resource and clock observations over Windows counters.
 //◆ Best-known arts: composition root; ports and adapters.
 //◇ Minimal sufficiency: one received clock context; no host-monitoring service.
 using System;
 
 namespace Mega.TestExecution.Observes_HostMachine
 {
-    //◆ Does not control any process, choose a sampling cadence or decide what a reading means for a run.
-    //◆  Construction is inert and draws no randomness.
-    //◆ Time is the process's one TimeProvider and ClockContext the namespace its entry acquired once for it
-    //◆  through CreateClockContextSource().Acquire(), never configuration, environment, an inherited argument or a
-    //◆  label. Together they are one producing clock context: readings of Time are in its ClockDomain. An empty
-    //◆  ClockContext was never acquired and Create refuses it. Once-per-entry acquisition is the entry's duty and is
-    //◆  not enforced here: a non-empty context is accepted whatever its origin, and RequireOneClock compares the
-    //◆  owners' TimeProviders, not their contexts.
+    //◆ Invariant:    Construction neither acquires randomness nor chooses process control, cadence or observation
+    //◆               policy.
+    //◆ Duty:
+    //◆   Actor:      Process entry.
+    //◆   Do:         Acquire one namespace with CreateClockContextSource().Acquire() for its one TimeProvider.
     public sealed class HostMachineOptions
     {
         public HostMachineOptions(TimeProvider time, Guid clockContext) { Time = time; ClockContext = clockContext; }
@@ -22,15 +19,13 @@ namespace Mega.TestExecution.Observes_HostMachine
 
     public static class HostMachineBox
     {
-        //◆ fails at construction (ArgumentException) when ClockContext is empty: an unacquired context is
-        //◆  an ordinary startup failure.
+        //◆ Precondition: Create receives a nonempty acquired context. It rejects an empty value and cannot authenticate
+        //◆               origin.
         public static IHostObservation Create(HostMachineOptions options)
         {
             return Reads_CountersAndClock.UnitFactory.Create(options.Time, options.ClockContext);
         }
 
-        //◆ the one acquisition path for a process entry: construction is inert; the returned source draws a
-        //◆  fresh namespace on each Acquire, which the entry calls once with its one TimeProvider.
         public static IClockContextSource CreateClockContextSource()
         {
             return Reads_CountersAndClock.UnitFactory.CreateClockContextSource();

@@ -1,4 +1,4 @@
-//◆ Tests binding/order, predecode admission, cadence selection, the three loss summaries, cutoff and seal.
+//◆ Scope:        Check exact frame admission, cadence, loss summaries, cutoff and sealing.
 //◆ Best-known arts: state-transition testing; boundary-value testing; controlled logical time.
 //◇ Minimal sufficiency: Queue state and its selection step can be tested without a provider or delivery thread.
 using System;
@@ -27,9 +27,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             _queue.Activate();
         }
 
-        //◆ one selection point of the delivery activity, without its thread: claim the due candidate, decode
-        //◆  exactly it and admit it. It fails the case when nothing is due, so a missed selection is never read as a
-        //◆  refusal.
+        //◆ Invariant:    Run one selection without a delivery thread. No due candidate fails the arrangement rather
+        //◆               than being counted as refusal.
         private IngressAnswer Select()
         {
             FrameEvent due;
@@ -84,8 +83,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.True(taken.Sample.Image.Length == FrameSamples.SampleBytes && taken.Sample.Width == 100 && taken.Sample.Height == 100, "the decoded sample");
         }
 
-        //◇ The held image time (10) differs from the represented sample point (receipt 200..400), so an envelope
-        //◇ taken from the image would differ.
+        //◇ Reason:
+        //◇   Choice:     Separate held image time from receipt.
+        //◇   Because:    A wrong loss envelope based on image production can no longer pass.
         [Fact]
         public void TryEnqueue_BuffersOneCandidateBesideTheSelectedFrame_AndRecordsBoundRefusalsAtTheSamplePoint()
         {
@@ -119,10 +119,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(Disposition.Unavailable, loss.LastSource.UtcDisposition);
         }
 
-        //◇ Discriminates the two reasons a candidate can give way: inside one session's served interval the
-        //◇ consumer asked for no second sample, while a point left behind the pending claim's own, or a sample of
-        //◇ another session, had its own owed place in the evidence. A superseded sample is also never the one a
-        //◇ claim answers, so nothing ever decodes it.
         [Fact]
         public void TryEnqueue_DiscardsOversamplingWithoutLoss_AndRecordsAFullLossForADueOrForeignSupersededSample()
         {
@@ -151,12 +147,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal("Ingress|Ordinary|1|2|True|2|0|2|True|120/120|150/150|120/120|150/150|0", FrameSamples.Describe(loss));
         }
 
-        //◇ One cadence point has one owed place and one sample can hold it, so the repaints superseding each
-        //◇ other while one point is already missing are oversampling: a charge per superseded sample would
-        //◇ publish lost evidence that scales with the repaint rate (Chrome paints far faster than the cadence)
-        //◇ where one promised frame was owed. The lag runs two cadences so exactly one point is behind the
-        //◇ pending claim's own, and the clock stands still across the burst, so the count cannot come from
-        //◇ elapsed time.
+        //◇ Reason:
+        //◇   Choice:     Freeze time during the repaint burst after two cadences.
+        //◇   Because:    One witnessed missed point can be charged once, independent of repaint count.
         [Fact]
         public void Supersede_ChargesTheOverdueCadencePointOnce_WhateverTheRepaintRate()
         {
@@ -185,10 +178,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(onePoint, FrameSamples.Describe(Assert.Single(_queue.Losses())));
         }
 
-        //◇ A lag that outlasts a further cadence point leaves that point behind the pending claim's own too,
-        //◇ so the charge grows with the points left behind, not with the arrivals: two missing points here over
-        //◇ a three-cadence lag, whatever the three supersedes. Each charge keeps a really dropped sample's own
-        //◇ represented point, so the envelope stays an observation rather than arithmetic.
+        //◇ Reason:
+        //◇   Choice:     Let one more cadence pass before the next supersede.
+        //◇   Because:    The second charge must carry a genuinely replaced sample, rather than be arithmetic.
         [Fact]
         public void Supersede_ChargesEachFurtherOverdueCadencePointOnce_WhenTheLagSpansMoreThanOne()
         {
@@ -212,10 +204,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(twoPoints, FrameSamples.Describe(Assert.Single(_queue.Losses())));
         }
 
-        //◇ The companion that keeps the correction honest in the other direction: each selection serves its
-        //◇ point and starts a new interval, so a later lag is a new missed point and must be charged again. A
-        //◇ fix that only remembered "already charged once" would hide this second gap, and this case passes
-        //◇ before the correction as well as after it.
+        //◇ Reason:
+        //◇   Choice:     Select between the two lags.
+        //◇   Because:    A single permanent already-charged flag would hide the later gap.
         [Fact]
         public void Supersede_ChargesAgainAfterASelection_WhenTheLagReturnsInALaterInterval()
         {
@@ -242,10 +233,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
                 FrameSamples.Describe(Assert.Single(_queue.Losses())));
         }
 
-        //◇ The closing latch shortens the last interval so its waiting candidate is selectable at once and the
-        //◇ final repaint is not stranded. That is not a point coming due unserved, so ordinary replacements inside
-        //◇ it are oversampling, while another session's sample there is still its own lost place. The clock never
-        //◇ moves in this case, so only the latch could make a candidate look due.
+        //◇ Reason:
+        //◇   Choice:     Latch without advancing time.
+        //◇   Because:    Only cutoff can make the final candidate due. An ordinary same-session replacement is
+        //◇               oversampling; a different session’s lost place still matters.
         [Fact]
         public void Supersede_ChargesNoCadencePointInsideTheShortenedClosingInterval_AndStillChargesAnotherSession()
         {
@@ -274,9 +265,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
                 FrameSamples.Describe(Assert.Single(_queue.Losses())));
         }
 
-        //◇ A claim later than the due point but still inside that interval serves that point late, and late is
-        //◇ not missing: a loss published here would become a record gap over a moment a frame actually covers.
-        //◇ The lag is expressed as the claim's own instant on the controlled clock, so no sink is involved.
+        //◇ Reason:
+        //◇   Choice:     Claim late but within the pending interval.
+        //◇   Because:    It still serves that point, so a loss would hide real coverage.
         [Fact]
         public void Supersede_FabricatesNoLoss_WhenTheLateClaimStillServesTheDuePoint()
         {
@@ -302,10 +293,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Empty(_queue.Losses());
         }
 
-        //◇ The charge follows witnesses, not arithmetic: a lag of several cadences seen by exactly one
-        //◇ supersede may charge only that one sample. A rule that charged the whole elapsed difference per call
-        //◇ would invent records for points where no sample was ever dropped, and it would pass every other case
-        //◇ in this file.
+        //◇ Reason:
+        //◇   Choice:     Show a multi-cadence lag with only one supersede.
+        //◇   Because:    Charging elapsed intervals alone invents losses without samples.
         [Fact]
         public void Supersede_ChargesOnlyTheOneWitness_WhenTheLagSpansSeveralCadencePoints()
         {
@@ -327,9 +317,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(oneWitness, FrameSamples.Describe(Assert.Single(_queue.Losses())));
         }
 
-        //◇ Before any selection there is no cadence point to miss and the surviving sample serves the first
-        //◇ one, so a stream-start burst on a loaded host must not be published as loss. This pins a behaviour
-        //◇ this owner changed when the point rule arrived, and that no case covered.
         [Fact]
         public void Supersede_ChargesNothingBeforeTheFirstSelection_AndTheSurvivorServesThatPoint()
         {
@@ -375,8 +362,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Empty(_queue.Losses());
         }
 
-        //◇ A page that stops repainting sends no further callback, so only the cutoff can end the last interval;
-        //◇ without that the final repaint would wait for a cadence point its own source never reaches.
         [Fact]
         public void BeginClosing_MakesAWaitingCandidateSelectableAtOnce_AndKeepsItsOwnReceiptAsSource()
         {
@@ -420,8 +405,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(0, unordered.AdmittedFor(FrameSamples.Binding()));
         }
 
-        //◇ Only a decoded image can answer these: the pixel size is read from the bytes, and an encoded text of
-        //◇ whole-quad length can still fail to decode.
         [Fact]
         public void Admit_RefusesAnUndecodableOrOutOfBoundSelectedSample_AsThatSamplesOwnIngressLoss()
         {
@@ -461,11 +444,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal("Provider|Ordinary|8|3|False|3|2|3|False|50/50|80/80|300/300|320/320|25", FrameSamples.Describe(loss));
         }
 
-        //◆ A provider report's own typed reason is merged into the summary this queue publishes, while its
-        //◆  stage text stays omitted and only counted: that is why the distinction has to travel as a reason.
-        //◆  Here the exact shape the provider emits for an attachment it could not establish - Provider with
-        //◆  StartUnconfirmed, unknown count, no extent, one unknown-count report - comes back with both bits
-        //◆  set, no known count, no source envelope, and the stage text's bytes counted and nothing more.
+        //◇ Reason:
+        //◇   Choice:     Assert StartUnconfirmed survives as a typed reason.
+        //◇   Because:    Stage text is omitted and contributes only a byte count.
         [Fact]
         public void Degradation_MergesAProviderReportsOwnTypedReason_WhileItsStageTextStaysOmitted()
         {
@@ -490,7 +471,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(0, _queue.Discarded);
         }
 
-        //◇ The same old image (50) is sampled at 2000 and at 600, so only the sample point can decide its fate.
         [Fact]
         public void TryEnqueue_ClassifiesBySamplePoint_AndKeepsCutoffUncertaintySeparate_WhenClosing()
         {
@@ -521,8 +501,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal("Ingress|Cutoff|64|2|True|2|0|1|False|1001/1001|1001/1001|1001/1001|1001/1001|0", FrameSamples.Describe(losses[1]));
         }
 
-        //◇ Roles after the 1000 cutoff: crossing (800..1500), earlier but late-notified (500..600, received at
-        //◇ 3000), partial, unknown and unordered (1001..1002); none is a complete extent wholly after the cutoff.
+        //◇ Reason:
+        //◇   Choice:     Cover early, crossing, partial, unknown and unordered envelopes.
+        //◇   Because:    Only a complete extent strictly after cutoff can be dismissed.
         [Fact]
         public void TryEnqueue_ExcludesOnlyACompleteWhollyTrailingProviderLoss_WhenClosing()
         {
@@ -593,8 +574,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(9, _queue.Discarded);
         }
 
-        //◇ Both new reasons to withhold the seal are exercised here: the candidate still waiting, and the claim the
-        //◇ selection holds while it decodes, each of which could still change the mark or a summary.
         [Fact]
         public void Close_SealsOnlyAtProviderQuiescenceWithNothingPending_AndFreezesTheFinalFacts()
         {
@@ -682,8 +661,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(1, _queue.AdmittedFor(FrameSamples.Binding()));
         }
 
-        //◇ Activate before Bind does nothing (it needs the binding), which is what the first call here
-        //◇  establishes; the second one opens ingress for the binding that exists by then.
         [Fact]
         public void TryEnqueue_RefusesWithoutLossOrMark_UntilActivated()
         {
