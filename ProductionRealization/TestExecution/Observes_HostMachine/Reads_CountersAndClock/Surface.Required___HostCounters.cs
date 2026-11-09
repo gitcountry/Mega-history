@@ -13,7 +13,14 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         CounterSnapshot ReadMachine(string storageRoot, MonotonicCut cut, CancellationToken cancellation);
         //◆ Duty:
         //◆   Actor:      Host counter provider.
-        //◆   Do:         Return one row per exact requested identity in request order within the original cut.
+        //◆   Do:         Return one row per exact requested identity in request order within the original cut and
+        //◆               cancellation token.
+        //◆ Meaning:
+        //◆   From:       Alive or Exited.
+        //◆   Warrants:   Windows observed that standing for the matched PID and creation time.
+        //◆ Meaning:
+        //◆   From:       Unknown.
+        //◆   Warrants:   Exact standing was denied, unsupported, unreadable, or malformed.
         //◆ Meaning:
         //◆   From:       NotPresent.
         //◆   Warrants:   Windows reports an absent PID or the read creation time identifies a different birth.

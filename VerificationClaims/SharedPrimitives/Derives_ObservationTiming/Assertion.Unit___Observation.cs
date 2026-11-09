@@ -57,7 +57,7 @@ namespace Mega.Tests.SharedPrimitives.Derives_ObservationTiming
         }
 
         //◇ Reason:
-        //◇   Choice:     Keep receipt ticks far apart.
+        //◇   Choice:     Keep receipt ticks far apart in the first three cases.
         //◇   Because:    Substituting receipt for occurrence would invent an order and fail these cases.
         [Fact]
         public void Compare_ReturnsUnordered_WhenSourceCoordinatesCannotBeCompared()

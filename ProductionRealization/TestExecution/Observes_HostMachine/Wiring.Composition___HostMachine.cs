@@ -10,7 +10,6 @@ namespace Mega.TestExecution.Observes_HostMachine
     //◆ Duty:
     //◆   Actor:      Process entry.
     //◆   Do:         Acquire one namespace with CreateClockContextSource().Acquire() for its one TimeProvider.
-    //◆ Precondition: Receive a nonempty acquired ClockContext. This constructor cannot authenticate its origin.
     public sealed class HostMachineOptions
     {
         public HostMachineOptions(TimeProvider time, Guid clockContext) { Time = time; ClockContext = clockContext; }
@@ -20,6 +19,8 @@ namespace Mega.TestExecution.Observes_HostMachine
 
     public static class HostMachineBox
     {
+        //◆ Precondition: Create receives a nonempty acquired context. It rejects an empty value and cannot authenticate
+        //◆               origin.
         public static IHostObservation Create(HostMachineOptions options)
         {
             return Reads_CountersAndClock.UnitFactory.Create(options.Time, options.ClockContext);

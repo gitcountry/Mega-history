@@ -10,11 +10,11 @@ namespace Mega.SharedPrimitives.Derives_ObservationTiming
     {
         //◆ Meaning:
         //◆   From:       Before or After.
-        //◆   Warrants:   The gap between known same-domain source ticks exceeds combined precision, or valid UTC
-        //◆               brackets are disjoint.
+        //◆   Warrants:   Known same-domain source-tick gap exceeds combined precision. Otherwise, use strictly
+        //◆               disjoint, valid UTC brackets.
         //◆   Excludes:   Causation, expectedness, or an occurrence inferred from receipt ticks.
-        //◆ Invariant:    Tick comparison requires each precision to be at least one unit. Touching UTC brackets give no
-        //◆               order.
+        //◆ Invariant:    Tick comparison requires each precision to be at least one unit. UTC brackets must be Observed
+        //◆               and internally ordered.
         public static OccurrenceOrder Compare(ObservationTime first, ObservationTime second)
         {
             if (first.SourceKnown && second.SourceKnown && !string.IsNullOrEmpty(first.ClockDomain)

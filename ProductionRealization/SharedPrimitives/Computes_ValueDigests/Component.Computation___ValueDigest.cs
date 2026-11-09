@@ -9,8 +9,8 @@ namespace Mega.SharedPrimitives.Computes_ValueDigests
 {
     public static class ValueDigest
     {
-        //◆ Invariant:    SHA-256 covers the LE32 count, then each presence byte and each present value’s LE32 length
-        //◆               and raw UTF-16LE.
+        //◆ Invariant:    Lowercase SHA-256 hex covers the LE32 count and each 0 null or 1 present tag. Present values
+        //◆               carry LE32 code-unit length and raw UTF-16LE.
         //◆ Precondition: The owning operation refuses a default array before calling.
         public static string Of(ImmutableArray<string> values)
         {
