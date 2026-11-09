@@ -1,4 +1,4 @@
-//◆ Checks the real fixture-to-lifecycle numeric refusal and predecessor preservation over the authenticated pipe.
+//◆ Scope:        Checks fixture and lifecycle refusal, predecessor, loss and completion evidence over a real pipe.
 //◆ Best-known arts: caller/provider integration testing; positive and negative probe calibration.
 //◇ Minimal sufficiency: two real public principals need no grant/epoch compatibility fixture.
 using System;
@@ -38,11 +38,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                 new ExternalReferences("run-pair-live", "test-pair-live", "1"), durationOverride, null, Budget, Budget);
         }
 
-        //◆ One launched private host per fixture, as the runner actually launches them: each owns its own real
-        //◆  record course and its own real lifecycle, so a predecessor's release is read at the predecessor's
-        //◆  own root and never at the successor's.
-        //◆ arrangeClock, when a case supplies one, wraps the host's own REAL observation; every other port stays
-        //◆  exactly what this host builds.
+        //◇ Scope:
+        //◇   Owns:       One in-process lifecycle and record course per fixture, with predecessor facts read at the
+        //◇               predecessor's own root. An optional clock wrapper affects only the host observation.
+        //◇   Excludes:   A launched shipping host.
         private static LivePairHost Host(List<LivePairHost> hosts, string name,
             Func<IHostObservation, IHostObservation> arrangeClock = null)
         {
@@ -52,7 +51,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             return host;
         }
 
-        //◆ What the witnesses hold, named in a refusal's own message.
         private static string Course(LivePairHost host)
         {
             List<RunActivationAnswer> answers = host.Served.ActivationAnswers;
@@ -63,9 +61,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                 + " captureStarts=" + host.Neighbours.CaptureStarts;
         }
 
-        //◆ One dispatch, the runtime's own Activated answer, then the fixture's. A red names the stage reached, so
-        //◆  a budget that lapsed before any dispatch, a dispatched prerequisite refusal the fixture re-asked, and a
-        //◆  real activation are never read for one another.
+        //◇ Reason:
+        //◇   Choice:     Distinguish dispatch, runtime Activated and fixture Activated in the refusal diagnostic.
+        //◇   Because:    A pre-dispatch lapse, a retryable dispatched refusal and an actual activation require
+        //◇               different evidence.
         private static void AssertTheRuntimeActivated(ScriptActivateAnswer answer, LivePairHost host, string invocation)
         {
             Assert.True(host.Served.ActivateCalls == 1 && host.Served.ActivationAnswers.Count == 1
@@ -182,8 +181,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             finally { disclosure?.Dispose(); }
         }
 
-        //◆ A real pipe break reaches the live lifecycle while its ending Record call is held at the port.
-        //◆ Hold and release are test-side. Native write latency and shipping process timing are separate.
+        //◇ Scope:
+        //◇   Owns:       A real pipe break while the live lifecycle's ending Record call is held at its port.
+        //◇   Excludes:   Native write latency or shipping-process timing. The test owns hold and release.
         [Fact]
         public void EndExecution_KeepsThePredecessorUnreleased_WhenTheChannelBreaksDuringTheEndingRecordCall()
         {
@@ -285,10 +285,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         }
 
 
-        //◆ Real fixture/codec/gate, authenticated pipe and lifecycle; other neighbours stay local.
-        //◆ A valid twin reaches Record.Open. Invalid numeric duration reaches no open/activation/capture.
-        //◆ Keep the exact acknowledged predecessor until its release is established, then allow a healthy successor.
-        //◆ This Pair does not claim stock-runner execution, durable storage or observed native host death.
+        //◇ Scope:
+        //◇   Owns:       The fixture, codec, gate, authenticated pipe and lifecycle. A valid numeric twin opens Record,
+        //◇               while malformed duration dispatches nothing and cannot disturb the acknowledged predecessor. A
+        //◇               healthy successor follows the predecessor's release.
+        //◇   Excludes:   Stock-runner execution, durable-storage proof or native host death in this case.
         [Fact]
         public void Activate_RefusesInvalidDurationBeforeRecordOpenAndKeepsPredecessorUntilHealthyRelease()
         {
@@ -300,8 +301,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                 {
                     RunnerScope runner = FitSharpToRuntimeBox.CreateRunnerScope();
 
-                    //◆ The opening fixture activates for real, so the lifecycle derives its binding and opens the
-                    //◆  record course for exactly that execution, with no predecessor to settle.
                     LivePairHost opened = Host(hosts, "opening");
                     ChannelPairing openingPairing = pairings.Create(runner, opened.Served);
                     Assert.Equal(StartRuntimeStatus.Started, openingPairing.Start().Status);
@@ -317,8 +316,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                     Assert.Equal(PredecessorStanding.None, openingRequest.Predecessor.Standing);
                     Assert.Empty(opened.Handoff.Asked);
 
-                    //◆ The malformed numeric duration of the runner's next fixture is refused inside that fixture:
-                    //◆  nothing is dispatched, so its own host opens no record course and starts no capture.
                     LivePairHost unreached = Host(hosts, "malformed");
                     ChannelPairing malformedPairing = pairings.Create(runner, unreached.Served);
                     Assert.Equal(StartRuntimeStatus.Started, malformedPairing.Start().Status);
@@ -331,9 +328,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                         && unreached.Neighbours.CaptureStarts == 0 && unreached.Handoff.Asked.Count == 0,
                         Malformed + " reached its runtime: " + Course(unreached));
 
-                    //◆ The next valid fixture carries the exact acknowledged predecessor the malformed one could
-                    //◆  not disturb, and its own lifecycle refuses it: the predecessor gate precedes acquisition,
-                    //◆  so this activation opens no record course of its own.
+                    //◇ Reason:
+                    //◇   Choice:     Ask a valid successor before the predecessor releases.
+                    //◇   Because:    The predecessor gate must run before any Record acquisition for the successor.
                     LivePairHost held = Host(hosts, "blocked");
                     ChannelPairing blockedPairing = pairings.Create(runner, held.Served);
                     Assert.Equal(StartRuntimeStatus.Started, blockedPairing.Start().Status);
@@ -354,16 +351,15 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                     Assert.True(named.ActivationAcknowledged);
                     Assert.Equal(0, held.Opens.OpenCalls);
                     Assert.Equal(0, held.Neighbours.CaptureStarts);
-                    //◆ The settlement it consulted was asked about the predecessor's own execution and answered
-                    //◆  Owed, because this process is that predecessor's original host and has not exited. No
-                    //◆  neighbour here claims a settlement, which is why only the course below can release it.
+                    //◇ Reason:
+                    //◇   Choice:     Check settlement against the predecessor's own execution.
+                    //◇   Because:    This in-process origin stays alive and reports Owed. The arrangement cannot claim
+                    //◇               discharge.
                     SettlementRequest asked = held.Handoff.Asked.Single();
                     Assert.Equal(openingBinding.ExecutionId, asked.Execution.ExecutionId);
                     Assert.Equal(opened.Root.Identity, asked.Execution.Root.Identity);
                     Assert.True(asked.ActivationAcknowledged);
 
-                    //◆ Only the predecessor's own end and release course settles it: the real lifecycle reports its
-                    //◆  terminal, the release answers Released and the released handoff is among its accepted facts.
                     ScriptEndAnswer released =
                         openingPairing.Fixture.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
                     Assert.True(released.Status == ScriptEndStatus.Released, Opening + " was not released: end="
@@ -375,8 +371,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                         Opening + " has no durable released handoff among " + accepted.Length
                             + " accepted facts at root=" + opened.Root.Identity);
 
-                    //◆ Then, and only then, the healthy successor proceeds: it carries no predecessor, consults no
-                    //◆  settlement and opens the record course for its own derived execution.
                     LivePairHost admitted = Host(hosts, "successor");
                     ChannelPairing successorPairing = pairings.Create(runner, admitted.Served);
                     Assert.Equal(StartRuntimeStatus.Started, successorPairing.Start().Status);
@@ -391,14 +385,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                     Assert.Empty(admitted.Handoff.Asked);
                     Assert.Equal(successorBinding.ExecutionId, admitted.Opens.Opened.Single().ExecutionId);
 
-                    //◇ The successor ends its own course too, so every host this case launched is left releasable.
                     ScriptEndAnswer successorEnd =
                         successorPairing.Fixture.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
                     Assert.True(successorEnd.Status == ScriptEndStatus.Released, Successor + " was not released: end="
                         + successorEnd.Status + " message=" + successorEnd.Message + " " + Course(admitted));
 
-                    //◆ Across the whole runner exactly two of the four fixtures reached a record course, and no
-                    //◆  late frame added one after its own refusal.
+                    //◇ Reason:
+                    //◇   Choice:     Count the Record courses for all four fixtures.
+                    //◇   Because:    Exactly two openings detect a delayed frame opening one after an expected refusal.
                     Assert.Equal(1, opened.Opens.OpenCalls);
                     Assert.Equal(0, unreached.Opens.OpenCalls);
                     Assert.Equal(0, held.Opens.OpenCalls);
@@ -410,17 +404,15 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             DisposeHosts(hosts, primary);
         }
 
-        //◆ The real fixture, the real authenticated pipe, the real codec and the real lifecycle, over three courses
-        //◆ of one runner. The discriminating one authors a row of valid supported vocabulary whose protected value
-        //◆ makes its encoded line exceed the transport frame: the fixture refuses it before sending, so the
-        //◆ runtime never sees it, records no admission and no conclusion for it, and no browser effect exists to
-        //◆ invent. That execution ran no supported operation to completion and MUST NOT end Succeeded: End carries
-        //◆ this caller's own supported-completion witness and the real lifecycle elects Failed for its normal end.
-        //◆ Beside it, malformed authoring is refused by the fixture and leaves the runtime truthfully Succeeded,
-        //◆ and a course that authored nothing is Succeeded too, so the witness is neither missed nor set by any
-        //◆ stop. Each course releases its own predecessor, which is why the runner admits the next one.
-        //◇ The witness is read off the exact EndRequest the real server decoded, not off a value handed to the
-        //◇ lifecycle directly, so this reaches the actual fixture producer and not a rehearsal of the bit.
+        //◇ Scope:
+        //◇   Owns:       An accepted-vocabulary over-bound row, a malformed authoring twin and a no-row twin over the
+        //◇               real fixture, codec, authenticated pipe and lifecycle of one runner.
+        //◇   Excludes:   A browser effect or recorded admission for the unsent operation.
+
+        //◇ Reason:
+        //◇   Choice:     Read SupportedCompletionFailed on the exact decoded End and assert its terminal.
+        //◇   Because:    The unsent supported operation must elect Failed. The malformed and no-row twins end
+        //◇               Succeeded, separating an unsupported completion from mere authoring refusal or stopping.
         [Fact]
         public void EndExecution_ElectsFailed_WhenASupportedRowsCompletionWasNeverEstablished()
         {
@@ -432,8 +424,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                 {
                     RunnerScope runner = FitSharpToRuntimeBox.CreateRunnerScope();
 
-                    //◆ A supported EnterText whose value alone needs more than the frame bound, twice over: the
-                    //◆ line carries it as the protected value and again among the authored fields.
+                    //◇ Reason:
+                    //◇   Choice:     Make the EnterText value exceed the frame bound.
+                    //◇   Because:    The encoded value appears in both the protected and original fields.
                     var authored = new string('x', ChannelPairing.MaxFrameBytes);
                     LivePairHost unsent = Host(hosts, "overframe");
                     ChannelPairing overFramePairing = pairings.Create(runner, unsent.Served);
@@ -453,19 +446,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                         overFramePairing.Fixture.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
                     Assert.True(failed.Status == ScriptEndStatus.Released, OverFrame + " was not released: end="
                         + failed.Status + " message=" + failed.Message + " " + Course(unsent));
-                    //◆ The witness crossed the real wire on this execution's own End.
                     Assert.True(unsent.Served.Ends.Single().SupportedCompletionFailed,
                         OverFrame + " ended without reporting its unestablished supported completion: "
                             + Course(unsent));
-                    //◆ And the real lifecycle elected Failed from it, rather than a clean normal end.
                     Assert.True(failed.OutcomeKnown && failed.Outcome == TerminalOutcome.Failed,
                         OverFrame + " did not end Failed: known=" + failed.OutcomeKnown + " outcome="
                             + failed.Outcome + " " + Course(unsent));
-                    //◆ The operation itself stays honest: nothing was admitted, issued or concluded for it, so the
-                    //◆ Failed terminal rests on the unestablished completion and on no invented effect.
                     AssertNoOperationWasRecorded(unsent, OverFrame);
 
-                    //◆ Malformed authoring: refused by the fixture, never sent, and NOT a runtime failure.
                     LivePairHost authoring = Host(hosts, "authoring");
                     ChannelPairing authoringPairing = pairings.Create(runner, authoring.Served);
                     Assert.Equal(StartRuntimeStatus.Started, authoringPairing.Start().Status);
@@ -487,8 +475,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                             + Course(authoring));
                     AssertNoOperationWasRecorded(authoring, BadVocabulary);
 
-                    //◆ A course that authored nothing at all still ends Succeeded, so neither the End itself nor a
-                    //◆ stopped script is what sets the witness.
                     LivePairHost quiet = Host(hosts, "quiet");
                     ChannelPairing quietPairing = pairings.Create(runner, quiet.Served);
                     Assert.Equal(StartRuntimeStatus.Started, quietPairing.Start().Status);
@@ -508,21 +494,20 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             DisposeHosts(hosts, primary);
         }
 
-        //◆ The whole join for a completion the RUNTIME itself could not establish, over the real fixture, the real
-        //◆ authenticated pipe, the real codec and the real lifecycle. The host observation is the real one with its
-        //◆ clock reading withheld for the span of one Execute: the lifecycle then takes its own pre-line answer,
-        //◆ which states Unestablished before the row is admitted, so that row reaches no admission, no issuance,
-        //◆ no result and no uncertainty, and no runtime fact anywhere can carry its failure.
-        //◆ The execution must NOT end Succeeded. End carries this caller's witness, the real lifecycle elects
-        //◆ Failed from it, that terminal is immutable under a second End, and the row is never sent again.
-        //◆ Then a healthy successor on the same runner activates, ends Succeeded and proves the outage poisoned
-        //◆ neither the runner gate nor the next execution.
-        //◇ The withheld span is declared around the one Execute call rather than counted, and the host records
-        //◇ that it actually withheld a reading, so the case rests on the outage covering that operation and not on
-        //◇ which read it happened to be. No sleep, no production hook and no scripted runtime answer.
-        //◇ Only the clock read at the pre-line gate is reachable here: this execution activated normally, so its
-        //◇ live cut and acknowledgement are present, and nothing is pending, which is why the Unestablished answer
-        //◇ is attributable to the withheld reading alone.
+        //◇ Scope:        The real fixture, authenticated pipe, codec and lifecycle for one pre-admission Unestablished
+        //◇               answer. The row reaches no admission, issue, result or uncertainty. End's witness produces
+        //◇               Failed without replay, and a later End keeps that terminal.
+
+        //◇ Reason:
+        //◇   Choice:     Withhold the real clock during the single Execute and require WithheldReads.
+        //◇   Because:    The activation, cut and acknowledgement already exist, with no pending work. The observed
+        //◇               outage reaches the pre-line read without depending on call count, sleep or a scripted runtime
+        //◇               answer.
+
+        //◇ Reason:
+        //◇   Choice:     Finish a healthy successor on the same runner.
+        //◇   Because:    Its Succeeded result and fresh activation show the gate and completion witness do not carry
+        //◇               the outage forward.
         [Fact]
         public void EndExecution_ElectsFailedImmutably_WhenTheRuntimeCouldNotEstablishASupportedRowsCompletion()
         {
@@ -569,13 +554,12 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                     Assert.True(failed.OutcomeKnown && failed.Outcome == TerminalOutcome.Failed,
                         ClockOutage + " did not end Failed: known=" + failed.OutcomeKnown + " outcome="
                             + failed.Outcome + " " + Course(outage));
-                    //◆ The row itself stays honest: it was never admitted, issued, concluded or left uncertain,
-                    //◆ so the Failed terminal rests on the unestablished completion and on no invented effect.
                     AssertNoOperationWasRecorded(outage, ClockOutage);
 
-                    //◆ The decided terminal is immutable against a LATER end that reports no failure at all: asked
-                    //◆ again at the real run control with the witness false, this execution still answers the
-                    //◆ Failed terminal it already elected, and still ran no operation.
+                    //◇ Reason:
+                    //◇   Choice:     Ask real run control to End again with a false witness.
+                    //◇   Because:    The first Failed terminal must remain immutable even when the later caller reports
+                    //◇               no failure.
                     EndAnswer reasked = outage.Served.End(new EndRequest(outage.Binding(ClockOutage),
                         "pair-reask-" + ClockOutage, outage.Cut(), false), CancellationToken.None);
                     Assert.True(reasked.Terminal != null && reasked.Terminal.Outcome == TerminalOutcome.Failed,
@@ -585,8 +569,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                     Assert.Equal(1, outage.Served.Executes.Count);
                     AssertNoOperationWasRecorded(outage, ClockOutage);
 
-                    //◆ The next execution of the same runner is unaffected: it activates, authors nothing and ends
-                    //◆ Succeeded, so neither the gate nor the witness carried across the outage.
                     LivePairHost healthy = Host(hosts, "afteroutage");
                     ChannelPairing healthyPairing = pairings.Create(runner, healthy.Served);
                     Assert.Equal(StartRuntimeStatus.Started, healthyPairing.Start().Status);
@@ -607,14 +589,15 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             DisposeHosts(hosts, primary);
         }
 
-        //◆ One authored row under this case's own budget, with the cells exactly as a script supplies them.
         private static ScriptRowRequest Row(ImmutableArray<string> cells)
         {
             return new ScriptRowRequest(4, cells, "group-pair-live", "page-pair-live", Budget);
         }
 
-        //◆ No admission, issuance, conclusion or uncertainty stands for any authored operation of this execution,
-        //◆ so nothing claims the refused row ran and nothing claims a browser effect for it.
+        //◇ Scope:
+        //◇   Owns:       Checking absence of admission, issuance, conclusion and uncertainty facts for this execution's
+        //◇               authored operation.
+        //◇   Excludes:   Claiming a browser effect for that row.
         private static void AssertNoOperationWasRecorded(LivePairHost host, string invocation)
         {
             ImmutableArray<RecordedCommand> accepted = host.ReadCommandFacts(invocation);

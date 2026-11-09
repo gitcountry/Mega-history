@@ -1,4 +1,4 @@
-//◆ Constructs private-host launch from exact process-control and observation capabilities.
+//◆ Scope:        Constructs private-host launch from exact process-control and observation capabilities.
 //◆ Best-known arts: composition root; least authority.
 //◇ Minimal sufficiency: existing process owner is reused; no second native launcher.
 using System;
@@ -6,7 +6,6 @@ using Mega.TestExecution.Controls_OwnedProcesses;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_PrivateRuntimeHost
 {
-    //◆ Each call builds new instances and forwards no operation.
     public static class UnitFactory
     {
         public static IRuntimeLaunch Create(IOwnedProcessControl processes, IOwnedProcessRead read, string hostImage, TimeProvider time)

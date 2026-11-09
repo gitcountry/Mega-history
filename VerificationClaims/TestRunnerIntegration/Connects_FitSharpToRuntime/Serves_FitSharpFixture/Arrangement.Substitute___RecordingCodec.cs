@@ -1,4 +1,4 @@
-//◆ Records encoded values as opaque tokens and returns the requested recorded value or null.
+//◆ Scope:        Records encoded values as opaque tokens and returns the requested recorded value or null.
 //◆ Best-known arts: consumer-local recording codec.
 //◇ Minimal sufficiency: not production wire bytes; actual encoding belongs to codec-unit tests.
 using System.Collections.Generic;
@@ -9,11 +9,12 @@ using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenticate
 
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpFixture
 {
-    //◆ A token is four bytes naming one recorded value; a decode of another kind's token, an unknown token
-    //◆  or a malformed payload answers null, as the real codec's strict decode does. Encoding null answers no payload,
-    //◆  and so does encoding an Activate or Execute request while its own ExceedsTheFrameBound flag is set, as the
-    //◆  real codec does for a payload beyond its frame bound: an authored value long enough to pass the ceiling is
-    //◆  refused before anything is written, so the caller receives no payload at all.
+    //◆ Invariant:    Four-byte tokens name recorded values. Wrong-kind, unknown and malformed tokens decode to null.
+    //◆               Null input or the configured Activate/Execute frame bound yields no encoded payload.
+
+    //◇ Scope:
+    //◇   Owns:       The fixture's observable codec refusal in these cases.
+    //◇   Excludes:   Production bytes or frame arithmetic.
     internal sealed class RecordingCodec : IPayloadCodec
     {
         private readonly List<object> _values = new List<object>();

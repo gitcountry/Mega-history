@@ -1,4 +1,4 @@
-//◆ Counts retry pauses and invokes the case's step without waiting.
+//◆ Scope:        Counts retry pauses and invokes the case's step without waiting.
 //◆ Best-known arts: deterministic collaborator substitute.
 //◇ Minimal sufficiency: no sleep or timer; the case advances its own clock.
 using System;

@@ -1,4 +1,4 @@
-//◆ Checks decode-before-dispatch, serving, receipt cuts, malformed refusals, loss and retirement.
+//◆ Scope:        Checks decode-before-dispatch, serving, receipt cuts, malformed refusals, loss and retirement.
 //◆ Best-known arts: controlled protocol tests; real codec/outstanding-request state.
 //◇ Minimal sufficiency: literal payloads and fake time; no native-pipe claim.
 using System;
@@ -244,10 +244,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(ChannelReplyStatus.Answered, reply.Reply.Status);
             Assert.Equal("r1", reply.Reply.RequestId);
             Assert.Equal(PayloadVectors.ActivationPolicyAbsent, reply.Reply.Payload.ToArray());
-            //◆ the DISPATCH kept the receipt cut above; the reply's own cut is stamped fresh once the answer
-            //◆  is ready, because RunnerConnection hands exactly this cut to Transport.Write as the write
-            //◆  deadline. A receipt-stamped reply cut would spend the dispatch's elapsed time before the writer
-            //◆  ever saw it, so an answer to a slow call would die undelivered through no fault of the peer.
             Assert.Equal(stamped, reply.Cut.EntryTimestamp);
             Assert.NotEqual(receipt, reply.Cut.EntryTimestamp);
             Assert.Equal(ExchangeBudget, reply.Cut.Bound);
@@ -401,14 +397,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(1, h.Connection.Notified);
         }
 
-        //◆ The reason the write cut is stamped after the answer and not at receipt. The dispatch is held past
-        //◆  the whole exchange budget on the run controller's own gate, so when it returns a receipt-stamped cut
-        //◆  would already have lapsed; RunnerConnection passes exactly this cut to Transport.Write, so that answer
-        //◆  would be written against a spent deadline and die undelivered though the peer did nothing wrong.
-        //◆ The dispatch's own budget is untouched by this: nothing here extends an operation to buy delivery,
-        //◆  and the request keeps the single answer it already won.
-        //◇ Held on the existing ExecuteGate/ExecuteEntered rendezvous and a controlled clock; no sleep, no
-        //◇  wall-clock timing and no new test hook.
+        //◇ Reason:
+        //◇   Choice:     Hold dispatch past its full budget on the run-control rendezvous and move the case clock.
+        //◇   Because:    A receipt-stamped write cut would already be spent. Assert a fresh delivery cut while keeping
+        //◇               the dispatch cut and first-answer ownership. No sleep or native timing is needed.
         [Fact]
         public void ALateCompletedDispatch_GetsAFreshWriteBudget_SoItsAnswerDoesNotReachTheWriterAlreadySpent()
         {
@@ -435,7 +427,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal("r2", reply.Reply.RequestId);
             Assert.Equal(ready, reply.Cut.EntryTimestamp);
             Assert.Equal(ExchangeBudget, reply.Cut.Bound);
-            //◆ the fresh cut still has its whole budget for the writer; the receipt cut it replaced is spent.
             Assert.False(reply.Cut.Lapsed(h.Clock.GetElapsedTime(reply.Cut.EntryTimestamp)));
             Assert.True(new MonotonicCut(receipt, ExchangeBudget).Lapsed(h.Clock.GetElapsedTime(receipt)));
             Assert.Single(h.Run.Lines);
@@ -496,7 +487,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(ExchangeBudget, release.Cut.Bound);
             Assert.Equal(ChannelReplyStatus.Answered, reply.Reply.Status);
             Assert.Equal(PayloadVectors.ReleasedEmpty, reply.Reply.Payload.ToArray());
-            //◆ the dispatch kept the receipt cut (88) above; the reply's write cut is stamped fresh.
             Assert.Equal(h.Clock.GetTimestamp(), reply.Cut.EntryTimestamp);
             Assert.NotEqual(88, reply.Cut.EntryTimestamp);
             var truncated = new Harness();
@@ -509,7 +499,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         [Fact]
         public void AReplyWhoseWholeFrameExceedsMaxFrameBytes_IsNeverQueuedAnswered_ThoughItsPayloadFitsTheCeiling()
         {
-            //◇ a LineAnswer payload is 23 + 2 x message units; its reply envelope for id "r2" adds 13.
+            //◇ Assumption:
+            //◇   Source:     Literal reply-size arithmetic.
+            //◇   Fact:       23 payload bytes plus twice the message's UTF-16 units and 13 envelope bytes for ID r2.
             var fits = new LineAnswer(LineStatus.Unestablished, new string('m', 32), ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
             var over = new LineAnswer(LineStatus.Unestablished, new string('m', 33), ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
             Assert.Equal(87, new PayloadCodec(100).EncodeLineAnswer(fits).Length);
@@ -531,10 +523,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(1, beyond.Connection.Notified);
         }
 
-        //◆ The same envelope-versus-ceiling asymmetry at the published bound, in the reply direction: a
-        //◆  LineAnswer payload is 23 + 2 x message units and a reply envelope for the 2-unit id "r2" adds 13, so
-        //◆  32,750 units fill the bound exactly and are queued answered; one more UNIT costs two more bytes, and
-        //◆  though that payload still fits the codec's byte ceiling, the whole frame cannot be queued answered.
+        //◇ Reason:
+        //◇   Choice:     Use the last admitted reply and the next UTF-16 unit at the published frame bound.
+        //◇   Because:    32,750 units fill the frame. The next unit costs two bytes and still fits the payload codec,
+        //◇               isolating the whole-envelope refusal.
         [Fact]
         public void AReplyFillingThePublishedBound_IsQueuedAnswered_AndOneBeyondItIsUndeliveredThoughItsPayloadFitsTheCeiling()
         {
@@ -645,7 +637,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             }
         }
 
-        //◆ Undelivered (5), id "r2", missing payload (-1), written by hand from the declared envelope.
+        //◇ Assumption:
+        //◇   Source:     Hand-written envelope.
+        //◇   Fact:       Undelivered (5), ID r2, absent payload (-1).
         private static readonly byte[] UndeliveredR2 = { 0x05, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x32, 0x00, 0xFF, 0xFF, 0xFF, 0xFF };
 
         [Fact]
@@ -657,15 +651,16 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             var run = new ScriptedRunControl();
             var server = new RuntimeChannelServer(run, new ScriptedObservation(), host, requests, new RunnerConnection(host, requests, 100, clock), new PayloadCodec(100), 100, "endpoint-1", ExchangeBudget, clock);
             Assert.Equal(ServeAnswer.Serving, server.StartServing(new ServeRequest(Peer, "digest-1"), CancellationToken.None));
-            //◆ Prerequisite of the REPLY claim below: the request this case dispatches must itself fit the
-            //◆  100-byte bound, or the client refuses it OverBound before any transport and the reply direction
-            //◆  is never reached. 85 payload bytes plus the 13-byte envelope of a 2-unit id is 98.
-            //◇ Stated as literals, independent of the encoder: this test's own run control needs no authored
-            //◇ timeout, and the 93-byte timeout-bearing vector would exceed the bound at 106.
+            //◇ Reason:
+            //◇   Choice:     Use the literal timeout-free Execute to reach the reply side.
+            //◇   Because:    85 payload bytes and a 13-byte envelope total 98, below the 100-byte cap. The 93-byte
+            //◇               timeout-bearing payload would fail at 106 before transport.
             Assert.Equal(85, PayloadVectors.ExecuteNoTimeout.Length);
             Assert.True(85 + (9 + 2 * 2) <= 100);
-            //◇ a LineAnswer payload is 23 + 2 x message units, so 32 units fill the 100-byte frame exactly
-            //◇ beside the 13-byte envelope for id "r1"/"r2", and 33 units are two bytes beyond it.
+            //◇ Assumption:
+            //◇   Source:     Literal reply-size arithmetic.
+            //◇   Fact:       23 payload bytes plus 13 for the envelope and 64 for 32 UTF-16 units total 100. One more
+            //◇               unit exceeds the bound by two.
             run.LineAnswer = new LineAnswer(LineStatus.Unestablished, new string('m', 32), ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
             host.QueueRead(TransportStatus.Done, ChannelEnvelope.EncodeRequest(Frame(ChannelFrameKind.Execute, "r1", PayloadVectors.ExecuteNoTimeout)).ToArray());
             Assert.True(host.AwaitWrites(1));
@@ -765,8 +760,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Single(run.Retires);
         }
 
-        //◆ One server over substitutes: Receive opens the request as the connection's reader would,
-        //◆  delivers it through the captured onRequest on the calling thread and answers the reply it queued.
+        //◇ Scope:
+        //◇   Owns:       A substituted connection opening a request and invoking the captured onRequest on the case
+        //◇               thread.
+        //◇   Excludes:   A native reader or pipe.
         private sealed class Harness
         {
             internal readonly FakeTimeProvider Clock = new FakeTimeProvider(new DateTimeOffset(2026, 10, 25, 21, 0, 0, TimeSpan.Zero));

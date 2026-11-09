@@ -1,4 +1,4 @@
-//◆ Owns the connection's reader, single dispatch, reply writer and their join.
+//◆ Scope:        Owns the connection's reader, single dispatch, reply writer and their join.
 //◆ Best-known arts: structured concurrency; bounded queues.
 //◇ Minimal sufficiency: one accepted connection; no worker per request.
 using System;
@@ -7,26 +7,30 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
-    //◆ Lifetime: Idle, Running after Start, Stopped after a joined Stop (terminal). Three activities over
-    //◆  the received transport and OutstandingRequests State: the reader keeps reading while a dispatch is blocked, so
-    //◆  a loss during a long line is still seen; the dispatch runs one admitted request at a time; the writer performs
-    //◆  every transport write, so answers from different threads never write concurrently. One connection
-    //◆  CancellationTokenSource supplies transport read/write tokens. Any in-flight cancellation/control call is
-    //◆  tracked, and a failed or unfinished disposal remains owed. No memory lock is held over Cancel, any transport
-    //◆  call or disposal. Setup reservation, admission after all three publish startup, Stop's join and the source's
-    //◆  single disposal: IRunnerConnection.Start and Stop.
-    //◆ The reader's own internal operations, each with its named finite budget: one Read waits at most
-    //◆  ReadWaitBudget (Expired is silence, never a loss; the transport resumes the held read) and an admission refusal
-    //◆  is written within RefusalWriteBudget of its frame's receipt. Silence, a timed-out request and an Expired reply
-    //◆  write are not losses. A frame that is OverBound or undecodable, or a transport end, is TransportLost. A loss
-    //◆  is reported only while Stop has not been asked.
-    //◆ The writer waits on the connection's one wake generation and never polls: a queued answer wakes it
-    //◆  through NotifyReplyQueued, a queued refusal through the reader, and Stop. It reads the generation before it
-    //◆  looks at the queue and waits only while the generation is unchanged, so a wake that lands between an empty
-    //◆  look and the wait is never lost.
-    //◆ An exception from onRequest or onLoss is contained in its activity, which continues; a request the
-    //◆  server left unanswered stays open (later requests answer Busy) until the peer's channel ends. An exception
-    //◆  from a transport call or the envelope ends its activity as TransportLost (reader) or WriteFailed (writer).
+    //◇ Reason:
+    //◇   Choice:     Separate reader, serial dispatcher and sole writer.
+    //◇   Because:    A blocked dispatch cannot hide channel loss, and replies never compete in transport writes.
+
+    //◆ Invariant:    Track setup, source cancellation, transport operations and disposal without holding the memory
+    //◆               lock across them. Disposal that fails or still acts remains owed.
+
+    //◆ Meaning:
+    //◆   From:       An expired read wait, request timeout or expired reply write.
+    //◆   Warrants:   No definitive channel loss from that observation. The transport can resume a held read.
+
+    //◆ Duty:
+    //◆   When:       The reader sees an over-bound, undecodable or ended transport, or the writer fails.
+    //◆   Actor:      Connection.
+    //◆   Do:         Report TransportLost or WriteFailed as applicable while Stop has not been asked. Give each Busy
+    //◆               refusal its own receipt-based write budget.
+
+    //◇ Reason:
+    //◇   Choice:     Read the wake generation before looking for the next write and wait only while it is unchanged.
+    //◇   Because:    A wake between an empty-queue observation and waiting then cannot be lost. Queued answers,
+    //◇               refusals and Stop wake the writer without polling.
+
+    //◆ Invariant:    Contain exceptions from onRequest and onLoss. A request left without an answer remains open until
+    //◆               the peer's channel ends, and later requests receive Busy.
     internal sealed class RunnerConnection : IRunnerConnection
     {
         private static readonly TimeSpan ReadWaitBudget = TimeSpan.FromSeconds(30);
@@ -68,9 +72,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         {
         }
 
-        //◆ startActivity starts each created activity's thread; a throw is that activity's failed start,
-        //◆  and a thread it did start before throwing stays this owner's work to join. writerIdle, when supplied,
-        //◆  runs on the writer after it found the queue empty and before it decides to wait.
+        //◆ Invariant:    A thread that started before the starter threw still belongs to this owner's join. The
+        //◆               optional writerIdle callback runs after an empty queue observation and before the wait
+        //◆               decision.
         internal RunnerConnection(ITransport transport, OutstandingRequests requests, int maxFrameBytes, TimeProvider time, Action<Thread> startActivity, Action writerIdle)
         {
             _transport = transport;
@@ -178,8 +182,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return Join(cut, cancellation);
         }
 
-        //◆ Waits within the caller's cut and token for everything Acting names, then disposes the source
-        //◆  once. The caller's own activity (Stop from inside onRequest or onLoss) is reported, never awaited.
+        //◆ Duty:
+        //◆   Actor:      Connection stop.
+        //◆   Do:         Wait within the caller's cut and token for named acting work, then dispose the source. Report
+        //◆               the caller's own callback activity without waiting for it.
         private ConnectionStop Join(MonotonicCut cut, CancellationToken cancellation)
         {
             ITimer timer = null;
@@ -253,8 +259,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             }
         }
 
-        //◆ A failed disposal leaves the claim released, so the source stays owed (Cancellation) and a
-        //◆  later Stop disposes it again.
+        //◆ Invariant:    Failed disposal releases the claim but leaves Cancellation owed. A later Stop may attempt
+        //◆               disposal again.
         private void Dispose(CancellationTokenSource source)
         {
             bool done = false;
@@ -273,7 +279,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             }
         }
 
-        //◆ Under _gate: the first work that still acts, other than the caller's own activity.
+        //◆ Precondition: Hold _gate while identifying the first acting work other than the caller's own activity.
         private ConnectionActivity Acting(Thread self)
         {
             if (_setupPending) return ConnectionActivity.Setup;
@@ -333,8 +339,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             thread.Start();
         }
 
-        //◆ Publishes the activity's startup, then waits until Start opens admission (true) or setup ended
-        //◆  without it, by failure or Stop (false).
+        //◆ Invariant:    Publish activity startup, then wait until Start admits it or setup ends by failure or Stop.
         private bool AwaitAdmission(Activity activity, out CancellationToken token)
         {
             lock (_gate)
@@ -520,9 +525,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             }
         }
 
-        //◆ One activity's thread and its observed course: Launched from just before its start, unless that
-        //◆  start throws while the thread is still unstarted; Published when it reached its own startup; Ended when its
-        //◆  body has returned.
+        //◆ Meaning:
+        //◆   From:       An activity's startup standing.
+        //◆   Warrants:   Launched records the start attempt unless it throws while still unstarted. Published means the
+        //◆               body reached startup. Ended means its body returned.
         private sealed class Activity
         {
             internal Activity(Thread thread)
