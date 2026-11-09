@@ -1,4 +1,4 @@
-//◆ Scripts one supported operation's objective facts and records the exact request the line dispatched.
+//◆ Scope:        Scripts objective provider facts and records the authored line's exact dispatch request.
 //◆ Best-known arts: recording test double; command/query distinction preserved in the recorded request.
 //◇ Minimal sufficiency: scripted facts replace a real provider, its issuance gate and its polling.
 using System.Collections.Generic;
@@ -7,10 +7,10 @@ using Mega.BrowserAutomation.Operates_BrowserSessions;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
-    //◆ Scripted port, not the real browser: it performs nothing, asks no issuance and establishes no provider
-    //◆ activity. Every recorded request is the subject's own, so an absent attempt or a repeated dispatch is read
-    //◆ from the actual calls rather than from this substitute's defaults. Intervene refuses loudly because this
-    //◆ line owner never intervenes.
+    //◇ Meaning:
+    //◇   From:       Recorded scripted requests.
+    //◇   Warrants:   What the subject dispatched. Intervention throws when called.
+    //◇   Excludes:   Actual browser activity, issuance or effect.
     internal sealed class ScriptedBrowserEffects : IBrowserEffects
     {
         private readonly List<PerformRequest> _requests = new List<PerformRequest>();
@@ -22,8 +22,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         internal void Script(EffectFacts facts) { _answers.Enqueue(facts); }
         internal PerformRequest[] Requests() { return _requests.ToArray(); }
 
-        //◆ Consume that much of the operation's own budget before answering, as a real polling operation does, so
-        //◆ a case can let this line's own cut actually lapse rather than asserting against a frozen clock.
+        //◆ Invariant:    Advance the supplied clock inside Perform before answering so the original operation budget
+        //◆               can actually lapse.
         internal void ElapseOnPerform(Mega.Tests.TestFacilities.Controls_TestTime.UndeliveredTimerClock clock,
             System.TimeSpan elapsed)
         {
@@ -31,9 +31,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             _elapse = elapsed;
         }
 
-        //◆ Withdraw the caller's own token while this operation is in flight, as a real caller's cancellation can
-        //◆ arrive mid-call, so a case can read what the ordered steps after it actually do under a withdrawal
-        //◆ rather than only what a pre-admission refusal does.
+        //◆ Invariant:    Withdraw the caller's own token during Perform so later steps face a real in-call withdrawal.
         internal void CancelOnPerform(CancellationTokenSource source) { _withdraw = source; }
 
         public EffectFacts Perform(PerformRequest request, CancellationToken cancellation)
