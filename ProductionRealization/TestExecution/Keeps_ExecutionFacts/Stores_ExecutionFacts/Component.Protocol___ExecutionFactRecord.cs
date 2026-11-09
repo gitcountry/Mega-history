@@ -1688,6 +1688,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return Settle(RecordStream.Evidence, _evidenceFile, cut, cancellation);
         }
 
+        //◆ Precondition: The requested executionId names the physical folder being opened, and the authenticated head
+        //◆               must state that same execution under the folder's own ASCII case aliasing. The head's stated
+        //◆               origin root is not compared with readRoot, so a lawful copy still reads.
         private ActivationRead ReadHeader(StorageRoot readRoot, ExecutionBinding binding, string executionId,
             MonotonicCut cut, CancellationToken cancellation)
         {
@@ -1706,6 +1709,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 cancellation, out standing, out fault, out facts, out _, out bool unsupportedFormat);
             Release(file, cut, cancellation);
             if (prefix == null) return new ActivationRead(ReadStatusOf(standing, fault), fault, null, null, unsupportedFormat);
+            //◆ Invariant:    Discovery supplies no binding, so the scan authenticates the head against itself. This is
+            //◆               the one place a requested folder is bound to the execution its own bytes name.
+            if (!string.Equals(prefix.Binding.ExecutionId, executionId, StringComparison.OrdinalIgnoreCase))
+                return new ActivationRead(RecordReadStatus.Refused, RecordFault.ForeignBinding, null, null);
             if (facts.Activation == null)
                 return new ActivationRead(RecordReadStatus.NoActivation, RecordFault.None, null, prefix);
             return new ActivationRead(RecordReadStatus.Read, RecordFault.None, facts.Activation, prefix);
