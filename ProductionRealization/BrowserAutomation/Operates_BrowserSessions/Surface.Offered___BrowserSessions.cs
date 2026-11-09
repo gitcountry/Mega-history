@@ -15,7 +15,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆               before each mutation. Open one blank page, attach capture, then navigate within the same
         //◆               operation so capture covers login. Refuse a second active session. No silent replay.
         //◆ Meaning:
-        //◆   From:       An observed issuance answer other than FreshIssued, with the cut and token still open.
+        //◆   From:       Observed non-FreshIssued and a closing check that establishes a live cut and token.
         //◆   Warrants:   NotStarted with that issuance standing and no provider work.
         //◆   Excludes:   A missing issuance observation, an invalid request, expiry or withdrawal.
         //◆ Meaning:
