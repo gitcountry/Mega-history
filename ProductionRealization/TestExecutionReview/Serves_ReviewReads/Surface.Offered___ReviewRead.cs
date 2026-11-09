@@ -15,8 +15,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         //◆   Excludes:   A truncated success or an automation failure.
         //◆ Meaning:
         //◆   From:       The first bounded failure page in Overview.
-        //◆   Warrants:   The same fold supplies its items, total and After. Twenty returned rows alone establish no
-        //◆               complete case.
+        //◆   Warrants:   The same fold supplies its items. Total and After disclose what the fold established about
+        //◆               remaining failures. A short fold cannot establish a whole-source total.
+        //◆   Excludes:   A complete case inferred from twenty rows or no continuation alone.
         ReviewAnswer OpenReview(OpenReviewRequest request, CancellationToken cancellation);
         //◆ Invariant:    After binds the exact source prefixes, filter and position. Changed or unavailable originals
         //◆               cannot move to newer data.

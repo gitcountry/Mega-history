@@ -23,8 +23,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         private const int SeriesView = 2;
         //◆ Scope:        Artifact lookup returns one answer without a page or continuation.
         private const int NoPagedView = -1;
-        //◆ Invariant:    The overview includes a failure page of at most twenty items. Its total and continuation
-        //◆               disclose additional items.
+        //◆ Invariant:    Overview includes at most twenty failure items from the same fold. A short fold does not
+        //◆               establish the whole-source total. Total and After disclose established remainder.
         private const int OverviewFailurePage = 20;
 
         private readonly StorageRoot readRoot;
