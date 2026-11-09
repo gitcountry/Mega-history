@@ -101,7 +101,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 null, null, null, ImmutableArray<RequestedExecution>.Empty, TimeSpan.Zero, TimeSpan.Zero, null);
         }
 
-        //◆ Precondition: Each VIEW supplies the selection in COMMAND-LINE.md. Only Locate accepts an empty selection.
+        //◆ Precondition: Supply the selection from Contract.Interface___RuntimeCommandLine.md for the chosen VIEW.
+        //◆               Only Locate accepts an empty selection.
         //◆               Evidence restricts --role to AdmittedStill or VideoOutput.
         private static RuntimeInvocation ParseReview(string[] arguments)
         {

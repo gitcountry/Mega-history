@@ -79,7 +79,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return RefusedExit;
         }
 
-        //◆ Invariant:    Read only the selected mode's inputs from the COMMAND-LINE.md deployment table. Use the
+        //◆ Invariant:    The deployment table in Contract.Interface___RuntimeCommandLine.md limits the inputs.
+        //◆               Read only those of the selected mode. Use the
         //◆               program's internal profile and derive stage locations through the startup port. Retired
         //◆               settings provide no override.
         private static RuntimeDeployment ReadDeployment(RuntimeMode mode, IStartupPaths paths)
