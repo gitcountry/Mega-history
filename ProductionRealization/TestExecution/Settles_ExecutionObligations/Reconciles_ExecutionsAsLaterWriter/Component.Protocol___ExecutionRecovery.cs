@@ -152,20 +152,15 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             try
             {
                 ReconcileAnswer answer = Pass(request.Binding, control, work, cut, cancellation, tenure);
-                //◆ Invariant:    The one ordinary point this writer gives its single-writer authority back. It
-                //◆               runs inside this pass's own reservation and before the slot is released, so no
-                //◆               competing pass can take this course between the close and the custody clear.
                 //◇ Reason:
-                //◇   Choice:     Release here rather than at process exit.
-                //◇   Because:    The gate that witnesses the runner's release needs the origin's Commands
-                //◇               exclusion actually gone, which process exit supplies far too late.
+                //◇   Choice:     Release inside this pass's own reservation and before its slot is released,
+                //◇               not at process exit.
+                //◇   Because:    No competing pass can then take the course between close and custody clear,
+                //◇               and the gate witnessing the release needs that exclusion actually gone.
                 return Relinquished(request.Binding, control, answer, tenure, cut, cancellation);
             }
             finally
             {
-                //◆ Invariant:    The pass slot is released on the course this entry holds now. A boundary that
-                //◆               gave the entry its next course moved that slot with it, and one that cleared
-                //◆               the entry leaves nothing to release.
                 _custody.ReleasePass(request.Binding, tenure.Held);
             }
         }
@@ -193,8 +188,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             bool closeOwed;
             bool attemptHeld;
             _custody.Reproducible(binding, control, out closeOwed, out attemptHeld);
-            //◆ Precondition: Run no ordinary arm on a course that owes its boundary close. One stream may
-            //◆               already be gone while the other stayed writable, so that close is resumed first.
             if (closeOwed) return Relinquishing(binding, control, attemptHeld, tenure, cut, cancellation);
             return Classified(binding, control, work, opened, cut, cancellation, tenure);
         }
@@ -524,8 +517,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                         //◆               recovery reply was lost.
                         if (row.RecordingClosed != null && recordingClosed == null)
                             recordingClosed = row.RecordingClosed;
-                        //◆ Invariant:    The first accepted handoff stands, whichever writer bound it, so one
-                        //◆               already durable is never authored again under another key.
                         if (row.Handoff != null && handoff == null) handoff = row.Handoff;
                         if (row.Lifecycle != null && lifecyclesHeld < capacity)
                         {
@@ -694,9 +685,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         {
             //◇ Reason:
             //◇   Choice:     Complete the closure here even on an already finalized record.
-            //◇   Because:    A finalization stands on a logically closed recording, and releasing physical
-            //◇               streams is not that fact. That record already holds its closure, so this is a
-            //◇               read of the durable fact rather than a second one.
+            //◇   Because:    That record already holds its closure, so this is a read of the durable fact.
             if (folded.AcceptedTerminal != null)
             {
                 ReconcileAnswer unclosed = Closed(binding, control, work, folded,
@@ -757,7 +746,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             if (closed.Status != FactWriteStatus.Committed && closed.Status != FactWriteStatus.Existing)
                 return Answer(ReportedWrite(closed.Status), true, "the record did not accept the recovered capture closure");
 
-            //◆ Invariant:    A refused or uncertain closure never reaches this arm.
             tenure.Arm = ReleasableArm.CapturedClosure;
             return Pending(ReconcilePending.JobsPending, "the recovered capture closed; jobs follow from its next read");
         }
@@ -1454,16 +1442,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             FoldedCommands folded, TerminalBasis basis, ObservationTime stamp, MonotonicCut cut,
             CancellationToken cancellation)
         {
-            //◆ Invariant:    An accepted closure is reused verbatim from the folded Commands prefix, including
-            //◆               its writer, basis and observation. That is also the restart path, because it is
-            //◆               read back from the prefix rather than from any memory of this process.
+            //◆ Invariant:    An accepted closure is reused verbatim from the folded prefix, writer, basis and
+            //◆               observation included, which is also the restart path.
             if (folded.RecordingClosed != null)
             {
-                //◆ Duty:
-                //◆   When:       The fold proves the exact row under this writer's own key and observation.
-                //◆   Actor:      This closure arm.
-                //◆   Do:         Discharge the remembered observation; any other key or observation
-                //◆               discharges nothing. Keeping it would veto this boundary for ever.
+                //◆ Invariant:    Only the exact row under this writer's own key and observation discharges
+                //◆               the remembered one; keeping it would veto this boundary for ever.
                 ObservationTime remembered = _custody.TryReadClosure(binding);
                 if (remembered != null && SameClosure(folded.RecordingClosed, remembered, binding))
                     _custody.ReleaseClosure(binding, control);
@@ -1484,17 +1468,13 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         }
 
         //◇ Reason:
-        //◇   Choice:     Author a deterministic identity and no value of this pass's own.
-        //◇   Because:    An exact retry then answers Existing, no changed payload can arise under that key
-        //◇               and no clock of this pass enters it. Claiming no Evidence prefix is also what lets
-        //◇               a restarted pass bind it on an already finalized record, whose own prefix is
-        //◇               reachable only through a seal that already ran.
+        //◇   Choice:     Author a deterministic identity, and claim no Evidence prefix of this pass's own.
+        //◇   Because:    An exact retry then answers Existing under that key, and claiming no prefix is
+        //◇               what lets a restarted pass bind it on an already finalized record.
         private ReconcileAnswer Handed(ExecutionBinding binding, IRecordWork work, RecordOpenAnswer opened,
             FoldedCommands folded, MonotonicCut cut, CancellationToken cancellation, out bool recovered)
         {
             recovered = false;
-            //◆ Invariant:    A handoff already standing is left as it is, and only this writer's own
-            //◆               recovered row marks a tenure this pass may end.
             if (folded.Handoff != null)
             {
                 recovered = Recovered(binding, opened, folded);
@@ -1510,10 +1490,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return null;
         }
 
-        //◆ Meaning:
-        //◆   From:       True for the handoff standing in this prefix.
-        //◆   Warrants:   It is the row this recovery authors: its own deterministic identity, the terminal
-        //◆               these facts elected, and the accepted activation's own host.
         private static bool Recovered(ExecutionBinding binding, RecordOpenAnswer opened, FoldedCommands folded)
         {
             HandoffFact handoff = folded.Handoff;
@@ -1524,12 +1500,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 && SameParticipant(handoff.Host, opened.Activation.Host);
         }
 
-        //◆ Precondition: Requires this writer's own recovered handoff, one of the two releasable branches,
-        //◆               and custody's own permission.
-        //◆ Duty:
-        //◆   Actor:      The ending pass.
-        //◆   Do:         Select the branch this pass actually took, never the owed name those branches share
-        //◆               with arms that keep their course, and give up only the record course.
+        //◆ Invariant:    Selected by the branch this pass actually took, never by the owed name those
+        //◆               branches share with arms that keep their course.
         private ReconcileAnswer Relinquished(ExecutionBinding binding, IRecordControl control,
             ReconcileAnswer answer, PassTenure tenure, MonotonicCut cut, CancellationToken cancellation)
         {
@@ -1542,12 +1514,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             IRecordCommands madeCommands = null;
             IRecordCapture madeCapture;
             IRecordWork madeWork = null;
-            //◆ Precondition: Establish the usable replacement first, and only where a retained attempt has
-            //◆               to cross. A factory that hands nothing back leaves this entry as it was.
-            //◇ Reason:
-            //◇   Choice:     Construct it first and drop it unopened if the close then fails.
-            //◇   Because:    Construction acquires no native resource, so a course custody never took holds
-            //◇               nothing.
+            //◆ Invariant:    Construction acquires no native resource, so a replacement built before the
+            //◆               close and dropped unopened on failure leaves this entry exactly as it was.
             if (attemptHeld)
             {
                 _courses.Create(out made, out madeCommands, out madeCapture, out madeWork);
@@ -1561,15 +1529,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return answer;
         }
 
-        //◆ Duty:
-        //◆   Actor:      The pass that finds its own boundary close owed.
-        //◆   Do:         Ask that close again before any ordinary work on the course, reading and appending
-        //◆               nothing on the way, and ask nothing at all when no replacement can be had.
-        //◆ Invariant:    The answer is Pending either way and discloses the custody that actually remains.
         //◇ Reason:
         //◇   Choice:     Ask the close even once the cut has ended.
-        //◇   Because:    Closing a handle this component already holds is its owned cleanup. The cut is
-        //◇               handed to the course, which bounds its own waits with it.
+        //◇   Because:    Closing a handle this component already holds is its owned cleanup.
         private ReconcileAnswer Relinquishing(ExecutionBinding binding, IRecordControl control, bool attemptHeld,
             PassTenure tenure, MonotonicCut cut, CancellationToken cancellation)
         {
@@ -1596,19 +1558,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     + " due for whatever it still owes");
         }
 
-        //◆ Meaning:
-        //◆   From:       Pending naming native custody alone.
-        //◆   Warrants:   This execution still holds native custody.
-        //◆   Excludes:   Any arm of recovery's own work: nothing of the record was read or appended for it.
         private static ReconcileAnswer Owing(string reason)
         {
             return new ReconcileAnswer(ReconcileStatus.Pending,
                 ImmutableArray.Create(ReconcilePending.NativeCustodyOwed), true, reason);
         }
 
-        //◆ Invariant:    Drops only the custody disclosure, because this pass's own close ended the one
-        //◆               native custody this execution held. The owed arm, its order and the reason stay the
-        //◆               pass's own.
         private static ReconcileAnswer Released(ReconcileAnswer answer)
         {
             if (answer.Pending.IsDefault)
@@ -1620,10 +1575,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return new ReconcileAnswer(answer.Status, Exact(owed, kept), false, answer.Reason);
         }
 
-        //◆ Meaning:
-        //◆   From:       An equal identity and an equal instant in the same clock domain.
-        //◆   Warrants:   The accepted row carries this remembered observation, because the record keys that
-        //◆               row under one identity and conflicts on any difference.
         private static bool SameClosure(RecordingClosure accepted, ObservationTime remembered,
             ExecutionBinding binding)
         {
@@ -3088,19 +3039,14 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
 
         //◆ Meaning:
         //◆   From:       CapturedClosure or MaterializationPending.
-        //◆   Warrants:   This pass's end is a lawful tenure boundary: a capture closure it appended itself
-        //◆               over already-folded membership, or established membership whose materialization no
-        //◆               holder of this writer advances.
+        //◆   Warrants:   This pass's end is a lawful tenure boundary.
         //◆   Excludes:   Unestablished membership, which a later pass of this tenure could still establish.
         private enum ReleasableArm { None, CapturedClosure, MaterializationPending }
 
-        //◆ Scope:
-        //◆   Owns:       What one pass established about its own tenure: the branch it took, whether its own
-        //◆               recovered handoff stands, and the course this entry holds now.
         //◇ Reason:
-        //◇   Choice:     Carry it in and start it claiming nothing.
+        //◇   Choice:     Carry one per-pass record in, started claiming nothing.
         //◇   Because:    Every early return of every arm is then covered by construction rather than by
-        //◇               threading, and the boundary reads the actual branch rather than the answer's text.
+        //◇               threading three out facts through six methods.
         private sealed class PassTenure
         {
             internal PassTenure(IRecordControl control) { Held = control; }

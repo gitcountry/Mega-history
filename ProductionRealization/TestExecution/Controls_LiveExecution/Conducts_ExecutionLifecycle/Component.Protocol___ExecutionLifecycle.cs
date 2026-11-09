@@ -137,12 +137,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                     SettlementAnswer settled = ReadPredecessorSettlement(predecessor, request.Cut, cancellation);
                     if (settled == null || settled.Status != SettlementStatus.Settled)
                     {
-                        //◆ Duty:
-                        //◆   Actor:      This owner.
-                        //◆   Do:         Hand the departed predecessor's owed work over once and still
-                        //◆               refuse this activation, in that order.
-                        //◆ Invariant:    This owner keeps no record of the handover, so a later refused
-                        //◆               successor hands the same owed work over again.
+                        //◆ Invariant:    No handover is recorded, so a later refused successor hands the same
+                        //◆               owed work over again, and no worker launch is claimed here at all.
                         //◇ Reason:
                         //◇   Choice:     Pass no idle bound for the predecessor.
                         //◇   Because:    Its frozen policy is not this activation's to read, and an existing
@@ -1802,8 +1798,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 null, _state.ReadAcceptedTerminal());
         }
 
-        //◆ Invariant:    Only an Owed answer whose single blocker is OriginWriterBusy names the retryable
-        //◆               refusal. A second blocker beside it, or any other blocker, keeps the plain one.
         private static RunActivationStatus UnsettledStatus(SettlementAnswer settled)
         {
             if (settled == null) return RunActivationStatus.PredecessorUnsettled;
@@ -1930,14 +1924,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             catch (Exception) { return null; }
         }
 
-        //◆ Meaning:
-        //◆   From:       True for this predecessor and answer.
-        //◆   Warrants:   Its exact host was observed gone, it reported a terminal identity of its own, and
-        //◆               the one and only thing its settlement owes is a handoff no writer has bound.
-        //◆   Excludes:   That the reported terminal is durable or verified. Only its presence is read here,
-        //◆               and the recovery owner validates the durable terminal before it authors anything.
-        //◆               A present origin writer, a live or unestablished host and any second blocker
-        //◆               beside the unbound handoff all answer false.
+        //◆ Invariant:    Only the presence of a reported terminal identity is read here, never its
+        //◆               durability or verification. The recovery owner validates the durable terminal
+        //◆               before it authors anything.
         private static bool Departed(RunnerPredecessor predecessor, SettlementAnswer settled)
         {
             return settled != null && settled.Status == SettlementStatus.Owed

@@ -140,8 +140,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             bool olderHeld = predecessor.Standing != PredecessorStanding.None && !string.Equals(predecessor.InvocationId, request.InvocationId, StringComparison.Ordinal);
             bool asked = false;
             bool decided = false;
-            //◆ Invariant:    True while the last valid answer of this exchange was the predecessor's held
-            //◆               origin writer.
             bool writerBusy = false;
             var activation = new RunActivationRequest(request.InvocationId, request.ExternalReferences, seconds >= 0,
                 seconds >= 0 ? new TimeSpan(seconds * TimeSpan.TicksPerSecond) : TimeSpan.Zero, soft >= 0, soft >= 0 ? (int)soft : 0,
@@ -156,10 +154,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 CutEnd ended = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
                 if (ended == CutEnd.Expired)
                 {
-                    //◆ Meaning:
-                    //◆   From:       An expired cut whose last valid answer was the held origin writer.
-                    //◆   Warrants:   The runner receives the unsettled-predecessor refusal in the exact words
-                    //◆               the one-shot arm uses.
                     if (writerBusy)
                     {
                         named = null;
@@ -204,11 +198,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                     }
                     //◆ Precondition: Decide this reply before any supplied binding reaches the gate, and
                     //◆               fail closed on any shape the contract does not permit for a wait.
-                    //◆ Duty:
-                    //◆   Actor:      Fixture endpoint.
-                    //◆   Do:         Leave the older gate exactly as it stands, then pause on the original
-                    //◆               activation cut and send the same invocation and payload again under a new
-                    //◆               correlation id.
                     //◇ Reason:
                     //◇   Choice:     Mark this exchange decided.
                     //◇   Because:    A known busy reply is then never counted as a lost activation, while a
@@ -246,7 +235,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                     }
                     if (answer.Status == RunActivationStatus.Uncertain || answer.Status == RunActivationStatus.Unavailable || answer.Status == RunActivationStatus.Expired)
                     {
-                        //◆ Invariant:    A later valid answer of another shape clears the held-writer latch.
                         writerBusy = false;
                         decided = true;
                         _pause.Pause(cut, cancellation);

@@ -489,17 +489,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return false;
         }
 
-        //◆ Meaning:
-        //◆   From:       True for this exact held course under this control.
-        //◆   Warrants:   Its tenure may be ended now: it owes no read cursor's close and holds no closure
-        //◆               observation, artifact or completion this record has not acknowledged.
-        //◆   Excludes:   Any permission to reclaim, seal, publish or decide media, and any statement about
-        //◆               what the encoder has produced. The two out facts are read out beside it.
         //◇ Reason:
-        //◇   Choice:     Judge the unacknowledged slots, and never the attempt key or its scratch.
+        //◇   Choice:     Judge only the unacknowledged slots, never the attempt key or its scratch.
         //◇   Because:    Each unacknowledged slot carries an observation read once, so a newer instant under
-        //◇               its fixed key would conflict for ever. The key and scratch instead travel to the
-        //◇               next tenure on this same entry.
+        //◇               its fixed key would conflict for ever. The key and scratch are re-derived and
+        //◇               travel to the next tenure on this same entry.
         internal bool Reproducible(ExecutionBinding binding, IRecordControl control, out bool closeOwed,
             out bool attemptHeld)
         {
@@ -523,15 +517,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return false;
         }
 
-        //◆ Precondition: Requires the reserving pass's own ending tenure, and a usable replacement course
-        //◆               whenever this entry still holds a media attempt.
-        //◆ Duty:
-        //◆   Actor:      The ending pass's custody.
-        //◆   Do:         Clear the entry on an observed both-closed answer with no attempt held, or keep that
-        //◆               attempt and give the entry the supplied unopened course. Refuse while a read cursor
-        //◆               owes its close.
-        //◆ Invariant:    Any other close answer changes nothing but the owed-close fact. The entry is
-        //◆               never swapped to null and a retained attempt is never lost.
+        //◆ Invariant:    An observed both-closed answer is the only one that ends a tenure here. Any other
+        //◆               changes nothing but the owed-close fact, the entry is never swapped to null, and a
+        //◆               retained attempt is never lost.
         //◇ Reason:
         //◇   Choice:     Let the reserved pass slot travel with the replacement course.
         //◇   Because:    Closing admission is not available to the pass ending its own tenure, so its own
@@ -673,11 +661,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             internal ObservationTime Closure { get; }
             internal RecordPrefix CleanupPrefix { get; }
             internal bool Withheld { get; }
-            //◆ Meaning:
-            //◆   From:       True on this entry.
-            //◆   Warrants:   Its boundary close was asked and not observed as both-closed, so one stream may
-            //◆               already be gone while the other stayed writable and that close is owed before
-            //◆               anything ordinary runs on this course again.
+            //◆ Invariant:    Its boundary close was asked and not observed as both-closed, so one stream may
+            //◆               be gone while the other stayed writable and that close is owed first.
             internal bool CloseOwed { get; }
 
             internal Held ClosingOwed(bool closeOwed)
@@ -686,9 +671,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     Attempt, Closure, CleanupPrefix, Withheld, closeOwed);
             }
 
-            //◆ Invariant:    The same entry keeps its binding and its held media attempt. The offers become
-            //◆               the new course's, the accepted open goes with the course that closed, the
-            //◆               boundary's own pass slot is kept, and the owed close is settled.
             internal Held Rebinding(IRecordControl control, IRecordCommands commands, IRecordWork work)
             {
                 return new Held(Binding, control, commands, work, PassReserved, null, null, null,
