@@ -47,7 +47,7 @@ Start here, then read only the relevant authorities:
 | What Mega must do | [Contract.Behavior___Product.md](Contract.Behavior___Product.md), then the reached operation contracts and their specification in source |
 | Where code belongs and what it may use | [Guide.Rules___SourceAndTests.md](Guide.Rules___SourceAndTests.md), source ownership/exclusions and actual project references |
 | What a test may claim, share and run | [Test design standards](Guide.Procedure___ChangeProofAndReview.md#test-design-standards), the owed case intent in each test home and [behavior research](#research-inputs) |
-| Why the necessary design is sufficient | [Engineering basis and minimal sufficiency](Guide.Procedure___ChangeProofAndReview.md#engineering-basis-and-minimal-sufficiency), with per-file applicability in [Source comments](Guide.Rules___SourceAndTests.md#source-comments-specification-and-rationale) |
+| Why the necessary design is sufficient | Each file's header, per [Source comments](Guide.Rules___SourceAndTests.md#source-comments-specification-and-rationale), plus [Owner-specific review considerations](Guide.Procedure___ChangeProofAndReview.md#owner-specific-review-considerations) |
 | How work advances and is reviewed | [Guide.Procedure___ChangeProofAndReview.md](Guide.Procedure___ChangeProofAndReview.md) |
 | Actual local commands and proof limits | [Commands](Guide.Procedure___ChangeProofAndReview.md#commands) |
 
