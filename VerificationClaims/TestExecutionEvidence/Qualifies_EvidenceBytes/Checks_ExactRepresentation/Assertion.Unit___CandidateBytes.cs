@@ -210,7 +210,23 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        //◇ JustifyNonobviousChoice:
+        [Fact]
+        public void Read_AnswersOverBound_WhenTheAllowedFileCannotFitInAByteArray()
+        {
+            using (var root = new OwnedCandidateRoot())
+            {
+                const long unrepresentable = 0x7FFFFFC8;
+                string file = root.WriteSparse("too-large.bin", unrepresentable);
+                Assert.Equal(unrepresentable, new FileInfo(file).Length);
+                CandidateRead read = new CandidateBytes(root.Path, new CountingClock(CountingClock.Never))
+                    .Read(file, unrepresentable, Cut, CancellationToken.None);
+                Assert.Equal(CandidateReadStatus.OverBound, read.Status);
+                Assert.Null(read.Bytes);
+                root.RequireExclusiveOpen(file);
+            }
+        }
+
+        //◇ Reason:
         //◇   Choice:     Give the successful twin one more clock observation.
         //◇   Because:    It can read the same file with exactly enough budget to complete.
         [Fact]
