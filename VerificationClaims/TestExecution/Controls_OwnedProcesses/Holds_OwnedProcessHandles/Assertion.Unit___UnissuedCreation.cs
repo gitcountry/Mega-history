@@ -75,6 +75,56 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.True(limited.IsClosed);
         }
 
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     End the original cut at the observation after a real signalled probe.
+        //◇   Because:    The limited handle refuses the kill. Two checks admit the zero-time probe, one before
+        //◇               requesting the kill and one after its refusal. The next reading classifies the signal.
+        [Fact]
+        public void SettleUnissued_KeepsTheSignalledProcessOwed_WhenItsFinalObservationLapsesOrWithdraws()
+        {
+            OwnedChildSetup child = Child();
+            SafeWaitHandle limited = Watch(child.Pid);
+            Assert.Equal(OwnedChildSetup.ExitCode, child.Finish().ExitCode);
+            Assert.Equal(OwnedChildSetup.ExitCode, LaunchedChild.ExitCodeWithin(limited, TimeSpan.Zero));
+            var clock = new SteppingClock();
+            var host = new NativeProcessHost(clock);
+            host.KeepUnissued(limited, IntPtr.Zero);
+            try
+            {
+                var lateCut = new MonotonicCut(clock.GetTimestamp(), Generous);
+                clock.LapseAt(clock.Reads + 3);
+                UnissuedSettlement late = host.SettleUnissued(UnissuedCourse.Stop, lateCut, CancellationToken.None);
+                Assert.Equal(UnissuedStatus.Owed, late.Status);
+                Assert.Equal(1, late.Kept);
+                Assert.False(limited.IsClosed);
+
+                using (var withdrawal = new CancellationTokenSource())
+                {
+                    var liveCut = new MonotonicCut(clock.GetTimestamp(), Generous);
+                    clock.WithdrawAt(clock.Reads + 3, withdrawal);
+                    UnissuedSettlement withdrawn = host.SettleUnissued(UnissuedCourse.Continue, liveCut, withdrawal.Token);
+                    Assert.True(withdrawal.IsCancellationRequested);
+                    Assert.Equal(UnissuedStatus.Owed, withdrawn.Status);
+                    Assert.Equal(1, withdrawn.Kept);
+                    Assert.False(limited.IsClosed);
+                }
+
+                var fresh = new MonotonicCut(clock.GetTimestamp(), Generous);
+                UnissuedSettlement settled = host.SettleUnissued(UnissuedCourse.Continue, fresh, CancellationToken.None);
+                Assert.Equal(UnissuedStatus.Settled, settled.Status);
+                Assert.Equal(0, settled.Kept);
+                Assert.True(limited.IsClosed);
+            }
+            finally
+            {
+                clock.LapseAt(long.MaxValue);
+                clock.WithdrawAt(long.MaxValue, null);
+                if (!limited.IsClosed)
+                    host.SettleUnissued(UnissuedCourse.Continue, new MonotonicCut(clock.GetTimestamp(), Generous),
+                        CancellationToken.None);
+            }
+        }
+
         [Fact]
         public void SettleUnissued_Release_ClosesAKeptIndependentCreation_NeverKillsIt_AndLeavesAStoppingOneKept()
         {
