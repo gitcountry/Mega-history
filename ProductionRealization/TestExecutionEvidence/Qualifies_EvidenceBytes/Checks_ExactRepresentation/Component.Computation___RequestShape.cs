@@ -1,4 +1,4 @@
-//◆ Checks byte ceiling, dimensions and binding before reading.
+//◆ Scope:        Checks byte ceiling, dimensions and binding before reading.
 //◆ Best-known arts: validate at boundary; bounded resource admission.
 //◇ Minimal sufficiency: rejects unsupported shapes early; no configurable validation engine.
 using Mega.SharedPrimitives.Binds_ContentBytes;
@@ -7,10 +7,6 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
 {
     internal static class RequestShape
     {
-        //◆ null when the request may reach a read; otherwise its refusal, in this order:
-        //◆  - no Bounds or a negative MaxBytes, or a MaxWidth or MaxHeight below 1: OverBound;
-        //◆  - no Binding, a negative length, or a digest that is not 64 lowercase hex characters: BindingMismatch;
-        //◆  - a bound length above MaxBytes: OverBound (the exact bytes could not be within the ceiling).
         internal static QualificationResult Check(QualificationRequest request)
         {
             RepresentationBounds bounds = request.Bounds;

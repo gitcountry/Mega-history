@@ -1,4 +1,4 @@
-//◆ Checks read outcome, length, byte bound and digest against the producer binding.
+//◆ Scope:        Checks read outcome, length, byte bound and digest against the producer binding.
 //◆ Best-known arts: content-addressed identity; fail-closed validation.
 //◇ Minimal sufficiency: one exact-byte check; a hash never stands in for format validation.
 using Mega.SharedPrimitives.Binds_ContentBytes;
@@ -8,12 +8,15 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
 {
     internal static class ExactBinding
     {
-        //◆ null when the read is Read, within Bounds.MaxBytes, and its length and SHA-256 equal the
-        //◆  producer binding; otherwise the answer, in this order:
-        //◆  - read OverBound: Refused OverBound; Changed: Unavailable with Changed; Expired: Expired; Unavailable, a
-        //◆    missing read or bytes disagreeing with the reported length: Unavailable (never a representation defect);
-        //◆  - no Bounds, or more bytes than MaxBytes: Refused OverBound;
-        //◆  - no Binding, another length, or a digest that is not the bytes' lowercase-hex SHA-256: BindingMismatch.
+        //◆ Meaning:
+        //◆   From:       A complete read within the request ceiling.
+        //◆   Warrants:   Null means its reported length and lowercase-hex SHA-256 match the producer binding.
+        //◆   Excludes:   A representation or decodability verdict.
+
+        //◇ Reason:
+        //◇   Choice:     Classify the read before checking the bound and digest.
+        //◇   Because:    A missing or inconsistent read is Unavailable. Changed remains retryable without a
+        //◇               representation defect.
         internal static QualificationResult Check(CandidateRead read, QualificationRequest request)
         {
             if (read == null) return QualificationAnswer.Unestablished(QualificationStatus.Unavailable, QualificationRefusal.None);

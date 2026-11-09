@@ -1,4 +1,4 @@
-//◆ Supplies ordered decoder/retirement facts, records inputs and stimulates after decode returns.
+//◆ Scope:        Supplies ordered decoder and retirement facts, records inputs and stimulates after decode returns.
 //◆ Best-known arts: coherent decoder-port substitute.
 //◇ Minimal sufficiency: no platform decode is claimed.
 using System;
@@ -36,7 +36,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             return _facts;
         }
 
-        //◆ answers the scripted retirements in order and repeats the last one.
+        //◆ Invariant:    After the scripted retirement answers are exhausted, later calls repeat the last answer.
         public DecodeRetirement Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             Retirements++;

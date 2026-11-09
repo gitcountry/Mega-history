@@ -1,16 +1,29 @@
-//◆ Inspect bounded JPEG framing and declared dimensions without native decoding or byte qualification.
+//◆ Scope:        Inspect bounded JPEG framing and declared dimensions without native decoding or byte qualification.
 //◆ Best-known arts: functional core; bounds before allocation; one representation-rule owner.
 //◇ Minimal sufficiency: Capture and Encoder receive one pure check instead of platform decoding or duplicate parsers.
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
 {
     public interface IJpegFramingRules
     {
-        //◆ None rejects no framing or declared bound; it never certifies decodability or invents unknown dimensions:
-        //◆  - empty bytes are Truncated; not starting SOI (FF D8) is Malformed; not ending EOI (FF D9) is
-        //◆    Truncated, whatever a lenient decoder would render;
-        //◆  - a frame header (SOF0-SOF15 except DHT, JPG, DAC) before the first SOS over Bounds' width or height
-        //◆    is OverBound without decoding; finding none leaves DimensionsKnown false, refusing nothing.
-        //◆ Borrow bytes synchronously without retaining or mutating them; the caller keeps them stable until return.
+        //◆ Precondition:
+        //◆   Requires:   Keep the borrowed bytes stable until Inspect returns.
+        //◆   By:         The caller.
+
+        //◆ Duty:
+        //◆   Actor:      The framing rule.
+        //◆   Do:         Borrow the bytes synchronously without retaining or mutating them.
+
+        //◆ Meaning:
+        //◆   From:       A framing answer of None.
+        //◆   Warrants:   The inspected framing and declared bounds were accepted. An absent frame header leaves
+        //◆               DimensionsKnown false.
+        //◆   Excludes:   Decodability or dimensions that were never declared.
+
+        //◆ Meaning:
+        //◆   From:       The bounded marker read.
+        //◆   Warrants:   Empty bytes or missing terminal EOI (FF D9) are Truncated. Missing initial SOI (FF D8) is
+        //◆               Malformed. A frame header before the first SOS (SOF0–SOF15 except DHT, JPG and DAC) exceeding
+        //◆               width or height is OverBound.
         JpegFrameCheck Inspect(byte[] bytes, RepresentationBounds bounds);
     }
 }
