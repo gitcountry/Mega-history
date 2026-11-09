@@ -1,8 +1,6 @@
 //◆ Scope: Checks real later-writer job rebuild, publication and confirmed release of record custody.
 //◆ Best-known arts: public-composition cooperation test; real append log; crash-consistent later-writer rebuild.
-//◇ Minimal sufficiency: the existing owned record course plus the two public boxes. The record is real throughout,
-//◇ including every read and every later composition; the artifact-without-completion cases add one test-only
-//◇ forwarding boundary that withholds a single completion submission before any write, and no substitute record.
+//◇ Minimal sufficiency: real Record and Recovery, with one test-side refusal before a completion write.
 using System;
 using System.Collections.Immutable;
 using System.IO;
