@@ -402,6 +402,26 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 ReconcileAnswer closed = recovery.Retire(Cut(), CancellationToken.None);
                 retired = true;
                 Assert.Equal(ReconcileStatus.Settled, closed.Status);
+
+                ActivationRead readable = record.Read.ReadActivation(root, binding, Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, readable.Status);
+                Assert.NotNull(readable.Commands);
+                string evidencePath = Path.Combine(rootPath, binding.ExecutionId, "evidence.mrf");
+                using (var tail = new FileStream(evidencePath, FileMode.Append, FileAccess.Write, FileShare.None))
+                    tail.WriteByte(0);
+                SourceRead damaged = record.Read.ReadSources(root, binding, Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Incomplete, damaged.Status);
+                Assert.Equal(RecordFault.IncompleteTail, damaged.Fault);
+                Assert.Null(damaged.Evidence);
+                Assert.NotNull(damaged.Commands);
+                Assert.Equal(readable.Commands.End, damaged.Commands.End);
+                Assert.Equal(readable.Commands.ChainDigest, damaged.Commands.ChainDigest);
+
+                SettlementAnswer withoutEvidence = observer.ReadSettlement(
+                    Settlement(binding, terminal.Identity), CancellationToken.None);
+                Assert.Equal(SettlementStatus.Settled, withoutEvidence.Status);
+                Assert.Equal(SettlementBasis.Discharged, withoutEvidence.Basis);
+                Assert.Empty(withoutEvidence.Blockers);
             }
             catch (Exception primary)
             {

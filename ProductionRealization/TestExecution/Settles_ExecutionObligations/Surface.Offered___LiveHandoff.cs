@@ -9,12 +9,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
     {
         //◆ ReadSettlement [REQ-017, REQ-034]
         //◆ BoundInference:
-        //◆   From:       Discharged
-        //◆   Warrants:   The valid origin handoff names the expected durable terminal. The exact original host was
-        //◆               Exited or NotPresent, and the origin writer was excluded at this Commands prefix. Unknown or
-        //◆               Alive cannot discharge. The observation grants no lease.
-        //◆   LeavesOpen: Whether a later writer will append at the origin.
-        //◆ BoundInference:
+        //◆   From:       Discharged.
+        //◆   Warrants:   A valid origin handoff with the exact durable terminal identity expected, writer
+        //◆               exclusion on the bound Commands prefix, and the exact original host (PID and birth)
+        //◆               positively Exited or NotPresent. The observation does not open the Evidence stream.
+        //◆   LeavesOpen: Future origin writes. The exclusion is a transient observation, never a lease.
+        //◆ Meaning:
         //◆   From:       NeverActivated
         //◆   Warrants:   There was no activation expectation. The exact host was observed Exited and a readable source
         //◆               had no activation. NotPresent is not an exit observation. A missing source cannot establish no
