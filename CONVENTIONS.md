@@ -167,6 +167,7 @@ One rule covers every authored C# source: production, tests, TestFacilities and 
   - Composition and proof limits are stated as `◆` where they bind. Neither a stated limit nor a recorded result makes an unexecuted test coverage.
 - **Changes.**
   - An equivalent rewording or wrap is ordinary review.
+  - Before removing a rationale, check its causal basis. Keep a real causal trap, dependency assumption or test discriminator. Record why any obsolete or redundant rationale can go.
   - Removing or moving a fact records its disposition in the ordinary review evidence: duplicate → named home, non-promise detail, or moved → destination.
   - A change to responsibility, exclusion, guarantee or test-oracle meaning needs design review before dependents rely on it.
   - A comment is never rewritten to excuse code.
