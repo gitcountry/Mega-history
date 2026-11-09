@@ -3099,6 +3099,112 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
+        //◆ Scope:
+        //◆   Covers:     Real decode admission expiry with and without an already held published-file reader.
+        //◆   Excludes:   Expiry during an already acting Media Foundation read.
+        [Fact]
+        public void VerifyExisting_RetainsTheHeldReader_WhenNativeReadmissionExpires()
+        {
+            using (var roots = new OwnedEncoderRootsSetup())
+            {
+                Exception primary = null;
+                try
+                {
+                    const string frameName = "frames/frame-000000000001.jpg";
+                    const string locator = "videos/out.mp4";
+                    byte[] frame = roots.WriteOwnedJpeg(roots.InExecution("exec-a", frameName), 64, 48,
+                        Color.FromArgb(0x10, 0x90, 0xD0), Color.FromArgb(0xD0, 0x30, 0x10));
+                    WindowFact window = EncodeJobsTestData.Window("w1", "exec-a", 0L, 2500000L,
+                        EncodeJobsTestData.Frame(0L, frameName, frame.Length, OwnedEncoderRootsSetup.Digest(frame)));
+                    EncodeJob job = EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-1", "attempt-1",
+                        roots.ScratchLocator("attempt-1.mp4"), EncodeJobsTestData.ProductVideo(),
+                        EncodeJobsTestData.ProductCapture(), window);
+                    TimeProvider system = TimeProvider.System;
+                    MediaFoundationEncoder producer = roots.OwnedEncoder(system, new FramingRulesSubstitute());
+                    Produced(producer, system, job);
+                    Assert.Equal(EncoderRetirementStatus.Retired, producer.Retire(Cut(system, 120), CancellationToken.None).Status);
+                    byte[] publishedBytes = Published(roots, "exec-a", locator, job.ScratchLocator);
+                    string path = roots.InExecution("exec-a", locator);
+
+                    var clock = new ManualClock();
+                    var port = new ExpiringDecodePort(roots.OwnedEncoder(clock, new FramingRulesSubstitute()), clock);
+                    var slot = new EncodeJobSlot();
+                    var subject = new EncodingAttempt(port, null, null, slot, clock);
+                    VideoVerificationRequest Request(MonotonicCut cut, string attempt) =>
+                        new VideoVerificationRequest(job.Binding, job.Job, job.Windows, job.Specification, job.Capture,
+                            attempt, locator, cut);
+
+                    port.ExpireNextDecode();
+                    Assert.Equal(VideoProcessingStatus.Expired,
+                        subject.VerifyExisting(Request(Cut(clock), job.AttemptId), CancellationToken.None).Status);
+                    Assert.Equal(DecodeBackStatus.Expired, port.LastStatus);
+                    Assert.Null(slot.ReadActive());
+                    Assert.False(WriterSharingRefused(path));
+
+                    MonotonicCut firstCut = Cut(clock, 30);
+                    VideoProcessingAnswer paused = null;
+                    Exception callerFailure = null;
+                    using (FileOpenOplock hold = FileOpenOplock.Open(path))
+                    {
+                        var caller = new Thread(() =>
+                        {
+                            try { paused = subject.VerifyExisting(Request(firstCut, job.AttemptId), CancellationToken.None); }
+                            catch (Exception failure) { callerFailure = failure; }
+                        });
+                        caller.IsBackground = true;
+                        caller.Start();
+                        roots.OwnedThread(caller, "published verification caller");
+                        try { Assert.True(hold.WaitBreak(TimeSpan.FromSeconds(20)), "native open did not reach the oplock"); }
+                        finally { clock.Advance(firstCut.Bound); }
+                        Assert.True(caller.Join(TimeSpan.FromSeconds(20)), "verification did not return at its own cut");
+                        Assert.Null(callerFailure);
+                        Assert.Equal(VideoProcessingStatus.Pending, paused.Status);
+                        Assert.Equal(VideoPendingReason.NativeTail, paused.Pending);
+                    }
+                    Assert.True(SpinWait.SpinUntil(() =>
+                    {
+                        Thread.Sleep(10);
+                        return WriterSharingRefused(path);
+                    }, TimeSpan.FromSeconds(20)),
+                        "native decoder did not retain a deny-writer reader after the fixture released the oplock");
+                    EncodeJob held = slot.ReadActive();
+                    Assert.NotNull(held);
+
+                    port.ExpireNextDecode();
+                    VideoProcessingAnswer expired = subject.VerifyExisting(Request(Cut(clock), job.AttemptId),
+                        CancellationToken.None);
+                    Assert.Equal(DecodeBackStatus.Expired, port.LastStatus);
+                    Assert.Equal(VideoProcessingStatus.Expired, expired.Status);
+                    Assert.Null(expired.VerifiedOutput);
+                    Assert.True(WriterSharingRefused(path));
+                    Assert.Same(held, slot.ReadActive());
+
+                    int calls = port.DecodeCalls;
+                    Assert.Equal(VideoProcessingStatus.Busy,
+                        subject.VerifyExisting(Request(Cut(clock), "another-attempt"), CancellationToken.None).Status);
+                    Assert.Equal(calls, port.DecodeCalls);
+                    VideoProcessingAnswer completed = subject.VerifyExisting(Request(Cut(clock), job.AttemptId),
+                        CancellationToken.None);
+                    Assert.Equal(VideoProcessingStatus.Verified, completed.Status);
+                    Assert.Equal(locator, completed.VerifiedOutput.Locator);
+                    Assert.Equal(publishedBytes.LongLength, completed.VerifiedOutput.Content.Length);
+                    Assert.Equal(OwnedEncoderRootsSetup.Digest(publishedBytes), completed.VerifiedOutput.Content.Sha256);
+                    Assert.Null(slot.ReadActive());
+                    Assert.False(WriterSharingRefused(path));
+                    Assert.Equal(VideoRetirementStatus.Retired, subject.Retire(Cut(clock), CancellationToken.None).Status);
+                }
+                catch (Exception thrown) { primary = thrown; }
+                roots.Settle(primary);
+            }
+        }
+
+        private static bool WriterSharingRefused(string path)
+        {
+            try { using (File.Open(path, FileMode.Open, FileAccess.Write, FileShare.Read)) { } }
+            catch (IOException failure) when ((failure.HResult & 0xffff) == 32) { return true; }
+            return false;
+        }
+
         //◆ Scope:        Observe the elapsed-first pre-native refusal of absent frozen specification or capture terms.
         [Fact]
         public void Begin_MissingFrozenSpecificationIsTheDeclaredRefusalNotANullDereference()
