@@ -122,6 +122,10 @@ logical binding from its own header, then checks requested execution/activation.
 Portable-copy reads retain original source identity/digests without rewriting
 headers, copying back or requiring the original physical path. A copy never
 proves origin writer release and never authorizes recovery, repair or writing.
+On Windows, extract the archive under a short local path. If a deeply nested
+copy cannot resolve a known binding, copy the complete data tree to a short
+path, point `MEGA_DATA_ROOT` at that copy and retry with the same execution
+and activation IDs. Preserve the execution directories and their contents.
 
 ## Final waiting
 
