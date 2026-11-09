@@ -21,7 +21,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
 
         internal bool ActivateExceedsTheFrameBound;
         internal bool ExecuteExceedsTheFrameBound;
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Let a case declare a recorded timeout's body undecodable while its kind stays Timeout.
         //◇   Because:    Kind here follows the recorded value's type, so no recorded value can otherwise present a
         //◇               Timeout header whose body refuses to decode. The real codec does present that shape: a

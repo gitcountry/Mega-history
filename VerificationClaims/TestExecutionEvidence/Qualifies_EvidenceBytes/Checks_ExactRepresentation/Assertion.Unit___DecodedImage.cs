@@ -118,7 +118,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(Ample), CancellationToken.None));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Ask a started decoder to decode again after its retirement observation lapsed.
         //◇   Because:    Expired reports only that this observation could not establish the join. Decoded is the
         //◇               measured answer a still-admitting decoder gives, so it separates closed admission from an
@@ -145,7 +145,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal(DecodeRetirement.Retired, retired);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Repeated retirement requests to the same healthy started decoder, before and after an observed
         //◆               join.
         //◆   Warrants:   Each request answers from its own cut and token even when the previous join is established.

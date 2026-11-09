@@ -23,7 +23,7 @@ namespace Mega.Tests.ProductGoals
         //◆ Scope:        Native mode and argument admission before source work, including the Live PID and
         //◆               start-ticks ceilings, the bounded one-line refusal on stderr and a silent healthy
         //◆               follow-up. Preserve separate exit meanings.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use no arguments and an unknown reserved flag with a sentinel value, plus one literal each
         //◇               just over the Live PID and start-ticks ceilings.
         //◇   Because:    All four refuse before root work. Empty stdout and omission of the actual sentinel preserve
@@ -399,7 +399,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       Normal single-process exit 0 where the real fixed 64-item dispatch window cannot hold
+        //◆   Covers:     Normal single-process exit 0 where the real fixed 64-item dispatch window cannot hold
         //◆               every quiet folder in one page, so a genuine second page is read, plus a positive 500 ms
         //◆               idle argument reaching a quiet complete census.
         //◆   Excludes:   MEGA_DISPATCH_WINDOW_ITEMS, which this run never sets: the dispatch window is the fixed
@@ -421,21 +421,19 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       One launch of the actual shipping worker over a staged state whose owner finalized
+        //◆   Covers:     One launch of the actual shipping worker over a staged state whose owner finalized
         //◆               its record and departed before its first publication row. The worker publishes the
         //◆               finalized row's own accepted pair, binds the handoff its dead owner never bound, and
         //◆               its exit course retires the course so the origin's Commands writer is released.
         //◆   Excludes:   That this case killed the original process, and any claim about killing one. The
         //◆               worker recovers a staged state. The host observation is substituted.
-        //◆ Meaning:
-        //◆   From:       The recorded exit code 1.
-        //◆   Warrants:   The separately tracked worker-latch defect: a Settled reconcile still discloses the
-        //◆               custody it held while acting, the worker latches that for the whole drain, and its
-        //◆               entry maps a latched disclosure to 1.
-        //◆   Excludes:   A healthy worker exit. An agreed final course needing a healthy code stays red.
+        //◆ BoundInference:
+        //◆   From:       The worker’s recorded exit code 1.
+        //◆   Warrants:   This course observed an unsuccessful worker exit. A course requiring exit 0 stays red.
+        //◆   LeavesOpen: Whether the earlier disclosed custody still remained at worker exit.
         //◆ Invariant:    Normal single-process completion inside the bound is asserted before any outcome of
         //◆               the run is read, so no timeout and no forced cleanup can pass.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Substitute only the host observation, and stage a sample rather than a window.
         //◇   Because:    A real reading of a fabricated identity would answer the same absence and establish
         //◇               nothing more, and the real reading is WindowsCounters' own claim. The sample
@@ -478,7 +476,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.Empty(RowsOf(seed, CommandFactKind.Publication));
                 Assert.Empty(RowsOf(seed, CommandFactKind.Handoff));
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Freeze IDLE_MS at zero for this launch.
                 //◇   Because:    One complete census is then the whole drain.
                 CommandRun run = command.Run(command.CompleteEnvironment(), 120000,
@@ -520,7 +518,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.Null(handoff.Evidence);
                 Assert.Equal(RecordFault.Unestablished, handoff.EvidenceFault);
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       WriterExcluded observed independently after that process exited.
                 //◆   Warrants:   No writer holds this execution's own Commands file, and the handoff is
                 //◆               readable there.
@@ -528,7 +526,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(ReleaseReadStatus.WriterExcluded, release.Status);
                 Assert.NotNull(release.Handoff);
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Settled and Discharged from the real release observer over that same record.
                 //◆   Warrants:   The predecessor a successor would be refused for is settled.
                 LiveObligationsOffer live = ExecutionObligationsBox.CreateLive(TimeSpan.FromSeconds(30),
@@ -574,7 +572,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Invariant:    Creates nothing, reports no creation and invents no process identity.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Supply a launch port that creates nothing.
         //◇   Because:    The public foreground offer also builds a kick, which this case never asks for, so
         //◇               its honest answer is the refusal of a composition with no independent image.
@@ -588,11 +586,10 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       NotPresent for exactly the identity asked about.
         //◆   Warrants:   The authorized absence the release observer requires.
-        //◆   Excludes:   An exit, and anything at all about this machine. The exit code and occurrence stay
-        //◆               unestablished, because this reading established neither.
+        //◆   LeavesOpen: Whether this process exited and what its exit code was.
         private sealed class DepartedHostReading : IHostObservation
         {
             private readonly ProcessRef _host;
@@ -618,7 +615,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       Real FinalWait report creation with exact exit text and a second CreateNew refusal at the same
+        //◆   Covers:     Real FinalWait report creation with exact exit text and a second CreateNew refusal at the same
         //◆               path.
         //◆   Excludes:   Adopting an existing report or creating its parent.
         [Fact]

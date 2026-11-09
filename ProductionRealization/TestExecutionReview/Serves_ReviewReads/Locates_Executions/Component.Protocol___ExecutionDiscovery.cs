@@ -133,7 +133,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             return this.limits.SourcePageFacts > 0 && this.limits.SourcePageBytes > 0;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A refused answer.
         //◆   Warrants:   Both item and unreadable sets are unknown. The answer establishes no clean traversal.
         private static LocateAnswer NoAnswer(LocateStatus status, LocateContinuation after)

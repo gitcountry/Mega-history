@@ -15,7 +15,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◆ Invariant:    Each admission takes the next identity of its own, distinct from the peer's frame-ID string,
     //◆               which the peer may repeat, and meaningful only while that admission is the open one. An
     //◆               admission names at most one dispatched operation, by invocation or by binding.
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       The most recent recorded write.
     //◆   Warrants:   One bounded diagnostic that a later refusal can replace. The runner witnesses a received
     //◆               End terminal by naming it in AwaitRelease.
@@ -118,10 +118,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         //◆   Actor:      Outstanding requests.
         //◆   Do:         Report the open admission that validly dispatched exactly that operation, with its frame ID
         //◆               and its own admission identity. Report nothing otherwise.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       No reported admission.
         //◆   Warrants:   No open request dispatches that operation now.
-        //◆   Excludes:   Closure, which the caller reads from the latch, and any delivery standing.
+        //◆   LeavesOpen: The closure latch and any delivery standing.
         internal bool TryResolveDispatch(string invocationId, ExecutionBinding binding, out string requestId, out long dispatch)
         {
             lock (_gate)

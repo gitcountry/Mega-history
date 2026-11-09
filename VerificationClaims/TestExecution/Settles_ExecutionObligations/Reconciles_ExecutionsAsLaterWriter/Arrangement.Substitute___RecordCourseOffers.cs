@@ -737,10 +737,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Owns:       Record each whole handoff asked for, in order, and refuse one with no identity or no
+        //◆   Covers:     Record each whole handoff asked for, in order, and refuse one with no identity or no
         //◆               terminal basis.
         //◆   Excludes:   Every other judgement the real Record makes about this fact.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Model no Evidence-prefix precondition.
         //◇   Because:    This writer claims no Evidence extent, so the real prefix law never engages.
         public FactWriteAnswer BindRecoveredHandoff(HandoffFact handoff, MonotonicCut cut,

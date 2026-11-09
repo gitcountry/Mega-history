@@ -152,7 +152,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             try
             {
                 ReconcileAnswer answer = Pass(request.Binding, control, work, cut, cancellation, tenure);
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Release inside this pass's own reservation and before its slot is released,
                 //◇               not at process exit.
                 //◇   Because:    No competing pass can then take the course between close and custody clear,
@@ -682,7 +682,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             RecordOpenAnswer opened, SourceRead sources, FoldedEvidence evidence, FoldedCommands folded,
             ObservationTime stamp, MonotonicCut cut, CancellationToken cancellation, PassTenure tenure)
         {
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Complete the closure here even on an already finalized record.
             //◇   Because:    That record already holds its closure, so this is a read of the durable fact.
             if (folded.AcceptedTerminal != null)
@@ -1297,7 +1297,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             RecordPrefix finalCommands = sources.FinalizedCommands;
             if (sources.Finalized == null)
             {
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Ask for no closure here.
                 //◇   Because:    The ending at the entry to this settlement already made it durable.
                 FactWriteAnswer bound = work.Finalize(new FinalizedFact(Identity("finalized", binding), basis,
@@ -1454,7 +1454,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     _custody.ReleaseClosure(binding, control);
                 return null;
             }
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Keep the original closure observation through same-tenure retries.
             //◇   Because:    A newer instant under this one fixed key is a different payload, which the
             //◇               record would conflict on for ever.
@@ -1468,7 +1468,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return null;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Author a deterministic identity, and claim no Evidence prefix of this pass's own.
         //◇   Because:    An exact retry then answers Existing under that key, and claiming no prefix is
         //◇               what lets a restarted pass bind it on an already finalized record.
@@ -1530,7 +1530,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return answer;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Ask the close even once the cut has ended.
         //◇   Because:    Closing a handle this component already holds is its owned cleanup.
         private ReconcileAnswer Relinquishing(ExecutionBinding binding, IRecordControl control, bool attemptHeld,
@@ -3034,13 +3034,13 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       CapturedClosure or MaterializationPending.
-        //◆   Warrants:   This pass's end is a lawful tenure boundary.
-        //◆   Excludes:   Unestablished membership, which a later pass of this tenure could still establish.
+        //◆   Warrants:   This pass reached a lawful tenure boundary.
+        //◆   LeavesOpen: Any unresolved membership that a later pass could establish.
         private enum ReleasableArm { None, CapturedClosure, MaterializationPending }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Carry one per-pass record in, started claiming nothing.
         //◇   Because:    Every early return of every arm is then covered by construction rather than by
         //◇               threading three out facts through six methods.

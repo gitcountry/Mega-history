@@ -95,7 +95,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         }
 
         //◆ Scope:
-        //◆   Owns:       Bind the requested folder to the execution its own authenticated bytes name: a lawful copy at
+        //◆   Covers:     Bind the requested folder to the execution its own authenticated bytes name: a lawful copy at
         //◆               a new physical root still discovers its original binding, ASCII case aliasing still resolves,
         //◆               and another execution's genuine closed stream placed under this folder is refused.
         //◆   Excludes:   Locate's folder traversal and any Review cursor, which keep their own homes.
@@ -133,7 +133,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(arrangement.RootPath, copied.Commands.Binding.Root.Identity);
                 Assert.NotEqual(copyPath, copied.Commands.Binding.Root.Identity);
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Request the same folder by its uppercase execution text.
                 //◇   Because:    Record folds ASCII execution-ID case into one folder, so an exact-ordinal comparison
                 //◇               here would refuse a lawful request this Record itself can write and open.
@@ -179,7 +179,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         }
 
         //◆ Scope:
-        //◆   Owns:       Read a dense real prefix under item and byte limits.
+        //◆   Covers:     Read a dense real prefix under item and byte limits.
         //◆   Excludes:   A heap or memory-residency measurement.
         [Fact]
         public void ReadNext_BoundsFactsAndBytesWithoutWholeHistoryMaterialization()

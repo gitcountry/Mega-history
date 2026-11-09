@@ -16,19 +16,18 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         //◆   LeavesOpen: Whether a later writer will append at the origin.
         //◆ BoundInference:
         //◆   From:       NeverActivated
-        //◆   Warrants:   additionally no activation expectation at all, an actually observed Exited host and a
-        //◆               readable source holding no activation row.
-        //◆   Excludes:   NotPresent is never a death and never a never-activated witness, and an absent source
-        //◆               is no proof that no activation existed.
+        //◆   Warrants:   There was no activation expectation. The exact host was observed Exited and a readable source
+        //◆               had no activation. NotPresent is not an exit observation. A missing source cannot establish no
+        //◆               activation.
         //◆ Invariant:    Exactly one named blocker travels with an unsettled answer.
-        //◆ Meaning:
-        //◆   From:       OriginWriterBusy, the only blocker of an unsettled answer a caller may read again.
-        //◆   Warrants:   some writer holds the exact origin now, after that host was observed gone, so a
-        //◆               caller that reads again reads only on it and within its own existing cut.
-        //◆   Excludes:   a handoff, a release or a promise of one. HandoffNotBound, TerminalNotDurable,
-        //◆               TerminalMismatch and OriginalHostMayStillWrite answer this execution's durable facts
-        //◆               or an unestablished observation, and neither they nor an absent or Unavailable
-        //◆               answer is read again here.
+        //◆ BoundInference:
+        //◆   From:       OriginWriterBusy.
+        //◆   Warrants:   A writer now holds the exact origin after that host was observed gone.
+        //◆   LeavesOpen: Whether later settlement will establish handoff or release.
+        //◆ Duty:
+        //◆   When:       An unsettled answer names OriginWriterBusy.
+        //◆   Actor:      Handoff reader.
+        //◆   Do:         Re-read only on this blocker and within the existing cut.
         //◆ Scope:
         //◆   Covers:     original live source release and handoff only.
         //◆   Excludes:   foreground cleanup, terminal delivery, evidence completeness, background completion and

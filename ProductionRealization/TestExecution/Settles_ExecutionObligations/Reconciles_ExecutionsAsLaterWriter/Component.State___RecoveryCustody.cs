@@ -489,7 +489,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return false;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Judge only the unacknowledged slots, never the attempt key or its scratch.
         //◇   Because:    Each unacknowledged slot carries an observation read once, so a newer instant under
         //◇               its fixed key would conflict for ever. The key and scratch are re-derived and
@@ -520,7 +520,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆ Invariant:    An observed both-closed answer is the only one that ends a tenure here. Any other
         //◆               changes nothing but the owed-close fact, the entry is never swapped to null, and a
         //◆               retained attempt is never lost.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Let the reserved pass slot travel with the replacement course.
         //◇   Because:    Closing admission is not available to the pass ending its own tenure, so its own
         //◇               slot must not refuse the clear it asked for.

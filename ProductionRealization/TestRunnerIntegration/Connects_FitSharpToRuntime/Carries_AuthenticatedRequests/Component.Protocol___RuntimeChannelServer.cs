@@ -94,17 +94,13 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         //◆               write cut and offer it as the first answer for that same dispatch's frame ID, without
         //◆               waiting for dispatch or storage. Wake outside the state lock only if it won. Apply the same
         //◆               envelope bound and Undelivered rule.
-        //◆ Meaning:
-        //◆   From:       NoOutstanding.
-        //◆   Warrants:   No script operation of that identity is dispatching now — the runner may be idle or already
-        //◆               in its own cleanup — or another answer already won it.
-        //◆   Excludes:   Delivery, non-delivery or a terminal's durability.
+        //◆               ScriptStopAnswer in Value.Data___RunControl defines what admission establishes.
         public ScriptStopAnswer AnswerTimeout(ScriptStopRequest request)
         {
             var cut = new MonotonicCut(_time.GetTimestamp(), _exchangeBudget);
             string frameId;
             long dispatch;
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Resolve the dispatch, encode outside the state lock, then admit against that same
             //◇               admission. Read the closure latch only when nothing resolved.
             //◇   Because:    The reply's frame ID and envelope bound are known only after resolution, and the answer

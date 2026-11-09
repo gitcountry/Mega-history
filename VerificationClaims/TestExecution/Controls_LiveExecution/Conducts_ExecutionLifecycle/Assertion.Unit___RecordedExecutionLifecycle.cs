@@ -352,17 +352,17 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         private static readonly TimeSpan CallerBound = TimeSpan.FromSeconds(30);
 
         //◆ Scope:
-        //◆   Owns:       A predecessor whose exact host is gone and whose settlement owes only an unbound handoff
+        //◆   Covers:     A predecessor whose exact host is gone and whose settlement owes only an unbound handoff
         //◆               has that owed work handed over once, carrying its own binding and no idle bound, while
         //◆               this activation is refused and acquires nothing. Every other unsettled shape, including
         //◆               a held origin writer, hands nothing over.
         //◆   Excludes:   That a worker was actually launched. The kick port is substituted here; the real
         //◆               request-to-launch is ForegroundWorkerKickUnitTest's own claim.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Vary only the settlement's status and blockers and the predecessor's reported terminal.
         //◇   Because:    Each row is one reason a departed owner's work may not be taken over, and the handover
         //◇               must name the predecessor's own execution rather than this refused activation.
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     LiveReleaseObservation's own answers.
         //◇   Fact:       A predecessor with no exact host identity answers OriginalHostMayStillWrite, never
         //◇               HandoffNotBound, so no row scripts an absent host beside that blocker.
@@ -398,7 +398,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(2, arranged.Host.KickCalls);
             }
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       A single OriginWriterBusy blocker.
             //◆   Warrants:   The retryable refusal, and no handover: a writer that is present is no departed
             //◆               owner, so there is no owed work a later writer could take.
@@ -421,7 +421,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Refuses(unhanded, LifecycleValues.UnreleasedPredecessor(),
                     RunActivationStatus.PredecessorUnsettled);
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       An unbound handoff beside a predecessor that reported no terminal identity.
             //◆   Warrants:   No handover: without that identity nothing names the terminal a later writer would
             //◆               hand over, and the activation-acknowledgement residue stays outside this fix.
@@ -431,7 +431,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 RunActivationStatus.PredecessorUnsettled);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Give each row its own lifecycle, predecessor and scripted settlement.
         //◇   Because:    A kick counted on a shared subject could come from an earlier row.
         private static void Refuses(SettlementAnswer settled, RunnerPredecessor predecessor,
@@ -450,7 +450,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Scripted predecessor settlement variants.
         //◆   Warrants:   The exact predecessor request reaches the settlement port before record acquisition. Only
         //◆               Settled admits the new course.
@@ -2117,7 +2117,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         //◆   From:       One stop request reaching the scripted Enqueued port before its ending pass.
         //◆   Warrants:   The invocation, lapse observation, observed stop standing and unconfirmed terminal are
         //◆               carried. An admitted notice leaves the durable handoff's delivery standing None.
-        //◆   Excludes:   Runner receipt, first-answer arbitration or actual transport correlation.
+        //◆   LeavesOpen: Actual runner receipt, first-answer arbitration and transport correlation.
         [Fact]
         public void Deadline_AnswersRunnerTimeoutOnceWithKnownPersistence_AndRecordsNoEstablishedDelivery()
         {
@@ -2167,11 +2167,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The durable handoff after a lapsed deadline whose stop port gave each of its answers.
-        //◆   Warrants:   Only a gone channel establishes Undeliverable. An unmatched notice establishes nothing, the
-        //◆               same as an admitted one.
-        //◆   Excludes:   Delivered from any of them, and any claim about what the runner received.
+        //◆   Warrants:   Only ChannelGone records Undeliverable. Enqueued and NoOutstanding keep the standing None.
+        //◆   LeavesOpen: What the runner received.
         [Fact]
         public void Deadline_WhoseNoticeFoundNoOutstandingRequest_StillRecordsNoEstablishedDelivery_AndOnlyAGoneChannelIsUndeliverable()
         {
@@ -2181,7 +2180,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         }
 
         //◆ Scope:
-        //◆   Owns:       One lapsed deadline against the given stop answer, through release, reading the delivery
+        //◆   Covers:     One lapsed deadline against the given stop answer, through release, reading the delivery
         //◆               standing the real record course stored on the handoff.
         //◆   Excludes:   The notice's own contents, which the adjacent Enqueued case owns.
         private static TerminalDeliveryStanding DeliveryRecordedAfterTheDeadline(ScriptStopAnswer answered)
@@ -2198,13 +2197,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Meaning:
-        //◆   From:       The stop-request count after a lapsed deadline that a later End also observes, and after an
-        //◆               End that is itself the first to observe one.
-        //◆   Warrants:   Only the admission close that actually performed the transition offers the notice, so the
-        //◆               runner is asked exactly once either way. The original deadline cause and the handoff's
-        //◆               known delivery standing survive the later End unchanged.
-        //◆   Excludes:   Which frame a channel would answer, which the channel server's own Unit owns.
+        //◆ BoundInference:
+        //◆   From:       The stop-request count after a lapsed deadline later observed by End, and after an End first
+        //◆               to observe it.
+        //◆   Warrants:   Exactly one notice is offered either way. The recorded deadline cause and delivery standing
+        //◆               survive the later End.
+        //◆   LeavesOpen: Which frame the channel would answer, proved in the channel server’s Unit.
         [Fact]
         public void Deadline_OffersTheNoticeOnlyOnTheAdmissionCloseThatPerformedIt_WhetherTheTimerOrEndObservesTheLapse()
         {
@@ -2220,7 +2218,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(TerminalDeliveryStanding.None, Assert.Single(timerFirst.Record.Handoffs).Delivery);
             }
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Advance past the duration without firing the deadline's own wake.
             //◇   Because:    An End can reach the lapse first, and that call must still ask the runner once. A fix
             //◇               that only trusted the timer would leave this lapse unreported.
@@ -2236,7 +2234,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         }
 
         //◆ Scope:
-        //◆   Owns:       An activation whose original cut has really lapsed, with its ending answers scripted and
+        //◆   Covers:     An activation whose original cut has really lapsed, with its ending answers scripted and
         //◆               the deadline's own wake delivered only when asked for.
         //◆   Excludes:   Any ending pass; the caller drives that.
         private static void LapseTheDeadline(LifecycleUnderTest arranged, bool fireTheWake)

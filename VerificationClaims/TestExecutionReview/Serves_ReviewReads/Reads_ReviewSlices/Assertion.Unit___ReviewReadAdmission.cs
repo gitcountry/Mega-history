@@ -1315,8 +1315,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Null(unknownAssessments.Assessed.FrozenSoftFailureMaximum);
         }
 
-        //◆ Scope:
-        //◆   Owns:       Compare publication matching the finalized pair against a configured report whose
+        //◆ Scope:        Compare publication matching the finalized pair against a configured report whose
         //◆               Commands prefix differs and a later report in each scope whose Evidence prefix alone
         //◆               differs, then a both-null Evidence pair that still matches on Commands alone.
         [Fact]
@@ -1457,8 +1456,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(oversizedSource.CommandOpens + oversizedSource.EvidenceOpens, oversizedSource.Closes);
         }
 
-        //◆ Scope:
-        //◆   Owns:       Return a partial overview when Commands close is owed and Evidence is never opened. Check
+        //◆ Scope:        Return a partial overview when Commands close is owed and Evidence is never opened. Check
         //◆               the undiscarded Commands failure rows, the nested failure page's own honest unknown
         //◆               total and matching Partial/IoFailure standing, retained custody, and a healthy fresh
         //◆               consumer whose nested total is established once Evidence is actually read.

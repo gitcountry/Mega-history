@@ -300,14 +300,13 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Qualified from the warm call and Unavailable from the next one on the same bytes.
         //◆   Warrants:   The late qualification is refused. Qualified needs measured native facts, so at base this
         //◆               exact call had been accepted after retirement answered.
-        //◆   Excludes:   A count of physical native submissions; a body that decoded and discarded answers the same.
-        //◆               Non-submission rests on the gated source in Component.Mechanism___DecodedImage, which
-        //◆               answers Unavailable under its gate before publishing work or starting an owner.
-        //◇ Reason:
+        //◆   LeavesOpen: Whether native decode work was submitted. A decode with a discarded answer would look the
+        //◆               same.
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Warm the real decoder, then retire it at the existing after-read seam with a lapsed cut.
         //◇   Because:    Only a started owner makes retirement answer Expired, the one standing that could leave
         //◇               decoder admission open while this qualification is already past its entry check.

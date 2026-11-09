@@ -191,7 +191,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       Seal over exactly the extent the caller supplies, through the owner's public port.
+        //◆   Covers:     Seal over exactly the extent the caller supplies, through the owner's public port.
         //◆   Excludes:   Any judgement of that extent. The record's own prerequisites decide.
         internal FactWriteAnswer Finalize(FinalizedFact finalized)
         {
@@ -231,7 +231,7 @@ namespace Mega.Tests.ProductGoals
             return rows;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Probe the origin's own writer-strict exclusion over the current accepted extent.
         //◇   Because:    It is the one read that distinguishes a released origin from a held one.
         internal ReleaseRead ReleasedHandoff()

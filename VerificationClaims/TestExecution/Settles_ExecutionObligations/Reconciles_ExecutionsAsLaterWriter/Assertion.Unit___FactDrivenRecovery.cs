@@ -601,7 +601,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(), Assessed(),
                 new ScriptedWorkFiles(), cleanup, encoder, qualifier);
             Reached(recovery, Request(Binding("exec-01", "activation-01")));
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Two courses, the first of them already closed.
             //◆   Warrants:   This pass reached its releasable branch and gave its own course back, and the
             //◆               media attempt it still holds crossed to a replacement constructed unopened.
@@ -1369,10 +1369,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Owns:       A pass owing only accepted materialization gives its record course back, keeps no
+        //◆   Covers:     A pass owing only accepted materialization gives its record course back, keeps no
         //◆               retained binding and discloses no custody, and the next pass takes a fresh course.
         //◆   Excludes:   Any media claim. This arrangement establishes no self identity, so it names no attempt.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Follow the released row with an owed read cursor, an unacknowledged closure and a held
         //◇               completion pair.
         //◇   Because:    The first is the custody predicate refusing. The other two answer something that is
@@ -1442,10 +1442,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Single(holdingPair.ReadRetainedBindings());
         }
 
-        //◆ Scope:
-        //◆   Owns:       With no terminal standing in this fold, no closure and no handoff is authored and the
+        //◆ Scope:        With no terminal standing in this fold, no closure and no handoff is authored and the
         //◆               course is kept, even on the arm that would otherwise end a tenure.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Fold one admitted command and no cause at all, so the policy elects nothing.
         //◇   Because:    The ending needs the durable terminal and the durable activation, and the boundary
         //◇               needs this writer's own handoff. Neither exists here, so the fix must not fire.
@@ -1472,9 +1471,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.True(owed.NativeCustodyOwed);
         }
 
-        //◆ Scope:
-        //◆   Owns:       A live writer's own handoff in this prefix is left untouched and the course is kept.
-        //◇ Reason:
+        //◆ Scope:        A live writer's own handoff in this prefix is left untouched and the course is kept.
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Fold a handoff under the live writer's own digest identity.
         //◇   Because:    Without the recovered-identity restriction every ordinary pending video in the root
         //◇               would close and replay its own Commands prefix on every pass.
@@ -1504,9 +1502,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.True(kept.NativeCustodyOwed);
         }
 
-        //◆ Scope:
-        //◆   Owns:       Unestablished job membership keeps the course even though the handoff is bound.
-        //◇ Reason:
+        //◆ Scope:        Unestablished job membership keeps the course even though the handoff is bound.
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Script a union that establishes no membership.
         //◇   Because:    The boundary follows the arm this pass took, not the owed name that arm shares with
         //◇               the releasing ones.
@@ -1531,10 +1528,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.True(unresolved.NativeCustodyOwed);
         }
 
-        //◆ Scope:
-        //◆   Owns:       A close that observed one stream leaves the course held and owing it, the next pass
+        //◆ Scope:        A close that observed one stream leaves the course held and owing it, the next pass
         //◆               resumes that close before any ordinary work, and both-closed clears the entry.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Script a partial close and then a both-closed one.
         //◇   Because:    A half-closed course may have lost Evidence while Commands stayed writable, so no
         //◇               ordinary arm may run on it first.
@@ -1578,10 +1574,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(1, offers.Created[1].Opens);
         }
 
-        //◆ Scope:
-        //◆   Owns:       A fold of the exact closure under this writer's own key and observation discharges the
+        //◆ Scope:        A fold of the exact closure under this writer's own key and observation discharges the
         //◆               remembered one; a closure under any other key discharges nothing.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Lose the first closure's acknowledgement, then fold a foreign key before the real one.
         //◇   Because:    Only a matching identity and instant may clear the slot that would otherwise veto
         //◇               this course's own boundary for ever.
@@ -1626,10 +1621,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Owns:       Check a scripted retained tail reuses the exact attempt key and scratch across this
+        //◆   Covers:     Check a scripted retained tail reuses the exact attempt key and scratch across this
         //◆               course's own tenure boundary, appending nothing of that job.
         //◆   Excludes:   Continued work by a retained native session.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Let the first pass give its course back and the second open a fresh one.
         //◇   Because:    The attempt travels with the entry, so one native session stands and the scratch is
         //◇               named once.
@@ -1651,19 +1646,17 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(video.Encodes[0].AttemptId, video.Encodes[1].AttemptId);
             Assert.Equal(video.Encodes[0].ScratchLocator, video.Encodes[1].ScratchLocator);
             Assert.Single(files.Scratches);
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       One course taken at the start and one replacement per releasing pass.
-            //◆   Warrants:   Each pass reached the same releasable branch and gave its own course back,
-            //◆               and the retained attempt crossed each boundary on a course constructed
-            //◆               unopened. The third course is that last replacement, still unopened.
-            //◆   Excludes:   A second course for one pass, and any reopening of a course already closed.
+            //◆   Warrants:   Each release crossed to exactly one new unopened course and did not reopen a closed
+            //◆               course. The third course is the last unopened replacement.
             Assert.Equal(1, offers.Created[0].Closes);
             Assert.Equal(3, offers.Created.Count);
             Assert.Equal(1, offers.Created[1].Opens);
             Assert.Equal(1, offers.Created[1].Closes);
             Assert.Equal(0, offers.Created[2].Opens);
             Assert.Empty(offers.Created[2].Appends);
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Expect the ending pair on both courses.
             //◇   Because:    This home's record read is a static script, so the second tenure folds nothing the
             //◇               first one wrote and is asked for that pair again.
@@ -3147,7 +3140,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             return ImmutableArray.Create(rows);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Name the approved ending once and prepend it to each expected sequence.
         //◇   Because:    Every Settling prefix latches a terminal and carries no closure or handoff, so
         //◇               that pair is the first thing such a pass appends, before any arm that defers.
@@ -3161,7 +3154,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             return rows;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A prefix that already holds this writer's own accepted closure.
         //◆   Warrants:   Only the handoff is authored. The closure arm proves the exact row under its own
         //◆               key and reuses it verbatim rather than appending a second one.

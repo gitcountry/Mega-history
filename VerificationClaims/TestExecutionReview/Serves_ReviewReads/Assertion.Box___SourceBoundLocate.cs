@@ -90,7 +90,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         }
 
         //◆ Scope:
-        //◆   Owns:       Replay a continuation emitted for a real, space-containing, unreadable folder name, then
+        //◆   Covers:     Replay a continuation emitted for a real, space-containing, unreadable folder name, then
         //◆               replay a second continuation emitted for the real dotted name it reaches, before a final
         //◆               healthy page completes the composed Box's traversal.
         //◆   Excludes:   The native mechanism's own byte/ordinal resume behavior, proved at its own scope.

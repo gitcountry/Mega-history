@@ -315,7 +315,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
     }
 
     //◆ Scope:
-    //◆   Owns:       Control when the test enters the real writer, on the lifecycle write or the command admission.
+    //◆   Covers:     Control when the test enters the real writer, on the lifecycle write or the command admission.
     //◆   Excludes:   Owning either write or its answer.
     internal sealed class HeldLifecycleWrite : IRecordCommands
     {

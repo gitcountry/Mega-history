@@ -2592,7 +2592,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         //◆ Scope:
-        //◆   Owns:       Refuse all four authored command rows on a genuine retained V6 recovery course, for its own
+        //◆   Covers:     Refuse all four authored command rows on a genuine retained V6 recovery course, for its own
         //◆               retained admission as well as a new one, leaving its bytes and its own-layout reader
         //◆               intact, while the same authored admission commits on a current live course.
         //◆   Excludes:   Every other row family, which has its own builder, and any unsupported historical layout
@@ -2648,7 +2648,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 CommandReference retainedCommand = retainedRow.Fact.Command.Admission.Reference;
                 ProtectedCommandMeaning retainedAuthored = retainedRow.Fact.Command.Admission.Meaning;
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Contrast the retained reference with one this course never admitted.
                 //◇   Because:    Invalid separates the shared format guard from the earlier prerequisite, attempt
                 //◇               and binding refusals, so this pair establishes that each sibling reached the guard
@@ -2750,7 +2750,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Hand-authored retained V4 admission layout.
         //◇   Fact:       The 160-byte fixture has TextContent and no attribute, probe, single-observation, comparison
         //◇               or polarity fields. The current writer did not generate these bytes.
@@ -3758,7 +3758,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         //◆ Scope:
-        //◆   Owns:       Refuse a staged pair whose two prefixes carry identical execution and activation strings but
+        //◆   Covers:     Refuse a staged pair whose two prefixes carry identical execution and activation strings but
         //◆               two different original roots, before any stage file or folder exists, while each origin's
         //◆               own pair still copies and rebinds through ordinary ReadSources.
         //◆   Excludes:   Payload membership and the caller's own stage removal.
@@ -3863,7 +3863,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         //◆ Scope:
-        //◆   Owns:       Call Close from the instrumented copy append and check the held slots leave another
+        //◆   Covers:     Call Close from the instrumented copy append and check the held slots leave another
         //◆               execution's work independent.
         //◆   Excludes:   A kernel-held copy.
         [Fact]

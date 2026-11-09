@@ -25,7 +25,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         private static readonly TimeSpan ExchangeBudget = TimeSpan.FromSeconds(7);
         private static readonly ProcessRef Peer = new ProcessRef(55, new DateTimeOffset(2026, 10, 25, 8, 0, 0, TimeSpan.Zero), null);
         private static readonly ExecutionBinding Named = new ExecutionBinding(new StorageRoot("r"), "e1", "a1");
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Let the foreign binding differ from Named only in its activation.
         //◇   Because:    A field-by-field match is the claim, and sharing root and execution isolates it.
         private static readonly ExecutionBinding Foreign = new ExecutionBinding(new StorageRoot("r"), "e1", "a2");
@@ -369,7 +369,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(1, h.Connection.Notified);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Build the one Execute payload that carries a binding with the real codec.
         //◇   Because:    Both literal Execute vectors carry no binding, and this correlation claim needs the frame's
         //◇               own decoded binding. The codec's own Unit owns those exact bytes; this case only needs a
@@ -382,7 +382,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             return new PayloadCodec(4096).EncodeExecute(new ExecuteRequest(binding, "not-on-wire", line)).ToArray();
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hold an authored line's dispatch and name its exact decoded binding, with a stop ID that is
         //◇               not the frame ID and a foreign binding that differs only in activation.
         //◇   Because:    Lifecycle supplies the invocation and the binding, never the frame ID. Only the channel
@@ -428,12 +428,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(1, h.Connection.Notified);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A held End, then a held AwaitRelease, each carrying the very binding the stop names.
-        //◆   Warrants:   Neither cleanup frame is ever named for an out-of-band script timeout, so the notice finds
-        //◆               no dispatch and the runner's own cleanup answer still wins that frame.
-        //◆   Excludes:   Any claim about the lifecycle's choice to offer a notice at all, which its own Unit owns.
-        //◇ Reason:
+        //◆   Warrants:   Neither cleanup frame admits the script timeout. Each ordinary cleanup answer wins its frame.
+        //◆   LeavesOpen: Whether Lifecycle offers a notice, proved in its own Unit.
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Name the stop with the exact binding both literal cleanup vectors carry.
         //◇   Because:    A refusal from a mismatched binding would prove nothing. The refusal must come from the
         //◇               frame's kind being cleanup, not from its identity.
@@ -476,7 +475,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(1, releasing.Connection.Notified);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hold Activate inside run control and name only the invocation its payload carried, while
         //◇               naming the very binding that activation is about to publish as the control.
         //◇   Because:    The channel cannot know the binding until Activate returns, so a binding-only rule would
@@ -506,12 +505,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(1, h.Connection.Notified);
         }
 
-        //◆ Meaning:
-        //◆   From:       A held Execute whose payload published no binding, and an answered malformed End whose
-        //◆               admission is still open.
-        //◆   Warrants:   No stop is associated with either frame, and the ordinary answer still wins its own frame.
-        //◆   Excludes:   Any claim about a well-formed Execute carrying its activation's binding, which the shipping
-        //◆               fixture always sends.
+        //◆ BoundInference:
+        //◆   From:       A held Execute without a decoded binding and an answered malformed End whose admission is
+        //◆               still open.
+        //◆   Warrants:   Neither frame is associated with a stop, and the ordinary answer wins its own frame.
+        //◆   LeavesOpen: What happens to a well-formed Execute carrying its activation’s binding.
         [Fact]
         public void AnswerTimeout_AssociatesNeitherAFrameThatPublishedNoBindingNorARefusedUndispatchedOne()
         {
@@ -543,7 +541,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(EndStatus.Refused, new PayloadCodec(4096).DecodeEndAnswer(refusal.Reply.Payload).Status);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hold dispatch past its full budget on the run-control rendezvous and move the case clock.
         //◇   Because:    A receipt-stamped write cut would already be spent. Assert a fresh delivery cut while keeping
         //◇               the dispatch cut and first-answer ownership. No sleep or native timing is needed.

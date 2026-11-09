@@ -3147,7 +3147,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Ask for the literal extreme even dimensions whose unchecked 64-bit BGRA product wraps to a
         //◇               negative value, beside neighbours whose product stays positive and above the array bound.
         //◇   Because:    A preflight that multiplies in place refuses the neighbours and admits the wrapping pair, so

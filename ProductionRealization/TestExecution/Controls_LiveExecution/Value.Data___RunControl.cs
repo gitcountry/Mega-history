@@ -375,16 +375,16 @@ namespace Mega.TestExecution.Controls_LiveExecution
         public TerminalSnapshot Terminal { get; }
     }
 
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Enqueued.
-    //◆   Warrants:   The notice won first-answer admission on the named operation's own dispatched frame.
-    //◆   Excludes:   A transport write, runner receipt or any established terminal delivery.
-    //◆ Meaning:
+    //◆   Warrants:   The notice won first-answer admission on the named operation’s own dispatched frame.
+    //◆   LeavesOpen: Whether the channel wrote it, the runner received it, or terminal delivery was established.
+    //◆ BoundInference:
     //◆   From:       NoOutstanding.
-    //◆   Warrants:   No script operation of that identity is dispatching now — the runner may be idle or already in
-    //◆               its own cleanup — or another answer already won it.
-    //◆   Excludes:   Established delivery and established non-delivery alike.
-    //◆ Meaning:
+    //◆   Warrants:   No open frame could accept this as the operation’s first answer. The runner may be idle, in
+    //◆               cleanup or already answered.
+    //◆   LeavesOpen: Whether delivery or non-delivery was established.
+    //◆ BoundInference:
     //◆   From:       ChannelGone.
     //◆   Warrants:   Admission closed after peer-channel loss, so this answer is undeliverable.
     public enum ScriptStopAnswer { Enqueued, NoOutstanding, ChannelGone }

@@ -646,7 +646,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆ Precondition: The frozen NV12 dimensions must be positive and even, and the BGRA buffer of width x height x
         //◆               4 bytes must fit a .NET array of at most int.MaxValue bytes. Capture terms must be present and
         //◆               positive. Missing specification or terms are refused elapsed-first before native opening.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Compare the width by height product against int.MaxValue divided by four, never the product
         //◇               times four.
         //◇   Because:    Both admissible dimensions reach int.MaxValue, so their product times four overflows signed

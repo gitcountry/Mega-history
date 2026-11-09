@@ -138,7 +138,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                     {
                         //◆ Invariant:    No handover is recorded, so a later refused successor hands the same
                         //◆               owed work over again, and no worker launch is claimed here at all.
-                        //◇ Reason:
+                        //◇ JustifyNonobviousChoice:
                         //◇   Choice:     Pass no idle bound for the predecessor.
                         //◇   Because:    Its frozen policy is not this activation's to read, and an existing
                         //◇               shared worker keeps the bound it was launched with.
@@ -1382,13 +1382,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //◆   Actor:      Lifecycle.
         //◆   Do:         Send the runner's timeout answer without waiting on blocked dispatch or record I/O. Report
         //◆               only terminal durability actually known at that instant.
-        //◆ Meaning:
-        //◆   From:       The stop port's answer.
-        //◆   Warrants:   ChannelGone establishes that this answer is Undeliverable. Enqueued and NoOutstanding
-        //◆               establish no delivery at all, so the standing stays None.
-        //◆   Excludes:   Delivered from an admitted answer, from a completed transport write or from the absence of
-        //◆               an outstanding request. Only an actual runner acknowledgement could witness that, and this
-        //◆               exchange has no such route.
+        //◆               Interpret the stop result under ScriptStopAnswer in Value.Data___RunControl.
         private void AnswerRunnerTimeout(ActivationSnapshot activation, BrowserInterveneAnswer intervened,
             ObservationTime observed)
         {
@@ -1516,10 +1510,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 }
                 if (!handoffOwed)
                 {
-                    //◆ Meaning:
+                    //◆ BoundInference:
                     //◆   From:       A kick of finite durable handoff.
-                    //◆   Warrants:   An attempt to dispatch, with Busy admitting nothing.
-                    //◆   Excludes:   Settlement of the handed-off work or a wait for it before release.
+                    //◆   Warrants:   An attempt to dispatch. Busy admitted no dispatch.
+                    //◆   LeavesOpen: Whether the handed-off work settled.
                     KickOwedWorkQuietly(activation.Binding, FrozenWorkerIdleBound(activation));
                     RecordCloseAnswer closed = CloseRecordQuietly(cut, cancellation);
                     recordCloseOwed = closed == null || !closed.CommandsClosed || !closed.EvidenceClosed;

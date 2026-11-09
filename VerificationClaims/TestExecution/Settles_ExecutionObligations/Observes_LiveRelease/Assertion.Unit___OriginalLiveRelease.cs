@@ -166,7 +166,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Script a held origin for a host observed gone, then for a live host and an
         //◇               unestablished identity.
         //◇   Because:    Only a positively gone host reaches the origin read, so a live or unreadable
@@ -207,7 +207,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(unknown.Blockers));
             Assert.Equal(new[] { "sources", "host" }, ports.Calls);
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Finish on the same gone host with the origin's writer excluded.
             //◇   Because:    The refusals above are then the origin read's own answers rather than an
             //◇               arrangement that could never settle.
@@ -219,7 +219,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             Assert.Empty(settled.Blockers);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Arrange a copied pair with the original binding and digest and leave the origin host live.
         //◇   Because:    A readable copy cannot establish origin release. The strict origin probe must distinguish it.
         [Fact]

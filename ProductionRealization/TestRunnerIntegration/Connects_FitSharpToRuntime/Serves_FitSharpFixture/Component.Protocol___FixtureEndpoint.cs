@@ -198,7 +198,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                     }
                     //◆ Precondition: Decide this reply before any supplied binding reaches the gate, and
                     //◆               fail closed on any shape the contract does not permit for a wait.
-                    //◇ Reason:
+                    //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Mark this exchange decided.
                     //◇   Because:    A known busy reply is then never counted as a lost activation, while a
                     //◇               later transport loss keeps its own uncertainty handling.

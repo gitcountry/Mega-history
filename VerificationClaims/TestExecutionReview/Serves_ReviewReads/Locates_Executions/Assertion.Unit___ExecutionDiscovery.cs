@@ -134,7 +134,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
         }
 
         //◆ Scope:
-        //◆   Owns:       A native page that stops before reading (here, Unavailable) carries its own tentative,
+        //◆   Covers:     A native page that stops before reading (here, Unavailable) carries its own tentative,
         //◆               unexamined AfterFolder. Discovery must keep the last name actually passed through
         //◆               DiscoverActivation instead, then a healthy retry over that preserved key must still reach
         //◆               the tentative name rather than skip it forever.
@@ -195,7 +195,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
         }
 
         //◆ Scope:
-        //◆   Owns:       No name has yet been committed to the cursor when the very first header read expires.
+        //◆   Covers:     No name has yet been committed to the cursor when the very first header read expires.
         //◆   Excludes:   Expiry after at least one name is already committed, covered above.
         [Fact]
         public void LocateExecutions_EmitsNoContinuationWhenExpiryPrecedesAnyCommittedName()
@@ -221,7 +221,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
         }
 
         //◆ Scope:
-        //◆   Owns:       Through the native folder mechanism, omit private leading-dot folders and retain an invalid
+        //◆   Covers:     Through the native folder mechanism, omit private leading-dot folders and retain an invalid
         //◆               ordinary name.
         //◆   Excludes:   A protocol retry from that invalid name.
         [Fact]

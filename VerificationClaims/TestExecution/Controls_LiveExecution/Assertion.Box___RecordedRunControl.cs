@@ -445,7 +445,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
 
                 try
                 {
-                    //◆ Meaning:
+                    //◆ BoundInference:
                     //◆   From:       The observed stop-port call before release of the append barrier.
                     //◆   Warrants:   The timeout path did not wait for a handoff or kick.
                     Assert.True(world.ScriptStop.Answered.Wait(System.TimeSpan.FromSeconds(10)));
@@ -469,7 +469,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                 //◆ BoundInference:
                 //◆   From:       One recorded port call after later ending passes.
                 //◆   Warrants:   The lifecycle did not request a second notice.
-                //◆   Excludes:   Delivery of either notice to a runner.
+                //◆   LeavesOpen: Receipt of the requested notice by a runner.
                 clock.Advance(System.TimeSpan.FromSeconds(1));
                 world.RunControl.AwaitRelease(
                     new AwaitReleaseRequest(world.Binding, null, world.Cut()), CancellationToken.None);

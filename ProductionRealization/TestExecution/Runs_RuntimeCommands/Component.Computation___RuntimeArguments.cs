@@ -45,7 +45,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆ Precondition: Exactly LaunchBootstrap.ArgumentCount arguments carrying the endpoint, positive PID,
         //◆               nonnegative UTC start ticks and a 64-character lowercase hex digest. Preserve these values for
         //◆               the private host.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use Int32 and the literal value of DateTimeOffset.MaxValue.Ticks.
         //◇   Because:    Bootstrap conversion uses those two ranges. The tick constant keeps this parser pure.
         private static RuntimeInvocation ParseLive(string[] arguments)

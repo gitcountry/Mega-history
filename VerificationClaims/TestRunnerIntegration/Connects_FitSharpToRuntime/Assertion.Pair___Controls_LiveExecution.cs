@@ -33,12 +33,12 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         private const string AfterOutage = "inv-pair-live-afteroutage";
         private const string RowDeadline = "inv-pair-live-rowdeadline";
         private const string AfterDeadline = "inv-pair-live-afterdeadline";
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     ExecutionLifecycle's own accepted override range.
         //◇   Fact:       20 seconds is the shortest execution duration the runtime accepts, so it is the least real
         //◇               elapsed time a case can wait for an actual deadline lapse.
         private const string ShortestDurationOverride = "20";
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Give the authored row and every bounded wait far more budget than that duration.
         //◇   Because:    The row's own exchange must still be waiting when the lapse arrives, and the shared 20s
         //◇               pairing budget could not promise that.
@@ -600,7 +600,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         }
 
         //◆ Scope:
-        //◆   Owns:       One real authenticated pipe, fixture, lifecycle and Record course where the runtime's own
+        //◆   Covers:     One real authenticated pipe, fixture, lifecycle and Record course where the runtime's own
         //◆               execution deadline answers the exact authored row frame still waiting on it, while that
         //◆               row's record command admission is held inside the live lifecycle. The released ordinary
         //◆               answer loses without replay and the durable handoff establishes no delivery. The same
@@ -609,15 +609,15 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         //◆               that same runner scope over its own host and pipe.
         //◆   Excludes:   A launched shipping host or any Product claim, a browser effect, and the typed valid or
         //◆               malformed timeout decode, which the fixture's own Unit owns.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     One real clock, TimeProvider.System, in every participant.
         //◇   Because:    The stimulus is the lifecycle's own elapsed-first lapse against the cut it retained, so no
         //◇               participant may answer from a second time domain.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hold the row at its record command admission rather than at the ending lifecycle write.
         //◇   Because:    The existing ending hold starts the ending first and asks the deadline to stop, so it could
         //◇               never present a waiting authored frame for a lapse to answer.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Author a timeout-reset row.
         //◇   Because:    This arrangement establishes no browser session and refuses any line effect, so only a
         //◇               runtime-local setting row reaches its record admission at all.
@@ -668,16 +668,16 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                                 throw new TimeoutException("the authored row activity did not join");
                         }
 
-                        //◆ Meaning:
-                        //◆   From:       The fixture's own answer to the frame it was still waiting on.
-                        //◆   Warrants:   The runtime's lapsed deadline won that exact dispatch's first answer, in the
-                        //◆               deadline's own words, and stopped the script without a second failure.
-                        //◆   Excludes:   Any claim that the runner process received it.
+                        //◆ BoundInference:
+                        //◆   From:       The fixture’s own answer to the frame it was still waiting on.
+                        //◆   Warrants:   The deadline won that exact dispatch’s first answer, in its own words, and
+                        //◆               stopped the script without a second failure.
+                        //◆   LeavesOpen: Receipt by the stock runner process.
                         Assert.Equal(ScriptRowStatus.Expired, row.Result.Status);
                         Assert.False(row.Result.ContinueScript);
                         Assert.Equal("Expired: the execution deadline answered this line", row.Result.Message);
 
-                        //◆ Meaning:
+                        //◆ BoundInference:
                         //◆   From:       The one authored line that reached run control.
                         //◆   Warrants:   The answered frame belonged to this invocation, whose identity is not the
                         //◆               frame ID the fixture generated, and no row was sent again.
@@ -685,7 +685,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                         Assert.Equal(RowDeadline, Assert.Single(deadlineHost.Served.Activations).InvocationId);
                         Assert.NotEqual(RowDeadline, dispatched.RequestId);
 
-                        //◇ Reason:
+                        //◇ JustifyNonobviousChoice:
                         //◇   Choice:     Use a direct run-control AwaitRelease, retried while it answers Owed, only
                         //◇               as the drain rendezvous for the answered row.
                         //◇   Because:    That row still holds this execution's one attempt slot and the channel's
@@ -705,7 +705,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                             + released?.Status + " blockers=" + (released == null ? "none"
                                 : string.Join(",", released.Blockers)) + " " + Course(deadlineHost));
 
-                        //◆ Meaning:
+                        //◆ BoundInference:
                         //◆   From:       One recorded deadline cause and one handoff for this execution.
                         //◆   Warrants:   The lapse was answered and recorded once. No second ending pass asked the
                         //◆               stop port again or bound a second handoff.
@@ -715,24 +715,19 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                             && fact.Lifecycle.Kind == LifecycleFactKind.Deadline));
                         Assert.Single(deadlineHost.Served.Executes);
 
-                        //◆ Meaning:
+                        //◆ BoundInference:
                         //◆   From:       The durable handoff of an execution whose live channel admitted the notice.
-                        //◆   Warrants:   An admitted answer establishes no delivery, so the record keeps None.
-                        //◆   Excludes:   Delivered from a real admitted notice, and Undeliverable from a channel that
-                        //◆               never went away.
+                        //◆   Warrants:   That admission left the recorded delivery standing None.
+                        //◆   LeavesOpen: Whether the runner received the notice.
                         HandoffFact handoff =
                             Assert.Single(commands.Where(fact => fact.Kind == CommandFactKind.Handoff)).Handoff;
                         Assert.Equal(TerminalDeliveryStanding.None, handoff.Delivery);
 
-                        //◆ Meaning:
-                        //◆   From:       The same fixture's own End and AwaitRelease frames, over this lapsed
-                        //◆               execution's own authenticated channel, after the drain rendezvous settled
-                        //◆               it.
-                        //◆   Warrants:   Cleanup frames reach a real release path: a decoded End answer carrying the
-                        //◆               elected terminal and a confirmed release, never the script deadline's own
-                        //◆               answer, and the fixture opens its next-test gate.
-                        //◆   Excludes:   That these frames drove the ending election; the rendezvous above did. The
-                        //◆               claim here is that a lapsed execution's cleanup is answered by cleanup.
+                        //◆ BoundInference:
+                        //◆   From:       The same fixture’s End and AwaitRelease frames after the authenticated
+                        //◆               execution’s drain rendezvous settled it.
+                        //◆   Warrants:   Cleanup returned the elected terminal and a confirmed release, and opened the
+                        //◆               next-test gate. These frames received cleanup answers.
                         ScriptEndAnswer cleanup = pairing.Fixture.EndExecution(new ScriptEndRequest(Budget),
                             CancellationToken.None);
                         Assert.True(cleanup.Status == ScriptEndStatus.Released, RowDeadline
@@ -744,7 +739,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                         Assert.False(Assert.Single(deadlineHost.Served.Ends).SupportedCompletionFailed,
                             RowDeadline + " reported the runtime's own deadline as a second completion failure");
 
-                        //◇ Reason:
+                        //◇ JustifyNonobviousChoice:
                         //◇   Choice:     Pair the successor to the same RunnerScope over its own host and pipe.
                         //◇   Because:    The next-test gate lives in that scope, so only reusing it shows the lapsed
                         //◇               predecessor actually released, the same way the held-ending case pairs its

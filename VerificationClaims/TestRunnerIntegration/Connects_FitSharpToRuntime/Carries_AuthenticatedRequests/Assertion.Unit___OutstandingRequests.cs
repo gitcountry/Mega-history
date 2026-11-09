@@ -187,7 +187,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.False(requests.TryResolveDispatch("inv-1", null, out frameId, out dispatch));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Vary one binding field at a time and cross the two scope kinds in both directions.
         //◇   Because:    ExecutionBinding carries no equality of its own, and a stop supplies an invocation and a
         //◇               binding together, so a match must come from the one identity the frame actually dispatched.
@@ -216,7 +216,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.False(binding.TryResolveDispatch(null, differing, out frameId, out dispatch));
             }
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       An open request whose decoded operation published no binding.
             //◆   Warrants:   No stop names it, so no unrelated frame is associated.
             var absent = new OutstandingRequests();
@@ -225,7 +225,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.False(absent.TryResolveDispatch("inv-1", Dispatched, out frameId, out dispatch));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Settle the first admission, reopen the same frame-ID string and offer the stale identity.
         //◇   Because:    The peer chooses the ID and may repeat one. The ID string alone cannot tell the two
         //◇               dispatches apart, so a late stop would otherwise take the next request's answer.

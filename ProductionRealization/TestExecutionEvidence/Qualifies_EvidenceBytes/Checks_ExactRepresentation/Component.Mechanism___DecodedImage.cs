@@ -88,7 +88,7 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
         //◆   Actor:      The decoder's retirement operation.
         //◆   Do:         Close admission and wake the owner, so a lapsed or withdrawn observation describes only the
         //◆               join and custody. IDecodedImage owns that admission promise.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Retirement of an owner that never started.
         //◆   Warrants:   Retired regardless of the caller's cut.
         //◆ Duty:

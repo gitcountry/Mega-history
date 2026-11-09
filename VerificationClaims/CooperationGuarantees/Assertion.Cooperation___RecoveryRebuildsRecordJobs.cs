@@ -128,7 +128,7 @@ namespace Mega.Tests.CooperationGuarantees
 
                 IRecovery recovery = Worker(course, facts);
                 Owed(recovery, course);
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The pass that closes this lost capture.
                 //◆   Warrants:   It reached a releasable branch over its own durable ending, so it returns
                 //◆               the record course on that pass and the following passes reacquire it.
@@ -285,14 +285,11 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(Cause, latched.Terminal.Basis.FactId);
                 Assert.Equal(LifecycleFactKind.Deadline, Assert.Single(Array.FindAll(retried,
                     row => row.Lifecycle != null && string.Equals(row.Lifecycle.Identity, Cause))).Lifecycle.Kind);
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Every row this later pass appended, each classified by its own kind.
-                //◆   Warrants:   Exactly one lawful ending stands beside the inert participant
-                //◆               observations: one recording closure and one handoff, both on the original
-                //◆               cause as basis, the handoff on the accepted activation's own host, and no
-                //◆               new row carrying a terminal.
-                //◆   Excludes:   Any other new kind, which fails this classification instead of being
-                //◆               filtered out of it.
+                //◆   Warrants:   One recording closure and one handoff, both on the original cause; the handoff names
+                //◆               the accepted activation’s host. Every other appended row is an inert participant
+                //◆               observation, and none carries a new terminal.
                 int closures = 0;
                 int handoffs = 0;
                 for (int at = rows.Length; at < retried.Length; at++)
@@ -385,7 +382,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.NotNull(received.Finalized);
                 Assert.Equal(settled.Evidence.ChainDigest, received.Evidence.ChainDigest);
                 Assert.Equal(settled.Finalized.Terminal.FactId, received.Finalized.Terminal.FactId);
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Exactly one handoff row standing in this real Record's own Commands.
                 //◆   Warrants:   The ending this later writer owed is durable here, on the same terminal
                 //◆               its finalization binds and on the accepted activation's own host. That is

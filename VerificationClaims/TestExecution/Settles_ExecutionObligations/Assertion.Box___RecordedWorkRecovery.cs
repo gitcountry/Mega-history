@@ -27,7 +27,7 @@ using Xunit;
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 {
     //◆ Scope:
-    //◆   Owns:       Observe independent recovery progress beside a held course, and exact sibling admission after a
+    //◆   Covers:     Observe independent recovery progress beside a held course, and exact sibling admission after a
     //◆               session-ended answer. Observe too the recovered handoff and the pass-boundary release of the
     //◆               origin's Commands writer, a retained media attempt crossing that reopen, and publication,
     //◆               settlement and discharge of a record finalized before its first publication row.
@@ -277,7 +277,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Empty(ProgressOf(prepared.TargetRecord, prepared.Root, prepared.Target));
                 Assert.Empty(ArtifactsOf(prepared.TargetRecord, prepared.Root, prepared.Target));
                 Assert.Empty(AbsencesOf(prepared.TargetRecord, prepared.Root, prepared.Target));
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Busy on the origin's own file after this exact pass.
                 //◆   Warrants:   An unestablished completeness assessment alone keeps this course. This
                 //◆               pass folded its own ending, appended nothing and asked media for the
@@ -304,14 +304,14 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         }
 
         //◆ Scope:
-        //◆   Owns:       An owner that departed without binding its handoff gets one durably bound, and the
+        //◆   Covers:     An owner that departed without binding its handoff gets one durably bound, and the
         //◆               origin's Commands writer is given back at that pass's own boundary with no Retire
         //◆               asked, while this execution's video job is still pending and its prefix unsealed.
         //◆               The real release observer reads the origin's own file for each of the three standings.
         //◆   Excludes:   Any materialization claim, and the media surface entirely: this composition
         //◆               establishes no self identity, so no attempt is named and the encoder, qualifier and
         //◆               host clock stay unestablished.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hold no attempt at all.
         //◇   Because:    The entry then holds nothing but its course, which is what lets the released pass
         //◇               truthfully stop disclosing native custody.
@@ -332,7 +332,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 recovery = Worker(root, rootPath, Path.Combine(owned, "published"));
                 ILiveHandoff observer = Observer(record, binding);
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       HandoffNotBound before any recovery course exists.
                 //◆   Warrants:   The origin's file is readable and unheld, so the missing handoff alone shuts
                 //◆               the gate. That is the stranding this correction addresses.
@@ -347,7 +347,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Contains(ReconcilePending.FinalizationOwed, first.Pending);
                 Assert.Empty(HandoffsOf(record, root, binding));
                 Assert.Single(recovery.ReadRetainedBindings());
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       OriginWriterBusy while this worker's own pass holds that exact file.
                 //◆   Warrants:   The gate names the present holder rather than a host that may still write.
                 SettlementAnswer held = observer.ReadSettlement(Settlement(binding, null), CancellationToken.None);
@@ -382,7 +382,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Empty(ProgressOf(record, root, binding));
                 Assert.Single(JobsOf(record, root, binding));
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Settled and Discharged over the real origin file after that boundary close.
                 //◆   Warrants:   The originating runner is free while this execution's own video is pending.
                 SettlementAnswer settled = observer.ReadSettlement(
@@ -414,12 +414,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         }
 
         //◆ Scope:
-        //◆   Owns:       A retained attempt crosses this course's own tenure boundary: the next encode carries
+        //◆   Covers:     A retained attempt crosses this course's own tenure boundary: the next encode carries
         //◆               the same attempt id and scratch locator, and on that reopened course the ended
         //◆               session frees the slot so the sibling publishes its own bytes and reaches Completed
         //◆               on that same pass, with nothing terminal recorded for the retained job.
         //◆   Excludes:   A real encode. Only the media answers are scripted.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Observe the close and the reopen on the origin's own file, and key the media port on
         //◇               execution and job together.
         //◇   Because:    The release uses the control the entry holds after the rebind, so a stale control
@@ -448,7 +448,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 DispatchSummary second = Swept(prepared);
                 Assert.Equal(DispatchStanding.Pending, second.Standing);
                 Assert.Equal(new[] { retainedJob }, AskedJobs(prepared.Media));
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       WriterExcluded on the origin's own file while this execution stays retained.
                 //◆   Warrants:   The boundary close really happened, and the attempt it kept is native custody.
                 ReleaseRead released = Exclusion(prepared);
@@ -497,7 +497,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         }
 
         //◆ Scope:
-        //◆   Owns:       A course reopened over a record finalized before its first publication row publishes
+        //◆   Covers:     A course reopened over a record finalized before its first publication row publishes
         //◆               the finalized row's own accepted pair, settles, binds the recovered handoff in the
         //◆               operational tail and leaves the finalization exactly as it stood. A fresh recovery
         //◆               converges on that same pair, and the predecessor is discharged after the release.
@@ -505,7 +505,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         //◆               course closes and discharges, so an exclusion observed after a deliberate retire is
         //◆               no base-red oracle. Foreign and changed publications are refused at the Record owner
         //◆               and proven there.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Stage one resource sample and no capture closure.
         //◇   Because:    The sample establishes the real non-null Evidence prefix the publication arm needs,
         //◇               while a closed capture with no durable Job row would instead meet the
@@ -577,7 +577,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Equal(before.Finalized.Evidence.ChainDigest, after.Finalized.Evidence.ChainDigest);
                 Assert.Equal(before.FinalizedCommands.End, after.FinalizedCommands.End);
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Close the first retained course before any fresh recovery exists.
                 //◇   Because:    A second course while this one still owns Commands would test Busy instead of
                 //◇               the retry.
@@ -600,7 +600,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Single(HandoffsOf(record, root, binding));
                 Assert.Equal(ReconcileStatus.Settled, fresh.Retire(Cut(), CancellationToken.None).Status);
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       WriterExcluded plus the bound handoff after a positively observed release.
                 //◆   Warrants:   The matching predecessor's settlement is discharged.
                 Assert.Equal(ReleaseReadStatus.WriterExcluded, record.Read.ReadReleasedHandoff(binding,
@@ -683,7 +683,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         }
 
         //◆ Scope:
-        //◆   Owns:       The same composition with an established completeness assessment and a real
+        //◆   Covers:     The same composition with an established completeness assessment and a real
         //◆               publication destination, which a pass needs to reach its materialization and
         //◆               publication arms at all.
         //◆   Excludes:   Everything the plain overload already excludes.
@@ -701,11 +701,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             return worker.Recovery;
         }
 
-        //◆ Meaning:
-        //◆   From:       Established with the Owed completeness.
-        //◆   Warrants:   The assessor's own scan and probe facts were established, which is the prerequisite
-        //◆               a pass needs to reach its materialization gate.
-        //◆   Excludes:   That this execution's accepted materialization is finished.
+        //◆ BoundInference:
+        //◆   From:       Established with Owed completeness.
+        //◆   Warrants:   The assessor’s own scan and probe facts were established, so a pass may reach its
+        //◆               materialization gate. Materialization remains owed.
         private sealed class AssessedCompleteness : IEvidenceCompleteness
         {
             public CompletenessAssessment Assess(CompletenessFacts facts)
@@ -715,10 +714,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             }
         }
 
-        //◆ Scope:
-        //◆   Owns:       Compose the real release observer through the public foreground offer, over this
+        //◆ Scope:        Compose the real release observer through the public foreground offer, over this
         //◆               execution's own record read and a reading of its recorded activation host.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Supply a launch port that creates nothing.
         //◇   Because:    That offer also builds a kick, which no case here asks for, so its honest answer is
         //◇               the refusal of a composition with no independent image.
@@ -741,11 +739,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       NotPresent for exactly the identity asked about.
         //◆   Warrants:   The authorized absence the release observer requires.
-        //◆   Excludes:   An exit. The exit code and occurrence stay unestablished, because this reading
-        //◆               established neither.
+        //◆   LeavesOpen: Whether this process exited and what its exit code was.
         private sealed class BoxHostReading : IHostObservation
         {
             private readonly ProcessRef _host;
@@ -781,7 +778,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             return new SettlementRequest(binding, terminalIdentity, true, StagedHost(binding), Cut());
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Compare the three persisted fields explicitly.
         //◇   Because:    ObservationTime declares no equality of its own. Two absent observations are the
         //◇               same honest absence.
@@ -860,7 +857,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             throw new InvalidOperationException("this execution's prefix latched no terminal at all");
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Probe the origin's own writer-strict exclusion over the current accepted extent.
         //◇   Because:    A real close and a real hold are then observed rather than counted.
         private static ReleaseRead Exclusion(TwoJobRoot prepared)
@@ -874,7 +871,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         }
 
         //◆ Scope:
-        //◆   Owns:       Build, through the public Record offers alone, the state an owner leaves when it died
+        //◆   Covers:     Build, through the public Record offers alone, the state an owner leaves when it died
         //◆               after its own finalization and before its first publication row.
         //◆   Excludes:   Fault injection of any kind.
         private static ExecutionFactsOffer FinalizedWithoutPublication(StorageRoot root, ExecutionBinding binding,
@@ -1141,7 +1138,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         //◇   Because:    The real folder cursor must put the independent execution on a later page.
         //◆ Invariant:    Keep the exclusion directory a sibling of the storage root so the dispatcher cannot enumerate
         //◆               its lock files as execution folders.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Let one case supply the completeness assessor and default the rest.
         //◇   Because:    Only the case that must reach the materialization gate needs an established
         //◇               assessment. Every other case here is a stronger control without one.
