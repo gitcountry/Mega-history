@@ -46,6 +46,13 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
         //◆   Excludes:   Reuse of PFBN execution mechanisms.
         ScriptRowAnswer Execute(ScriptRowRequest request, CancellationToken cancellation);
 
+        //◆ Duty:
+        //◆   Actor:      Fixture execution.
+        //◆   Do:         Take an entry-local rejection into the same row latch without dispatching it. Return the
+        //◆               existing entry diagnostic or the already established stop. Only an active row is numbered.
+        string RejectEntryRow(string message, int? sourceRow);
+        string EntryRowStopMessage { get; }
+
         //◆ EndScript [REQ-017, REQ-034]
         //◆ Duty:
         //◆   Actor:      Fixture execution.
