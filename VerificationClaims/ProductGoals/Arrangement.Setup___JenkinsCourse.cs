@@ -148,8 +148,10 @@ namespace Mega.Tests.ProductGoals
             catch (Exception) { }
             byte[] body = Encoding.UTF8.GetBytes(
                 "<!doctype html><html><head><meta charset=\"utf-8\"></head><body>" +
-                "<p id=\"t10-marker\">t10-probe</p>" +
-                "<script>console.log('500 (control console text only; never an HTTP fact)');</script>" +
+                "<p id=\"t10-marker\"></p>" +
+                "<script>document.getElementById('t10-marker').textContent = " +
+                "performance.getEntriesByType('navigation')[0]?.responseStatus ?? '';" +
+                "console.log('500 (control console text only; never an HTTP fact)');</script>" +
                 "</body></html>");
             context.Response.StatusCode = _status;
             context.Response.ContentType = "text/html; charset=utf-8";
