@@ -154,6 +154,36 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Directory.Delete(owned, true);
         }
 
+        [Fact]
+        public void RemoveUnpromisedFrames_RefusesTheSameExecutionNameFromAnotherStorageRoot()
+        {
+            string owned = Path.Combine(Path.GetTempPath(), "mega-recorded-capture", Guid.NewGuid().ToString("N"));
+            var root = new StorageRoot(Path.Combine(owned, "owned"));
+            var otherRoot = new StorageRoot(Path.Combine(owned, "foreign"));
+            const string executionId = "exec-shared-name";
+            string ownedFrames = Path.Combine(root.Identity, executionId, "frames");
+            string foreignFrames = Path.Combine(otherRoot.Identity, executionId, "frames");
+            Directory.CreateDirectory(ownedFrames);
+            Directory.CreateDirectory(foreignFrames);
+            string ownedFrame = Path.Combine(ownedFrames, "frame-000000000001.jpg");
+            string foreignFrame = Path.Combine(foreignFrames, "frame-000000000001.jpg");
+            File.WriteAllBytes(ownedFrame, new byte[] { 1 });
+            File.WriteAllBytes(foreignFrame, new byte[] { 2 });
+
+            ActivationSnapshot foreign = Activation(new ExecutionBinding(otherRoot, executionId, "activation-cleanup"),
+                new FrozenPolicyResolution(FrozenPolicyKind.NoConfiguredCoverage, null, null,
+                    InvalidSettingsReason.None));
+            ITemporaryFrameCleanup cleanup = CaptureBox.CreateCleanup(new CaptureOptions(root, TimeProvider.System));
+            CaptureAnswer swept = cleanup.RemoveUnpromisedFrames(foreign, ImmutableArray<FrameReference>.Empty,
+                Cut(), CancellationToken.None);
+
+            Assert.True(File.Exists(foreignFrame), foreignFrame);
+            Assert.True(File.Exists(ownedFrame), ownedFrame);
+            Assert.Equal(CaptureStanding.Refused, swept.Standing);
+            Assert.Equal(RecordFault.ForeignBinding, swept.Fault);
+            Directory.Delete(owned, true);
+        }
+
         private static ActivationSnapshot Activation(ExecutionBinding binding, FrozenPolicyResolution policy)
         {
             return new ActivationSnapshot(binding, "invocation-1",
