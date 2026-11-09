@@ -117,7 +117,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             long? resourceSamples = null,
             bool? captureClosed = null,
             bool? sourcesComplete = null,
-            int? frozenSoftFailureMaximum = null, bool finalized = false)
+            int? frozenSoftFailureMaximum = null, bool finalized = false, bool commandsReachedEnd = true)
         {
             return new CompletenessFacts(
                 policy,
@@ -134,7 +134,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 captureClosed,
                 sourcesComplete,
                 ObservedEffect.None,
-                frozenSoftFailureMaximum, finalized);
+                frozenSoftFailureMaximum, finalized, commandsReachedEnd);
         }
 
         //◆ Invariant:    The default observer reading uses exact zero counts and no acting tail. Cases that exercise
@@ -411,6 +411,60 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(1, video.Expected);
             Assert.Equal(CoverageStanding.Pending, video.Standing);
             Assert.Equal(EvidenceCompleteness.Owed, openCase.Completeness);
+        }
+
+        [Fact]
+        public void Assess_ReportsTheExcludedFailureClassWithoutChangingTheOtherClassCoverage()
+        {
+            var commands = ImmutableArray.Create(
+                FailureCommand("blocking", EffectiveClassification.Blocking, ObjectiveResultKind.Failed),
+                FailureCommand("continued", EffectiveClassification.ContinuationPermitted,
+                    ObjectiveResultKind.WaitExpired, softFailureCount: 1));
+            FrozenPolicyResolution blockingOnly = Policy(
+                Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure));
+            FrozenPolicyResolution continuedOnly = Policy(
+                Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ContinuedFailure));
+
+            CompletenessAssessment afterClosure = _subject.Assess(Facts(blockingOnly, commands: commands,
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true, frozenSoftFailureMaximum: 3));
+            Assert.Equal(TriggerClass.ContinuedFailure, Assert.Single(afterClosure.FailureVideoPolicyExclusions));
+            Assert.Equal(2, afterClosure.Items.Length);
+            CoverageItem missing = Find(afterClosure, EvidenceSourceKind.FailureVideo);
+            Assert.Equal(TriggerClass.BlockingFailure, missing.TriggerClass);
+            Assert.Equal(CoverageStanding.Missing, missing.Standing);
+            Assert.Equal(EvidenceCompleteness.Degraded, afterClosure.Completeness);
+
+            CompletenessAssessment beforeClosure = _subject.Assess(Facts(continuedOnly, commands: commands,
+                resourceSamples: 1, captureClosed: false, sourcesComplete: false, frozenSoftFailureMaximum: 3));
+            Assert.Equal(TriggerClass.BlockingFailure, Assert.Single(beforeClosure.FailureVideoPolicyExclusions));
+            Assert.Equal(2, beforeClosure.Items.Length);
+            CoverageItem pending = Find(beforeClosure, EvidenceSourceKind.FailureVideo);
+            Assert.Equal(TriggerClass.ContinuedFailure, pending.TriggerClass);
+            Assert.Equal(CoverageStanding.Pending, pending.Standing);
+            Assert.Equal(EvidenceCompleteness.Owed, beforeClosure.Completeness);
+        }
+
+        [Fact]
+        public void Assess_LeavesVideoPolicyExclusionsUnknownWithoutPolicyOrCommandClassification()
+        {
+            FrozenPolicyResolution noVideo = Policy();
+            var blocking = ImmutableArray.Create(FailureCommand("blocking", EffectiveClassification.Blocking,
+                ObjectiveResultKind.Failed));
+            var permitted = ImmutableArray.Create(FailureCommand("continued", EffectiveClassification.ContinuationPermitted,
+                ObjectiveResultKind.Failed, softFailureCount: 1));
+            var unavailable = new FrozenPolicyResolution(FrozenPolicyKind.Unavailable, null, null, InvalidSettingsReason.None);
+
+            Assert.True(_subject.Assess(Facts(unavailable, commands: blocking)).FailureVideoPolicyExclusions.IsDefault);
+            Assert.True(_subject.Assess(Facts(noVideo, commands: blocking, commandsReachedEnd: false))
+                .FailureVideoPolicyExclusions.IsDefault);
+            Assert.True(_subject.Assess(Facts(noVideo, commands: permitted)).FailureVideoPolicyExclusions.IsDefault);
+            Assert.Empty(_subject.Assess(Facts(noVideo)).FailureVideoPolicyExclusions);
+
+            FrozenPolicyResolution optionalVideo = Policy(Obligation(EvidenceSourceKind.FailureVideo,
+                EvidenceRequirement.Optional, TriggerClass.BlockingFailure));
+            Assert.Empty(_subject.Assess(Facts(optionalVideo, commands: blocking)).FailureVideoPolicyExclusions);
+            Assert.Empty(_subject.Assess(Facts(noVideo, commands: permitted, frozenSoftFailureMaximum: 0))
+                .FailureVideoPolicyExclusions);
         }
 
         //◆ Scope:        Compare recorded soft counts below and above the frozen maximum. Withhold the maximum to

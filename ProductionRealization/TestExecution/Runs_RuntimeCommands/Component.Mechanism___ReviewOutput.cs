@@ -644,6 +644,18 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 Emit("]");
             }
             Emit(",\"established\":"); JBoolN(value.Established);
+            Emit(",\"failureVideoPolicyExclusions\":");
+            if (value.FailureVideoPolicyExclusions.IsDefault) Emit("null");
+            else
+            {
+                Emit("[");
+                for (int i = 0; i < value.FailureVideoPolicyExclusions.Length; i++)
+                {
+                    if (i > 0) Emit(",");
+                    JStr(value.FailureVideoPolicyExclusions[i].ToString());
+                }
+                Emit("]");
+            }
             Emit("}");
         }
         private void JReadiness(Readiness value)
@@ -1511,6 +1523,15 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             }
             long? failureCount = answer.Overview == null || answer.Overview.Counts == null
                 ? (long?)null : answer.Overview.Counts.FailureItems;
+            CompletenessAssessment completeness = answer.Overview?.Completeness;
+            if (completeness != null)
+            {
+                if (completeness.FailureVideoPolicyExclusions.IsDefault)
+                    Emit("failure video policy exclusions: unknown\n");
+                else
+                    foreach (TriggerClass triggerClass in completeness.FailureVideoPolicyExclusions)
+                        Emit(triggerClass.ToString() + ": no video owed by policy\n");
+            }
             Emit("failureItemsCount: " + (failureCount.HasValue
                 ? failureCount.Value.ToString(CultureInfo.InvariantCulture) : "unknown") + "\n");
             if (answer.FailureItems != null && !answer.FailureItems.Items.IsDefault)

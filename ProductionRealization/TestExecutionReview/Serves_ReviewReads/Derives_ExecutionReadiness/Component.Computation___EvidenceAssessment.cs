@@ -26,8 +26,34 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             int? frozenMaximum = facts.FrozenSoftFailureMaximum;
             //◆ Invariant:    A continuation-permitted failure with unknown soft count or frozen maximum belongs to
             //◆               neither known class and is disclosed.
-            long unclassifiedSoftFailures = CountUnclassifiedSoftFailures(facts.Commands, frozenMaximum);
+            long unclassifiedSoftFailures = 0;
+            bool classificationAvailable = policyKnown && facts.CommandsReachedEnd;
+            bool blockingFailure = false, continuedFailure = false;
+            foreach (CommandCoverage command in facts.Commands)
+            {
+                if (IsUnclassifiedSoftFailure(command, frozenMaximum)) unclassifiedSoftFailures++;
+                else if (classificationAvailable && !(blockingFailure && continuedFailure))
+                {
+                    TriggerClass? cause = CommandCause(command, frozenMaximum);
+                    if (cause == TriggerClass.BlockingFailure) blockingFailure = true;
+                    if (cause == TriggerClass.ContinuedFailure) continuedFailure = true;
+                }
+            }
             ImmutableArray<TriggerClass> classes = DistinctClasses(facts, frozenMaximum, unclassifiedSoftFailures > 0);
+
+            ImmutableArray<TriggerClass> videoPolicyExclusions = default;
+            if (classificationAvailable)
+            {
+                bool excludedBlocking = blockingFailure
+                    && FindObligation(facts.Policy, EvidenceSourceKind.FailureVideo, TriggerClass.BlockingFailure) == null;
+                bool excludedContinued = continuedFailure
+                    && FindObligation(facts.Policy, EvidenceSourceKind.FailureVideo, TriggerClass.ContinuedFailure) == null;
+                if (excludedBlocking && excludedContinued)
+                    videoPolicyExclusions = ImmutableArray.Create(TriggerClass.ContinuedFailure, TriggerClass.BlockingFailure);
+                else if (excludedContinued) videoPolicyExclusions = ImmutableArray.Create(TriggerClass.ContinuedFailure);
+                else if (excludedBlocking) videoPolicyExclusions = ImmutableArray.Create(TriggerClass.BlockingFailure);
+                else if (unclassifiedSoftFailures == 0) videoPolicyExclusions = ImmutableArray<TriggerClass>.Empty;
+            }
 
             int videoCount = 0;
             for (int at = 0; at < classes.Length; at++)
@@ -54,7 +80,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             }
 
             ImmutableArray<CoverageItem> built = ImmutableArray.Create(items);
-            return new CompletenessAssessment(Overall(built, facts.SourcesComplete, policyKnown), built, facts.SourcesComplete);
+            return new CompletenessAssessment(Overall(built, facts.SourcesComplete, policyKnown), built,
+                facts.SourcesComplete, videoPolicyExclusions);
         }
 
         public Readiness Derive(ReadinessFacts facts)
@@ -673,14 +700,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 return false;
             if (command.Classification != EffectiveClassification.ContinuationPermitted) return false;
             return frozenMaximum == null || command.SoftFailureCount == null;
-        }
-
-        private static long CountUnclassifiedSoftFailures(ImmutableArray<CommandCoverage> commands, int? frozenMaximum)
-        {
-            long count = 0;
-            foreach (CommandCoverage command in commands)
-                if (IsUnclassifiedSoftFailure(command, frozenMaximum)) count++;
-            return count;
         }
 
         //◆ Invariant:    A recorded deadline establishes execution timeout. Original boundary loss requires a confirmed

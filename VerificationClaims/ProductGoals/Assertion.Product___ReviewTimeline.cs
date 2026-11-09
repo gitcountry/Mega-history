@@ -24,6 +24,48 @@ namespace Mega.Tests.ProductGoals
         private const string OutputBufferBytes = "65536";
 
         [Fact]
+        public void OfflineReview_DisclosesWhenARecordedFailureOwesNoVideoByItsFrozenPolicy()
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                var seed = new RecordedExecutionSeed(command.DataRoot, "invocation-unowed-failure-video");
+                Assert.Equal(RecordOpenStatus.Opened, seed.Open().Status);
+                Assert.Equal(FactWriteStatus.Committed, seed.Activate().Status);
+                seed.AdmitAndFail("continued-failure", "verify greeting", "missing greeting", 90000000000L);
+                RecordCloseAnswer closed = seed.Close();
+                Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
+
+                Dictionary<string, string> environment = command.CompleteEnvironment();
+                CommandRun overview = command.Run(environment, 30000,
+                    "--mega-review", "overview", "--execution", seed.Binding.ExecutionId,
+                    "--activation", seed.Binding.ActivationId, "--format", "text");
+                Assert.True(overview.Launch.NormalCompletion && overview.Launch.SingleProcess, overview.Describe());
+                Assert.Equal(0, overview.Launch.ExitCode);
+                Assert.Contains("failureItemsCount: 1", overview.Output);
+                Assert.Contains("failure: command-failed", overview.Output);
+                Assert.Contains("ContinuedFailure: no video owed by policy", overview.Output);
+
+                CommandRun json = command.Run(environment, 30000,
+                    "--mega-review", "overview", "--execution", seed.Binding.ExecutionId,
+                    "--activation", seed.Binding.ActivationId, "--format", "json");
+                Assert.True(json.Launch.NormalCompletion && json.Launch.SingleProcess, json.Describe());
+                Assert.Equal(0, json.Launch.ExitCode);
+                using (JsonDocument document = JsonDocument.Parse(json.Output))
+                {
+                    JsonElement answer = document.RootElement.GetProperty("answer");
+                    Assert.Equal("Found", answer.GetProperty("status").GetString());
+                    JsonElement completeness = answer.GetProperty("overview").GetProperty("completeness");
+                    JsonElement coverage = Assert.Single(completeness.GetProperty("items").EnumerateArray());
+                    Assert.Equal("ResourceSeries", coverage.GetProperty("source").GetString());
+                    Assert.Equal("Owed", completeness.GetProperty("completeness").GetString());
+                    JsonElement exclusion = Assert.Single(completeness.GetProperty("failureVideoPolicyExclusions")
+                        .EnumerateArray());
+                    Assert.Equal("ContinuedFailure", exclusion.GetString());
+                }
+            });
+        }
+
+        [Fact]
         public void OfflineReview_RefusesInvalidFormatAndStillReturnsValidEmptyJson()
         {
             ShippingRuntimeCommand.WithRoots("data", command =>

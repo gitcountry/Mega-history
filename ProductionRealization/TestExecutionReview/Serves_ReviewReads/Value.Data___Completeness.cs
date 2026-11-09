@@ -132,7 +132,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
             bool? captureClosed,
             bool? sourcesComplete,
             ObservedEffect cleanup,
-            int? frozenSoftFailureMaximum, bool finalized)
+            int? frozenSoftFailureMaximum, bool finalized, bool commandsReachedEnd = false)
         {
             Policy = policy;
             Commands = commands;
@@ -150,6 +150,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
             Cleanup = cleanup;
             FrozenSoftFailureMaximum = frozenSoftFailureMaximum;
             Finalized = finalized;
+            CommandsReachedEnd = commandsReachedEnd;
         }
         public FrozenPolicyResolution Policy { get; }
         public ImmutableArray<CommandCoverage> Commands { get; }
@@ -171,6 +172,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         //◆   Warrants:   This is the activation's frozen allowance for distinguishing continued failure from
         //◆               continuation threshold. Null leaves the allowance unknown.
         public int? FrozenSoftFailureMaximum { get; }
+        public bool CommandsReachedEnd { get; }
     }
     //◆ Invariant:    The overview carries one aggregate per frozen source, class and requirement, with mandatory
     //◆               resources and no per-command carrier.
@@ -215,14 +217,17 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         public CompletenessAssessment(
             EvidenceCompleteness completeness,
             ImmutableArray<CoverageItem> items,
-            bool? established)
+            bool? established,
+            ImmutableArray<TriggerClass> failureVideoPolicyExclusions = default)
         {
             Completeness = completeness;
             Items = items;
             Established = established;
+            FailureVideoPolicyExclusions = failureVideoPolicyExclusions;
         }
         public EvidenceCompleteness Completeness { get; }
         public ImmutableArray<CoverageItem> Items { get; }
         public bool? Established { get; }
+        public ImmutableArray<TriggerClass> FailureVideoPolicyExclusions { get; }
     }
 }
