@@ -8,13 +8,14 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings
     public interface IPolicyResolutionRead
     {
         //◆ ResolvePolicy [REQ-035, REQ-045]
-        //◆ Precondition: Supply a request and nonempty RequiredSchema. Null request and absent schema throw before I/O.
+        //◆ Precondition: Null request throws ArgumentNullException. Null or empty RequiredSchema throws
+        //◆               ArgumentException, both before I/O.
         //◆ Meaning:
         //◆   From:       NoConfiguredCoverage.
         //◆   Warrants:   The deployed file is positively absent in a reachable parent.
         //◆ Meaning:
         //◆   From:       Resolved, Invalid or Incompatible.
-        //◆   Warrants:   Digest of one whole snapshot. Only Resolved carries validated terms.
+        //◆   Warrants:   SHA-256 of the exact whole-file bytes. Only Resolved carries complete validated terms.
         //◆ Meaning:
         //◆   From:       Invalid or Incompatible.
         //◆   Warrants:   Malformed or retired text layout, or valid terms for a different RequiredSchema respectively.
@@ -22,8 +23,10 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings
         //◆   From:       Unavailable.
         //◆   Warrants:   No whole snapshot of at most 64 KiB was established.
         //◆   Excludes:   A digest, partial terms or an invented fallback.
-        //◆ Invariant:    Only an omitted sample cadence defaults to one second. The original cut and token decide
-        //◆               elapsed first.
+        //◆ Invariant:    Only an omitted sample cadence defaults to one second.
+        //◆ Meaning:
+        //◆   From:       Expired or Cancelled.
+        //◆   Warrants:   The original cut lapsed or its token was withdrawn, with elapsed decided first.
         //◆ Duty:
         //◆   Actor:      Policy consumers.
         //◆   Do:         Keep the execution’s frozen policy. A failed resolution never blocks automation or rewrites

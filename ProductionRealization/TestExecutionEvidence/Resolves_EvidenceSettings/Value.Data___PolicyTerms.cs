@@ -11,6 +11,11 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings
     //◆   From:       Evidence trigger class.
     //◆   Warrants:   One category for each qualifying source fact under REQ-040.
     //◆   Excludes:   Diagnosis or a claim that continuation actually occurred.
+    //◆ Invariant:    Count a permitted supported failure as ContinuedFailure within its allowance, and
+    //◆               ContinuationThreshold when it exceeds it.
+    //◆ Invariant:    InterruptionOrBoundaryLoss requires an observed execution, runtime, browser-control or Chrome
+    //◆               interruption or boundary loss.
+    //◆ Invariant:    EvidenceDegradation names an original capture or processing degradation.
     public enum TriggerClass { ContinuedFailure, BlockingFailure, ContinuationThreshold, ExecutionTimeout, InterruptionOrBoundaryLoss, EvidenceDegradation }
 
     public sealed class EvidenceObligation
@@ -23,6 +28,7 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings
         //◆   Warrants:   A per-run obligation for stills, diagnostics, lifecycle observations or the resource series.
         //◆ Invariant:    FailureVideo is class-scoped. BrowserFrames has no supported scope. One class never upgrades
         //◆               another.
+        //◆ Invariant:    A class with only diagnostic or lifecycle obligations requests no footage.
         //◆ Invariant:    O75 requires a per-run resource series even when evidence policy is absent or unreadable.
         public TriggerClass? TriggerClass { get; }
     }
