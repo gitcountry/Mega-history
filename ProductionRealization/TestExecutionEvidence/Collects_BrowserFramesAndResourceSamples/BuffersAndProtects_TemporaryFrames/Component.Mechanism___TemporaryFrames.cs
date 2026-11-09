@@ -156,10 +156,13 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         public CaptureAnswer RemoveUnpromised(ActivationSnapshot activation, ImmutableArray<FrameReference> promised,
             MonotonicCut cut, CancellationToken cancellation)
         {
-            if (activation == null || activation.Binding == null || _root == null
+            if (activation == null || activation.Binding == null || activation.Binding.Root == null || _root == null
                 || string.IsNullOrEmpty(_root.Identity) || !ContainedName(activation.Binding.ExecutionId))
                 return Answer(CaptureStanding.Refused, RecordFault.Invalid,
                     "this is not a cleanup request of one activated execution");
+            if (!string.Equals(activation.Binding.Root.Identity, _root.Identity, StringComparison.OrdinalIgnoreCase))
+                return Answer(CaptureStanding.Refused, RecordFault.ForeignBinding,
+                    "the request names another storage root than the owned one");
             if (promised.IsDefault)
                 return Answer(CaptureStanding.Refused, RecordFault.Unestablished,
                     "the promised membership is unestablished, so no frame may be removed");
