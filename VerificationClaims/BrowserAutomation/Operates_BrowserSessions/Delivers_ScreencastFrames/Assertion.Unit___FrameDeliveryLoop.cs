@@ -1,4 +1,4 @@
-//◆ Tests one delivery activity: cadence selection, the final repaint, offers outside the queue gate, Stop and drain.
+//◆ Scope:        Check delivery cadence, final repaint, queue-gate isolation and joined drain.
 //◆ Best-known arts: deterministic concurrency testing; controlled logical time; explicit resource ownership.
 //◇ Minimal sufficiency: The real thread and queue need only one recording sink and one controlled clock.
 using System;
@@ -16,8 +16,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
     public sealed class FrameDeliveryLoopUnitTest : IDisposable
     {
         private static readonly TimeSpan WaitBound = TimeSpan.FromSeconds(10);
-        //◆ the bound the gate oracle rests on: a queue operation attempted from another thread while a sink
-        //◆  call is acting has this long to complete, and this value is deliberately not raised to pass a case.
+        //◆ Invariant:    The queue probe has an independent fixed watchdog while a sink call is held.
         private static readonly TimeSpan ProbeBound = TimeSpan.FromSeconds(5);
         private readonly UndeliveredTimerClock _clock = new UndeliveredTimerClock();
         private readonly FrameIngressQueue _queue;
@@ -32,9 +31,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             _queue.Activate();
         }
 
-        //◆ cleanup whatever the case did: release any held sink call, latch the cutoff, let the activity finish
-        //◆  its pending selection so the queue can seal, then stop the delivery thread and confirm its join within
-        //◆  the bound; an unjoined thread fails the case visibly.
+        //◆ Duty:
+        //◆   Actor:      Arrangement
+        //◆   Do:         Release a held sink, latch cutoff, allow pending selection to finish, then verify the owned
+        //◆               thread joins.
         public void Dispose()
         {
             _sink.Dispose();
@@ -45,7 +45,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             if (!stop.Joined) throw new InvalidOperationException("cleanup: the delivery thread did not join within the bound");
         }
 
-        //◆ hands one sample to ingress as a provider callback would and wakes the activity, as the stream does.
         private void Buffer(FrameEvent frame)
         {
             Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(frame));
@@ -59,8 +58,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.True(SealWithinBound(), "the queue did not seal within the bound");
         }
 
-        //◆ bounded polling of the seal: a waiting candidate or an acting claim withholds it until the
-        //◆  activity's own pending selection has finished.
         private bool SealWithinBound()
         {
             var elapsed = Stopwatch.StartNew();
@@ -72,8 +69,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             }
         }
 
-        //◆ bounded polling of the queue's own discard count, so a case can wait for a selection the activity
-        //◆  refused instead of racing the next sample against it.
+        //◇ Reason:
+        //◇   Choice:     Await the discard count before arranging the next sample.
+        //◇   Because:    It positively witnesses a selected refusal rather than racing its delivery.
         private bool AwaitDiscarded(long count)
         {
             var elapsed = Stopwatch.StartNew();
@@ -85,7 +83,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             return true;
         }
 
-        //◆ bounded polling of the activity's own end: Stop is a nonblocking status read.
         private FrameDeliveryStop StopUntilJoined()
         {
             var elapsed = Stopwatch.StartNew();
@@ -131,9 +128,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(FrameDeliveryStart.Stopped, _loop.Start(_sink, FrameSamples.Bounds()));
         }
 
-        //◇ Chrome repaints far faster than the requested cadence, so this is the ordinary case: the newest sample
-        //◇ of an interval is the one delivered, and the samples between two cadence points were never requested
-        //◇ evidence, so no summary may claim them as lost.
         [Fact]
         public void Start_DeliversTheNewestSampleOfACadenceInterval_AndReportsNoLossForTheOversampledOnes()
         {
@@ -155,8 +149,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(1, _queue.Discarded);
         }
 
-        //◇ A page that has stopped repainting sends no further callback, so without the cutoff ending the last
-        //◇ interval the final state of the page would never be offered; the clock is deliberately not advanced here.
+        //◇ Reason:
+        //◇   Choice:     Keep the clock still after the last repaint.
+        //◇   Because:    Cutoff alone makes that final sample due.
         [Fact]
         public void Start_OffersTheWaitingCandidateAtTheCutoff_WhenNoFurtherCallbackArrives()
         {
@@ -208,10 +203,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.True(_queue.IsClosed || SealWithinBound(), "the queue sealed after the drain");
         }
 
-        //◇ AwaitOffers answers at the offer's ENTRY, before the callback runs.
-        //◇ Proof limit: a delivery holding the queue gate across the offer leaves the probe unfinished and
-        //◇  fails the case. A bounded wait on a probe that never finished is this case's cleanup request, not
-        //◇  evidence that it ended.
+        //◇ Reason:
+        //◇   Choice:     Probe queue access while the offer is held.
+        //◇   Because:    AwaitOffers sees entry. A cross-thread probe that cannot finish exposes a held queue lock;
+        //◇               timeout requests cleanup but proves no join.
         [Fact]
         public void Start_CallsTheSinkOutsideTheQueueGate()
         {
@@ -302,8 +297,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Empty(_queue.Losses());
         }
 
-        //◇ The decode belongs to the activity now, so a sample that cannot be decoded is refused there; the drain
-        //◇ must continue and the refusal must be the sample's own ingress loss, not a strand.
         [Fact]
         public void Start_RefusesAnUndecodableSelectedSample_AndKeepsDelivering()
         {

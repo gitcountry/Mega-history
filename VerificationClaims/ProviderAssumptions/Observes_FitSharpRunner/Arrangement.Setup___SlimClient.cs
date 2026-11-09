@@ -1,4 +1,4 @@
-//◆ Owns a stock Slim child and the case deployment used to observe its environment.
+//◆ Scope:        Own a stock Slim child and the deployment used to observe its environment.
 //◆ Best-known arts: provider contract testing; owned process and file lifetime.
 //◇ Minimal sufficiency: A fixture in the unmodified runner avoids a simulated environment.
 using System;
@@ -44,8 +44,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner
         }
     }
 
-    //◆ Stock Slim constructs this no-argument fixture inside Runner.exe. No expected path or value enters
-    //◆  it.
+    //◆ Invariant:    Stock Runner.exe constructs the no-argument probe with no expected environment input.
     public sealed class RunnerEnvironmentProbe
     {
         private readonly EnvironmentSnapshot _environment = EnvironmentSnapshot.Capture();
@@ -56,7 +55,10 @@ namespace Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner
             using (Process current = Process.GetCurrentProcess())
                 return Number(current.StartTime.ToUniversalTime().Ticks);
         }
-        //◆ This is the physical staged fixture file, not a measurement of loaded assembly memory.
+        //◆ Meaning:
+        //◆   From:       FixtureFileHash
+        //◆   Warrants:   Hash of the physical staged file.
+        //◆   Excludes:   Loaded assembly memory.
         public string FixtureFileHash()
         {
             return SlimClient.Hash(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, SlimClient.FixtureFileName));
@@ -76,8 +78,9 @@ namespace Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner
         private static string Number(long value) { return value.ToString(CultureInfo.InvariantCulture); }
     }
 
-    //◆ This case owns one Process and its streams/tasks, not a separate Job. The supported acceptance
-    //◆  route supplies outer containment. Partial Start without a usable child identity stays failed/unknown.
+    //◆ Scope:
+    //◆   Owns:       One owned child Process, streams and tasks. Partial start without usable identity stays unknown.
+    //◆   Excludes:   A separate Job; outer acceptance supplies containment.
     internal sealed class SlimClient
     {
         internal const string FixtureFileName = "Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner.dll";
@@ -169,7 +172,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner
                 UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = deployment,
                 RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             };
-            //◇ The inherited route never accesses this lazy dictionary; only the requested child edits it.
+            //◆ Invariant:    The inherited route leaves ProcessStartInfo’s lazy environment untouched.
             if (requested)
             {
                 start.EnvironmentVariables["TEMP"] = RequestedRoot;
@@ -430,8 +433,8 @@ namespace Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner
             return result;
         }
 
-        //◆ Stage the WHOLE resolved SDK output set declared by this build's existing manifest.
-        //◆  Independent compiler/provenance and CLR-reference checks remain proof duties outside this fixture.
+        //◆ Invariant:    Stage the complete resolved SDK output set. Compiler/provenance and CLR reference checks
+        //◆               remain separate proof.
         private void CopyFixtureOutput(string sourceFolder, string deployment)
         {
             var ownOutput = new DirectoryInfo(sourceFolder);
@@ -515,8 +518,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner
             return "\"" + path + "\"";
         }
 
-        //◆ The complete stock 2022.11.13/lib/net462 set, verified before and after copying;
-        //◆  never a fork or download.
+        //◆ Precondition: Use the complete pinned stock 2022.11.13 lib/net462 set with hashes before and after copying.
         private static readonly string[] StockPins =
         {
             "Runner.exe 4cda930f2caf06438bc6023464b89478a58fe890c5225b418e955f16f265892b",

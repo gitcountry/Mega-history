@@ -1,4 +1,4 @@
-//◆ Supplies controlled-clock readings, read failures and scripted process standings.
+//◆ Scope:        Supply controlled clock readings, read failures and scripted process standings.
 //◆ Best-known arts: scripted test double; failure partition testing.
 //◇ Minimal sufficiency: No host collector is needed for these Unit decisions.
 using System;
@@ -10,8 +10,8 @@ using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    //◆ reading n (1-based, in call order) is null when Unreadable(n) says so; otherwise its Timestamp is
-    //◆  the clock's raw timestamp and Observed that same reading in persisted units, in one fixed test clock domain.
+    //◆ Invariant:    Unreadable selects missing readings by one-based call order. Timestamp and Observed otherwise
+    //◆               represent one reading in the fixed test domain.
     internal sealed class ScriptedHostObservation : IHostObservation
     {
         internal const string Domain = "mega-clock-page-lifecycle-test";
@@ -29,8 +29,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         internal Func<int, bool> Unreadable { get; set; }
 
-        //◆ while set, every ReadClock throws (after counting the reading); a real-Chrome case sets it only
-        //◆  while it waits on a callback and nothing else reads the clock.
+        //◆ Duty:
+        //◆   Actor:      Test
+        //◆   Do:         Set the throwing read only while a real Chrome callback is expected and no other path reads
+        //◆               time.
         internal bool ThrowOnRead
         {
             get { return Volatile.Read(ref _throwOnRead) != 0; }

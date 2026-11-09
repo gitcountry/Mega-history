@@ -1,20 +1,22 @@
-//◆ Declares owed BrowserSessions Box cases; no Fact exists yet.
+//◆ Scope:        Declare owed public BrowserSessions cases.
 //◆ Best-known arts: public-interface testing; explicit incomplete coverage.
 //◇ Minimal sufficiency: Names record intent without a fabricated passing assertion.
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
 {
-    //◆ Owed with healthy twins: EstablishSession, EndSession/Ended, then EstablishSession. ReadBoundary
-    //◆ retains every earlier/current session member exit and disconnect with exact id/occurrence, no expectation.
-    //◆ Retained loss order survives retirement, including losses during it. Retire before terminal, repeated
-    //◆ and concurrent: first call closes admission and requests every stop; cleanup needs no further call;
-    //◆ each call answers current standing.
+    //◆ Scope:
+    //◆   Owns:       Owed: establish, end, establish again. ReadBoundary keeps earlier and current session exits and
+    //◆               disconnects with exact identity, without inferring expectedness. Loss order survives retirement,
+    //◆               including events during it. Test retirement before terminal and concurrent re-asks: first close
+    //◆               and stop, independent progress, current answers.
+    //◆   Excludes:   An implemented Fact.
 
-    //◆ Owed EndedByLoss: death during Open before a page exists, or during Navigate, names the disconnect
-    //◆ and the session assigned at establishment start. EndSession's own closure gives 0. Report page close/crash
-    //◆ once as PageClosed with its session, including while own Close/Retire acts and naming that context;
-    //◆ omit only the closure the provider attributes to that Close's own answer. Healthy establish/end give 0.
-    //◆ Loss sequences start at 1.
+    //◆ Scope:
+    //◆   Owns:       Owed EndedByLoss: disconnect during Open or Navigate names the session assigned at establishment
+    //◆               start. EndSession’s own closure and healthy establish/end leave zero. Report page close/crash once
+    //◆               with its session and Close/Retire context. Suppress only the provider’s own Close completion. Loss
+    //◆               sequences start at one.
+    //◆   Excludes:   An implemented Fact.
     internal sealed class BrowserSessionsBoxTest
     {
     }

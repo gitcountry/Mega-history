@@ -1,4 +1,4 @@
-//◆ Tests registration, start admission, cancellation delivery and join with held callbacks.
+//◆ Scope:        Check registration, start admission, cancellation delivery and join with held callbacks.
 //◆ Best-known arts: deterministic rendezvous; state-transition testing.
 //◇ Minimal sufficiency: One controlled clock avoids timing guesses about cancellation custody.
 using System;
@@ -131,8 +131,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(OperationFinishStatus.Finished, new Background<OperationFinishStatus>(() => operation.Finish(Cut(clock, Budget), CancellationToken.None)).Result());
         }
 
-        //◇ discriminates a linked source or inline Cancel: the caller's Cancel must return while the
-        //◇ provider's token callback is still held, and that callback runs on another thread.
+                //◇ Reason:
+                //◇   Choice:     Hold the provider’s callback after caller Cancel returns.
+                //◇   Because:    A linked source or inline cancellation would block the caller or run the callback on
+                //◇               its thread.
         [Fact]
         public void OutstandingOperations_DeliversCancelOffTheCallersThread_WhenTheCallerWithdraws()
         {
@@ -159,8 +161,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(OperationFinishStatus.Finished, new Background<OperationFinishStatus>(() => operation.Finish(Cut(clock, Budget), CancellationToken.None)).Result());
         }
 
-        //◇ discriminates disposal-as-join: Finish under a lapsed cut answers Expired and the slot stays
-        //◇ owed while the delivery is held; the delivery's own end then frees it with no further Finish or Retire.
+                //◇ Reason:
+                //◇   Choice:     Finish under a lapsed cut while delivery remains held.
+                //◇   Because:    Disposal cannot establish the join; the delivery’s actual end must free the slot
+                //◇               without another call.
         [Fact]
         public void OutstandingOperations_KeepsTheSlotOwedUntilTheHeldDeliveryEnds_ThenItsEndFreesIt()
         {
@@ -227,8 +231,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.True(waiting.Result());
         }
 
-        //◇ Without the re-arm Retire would wait with nothing left to wake it, instead of answering Expired with the
-        //◇ acting use at the cut.
+            //◇ Reason:
+            //◇   Choice:     Make the first timer fire early.
+            //◇   Because:    Retire must rearm or it will lack a wake at its actual cut.
         [Fact]
         public void OutstandingOperations_ReArmsARetireWait_WhenItsWakeFiresEarly()
         {
