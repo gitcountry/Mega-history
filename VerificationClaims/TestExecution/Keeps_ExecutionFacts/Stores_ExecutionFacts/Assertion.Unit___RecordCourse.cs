@@ -6358,10 +6358,11 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(RecordOpenStatus.Opened, reopened.Status);
                 Assert.Null(reopened.Evidence);
 
-                //◆ That this course holds no Evidence prefix of its own is observed through the record's own law
-                //◆ rather than asserted about the answer's field: a finalized record holding no Evidence handle
-                //◆ refuses to acquire one, and the sample is the family an accepted capture closure leaves writable,
-                //◆ so this refusal is that law and nothing else. No Evidence byte is written to reach it.
+                //◆ All this arm observes: the reopened finalized course refuses a late sample as Refused/Closed and
+                //◆ writes no Evidence byte to reach that answer. It does not by itself show WHICH gate refused --
+                //◆ EvidenceReady's finalized-with-no-handle check and WriteEvidenceRow's own seal each refuse before
+                //◆ any append. That this course holds no Evidence prefix of its own rests on the source instead:
+                //◆ AcceptPrefix stores a prefix per stream, and Acquire establishes Commands only.
                 FactWriteAnswer late = freshCapture.RecordSample(arrangement.Sample("tick-BH-late", 19.5),
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Refused, late.Status);
