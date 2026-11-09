@@ -1,0 +1,166 @@
+//◆ Scope: Proves one merged failure video from real authored rows with the optional capture tail off and on.
+//◆ Best-known arts: paired real-path acceptance; independent time and artifact assertions.
+//◇ Minimal sufficiency: stock runner, one local page and public review replace a separate browser or media harness.
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Xunit;
+
+namespace Mega.Tests.ProductGoals
+{
+    public sealed class FailureVideoTailProductTest
+    {
+        private const int TailMilliseconds = 1500;
+
+        [Fact]
+        public void StockRunner_ContinuesPastAFailure_AndPublishesOneMergedVideoThroughTheBlockingTail()
+        {
+            ProveTail(enabled: false);
+            ProveTail(enabled: true);
+        }
+
+        private static void ProveTail(bool enabled)
+        {
+            StockRunnerCase runner = StockRunnerCase.OwnStage();
+            var settings = new List<string>(StockRunnerCase.EvidenceSettings);
+            settings.Insert(settings.Count - 1, "obligation=FailureVideo,Required,ContinuedFailure");
+            settings.Insert(settings.Count - 1, "obligation=FailureVideo,Required,BlockingFailure");
+            if (enabled) settings.Insert(settings.Count - 1, "failure-tail-ms=1500");
+            File.WriteAllText(runner.SettingsFile, string.Join("\n", settings) + "\n", new UTF8Encoding(false));
+            File.AppendAllText(new Uri(runner.Page).LocalPath,
+                "<style>#panel{background:#0060a0;color:white;font:48px sans-serif;padding:1em}"
+                + ".painted{animation:paint .7s linear infinite alternate}"
+                + "@keyframes paint{from{transform:translateX(0);background:#a80000}"
+                + "to{transform:translateX(120px);background:#008000}}</style>"
+                + "<div id=panel>Before failure</div><button id=paint onclick=\""
+                + "const p=document.getElementById('panel');p.textContent='AFTER FAILURE';"
+                + "p.className='painted'\">Paint</button>", new UTF8Encoding(false));
+            Dictionary<string, string> environment = runner.CompleteEnvironment();
+
+            SlimRun run = runner.Run(environment,
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecution", "tail-attempt", "", "tail-invocation",
+                    "tail-runner", "tail-script", "", "", ""),
+                StockRunnerCase.Step("call", "ExecutionIdentity"),
+                Row("1", "EstablishSession", runner.Page),
+                Row("2", "SetOperationTimeout", "\t650"),
+                Row("3", "VerifyProperty", "#greeting\ttext\tNever on this page"),
+                Row("4", "ActivateTarget", "#paint"),
+                Row("5", "ActivateTarget", "#absent"),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"));
+
+            Assert.True(run.Launch.NormalCompletion, run.Describe());
+            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
+            Assert.Equal(10, run.Answers.Length);
+            Assert.Equal("Passed: ", run.Answers[3]);
+            Assert.Contains("FailedContinue:", run.Answers[5]);
+            Assert.Equal("Passed: ", run.Answers[6]);
+            Assert.Contains("FailedStop:", run.Answers[7]);
+            Assert.Equal("Released: Failed", run.Answers[8]);
+            Assert.Equal("0", run.RunnerExit);
+            Assert.True(run.Drained, run.Describe());
+
+            string execution = run.Answers[2];
+            JsonElement located = Read(runner, environment, "--mega-review", "locate", "--execution", execution,
+                "--max-items", "2", "--max-bytes", "1048576", "--format", "json");
+            JsonElement item = Assert.Single(located.GetProperty("items").EnumerateArray());
+            JsonElement binding = item.GetProperty("binding");
+            Assert.Equal(execution, binding.GetProperty("executionId").GetString());
+            string activation = binding.GetProperty("activationId").GetString();
+            JsonElement capture = item.GetProperty("activation").GetProperty("policy").GetProperty("terms")
+                .GetProperty("capture");
+            Assert.Equal(enabled, capture.TryGetProperty("failureTailTicks", out JsonElement persistedTail));
+            long tailTicks = TimeSpan.FromMilliseconds(TailMilliseconds).Ticks;
+            if (enabled) Assert.Equal(tailTicks, Tick(persistedTail));
+
+            CommandRun wait = runner.Command(environment, "--mega-final-wait", "--report-file",
+                runner.NewFile("failure-tail-final-wait.txt"), "--execution", execution, activation,
+                "--timeout-seconds", "45", "--poll-ms", "250");
+            Assert.True(wait.Launch.NormalCompletion && wait.Launch.SingleProcess, wait.Describe());
+            Assert.Equal(0, wait.Launch.ExitCode);
+            JsonElement rows = Read(runner, environment, "--mega-review", "rows", "--execution", execution,
+                "--activation", activation, "--max-items", "200", "--max-bytes", "1048576", "--format", "json");
+            Assert.Equal("Found", rows.GetProperty("status").GetString());
+            Assert.Equal(JsonValueKind.Null, rows.GetProperty("after").ValueKind);
+            JsonElement[] triggers = rows.GetProperty("triggers").EnumerateArray().ToArray();
+            long soft = Receipt(Assert.Single(triggers.Where(IsContinued)).GetProperty("observed"));
+            JsonElement blocking = Assert.Single(triggers.Where(item_ => item_.GetProperty("class").GetString()
+                == "BlockingFailure"));
+            long hard = Receipt(blocking.GetProperty("observed"));
+
+            JsonElement[] timeline = rows.GetProperty("timeline").EnumerateArray().ToArray();
+            Assert.DoesNotContain(timeline, entry => entry.GetProperty("lifecycle").ValueKind != JsonValueKind.Null
+                && entry.GetProperty("lifecycle").GetProperty("kind").GetString() == "Deadline");
+            JsonElement[] admissions = timeline.Select(entry => entry.GetProperty("command"))
+                .Where(command => command.ValueKind != JsonValueKind.Null).Select(command => command.GetProperty("admission"))
+                .Where(admission => admission.GetProperty("meaning").GetProperty("originalTarget").GetString() == "#paint")
+                .ToArray();
+            Assert.NotEmpty(admissions);
+            long paint = Receipt(admissions[0].GetProperty("started"));
+            Assert.True(soft <= paint && paint < soft + tailTicks);
+
+            JsonElement jobEntry = Assert.Single(rows.GetProperty("jobs").EnumerateArray());
+            JsonElement job = jobEntry.GetProperty("job");
+            Assert.Equal(2, job.GetProperty("windowIds").GetArrayLength());
+            Assert.Equal(hard + (enabled ? tailTicks : 0), Tick(job.GetProperty("lastTick")));
+            JsonElement[] index = rows.GetProperty("index").EnumerateArray().ToArray();
+            JsonElement[] inputs = index.Where(entry => entry.GetProperty("role").GetString() == "VideoInput").ToArray();
+            Assert.Contains(inputs, input => input.GetProperty("windowIds").GetArrayLength() == 2);
+            JsonElement[] frames = inputs.Select(entry => entry.GetProperty("rawFrame")).ToArray();
+            Assert.NotEmpty(frames);
+            Assert.Equal(frames.Length, frames.Select(frame => frame.GetProperty("identity").GetString()).Distinct().Count());
+            JsonElement[] after = frames.Where(frame => Receipt(frame.GetProperty("represented")) > hard).ToArray();
+            if (enabled)
+            {
+                Assert.NotEmpty(after);
+                JsonElement[] beforePaint = frames.Where(frame => Receipt(frame.GetProperty("represented")) < paint).ToArray();
+                Assert.NotEmpty(beforePaint);
+                string beforeDigest = beforePaint[0].GetProperty("content").GetProperty("sha256").GetString();
+                Assert.Contains(after, frame => frame.GetProperty("representation").GetString() == "Observed"
+                    && frame.GetProperty("content").GetProperty("sha256").GetString() != beforeDigest);
+            }
+            else Assert.Empty(after);
+            Assert.Equal("Completed", jobEntry.GetProperty("progress").GetProperty("standing").GetString());
+            JsonElement artifact = Assert.Single(index.Where(entry => entry.GetProperty("role").GetString()
+                == "VideoOutput")).GetProperty("artifact");
+            string path = Path.Combine(runner.DataRoot, execution.ToLowerInvariant(),
+                artifact.GetProperty("relativePath").GetString());
+            byte[] bytes = File.ReadAllBytes(path);
+            Assert.True(bytes.Length > 12);
+            Assert.Equal("ftyp", Encoding.ASCII.GetString(bytes, 4, 4));
+            using (SHA256 hash = SHA256.Create())
+                Assert.Equal(artifact.GetProperty("content").GetProperty("sha256").GetString(),
+                    BitConverter.ToString(hash.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant());
+            File.WriteAllLines(runner.NewFile("failure-tail-proof.txt"), new[] {
+                enabled ? "tail: 1500ms" : "tail: omitted", "video: " + path, "continued: " + soft,
+                "paint admission: " + paint, "blocking: " + hard, "job first: " + job.GetProperty("firstTick").GetString(),
+                "job last: " + job.GetProperty("lastTick").GetString(), "post-blocking frames: " + after.Length
+            });
+        }
+
+        private static bool IsContinued(JsonElement trigger)
+        { return trigger.GetProperty("class").GetString() == "ContinuedFailure"; }
+
+        private static string Row(string number, string command, string input)
+        { return StockRunnerCase.Step("call", "ExecuteAuthoredRow", "FailureVideoTail", number, "Tail", command, input); }
+
+        private static JsonElement Read(StockRunnerCase runner, Dictionary<string, string> environment,
+            params string[] arguments)
+        {
+            CommandRun read = runner.Command(environment, arguments);
+            Assert.True(read.Launch.NormalCompletion && read.Launch.SingleProcess, read.Describe());
+            Assert.Equal(0, read.Launch.ExitCode);
+            using (JsonDocument document = JsonDocument.Parse(read.Output))
+                return document.RootElement.GetProperty("answer").Clone();
+        }
+
+        private static long Receipt(JsonElement observed) { return Tick(observed.GetProperty("receiptTick")); }
+        private static long Tick(JsonElement ticks) { return long.Parse(ticks.GetString(), CultureInfo.InvariantCulture); }
+    }
+}
