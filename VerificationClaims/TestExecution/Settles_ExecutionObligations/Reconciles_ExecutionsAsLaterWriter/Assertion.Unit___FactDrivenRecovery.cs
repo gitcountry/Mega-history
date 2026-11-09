@@ -1497,6 +1497,65 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Contains("native tail", again.Reason);
         }
 
+        //◆ One attempt of this execution whose own session ENDED with nothing of it retained frees this course's
+        //◆  one attempt slot, so the next job of the SAME execution is encoded and published on that very pass
+        //◆  instead of waiting for a slot that is never given back. Nothing terminal is recorded for the ended
+        //◆  attempt's job: it has no completion, no artifact and no absence, and stays Pending.
+        //◆ A later pass asks that job again under the SAME attempt key and the SAME scratch locator, because
+        //◆  both are pure derivations of this binding, this job and this worker process rather than values the
+        //◆  released slot was holding. Dropping the slot is a reservation given back, never an observation lost.
+        //◇ The retention control is ReusesItsOwnAttemptAndScratch_WhileThatAttemptMayStillBeActing above: it
+        //◇ answers NativeTail on the same arrangement and the sibling job is never asked at all, so this pair
+        //◇ discriminates the one released reason from every reason that keeps the slot.
+        //◇ This home's record read is a static script, so the sibling's own accepted completion is not folded
+        //◇ back on the later pass and it is asked again there. That convergence is the real record's claim, in
+        //◇ Assertion.Box___RecordedWorkRecovery; nothing here states it.
+        [Fact]
+        public void ReconcileExecution_AdmitsTheSiblingJobInTheSamePass_WhenTheFirstAttemptsSessionEndedWithNothingRetained()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var video = new ScriptedVideo();
+            var files = new ScriptedWorkFiles();
+            var union = new ScriptedWindowUnion();
+            union.ScriptJobs(Jobs("job-1", "job-2"));
+            //◆ The shape the real producer answers only where it ended its own native session, established its
+            //◆  scratch absence, handed its exclusion hold back and freed its own slot: Pending, no verified
+            //◆  output, no irrecoverable cause, and an established removal of that attempt's own scratch.
+            video.ScriptEncodeFor("job-1", new VideoProcessingAnswer(VideoProcessingStatus.Pending, null,
+                VideoPendingReason.AttemptEnded, null, CleanupOutcome.Removed));
+            video.ScriptEncode(ScriptedVideo.Verified("C:\\data\\exec-01\\.video-scratch\\job-2-a.mp4",
+                new ContentBinding(2048, "sha-256-of-the-sibling-output")));
+            Settling(read);
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, union,
+                new ScriptedOutcomePolicy(), Assessed(), video, files);
+            ExecutionBinding binding = Binding("exec-01", "activation-01");
+            ReconcileAnswer owed = recovery.ReconcileExecution(Request(binding), CancellationToken.None);
+
+            //◆ Both jobs of this ONE execution reached the media surface on that one pass, in their own order.
+            Assert.True(video.Encodes.Count == 2, "the sibling job of this same execution was not asked on the"
+                + " pass that ended the first attempt: " + video.Encodes.Count + " encode(s), the pass answered "
+                + owed.Status + " with \"" + owed.Reason + "\"");
+            Assert.Equal("job-1", video.Encodes[0].Job.JobId);
+            Assert.Equal("job-2", video.Encodes[1].Job.JobId);
+            //◆ Exactly the sibling's two facts were appended, artifact before completion, and NOTHING of the
+            //◆  ended attempt's own job: no completion, no artifact and no absence name it anywhere.
+            Assert.Equal(new[] { "artifact:videos/job-2-" + video.Encodes[1].AttemptId + ".mp4",
+                "progress:job-2/Completed" }, offers.Created[0].Appends);
+            JobProgress completed = Assert.Single(offers.Created[0].Progress);
+            Assert.Equal("job-2", completed.JobId);
+            Assert.Equal(JobStanding.Completed, completed.Standing);
+            //◆ The job whose attempt ended is still Pending: this pass proposed no standing for it at all.
+            Assert.Equal(ReconcileStatus.Pending, owed.Status);
+            Assert.True(owed.NativeCustodyOwed);
+
+            //◆ The later pass asks that same job again under the same rederived key and locator.
+            recovery.ReconcileExecution(Request(binding), CancellationToken.None);
+            Assert.Equal("job-1", video.Encodes[2].Job.JobId);
+            Assert.Equal(video.Encodes[0].AttemptId, video.Encodes[2].AttemptId);
+            Assert.Equal(video.Encodes[0].ScratchLocator, video.Encodes[2].ScratchLocator);
+        }
+
         //◆ Without this worker's own established process identity no attempt is named or started: no identity is
         //◆  guessed, matched by name, or inherited from the dead owner whose job this record holds.
         [Fact]
