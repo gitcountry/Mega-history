@@ -98,9 +98,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         internal bool CurrentPoint { get { return _point; } }
         internal string CurrentSessionId { get { return _sessionId; } }
 
-        //◇ Meaning:
-        //◇   From:       The active-session slot.
-        //◇   Warrants:   The exact observed pair, or absence when none is established.
+        //◆ Meaning:
+        //◆   From:       The active-session slot.
+        //◆   Warrants:   The exact observed pair, or absence when none is established.
         internal ObservedSession CurrentSession
         {
             get { return _sessionId == null ? null : new ObservedSession(_sessionId, _sessionOccurrence); }

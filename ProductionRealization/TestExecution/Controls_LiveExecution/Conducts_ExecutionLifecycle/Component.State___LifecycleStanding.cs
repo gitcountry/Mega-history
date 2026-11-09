@@ -157,10 +157,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         }
         internal bool IsDiagnosticsUnknownDisclosed()
         { return Interlocked.CompareExchange(ref _diagnosticsUnknownDisclosed, Free, Free) == Held; }
-        //◇ Meaning:
-        //◇   From:       No acknowledged diagnostic coverage.
-        //◇   Warrants:   No coverage has yet been recorded.
-        //◇   Excludes:   A durable row whose counters are all zero.
+        //◆ Meaning:
+        //◆   From:       No acknowledged diagnostic coverage.
+        //◆   Warrants:   No coverage has yet been recorded.
+        //◆   Excludes:   A durable row whose counters are all zero.
         internal SessionDiagnosticsCoverage ReadAcknowledgedCoverage()
         { return _acknowledgedCoverage; }
         internal bool HasAcknowledgedCoverage()
@@ -203,9 +203,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 return !_runnerLossRecorded ? _runnerLoss : _runnerExitRecorded ? null : _runnerExit;
         }
 
-        //◇ Meaning:
-        //◇   From:       Pre-append capacity refusal of a supplemental exit.
-        //◇   Warrants:   Only that exact exit proposal settles. The exit remains unestablished.
+        //◆ Meaning:
+        //◆   From:       Pre-append capacity refusal of a supplemental exit.
+        //◆   Warrants:   Only that exact exit proposal settles. The exit remains unestablished.
         internal bool TrySettleUnwrittenRunnerExit(PendingCommandCommit pending, FactWriteAnswer answer)
         {
             if (answer.Status != FactWriteStatus.Refused || answer.Fault != RecordFault.Capacity) return false;
@@ -264,10 +264,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             AdvancePhase(LifecyclePhase.Admitting);
             return true;
         }
-        //◇ Meaning:
-        //◇   From:       The retained activation, pending or acknowledged.
-        //◇   Warrants:   This instance's own proposal.
-        //◇   Excludes:   Authority from another writer's durable header.
+        //◆ Meaning:
+        //◆   From:       The retained activation, pending or acknowledged.
+        //◆   Warrants:   This instance's own proposal.
+        //◆   Excludes:   Authority from another writer's durable header.
         internal ActivationSnapshot ReadActivation()
         {
             OriginalActivation original = _original;
@@ -279,10 +279,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         { Interlocked.Exchange(ref _activationAcknowledged, Held); }
         internal bool IsActivationAcknowledged()
         { return Interlocked.CompareExchange(ref _activationAcknowledged, Free, Free) == Held; }
-        //◇ Meaning:
-        //◇   From:       Absent live origin.
-        //◇   Warrants:   No original proposal established an origin here.
-        //◇   Excludes:   A fallback origin.
+        //◆ Meaning:
+        //◆   From:       Absent live origin.
+        //◆   Warrants:   No original proposal established an origin here.
+        //◆   Excludes:   A fallback origin.
         internal MonotonicCut? ReadLiveExecutionCut()
         {
             OriginalActivation original = _original;

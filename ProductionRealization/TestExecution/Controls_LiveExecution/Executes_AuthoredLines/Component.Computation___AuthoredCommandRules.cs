@@ -37,10 +37,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 && line.ReadSelection != null && line.ReadSelection.Kind == BrowserReadKind.SelectorMatchCount;
         }
 
-        //◇ Meaning:
-        //◇   From:       A timeout-specific refusal reason.
-        //◇   Warrants:   It names the actual cause. Prepare owns the refusal itself.
-        //◇   Excludes:   Refusal for misplaced verification input.
+        //◆ Meaning:
+        //◆   From:       A timeout-specific refusal reason.
+        //◆   Warrants:   It names the actual cause. Prepare owns the refusal itself.
+        //◆   Excludes:   Refusal for misplaced verification input.
         internal static bool TimeoutOverrideRefused(AuthoredLine line)
         {
             return Overriding(line) && !InRange(line.OperationTimeout.Value);

@@ -46,10 +46,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◇ Meaning:
-        //◇   From:       Scripted timer creation refusal.
-        //◇   Warrants:   The arranged host could not provide a timer.
-        //◇   Excludes:   A product outcome.
+        //◆ Meaning:
+        //◆   From:       Scripted timer creation refusal.
+        //◆   Warrants:   The arranged host could not provide a timer.
+        //◆   Excludes:   A product outcome.
         internal bool CreateTimerThrows { get; set; }
 
         public override ITimer CreateTimer(TimerCallback callback, object state, TimeSpan dueTime, TimeSpan period)
@@ -96,9 +96,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         private ControlledTimer[] Snapshot()
         { lock (_custody) { return _timers.ToArray(); } }
 
-        //◇ Meaning:
-        //◇   From:       Recorded re-arm values.
-        //◇   Warrants:   Exactly what the owner requested, including an excessive or missing re-arm.
+        //◆ Meaning:
+        //◆   From:       Recorded re-arm values.
+        //◆   Warrants:   Exactly what the owner requested, including an excessive or missing re-arm.
         internal sealed class ControlledTimer : ITimer
         {
             private readonly TimerCallback _callback;

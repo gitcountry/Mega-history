@@ -10,11 +10,11 @@ using Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    //◇ Meaning:
-    //◇   From:       Disposal of this arrangement.
-    //◇   Warrants:   The actual retirement answer even after an assertion failure. A retained timer is a case-local
-    //◇               fake and only explicit delivery can wake it.
-    //◇   Excludes:   An established join merely because disposal was requested.
+    //◆ Meaning:
+    //◆   From:       Disposal of this arrangement.
+    //◆   Warrants:   The actual retirement answer even after an assertion failure. A retained timer is a case-local
+    //◆               fake and only explicit delivery can wake it.
+    //◆   Excludes:   An established join merely because disposal was requested.
     internal sealed class LifecycleUnderTest : IDisposable
     {
         internal LifecycleUnderTest()
@@ -56,16 +56,16 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal RunRetireAnswer Retirement { get; private set; }
         internal bool TimersDisposedAtExit { get; private set; }
 
-        //◇ Meaning:
-        //◇   From:       A seeded activation.
-        //◇   Warrants:   Standing for a later protocol step.
-        //◇   Excludes:   Proof of activation admission.
+        //◆ Meaning:
+        //◆   From:       A seeded activation.
+        //◆   Warrants:   Standing for a later protocol step.
+        //◆   Excludes:   Proof of activation admission.
         internal ActivationSnapshot SeedActivation(TimeSpan duration, int softFailureMaximum)
         { return SeedActivation(duration, softFailureMaximum, true); }
 
-        //◇ Meaning:
-        //◇   From:       Acknowledged false when seeding.
-        //◇   Warrants:   The proposal alone is retained, as on an unacknowledged activation.
+        //◆ Meaning:
+        //◆   From:       Acknowledged false when seeding.
+        //◆   Warrants:   The proposal alone is retained, as on an unacknowledged activation.
         internal ActivationSnapshot SeedActivation(TimeSpan duration, int softFailureMaximum, bool acknowledged)
         {
             long raw = Time.GetTimestamp();
@@ -83,10 +83,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Time.TimestampFrequency);
         }
 
-        //◇ Meaning:
-        //◇   From:       The real Activate with a neutral scripted proposal.
-        //◇   Warrants:   The lifecycle's binding and use of the outcome port.
-        //◇   Excludes:   The real outcome rule's policy decision.
+        //◆ Meaning:
+        //◆   From:       The real Activate with a neutral scripted proposal.
+        //◆   Warrants:   The lifecycle's binding and use of the outcome port.
+        //◆   Excludes:   The real outcome rule's policy decision.
         internal RunActivationAnswer Activate(RunnerPredecessor predecessor)
         {
             Outcomes.Script(LifecycleValues.Decision(ContinuationKind.Continue,
@@ -98,9 +98,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             return answered;
         }
 
-        //◇ Meaning:
-        //◇   From:       Retained live cut.
-        //◇   Warrants:   The value read from standing without reconstructing it from persisted coordinates.
+        //◆ Meaning:
+        //◆   From:       Retained live cut.
+        //◆   Warrants:   The value read from standing without reconstructing it from persisted coordinates.
         internal MonotonicCut ExecutionCut()
         { return Standing.ReadLiveExecutionCut().Value; }
 

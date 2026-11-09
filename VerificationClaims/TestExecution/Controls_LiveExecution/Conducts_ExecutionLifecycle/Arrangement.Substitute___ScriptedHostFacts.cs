@@ -26,10 +26,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal int KickCalls { get; private set; }
         internal KickRequest Kicked { get; private set; }
         internal int PolicyReads { get; private set; }
-        //◇ Meaning:
-        //◇   From:       Null from the unreadable scripted clock.
-        //◇   Warrants:   No established reading.
-        //◇   Excludes:   A reused or default time.
+        //◆ Meaning:
+        //◆   From:       Null from the unreadable scripted clock.
+        //◆   Warrants:   No established reading.
+        //◆   Excludes:   A reused or default time.
         internal bool ClockUnavailable { get; set; }
         internal bool ClockIsReceiptOnly { get; set; }
         //◆ Invariant:    A raw reading may still have an unestablished persisted observation or clock domain.

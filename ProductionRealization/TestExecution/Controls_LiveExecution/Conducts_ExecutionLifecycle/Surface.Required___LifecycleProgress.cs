@@ -8,10 +8,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
     internal interface ILifecycleAdvance
     {
-        //◇ Meaning:
-        //◇   From:       An autonomous pass during live execution.
-        //◇   Warrants:   Progress only when the optional session diagnostics pull established something new.
-        //◇   Excludes:   Foreground release.
+        //◆ Meaning:
+        //◆   From:       An autonomous pass during live execution.
+        //◆   Warrants:   Progress only when the optional session diagnostics pull established something new.
+        //◆   Excludes:   Foreground release.
         LifecycleAdvanceAnswer AdvanceLifecycle();
     }
 

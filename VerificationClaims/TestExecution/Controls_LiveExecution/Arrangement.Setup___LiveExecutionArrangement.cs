@@ -136,10 +136,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         internal DateTimeOffset Moment(int hour)
         { return new DateTimeOffset(2026, 10, 31, hour, 15, 0, 0, TimeSpan.FromHours(1)); }
 
-        //◇ Meaning:
-        //◇   From:       Typed read of this real Commands course.
-        //◇   Warrants:   What was durable. Observe the read's close and retain a reader whose close is unestablished.
-        //◇   Excludes:   The writer having received acknowledgement.
+        //◆ Meaning:
+        //◆   From:       Typed read of this real Commands course.
+        //◆   Warrants:   What was durable. Observe the read's close and retain a reader whose close is unestablished.
+        //◆   Excludes:   The writer having received acknowledgement.
         internal ImmutableArray<RecordedCommand> ReadCommandFacts()
         {
             MonotonicCut cut = Cut();
@@ -170,10 +170,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
             return ImmutableArray.Create(facts.ToArray());
         }
 
-        //◇ Meaning:
-        //◇   From:       Read-only origin probe.
-        //◇   Warrants:   The scanned Commands prefix, followed by a deny-write open that needs the live writer's handle
-        //◇               released.
+        //◆ Meaning:
+        //◆   From:       Read-only origin probe.
+        //◆   Warrants:   The scanned Commands prefix, followed by a deny-write open that needs the live writer's handle
+        //◆               released.
         internal ReleaseRead ObserveReleasedHandoff()
         {
             MonotonicCut cut = Cut();

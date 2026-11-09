@@ -36,12 +36,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             return _decisions.Count > 0 ? _decisions.Dequeue() : StandingDecision;
         }
 
-        //◇ Meaning:
-        //◇   From:       ProjectAccepted on this fake.
-        //◇   Warrants:   Accepted fields are mapped without choosing a classification, stage or result. An absent
-        //◇               observation uses the admission's own start. Absent admission reference or meaning yields null.
-        //◇   Excludes:   Real policy or cooperation evidence. Those belong to the separate policy and public
-        //◇               cooperation cases.
+        //◆ Meaning:
+        //◆   From:       ProjectAccepted on this fake.
+        //◆   Warrants:   Accepted fields are mapped without choosing a classification, stage or result. An absent
+        //◆               observation uses the admission's own start. Absent admission reference or meaning yields null.
+        //◆   Excludes:   Real policy or cooperation evidence. Those belong to the separate policy and public
+        //◆               cooperation cases.
         public OutcomeCommand ProjectAccepted(CommandFact fact)
         {
             Projections.Add(fact);

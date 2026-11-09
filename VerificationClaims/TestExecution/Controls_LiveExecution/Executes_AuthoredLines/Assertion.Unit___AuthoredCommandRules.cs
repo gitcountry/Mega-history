@@ -40,11 +40,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 expectedPatternFlags);
         }
 
-        //◇ Meaning:
-        //◇   From:       Empty, all-literal, short and long supplied pattern vectors.
-        //◇   Warrants:   Each refuses while retaining the exact frozen input. The all-literal vector is well framed, so
-        //◇               this refusal matters before dispatch.
-        //◇   Excludes:   A browser dispatch or durable readback witness. Record owns its separate readback case.
+        //◆ Meaning:
+        //◆   From:       Empty, all-literal, short and long supplied pattern vectors.
+        //◆   Warrants:   Each refuses while retaining the exact frozen input. The all-literal vector is well framed, so
+        //◆               this refusal matters before dispatch.
+        //◆   Excludes:   A browser dispatch or durable readback witness. Record owns its separate readback case.
         [Fact]
         public void Prepare_RefusesAnyPatternVectorThatIsNotOneMarkedEntryPerExpectedValue_AndStillFreezesIt()
         {
@@ -95,9 +95,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                     ImmutableArray.Create("C1", "C2")), singleObservation, match, negated);
         }
 
-        //◇ Meaning:
-        //◇   From:       Typed intent and explicitly supplied current session.
-        //◇   Warrants:   Prepared meaning uses those inputs while preserving authored spelling and fields.
+        //◆ Meaning:
+        //◆   From:       Typed intent and explicitly supplied current session.
+        //◆   Warrants:   Prepared meaning uses those inputs while preserving authored spelling and fields.
         [Fact]
         public void Prepare_PreservesVerbatimFieldsAndActualCurrentSession()
         {
@@ -126,9 +126,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(EffectiveClassification.Blocking, prepared.Classification);
         }
 
-        //◇ Meaning:
-        //◇   From:       Typed intent, wait, read selection and collection partitions.
-        //◇   Warrants:   The preparation rules admit and classify the declared combinations.
+        //◆ Meaning:
+        //◆   From:       Typed intent, wait, read selection and collection partitions.
+        //◆   Warrants:   The preparation rules admit and classify the declared combinations.
         [Fact]
         public void Prepare_ValidatesTypedIntentWaitAndReadSelectionPartitions()
         {
@@ -231,9 +231,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 "s", TimeSpan.FromSeconds(10), "src", currentPoint: true).Meaning.SingleObservation);
         }
 
-        //◇ Meaning:
-        //◇   From:       Independent expected digest literals.
-        //◇   Warrants:   Canonical consumed input order for ordinary values and empty session payload.
+        //◆ Meaning:
+        //◆   From:       Independent expected digest literals.
+        //◆   Warrants:   Canonical consumed input order for ordinary values and empty session payload.
         [Fact]
         public void Prepare_DigestsOnlyConsumedValuesInCanonicalOrder()
         {
@@ -310,10 +310,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(RefusalExplanation.None, reset.Refusal);
         }
 
-        //◇ Meaning:
-        //◇   From:       A stated verification timeout compared with a distinct ambient value.
-        //◇   Warrants:   The accepted line's budget and source are local, with the same inclusive bounds. A refused
-        //◇               value stays frozen. Neutral visibility and unrelated intents keep ambient meaning.
+        //◆ Meaning:
+        //◆   From:       A stated verification timeout compared with a distinct ambient value.
+        //◆   Warrants:   The accepted line's budget and source are local, with the same inclusive bounds. A refused
+        //◆               value stays frozen. Neutral visibility and unrelated intents keep ambient meaning.
         [Fact]
         public void Prepare_FreezesTheVerificationWaitTimeout_AndKeepsAmbientForUnrelatedLines()
         {
@@ -386,9 +386,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                     TimeSpan.FromSeconds(5), "ambient-src", currentPoint: false).Meaning));
         }
 
-        //◇ Meaning:
-        //◇   From:       A neutral selector-count wait with its own cut and polarity.
-        //◇   Warrants:   Local budget and inverted comparison without reclassification.
+        //◆ Meaning:
+        //◆   From:       A neutral selector-count wait with its own cut and polarity.
+        //◆   Warrants:   Local budget and inverted comparison without reclassification.
         [Fact]
         public void Prepare_AdmitsACountWaitsPolarityAndKeepsItsNeutralTimeoutLocal()
         {
@@ -487,9 +487,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal("S1", acting.Meaning.SessionId);
         }
 
-        //◇ Meaning:
-        //◇   From:       Single-field changes to frozen request meaning.
-        //◇   Warrants:   An equal request cannot ignore a changed session, selector, input, order or classification.
+        //◆ Meaning:
+        //◆   From:       Single-field changes to frozen request meaning.
+        //◆   Warrants:   An equal request cannot ignore a changed session, selector, input, order or classification.
         [Fact]
         public void SameRequest_DistinguishesEveryFrozenMeaningField()
         {
@@ -570,10 +570,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 Meaning(match: MatchRule.Contains, negated: true)));
         }
 
-        //◇ Meaning:
-        //◇   From:       Property-verification twins that vary one input or ambient point.
-        //◇   Warrants:   Only supported input affects preparation. Refused input remains frozen, and either the
-        //◇               explicit request or the ambient point may select a single observation.
+        //◆ Meaning:
+        //◆   From:       Property-verification twins that vary one input or ambient point.
+        //◆   Warrants:   Only supported input affects preparation. Refused input remains frozen, and either the
+        //◆               explicit request or the ambient point may select a single observation.
         [Fact]
         public void Prepare_AdmitsPropertyVerificationInputs_AndRefusesThemOnUnrelatedLines()
         {
@@ -631,10 +631,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 TimeSpan.FromSeconds(7), "ambient", currentPoint: false).Meaning.SingleObservation);
         }
 
-        //◇ Meaning:
-        //◇   From:       Equal requests with and without the ambient verification point.
-        //◇   Warrants:   Only property and collection verification use the point. Pure reads observe once by intent.
-        //◇               The setting does not change the budget or winning source.
+        //◆ Meaning:
+        //◆   From:       Equal requests with and without the ambient verification point.
+        //◆   Warrants:   Only property and collection verification use the point. Pure reads observe once by intent.
+        //◆               The setting does not change the budget or winning source.
         [Fact]
         public void Prepare_FreezesTheVerificationPointOnlyWhereItApplies_AndNeverAsABudget()
         {

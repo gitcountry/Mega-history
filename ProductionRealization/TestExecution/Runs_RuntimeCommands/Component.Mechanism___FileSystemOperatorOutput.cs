@@ -11,10 +11,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     internal sealed class FileSystemOperatorOutput : IOperatorOutputFile
     {
-        //◇ Meaning:
-        //◇   From:       These two Windows CreateNew error codes.
-        //◇   Warrants:   A competing destination is established.
-        //◇   Excludes:   Other write failures are indeterminate.
+        //◆ Meaning:
+        //◆   From:       These two Windows CreateNew error codes.
+        //◆   Warrants:   A competing destination is established.
+        //◆   Excludes:   Other write failures are indeterminate.
         private const int ErrorFileExists = 80;
         private const int ErrorAlreadyExists = 183;
 

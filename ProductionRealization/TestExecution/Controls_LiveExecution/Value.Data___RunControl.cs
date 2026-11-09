@@ -210,11 +210,11 @@ namespace Mega.TestExecution.Controls_LiveExecution
         public ContinuationKind Continuation { get; }
         public TerminalSnapshot Terminal { get; }
         public TerminalPersistence Persistence { get; }
-        //◇ Meaning:
-        //◇   From:       ObservedValue on a passed pure read.
-        //◇   Warrants:   The accepted fact's exact text, including empty, or null for an absent attribute. Other
-        //◇               intents and statuses carry null.
-        //◇   Excludes:   A value or pass established by null alone.
+        //◆ Meaning:
+        //◆   From:       ObservedValue on a passed pure read.
+        //◆   Warrants:   The accepted fact's exact text, including empty, or null for an absent attribute. Other
+        //◆               intents and statuses carry null.
+        //◆   Excludes:   A value or pass established by null alone.
         public string ObservedValue { get; }
     }
 
@@ -266,16 +266,16 @@ namespace Mega.TestExecution.Controls_LiveExecution
         //◆   Actor:      Ending caller.
         //◆   Do:         Supply this field for the caller's own activated execution. Latch true once witnessed and
         //◆               never withdraw it. The receiver must require the field.
-        //◇ Meaning:
-        //◇   From:       True.
-        //◇   Warrants:   A supported operation of this already activated execution completed-failed or had no
-        //◇               established completion. This includes overbound or refused transport, undelivered or missing
-        //◇               reply, undecodable reply and an explicit unestablished completion before or after admission.
-        //◇ Meaning:
-        //◇   From:       False.
-        //◇   Warrants:   The caller has no such witness.
-        //◇   Excludes:   A claim all operations passed. Keep vocabulary refusals, attempts without activation, rows
-        //◇               stopped by earlier work and the runtime's own deadline or withdrawal out of this field.
+        //◆ Meaning:
+        //◆   From:       True.
+        //◆   Warrants:   A supported operation of this already activated execution completed-failed or had no
+        //◆               established completion. This includes overbound or refused transport, undelivered or missing
+        //◆               reply, undecodable reply and an explicit unestablished completion before or after admission.
+        //◆ Meaning:
+        //◆   From:       False.
+        //◆   Warrants:   The caller has no such witness.
+        //◆   Excludes:   A claim all operations passed. Keep vocabulary refusals, attempts without activation, rows
+        //◆               stopped by earlier work and the runtime's own deadline or withdrawal out of this field.
         //◇ Reason:
         //◇   Choice:     Carry the caller's observed failure into End.
         //◇   Because:    The accepted runtime summary cannot report a supported operation that never reached the

@@ -66,10 +66,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 "meaning-digest-1");
         }
 
-        //◇ Meaning:
-        //◇   From:       A different invocation's durable header.
-        //◇   Warrants:   Historical evidence.
-        //◇   Excludes:   Live authority.
+        //◆ Meaning:
+        //◆   From:       A different invocation's durable header.
+        //◆   Warrants:   Historical evidence.
+        //◆   Excludes:   Live authority.
         internal static ActivationSnapshot ForeignDurableActivation(long armedReceiptTick, TimeSpan duration)
         {
             ExecutionBinding binding = new ExecutionBinding(Root(), "exec-historical", "activation-historical");

@@ -477,10 +477,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             throw new ArgumentException("unknown --availability");
         }
 
-        //◇ Meaning:
-        //◇   From:       DOMAIN:TICK split on the last colon.
-        //◇   Warrants:   A coordinate in the stated domain.
-        //◇   Excludes:   A UTC reading.
+        //◆ Meaning:
+        //◆   From:       DOMAIN:TICK split on the last colon.
+        //◆   Warrants:   A coordinate in the stated domain.
+        //◆   Excludes:   A UTC reading.
         private static ObservationTime ParseRepresented(string text)
         {
             int lastColon = -1;
@@ -525,9 +525,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             throw new ArgumentException(flag + " is a singleton flag and cannot repeat");
         }
 
-        //◇ Meaning:
-        //◇   From:       Decimal's nonnegative result.
-        //◇   Warrants:   The token was ASCII digits within ceiling. Other tokens return -1.
+        //◆ Meaning:
+        //◆   From:       Decimal's nonnegative result.
+        //◆   Warrants:   The token was ASCII digits within ceiling. Other tokens return -1.
         private static long Decimal(string text, long ceiling)
         {
             if (text.Length == 0) return -1;
