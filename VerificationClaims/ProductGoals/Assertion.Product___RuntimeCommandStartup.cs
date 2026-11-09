@@ -20,12 +20,14 @@ namespace Mega.Tests.ProductGoals
 {
     public sealed class RuntimeCommandStartupProductTest
     {
-        //◆ Scope:        Native mode and argument admission before source work, the bounded one-line refusal on stderr
-        //◆               and a silent healthy follow-up. Preserve separate exit meanings.
+        //◆ Scope:        Native mode and argument admission before source work, including the Live PID and
+        //◆               start-ticks ceilings, the bounded one-line refusal on stderr and a silent healthy
+        //◆               follow-up. Preserve separate exit meanings.
         //◇ Reason:
-        //◇   Choice:     Use no arguments and an unknown reserved flag with a sentinel value.
-        //◇   Because:    Both refuse before root work. Empty stdout and omission of the actual sentinel preserve the
-        //◇               diagnostic boundary.
+        //◇   Choice:     Use no arguments and an unknown reserved flag with a sentinel value, plus one literal each
+        //◇               just over the Live PID and start-ticks ceilings.
+        //◇   Because:    All four refuse before root work. Empty stdout and omission of the actual sentinel preserve
+        //◇               the diagnostic boundary.
         [Fact]
         public void RuntimeCommand_RefusesWithExit2BeforeAnyRoot_WhenTheModeOrItsArgumentsAreMalformed()
         {
@@ -46,6 +48,22 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal("", unknownMode.Output);
                 Assert.Equal("invalid invocation: unknown reserved mode", unknownMode.Error.Trim());
                 Assert.DoesNotContain(UnknownMode, unknownMode.Error, StringComparison.Ordinal);
+
+                CommandRun overflowPid = command.Run(command.CompleteEnvironment(), 30000,
+                    "ep", "2147483648", "0", new string('a', 64));
+                Assert.True(overflowPid.Launch.NormalCompletion && overflowPid.Launch.SingleProcess, overflowPid.Describe());
+                Assert.Equal(2, overflowPid.Launch.ExitCode);
+                Assert.Equal("", overflowPid.Output);
+                Assert.Equal("invalid invocation: the runner PID is not a positive invariant decimal",
+                    overflowPid.Error.Trim());
+
+                CommandRun overflowTicks = command.Run(command.CompleteEnvironment(), 30000,
+                    "ep", "1", "3155378976000000000", new string('a', 64));
+                Assert.True(overflowTicks.Launch.NormalCompletion && overflowTicks.Launch.SingleProcess, overflowTicks.Describe());
+                Assert.Equal(2, overflowTicks.Launch.ExitCode);
+                Assert.Equal("", overflowTicks.Output);
+                Assert.Equal("invalid invocation: the runner start UTC ticks is not an invariant decimal",
+                    overflowTicks.Error.Trim());
 
                 string[] after = Directory.GetFileSystemEntries(command.DataRoot, "*", SearchOption.AllDirectories);
                 Assert.Equal(before, after);

@@ -44,15 +44,19 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆ Precondition: Exactly LaunchBootstrap.ArgumentCount arguments carrying the endpoint, positive PID,
         //◆               nonnegative UTC start ticks and a 64-character lowercase hex digest. Preserve these values for
         //◆               the private host.
+        //◇ Reason:
+        //◇   Choice:     Bound PID by int.MaxValue and start ticks by DateTimeOffset.MaxValue.Ticks, not long.MaxValue.
+        //◇   Because:    RunLive composes ProcessRef's int Pid and a DateTimeOffset from these same tokens; a decimal
+        //◇               within long but past either ceiling must refuse here, not surface past that composition.
         private static RuntimeInvocation ParseLive(string[] arguments)
         {
             if (arguments.Length != LaunchBootstrap.ArgumentCount)
                 throw new ArgumentException("the private live host requires exactly 4 positional arguments");
             string endpoint = arguments[LaunchBootstrap.ArgumentEndpoint];
             if (endpoint.Length == 0) throw new ArgumentException("the live endpoint is empty");
-            long pid = Decimal(arguments[LaunchBootstrap.ArgumentRunnerPid], long.MaxValue);
+            long pid = Decimal(arguments[LaunchBootstrap.ArgumentRunnerPid], int.MaxValue);
             if (pid <= 0) throw new ArgumentException("the runner PID is not a positive invariant decimal");
-            long ticks = Decimal(arguments[LaunchBootstrap.ArgumentRunnerStartUtcTicks], long.MaxValue);
+            long ticks = Decimal(arguments[LaunchBootstrap.ArgumentRunnerStartUtcTicks], DateTimeOffset.MaxValue.Ticks);
             if (ticks < 0) throw new ArgumentException("the runner start UTC ticks is not an invariant decimal");
             string digest = arguments[LaunchBootstrap.ArgumentAuthenticationDigest];
             if (!IsLowerHex64(digest)) throw new ArgumentException("the authentication digest is not 64 lowercase hex characters");
