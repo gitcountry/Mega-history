@@ -184,6 +184,25 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
 
         [Fact]
+        public void PageLifecycle_RefusesANonAsciiExecutionIdBeforeIssuanceOrProviderUse()
+        {
+            var world = World();
+            var invalid = new ExecutionBinding(world.Binding.Root, "exec-\u00c4", world.Binding.ActivationId);
+            var attempt = new EffectAttempt(new CommandReference(invalid.ExecutionId, "adm-establish", 1),
+                "establish", EffectReason.First, null);
+            var request = new EstablishSessionRequest(invalid, world.Scope, "https://start.example/login", attempt,
+                world.Cut(Budget));
+
+            SessionAnswer answer = world.Pages.EstablishSession(request, CancellationToken.None);
+            Assert.Equal(SessionStatus.Refused, answer.Status);
+            Assert.Equal(BrowserRefusal.Invalid, answer.Refusal);
+            Assert.Empty(world.Record.Requests());
+            Assert.Empty(world.Log.Calls());
+            Assert.Equal(SessionStatus.Established,
+                world.Pages.EstablishSession(world.Establish(Budget), CancellationToken.None).Status);
+        }
+
+        [Fact]
         public void PageLifecycle_NavigatesWithoutSubscribing_WhenFramesAreNotConfigured()
         {
             var world = World();

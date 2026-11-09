@@ -122,6 +122,31 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         }
 
         [Fact]
+        public void StartFrames_RefusesNonAsciiBindingsBeforeDelivery_ThenAcceptsTheGeneratedBinding()
+        {
+            var root = new StorageRoot("root-1");
+            FrameBounds bounds = FrameSamples.Bounds();
+            foreach (string invalid in new[] { "exec-\u00c4", "exec-\u00e4" })
+            {
+                var binding = new ExecutionBinding(root, invalid, FrameSamples.Activation);
+                AssertRefused(BrowserRefusal.Invalid,
+                    _stream.StartFrames(FrameSamples.Start(_clock, binding, bounds), _sink, CancellationToken.None));
+                Assert.Equal(FrameSubscriptionStatus.NotConfigured, _stream.Read(invalid).Status);
+                Assert.Empty(_delivery.Sinks);
+            }
+
+            ExecutionBinding generated = ExecutionIdentity.BindInvocation(root, "invocation-\u00c4");
+            Assert.Equal(FrameControlStatus.Started,
+                _stream.StartFrames(FrameSamples.Start(_clock, generated, bounds), _sink, CancellationToken.None)
+                    .Status);
+            var caseVariant = new ExecutionBinding(root, generated.ExecutionId.ToUpperInvariant(),
+                generated.ActivationId);
+            AssertRefused(BrowserRefusal.ActiveSessionExists,
+                _stream.StartFrames(FrameSamples.Start(_clock, caseVariant, bounds), _sink, CancellationToken.None));
+            Assert.Same(_sink, Assert.Single(_delivery.Sinks));
+        }
+
+        [Fact]
         public void StartFrames_BindsOnce_AndReadReportsTheBinding()
         {
             Assert.Equal(FrameSubscriptionStatus.NotConfigured, _stream.Read(FrameSamples.Execution).Status);
