@@ -1,4 +1,4 @@
-//◆ Declares that a frame the real pool refused inside a window that kept its footage reaches public review.
+//◆ Scope:        Checks that real frame-pool loss reaches public Review for a window with retained footage.
 //◆ Best-known arts: real owner contracts; actual producer values at the seam; durable reread before claims.
 //◇ Minimal sufficiency: one real refusal and one seeded accepted encode; no browser, encoder or media launch.
 using System;
@@ -20,9 +20,8 @@ namespace Mega.Tests.CooperationGuarantees
 {
     public sealed class RetainedWindowSourceLossCooperationTest
     {
-        //◆ A source loss is scoped by its extent alone, so the one arrangement that can prove the join is a
-        //◆ window that KEPT its footage and still overlaps a refused frame. A window left with nothing is
-        //◆ already a member loss and would answer for a different reason.
+        //◆ Scope:        Exercises window attribution through comparable producer loss extent, without a command or
+        //◆               window ID on the loss.
         [Fact]
         public void AFrameTheRealPoolRefusedInsideARetainedWindow_ReachesThePublicAssessmentThroughTheDurableRecord()
         {
@@ -30,9 +29,9 @@ namespace Mega.Tests.CooperationGuarantees
             course.Run(c =>
             {
                 ImmutableArray<byte> jpeg = SmallJpeg();
-                //◆ The byte bound admits one frame of this size and holds back no reserve, so the pool itself
-                //◆ refuses the second offer of the same window. The refusal is the real participant's own
-                //◆ answer at its own bound; no gap is authored here and no producer is scripted.
+                //◇ Reason:
+                //◇   Choice:     Set the bound to one JPEG with no reserve.
+                //◇   Because:    The real frame pool retains one frame and refuses the next.
                 var terms = new CaptureTerms(TimeSpan.FromMilliseconds(250), 1280, 720, 70, jpeg.Length,
                     TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), 8, 4, 8, jpeg.Length, 0L,
                     TimeSpan.FromSeconds(5), 64);
@@ -96,8 +95,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.True(closed.CommandsClosed && closed.EvidenceClosed,
                     "the live course did not close both streams: " + closed.Fault);
 
-                //◆ Everything asserted from here is read back out of the closed v4 streams through the public
-                //◆ record read, not kept from the live objects.
+                //◆ Precondition: Read the closed Commands/Evidence pair through the public reader.
                 SourceRead source = record.Read.ReadSources(c.Root, c.Binding, c.Cut(), CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, source.Status);
                 Assert.Equal(RecordReadStatus.Read, record.Read.OpenEvidence(c.Root, source.Evidence,
@@ -117,7 +115,8 @@ namespace Mega.Tests.CooperationGuarantees
 
                 WindowFact window = Assert.Single(page.Facts.Where(row => row.Window != null)
                     .Select(row => row.Window));
-                //◆ Selected by the typed origin the producer recorded, never by the opaque Source text.
+                //◆ Invariant:    The typed BrowserFrames origin identifies the loss independently of opaque source
+                //◆               text.
                 GapFact loss = Assert.Single(page.Facts.Where(row => row.Gap != null
                     && row.Gap.Origin == EvidenceSourceKind.BrowserFrames).Select(row => row.Gap));
 
@@ -126,23 +125,16 @@ namespace Mega.Tests.CooperationGuarantees
                 FrameReference retained = Assert.Single(window.Frames);
                 Assert.Equal(1L, retained.Sequence);
 
-                //◆ The real physics of a ten-second lead-in holding one admitted frame: the pool declares the
-                //◆ span before that frame and the span after it as having no borrowable frame, and the two meet
-                //◆ at the frame's own represented point. A retained window legitimately carries them, so they
-                //◆ are asserted as they are rather than arranged away.
-                //◆ They cannot be what the assessment answers for below: the review fold does not carry them at
-                //◆ all -- ReviewRetrieval.CoverageOf copies this window's frame COUNT and its two bounds, never
-                //◆ these extents -- so the consumer never sees them. Its own answer for this window before the
-                //◆ reach correction is Complete, from one selected frame plus an accepted job, which is exactly
-                //◆ what the refused frame below has to change.
+                //◆ Meaning:
+                //◆   From:       The two recorded local missing spans around the one retained point.
+                //◆   Warrants:   They meet at that point. Review folds frame count and window bounds, excluding the
+                //◆               local missing spans.
                 Assert.Equal(2, window.Missing.Length);
                 Assert.Equal(window.From.ReceiptTick, window.Missing[0].From.ReceiptTick);
                 Assert.Equal(window.To.ReceiptTick, window.Missing[1].To.ReceiptTick);
                 Assert.Equal(window.Missing[0].To.ReceiptTick, window.Missing[1].From.ReceiptTick);
                 Assert.Equal(retained.Represented.ReceiptTick, window.Missing[0].To.ReceiptTick);
 
-                //◆ The overlap the assessment has to find is the producer's, not this case's: the loss names no
-                //◆ member at all and its extent falls inside the window's own bounds in the same clock domain.
                 Assert.Null(loss.Command);
                 Assert.Null(loss.WindowId);
                 Assert.NotNull(loss.Extent);
@@ -153,10 +145,10 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.InRange(loss.Extent.From.ReceiptTick, window.From.ReceiptTick, window.To.ReceiptTick);
                 Assert.InRange(loss.Extent.To.ReceiptTick, window.From.ReceiptTick, window.To.ReceiptTick);
 
-                //◆ One accepted encode for this window, seeded through the real record so the video item would
-                //◆ otherwise be Complete and the loss is the only thing that can move it. SEAM CONTROL ONLY:
-                //◆ nothing is encoded, so it certifies no media bytes, no loss band, no freshness and no
-                //◆ shipping path.
+                //◆ Scope:
+                //◆   Owns:       Seeds accepted job progress through real Record to isolate the loss effect on
+                //◆               coverage.
+                //◆   Excludes:   No native media, bytes, loss band or freshness is exercised.
                 ExecutionFactsOffer settle = c.Records();
                 Assert.Equal(RecordOpenStatus.Opened, settle.Control.Open(c.Binding,
                     RecordOpenPurpose.Recovery, c.Cut(), CancellationToken.None).Status);
@@ -181,10 +173,10 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(TriggerClass.BlockingFailure, video.TriggerClass);
                 Assert.Equal(EvidenceRequirement.Required, video.Requirement);
 
-                //◆ The producer's own certainty decides which answer is correct, and this case reads that
-                //◆ certainty rather than demanding the stronger one: a counted refusal with an established
-                //◆ source envelope is a known loss of this window's footage, while one whose source extent the
-                //◆ producer could not establish is unestablished. Complete is wrong under either.
+                //◆ Meaning:
+                //◆   From:       The recorded producer certainty.
+                //◆   Warrants:   A known refusal yields Missing. An unestablished one yields Unknown. Both prevent
+                //◆               Complete.
                 if (loss.Kind == GapKind.Missing)
                     Assert.Equal(CoverageStanding.Missing, video.Standing);
                 else if (loss.Kind == GapKind.Unknown)
@@ -193,14 +185,12 @@ namespace Mega.Tests.CooperationGuarantees
                     Assert.True(false, "the pool's own refusal was recorded as kind " + loss.Kind
                         + ", which is neither a known nor an unestablished frame loss");
                 Assert.NotEqual(CoverageStanding.Complete, video.Standing);
-                //◇ The overall answer is not this case's subject: this execution arranges no resource series,
-                //◇ which that answer also depends on. Only "not Complete" is claimed for it.
+                //◆ Scope:        Claims only overall non-completeness because the case supplies no resource series.
                 Assert.NotEqual(EvidenceCompleteness.Complete, answer.Overview.Completeness.Completeness);
             });
             Assert.False(Directory.Exists(course.OwnedRoot), "the course left its owned root behind");
         }
 
-        //◆ This case's own smallest real JPEG; the pool's byte bound is set from its actual length.
         private static ImmutableArray<byte> SmallJpeg()
         {
             using (var bitmap = new Bitmap(16, 16))
