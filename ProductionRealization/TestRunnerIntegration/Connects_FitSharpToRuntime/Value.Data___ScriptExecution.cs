@@ -91,8 +91,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
 
     public sealed class ScriptRowRequest
     {
+        public ScriptRowRequest(int row, ImmutableArray<string> cells, string group, string page, TimeSpan budget)
+            : this(row, cells, group, page, budget, true) { }
+
         public ScriptRowRequest(int row, ImmutableArray<string> cells, string group, string page, TimeSpan budget,
-            bool hasSourceRow = true)
+            bool hasSourceRow)
         { Row = row; Cells = cells; Group = group; Page = page; Budget = budget; HasSourceRow = hasSourceRow; }
         public int Row { get; }
         public ImmutableArray<string> Cells { get; }

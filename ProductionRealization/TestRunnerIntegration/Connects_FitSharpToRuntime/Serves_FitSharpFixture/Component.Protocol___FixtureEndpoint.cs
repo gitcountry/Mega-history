@@ -299,8 +299,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         public string RejectEntryRow(string message, int? sourceRow)
         {
             long call = CountRowCall();
-            if (_rowStop == RowStopOrigin.Entry || (_activated != null && (_rowStop != RowStopOrigin.None || _rowsEnded)))
+            if (_rowStop == RowStopOrigin.Entry)
                 return RefusalAfterStop(call, sourceRow);
+            if (_activated != null && (_rowStop != RowStopOrigin.None || _rowsEnded))
+                return RefusalAfterStop(call, sourceRow, message);
             _rowStop = RowStopOrigin.Entry;
             _stoppingStatus = ScriptRowStatus.Refused;
             _stoppingCall = call;
@@ -309,9 +311,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
 
         private long CountRowCall() => _activated != null && !_rowsEnded ? ++_rowCalls : 0;
 
-        private string RefusalAfterStop(long call, int? sourceRow)
+        private string RefusalAfterStop(long call, int? sourceRow, string message = null)
         {
-            string message = EntryRowStopMessage ?? "Refused: an earlier row stopped the script; nothing was sent";
+            message = message ?? EntryRowStopMessage ?? "Refused: an earlier row stopped the script; nothing was sent";
             if (call == 0 || _stoppingCall == 0) return message;
             return message + "; call #" + Decimal(call) + " stopped by call #" + Decimal(_stoppingCall)
                 + " (" + _stoppingStatus + ")" + SourceRow(sourceRow);
