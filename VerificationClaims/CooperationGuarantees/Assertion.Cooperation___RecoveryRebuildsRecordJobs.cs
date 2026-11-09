@@ -1,6 +1,8 @@
 //◆ Scope: Checks real later-writer job rebuild, publication and confirmed release of record custody.
 //◆ Best-known arts: public-composition cooperation test; real append log; crash-consistent later-writer rebuild.
-//◇ Minimal sufficiency: the existing owned record course plus the two public boxes; no substitute record.
+//◇ Minimal sufficiency: the existing owned record course plus the two public boxes. The record is real throughout,
+//◇ including every read and every later composition; the artifact-without-completion cases add one test-only
+//◇ forwarding boundary that withholds a single completion submission before any write, and no substitute record.
 using System;
 using System.Collections.Immutable;
 using System.IO;
@@ -842,6 +844,247 @@ namespace Mega.Tests.CooperationGuarantees
         }
 
         //◆ Scope:
+        //◆   Covers:     Answers a resumed verification from the bytes actually standing at the published relative
+        //◆               path, so both the matching and the changed arm are driven by real file content.
+        //◆   Excludes:   Encoding, decoding and every MP4 structure judgement, which the real media box owns. An
+        //◆               encode request is refused outright, because a pass that reaches one has already failed the
+        //◆               claim these cases make.
+        private sealed class VerifiesPublishedBytes : IVideoProcessing
+        {
+            private readonly ReadSelectionRecordCourse _course;
+
+            internal VerifiesPublishedBytes(ReadSelectionRecordCourse course) { _course = course; }
+
+            internal int Encodes { get; private set; }
+            internal int Verifications { get; private set; }
+            internal string VerifiedPath { get; private set; }
+
+            public VideoProcessingAnswer ProcessVideo(ProcessVideoRequest request, CancellationToken cancellation)
+            {
+                Encodes++;
+                return new VideoProcessingAnswer(VideoProcessingStatus.Refused, null, VideoPendingReason.None,
+                    null, null);
+            }
+
+            public VideoProcessingAnswer VerifyExisting(VideoVerificationRequest request,
+                CancellationToken cancellation)
+            {
+                Verifications++;
+                if (request == null || string.IsNullOrEmpty(request.OutputRelativePath))
+                    return new VideoProcessingAnswer(VideoProcessingStatus.Refused, null,
+                        VideoPendingReason.None, null, null);
+                string standing = Published(_course, request.OutputRelativePath);
+                if (!File.Exists(standing))
+                    return new VideoProcessingAnswer(VideoProcessingStatus.Unavailable, null,
+                        VideoPendingReason.IoFailure, null, null);
+                VerifiedPath = request.OutputRelativePath;
+                byte[] bytes = File.ReadAllBytes(standing);
+                return new VideoProcessingAnswer(VideoProcessingStatus.Verified,
+                    new VerifiedVideoCandidate(standing, ControlledEncoder.Binding(bytes)),
+                    VideoPendingReason.None, null, null);
+            }
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Drives one real producer pass to the exact durable state a writer lost between its two
+        //◆               appends leaves: its own artifact row committed by the real record, its authored completion
+        //◆               never written, the published file standing and its inputs untouched. Returns that artifact.
+        //◆   Excludes:   The successor's pass, which each case composes for itself against the unwrapped record, and
+        //◆               any physical death, which this seat cannot perform.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Learn the job from a real rebuild, then wrap that same offer's real course factory.
+        //◇   Because:    The forwarding boundary is told which job to withhold rather than discovering it, and the
+        //◇               record it forwards to is the one this composition would have used anyway.
+        private static QualifiedArtifact ArtifactWithoutItsCompletion(ReadSelectionRecordCourse course,
+            ExecutionFactsOffer facts, out VideoJob job, out string input)
+        {
+            FrameReference frame = Eligible(course, out input);
+            WriteClosedCapture(course, facts,
+                Overlapping(course, WindowId, 100L, 600L, ImmutableArray.Create(frame)));
+
+            IRecovery rebuild = Worker(course, facts);
+            Owed(rebuild, course);
+            job = Assert.Single(PersistedJobs(course, facts));
+            Assert.Equal(ReconcileStatus.Settled, rebuild.Retire(course.Cut(), CancellationToken.None).Status);
+            Assert.Empty(rebuild.ReadRetainedBindings());
+
+            var gate = new WithheldJobCompletion(facts.Courses, job.JobId);
+            var producer = new ControlledEncoder(new byte[] { 4, 2, 4, 2, 4, 2, 4, 2 });
+            IRecovery losing = Spine(course, facts, producer, null, gate);
+            ReconcileAnswer declined = null;
+            ReconcileAnswer released = null;
+            try
+            {
+                for (int pass = 0; pass < HeldPasses && gate.Withheld == 0; pass++)
+                    declined = losing.ReconcileExecution(
+                        new ReconcileRequest(course.Binding, course.Cut()), CancellationToken.None);
+                //◆ Invariant:    Exactly one completion was declined, it was this job's own Completed submission,
+                //◆               and the real record had already committed this job's artifact when it was declined.
+                Assert.Equal(1, gate.Withheld);
+                Assert.True(gate.ArtifactCommitted,
+                    "the real record must have committed this job's artifact before its completion was declined");
+                Assert.NotNull(gate.Declined);
+                Assert.Equal(job.JobId, gate.Declined.JobId);
+                Assert.Equal(JobStanding.Completed, gate.Declined.Standing);
+                Assert.NotNull(declined);
+                Assert.Equal(ReconcileStatus.Refused, declined.Status);
+                Assert.Single(producer.Wrote);
+            }
+            finally { released = losing.Retire(course.Cut(), CancellationToken.None); }
+            Assert.Equal(ReconcileStatus.Settled, released.Status);
+            Assert.Empty(losing.ReadRetainedBindings());
+
+            //◆ Invariant:    The artifact row, the published bytes and the absence of progress are read
+            //◆               independently of one another from the real record and the real file.
+            QualifiedArtifact durable = Assert.Single(PersistedArtifacts(course, facts));
+            Assert.Equal(job.JobId, durable.JobId);
+            Assert.Empty(PersistedProgress(course, facts));
+            string published = Published(course, durable.RelativePath);
+            Assert.True(File.Exists(published),
+                "the published output must stand at the relative path its own accepted artifact names");
+            byte[] onDisk = File.ReadAllBytes(published);
+            Assert.Equal(durable.Content.Length, onDisk.Length);
+            Assert.Equal(durable.Content.Sha256, ControlledEncoder.Binding(onDisk).Sha256);
+            Assert.True(File.Exists(input), "the job's own source input must still be protected");
+            Assert.Empty(PersistedAbsences(course, facts));
+            return durable;
+        }
+
+        //◆ Scope:
+        //◆   Covers:     A fresh composition over a wholly unwrapped real record reads the artifact-only durable
+        //◆               state, re-authenticates that exact output once, completes the job on it without encoding
+        //◆               or publishing again, keeps the artifact's own identity and observation, reclaims the input
+        //◆               only after the completion stands, and appends nothing on a further pass.
+        //◆   Excludes:   Any physical process death, which stays owed and named in the freeze.
+        [Fact]
+        public void Recovery_CompletesTheRealStandingArtifactOnce_WhenItsOwnCompletionNeverReachedTheRecord()
+        {
+            new ReadSelectionRecordCourse("RecoveryCompletesRealArtifactOnlyPrefix").Run(course =>
+            {
+                ExecutionFactsOffer facts = course.Records();
+                QualifiedArtifact durable = ArtifactWithoutItsCompletion(course, facts, out VideoJob job,
+                    out string input);
+
+                var verifier = new VerifiesPublishedBytes(course);
+                IRecovery fresh = Spine(course, facts, verifier);
+                ReconcileAnswer retired = null;
+                try
+                {
+                    JobProgress completion = null;
+                    int verifiedWhenCompleted = 0;
+                    for (int pass = 0; pass < HeldPasses && completion == null; pass++)
+                    {
+                        Reconciled(fresh, course, ReconcileStatus.Pending);
+                        foreach (JobProgress row in PersistedProgress(course, facts))
+                            if (row.Standing == JobStanding.Completed) completion = row;
+                        if (completion != null) verifiedWhenCompleted = verifier.Verifications;
+                    }
+                    //◆ Invariant:    One re-authentication of that exact published path completed the job. Nothing
+                    //◆               was encoded, no scratch was written and no second payload was published.
+                    Assert.NotNull(completion);
+                    Assert.Equal(1, verifiedWhenCompleted);
+                    Assert.Equal(0, verifier.Encodes);
+                    Assert.Equal(durable.RelativePath, verifier.VerifiedPath);
+                    Assert.Equal(job.JobId, completion.JobId);
+                    //◆ Invariant:    The recovered terminal names the attempt that established completion, claims no
+                    //◆               producer identity, and discloses the recovery in the reason an ordinary
+                    //◆               completion leaves unset.
+                    Assert.NotNull(completion.Reason);
+                    Assert.Null(completion.Worker);
+                    Assert.Null(completion.Encoder);
+                    //◆ Invariant:    The accepted artifact keeps its own key, path, bytes and original observation.
+                    QualifiedArtifact after = Assert.Single(PersistedArtifacts(course, facts));
+                    Assert.Equal(durable.ArtifactId, after.ArtifactId);
+                    Assert.Equal(durable.RelativePath, after.RelativePath);
+                    Assert.Equal(durable.Content.Sha256, after.Content.Sha256);
+                    Assert.Equal(durable.Observed.ReceiptTick, after.Observed.ReceiptTick);
+                    Assert.Equal(durable.Observed.UtcBefore, after.Observed.UtcBefore);
+                    Assert.NotNull(completion.Output);
+                    Assert.Equal(durable.ArtifactId, completion.Output.ArtifactId);
+                    //◆ Invariant:    The input was still protected when the completion was recorded.
+                    Assert.True(File.Exists(input),
+                        "the input must still stand on the pass that recorded the completion");
+                    Assert.Empty(PersistedAbsences(course, facts));
+
+                    ReconcileStatus reached = ReconcileStatus.Pending;
+                    for (int pass = 0; pass < HeldPasses && reached != ReconcileStatus.Settled; pass++)
+                    {
+                        ReconcileAnswer answer = fresh.ReconcileExecution(
+                            new ReconcileRequest(course.Binding, course.Cut()), CancellationToken.None);
+                        reached = answer.Status;
+                        Assert.True(reached == ReconcileStatus.Pending || reached == ReconcileStatus.Settled,
+                            reached + "/" + Pending(answer) + ": " + answer.Reason);
+                    }
+                    Assert.Equal(ReconcileStatus.Settled, reached);
+                    //◆ Invariant:    Normal reclamation followed the accepted completion, on this job's own input.
+                    InputAbsence absence = Assert.Single(PersistedAbsences(course, facts));
+                    Assert.Equal(HeldFrameId, absence.FrameId);
+                    Assert.Equal(job.JobId, absence.CompletedJobId);
+                    Assert.Equal(Disposition.Absent, absence.Absence);
+                    Assert.False(File.Exists(input));
+                    Assert.Equal(0, verifier.Encodes);
+
+                    //◆ Invariant:    A further pass appends nothing: the same accepted extent and chain stand.
+                    SourceRead sealedPair = facts.Read.ReadSources(course.Root, course.Binding, course.Cut(),
+                        CancellationToken.None);
+                    Reconciled(fresh, course, ReconcileStatus.Settled);
+                    SourceRead again = facts.Read.ReadSources(course.Root, course.Binding, course.Cut(),
+                        CancellationToken.None);
+                    Assert.Equal(sealedPair.Evidence.LastSequence, again.Evidence.LastSequence);
+                    Assert.Equal(sealedPair.Evidence.ChainDigest, again.Evidence.ChainDigest);
+                    Assert.Single(PersistedArtifacts(course, facts));
+                    Assert.Single(PersistedProgress(course, facts));
+                }
+                finally { retired = fresh.Retire(course.Cut(), CancellationToken.None); }
+                Assert.Equal(ReconcileStatus.Settled, retired.Status);
+                Assert.Empty(fresh.ReadRetainedBindings());
+            });
+        }
+
+        //◆ Scope:
+        //◆   Covers:     The negative twin of the case above. The bytes standing at the accepted artifact's own path
+        //◆               are changed before the fresh composition runs, so its re-authentication must fail: no
+        //◆               completion, no rebinding, no encode and the input retained. This establishes that the
+        //◆               re-authentication is real and that the fresh pass does not trust the row it read.
+        //◆   Excludes:   Judging why the bytes changed, which no observation here establishes.
+        [Fact]
+        public void Recovery_RecordsNoCompletionAndEncodesNothing_WhenTheRealStandingOutputsBytesChanged()
+        {
+            new ReadSelectionRecordCourse("RecoveryRefusesChangedRealArtifactBytes").Run(course =>
+            {
+                ExecutionFactsOffer facts = course.Records();
+                QualifiedArtifact durable = ArtifactWithoutItsCompletion(course, facts, out _,
+                    out string input);
+
+                string published = Published(course, durable.RelativePath);
+                File.WriteAllBytes(published, new byte[] { 1, 1, 1 });
+                Assert.NotEqual(durable.Content.Sha256,
+                    ControlledEncoder.Binding(File.ReadAllBytes(published)).Sha256);
+
+                var verifier = new VerifiesPublishedBytes(course);
+                IRecovery fresh = Spine(course, facts, verifier);
+                ReconcileAnswer retired = null;
+                try
+                {
+                    Reconciled(fresh, course, ReconcileStatus.Pending);
+
+                    Assert.Equal(1, verifier.Verifications);
+                    Assert.Equal(durable.RelativePath, verifier.VerifiedPath);
+                    Assert.Equal(0, verifier.Encodes);
+                    Assert.Empty(PersistedProgress(course, facts));
+                    QualifiedArtifact kept = Assert.Single(PersistedArtifacts(course, facts));
+                    Assert.Equal(durable.ArtifactId, kept.ArtifactId);
+                    Assert.Equal(durable.Content.Sha256, kept.Content.Sha256);
+                    Assert.True(File.Exists(input), "the input must be retained while no completion stands");
+                    Assert.Empty(PersistedAbsences(course, facts));
+                }
+                finally { retired = fresh.Retire(course.Cut(), CancellationToken.None); }
+                Assert.Equal(ReconcileStatus.Settled, retired.Status);
+                Assert.Empty(fresh.ReadRetainedBindings());
+            });
+        }
+
+        //◆ Scope:
         //◆   Covers:     The named compatibility limit at the real record. An older accepted nonterminal progress
         //◆               row that names no output keeps the ordinary encode arm, so reading artifacts for a job is
         //◆               confined to a prefix carrying no progress at all. The older row survives verbatim.
@@ -981,11 +1224,13 @@ namespace Mega.Tests.CooperationGuarantees
                 relativePath.Replace('/', Path.DirectorySeparatorChar));
         }
 
+        //◆ Precondition: Omitting the course factory composes over this offer's own real one. A case supplies it only
+        //◆               to wrap that same real factory, so the record underneath is real either way.
         private static IRecovery Spine(ReadSelectionRecordCourse course, ExecutionFactsOffer facts,
-            IVideoProcessing encoder, IVideoRetirement retirement = null)
+            IVideoProcessing encoder, IVideoRetirement retirement = null, IRecordCourseFactory courses = null)
         {
             var options = new WorkerOptions(course.Root, course.RootPath, 16, course.PublicationRoot, course.Clock);
-            WorkerObligationsOffer worker = ExecutionObligationsBox.CreateWorker(options, facts.Courses,
+            WorkerObligationsOffer worker = ExecutionObligationsBox.CreateWorker(options, courses ?? facts.Courses,
                 facts.Read, facts.Outcome, CaptureBox.CreateWindowUnion(),
                 CaptureBox.CreateCleanup(new CaptureOptions(course.Root, course.Clock)), encoder,
                 retirement ?? new ControlledVideoRetirement(), new UnstartedQualification(),
