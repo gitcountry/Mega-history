@@ -174,8 +174,12 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 return ReadinessUnavailable.ExpectedRecordMissing;
             if (facts.CommandsFault == RecordFault.Unestablished || facts.EvidenceFault == RecordFault.Unestablished)
                 return ReadinessUnavailable.AcceptanceUnknown;
+            //◆ Invariant:    NoConfiguredCoverage is positively established absence of optional configured terms, the
+            //◆               same known policy outcome Assess already treats as known. Only Invalid, Incompatible and
+            //◆               Unavailable are actual resolution failures.
             if (facts.Activation != null && facts.Activation.Policy != null
-                && facts.Activation.Policy.Kind != FrozenPolicyKind.Resolved)
+                && facts.Activation.Policy.Kind != FrozenPolicyKind.Resolved
+                && facts.Activation.Policy.Kind != FrozenPolicyKind.NoConfiguredCoverage)
                 return ReadinessUnavailable.PolicyResolutionFailed;
             return ReadinessUnavailable.None;
         }
