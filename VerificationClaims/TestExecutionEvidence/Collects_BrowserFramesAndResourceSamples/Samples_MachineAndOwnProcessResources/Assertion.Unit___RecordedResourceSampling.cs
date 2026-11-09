@@ -549,6 +549,59 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
+        [Fact]
+        public void Retire_NeverFinishesWithoutTheMissClaimedByAConcurrentStop()
+        {
+            var owned = new ResourceSeriesUnderTest();
+            owned.Run(() =>
+            {
+                Assert.Equal(CaptureStanding.Started, owned.Series.Start(owned.Activation(Second),
+                    owned.Admission, owned.Cut(Run), CancellationToken.None).Standing);
+                owned.Clock.Advance(Second);
+                owned.Source.HoldNextClockRead();
+                ObservationTime cutoff = ScriptedResourceSource.At(900000000L);
+                Exception stopFault = null;
+                SeriesStopAnswer firstStop = null;
+                var stopper = new Thread(() =>
+                {
+                    try { firstStop = owned.Series.Stop(cutoff); }
+                    catch (Exception error) { stopFault = error; }
+                });
+                stopper.IsBackground = true;
+                stopper.Start();
+
+                SeriesStopAnswer whileHeld;
+                try
+                {
+                    Assert.True(owned.Source.WaitUntilReading(Patience), "the due tick reached no loss observation");
+                    Assert.Equal(1, owned.Source.ClockReads);
+                    Assert.Equal(0, owned.Source.Requests);
+                    Assert.Equal(0, owned.Admission.Offers);
+                    Assert.Equal(CaptureStanding.StopRequested, owned.Series.Stop(cutoff).Standing);
+                    whileHeld = owned.Series.Retire(owned.Cut(TimeSpan.Zero), CancellationToken.None);
+                    Assert.True(owned.Source.ReadingHeld);
+                }
+                finally
+                {
+                    owned.Source.ReleaseReading();
+                    Assert.True(stopper.Join(Patience), "the first stop did not end after its reading was released");
+                }
+
+                Assert.Null(stopFault);
+                Assert.Equal(CaptureStanding.StopRequested, firstStop.Standing);
+                SeriesStopAnswer retired = owned.Series.Retire(owned.Cut(Patience), CancellationToken.None);
+                Assert.Equal(CaptureStanding.Retired, retired.Standing);
+                Assert.Equal(GapKind.Missing, retired.Gap.Kind);
+                Assert.Equal("resource series: missed intervals 1;", retired.Gap.Reason);
+                Assert.Equal(1, owned.ArmedWake().Disposals);
+                if (whileHeld.Standing == CaptureStanding.Retired)
+                {
+                    Assert.NotNull(whileHeld.Gap);
+                    Assert.Equal(retired.Gap.Reason, whileHeld.Gap.Reason);
+                }
+            });
+        }
+
         //◆ Scope:        Retirement closes admission before a disclosed known miss can acquire a retained sample row.
         [Fact]
         public void Retire_AdmitsNoAttemptForAnIntervalItAlreadyDisclosedAsMissing()

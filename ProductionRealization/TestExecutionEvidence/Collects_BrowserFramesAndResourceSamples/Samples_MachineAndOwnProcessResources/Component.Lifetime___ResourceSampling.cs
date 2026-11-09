@@ -378,16 +378,18 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
 
         private void Merge(ObservationTime at, long missing, long unreadable, long uncertain)
         {
-            lock (_custody)
+            lock (_custody) MergeLocked(at, missing, unreadable, uncertain);
+        }
+
+        private void MergeLocked(ObservationTime at, long missing, long unreadable, long uncertain)
+        {
+            _missing = Added(_missing, missing);
+            _unreadable = Added(_unreadable, unreadable);
+            _uncertain = Added(_uncertain, uncertain);
+            if (at != null)
             {
-                _missing = Added(_missing, missing);
-                _unreadable = Added(_unreadable, unreadable);
-                _uncertain = Added(_uncertain, uncertain);
-                if (at != null)
-                {
-                    if (_gapFrom == null) _gapFrom = at;
-                    _gapTo = at;
-                }
+                if (_gapFrom == null) _gapFrom = at;
+                _gapTo = at;
             }
         }
 
@@ -583,24 +585,39 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         //◇   Choice:     Keep the swept high-water mark and subtract the owned hole.
         //◇   Because:    An earlier owned tick may settle later while higher ticks are already charged. The sweep never
         //◇               sets the owned tick's flag.
-        //◆ Invariant:    Read the clock before acquiring _custody.
+        //◆ Invariant:    A positive closure claim and its loss become visible together. Read the optional stamp
+        //◆               outside the lock before that claim. A racing loser does not merge its stamp.
         private void AccountClosure()
         {
             long target = CappedDueTick();
-            long charge = 0;
             lock (_custody)
             {
                 if (!_started || _accounted || _seriesUnavailable) return;
-                _accounted = true;
-                long from = _lastTick;
-                if (target > from)
+                if (ClosureChargeLocked(target) == 0)
                 {
-                    charge = target - from;
-                    _lastTick = target;
-                    if (_pendingTick > from && _pendingTick <= target && !_pendingCounted) charge = charge - 1;
+                    _accounted = true;
+                    _lastTick = Math.Max(_lastTick, target);
+                    return;
                 }
             }
-            Note(charge, 0, 0);
+
+            ObservationTime observed = ClockQuietly();
+            lock (_custody)
+            {
+                if (_accounted) return;
+                long charge = ClosureChargeLocked(target);
+                _accounted = true;
+                _lastTick = Math.Max(_lastTick, target);
+                if (charge > 0) MergeLocked(observed, charge, 0, 0);
+            }
+        }
+
+        private long ClosureChargeLocked(long target)
+        {
+            if (target <= _lastTick) return 0;
+            long charge = target - _lastTick;
+            if (_pendingTick > _lastTick && _pendingTick <= target && !_pendingCounted) charge--;
+            return charge;
         }
 
         //◆ Invariant:    The original execution cut bounds the last logical tick in both wake and closure, even when
