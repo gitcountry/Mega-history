@@ -474,6 +474,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         private readonly List<GapFact> _gaps = new List<GapFact>();
         private readonly List<FactWriteAnswer> _artifactAnswers = new List<FactWriteAnswer>();
         private readonly List<RecordingClosure> _closures = new List<RecordingClosure>();
+        private readonly List<HandoffFact> _handoffs = new List<HandoffFact>();
         private readonly List<FactWriteAnswer> _closureAnswers = new List<FactWriteAnswer>();
         //◆ The closure this course actually accepted, and the case's declaration that one already stood in its
         //◆  own prefix. Either establishes the recording as logically closed; neither is inferred.
@@ -524,6 +525,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         //◆ The whole recording closures this settlement asked for, in order, so a case states each one's
         //◆  identity, terminal basis and observation rather than only that something was appended.
         internal IList<RecordingClosure> Closures { get { return _closures; } }
+        //◆ The whole recovered handoffs this settlement asked for, in order.
+        internal IList<HandoffFact> Handoffs { get { return _handoffs; } }
         internal IList<GapFact> Gaps { get { return _gaps; } }
         internal IList<FinalizedFact> Finalized { get { return _finalized; } }
         internal IList<PublicationFact> Publications { get { return _publications; } }
@@ -813,9 +816,21 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             return _write;
         }
 
+        //◆ The recovered handoffs this settlement actually asked for, whole, in order, so a case states the
+        //◆  identity, the terminal basis, the host and every unclaimed field each carried rather than only that
+        //◆  something was appended.
+        //◆ The record's own two refusals, and no more: a handoff with no identity or no terminal basis is
+        //◆  Invalid there, and nothing else about this fact is judged here. There is no Evidence-prefix
+        //◆  precondition to model, because this writer claims no Evidence extent of its own.
         public FactWriteAnswer BindRecoveredHandoff(HandoffFact handoff, MonotonicCut cut,
             CancellationToken cancellation)
-        { throw Unreached("BindRecoveredHandoff"); }
+        {
+            _appends.Add("handoff:" + (handoff == null ? "none" : handoff.Identity));
+            _handoffs.Add(handoff);
+            if (handoff == null || string.IsNullOrEmpty(handoff.Identity) || handoff.Terminal == null)
+                return new FactWriteAnswer(FactWriteStatus.Refused, RecordFault.Invalid, null);
+            return _write;
+        }
 
         //◆ The finalization answers its own post-append Commands boundary, which is what the publication must
         //◆  then use. A case scripts that boundary so it can state the exact prefix the publication carried.
