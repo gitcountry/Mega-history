@@ -864,6 +864,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 RunRetireAnswer early = arranged.Subject.Retire(new RunRetireRequest(
                     arranged.CallerCut(CallerBound)), CancellationToken.None);
                 Assert.Equal(RunRetireStatus.Owed, early.Status);
+                using (var withdrawal = new CancellationTokenSource())
+                {
+                    withdrawal.Cancel();
+                    RunRetireAnswer stopped = arranged.Subject.Retire(
+                        new RunRetireRequest(arranged.CallerCut(TimeSpan.Zero)), withdrawal.Token);
+                    Assert.Equal(RunRetireStatus.Owed, stopped.Status);
+                }
                 Assert.False(arranged.Time.AllTimersDisposed());
                 Assert.Equal(0, arranged.Cleanup.CaptureRetireCalls);
                 Assert.Equal(0, arranged.Cleanup.BrowserRetireCalls);
@@ -1024,6 +1031,40 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(0, arranged.Record.CloseCalls);
                 Assert.Equal(RunActivationStatus.Activated, activation.Status);
                 Assert.Equal(1, arranged.Cleanup.CaptureStartCalls);
+            }
+        }
+
+        [Fact]
+        public void DeadlineRetire_ClosesAdmissionAndKeepsAnActingCallbackOwed_WhenLapseAndWithdrawalCoincide()
+        {
+            using (LifecycleUnderTest arranged = new LifecycleUnderTest())
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                TimeSpan bound = TimeSpan.FromSeconds(1);
+                arranged.SeedActivation(bound, 4, false);
+                MonotonicCut retirement = arranged.CallerCut(bound);
+                withdrawal.Cancel();
+
+                arranged.Deadline.Arm(arranged.ExecutionCut(), () =>
+                {
+                    RunRetireAnswer direct = arranged.Deadline.Retire(retirement, withdrawal.Token);
+                    Assert.True(arranged.Time.TimerAt(0).Disposed);
+                    Assert.False(arranged.Time.TimerAt(0).Fire());
+                    Assert.Equal(1, arranged.Time.DisposeCount());
+                    Assert.Equal(RunRetireStatus.Owed, arranged.Subject.Retire(
+                        new RunRetireRequest(retirement), withdrawal.Token).Status);
+                    Assert.Equal(1, arranged.Record.CloseCalls);
+                    Assert.Equal(RunRetireStatus.Cancelled,
+                        arranged.Deadline.Retire(arranged.CallerCut(bound), withdrawal.Token).Status);
+                    Assert.Equal(RunRetireStatus.Owed, direct.Status);
+                });
+
+                arranged.Time.Advance(bound);
+                Assert.True(arranged.Time.TimerAt(0).Fire());
+                Assert.Equal(RunRetireStatus.Retired, arranged.Deadline.Retire(retirement, withdrawal.Token).Status);
+                Assert.Equal(RunRetireStatus.Retired, arranged.Subject.Retire(
+                    new RunRetireRequest(arranged.CallerCut(CallerBound)), CancellationToken.None).Status);
+                Assert.Equal(1, arranged.Time.DisposeCount());
             }
         }
 
@@ -2919,6 +2960,50 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.True(pass.Wait(TimeSpan.FromSeconds(5)));
                 Assert.Single(arranged.Evidence.Accepted);
                 Assert.Equal(1L, arranged.Standing.ReadDiagnosticsCursor());
+            }
+        }
+
+        [Fact]
+        public void ProgressRetire_ClosesAdmissionAndKeepsAnActingAppendOwed_WhenLapseAndWithdrawalCoincide()
+        {
+            using (LifecycleUnderTest arranged = new LifecycleUnderTest())
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
+                arranged.Cleanup.SessionDiagnostics.Add(LifecycleValues.Diagnostic(1, "session-1", 1,
+                    "console.error", "append awaiting retirement", 700));
+                TimeSpan bound = TimeSpan.FromSeconds(1);
+                MonotonicCut retirement = arranged.CallerCut(bound);
+                ControlledTime.ControlledTimer timer = arranged.Time.TimerAt(1);
+                arranged.Evidence.Held.Reset();
+                System.Threading.Tasks.Task<bool> pass = System.Threading.Tasks.Task.Run(() => timer.Fire());
+                try
+                {
+                    Assert.True(arranged.Evidence.Entered.Wait(TimeSpan.FromSeconds(5)));
+                    arranged.Time.Advance(bound);
+                    withdrawal.Cancel();
+
+                    RunRetireAnswer direct = arranged.Progress.Retire(retirement, withdrawal.Token);
+                    Assert.True(timer.Disposed);
+                    Assert.False(timer.Fire());
+                    arranged.Progress.RequestAdvance(arranged.Subject);
+                    Assert.Equal(2, arranged.Time.TimerCount);
+                    Assert.Equal(1, timer.Disposals);
+                    Assert.Equal(RunRetireStatus.Cancelled,
+                        arranged.Progress.Retire(arranged.CallerCut(bound), withdrawal.Token).Status);
+                    Assert.Equal(RunRetireStatus.Owed, direct.Status);
+                }
+                finally
+                {
+                    arranged.Evidence.Held.Set();
+                    Assert.True(pass.Wait(TimeSpan.FromSeconds(5)));
+                }
+
+                Assert.True(pass.Result);
+                Assert.Single(arranged.Evidence.Accepted);
+                Assert.Equal(1L, arranged.Standing.ReadDiagnosticsCursor());
+                Assert.Equal(RunRetireStatus.Retired, arranged.Progress.Retire(retirement, withdrawal.Token).Status);
+                Assert.Equal(1, timer.Disposals);
             }
         }
 
