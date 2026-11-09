@@ -1,4 +1,4 @@
-//◆ Checks exact one-slot native custody cases without retained-job registries.
+//◆ Scope:        Checks exact one-slot native custody cases without retained-job registries.
 //◆ Best-known arts: owner-local contract cases; independent observations; healthy progression.
 //◇ Minimal sufficiency: explicit owed cases replace obsolete private arrangements, not their useful guarantees.
 using System;
@@ -13,14 +13,13 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    //◆ The slot is observed only through its own answers: the retained attempt it hands back, the session it
-    //◆  hands back and the standing it reports. No case reads its representation, and the sessions are refusing
-    //◆  identities, so a slot that called one would fail its case.
+    //◆ Scope:
+    //◆   Owns:       Observe slot standing and returned attempt/session identities through its own offers.
+    //◆   Excludes:   Internal representation and native work. Refusing sessions fail a case if called.
     public sealed class EncodeJobSlotUnitTest
     {
         private const string Execution = "e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f70";
 
-        //◆ One active session is retained, not an unbounded multi-job history.
         [Fact]
         public void TryEnter_ReservesOneActualAttemptAndRefusesForeignWorkUntilRetired()
         {
@@ -40,11 +39,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
             Assert.Equal(SlotStanding.SameAttempt, slot.TryEnter(accepted, out handed));
             Assert.Same(session, handed);
-            //◇ A second caller must not be handed the one native session while this turn still acts.
             Assert.Equal(SlotStanding.InCall, slot.TryEnter(accepted, out handed));
             Assert.Null(handed);
             slot.Retain(accepted, null);
-            //◇ A turn that established no new session leaves the one the native owner still acts on.
             Assert.Equal(SlotStanding.SameAttempt, slot.TryEnter(accepted, out handed));
             Assert.Same(session, handed);
             slot.Retain(accepted, null);
@@ -56,8 +53,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Same(foreign, slot.ReadActive());
         }
 
-        //◆ Execution spelling follows the accepted ASCII identity rule; activation/job/attempt and input facts remain
-        //◆ exact.
+        //◆ Meaning:
+        //◆   From:       An ASCII case-only change in execution digest spelling.
+        //◆   Warrants:   The same execution, with activation, job, attempt and retained inputs still exact.
         [Fact]
         public void TryEnter_ExactAttemptRetryResumesWithoutRebindingItsInputs()
         {
@@ -73,7 +71,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(SlotStanding.Free, slot.TryEnter(admitted, out handed));
             slot.Retain(admitted, session);
 
-            //◇ The digest spelling alone must not separate one execution from itself.
             Assert.Equal(SlotStanding.SameAttempt, slot.TryEnter(retried, out handed));
             Assert.Same(session, handed);
             Assert.Same(admitted, slot.ReadActive());
@@ -94,7 +91,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Same(admitted, slot.ReadActive());
         }
 
-        //◆ The original session stays owned through cancellation or an expired observer budget.
         [Fact]
         public void Retain_UnfinishedNativeSessionSurvivesBoundedCallerReturn()
         {
@@ -107,7 +103,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(SlotStanding.Free, slot.TryEnter(acting, out handed));
             slot.Retain(acting, owned);
 
-            //◇ A later caller that returned on its own bound must not swap the session the native owner acts on.
             Assert.Equal(SlotStanding.SameAttempt, slot.TryEnter(acting, out handed));
             Assert.Same(owned, handed);
             slot.Retain(acting, replacement);
@@ -115,14 +110,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Same(owned, handed);
             slot.Retain(acting, null);
 
-            //◇ A foreign attempt's retain cannot reach this custody.
             slot.Retain(Job("bbbb", "activation-1", "job-1", "attempt-1"), replacement);
             Assert.Same(acting, slot.ReadActive());
             Assert.Equal(SlotStanding.SameAttempt, slot.TryEnter(acting, out handed));
             Assert.Same(owned, handed);
         }
 
-        //◆ A stale or mismatched release cannot admit another job while native work still acts.
         [Fact]
         public void ReleaseAfterRetirement_CannotClearAnotherAttemptsCustody()
         {
@@ -144,7 +137,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             slot.ReleaseAfterRetirement(acting);
             Assert.Null(slot.ReadActive());
 
-            //◇ The repeated release of a finished attempt must not clear the next attempt that entered.
             Assert.Equal(SlotStanding.Free, slot.TryEnter(other, out handed));
             slot.Retain(other, session);
             slot.ReleaseAfterRetirement(acting);
@@ -153,11 +145,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Same(session, handed);
         }
 
-        //◆ Closing admission is independent of joining, and ReadActive still identifies actual retained work.
-        //◇ After closure the retained session is deliberately no longer handed to anyone, because no entrance
-        //◇  is admitted at all; what the slot keeps internally then has no observable consumer but retirement,
-        //◇  which reads the attempt rather than the session. The session's retention is therefore asserted
-        //◇  above, while admission is still open and a turn can actually receive it.
+        //◇ Reason:
+        //◇   Choice:     Observe the session before closing admission and check ReadActive after closure.
+        //◇   Because:    Closed admission never hands a session out. ReadActive identifies the still-held attempt that
+        //◇               retirement can drain.
         [Fact]
         public void CloseAdmission_DoesNotClearTheHeldSessionBeforePhysicalRetirement()
         {
@@ -170,28 +161,18 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(SlotStanding.Free, slot.TryEnter(acting, out handed));
             slot.Retain(acting, session);
 
-            //◇ While admission is open the retained session is handed back to this attempt's own next turn,
-            //◇  and an already retained session is never replaced.
             Assert.Equal(SlotStanding.SameAttempt, slot.TryEnter(acting, out handed));
             Assert.Same(session, handed);
             slot.Retain(acting, null);
 
             slot.CloseAdmission();
 
-            //◇ Closing admission joins and discards NOTHING: the exact attempt is still held and still
-            //◇  identified, so retirement can observe and end precisely it.
             Assert.Same(acting, slot.ReadActive());
 
-            //◇ But nothing enters past that closure - this attempt's own owner included. Closure begins this
-            //◇  native owner's lifetime retirement, and entering to "finish the tail" would be resumed native
-            //◇  work on an owner already closed for good; retirement drains what is held by reading this slot
-            //◇  rather than entering it. A foreign attempt is refused the same way, by closure rather than by
-            //◇  the attempt that happens to be held.
             Assert.Equal(SlotStanding.Retiring, slot.TryEnter(acting, out handed));
             Assert.Null(handed);
             Assert.Equal(SlotStanding.Retiring, slot.TryEnter(later, out handed));
             Assert.Null(handed);
-            //◇ And those refusals changed nothing they found.
             Assert.Same(acting, slot.ReadActive());
 
             slot.ReleaseAfterRetirement(acting);

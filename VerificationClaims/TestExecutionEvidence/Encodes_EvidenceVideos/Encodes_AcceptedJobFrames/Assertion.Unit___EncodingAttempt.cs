@@ -1,4 +1,4 @@
-//◆ Checks native-attempt orchestration and exact existing-output verification cases.
+//◆ Scope:        Checks native-attempt orchestration and exact existing-output verification cases.
 //◆ Best-known arts: owner-local contract cases; independent observations; healthy progression.
 //◇ Minimal sufficiency: explicit owed cases replace obsolete private arrangements, not their useful guarantees.
 using System;
@@ -18,12 +18,14 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    //◆ Composition of the filled cases: the real EncodingAttempt and EncodeJobSlot, a scripted IEncoder port
-    //◆  and a manual clock. The capacity-admission and host-observation ports are supplied as null, so any use of
-    //◆  them by the verification or retirement route fails its case; no case here establishes Media Foundation,
-    //◆  filesystem or real-process behaviour, and none claims a mock native integration.
-    //◆ Every expected decoded presentation and duration below is written out in container units, derived by
-    //◆  hand from the conversion EncodeTimeline.Compare declares, never from the subject's arithmetic.
+    //◆ Scope:
+    //◆   Owns:       Exercise the real EncodingAttempt and EncodeJobSlot with scripted native responses and a manual
+    //◆               clock. Absent host and admission ports make use by verify-only or retirement routes fail.
+    //◆   Excludes:   Media Foundation, filesystem, and real-process behavior.
+
+    //◇ Reason:
+    //◇   Choice:     Use literal expected presentation and duration in container units.
+    //◇   Because:    The expected values come from independent hand calculation under the declared conversion.
     public sealed class EncodingAttemptUnitTest
     {
         private const string Execution = "e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f70";
@@ -35,7 +37,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         private const long MaxVideoBytes = 100663296;
         private const long FreeDisk = 4294967296;
 
-        //◆ Verify exact returned locator/content; no input deletion, Record capability or durable Completed claim.
+        //◆ Scope:
+        //◆   Owns:       Check the exact verified locator and observed binding.
+        //◆   Excludes:   Input deletion, record authority and durable completion.
         [Fact]
         public void ProcessVideo_ReturnsVerifiedCandidateWithoutPublishingOrRecordingCompletion()
         {
@@ -58,11 +62,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Same(content, answer.VerifiedOutput.Content);
             Assert.Equal(VideoPendingReason.None, answer.Pending);
             Assert.Null(answer.IrrecoverableReason);
-            //◇ The candidate is certified, not published: no scratch removal, no input deletion, no abandon.
             Assert.Null(answer.Scratch);
             Assert.Equal(0, port.CleanupCalls);
             Assert.Equal(0, session.AbandonCalls);
-            //◇ One attempt was begun, on the job's own frozen inputs and its own cut.
             Assert.Equal(1, port.BeginCalls);
             Assert.Equal(1, port.PrepareCalls);
             Assert.Equal(Scratch, port.BegunJob.ScratchLocator);
@@ -70,13 +72,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(cut.EntryTimestamp, port.BegunCut.EntryTimestamp);
             Assert.Equal(cut.Bound, port.BegunCut.Bound);
             Assert.Equal(Capture().SampleCadence, session.SlicedFor);
-            //◇ Verification decoded this attempt's own scratch file for exactly the represented interval count.
             Assert.Equal(VideoFileLocation.Scratch, port.DecodedTarget.Location);
             Assert.Equal(Scratch, port.DecodedTarget.Locator);
             Assert.Equal("job-1", port.DecodedTarget.JobId);
             Assert.Equal("attempt-1", port.DecodedTarget.AttemptId);
             Assert.Equal(1, port.DecodedExpectedFrames);
-            //◇ Exactly the hold this port granted was released, once, after the native end.
             Assert.Equal("mega-encoder-scope", admission.AcquiredScope);
             Assert.Equal(1, admission.ReleaseCalls);
             Assert.Same(hold, admission.LastReleased);
@@ -84,13 +84,14 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.False(slot.InCall);
         }
 
-        //◆ One completed job leaves this owner able to admit the next distinct one on the same instance: its
-        //◆  exclusion and slot are released only on the actual terminal, the next job opens its own session
-        //◆  instead of reusing or being refused by the first, and neither job is abandoned or re-begun.
-        //◇ The port models the native owner's one live session (ROOT-NATIVE-SESSION-AND-RENDERER05), so this
-        //◇  case can fail: LiveSessionHeld is observed true while the first job acts and false after its
-        //◇  terminal, and a port that retained it would make the second job Busy. That is case strength only —
-        //◇  it is no evidence that the real native owner releases anything, which its own tests must establish.
+        //◇ Reason:
+        //◇   Choice:     Observe the first job's live session before and after its terminal, then run a distinct job on
+        //◇               the same instance.
+        //◇   Because:    The scripted owner would refuse the distinct job if the first session remained held.
+
+        //◆ Scope:
+        //◆   Owns:       Exercise release of the exact token and slot and admission of an independent successor.
+        //◆   Excludes:   Physical release by the real native owner.
         [Fact]
         public void ProcessVideo_ASecondDistinctJobCompletesOnTheSameInstanceAfterTheFirstTerminal()
         {
@@ -107,7 +108,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             ExclusionAnswer firstHold = Hold();
             ExclusionAnswer secondHold = Hold();
 
-            //◇ The first job opens and pauses, so a live session is positively observed before any terminal.
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Start());
             admission.WillAcquire(firstHold);
@@ -121,7 +121,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.NotNull(slot.ReadActive());
             Assert.Equal(0, admission.ReleaseCalls);
 
-            //◇ It then reaches its own terminal, which frees the live session, the hold and the slot.
             host.WillSample(Found(Machine(Disposition.Observed, 11.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Continue());
             first.WillSlice(Written(EncodeStatus.Started, 1, true));
@@ -137,7 +136,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(1, admission.ReleaseCalls);
             Assert.Same(firstHold, admission.Releases[0]);
 
-            //◇ A distinct second job then runs to Verified on the very same instance.
             host.WillSample(Found(Machine(Disposition.Observed, 12.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Start());
             admission.WillAcquire(secondHold);
@@ -154,18 +152,15 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(VideoPendingReason.None, two.Pending);
             Assert.Null(two.IrrecoverableReason);
             Assert.Null(two.Scratch);
-            //◇ Its own opening and its own session: no reuse of the first and no second opening of either.
             Assert.Equal(2, port.BeginCalls);
             Assert.Equal("attempt-2", port.BegunJob.AttemptId);
             Assert.Equal(1, first.FinalizeCalls);
             Assert.Equal(1, second.FinalizeCalls);
             Assert.Equal(0, first.AbandonCalls);
             Assert.Equal(0, second.AbandonCalls);
-            //◇ Its own exclusion tenure: each job acquired once and released exactly its own granted hold.
             Assert.Equal(2, admission.AcquireCalls);
             Assert.Equal(2, admission.ReleaseCalls);
             Assert.Same(secondHold, admission.Releases[1]);
-            //◇ Neither verified candidate was removed, published or counted against the other.
             Assert.Equal(0, port.CleanupCalls);
             Assert.Equal(2, port.DecodeCalls);
             Assert.Equal("attempt-2", port.DecodedTarget.AttemptId);
@@ -175,8 +170,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.False(slot.InCall);
         }
 
-        //◆ Different execution/activation, rooted-relative and drive-relative locators never touch native or foreign
-        //◆ files.
+        //◆ Scope:        Exercise distinct execution and activation identities and invalid scratch path forms before
+        //◆               native work.
         [Fact]
         public void ProcessVideo_RefusesForeignBindingAndEscapingPathsBeforeNativeWork()
         {
@@ -210,14 +205,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 Request(binding, job, windows, specification, capture, terms, "", Scratch, cut),
                 Request(binding, job, windows, null, capture, terms, "attempt-1", Scratch, cut),
                 Request(binding, job, windows, specification, null, terms, "attempt-1", Scratch, cut),
-                //◇ No finite slice can be derived from a non-positive frozen sample cadence.
                 Request(binding, job, windows, specification, Cadence(TimeSpan.Zero), terms, "attempt-1", Scratch, cut),
                 Request(binding, job, default(ImmutableArray<WindowFact>), specification, capture, terms, "attempt-1",
                     Scratch, cut),
                 Request(binding, job, ImmutableArray.Create(Window("w-1", 10000000, 0)), specification, capture, terms,
                     "attempt-1", Scratch, cut),
-                //◇ An unestablished loss array belongs in this list of unusable request shapes; the isolated
-                //◇ default-versus-empty pair is its own case above.
                 Request(binding, job, windows, specification, capture, terms, "attempt-1", Scratch, cut,
                     default(ImmutableArray<MissingExtent>))
             };
@@ -225,7 +217,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 Assert.Equal(VideoProcessingStatus.Refused,
                     subject.ProcessVideo(request, CancellationToken.None).Status);
 
-            //◇ Only a full path strictly beneath a volume can name this attempt's own scratch file.
             string[] escaping =
             {
                 null, "", "scratch\\attempt-1.mp4", "\\mega-scratch\\a.mp4", "/mega-scratch/a.mp4", "C:a.mp4",
@@ -237,7 +228,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Request(binding, job, windows, specification, capture, terms, "attempt-1", locator, cut),
                     CancellationToken.None).Status);
 
-            //◇ Nothing was observed, admitted, prepared or begun, and the one slot stayed free.
             Assert.Equal(0, host.SampleCalls);
             Assert.Equal(0, admission.DecideCalls);
             Assert.Equal(0, admission.AcquireCalls);
@@ -252,8 +242,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(VideoProcessingStatus.Verified,
                 subject.ProcessVideo(Processing(cut), CancellationToken.None).Status);
 
-            //◇ A UNC scratch volume is equally admissible: this case refuses shape, not a particular drive,
-            //◇  so the request reaches the machine observation instead of being refused.
+            //◆ Meaning:
+            //◆   From:       An otherwise valid UNC scratch path.
+            //◆   Warrants:   The request reaches machine observation; the earlier refusals concern path shape.
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Defer(VideoPendingReason.Unknown));
             VideoProcessingAnswer unc = subject.ProcessVideo(
@@ -275,14 +266,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ root-gap-final-15 ("require a present (possibly empty) losses array"): the loss array's own
-        //◆  refusal, isolated. Both calls below carry the IDENTICAL otherwise-valid request - the same
-        //◆  identified binding, job and attempt, the same absolute scratch locator, the same representable
-        //◆  windows, specification, capture terms and live cut - and differ only in the losses array, so
-        //◆  neither answer can be another unusable input's consequence.
-        //◆ The refusal is proved positively: nothing was observed, decided, acquired, prepared, begun or
-        //◆  decoded, and the one slot stayed free. This port also refuses every unscripted member, so a route
-        //◆  that submitted an encode here would throw rather than quietly pass.
+        //◇ Reason:
+        //◇   Choice:     Change only a default versus explicitly empty Losses array in an otherwise valid request.
+        //◇   Because:    It isolates loss presence. The default leg touches no collaborator and keeps no slot, while
+        //◇               the empty control reaches a verified encode.
         [Fact]
         public void ProcessVideo_AnUnestablishedLossArrayIsRefusedWithNoNativeWork_WhileTheObservedEmptyAnswerProgresses()
         {
@@ -296,8 +283,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             ProcessVideoRequest unestablished = Request(Binding(Execution), Job("job-1"), Windows(),
                 Specification(), Capture(), Terms(), "attempt-1", Scratch, cut,
                 default(ImmutableArray<MissingExtent>));
-            //◇ Established before the call: the ONLY unusable thing about this request is its loss array, and
-            //◇  its windows really are representable, so the refusal below cannot come from the window set.
             Assert.True(unestablished.Losses.IsDefault);
             Assert.False(EncodeTimeline.Represented(unestablished.Windows).IsDefault);
 
@@ -313,8 +298,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Null(slot.ReadActive());
             Assert.False(slot.InCall);
 
-            //◆ The same request whose losses say "none observed" actually runs to a verified candidate on
-            //◆  these very collaborators, and the frozen empty array reaches the encoder's own job.
             var session = new EncoderSessionPort();
             WillRunHealthy(port, admission, host, session, new ContentBinding(4096, Digest), Hold());
             ProcessVideoRequest established = Request(Binding(Execution), Job("job-1"), Windows(),
@@ -328,7 +311,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.True(port.BegunJob.Losses.IsEmpty);
         }
 
-        //◆ Expired and withdrawn calls submit no new native work; an independent healthy request can progress.
+        //◆ Scope:        Check the original elapsed-first cut and withdrawal before native work, followed by a healthy
+        //◆               request.
         [Fact]
         public void ProcessVideo_ElapsedOriginalCutDoesNotStartAnAttempt()
         {
@@ -345,7 +329,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 withdrawn.Cancel();
                 Assert.Equal(VideoProcessingStatus.Cancelled,
                     subject.ProcessVideo(Processing(Live()), withdrawn.Token).Status);
-                //◇ An ended budget outranks a withdrawn caller: elapsed time is read first.
                 Assert.Equal(VideoProcessingStatus.Expired,
                     subject.ProcessVideo(Processing(Ended()), withdrawn.Token).Status);
             }
@@ -362,7 +345,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 subject.ProcessVideo(Processing(Live()), CancellationToken.None).Status);
         }
 
-        //◆ Unavailable readings stay Unknown; known disk below MaxVideoBytes stays Disk; a healthy sample can start.
+        //◆ Scope:        Distinguish unobserved resources, known low disk and a healthy sample.
         [Fact]
         public void ProcessVideo_UnknownCpuOrDiskDefersWithoutInventingLowSpace()
         {
@@ -373,7 +356,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             var subject = new EncodingAttempt(port, admission, host, slot, new ManualClock());
             MonotonicCut cut = Live();
 
-            //◇ An unreadable CPU share reaches the decision as it was observed, never as a number.
             MachineSample unreadableCpu = Machine(Disposition.Unavailable, 0.0, Disposition.Observed, FreeDisk);
             host.WillSample(Found(unreadableCpu));
             admission.WillDecide(Defer(VideoPendingReason.Unknown));
@@ -386,22 +368,21 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal("C:\\mega-scratch\\exec\\", host.SampledRoot);
             Assert.True(host.SampledOwnProcessesPresent);
             Assert.Equal(0, host.SampledOwnProcessCount);
-            //◇ Nothing started, so the one slot is free again and no deferral is registered anywhere.
             Assert.Equal(0, admission.AcquireCalls);
             Assert.Equal(0, port.BeginCalls);
             Assert.Null(slot.ReadActive());
 
-            //◇ A reading that was never established supplies no sample at all.
             host.WillSample(Reading(ReadingStatus.Unavailable));
             admission.WillDecide(Defer(VideoPendingReason.Unknown));
             Assert.Equal(VideoPendingReason.Unknown,
                 subject.ProcessVideo(Processing(cut), CancellationToken.None).Pending);
             Assert.Null(admission.DecidedSample);
 
-            //◇ The second sample opens its interval at this unit's own prior reading, not at nothing.
+            //◆ Meaning:
+            //◆   From:       The previous sample supplied after a no-start deferral.
+            //◆   Warrants:   The prior reading belongs to this EncodingAttempt even after the slot was freed.
             Assert.Same(unreadableCpu, host.SampledPrevious);
 
-            //◇ Absent frozen terms stay unknown through the admission contract, never a default.
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Defer(VideoPendingReason.Unknown));
             Assert.Equal(VideoPendingReason.Unknown, subject.ProcessVideo(
@@ -409,7 +390,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Scratch, cut), CancellationToken.None).Pending);
             Assert.Null(admission.DecidedTerms);
 
-            //◇ Established low free space stays Disk, and the bound offered is the frozen MaxVideoBytes.
             MachineSample lowDisk = Machine(Disposition.Observed, 10.0, Disposition.Observed, MaxVideoBytes - 1);
             host.WillSample(Found(lowDisk));
             admission.WillDecide(Defer(VideoPendingReason.Disk));
@@ -429,8 +409,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(1, port.BeginCalls);
         }
 
-        //◆ Pause/continue thresholds are distinct from completion and irrecoverable input; no persistent deferral
-        //◆ registry.
+        //◆ Scope:        Observe pause and continuation through the same attempt, then admission of a separate job.
         [Fact]
         public void ProcessVideo_RepeatedCpuPausesRemainPendingThenHealthyWorkProgresses()
         {
@@ -443,7 +422,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             MonotonicCut cut = Live();
             ExclusionAnswer hold = Hold();
 
-            //◇ The attempt starts, writes part of its timeline, and is then paused between samples.
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Start());
             admission.WillAcquire(hold);
@@ -460,7 +438,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.True(admission.DecidedRunning);
             Assert.Equal(0, admission.ReleaseCalls);
 
-            //◇ A repeated pause neither begins again, re-acquires, nor collapses into a terminal answer.
             host.WillSample(Found(Machine(Disposition.Observed, 99.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Pause());
             VideoProcessingAnswer again = subject.ProcessVideo(Processing(cut), CancellationToken.None);
@@ -472,7 +449,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(0, admission.ReleaseCalls);
             Assert.Equal(0, port.CleanupCalls);
 
-            //◇ A healthy sample resumes the same attempt through to verification.
             var content = new ContentBinding(4096, Digest);
             host.WillSample(Found(Machine(Disposition.Observed, 11.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Continue());
@@ -487,15 +463,15 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Same(hold, admission.LastReleased);
             Assert.Null(slot.ReadActive());
 
-            //◇ No deferral outlived the attempt: another job enters the free slot immediately.
             var next = new EncoderSessionPort();
             WillRunHealthy(port, admission, host, next, content, Hold());
             Assert.Equal(VideoProcessingStatus.Verified, subject.ProcessVideo(
                 Processing(cut, Other, "job-2", "attempt-2"), CancellationToken.None).Status);
         }
 
-        //◆ Keep actual native-call/HRESULT pairing, with no inferred irreversible input failure from missing startup
-        //◆ evidence.
+        //◆ Scope:
+        //◆   Owns:       Keep the native-call name paired with the supplied HRESULT.
+        //◆   Excludes:   Inferring irrecoverable accepted inputs from startup uncertainty.
         [Fact]
         public void ProcessVideo_ObservedStartupFailurePreservesDiagnosticsAndAllowsFreshWork()
         {
@@ -516,16 +492,13 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             port.WillRemoveScratch(CleanupOutcome.Removed);
             VideoProcessingAnswer failed = subject.ProcessVideo(Processing(cut), CancellationToken.None);
 
-            //◇ Missing startup evidence is not evidence about the inputs: nothing is called irrecoverable.
             Assert.Equal(VideoProcessingStatus.Unavailable, failed.Status);
             Assert.Null(failed.IrrecoverableReason);
             Assert.Null(failed.VerifiedOutput);
             Assert.Equal(CleanupOutcome.Removed, failed.Scratch);
             Assert.Equal(Scratch, port.CleanedLocator);
-            //◇ The port's own call/HRESULT pair stayed paired on the observation this unit was given.
             Assert.Equal("MFCreateSinkWriterFromURL", startup.NativeCall);
             Assert.Equal(-2147024882, startup.NativeHResult);
-            //◇ Its own scratch resolved and its native owner never started, so custody and the hold end.
             Assert.Equal(1, admission.ReleaseCalls);
             Assert.Same(hold, admission.LastReleased);
             Assert.Null(slot.ReadActive());
@@ -633,7 +606,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(1, port.CleanupCalls);
         }
 
-        //◆ Actual bad bytes remain distinct from transient I/O; unfinished cleanup retains the exact native attempt.
+        //◆ Scope:        Separate definite bad bytes from transient I/O and unfinished scratch cleanup.
         [Fact]
         public void ProcessVideo_ConclusiveFaultWaitsForActualCleanupBeforeReleasingItsSlot()
         {
@@ -646,7 +619,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             MonotonicCut cut = Live();
             ExclusionAnswer hold = Hold();
 
-            //◇ A transient resource failure of the acting call is not a verdict about the bytes.
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Start());
             admission.WillAcquire(hold);
@@ -660,7 +632,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.NotNull(slot.ReadActive());
             Assert.Equal(0, admission.ReleaseCalls);
 
-            //◇ Definite bad bytes are irrecoverable, but an unestablished removal keeps the exact attempt.
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Continue());
             session.WillSlice(Written(EncodeStatus.Failed, 0, false));
@@ -689,24 +660,25 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(0, session.AbandonCalls);
         }
 
-        //◆ A session that reported it cannot resume is ENDED by this unit in the same entered turn that
-        //◆  records the obligation, and everything of that attempt goes back: the exclusion hold to the port
-        //◆  that granted it, its own scratch removed, the slot and the established phase freed. The answer
-        //◆  states that custody and nothing about the JOB, which stays Pending with no candidate and no
-        //◆  irrecoverable reason.
-        //◆ The established value alone separates the two refusals: an Unavailable slice this same session may
-        //◆  still get past stays Pending/IoFailure with every bit of custody retained and no ending at all.
-        //◆ The record is what makes a lapsed or late ending resumable, so it is written BEFORE the ending is
-        //◆  submitted: a withdrawn caller submits nothing, and the EXACT same operation is asked again on a
-        //◆  later turn - no second opening, no new slice, no finalize anywhere.
-        //◆ Only an ESTABLISHED scratch absence carries that custody claim: an unconfirmed removal reports
-        //◆  Unknown, and a removal still owed keeps this exact attempt with Pending/NativeTail.
-        //◇ The late arm is this owner's own one-operation retained-reply rule, modelled by the port and
-        //◇  asserted positively - the reservation is observed held, then delivered exactly once - so the case
-        //◇  cannot pass while the arrangement quietly reserved nothing. It establishes nothing about Media
-        //◇  Foundation timing or about which native step a real tail came from.
-        //◇ Each arm after the first runs a DIFFERENT job on the same instance, which is only possible because
-        //◇  the arm before it really did end its own attempt's custody: that progression is itself observed.
+        //◆ Meaning:
+        //◆   From:       A scripted latched session refusal followed by established scratch absence.
+        //◆   Warrants:   This turn submits the ending, returns the exact hold and frees the slot and phase.
+        //◆               Pending/AttemptEnded is custody of this attempt only.
+
+        //◆ Meaning:
+        //◆   From:       Unlatched Unavailable, unconfirmed scratch absence or removal still owed.
+        //◆   Warrants:   Unlatched Unavailable keeps the resumable session. Unconfirmed absence reports Unknown.
+        //◆               Removal still owed retains the exact attempt and reports Pending/NativeTail.
+
+        //◇ Reason:
+        //◇   Choice:     Record the owed ending before submission and explicitly observe the scripted retained reply
+        //◇               and its delivery.
+        //◇   Because:    A lapsed or late ending must resume exactly once without another opening, slice or finalize.
+        //◇               Later independent jobs witness custody release.
+
+        //◆ Scope:
+        //◆   Owns:       Model the documented retained-reply protocol with a controlled port.
+        //◆   Excludes:   Media Foundation timing and the step from which a real tail originated.
         [Fact]
         public void ProcessVideo_EndsItsUnresumableSessionInThisTurnAndReleasesEverything_ThenResumesThatExactEndingWhenItLapsed()
         {
@@ -719,7 +691,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             var first = new EncoderSessionPort();
             ExclusionAnswer hold = Hold();
 
-            //◇ The control: a refusal this session did not latch is a transient pending and ends nothing.
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Start());
             admission.WillAcquire(hold);
@@ -734,7 +705,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.NotNull(slot.ReadActive());
             Assert.True(port.LiveSessionHeld);
 
-            //◇ The same session then reports that it cannot resume, and this one turn ends it.
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Continue());
             first.WillSlice(Written(EncodeStatus.Unresumable, 0, false));
@@ -760,8 +730,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(1, admission.ReleaseCalls);
             Assert.Same(hold, admission.LastReleased);
 
-            //◇ An unconfirmed removal of a second attempt's own scratch reports that narrower owed thing and
-            //◇  claims no ended custody, although this unit's own native work really did end.
             var second = new EncoderSessionPort();
             ExclusionAnswer secondHold = Hold();
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
@@ -781,8 +749,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Same(secondHold, admission.LastReleased);
             Assert.Null(slot.ReadActive());
 
-            //◇ A removal still owed keeps the exact attempt with its own retained native tail, and the
-            //◇  resumption removes that one file without re-submitting anything native.
             var third = new EncoderSessionPort();
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Start());
@@ -811,8 +777,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(3, admission.ReleaseCalls);
             Assert.Null(slot.ReadActive());
 
-            //◇ A caller withdrawn while the latching slice acted: the obligation is recorded, nothing is
-            //◇  submitted on a budget this caller no longer has, and the exact attempt stays owed.
             var fourth = new EncoderSessionPort();
             int cleaned = port.CleanupCalls;
             using (var withdrawn = new CancellationTokenSource())
@@ -830,7 +794,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 Assert.Equal(0, fourth.AbandonCalls);
                 Assert.Equal(cleaned, port.CleanupCalls);
                 Assert.Equal(3, admission.ReleaseCalls);
-                //◇ Identity preserved while owed: this attempt's own key and scratch, unchanged.
+                //◆ Meaning:
+                //◆   From:       A resumption while ending is owed.
+                //◆   Warrants:   The same key and scratch remain held.
                 Assert.Equal("attempt-4", slot.ReadActive().AttemptId);
                 Assert.Equal("attempt-4", port.BegunJob.AttemptId);
                 Assert.Equal("C:\\mega-scratch\\exec\\attempt-4.mp4", port.BegunJob.ScratchLocator);
@@ -851,8 +817,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(4, admission.ReleaseCalls);
             Assert.Null(slot.ReadActive());
 
-            //◇ A late ending: the body completed while this caller's delivery lapsed, so the owner reserves
-            //◇  that one reply and only the SAME operation can take it.
             var fifth = new EncoderSessionPort();
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Start());
@@ -885,9 +849,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(5, admission.ReleaseCalls);
             Assert.Null(slot.ReadActive());
 
-            //◇ An escaped ending: the actual fault reaches the caller untouched and establishes nothing, so
-            //◇  this exact attempt, its session and its recorded obligation stay exactly as they were, and
-            //◇  the resumption submits that same ending again rather than any other operation.
             var sixth = new EncoderSessionPort();
             int cleanedBeforeEscape = port.CleanupCalls;
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
@@ -921,8 +882,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(6, admission.ReleaseCalls);
             Assert.Null(slot.ReadActive());
 
-            //◇ Custody really ended every time, so a different job runs its own whole course to Verified on
-            //◇  this same instance rather than meeting a slot an ended attempt never gave up.
             var healthy = new EncoderSessionPort();
             WillRunHealthy(port, admission, host, healthy, new ContentBinding(4096, Digest), Hold());
             VideoProcessingAnswer verified = subject.ProcessVideo(
@@ -936,9 +895,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(7, admission.ReleaseCalls);
         }
 
-        //◆ The same owed ending from the other phase this session can report it in: a finalize that cannot
-        //◆  resume. The ending is an Abandon of that same session in the same turn, and the finalize this
-        //◆  attempt had already established is never submitted again.
+        //◆ Scope:        Exercise an unresumable finalize and Abandon in the same entered turn. Check the prior slice
+        //◆               and finalize are not replayed.
         [Fact]
         public void ProcessVideo_OwesTheSameEndingWhenItsFinalizeCannotResume_WithoutReissuingThatFinalize()
         {
@@ -967,8 +925,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(CleanupOutcome.Removed, ended.Scratch);
             Assert.Null(ended.IrrecoverableReason);
             Assert.Null(ended.VerifiedOutput);
-            //◇ One finalize, one ending, one slice: the established phase was not replayed and the
-            //◇  verification this attempt never earned was never decoded.
             Assert.Equal(1, session.FinalizeCalls);
             Assert.Equal(1, session.AbandonCalls);
             Assert.Equal(1, session.EncodeCalls);
@@ -983,7 +939,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Same(hold, admission.LastReleased);
         }
 
-        //◆ A second execution with the same job ID is Busy; only the original attempt resumes, without another Begin.
+        //◆ Scope:        Refuse a second execution with the same job ID and resume the exact original attempt.
         [Fact]
         public void ProcessVideo_UnfinishedCallRetainsExactAttemptAndExclusion()
         {
@@ -1007,7 +963,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.NotNull(slot.ReadActive());
             Assert.Equal(0, admission.ReleaseCalls);
 
-            //◇ Another execution naming the same job id is refused before any observation or admission.
             int sampled = host.SampleCalls;
             VideoProcessingAnswer foreign = subject.ProcessVideo(
                 Processing(cut, Other, "job-1", "attempt-1"), CancellationToken.None);
@@ -1017,9 +972,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(1, port.BeginCalls);
             Assert.Equal(1, admission.AcquireCalls);
 
-            //◇ The original attempt resumes on its retained session: no second opening and no new hold.
-            //◇ The resuming request deliberately names another scratch locator and other windows: the
-            //◇  retained attempt's own inputs must govern, so the decode still names the original file.
+            //◇ Reason:
+            //◇   Choice:     Change the retry's requested locator and windows.
+            //◇   Because:    The decode must still use the attempt's first retained inputs and original scratch file.
             var content = new ContentBinding(4096, Digest);
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Continue());
@@ -1039,21 +994,16 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(1, admission.ReleaseCalls);
         }
 
-        //◆ The caller duty a RETAINED terminal reply creates. These three cases share one arrangement and
-        //◆  differ only in which operation the owner holds a completed reply for, because that is the whole
-        //◆  discriminator: this course resumes by re-issuing EncodeFor, then Finalize, then DecodeBack, and the
-        //◆  owner admits only the very operation whose reply it holds. A retained Slice therefore self-delivers,
-        //◆  while a retained Finalize or DecodeBack is unreachable from a resumption that starts earlier - the
-        //◆  earlier operation is refused Busy, so the reply is never taken and this attempt's session, exclusion
-        //◆  and slot are kept with no remaining way to reach the real terminal or verification result.
-        //◇ EncodeStatus.Unfinished has two distinct origins in the real owner: a body still acting, which
-        //◇  retains nothing and is what ProcessVideo_UnfinishedCallRetainsExactAttemptAndExclusion already
-        //◇  covers, and a body that COMPLETED while the delivering caller's own cut lapsed, which reserves this
-        //◇  owner for that one operation. Only the second is modelled here, and the reservation is asserted
-        //◇  positively so a case cannot pass while the arrangement quietly failed to reserve anything.
-        //◇ Controlled protocol proof of the owner's own documented rule, driven by this case's own calls. It
-        //◇  establishes nothing about Media Foundation timing, about which native step any real tail came from,
-        //◇  or about C11's actual Pending/NativeTail answer, whose step is not established by anyone.
+        //◇ Reason:
+        //◇   Choice:     Hold one completed Slice, Finalize or DecodeBack reply in the scripted encoder.
+        //◇   Because:    Each case differs only in the retained step. Replaying an earlier step returns Busy and cannot
+        //◇               reach a later retained answer.
+
+        //◆ Scope:
+        //◆   Owns:       Observe an Unfinished delivery after a scripted completion, including positive reservation and
+        //◆               exact consumption.
+        //◆   Excludes:   A still-acting body, real Media Foundation timing, and attribution of a real native tail to a
+        //◆               particular step.
         [Fact]
         public void ProcessVideo_AResumedCallMustRetrieveTheRetainedFinalizeReply_NotReissueTheSliceBeforeIt()
         {
@@ -1065,9 +1015,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             var subject = new EncodingAttempt(port, admission, host, slot, new ManualClock());
             MonotonicCut cut = Live();
 
-            //◆ One healthy opening and one slice that writes the whole timeline, then a Finalize whose body
-            //◆  completed Finalized while this caller's delivery lapsed: the owner answers Unfinished and keeps
-            //◆  that exact reply.
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Start());
             admission.WillAcquire(Hold());
@@ -1087,10 +1034,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.NotNull(slot.ReadActive());
             Assert.Equal(0, admission.ReleaseCalls);
 
-            //◆ The resumption's duty: reach that same Finalize again and take its retained answer, then the
-            //◆  verification the course owes. Re-issuing the slice first cannot do it - this owner refuses an
-            //◆  unrelated operation while it holds a reply - and no later call can clear the reservation either,
-            //◆  so the attempt would keep its session, its hold and the one slot with no route to a terminal.
+            //◆ Meaning:
+            //◆   From:       The retained Finalize reply.
+            //◆   Warrants:   Resume exact Finalize and then verification without replaying the slice.
             var content = new ContentBinding(4096, Digest);
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Continue());
@@ -1102,7 +1048,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 + " finalize calls: it re-issued the slice this owner refuses while holding the completed "
                 + "Finalize reply, so that reply is unreachable and this attempt keeps its session, its "
                 + "exclusion and the one slot with no remaining route to a terminal answer");
-            //◇ Pinned independently of the Busy rule above: the resumption did not re-issue the slice at all.
             Assert.Equal(1, session.EncodeCalls);
             Assert.Equal(1, port.RetainedDeliveries);
             Assert.False(port.RetainedReplyHeld);
@@ -1112,24 +1057,22 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(1, admission.ReleaseCalls);
             Assert.Null(slot.ReadActive());
 
-            //◇ Custody really ended, so an independent successor job is admitted and runs healthy on this
-            //◇  same owner rather than meeting a slot this attempt never gave up.
             var next = new EncoderSessionPort();
             WillRunHealthy(port, admission, host, next, content, Hold());
             Assert.Equal(VideoProcessingStatus.Verified,
                 subject.ProcessVideo(Processing(cut, Execution, "job-2", "attempt-2"),
                     CancellationToken.None).Status);
-            //◇ Verified alone cannot tell a fresh encode from a stale Finalized phase carried over: a
-            //◇  resumed Decode of the scripted answer would also qualify Verified while this successor's
-            //◇  own slice and finalize were never issued. The phase reset is what the whole design rests
-            //◇  on, so it gets its own discriminating assertion here rather than only its slot effect.
+            //◇ Reason:
+            //◇   Choice:     Assert the independent successor's own slice and finalize calls.
+            //◇   Because:    Verified alone could pass after stale phase bypassed both calls and consumed a matching
+            //◇               scripted decode.
             Assert.Equal(1, next.EncodeCalls);
             Assert.Equal(1, next.FinalizeCalls);
         }
 
-        //◆ The same duty for the course's last native operation: a DecodeBack whose body completed Decoded
-        //◆  while the delivery lapsed. The resumption must re-issue that very decode; re-issuing the slice is
-        //◆  refused Busy, and the Finalize between them is never reached either.
+        //◆ Meaning:
+        //◆   From:       The retained DecodeBack reply.
+        //◆   Warrants:   Resume that exact decode. Earlier slice or finalize cannot take it.
         [Fact]
         public void ProcessVideo_AResumedCallMustRetrieveTheRetainedDecodeReply_NotReissueTheSliceBeforeIt()
         {
@@ -1180,10 +1123,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Null(slot.ReadActive());
         }
 
-        //◆ The control that makes the two cases above discriminating rather than vacuous, and the reason the
-        //◆  defect has gone unseen: when the retained reply belongs to the SLICE, the resumption's own first
-        //◆  operation IS that operation, so the reply self-delivers and the whole course completes. The
-        //◆  arrangement, the owner's rule and the resumed call are otherwise identical.
+        //◇ Reason:
+        //◇   Choice:     Include the retained Slice as the positive control.
+        //◇   Because:    The first resumed operation matches the retained reply here, while the identical initial
+        //◇               resumption would stall on later phases.
         [Fact]
         public void ProcessVideo_AResumedCallSelfDeliversARetainedSliceReply_BecauseItReissuesThatStepFirst()
         {
@@ -1226,14 +1169,13 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(1, admission.ReleaseCalls);
             Assert.Null(slot.ReadActive());
 
-            //◇ Nothing of this attempt is owed afterwards, so this unit's own retirement is clean: the
-            //◇  retained reply was taken by its own operation and no second release is replayed.
             port.WillRetire(new EncoderRetirement(EncoderRetirementStatus.Retired, null));
             Assert.Equal(VideoRetirementStatus.Retired, subject.Retire(cut, CancellationToken.None).Status);
             Assert.Equal(1, admission.ReleaseCalls);
         }
 
-        //◆ Cancellation ends observation, not native ownership; later owned cleanup must still join.
+        //◆ Scope:        Observe caller withdrawal, retained native custody and later cleanup through the exact
+        //◆               attempt.
         [Fact]
         public void ProcessVideo_CancellationDoesNotReplayOrAbandonAnActingNativeCall()
         {
@@ -1252,14 +1194,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 admission.WillDecide(Start());
                 admission.WillAcquire(hold);
                 port.WillBegin(Outcome(EncodeStatus.Started), session);
-                //◇ The caller is withdrawn while the slice acts, scoped to that one call.
                 session.WillWithdrawDuringSlice(withdrawn);
                 session.WillSlice(Written(EncodeStatus.Started, 0, false));
                 VideoProcessingAnswer cancelled = subject.ProcessVideo(Processing(cut), withdrawn.Token);
                 Assert.Equal(VideoProcessingStatus.Cancelled, cancelled.Status);
                 Assert.Null(cancelled.VerifiedOutput);
                 Assert.Null(cancelled.IrrecoverableReason);
-                //◇ Withdrawal ended this observation only: the native session and the hold stay owned.
                 Assert.NotNull(slot.ReadActive());
                 Assert.Equal(0, session.AbandonCalls);
                 Assert.Equal(0, admission.ReleaseCalls);
@@ -1267,7 +1207,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 Assert.Equal(1, session.EncodeCalls);
             }
 
-            //◇ A fresh live caller resumes the same attempt with no replayed opening.
             var content = new ContentBinding(4096, Digest);
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Continue());
@@ -1280,7 +1219,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(0, session.AbandonCalls);
         }
 
-        //◆ Preserve the actual exception and held session; neither caller finally nor an elapsed wait releases it.
+        //◆ Scope:        Check unchanged faults and retained custody across escaped opening, slicing and finalize, with
+        //◆               later healthy progress.
         [Fact]
         public void ProcessVideo_ThrownNativePortDoesNotDropActualCustody()
         {
@@ -1293,7 +1233,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             MonotonicCut cut = Live();
             ExclusionAnswer hold = Hold();
 
-            //◇ An escaped opening fault keeps the attempt and the hold; it establishes no ended native work.
             var opening = new InvalidOperationException("the opening call failed");
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Start());
@@ -1305,7 +1244,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(0, admission.ReleaseCalls);
             Assert.Equal(0, port.CleanupCalls);
 
-            //◇ An escaped slice fault keeps the retained session: no abandon, no release, no removal.
             var slicing = new InvalidOperationException("the acting slice failed");
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Start());
@@ -1316,10 +1254,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.NotNull(slot.ReadActive());
             Assert.Equal(0, session.AbandonCalls);
             Assert.Equal(0, admission.ReleaseCalls);
-            //◇ The hold this attempt already owns is reused, never acquired twice.
             Assert.Equal(1, admission.AcquireCalls);
 
-            //◇ An escaped finalize fault is the same: the exact attempt stays owed.
             var ending = new InvalidOperationException("the finalize call failed");
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Continue());
@@ -1330,7 +1266,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.NotNull(slot.ReadActive());
             Assert.Equal(0, admission.ReleaseCalls);
 
-            //◇ The same attempt then completes, so no fault above left it unable to progress.
             var content = new ContentBinding(4096, Digest);
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Continue());
@@ -1343,7 +1278,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Same(hold, admission.LastReleased);
         }
 
-        //◆ No absence-to-success conversion; any available original session remains the only cleanup/resume target.
+        //◆ Scope:        Check unestablished native replies retain the exact original attempt and established session.
         [Fact]
         public void ProcessVideo_MissingNativeReplyStaysUnknownUntilExactAttemptIsObserved()
         {
@@ -1356,7 +1291,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             MonotonicCut cut = Live();
             ExclusionAnswer hold = Hold();
 
-            //◇ An opening that established no reply is neither a start nor a failure.
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Start());
             admission.WillAcquire(hold);
@@ -1370,11 +1304,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(0, port.CleanupCalls);
             Assert.Equal(0, admission.ReleaseCalls);
 
-            //◇ The exact attempt still owns the one slot, so other work cannot take it meanwhile.
             Assert.Equal(VideoProcessingStatus.Busy, subject.ProcessVideo(
                 Processing(cut, Other, "job-2", "attempt-2"), CancellationToken.None).Status);
 
-            //◇ A slice reply that was never established is unknown too, and keeps the session as target.
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Start());
             port.WillBegin(Outcome(EncodeStatus.Started), session);
@@ -1384,7 +1316,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.NotNull(slot.ReadActive());
             Assert.Equal(0, session.AbandonCalls);
 
-            //◇ A finalize reply that was never established is unknown, never a completed output.
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Continue());
             session.WillSlice(Written(EncodeStatus.Started, 1, true));
@@ -1395,7 +1326,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(0, port.DecodeCalls);
             Assert.Equal(0, admission.ReleaseCalls);
 
-            //◇ Once the exact attempt is actually observed finalized, it verifies without a replayed opening.
             var content = new ContentBinding(4096, Digest);
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Continue());
@@ -1408,8 +1338,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(0, port.CleanupCalls);
         }
 
-        //◆ Equal total/count cannot hide wrong interior timing; preserve the first exact candidate for a later
-        //◆ observation.
+        //◇ Reason:
+        //◇   Choice:     Use equal total and count with a wrong interior timing sample.
+        //◇   Because:    A total-only comparison would verify it. The exact candidate stays available for later
+        //◇               observation.
         [Fact]
         public void ProcessVideo_UnestablishedOrInteriorTimingMismatchNeverVerifiesCandidate()
         {
@@ -1422,7 +1354,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             MonotonicCut cut = Live();
             var content = new ContentBinding(4096, Digest);
 
-            //◇ One unit of interior timing difference does not verify, and is not called irrecoverable.
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Start());
             admission.WillAcquire(Hold());
@@ -1434,12 +1365,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(VideoProcessingStatus.Uncertain, drifted.Status);
             Assert.Null(drifted.VerifiedOutput);
             Assert.Null(drifted.IrrecoverableReason);
-            //◇ The exact candidate is preserved for a later observation: nothing removed, nothing released.
             Assert.Equal(0, port.CleanupCalls);
             Assert.Equal(0, admission.ReleaseCalls);
             Assert.NotNull(slot.ReadActive());
 
-            //◇ A comparison that could not be made at all is unestablished, never a verified timing.
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Continue());
             session.WillSlice(Written(EncodeStatus.Finalized, 1, true));
@@ -1449,7 +1378,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 subject.ProcessVideo(Processing(cut), CancellationToken.None).Status);
             Assert.Equal(0, port.CleanupCalls);
 
-            //◇ The same preserved candidate verifies once an observation actually establishes its timing.
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Continue());
             session.WillSlice(Written(EncodeStatus.Finalized, 1, true));
@@ -1463,8 +1391,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(3, port.DecodeCalls);
         }
 
-        //◆ Observed oversize output refuses qualification; Worker-owned inputs remain available and no Completed is
-        //◆ fabricated.
+        //◆ Scope:
+        //◆   Owns:       Check an independently observed oversize candidate is refused and only its scratch is removed.
+        //◆   Excludes:   Publishing, durable completion and disposal of worker-owned inputs.
         [Fact]
         public void ProcessVideo_OutputOverFrozenByteCapIsNeverVerified()
         {
@@ -1488,18 +1417,15 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             port.WillRemoveScratch(CleanupOutcome.Removed);
             VideoProcessingAnswer oversize = subject.ProcessVideo(Processing(cut), CancellationToken.None);
 
-            //◇ The bound is checked against the content length the decode actually returned.
             Assert.Equal(VideoProcessingStatus.Irrecoverable, oversize.Status);
             Assert.Null(oversize.VerifiedOutput);
             Assert.NotNull(oversize.IrrecoverableReason);
-            //◇ Its own oversize output is removed; nothing published and no input touched.
             Assert.Equal(CleanupOutcome.Removed, oversize.Scratch);
             Assert.Equal(Scratch, port.CleanedLocator);
             Assert.Equal(1, port.CleanupCalls);
             Assert.Equal(1, admission.ReleaseCalls);
             Assert.Null(slot.ReadActive());
 
-            //◇ Exactly the frozen maximum is within the bound and verifies.
             var exact = new ContentBinding(MaxVideoBytes, Digest);
             var next = new EncoderSessionPort();
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
@@ -1516,8 +1442,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(1, port.CleanupCalls);
         }
 
-        //◆ The crash-after-move route works without raw input frames; no new Begin, overwrite or saved-digest
-        //◆ assumption.
+        //◆ Scope:        Verify existing output through the scripted exact decode, without raw frames, a fresh encode
+        //◆               or an inferred prior digest.
         [Fact]
         public void VerifyExisting_VerifiesExactPublishedOutputWithoutReencodingOrCopyBack()
         {
@@ -1527,7 +1453,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             var subject = new EncodingAttempt(port, null, null, slot, clock);
             MonotonicCut cut = new MonotonicCut(0L, TimeSpan.FromSeconds(30));
             var content = new ContentBinding(4096, "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d");
-            //◇ One 1-second interval at timescale 4000 is exactly one 4000-unit sample from presentation 0.
+            //◆ Meaning:
+            //◆   From:       A one-second interval at timescale 4000.
+            //◆   Warrants:   One sample at presentation zero with duration 4000.
             port.WillDecode(Decoded(DecodeBackStatus.Decoded, 1, content, 4000, new DecodedSample(0, 4000)));
 
             VideoProcessingAnswer answer = subject.VerifyExisting(Verification(cut), CancellationToken.None);
@@ -1539,7 +1467,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(VideoPendingReason.None, answer.Pending);
             Assert.Null(answer.IrrecoverableReason);
             Assert.Null(answer.Scratch);
-            //◇ No encode and no scratch: the published bytes alone were observed, so reclaimed inputs are not needed.
             Assert.Equal(0, port.BeginCalls);
             Assert.Equal(1, port.DecodeCalls);
             Assert.Equal(1, port.DecodedExpectedFrames);
@@ -1552,13 +1479,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(cut.Bound, port.DecodedCut.Bound);
             Assert.Null(slot.ReadActive());
 
-            //◇ One unit of interior timing difference must not verify, and nothing is called irrecoverable for it.
             port.WillDecode(Decoded(DecodeBackStatus.Decoded, 1, content, 4000, new DecodedSample(0, 3999)));
             VideoProcessingAnswer drifted = subject.VerifyExisting(Verification(cut), CancellationToken.None);
             Assert.Equal(VideoProcessingStatus.Uncertain, drifted.Status);
             Assert.Null(drifted.VerifiedOutput);
 
-            //◇ A sample count the timeline contradicts is a positive contradiction of the frozen representation.
             port.WillDecode(Decoded(DecodeBackStatus.Decoded, 2, content, 4000, new DecodedSample(0, 2000),
                 new DecodedSample(2000, 2000)));
             VideoProcessingAnswer counted = subject.VerifyExisting(Verification(cut), CancellationToken.None);
@@ -1570,7 +1495,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(VideoProcessingStatus.Irrecoverable,
                 subject.VerifyExisting(Verification(cut), CancellationToken.None).Status);
 
-            //◇ The frozen MaxVideoBytes is checked against the candidate's own observed length, not an estimate.
             var over = new ContentBinding(MaxVideoBytes + 1, "4db1c9e4b3f6b2c1a0987654321fedcba0123456789abcdef0123456789abcde");
             port.WillDecode(Decoded(DecodeBackStatus.Decoded, 1, over, 4000, new DecodedSample(0, 4000)));
             VideoProcessingAnswer oversize = subject.VerifyExisting(Verification(cut), CancellationToken.None);
@@ -1587,9 +1511,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(6, port.DecodeCalls);
         }
 
-        //◆ Use configured source root, exact execution/job/attempt and output path; no broad scratch-scope bypass.
-        //◆ Proof limit: whether a complete binding names the configured source root is checked on the native
-        //◆  port itself and proved at that owner; this case establishes only what this unit refuses on its own.
+        //◆ Scope:
+        //◆   Owns:       Observe pre-native refusal of incomplete identities, invalid path forms and unrepresentable
+        //◆               windows.
+        //◆   Excludes:   Whether an otherwise complete binding names the native port's configured source root.
         [Fact]
         public void VerifyExisting_RefusesForeignBindingAndUnauthorizedFinalPath()
         {
@@ -1623,7 +1548,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 new VideoVerificationRequest(binding, job, windows, specification, null, "attempt-1", Output, cut),
                 new VideoVerificationRequest(binding, job, default(ImmutableArray<WindowFact>), specification, capture,
                     "attempt-1", Output, cut),
-                //◇ An authored window whose To precedes its From represents nothing to compare against.
                 new VideoVerificationRequest(binding, job, ImmutableArray.Create(Window("w-1", 10000000, 0)),
                     specification, capture, "attempt-1", Output, cut)
             };
@@ -1640,7 +1564,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     new VideoVerificationRequest(binding, job, windows, specification, capture, "attempt-1", path, cut),
                     CancellationToken.None).Status);
 
-            //◇ An ended cut or a withdrawn caller admits no native work either.
             Assert.Equal(VideoProcessingStatus.Expired, subject.VerifyExisting(
                 Verification(new MonotonicCut(0L, TimeSpan.Zero)), CancellationToken.None).Status);
             using (var withdrawn = new CancellationTokenSource())
@@ -1650,7 +1573,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     subject.VerifyExisting(Verification(cut), withdrawn.Token).Status);
             }
 
-            //◇ Nothing above reached the port, and an authorized request still progresses.
             Assert.Equal(0, port.DecodeCalls);
             Assert.Equal(0, port.BeginCalls);
             Assert.Null(slot.ReadActive());
@@ -1661,16 +1583,17 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(1, port.DecodeCalls);
         }
 
-        //◆ Return Pending/Unknown honestly, then a healthy exact-file observation can verify without reencoding.
-        //◆ Scope of this unit's verification custody, which is what a scripted port can establish: ONE
-        //◆  admitted request submits exactly one decode of one candidate tuple and judges only that answer,
-        //◆  keeping the exact attempt while it may still act and never promoting an earlier digest.
-        //◆ The PHYSICAL guarantee that one held read binds hashing, parsing and counting to one content,
-        //◆  with write and delete denied, is owned by the component that actually holds the file, and is
-        //◆  proved at
-        //◆  MediaFoundationEncoderUnitTest.DecodeBack_HeldReadDeniesRemovalAndReplacementThenPermitsThemAfterItsAnswer.
-        //◇ A test-held lock in this unit could only prove a lock this test took, never the product's own, so
-        //◇  the claim is not restated here as a second body.
+        //◆ Scope:
+        //◆   Owns:       Observe exact per-call decode targets and returned custody through the scripted seam.
+        //◆               Unavailable cannot promote an earlier digest.
+        //◆   Excludes:   Physical file sharing. The independent native held-read case checks one stable hash, parse and
+        //◆               decode across write/delete contention.
+
+        //◇ Reason:
+        //◇   Choice:     Use an earlier verified digest, unavailable and unfinished replies, then another healthy exact
+        //◇               decode.
+        //◇   Because:    The sequence separates fresh evidence from a stale digest and witnesses slot retention while
+        //◇               work may act.
         [Fact]
         public void VerifyExisting_UnavailableDecodeNeverPromotesPriorDigestToVerified()
         {
@@ -1685,7 +1608,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(VideoProcessingStatus.Verified,
                 subject.VerifyExisting(Verification(cut), CancellationToken.None).Status);
 
-            //◇ An established digest from an earlier observation must not stand in for this one.
             port.WillDecode(Decoded(DecodeBackStatus.Unavailable, 0, null, 0));
             VideoProcessingAnswer unavailable = subject.VerifyExisting(Verification(cut), CancellationToken.None);
             Assert.Equal(VideoProcessingStatus.Pending, unavailable.Status);
@@ -1693,13 +1615,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Null(unavailable.VerifiedOutput);
             Assert.Null(unavailable.IrrecoverableReason);
 
-            //◇ A reply that could not be established at all is neither failure nor success.
             port.WillDecode(null);
             VideoProcessingAnswer missing = subject.VerifyExisting(Verification(cut), CancellationToken.None);
             Assert.Equal(VideoProcessingStatus.Uncertain, missing.Status);
             Assert.Null(missing.VerifiedOutput);
 
-            //◇ A native decode that may still act keeps this exact attempt's custody; another job cannot enter.
             port.WillDecode(Decoded(DecodeBackStatus.Unfinished, 0, null, 0));
             VideoProcessingAnswer unfinished = subject.VerifyExisting(Verification(cut), CancellationToken.None);
             Assert.Equal(VideoProcessingStatus.Pending, unfinished.Status);
@@ -1712,14 +1632,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(VideoPendingReason.EncoderBusy, foreign.Pending);
             Assert.Equal(4, port.DecodeCalls);
 
-            //◇ An escaped native fault reaches the caller unchanged and releases nothing.
             var fault = new InvalidOperationException("the native decode failed");
             port.WillFailDecode(fault);
             Assert.Same(fault, Assert.Throws<InvalidOperationException>(
                 () => subject.VerifyExisting(Verification(cut), CancellationToken.None)));
             Assert.NotNull(slot.ReadActive());
 
-            //◇ The same exact attempt then verifies the same exact file, with no encode anywhere.
             port.WillDecode(Decoded(DecodeBackStatus.Decoded, 1, content, 4000, new DecodedSample(0, 4000)));
             VideoProcessingAnswer healthy = subject.VerifyExisting(Verification(cut), CancellationToken.None);
             Assert.Equal(VideoProcessingStatus.Verified, healthy.Status);
@@ -1729,15 +1647,16 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(6, port.DecodeCalls);
         }
 
-        //◆ A release that escapes from the verified terminal leaves this attempt holding exactly what it held:
-        //◆  the same token, never forgotten and never re-acquired. The slot keeps the exact attempt, so the next
-        //◆  admitted course resumes it, offers that very token again, and ends custody only once a release
-        //◆  actually returns. Forgetting the token first would strand the collaborator's hold behind a later
-        //◆  Retired, which is the defect exclusion-custody retro16 reached.
-        //◇ The throwing Release is scripted at this port's own boundary, which is all its published contract
-        //◇  permits a caller to assume - it promises nothing whatever about a throwing call. It is NOT evidence
-        //◇  that the real exclusion mechanism's own read-only close ever throws: retro16 reproduced no such
-        //◇  ordinary close failure, and this case claims no adverse-close coverage of that mechanism.
+        //◇ Reason:
+        //◇   Choice:     Throw once from the first terminal release and observe the exact token before a successful
+        //◇               retry.
+        //◇   Because:    The caller must keep the attempt and token until release returns. Dropping the token early
+        //◇               could let later retirement claim success while exclusion still stands.
+
+        //◆ Scope:
+        //◆   Owns:       Exercise the escaped admission-port contract.
+        //◆   Excludes:   A real FileStream close failure. The exclusion-custody retro16 probe reproduced no such
+        //◆               ordinary failure.
         [Fact]
         public void ProcessVideo_EscapedReleaseKeepsTheExactHoldUntilAReleaseActuallyReturns()
         {
@@ -1751,27 +1670,20 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             var content = new ContentBinding(4096, Digest);
             ExclusionAnswer hold = Hold();
 
-            //◇ One healthy course all the way to its verified terminal, where the release then escapes.
             WillRunHealthy(port, admission, host, session, content, hold);
             var fault = new InvalidOperationException("the exclusion port could not establish this release");
             admission.WillFailRelease(fault);
 
-            //◇ The actual fault reaches this caller: an escaped collaborator fault is not an answer.
             InvalidOperationException escaped = Assert.Throws<InvalidOperationException>(
                 () => subject.ProcessVideo(Processing(cut), CancellationToken.None));
             Assert.Same(fault, escaped);
 
-            //◇ That release was genuinely asked, with this attempt's own token, and established nothing.
             Assert.Equal(1, admission.ReleaseCalls);
             Assert.Same(hold, admission.LastReleased);
-            //◇ So the attempt and its exclusion both remain this owner's own: the slot still holds the exact
-            //◇  attempt and nothing was admitted over it.
             Assert.NotNull(slot.ReadActive());
             Assert.Equal("attempt-1", slot.ReadActive().AttemptId);
             Assert.False(slot.InCall);
 
-            //◇ The next admitted course resumes that very attempt. It must NOT acquire a second exclusion:
-            //◇  the first token was never released, so acquiring again would be a second tenure over the first.
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Continue());
             session.WillSlice(Written(EncodeStatus.Started, 1, true));
@@ -1780,23 +1692,18 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
             VideoProcessingAnswer again = subject.ProcessVideo(Processing(cut), CancellationToken.None);
 
-            //◇ Independent progress: the resumed attempt verifies on its own retained session, and this time
-            //◇  the release returns - so the SAME token was handed back, twice asked and once established.
             Assert.Equal(VideoProcessingStatus.Verified, again.Status);
             Assert.Equal(1, admission.AcquireCalls);
             Assert.Equal(1, port.BeginCalls);
             Assert.Equal(2, admission.ReleaseCalls);
             Assert.Same(hold, admission.Releases[0]);
             Assert.Same(hold, admission.Releases[1]);
-            //◇ Only now does custody end, and it ends completely.
             Assert.Null(slot.ReadActive());
             Assert.False(slot.InCall);
         }
 
-        //◆ Retirement obeys the same order: an escaped release ends nothing. No Retired is claimed, the exact
-        //◆  hold and the exact attempt both stay this owner's own, and the next retirement offers that very
-        //◆  token again - so a forgotten token can never let a later retirement declare success over a
-        //◆  collaborator that is in fact still holding.
+        //◆ Scope:        Apply the same token-retention rule during retirement. The next retirement repeats only the
+        //◆               previously unestablished release.
         [Fact]
         public void Retire_EscapedReleaseClaimsNoRetirementAndOffersTheSameHoldAgain()
         {
@@ -1809,7 +1716,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             MonotonicCut cut = Live();
             ExclusionAnswer hold = Hold();
 
-            //◇ An unfinished native tail leaves this attempt holding both its session and its exclusion.
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Start());
             admission.WillAcquire(hold);
@@ -1821,7 +1727,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.False(slot.InCall);
             Assert.Equal(0, admission.ReleaseCalls);
 
-            //◇ The native owner actually joins, so this retirement reaches its release - which escapes.
             port.WillRetire(new EncoderRetirement(EncoderRetirementStatus.Retired, null));
             var fault = new InvalidOperationException("the exclusion port could not establish this release");
             admission.WillFailRelease(fault);
@@ -1829,15 +1734,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 () => subject.Retire(cut, CancellationToken.None));
             Assert.Same(fault, escaped);
 
-            //◇ Nothing was retired and nothing was freed: no answer was produced at all, and the exact
-            //◇  attempt is still held, so no later job can be admitted over it.
             Assert.Equal(1, admission.ReleaseCalls);
             Assert.Same(hold, admission.LastReleased);
             Assert.NotNull(slot.ReadActive());
             Assert.Equal("attempt-1", slot.ReadActive().AttemptId);
 
-            //◇ The next retirement offers that very same token again, and only when the release actually
-            //◇  returns does this owner retire and give up the attempt.
             port.WillRetire(new EncoderRetirement(EncoderRetirementStatus.Retired, null));
             VideoRetirement retired = subject.Retire(cut, CancellationToken.None);
             Assert.Equal(VideoRetirementStatus.Retired, retired.Status);
@@ -1850,15 +1751,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.False(slot.InCall);
         }
 
-        //◆ An Acquire that escapes before returning a token leaves this owner's exclusion tenure UNKNOWN: the
-        //◆  port's published answers cover only Held, Busy, Expired and Unavailable, so an escape establishes
-        //◆  nothing either way, and there is no token to hand back. This owner therefore acquires nothing
-        //◆  further, keeps its exact attempt, and owes its retirement for as long as it runs - it never claims
-        //◆  Retired and never frees the attempt, since either would assert an end it cannot establish.
-        //◆ Termination of this process is the remaining cleanup. That is an actual adverse-failure limit of
-        //◆  this owner, deliberately not dressed up as a healthy exit or a recoverable state, and this case
-        //◆  asserts the limit rather than a resolution. A separate owner is unaffected, which is what keeps the
-        //◆  limit this instance's own rather than the unit's.
+        //◆ Meaning:
+        //◆   From:       Acquire throws without returning a token.
+        //◆   Warrants:   The attempt's tenure remains unknown and no further acquisition is admitted. Retirement keeps
+        //◆               that exact attempt and cannot claim Retired, even after the native join. A separate instance
+        //◆               remains eligible to progress.
         [Fact]
         public void ProcessVideo_EscapedAcquireLeavesAnUnknownTenureThatNeverRetiresOrReacquires()
         {
@@ -1869,29 +1766,21 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             var subject = new EncodingAttempt(port, admission, host, slot, new ManualClock());
             MonotonicCut cut = Live();
 
-            //◇ The acquisition escapes before any token is returned.
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Start());
             var fault = new InvalidOperationException("the exclusion port could not establish this acquisition");
             admission.WillFailAcquire(fault);
 
-            //◇ The caller's own exception reaches it untouched.
             InvalidOperationException escaped = Assert.Throws<InvalidOperationException>(
                 () => subject.ProcessVideo(Processing(cut), CancellationToken.None));
             Assert.Same(fault, escaped);
             Assert.Equal(1, admission.AcquireCalls);
-            //◇ No token was returned, so there is nothing to hand back and nothing was handed back.
             Assert.Equal(0, admission.ReleaseCalls);
-            //◇ The exact attempt is kept: forgetting it is how a possibly held scope would be lost.
             Assert.NotNull(slot.ReadActive());
             Assert.Equal("attempt-1", slot.ReadActive().AttemptId);
             Assert.False(slot.InCall);
-            //◇ Nothing native was submitted on that course at all.
             Assert.Equal(0, port.BeginCalls);
 
-            //◇ A repeated call does NOT acquire again: a second unestablished tenure would only lie over the
-            //◇  first. It establishes nothing, keeps the attempt, and takes no reading and no decision on the
-            //◇  way - so no scripted answer is consumed and no work is done on an unknown tenure.
             int sampled = host.SampleCalls;
             int decided = admission.DecideCalls;
             VideoProcessingAnswer repeated = subject.ProcessVideo(Processing(cut), CancellationToken.None);
@@ -1905,9 +1794,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(0, port.BeginCalls);
             Assert.NotNull(slot.ReadActive());
 
-            //◇ Verification of this SAME attempt must not become the route that ends it. It establishes
-            //◇  nothing, submits no decode at all, and leaves the exact same active object in place - the
-            //◇  object identity matters, because a replacement would be a different attempt owing retirement.
+            //◇ Reason:
+            //◇   Choice:     Ask verification for the exact attempt with unknown acquisition.
+            //◇   Because:    It must return without decode and preserve the original active object, or retirement could
+            //◇               owe a replacement instead of the possibly held scope.
             EncodeJob entered = slot.ReadActive();
             VideoProcessingAnswer checked0 = subject.VerifyExisting(Verification(cut), CancellationToken.None);
             Assert.Equal(VideoProcessingStatus.Uncertain, checked0.Status);
@@ -1917,7 +1807,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Same(entered, slot.ReadActive());
             Assert.False(slot.InCall);
 
-            //◇ A foreign attempt is still refused by the slot it never held, and changes nothing either.
             VideoProcessingAnswer elsewhere = subject.VerifyExisting(
                 Verification(cut, Other, "job-2", "attempt-2", "videos/job-2/attempt-2.mp4"),
                 CancellationToken.None);
@@ -1926,8 +1815,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(0, port.DecodeCalls);
             Assert.Same(entered, slot.ReadActive());
 
-            //◇ So no other job can take the slot this unknown still belongs to: the original attempt is not
-            //◇  replaced, nothing is acquired for the newcomer, and retirement below still owes the original.
             VideoProcessingAnswer newcomer = subject.ProcessVideo(
                 Processing(cut, Other, "job-2", "attempt-2"), CancellationToken.None);
             Assert.Equal(VideoProcessingStatus.Busy, newcomer.Status);
@@ -1936,7 +1823,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(0, port.BeginCalls);
             Assert.Same(entered, slot.ReadActive());
 
-            //◇ The joined owner reports stranded tenure and retains the attempt.
             port.WillRetire(new EncoderRetirement(EncoderRetirementStatus.Retired, null));
             VideoRetirement failed = subject.Retire(cut, CancellationToken.None);
             Assert.Equal(VideoRetirementStatus.Failed, failed.Status);
@@ -1951,11 +1837,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal("attempt-1", still.AttemptId);
             Assert.NotNull(slot.ReadActive());
             Assert.Equal(0, admission.ReleaseCalls);
-            //◇ The native owner was actually asked both times: this is not a short circuit before the join.
             Assert.Equal(2, port.RetireCalls);
 
-            //◇ A SEPARATE owner is unaffected: the limit belongs to the instance that lost the answer, not
-            //◇  to this unit, so ordinary admission, release and retirement all still work beside it.
             var freshPort = new EncoderPort();
             var freshAdmission = new AdmissionPort();
             var freshHost = new HostObservationPort();
@@ -1973,12 +1856,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Null(freshSlot.ReadActive());
         }
 
-        //◆ The route with a granted hold and NO session: the opening fails, its scratch is actually removed,
-        //◆  and the release of that granted token escapes. Both the token and the exact attempt stay this
-        //◆  attempt's own - and verification of the same attempt must not end it either, because ending it
-        //◆  under a standing hold is how another job would enter and run on THIS job's token, which its own
-        //◆  admission never granted it for its own scope.
-        //◇ The release cases that keep a session cannot reach this route at all, which is why it is its own.
+        //◇ Reason:
+        //◇   Choice:     Make the opening fail without a session, then let its scratch removal succeed and its hold
+        //◇               release escape.
+        //◇   Because:    The remaining exact hold alone must make verification Busy. Clearing the attempt would let a
+        //◇               different job borrow a scope it never acquired.
         [Fact]
         public void ProcessVideo_EscapedReleaseWithNoSessionKeepsTheTokenAndRefusesEveryOtherRoute()
         {
@@ -1990,8 +1872,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             MonotonicCut cut = Live();
             ExclusionAnswer hold = Hold();
 
-            //◇ The exclusion is actually granted, the opening then fails with no session at all, that
-            //◇  attempt's own scratch is actually removed, and the release of the granted token escapes.
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Start());
             admission.WillAcquire(hold);
@@ -2002,8 +1882,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
             Assert.Same(fault, Assert.Throws<InvalidOperationException>(
                 () => subject.ProcessVideo(Processing(cut), CancellationToken.None)));
-            //◇ The token was asked back once and remains this attempt's own; the scratch really was removed;
-            //◇  and this route never had a session to keep.
             Assert.Equal(1, admission.ReleaseCalls);
             Assert.Same(hold, admission.LastReleased);
             Assert.Equal(1, port.CleanupCalls);
@@ -2011,15 +1889,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.NotNull(entered);
             Assert.Equal("attempt-1", entered.AttemptId);
 
-            //◇ Verification of this same attempt answers Busy while that hold stands: it decodes nothing and
-            //◇  leaves the exact same active object in place.
             VideoProcessingAnswer busy = subject.VerifyExisting(Verification(cut), CancellationToken.None);
             Assert.Equal(VideoProcessingStatus.Busy, busy.Status);
             Assert.Equal(VideoPendingReason.EncoderBusy, busy.Pending);
             Assert.Equal(0, port.DecodeCalls);
             Assert.Same(entered, slot.ReadActive());
 
-            //◇ A foreign attempt is refused too, and still changes nothing.
             VideoProcessingAnswer elsewhere = subject.VerifyExisting(
                 Verification(cut, Other, "job-2", "attempt-2", "videos/job-2/attempt-2.mp4"),
                 CancellationToken.None);
@@ -2027,8 +1902,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(0, port.DecodeCalls);
             Assert.Same(entered, slot.ReadActive());
 
-            //◇ So another job can never enter and run under this job's token: it is refused, acquires
-            //◇  nothing of its own and begins nothing.
             VideoProcessingAnswer newcomer = subject.ProcessVideo(
                 Processing(cut, Other, "job-2", "attempt-2"), CancellationToken.None);
             Assert.Equal(VideoProcessingStatus.Busy, newcomer.Status);
@@ -2036,8 +1909,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(1, port.BeginCalls);
             Assert.Same(entered, slot.ReadActive());
 
-            //◇ The attempt's own next course offers that very token again - never a second acquisition - and
-            //◇  ends custody only once the release actually returns.
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Continue());
             port.WillBegin(Outcome(EncodeStatus.StartupFailed), null);
@@ -2051,15 +1922,14 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Null(slot.ReadActive());
         }
 
-        //◆ A terminal that did its own cleanup is classified AFTER it. The native owner joins inside budget
-        //◆  and the owned release returns normally, but the caller's own budget ends while that cleanup runs:
-        //◆  the release stands as the fact it is and is never offered again, yet the answer is elapsed-first,
-        //◆  so this caller is told its budget ended instead of being handed a Retired it no longer covers.
-        //◆  Such a delivery frees nothing, and a later retirement on its own budget delivers Retired without
-        //◆  releasing a second time.
-        //◇ The rendezvous advances this case's own existing manual clock, or cancels its own token, at the
-        //◇  moment the release returns. It stalls nothing, counts no ordinals and shims no operating-system
-        //◇  call: what it observes is this unit's own order of release and classification.
+        //◇ Reason:
+        //◇   Choice:     Advance the manual clock or withdraw at the scripted release return.
+        //◇   Because:    The test isolates this unit's elapsed-first delivery after established cleanup, without a
+        //◇               sleep or an OS shim.
+
+        //◆ Meaning:
+        //◆   From:       Release returns but the original retirement cut or token ends.
+        //◆   Warrants:   This attempt remains held for later delivery, while the completed release is never replayed.
         [Fact]
         public void Retire_ClassifiesTheOriginalCutAfterItsOwnReleaseAndKeepsTheAttemptForALaterRetirement()
         {
@@ -2073,7 +1943,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             MonotonicCut cut = Live();
             ExclusionAnswer hold = Hold();
 
-            //◇ An unfinished native tail leaves this attempt holding its session and its exclusion.
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Start());
             admission.WillAcquire(hold);
@@ -2082,25 +1951,18 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(VideoProcessingStatus.Pending,
                 subject.ProcessVideo(Processing(cut), CancellationToken.None).Status);
 
-            //◇ The native owner joins within this budget; the owned release then returns normally, and this
-            //◇  caller's whole budget elapses while that cleanup is running.
             port.WillRetire(new EncoderRetirement(EncoderRetirementStatus.Retired, null));
             admission.WhenReleased(() => clock.Advance(TimeSpan.FromMinutes(5)));
             VideoRetirement late = subject.Retire(cut, CancellationToken.None);
 
-            //◇ The release happened, once, with this attempt's own token - that fact is kept.
             Assert.Equal(1, admission.ReleaseCalls);
             Assert.Same(hold, admission.LastReleased);
-            //◇ And the answer is classified after it: elapsed first, naming the exact attempt, freeing nothing.
             Assert.Equal(VideoRetirementStatus.Expired, late.Status);
             Assert.Equal("attempt-1", late.AttemptId);
             Assert.Equal(Execution, late.Binding.ExecutionId);
             EncodeJob kept = slot.ReadActive();
             Assert.NotNull(kept);
 
-            //◇ Neither processing entrance may restart or discard that retained terminal delivery, even on a
-            //◇  fresh budget: admission closed when this owner's retirement began, so its own attempt is
-            //◇  refused too. Nothing is acquired a second time and nothing is decoded on a closed owner.
             MonotonicCut fresh = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(30));
             VideoProcessingAnswer restarted = subject.ProcessVideo(Processing(fresh), CancellationToken.None);
             Assert.Equal(VideoProcessingStatus.Refused, restarted.Status);
@@ -2112,8 +1974,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(0, port.DecodeCalls);
             Assert.Same(kept, slot.ReadActive());
 
-            //◇ A later retirement on its own live budget delivers Retired, and releases NOTHING a second
-            //◇  time, because that release already returned and its token is gone.
             port.WillRetire(new EncoderRetirement(EncoderRetirementStatus.Retired, null));
             VideoRetirement done = subject.Retire(fresh, CancellationToken.None);
             Assert.Equal(VideoRetirementStatus.Retired, done.Status);
@@ -2122,7 +1982,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Null(slot.ReadActive());
             Assert.Equal(2, port.RetireCalls);
 
-            //◇ A withdrawal during that same cleanup is classified the same way, on its own owner.
             var otherPort = new EncoderPort();
             var otherAdmission = new AdmissionPort();
             var otherHost = new HostObservationPort();
@@ -2151,15 +2010,15 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ The route with NO session at all, after a late successful cleanup: this is the state in which no
-        //◆  other guard applies - the acquisition is known, its token has actually been handed back, and there
-        //◆  never was a session - so only closed admission stands between a retained terminal delivery and an
-        //◆  entrance that would restart or discard it.
-        //◆ On a fresh budget, this attempt's own ProcessVideo must not acquire a second physical lock on an
-        //◆  owner already closed for good, and its own VerifyExisting must not decode on that owner nor clear
-        //◆  the attempt on a settled refusal. Retirement alone ends it, and releases nothing twice.
-        //◇ The scripted faults and answers are port-boundary scripting; nothing here is evidence about the
-        //◇  real exclusion mechanism or any stock close behaviour.
+        //◇ Reason:
+        //◇   Choice:     Remove every other guard by arranging no session and a completed hold release before the late
+        //◇               retirement answer.
+        //◇   Because:    Closed admission alone must prevent fresh processing or verification from restarting work or
+        //◇               discarding the terminal delivery.
+
+        //◆ Scope:
+        //◆   Owns:       Exercise the port-boundary protocol.
+        //◆   Excludes:   Native FileStream close behavior.
         [Fact]
         public void Retire_AfterLateCleanupWithNoSessionRefusesBothEntrancesAndStillDeliversOnce()
         {
@@ -2172,8 +2031,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             MonotonicCut cut = Live();
             ExclusionAnswer hold = Hold();
 
-            //◇ The exclusion is granted, the opening fails with no session, and the scratch removal is
-            //◇  Remaining - so this attempt keeps its hold and its slot, with no session anywhere.
             host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
             admission.WillDecide(Start());
             admission.WillAcquire(hold);
@@ -2186,9 +2043,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(0, admission.ReleaseCalls);
             Assert.NotNull(slot.ReadActive());
 
-            //◇ Retirement joins the native owner and its own release returns normally, but this caller's
-            //◇  budget elapses while that cleanup runs - so the token is genuinely gone and the answer is
-            //◇  elapsed-first, naming and keeping the exact attempt.
             port.WillRetire(new EncoderRetirement(EncoderRetirementStatus.Retired, null));
             port.WillRemoveScratch(CleanupOutcome.AlreadyAbsent);
             admission.WhenReleased(() => clock.Advance(TimeSpan.FromMinutes(5)));
@@ -2200,11 +2054,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             EncodeJob kept = slot.ReadActive();
             Assert.NotNull(kept);
 
-            //◇ Now the state no other guard covers: no unknown acquisition, no hold, no session. A fresh
-            //◇  budget must still be refused at both entrances, because admission closed when retirement
-            //◇  began. Without that closure this ProcessVideo would acquire a SECOND physical lock on a
-            //◇  permanently closed owner, and this VerifyExisting would decode on it and then clear the
-            //◇  attempt on its settled refusal - discarding the delivery that is still owed.
             MonotonicCut fresh = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(30));
             VideoProcessingAnswer restarted = subject.ProcessVideo(Processing(fresh), CancellationToken.None);
             Assert.Equal(VideoProcessingStatus.Refused, restarted.Status);
@@ -2219,8 +2068,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(0, port.DecodeCalls);
             Assert.Same(kept, slot.ReadActive());
 
-            //◇ Retirement alone delivers it, once, on its own live budget - and releases nothing a second
-            //◇  time, because that release already returned.
             port.WillRetire(new EncoderRetirement(EncoderRetirementStatus.Retired, null));
             VideoRetirement done = subject.Retire(fresh, CancellationToken.None);
             Assert.Equal(VideoRetirementStatus.Retired, done.Status);
@@ -2230,7 +2077,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(2, port.RetireCalls);
         }
 
-        //◆ Elapsed caller cut is not retirement; exclusion and slot remain held until actual physical completion.
+        //◆ Scope:        Check elapsed and withdrawn retirement preserve the exact attempt and exclusion until the
+        //◆               native owner reports physical completion.
         [Fact]
         public void Retire_KeepsOwedNativeCustodyUntilThreadCallbacksAndTeardownActuallyJoin()
         {
@@ -2240,7 +2088,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             var subject = new EncodingAttempt(port, null, null, slot, clock);
             MonotonicCut live = new MonotonicCut(0L, TimeSpan.FromSeconds(30));
 
-            //◇ Custody is established by a native tail the port actually reported, not by a test-set field.
             port.WillDecode(Decoded(DecodeBackStatus.Unfinished, 0, null, 0));
             Assert.Equal(VideoProcessingStatus.Pending,
                 subject.VerifyExisting(Verification(live), CancellationToken.None).Status);
@@ -2255,7 +2102,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(live.EntryTimestamp, port.RetiredCut.EntryTimestamp);
             Assert.NotNull(slot.ReadActive());
 
-            //◇ An elapsed caller budget is not a join: the exact attempt stays owed.
             MonotonicCut ended = new MonotonicCut(0L, TimeSpan.Zero);
             port.WillRetire(new EncoderRetirement(EncoderRetirementStatus.Expired, null));
             VideoRetirement expired = subject.Retire(ended, CancellationToken.None);
@@ -2263,7 +2109,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal("attempt-1", expired.AttemptId);
             Assert.NotNull(slot.ReadActive());
 
-            //◇ A withdrawn caller is not a join either.
             using (var withdrawn = new CancellationTokenSource())
             {
                 withdrawn.Cancel();
@@ -2274,12 +2119,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 Assert.NotNull(slot.ReadActive());
             }
 
-            //◇ The port's own acting attempt is reported when it names one.
             EncodeJob acting = slot.ReadActive();
             port.WillRetire(new EncoderRetirement(EncoderRetirementStatus.Owed, acting));
             Assert.Equal("attempt-1", subject.Retire(live, CancellationToken.None).AttemptId);
 
-            //◇ Only an actually joined native owner retires, and only then does custody end.
             port.WillRetire(new EncoderRetirement(EncoderRetirementStatus.Retired, null));
             VideoRetirement retired = subject.Retire(live, CancellationToken.None);
             Assert.Equal(VideoRetirementStatus.Retired, retired.Status);
@@ -2290,12 +2133,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(5, port.RetireCalls);
         }
 
-        //◆ Once retirement has begun, every later entrance is refused - the held attempt's own included - and
-        //◆  its required cleanup is still not stopped: retirement itself drains what is held, by reading the slot
-        //◆  rather than entering it, so no native work is started or resumed on an owner closed for good.
-        //◇ No offered promise permits a new or resumed processing call once lifetime retirement has begun:
-        //◇  such an entrance could restart or discard a retained terminal delivery, which is why custody
-        //◇  stays held until an actual retirement ends it.
+        //◆ Scope:        Check closure refuses the held attempt and foreign attempts alike while retirement can still
+        //◆               drain the exact held work.
         [Fact]
         public void Retire_ClosesNewAdmissionWithoutStoppingRequiredOwnedCleanup()
         {
@@ -2310,46 +2149,40 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             port.WillRetire(new EncoderRetirement(EncoderRetirementStatus.Owed, null));
             Assert.Equal(VideoRetirementStatus.Owed, subject.Retire(cut, CancellationToken.None).Status);
 
-            //◇ The exact attempt is still held: closing admission joined and discarded nothing.
             EncodeJob held = slot.ReadActive();
             Assert.NotNull(held);
             Assert.Equal("attempt-1", held.AttemptId);
 
-            //◇ Another job is refused while admission is closed, and submits nothing.
             VideoProcessingAnswer foreign = subject.VerifyExisting(
                 Verification(cut, Other, "job-2", "attempt-2", "videos/job-2/attempt-2.mp4"), CancellationToken.None);
             Assert.Equal(VideoProcessingStatus.Refused, foreign.Status);
             Assert.Equal(1, port.DecodeCalls);
             Assert.Same(held, slot.ReadActive());
 
-            //◇ And so is this attempt's OWN entrance: it may not resume native work on an owner whose
-            //◇  lifetime retirement has begun. It decodes nothing and leaves the identical active object.
             VideoProcessingAnswer own = subject.VerifyExisting(Verification(cut), CancellationToken.None);
             Assert.Equal(VideoProcessingStatus.Refused, own.Status);
             Assert.Equal(1, port.DecodeCalls);
             Assert.Same(held, slot.ReadActive());
 
-            //◇ The required owned cleanup is still not stopped - retirement performs it. It needs no
-            //◇  entrance, replays no decode, and ends exactly the attempt that was held.
             port.WillRetire(new EncoderRetirement(EncoderRetirementStatus.Retired, null));
             Assert.Equal(VideoRetirementStatus.Retired, subject.Retire(cut, CancellationToken.None).Status);
             Assert.Null(slot.ReadActive());
             Assert.Equal(1, port.DecodeCalls);
             Assert.Equal(0, port.BeginCalls);
 
-            //◇ With nothing held, admission stays closed: no later job starts native work either.
             VideoProcessingAnswer later = subject.VerifyExisting(
                 Verification(cut, Other, "job-2", "attempt-2", "videos/job-2/attempt-2.mp4"), CancellationToken.None);
             Assert.Equal(VideoProcessingStatus.Refused, later.Status);
             Assert.Equal(1, port.DecodeCalls);
         }
 
-        //◆ A native owner that joined its own thread retires only its Mechanism: while an admitted call of
-        //◆  this owner is still held in a collaborator port it can return and submit or release past that answer,
-        //◆  so this owner is not Retired, nothing is released and no later work replays.
-        //◇ The hold is placed in the scripted port, and the interleaving is a test-owned rendezvous, not a
-        //◇  sleep: the standing the subject reads is the slot's own, so where the call waits does not change it.
-        //◇ This case is not evidence about Media Foundation, the host sampler or the exclusion directory.
+        //◇ Reason:
+        //◇   Choice:     Hold an entered protocol call in a controlled port while the native port reports Retired.
+        //◇   Because:    The protocol must observe its own turn still acting, even after the mechanism has joined.
+
+        //◆ Scope:
+        //◆   Owns:       Exercise an owned rendezvous and slot interleaving.
+        //◆   Excludes:   Media Foundation, host sampling and native exclusion implementation.
         [Fact]
         public void Retire_DoesNotRetireThisOwner_WhileItsOwnAdmittedCallStillActsPastTheNativeReturn()
         {
@@ -2380,7 +2213,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.True(entered.Wait(TimeSpan.FromSeconds(20)), "the admitted call never reached the port");
                     Assert.True(slot.InCall);
 
-                    //◇ The native owner answers a joined Retired while that admitted call is still acting.
                     port.WillRetire(new EncoderRetirement(EncoderRetirementStatus.Retired, null));
                     VideoRetirement duringCall = subject.Retire(cut, CancellationToken.None);
                     Assert.Equal(VideoRetirementStatus.Owed, duringCall.Status);
@@ -2389,8 +2221,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.NotNull(slot.ReadActive());
                     Assert.True(slot.InCall);
                 }
-                //◆ The hold is released and the caller joined on every exit, a failed assertion included,
-                //◆  so no case leaves a blocked caller behind; the join's own result is asserted afterwards.
+                //◆ Duty:
+                //◆   Actor:      The case.
+                //◆   Do:         Release the held port and join its caller on every exit, including assertion failure.
                 finally
                 {
                     release.Set();
@@ -2398,7 +2231,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 }
             }
 
-            //◇ The held port returns and that call completes normally; only then is custody releasable.
             Assert.True(returned, "the held caller did not return within its bound");
             Assert.Null(escaped);
             Assert.NotNull(held);
@@ -2412,7 +2244,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(VideoRetirementStatus.Retired, after.Status);
             Assert.Null(after.AttemptId);
 
-            //◇ Nothing began or replayed across either retirement: admission stayed closed to later work.
             Assert.Equal(VideoProcessingStatus.Refused, subject.VerifyExisting(
                 Verification(cut, Other, "job-2", "attempt-2", "videos/job-2/attempt-2.mp4"),
                 CancellationToken.None).Status);
@@ -2423,7 +2254,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
         private static MonotonicCut Live() { return new MonotonicCut(0L, TimeSpan.FromSeconds(30)); }
 
-        //◆ A budget already spent at its entry: lapsed from exactly Bound onward, with no clock movement.
         private static MonotonicCut Ended() { return new MonotonicCut(0L, TimeSpan.Zero); }
 
         private static ExecutionBinding Binding(string executionId)
@@ -2448,8 +2278,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 attemptId, attemptId == "attempt-1" ? Scratch : "C:\\mega-scratch\\exec\\" + attemptId + ".mp4", cut);
         }
 
-        //◆ losses defaults to empty, the established "none observed" answer every ordinary case here states; the
-        //◆ case that exercises an unestablished loss array supplies its own default value explicitly.
+        //◆ Invariant:    Ordinary requests explicitly state empty observed losses. The unestablished-loss case supplies
+        //◆               default itself.
         private static ProcessVideoRequest Request(ExecutionBinding binding, VideoJob job,
             ImmutableArray<WindowFact> windows, VideoSpecification specification, CaptureTerms capture,
             AdmissionTerms admission, string attemptId, string scratchLocator, MonotonicCut cut,
@@ -2460,15 +2290,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 scratchLocator, cut);
         }
 
-        //◆ The frozen capture terms with one explicitly chosen resource-sample cadence.
         private static CaptureTerms Cadence(TimeSpan sampleCadence)
         {
             return new CaptureTerms(TimeSpan.FromMilliseconds(250), 960, 600, 55, 196608, TimeSpan.FromSeconds(10),
                 TimeSpan.FromSeconds(90), 404, 8, 4096, 805306368, 2097152, sampleCadence, 10000);
         }
 
-        //◆ One machine observation whose CPU share and free-disk count carry exactly the dispositions a case
-        //◆  states; memory and own-process fields are present and incidental to admission.
         private static MachineSample Machine(Disposition cpuState, double cpuPercent, Disposition diskState,
             long freeDiskBytes)
         {
@@ -2525,9 +2352,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return new EncodeSlice(status, framesWritten, allFramesWritten);
         }
 
-        //◆ Arranges exactly one healthy start-to-verification course: a readable machine, a Start decision,
-        //◆  the given hold, one opening, one slice that writes the whole timeline, a finalize and a matching
-        //◆  decode. Nothing here removes scratch, so a route that publishes or deletes fails its case.
+        //◆ Scope:
+        //◆   Owns:       Script one complete healthy encode and matching decode.
+        //◆   Excludes:   Scratch removal or publication.
         private static void WillRunHealthy(EncoderPort port, AdmissionPort admission, HostObservationPort host,
             EncoderSessionPort session, ContentBinding content, ExclusionAnswer hold)
         {
@@ -2576,7 +2403,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 TimeSpan.FromSeconds(90), 404, 8, 4096, 805306368, 2097152, TimeSpan.FromSeconds(1), 10000);
         }
 
-        //◆ One window of exactly one second holding one observed frame at its start: one represented interval.
         private static ImmutableArray<WindowFact> Windows()
         {
             return ImmutableArray.Create(Window("w-1", 0, 10000000));

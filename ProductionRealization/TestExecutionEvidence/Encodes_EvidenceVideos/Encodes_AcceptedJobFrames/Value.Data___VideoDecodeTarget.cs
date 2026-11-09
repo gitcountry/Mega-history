@@ -1,10 +1,10 @@
-//◆ A scoped scratch or already-published file for one exact execution, job and native attempt.
+//◆ Scope:        A scoped scratch or already-published file for one exact execution, job and native attempt.
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    //◆ Scratch names a file the encoder itself wrote under the configured scratch root; PublishedOutput names
-    //◆  an already published output under the execution's own folder. Location decides how Locator is read.
+    //◆ Invariant:    Location selects scratch owned by the encoder or published output under the execution's own
+    //◆               directory.
     internal enum VideoFileLocation { Scratch, PublishedOutput }
 
     internal sealed class VideoDecodeTarget
@@ -16,16 +16,23 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         internal string JobId { get; }
         internal string AttemptId { get; }
         internal VideoFileLocation Location { get; }
-        //◆ Two representations, one per Location, each matching the producer that actually supplies it:
-        //◆  - Scratch: an ABSOLUTE path, strictly under the configured scratch root. Its producer is the accepted
-        //◆    job's own retained EncodeJob.ScratchLocator; a retry selects that same path and never a new one.
-        //◆  - PublishedOutput: an EXECUTION-RELATIVE path, as VideoVerificationRequest.OutputRelativePath already
-        //◆    declares it. It is resolved only under the configured source root and that execution's own
-        //◆    lowercased folder. Absolute, drive-relative, rooted-relative, stream and traversal forms are
-        //◆    refused, and the process current directory is never consulted, so no locator escapes its execution.
-        //◆ Naming the job and attempt fixes which retained verification this target owns. It does not assert,
-        //◆  and the encoder does not check, that the named file was historically produced by them: selecting the
-        //◆  right candidate belongs to the accepted job's protocol and its publication or recovery owner.
+        //◆ Meaning:
+        //◆   From:       A Scratch locator.
+        //◆   Warrants:   An absolute path strictly below the scratch root, taken from the accepted job's retained
+        //◆               EncodeJob.ScratchLocator and reused on retry.
+
+        //◆ Meaning:
+        //◆   From:       A PublishedOutput locator.
+        //◆   Warrants:   An execution-relative path under the configured source root and the lowercased execution
+        //◆               folder.
+        //◆   Excludes:   Absolute, drive-relative, rooted-relative, stream and traversal forms, and resolution against
+        //◆               the process current directory.
+
+        //◆ Meaning:
+        //◆   From:       The job and attempt named in the target.
+        //◆   Warrants:   Identity of the retained verification.
+        //◆   Excludes:   Historical authorship. The accepting protocol and publication or recovery owner select the
+        //◆               right candidate.
         internal string Locator { get; }
     }
 }

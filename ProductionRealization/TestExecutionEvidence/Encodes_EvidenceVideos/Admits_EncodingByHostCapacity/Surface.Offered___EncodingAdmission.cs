@@ -1,4 +1,4 @@
-//◆ Decide measured CPU and disk admission and own the exact encoder exclusion.
+//◆ Scope:        Decide measured CPU and disk admission and own the exact encoder exclusion.
 //◆ Best-known arts: measured resource admission; explicit native exclusion; pause distinct from completion.
 //◇ Minimal sufficiency: one actual encoder slot and frozen output-byte cap replace queue or memory-estimate platforms.
 using System.Threading;
@@ -10,26 +10,55 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHos
 {
     public interface IEncodingAdmission
     {
-        //◆ Precondition: `sample` is a fresh SampleMachine result EncodingAttempt took on the scratch
-        //◆  volume at a slice boundary, with the attempt's own previous sample as Previous; its CpuPercent is the
-        //◆  machine's busy share over that actual interval. An Unavailable CPU or disk field defers (ResourcesUnknown),
-        //◆  never starts.
-        //◆ Decide answers, in this order, with no other threshold, sampling window or pending expiry:
-        //◆  - a missing sample or terms, a negative maxOutputBytes, or a CPU or free-disk field not Observed or out of
-        //◆    range (CPU outside 0..100 or NaN, negative bytes): Defer(ResourcesUnknown);
-        //◆  - FreeDiskBytes below maxOutputBytes: Defer(DiskInsufficient);
-        //◆  - not running: Start(None) only when CPU is strictly below StartBelowCpuPercent, otherwise Defer(CpuBusy),
-        //◆    including at or above PauseAtCpuPercent: a job that has not started is never told to Pause;
-        //◆  - running: Continue(None) below PauseAtCpuPercent, Pause(Paused) at or above it.
+        //◆ Precondition:
+        //◆   Requires:   A fresh machine sample on the scratch volume at the slice boundary, using EncodingAttempt's
+        //◆               last established machine sample as Previous. CpuPercent measures the busy share of that actual
+        //◆               interval.
+        //◆   By:         EncodingAttempt.
+
+        //◆ Invariant:    Decide considers unknown input first, then insufficient free disk, then the CPU threshold for
+        //◆               the current phase. These observations carry no additional threshold, sampling window or
+        //◆               pending expiry.
+
+        //◆ Meaning:
+        //◆   From:       A missing sample or terms, negative byte ceiling, unobserved CPU or free disk, CPU outside 0
+        //◆               through 100 or NaN, or negative free bytes.
+        //◆   Warrants:   Defer with Unknown.
+
+        //◆ Meaning:
+        //◆   From:       Observed free disk below the maximum output bytes, after the unknown check.
+        //◆   Warrants:   Defer with Disk.
+
+        //◆ Meaning:
+        //◆   From:       An idle attempt with enough known disk capacity.
+        //◆   Warrants:   Start with None strictly below StartBelowCpuPercent, otherwise Defer with Cpu. An idle attempt
+        //◆               cannot Pause.
+
+        //◆ Meaning:
+        //◆   From:       A running attempt with enough known disk capacity.
+        //◆   Warrants:   Continue with None below PauseAtCpuPercent. At or above it, Pause with Cpu.
         AdmissionDecision Decide(MachineSample sample, AdmissionTerms terms, long maxOutputBytes, bool running);
-        //◆ Acquire answers Held with a fresh answer that alone can release this hold, Busy while any
-        //◆  handle in this or another process holds the scope, Expired or Unavailable (withdrawn, invalid scope or
-        //◆  directory, a native fault) elapsed-first; only a Held answer holds anything.
-        //◆ Precondition: EncodingAttempt releases a held exclusion only after the EncodeJobSlot has joined
-        //◆  native finalization, never on cancellation or method return alone.
+        //◆ Meaning:
+        //◆   From:       Acquire returns Held.
+        //◆   Warrants:   The fresh answer alone can release this exact hold.
+
+        //◆ Meaning:
+        //◆   From:       The scope is already held by an open handle in this or another process.
+        //◆   Warrants:   Busy, with no granted hold.
+
+        //◆ Meaning:
+        //◆   From:       A cut lapse, withdrawal, invalid scope or directory, or native fault.
+        //◆   Warrants:   Expired on lapse or Unavailable otherwise, elapsed first. The refusal grants no hold.
         ExclusionAnswer Acquire(string scope, MonotonicCut cut, CancellationToken cancellation);
-        //◆ Release ends exactly the hold `held` granted, once; a stale, repeated, non-Held or foreign
-        //◆  answer releases nothing, so it can never end a later hold of the same scope.
+        //◆ Duty:
+        //◆   When:       Before releasing a granted hold.
+        //◆   Actor:      EncodingAttempt.
+        //◆   Do:         Observe the end of the native work before releasing its exact exclusion hold. Cancellation or
+        //◆               method return alone does not establish an ending.
+
+        //◆ Meaning:
+        //◆   From:       Release receives the exact Held answer this port issued.
+        //◆   Warrants:   The hold ends once. A stale, repeated, non-Held or foreign answer cannot end a hold.
         void Release(ExclusionAnswer held);
     }
 

@@ -1,4 +1,4 @@
-//◆ Compose native selected-frame encoding and physical retirement without evidence-record authority.
+//◆ Scope:        Compose native selected-frame encoding and physical retirement without evidence-record authority.
 //◆ Best-known arts: composition root; capability segregation; owned asynchronous lifetime.
 //◇ Minimal sufficiency: scratch and exclusion paths plus the real clock replace history/catalog budgets and estimates.
 using System;
@@ -27,8 +27,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
     }
     public static class EvidenceVideosBox
     {
-        //◆ One admission unit and one attempt unit, each already its own owner's factory; this adds no
-        //◆  wrapper, policy or settings of its own, only the wiring their existing constructors already require.
         public static EvidenceVideosOffer Create(EvidenceVideosOptions options, IHostObservation observation,
             IJpegFramingRules jpeg)
         {
