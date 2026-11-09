@@ -26,15 +26,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
         public string Value { get; }
     }
 
-    //◆ Precondition: Environment: an empty array means the parent's environment unchanged; explicit entries are applied
-    //◆               over the inherited entries, adding or replacing by case-insensitive name, and nothing is ever
-    //◆               deleted. A default (missing) array, a missing or malformed entry (an empty or '='-bearing name, a
-    //◆               null value) or two entries whose names differ only by case are refused Invalid before any native
-    //◆               submission. Stdio OwnedPipes is refused Unsupported, before any native submission, until its
-    //◆               consumer defines it. Containment: a value outside ProcessContainment is refused Invalid before any
-    //◆               acquisition. An OwnedJob launch into a scope that already has an OwnedJob pending or owned is
-    //◆               refused Invalid before any acquisition, decided atomically with its reservation. One constructor:
-    //◆               the containment is never implied.
+    //◆ Precondition: Supply an initialized environment with non-null entries and values, nonempty names without equals,
+    //◆               and case-insensitively unique names. An empty overlay keeps the parent environment. Choose
+    //◆               containment explicitly. A second pending or owned Job in the same scope refuses before native
+    //◆               acquisition. OwnedPipes is Unsupported.
     public sealed class LaunchRequest
     {
         public LaunchRequest(OwnedScope scope, string image, ImmutableArray<string> arguments, ImmutableArray<EnvironmentEntry> environment, StdioInheritance stdio, ProcessContainment containment, MonotonicCut cut)

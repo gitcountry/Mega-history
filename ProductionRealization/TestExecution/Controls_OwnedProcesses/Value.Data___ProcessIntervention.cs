@@ -36,10 +36,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
 
     public enum RetireOwnedStatus { Retired, Owed, Expired, Cancelled, Unavailable }
 
-    //◆ Invariant:    Retired: the box's acquisition activity ended and was joined (or never started), every requested
-    //◆               scope cleanup was joined, every created process the box could not issue was observed ended and
-    //◆               released, no acquisition acts and no unreleased temporary pin is held. Owed: any of these still
-    //◆               acts or is not established.
+    //◆ Invariant:    Root retirement needs the acquisition activity and requested scope cleanup joined, no acquisition
+    //◆               or kept creation acting, and no unreleased temporary pin. Any unestablished duty remains Owed.
     public enum AcquisitionRetirementStatus { Retired, Owed }
 
     //◆ Invariant:    Released establishes this pin's completed return after an observed exit. NoPin establishes no

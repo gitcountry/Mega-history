@@ -29,9 +29,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(0, clock.ArmedTimers);
         }
 
-        //◇ Reason:
-        //◇   Choice:     Use a box with an actual activity as the complementary control.
-        //◇   Because:    The twin: a used box's retirement arms its wait for the activity's join.
         [Fact]
         public void UnusedBox_RetiresWithoutAnActivity_AndThenRefusesAcquisitionClosed_WhileAUsedBoxWaitsForItsJoin()
         {
@@ -168,10 +165,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        //◇ Reason:
-        //◇   Choice:     Observe distinct port operations for unpublished and scope cleanup.
-        //◇   Because:    Only the slot's unpublished cleanup kills through Terminate; the scope cleanup requests stops
-        //◇               (RequestKill) and awaits exits (AwaitExit).
         [Fact]
         public void Launch_RetainsTheUnpublishedProcess_WhenCleanupObservesNoExit_ThenRetireSettlesItOnce()
         {
@@ -433,10 +426,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Same(created, o.Host.Released.Single());
         }
 
-        //◇ Reason:
-        //◇   Choice:     Use supported Kill and Disabled stdio as the refusal controls.
-        //◇   Because:    Each refusal has its exactly sufficient twin in the same case: Kill of the same member, and
-        //◇               the exact reference, are observed after the refusals touched nothing.
         [Fact]
         public void Intervene_RefusesStopAsUnsupported_AndAForeignOrMalformedRequest_BeforeAnyNativeCall()
         {
@@ -490,10 +479,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(1, o.Processes.ReadMembers(o.Scope).Members.Length);
         }
 
-        //◇ Reason:
-        //◇   Choice:     Exercise each malformed input beside its minimally corrected form.
-        //◇   Because:    Each refusal's minimally corrected twin launches: distinct names, no '=', a value present, a
-        //◇               full image path, Disabled stdio.
         [Fact]
         public void Launch_RefusesMalformedOrUnsupportedRequests_BeforeCreate_WhileEachCorrectedTwinLaunches()
         {

@@ -28,11 +28,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         private bool _holdCreation;
         private int _created;
 
-        //◆ Invariant:    How many timers callers created on this clock, delivered or not.
         internal int ArmedTimers { get { lock (_gate) return _created; } }
 
-        //◆ Invariant:    How many created timers are armed now: not disposed, not yet delivered, with a finite due
-        //◆               time.
         internal int PendingTimers
         {
             get
@@ -115,7 +112,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        //◆ Invariant:    True once the chosen thread is blocked in its held reading, false at the watchdog.
         internal bool AwaitHeld()
         {
             DateTime deadline = DateTime.UtcNow + Watchdog;

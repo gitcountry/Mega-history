@@ -77,7 +77,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         //◇   Because:    The launcher shares its parent's console but owns stdout/stderr pipes; a stdio-disabled probe
         //◇               must write neither. Both pipes lose all writers after the launcher closes them; a two-member
         //◇               Job rules out another console host.
-        //◆ Invariant:    Create, CreateContained and LaunchIndependent each exercise this isolation.
         [Fact]
         public void Create_GivesAConsoleChildNoStandardHandle_OfAParentWhoseOwnArePipes()
         {
@@ -214,11 +213,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        //◇ Reason:
-        //◇   Choice:     Observe the killed child through the retained control pin and the Job.
-        //◇   Because:    The retained pin is a control capability: Kill through it ends the exact child, observed
-        //◇               through the same handle; the Job then reports that child's own exit code 137 with no cleanup
-        //◇               of its own.
         [Fact]
         public void Pin_ForControl_KillsTheExactProcessThroughTheRetainedHandle()
         {
@@ -241,10 +235,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
 
         //◇ Reason:
-        //◇   Choice:     Use a query-only DACL that refuses the extra terminate right.
-        //◇   Because:    Windows refuses PROCESS_TERMINATE on this worker while the same pid opens for query, so Pin
-        //◇               answers null, adopts nothing and leaves the worker running; its creator then ends it through
-        //◇               its release.
+        //◇   Choice:     Use a query-only DACL on a real worker.
+        //◇   Because:    The same PID opens for query. Rejection when terminate rights are requested is about
+        //◇               authority, not absence.
         [Fact]
         public void Pin_RefusesAProcessItCannotTerminate_AndLeavesItRunning()
         {
@@ -263,10 +256,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
 
         //◇ Reason:
-        //◇   Choice:     Grant precisely the three control rights in the healthy twin.
-        //◇   Because:    The positive twin: the worker's DACL grants exactly SYNCHRONIZE,
-        //◇               PROCESS_QUERY_LIMITED_INFORMATION and PROCESS_TERMINATE, so Windows grants Pin's open only if
-        //◇               it asks for no more than those, and Kill then ends the worker through that very handle.
+        //◇   Choice:     Grant only the three exact control rights.
+        //◇   Because:    An overbroad open would fail, and the admitted handle must actually stop the child.
         [Fact]
         public void Pin_ForControl_AsksForExactlyTheControlRights_AndKillsThroughThem()
         {
@@ -459,9 +450,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        //◇ Reason:
-        //◇   Choice:     Have the actual child record the arguments parsed by its runtime.
-        //◇   Because:    The child reports what its runtime parsed from the command line Create built.
         [Fact]
         public void Create_PassesEachArgumentExactly()
         {
@@ -476,11 +464,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(given.Select(LaunchedChild.Hex).ToArray(), File.ReadAllLines(result));
         }
 
-        //◇ Reason:
-        //◇   Choice:     Use the owned Job’s normal completion to disambiguate the product kill.
-        //◇   Because:    The launcher creates a worker and kills it through the host inside one owned Job; the
-        //◇               launcher's report is the product's observation, and the Job completing normally with two
-        //◇               processes shows the Job itself terminated nothing.
         [Fact]
         public void Terminate_Kill_EndsTheCreatedProcessThroughItsHandle_InsideTheOwnedJob()
         {
@@ -559,11 +542,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal("Failed 50 none", report["ownedPipes"]);
         }
 
-        //◇ Reason:
-        //◇   Choice:     Test both inherited and case-insensitive overlay entries in the child.
-        //◇   Because:    SystemRoot is inherited untouched; MEGA_B1_ADDED is added; TEMP is replaced through the
-        //◇               lower-case name temp, and the child sees one TEMP with the new value. An empty overlay
-        //◇               inherits all three.
         [Fact]
         public void Create_EnvironmentInheritsTheParent_AndOverlaysEntriesByCaseInsensitiveName()
         {
@@ -643,9 +621,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
 
         //◇ Reason:
-        //◇   Choice:     Move the cut or token after native Create returns and before handoff.
-        //◇   Because:    The step after the real Create stands for the cut lapsing, or the caller withdrawing, before
-        //◇               the creation was delivered.
+        //◇   Choice:     Move the cut after native Create returns.
+        //◇   Because:    This places lapse before delivery without substituting creation.
         [Fact]
         public void LaunchIndependent_CreationReadyAfterTheCutOrWithdrawal_AnswersASnapshot_AndTheSlotReleasesOnlyItsPin()
         {
@@ -676,9 +653,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
 
         //◇ Reason:
-        //◇   Choice:     Move the cut or token during the delivered pin’s release.
-        //◇   Because:    The step after the real Release of a delivered creation's temporary pin stands for the cut
-        //◇               lapsing, or the caller withdrawing, before the answer.
+        //◇   Choice:     Move the cut during delivered-pin release.
+        //◇   Because:    The answer must retain observed creation without treating release as termination.
         [Fact]
         public void LaunchIndependent_DeliveredCreation_LapseOrWithdrawalDuringItsPinRelease_IsReportedCreated_AndNeverKilled()
         {

@@ -12,11 +12,6 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◇ Reason:
-    //◇   Choice:     Use a signalled entry and separately bounded join for each held caller.
-    //◇   Because:    A held Create/Pin signals entry before waiting for case release; each held caller has an
-    //◇               independent join bound. Other calls use bounded Processes. Timers run only when delivered, so a
-    //◇               still-waiting caller has no hidden wake.
     public sealed class AcquisitionSlotUnitTest
     {
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(10);
@@ -69,7 +64,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
         //◇ Reason:
         //◇   Choice:     Leave the timer undelivered.
-        //◇   Because:    No timer is delivered, so the caller's withdrawal alone wakes it.
+        //◇   Because:    Only the caller’s withdrawal wakes this held acquisition.
         [Fact]
         public void Launch_HeldCreate_TheCallersWithdrawalAnswersCancelledWhileCreateStillActs()
         {
@@ -126,9 +121,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
 
         //◇ Reason:
-        //◇   Choice:     Hold the first result-woken cut read across expiry.
-        //◇   Because:    The caller's first reading after the result woke it is held while the clock passes the cut.
-        //◇               The exactly permitted twin, the same course taken before the cut, is Launched.
+        //◇   Choice:     Hold the first result-woken reading until the cut lapses.
+        //◇   Because:    This separates result readiness from the later delivery decision.
         [Fact]
         public void Launch_ResultReadyBeforeTheCut_TakenAfterIt_AnswersExpired_WhileTheSameCourseTakenInTimeLaunches()
         {
@@ -193,9 +187,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(0, o.Host.Count("Terminate"));
         }
 
-        //◇ Reason:
-        //◇   Choice:     Exercise a second box while the first is still busy.
-        //◇   Because:    A second box launches while the first box's Create is held.
         [Fact]
         public void Acquisitions_WhileOneActs_AreRefusedBusyRepeatedly_SubmittingNothing_WhileASecondBoxLaunches()
         {
@@ -324,11 +315,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
 
         //◇ Reason:
-        //◇   Choice:     Use root retirement as a second wake after the caller’s cut ends.
-        //◇   Because:    The cut lapses while Create or Pin is held and root retirement then wakes the parked caller,
-        //◇               so both happened before it decides: Expired, never the closure snapshot. A withdrawal whose
-        //◇               wake is still being read when closure arrives answers Cancelled. The closure-only twins are
-        //◇               the RootRetirement cases (Unknown, Unavailable).
+        //◇   Choice:     Retire the root while Create or Pin is held after the cut ends.
+        //◇   Because:    The wake must preserve elapsed or withdrawal precedence over closure.
         [Fact]
         public void RootRetirement_AfterTheCutLapsedOrTheCallerWithdrew_WhileCreateOrPinIsHeld_AnswersExpiredOrCancelledFirst()
         {

@@ -160,11 +160,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
     }
 
     //◇ Reason:
-    //◇   Choice:     Run the real native host and system clock through a recording decorator.
-    //◇   Because:    OwnedProcesses over the actual host and system clock, with only a recorder between them; every
-    //◇               child is a real process of this test executable. Registration, intervention and retirement act
-    //◇               through the retained handle only, and each child's own Job tells the product's kill (exit 137, no
-    //◇               cleanup of its own) apart from the child ending by itself (exit 23).
+    //◇   Choice:     Record calls around the real Windows host.
+    //◇   Because:    The test Job distinguishes a product kill (137) from the child’s own end (23).
     public sealed class NativeOwnedProcessesUnitTest : IDisposable
     {
         private const int KillExitCode = 137;
@@ -260,11 +257,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
 
         //◇ Reason:
-        //◇   Choice:     Use a live holder’s PID with a different expected start time.
-        //◇   Because:    The seam for a reused pid: the recorded identity is a live child's pid with another start
-        //◇               time, as if an earlier process had held that pid. The child now holding it is pinned only to
-        //◇               read its start time and released: never adopted, killed or observed for exit, and it runs on
-        //◇               to its own exit.
+        //◇   Choice:     Pair a live PID with a different expected start time.
+        //◇   Because:    The actual holder’s pin may establish identity but cannot be adopted, stopped or observed for
+        //◇               exit.
         [Fact]
         public void Register_RealPidHeldWithAnotherStartTime_AnswersAlreadyExited_AndNeverActsOnTheHolder()
         {
@@ -383,10 +378,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
 
         //◇ Reason:
-        //◇   Choice:     Compare query-only rights with the exact permitted control mask.
-        //◇   Because:    The refusal and its exactly permitted twin: a worker whose DACL lacks PROCESS_TERMINATE is
-        //◇               never adopted and runs on; a worker whose DACL grants exactly the control rights is adopted
-        //◇               and then retired through the retained handle.
+        //◇   Choice:     Use query-only and exact-control DACL twins.
+        //◇   Because:    Denied terminate rights leave a live child unowned. Exact rights permit adoption and observed
+        //◇               retirement.
         [Fact]
         public void Register_RealProcessWithoutTerminateRights_IsUnavailable_WhileExactControlRightsAdoptAndRetire()
         {
