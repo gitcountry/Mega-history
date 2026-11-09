@@ -20,7 +20,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private const long DefaultMaximumBytes = 23592960;
         private const long DefaultWaitTimeoutSeconds = 600;
         private const long DefaultWaitPollMs = 1000;
-        private const long MaximumRunnerStartUtcTicks = 3155378975999999999L;
 
         //◆ Invariant:    One mode per invocation. Refuse unknown reserved flags and undeclared positional shapes before
         //◆               root construction.
@@ -45,18 +44,15 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆ Precondition: Exactly LaunchBootstrap.ArgumentCount arguments carrying the endpoint, positive PID,
         //◆               nonnegative UTC start ticks and a 64-character lowercase hex digest. Preserve these values for
         //◆               the private host.
-        //◇ Reason:
-        //◇   Choice:     Use Int32 and the literal value of DateTimeOffset.MaxValue.Ticks.
-        //◇   Because:    Bootstrap conversion uses those two ranges. The tick constant keeps this parser pure.
         private static RuntimeInvocation ParseLive(string[] arguments)
         {
             if (arguments.Length != LaunchBootstrap.ArgumentCount)
                 throw new ArgumentException("the private live host requires exactly 4 positional arguments");
             string endpoint = arguments[LaunchBootstrap.ArgumentEndpoint];
             if (endpoint.Length == 0) throw new ArgumentException("the live endpoint is empty");
-            long pid = Decimal(arguments[LaunchBootstrap.ArgumentRunnerPid], int.MaxValue);
+            long pid = Decimal(arguments[LaunchBootstrap.ArgumentRunnerPid], long.MaxValue);
             if (pid <= 0) throw new ArgumentException("the runner PID is not a positive invariant decimal");
-            long ticks = Decimal(arguments[LaunchBootstrap.ArgumentRunnerStartUtcTicks], MaximumRunnerStartUtcTicks);
+            long ticks = Decimal(arguments[LaunchBootstrap.ArgumentRunnerStartUtcTicks], long.MaxValue);
             if (ticks < 0) throw new ArgumentException("the runner start UTC ticks is not an invariant decimal");
             string digest = arguments[LaunchBootstrap.ArgumentAuthenticationDigest];
             if (!IsLowerHex64(digest)) throw new ArgumentException("the authentication digest is not 64 lowercase hex characters");
