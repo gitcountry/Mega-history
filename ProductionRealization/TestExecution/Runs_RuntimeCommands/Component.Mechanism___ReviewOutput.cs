@@ -1529,7 +1529,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     Emit("failure video policy exclusions: unknown\n");
                 else
                     foreach (TriggerClass triggerClass in completeness.FailureVideoPolicyExclusions)
-                        Emit(triggerClass.ToString() + ": no video owed by policy\n");
+                        Emit("Ordinary command class " + triggerClass.ToString() + ": no video owed by policy\n");
             }
             Emit("failureItemsCount: " + (failureCount.HasValue
                 ? failureCount.Value.ToString(CultureInfo.InvariantCulture) : "unknown") + "\n");

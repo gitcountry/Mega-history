@@ -74,13 +74,14 @@ fixed wire specification, not permission for runtime reflection.
 - **overview:** request is `{binding}`. Answer is
   `{status,fault,reason,readiness,overview,failureItems,final}`.
   Overview is `{activation,terminal,completeness,counts,source,localPublication,configuredPublication}`.
-  In a completeness object, `failureVideoPolicyExclusions` lists the observed
-  `BlockingFailure` or `ContinuedFailure` classes for which frozen policy asks
-  for no video. It is null when the Commands sweep or policy is unestablished,
-  or when a recorded permitted failure lacks classification and no positive
-  exclusion is established. An empty array establishes no positive exclusion.
+  In a completeness object, `failureVideoPolicyExclusions` lists ordinary
+  `BlockingFailure` or `ContinuedFailure` classes derived from observed recorded
+  command results. Frozen policy asks for no video for each listed class. It is
+  null when the Commands sweep or policy is unestablished, or when a recorded
+  permitted failure lacks classification and no positive exclusion is
+  established. An empty array establishes no positive exclusion.
   Coverage items and aggregate completeness are independent of these exclusions.
-  Another trigger in the same run can still owe video.
+  A separate boundary-loss trigger for the same failure can still owe video.
   Counts are nullable Int64 `{timeline,index,jobs,triggers,gaps,failureItems}`.
   The first bounded failure page is formed by the same read fold, never a second
   entry-side read or an unbounded list. Its total and After disclose remaining
