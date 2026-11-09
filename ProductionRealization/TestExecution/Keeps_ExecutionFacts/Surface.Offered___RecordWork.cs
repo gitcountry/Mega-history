@@ -35,6 +35,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         //◆ input.
         FactWriteAnswer Finalize(FinalizedFact finalized, MonotonicCut cut, CancellationToken cancellation);
         //◆ Keep local and configured-target standing separate; a failed copy cannot erase verified local readiness.
+        //◆ The named pair is the FINALIZED row's own two extents, so a course that reopened an already finalized
+        //◆ record publishes against them; any other extent conflicts.
         FactWriteAnswer RecordPublication(PublicationFact publication,
             MonotonicCut cut,
             CancellationToken cancellation);

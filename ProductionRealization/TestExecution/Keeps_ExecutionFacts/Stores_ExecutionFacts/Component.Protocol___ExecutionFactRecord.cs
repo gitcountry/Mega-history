@@ -930,6 +930,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             if (finalized.Terminal.Kind != accepted.Basis.Kind
                 || !string.Equals(finalized.Terminal.FactId, accepted.Basis.FactId))
                 return Answer(FactWriteStatus.Refused, RecordFault.ForeignBinding);
+            //◇ Not a redundant second check of the supplied extent: the accepted row's Evidence latch is filled from
+            //◇  this same course prefix, so proving them equal here is what makes that latch the row's own extent.
             RecordPrefix evidence = _state.Prefix(RecordStream.Evidence);
             if (evidence == null
                 ? finalized.Evidence != null
@@ -1017,7 +1019,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     if (!_state.Finalized) return Answer(FactWriteStatus.Refused, RecordFault.PrerequisiteMissing);
                     if (!SamePrefix(_state.FinalizedCommands, publication.Commands))
                         return Answer(FactWriteStatus.Conflict, RecordFault.ForeignBinding);
-                    RecordPrefix evidence = _state.Prefix(RecordStream.Evidence);
+                    //◆ The Evidence extent compared is the FINALIZED ROW's own, exactly as the Commands extent above
+                    //◆  is, because that stable pair is what a publication names. A course that reopened an already
+                    //◆  finalized record holds no Evidence prefix of its own, and reading one there refused the
+                    //◆  record's own bound extent as foreign. A foreign, grown, truncated or re-chained extent still
+                    //◆  conflicts, and a row that bound no Evidence still admits only an absent one.
+                    RecordPrefix evidence = _state.FinalizedEvidence;
                     if (evidence == null
                         ? publication.Evidence != null
                         : !SamePrefix(evidence, publication.Evidence))
@@ -1507,6 +1514,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             HandoffFact handoff = null;
             FinalizedFact finalized = null;
             RecordPrefix finalizedCommands = null;
+            RecordPrefix finalizedEvidence = null;
             //◆ A new stream genuinely has neither yet; the carrier is non-null so callers read that absence rather
             //◆  than dereference it. AppendHead's own failure leaves facts null, which those same callers already
             //◆  treat as "the prefix itself was not established", never as "the activation happened to be absent".
@@ -1594,7 +1602,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     //◆ The finalized row's body is decoded for the same reason the activation's is: a read must
                     //◆  answer with it. Its own extent is this walk's position immediately after this frame, which
                     //◆  is the stable boundary a later operational Publication row does not move, and it is taken
-                    //◆  here rather than by a second pass.
+                    //◆  here rather than by a second pass. The Evidence extent comes from that same decoded body,
+                    //◆  so a null one restored here can only be a row that bound no Evidence: DecodeCommand holds a
+                    //◆  Finalized payload Valid only when the fact, its identity and its terminal are all present,
+                    //◆  and the refusal below ends the whole walk as Corrupt without latching either extent.
                     else if (stated.Kind == CommandFactKind.Finalized)
                     {
                         RecordedCommandDecode settled = RecordFactPayloads.DecodeCommand(frame.Payload,
@@ -1604,10 +1615,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                         finalized = settled.Fact.Finalized;
                         finalizedCommands = new RecordPrefix(bound, stream, sourceId,
                             at + RecordFraming.FrameBytes(scan.PayloadLength), frame.Sequence, frame.ChainDigest);
+                        finalizedEvidence = finalized.Evidence;
                     }
                     if (fold)
                     {
-                        AcceptRow(stated.Kind, stated.Identity, row, finalizedCommands);
+                        AcceptRow(stated.Kind, stated.Identity, row, finalizedCommands, finalizedEvidence);
                         if (stated.Terminal != null) _state.TryLatchTerminal(stated.Terminal);
                     }
                 }
@@ -1731,17 +1743,19 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             if (kind == EvidenceFactKind.CaptureClosed) _state.MarkCaptureClosed(row);
         }
 
-        //◆ finalizedCommands is the accepted row's own post-append Commands extent, and is consulted only for a
-        //◆  finalized row: latching the boundary here, where the row is accepted, is what makes it impossible to
-        //◆  accept a finalized row without the boundary a reader will be told, whether this tenure appended it or a
-        //◆  replay restored it.
-        private void AcceptRow(CommandFactKind kind, string identity, RecordRow row, RecordPrefix finalizedCommands)
+        //◆ finalizedCommands is the accepted row's own post-append Commands extent and finalizedEvidence is the
+        //◆  Evidence extent that same row names; both are consulted only for a finalized row. Latching them here,
+        //◆  where the row is accepted, is what makes it impossible to accept a finalized row without the two extents
+        //◆  a reader and a publication will be told, whether this tenure appended it or a replay restored it.
+        private void AcceptRow(CommandFactKind kind, string identity, RecordRow row,
+            RecordPrefix finalizedCommands, RecordPrefix finalizedEvidence)
         {
             if (kind == CommandFactKind.Activation) { _state.AcceptActivationRow(row); return; }
             if (RecordFactPayloads.Commanded(kind)) { _state.AcceptCommandRow(identity, kind, row); return; }
             _state.AcceptIdentifiedRow(IdentityKey(kind, identity), row);
             if (kind == CommandFactKind.RecordingClosed) _state.MarkRecordingClosed();
-            if (kind == CommandFactKind.Finalized) _state.MarkFinalized(finalizedCommands);
+            if (kind == CommandFactKind.Finalized)
+                _state.MarkFinalized(finalizedCommands, finalizedEvidence);
         }
 
         //◆ Read one accepted row back at its own locator and authenticate it against that row's canonical identity:
@@ -1826,7 +1840,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             //◆ The prefix read here is this stream's own state after the submission landed, which AppendRow accepts
             //◆  whether or not the flush proved durable. That is deliberately the same extent an uncertain retry
             //◆  re-flushes, so a finalized row and the boundary it establishes can never disagree.
-            if (row != null) AcceptRow(kind, identity, row, _state.Prefix(RecordStream.Commands));
+            //◆ The Evidence prefix is read only for a Finalized row, which is appended only by Finalize -- the one
+            //◆  Commands operation that also holds the Evidence slot -- so this cross-stream read never happens
+            //◆  outside that slot, and every other kind passes the null its own latch never consults.
+            if (row != null)
+                AcceptRow(kind, identity, row, _state.Prefix(RecordStream.Commands),
+                    kind == CommandFactKind.Finalized ? _state.Prefix(RecordStream.Evidence) : null);
             return appended;
         }
 
