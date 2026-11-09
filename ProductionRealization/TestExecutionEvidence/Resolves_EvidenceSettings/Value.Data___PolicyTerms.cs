@@ -1,4 +1,4 @@
-//◆ The frozen validated evidence policy and its finite capture, codec and admission terms.
+//◆ Scope:        The frozen validated evidence policy and its finite capture, codec and admission terms.
 using System;
 using System.Collections.Immutable;
 
@@ -7,13 +7,10 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings
     public enum EvidenceRequirement { Required, Optional }
     public enum EvidenceSourceKind { BrowserFrames, BrowserDiagnostics, LifecycleObservations, ResourceSeries, VerificationStills, FailureVideo }
 
-    //◆ REQ-040's qualifying trigger categories, one per qualifying source fact: a counted
-    //◆  continuation-permitted supported failure within the frozen soft-failure allowance (ContinuedFailure; the
-    //◆  actual continuation or terminal effect is separate), one that blocks (BlockingFailure), the soft failure that
-    //◆  exceeds the continuation maximum (ContinuationThreshold), the execution deadline (ExecutionTimeout), an
-    //◆  objectively observed execution, runtime, browser-control or Chrome interruption or boundary loss
-    //◆  (InterruptionOrBoundaryLoss), and an original evidence capture or processing degradation (EvidenceDegradation).
-    //◆  Categories, never diagnoses.
+    //◆ Meaning:
+    //◆   From:       Evidence trigger class.
+    //◆   Warrants:   One category for each qualifying source fact under REQ-040.
+    //◆   Excludes:   Diagnosis or a claim that continuation actually occurred.
     public enum TriggerClass { ContinuedFailure, BlockingFailure, ContinuationThreshold, ExecutionTimeout, InterruptionOrBoundaryLoss, EvidenceDegradation }
 
     public sealed class EvidenceObligation
@@ -21,21 +18,19 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings
         public EvidenceObligation(EvidenceSourceKind source, EvidenceRequirement requirement, TriggerClass? triggerClass) { Source = source; Requirement = requirement; TriggerClass = triggerClass; }
         public EvidenceSourceKind Source { get; }
         public EvidenceRequirement Requirement { get; }
-        //◆ the trigger class this obligation applies to; null for a per-run obligation, which no trigger
-        //◆  class scopes. Per run is supported for VerificationStills, BrowserDiagnostics, LifecycleObservations and
-        //◆  the resource series; FailureVideo is class-scoped only (a FailureVideo obligation for a class is what
-        //◆  requests footage for its triggers, and v1 settings refuse a per-run one), and BrowserFrames is supported
-        //◆  in no scope. A class with only diagnostic or lifecycle obligations requests no footage, and no class's
-        //◆  requirement upgrades another's. The resource series is not optional media: O75 makes it a Required
-        //◆  per-run obligation of every run (Expected adds it whatever the file or resolution says).
+        //◆ Meaning:
+        //◆   From:       Null trigger class.
+        //◆   Warrants:   A per-run obligation for stills, diagnostics, lifecycle observations or the resource series.
+        //◆ Invariant:    FailureVideo is class-scoped. BrowserFrames has no supported scope. One class never upgrades
+        //◆               another.
+        //◆ Invariant:    O75 requires a per-run resource series even when evidence policy is absent or unreadable.
         public TriggerClass? TriggerClass { get; }
     }
 
     public sealed class CaptureTerms
     {
-        //◆ The one home of the resource-series baseline cadence (REQ-016 O75, once a second): the value a settings
-        //◆  file that omits sample-cadence-ms resolves to, and the value a run uses when no evidence coverage is
-        //◆  configured at all. A failed resolution invents no configured value from it.
+        //◆ Invariant:    The one-second O75 baseline serves omitted cadence and absent configured coverage. A failed
+        //◆               resolution gives no configured cadence.
         public const long DefaultSampleCadenceMilliseconds = 1000;
 
         public CaptureTerms(TimeSpan frameCadence, int frameWidth, int frameHeight, int jpegQuality, long maxJpegBytes, TimeSpan leadIn, TimeSpan activeProtectionMaximum, int maxFramesPerWindow, int maxWindows, int maxExecutionFrames, long evidenceByteBound, long requiredReserveBytes, TimeSpan sampleCadence, int maxOwedRecords)
@@ -45,20 +40,20 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings
         public int FrameHeight { get; }
         public int JpegQuality { get; }
         public long MaxJpegBytes { get; }
-        //◆ the video lead-in before an operation starts (REQ-027, REQ-045): exactly ten seconds in v1.
+        //◆ Invariant:    V1 lead-in protects exactly ten seconds before operation start.
         public TimeSpan LeadIn { get; }
-        //◆ the active-operation part of protection, excluding LeadIn: at least the 90-second maximum
-        //◆  authored polling budget. A protected span is LeadIn plus an active part of at most this, so a 10-second
-        //◆  lead-in and a 90-second active part protect 100 seconds.
+        //◆ Invariant:    Active protection excludes lead-in and covers at least the 90-second authored polling maximum.
         public TimeSpan ActiveProtectionMaximum { get; }
         public int MaxFramesPerWindow { get; }
         public int MaxWindows { get; }
         public int MaxExecutionFrames { get; }
         public long EvidenceByteBound { get; }
-        //◆ zero is a deliberate choice of no additional reserve, not an omitted setting.
+        //◆ Meaning:
+        //◆   From:       Zero reserve.
+        //◆   Warrants:   No additional reserve was chosen.
         public long RequiredReserveBytes { get; }
         public TimeSpan SampleCadence { get; }
-        //◆ Shared bound for owed stills/gaps and the single frozen uncertain sample; no batch or second sample queue.
+        //◆ Invariant:    Owed stills and gaps share the bound with one frozen uncertain sample.
         public int MaxOwedRecords { get; }
     }
 
@@ -80,8 +75,8 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings
         public int StartBelowCpuPercent { get; }
         public int PauseAtCpuPercent { get; }
         public string ExclusionScope { get; }
-        //◆ how long the shared worker lingers after a clean census with nothing owed before it censuses
-        //◆  once more and exits; zero means no linger (that second census at once), never an unbounded service.
+        //◆ Invariant:    After a clean census with no owed work, the worker lingers for the configured bound and
+        //◆               censuses once more. Zero skips the linger.
         public TimeSpan WorkerIdleBound { get; }
     }
 
