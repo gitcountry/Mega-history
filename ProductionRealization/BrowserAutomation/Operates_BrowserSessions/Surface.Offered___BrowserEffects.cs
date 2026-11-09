@@ -39,7 +39,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆               cancellation is no stop fact. An admitted start stays Unknown until observed.
         //◆ Meaning:
         //◆   From:       ClosedBeforeAdmission
-        //◆   Warrants:   A dispatch was prevented. An absent issuance proves no start.
+        //◆   Warrants:   The provider-use admission gate closed before dispatch could be admitted.
         //◆   Excludes:   An observed stop of a running provider.
         //◆ Invariant:    Late FreshIssued never reopens admission. The cancellation tail remains owed through
         //◆               RetireBrowser.

@@ -29,15 +29,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
         //◆   Excludes:   Notification time as loss extent. A partial, unknown, crossing or unordered extent may matter.
         //◆ Meaning:
         //◆   From:       Eligible JPEG or held arrival
-        //◆   Warrants:   Empty, missing or ragged encoded text is Invalid; an upper decoded byte count above the bound
-        //◆               is Oversize. Each contributes one ordinary loss at the represented point. Exactly the bound is
-        //◆               allowed. Otherwise Buffered keeps one unadmitted candidate.
+        //◆   Warrants:   Invalid encoded shape contributes one ordinary loss with no reason flag. An upper
+        //◆               decoded byte count above the bound contributes Oversize loss. Both use the represented
+        //◆               point. Exactly the bound is allowed. Otherwise Buffered keeps one unadmitted candidate.
         //◆   Excludes:   Decoding, JPEG parsing, a sequence or a sink offer at arrival.
-        //◆ Invariant:    A superseded candidate contributes Full ordinary loss at its own represented point only if
-        //◆               replaced by another session or left behind a pending cadence point. Charge each witnessed
-        //◆               missed point once. A late claim can serve its own due point. Oversampling and a quiet page are
-        //◆               not losses. The cutoff ends the last interval immediately, with no missed point added;
-        //◆               cross-session supersedes still count.
+        //◆ Invariant:    Cross-session supersedes contribute Full loss at the replaced candidate's point. Charge
+        //◆               an earlier due point once when the still-pending claim can no longer serve it. A claim
+        //◆               can serve its own due point even if late. Oversampling and a quiet page give no loss.
+        //◆               Cutoff ends the last interval immediately without adding a missed point.
         //◆ Duty:
         //◆   Actor:      Delivery activity
         //◆   Do:         Claim one due candidate per cadence point, decode it outside the gate, and admit and offer its
