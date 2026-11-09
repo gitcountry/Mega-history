@@ -1978,7 +1978,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     QualifiedArtifact authored;
                     JobProgress unacknowledged;
                     if (!_custody.TryReadPending(binding, job.JobId, out authored, out unacknowledged))
-                        _custody.ReleaseAttempt(binding, control, job.JobId);
+                        { }
                 }
                 owed = "this execution's job is not encoded yet: its media surface answered " + Named(encoded);
                 return null;
