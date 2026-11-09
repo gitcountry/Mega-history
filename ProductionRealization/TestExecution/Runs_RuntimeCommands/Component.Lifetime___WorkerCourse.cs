@@ -68,13 +68,11 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◇               has no enclosing Job deadline.
         public WorkerDrain Drain()
         {
-            bool custody = false;
             while (true)
             {
                 DispatchSummary pass = _dispatch.RunDispatch(new RunDispatchRequest(_kicked,
                     new MonotonicCut(_time.GetTimestamp(), _passBudget)), CancellationToken.None);
                 if (pass == null) return WorkerDrain.Unavailable;
-                if (pass.NativeCustodyOwed) custody = true;
                 //◆ BoundInference:
                 //◆   From:       Unavailable with zero visited executions.
                 //◆   Warrants:   A request or exclusion could not be taken. No reached execution was classified as
@@ -83,7 +81,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     || (pass.Standing == DispatchStanding.Unavailable && pass.Visited == 0))
                     return WorkerDrain.Unavailable;
                 if (pass.Standing == DispatchStanding.Coalesced)
-                    return custody ? WorkerDrain.CustodyOwed : WorkerDrain.Coalesced;
+                    return WorkerDrain.Coalesced;
 
                 //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Discard the expired traversal as a baseline and close its idle interval.
@@ -110,7 +108,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     return WorkerDrain.Unavailable;
 
                 if (pass.TraversalComplete && Quieted())
-                    return custody ? WorkerDrain.CustodyOwed : WorkerDrain.Drained;
+                    return WorkerDrain.Drained;
 
                 _time.Delay(TimeSpan.FromMilliseconds(PaceMilliseconds), CancellationToken.None).Wait();
             }

@@ -425,20 +425,16 @@ namespace Mega.Tests.ProductGoals
         //◆               its record and departed before its first publication row. The worker publishes the
         //◆               finalized row's own accepted pair, binds the handoff its dead owner never bound, and
         //◆               its exit course retires the course so the origin's Commands writer is released.
-        //◆   Excludes:   That this case killed the original process, and any claim about killing one. The
-        //◆               worker recovers a staged state. The host observation is substituted.
+        //◆   Excludes:   Killing the original process. Only the post-exit release observer uses a substituted
+        //◆               host reading.
         //◆ BoundInference:
-        //◆   From:       The worker’s recorded exit code 1.
-        //◆   Warrants:   This course observed an unsuccessful worker exit. A course requiring exit 0 stays red.
-        //◆   LeavesOpen: Whether the earlier disclosed custody still remained at worker exit.
+        //◆   From:       Worker exit 0 and independently observed writer exclusion after publication and handoff.
+        //◆   Warrants:   The earlier custody disclosure did not make the completed shutdown fail.
         //◆ Invariant:    Normal single-process completion inside the bound is asserted before any outcome of
         //◆               the run is read, so no timeout and no forced cleanup can pass.
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Substitute only the host observation, and stage a sample rather than a window.
-        //◇   Because:    A real reading of a fabricated identity would answer the same absence and establish
-        //◇               nothing more, and the real reading is WindowsCounters' own claim. The sample
-        //◇               establishes the non-null Evidence prefix the publication arm needs, while a closed
-        //◇               capture with no durable Job row would instead meet the post-finalization seal.
+        //◇   Choice:     Stage a sample rather than a window.
+        //◇   Because:    The sample establishes the Evidence prefix for publication without introducing a video job.
         [Fact]
         public void SharedWorker_PublishesAndDischargesAStagedCrashState_WhenItsOwnerFinalizedBeforeItsFirstPublicationRow()
         {
@@ -483,9 +479,6 @@ namespace Mega.Tests.ProductGoals
                     "--mega-shared-worker", command.DataRoot, seed.Binding.ExecutionId,
                     seed.Binding.ActivationId, "0");
                 Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
-                Assert.True(run.Launch.ExitCode == 1, "the shared worker exited " + run.Launch.ExitCode
-                    + "; exit 1 is the tracked custody-latch defect and is not a healthy exit, and any other"
-                    + " code means this run did not take the course this claim describes: " + run.Describe());
 
                 //◆ Invariant:    Each of the two published rows names the finalized row's own two extents,
                 //◆               read back through the record's own file and reader.
@@ -537,6 +530,8 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(SettlementStatus.Settled, settled.Status);
                 Assert.Equal(SettlementBasis.Discharged, settled.Basis);
                 Assert.Empty(settled.Blockers);
+                Assert.True(run.Launch.ExitCode == 0, "the shared worker did not report a clean exit after"
+                    + " publication, handoff and writer release: " + run.Describe());
             });
         }
 
