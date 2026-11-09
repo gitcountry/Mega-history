@@ -59,6 +59,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal List<object> ReadersIssued { get; } = new List<object>();
         internal bool CommandsClosed { get; set; } = true;
         internal bool EvidenceClosed { get; set; } = true;
+        internal RecordFault EvidenceReadFault { get; set; }
         internal RecordOpenAnswer OpenAnswer { get; set; }
         internal TerminalSnapshot Latched { get { return _latched; } }
 
@@ -206,7 +207,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         {
             Calls.Add("handoff");
             Handoffs.Add(handoff);
-            FactWriteStatus status = Decide(KeyOf("handoff", handoff.Identity), handoff.Identity);
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Include the observed Evidence fault in the existing comparison.
+            //◇   Because:    The real Record hashes this field and conflicts on a changed same-key payload.
+            FactWriteStatus status = Decide(KeyOf("handoff", handoff.Identity),
+                handoff.Identity + ":" + handoff.EvidenceFault);
             if (Accepted(status))
                 Append(CommandFactKind.Handoff, null, null, null, _latched, null, handoff);
             return new FactWriteAnswer(status, FaultOf(status), CommandsPrefix());
@@ -228,8 +233,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             CancellationToken cancellation)
         {
             Calls.Add("read-sources");
-            return new SourceRead(RecordReadStatus.Read, RecordFault.None, CommandsPrefix(), EvidencePrefix(),
-                null, null);
+            return EvidenceReadFault == RecordFault.None
+                ? new SourceRead(RecordReadStatus.Read, RecordFault.None, CommandsPrefix(), EvidencePrefix(), null, null)
+                : new SourceRead(RecordReadStatus.Unavailable, EvidenceReadFault, CommandsPrefix(), null, null, null);
         }
 
         public ReleaseRead ReadReleasedHandoff(ExecutionBinding binding, RecordPrefix commands, MonotonicCut cut,

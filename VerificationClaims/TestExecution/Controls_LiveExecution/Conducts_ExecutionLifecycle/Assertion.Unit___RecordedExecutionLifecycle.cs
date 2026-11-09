@@ -2643,6 +2643,54 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         }
 
         [Fact]
+        public void AwaitRelease_ClosesTheRecordAfterAnAcceptedHandoff_WhenALaterEvidenceReadIsUnavailable()
+        {
+            foreach (RecordFault laterFault in new[] { RecordFault.None, RecordFault.IoFailure })
+            {
+                using (LifecycleUnderTest arranged = new LifecycleUnderTest())
+                {
+                    arranged.SeedActivation(ExecutionDuration, 4);
+                    arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                        LifecycleValues.Summary(0, false, 0),
+                        LifecycleValues.Proposal(TerminalOutcome.Failed, 0, 900, BasisKind.Lifecycle, "end"));
+                    arranged.Record.CommandsClosed = false;
+                    arranged.Record.EvidenceClosed = false;
+
+                    EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
+                        arranged.CallerCut(CallerBound), true), CancellationToken.None);
+                    Assert.Equal(EndStatus.TerminalReported, ended.Status);
+                    Assert.Equal(TerminalOutcome.Failed, ended.Terminal.Outcome);
+                    Assert.Equal(ReleaseBlocker.RecordCloseOwed, Assert.Single(ended.Blockers));
+                    Assert.Equal(1, arranged.Record.CloseCalls);
+                    HandoffFact accepted = Assert.Single(arranged.Record.Handoffs);
+                    Assert.NotNull(accepted.Evidence);
+                    Assert.Equal(RecordFault.None, accepted.EvidenceFault);
+
+                    arranged.Record.CommandsClosed = true;
+                    arranged.Record.EvidenceClosed = true;
+                    arranged.Record.EvidenceReadFault = laterFault;
+                    ReleaseAnswer retry = arranged.Subject.AwaitRelease(new AwaitReleaseRequest(
+                        arranged.Activation.Binding, ended.Terminal.Identity, arranged.CallerCut(CallerBound)),
+                        CancellationToken.None);
+
+                    HandoffFact last = arranged.Record.Handoffs[arranged.Record.Handoffs.Count - 1];
+                    Assert.True(retry.Status == ReleaseStatus.Released && arranged.Record.CloseCalls == 2,
+                        "later evidence read " + laterFault + ": release=" + retry.Status + ", blockers="
+                        + string.Join(",", retry.Blockers) + ", close calls=" + arranged.Record.CloseCalls
+                        + ", same handoff ID=" + (last.Identity == accepted.Identity)
+                        + ", last handoff evidence fault=" + last.EvidenceFault);
+                    Assert.All(arranged.Record.Handoffs, submitted =>
+                    {
+                        Assert.Equal(accepted.Identity, submitted.Identity);
+                        Assert.Equal(accepted.EvidenceFault, submitted.EvidenceFault);
+                        Assert.NotNull(submitted.Evidence);
+                        Assert.Equal(accepted.Evidence.ChainDigest, submitted.Evidence.ChainDigest);
+                    });
+                }
+            }
+        }
+
+        [Fact]
         public void LineReaderDebt_BecomesRecordCloseOwedWithoutBlockingHealthyAdmission()
         {
             using (LifecycleUnderTest arranged = new LifecycleUnderTest())
