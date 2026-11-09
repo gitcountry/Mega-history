@@ -1844,6 +1844,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             if (why == null && (!string.Equals(held.Representation, VideoRepresentation, StringComparison.Ordinal)
                 || !string.Equals(held.QualificationRule, VideoRules.Mp4V1RuleId, StringComparison.Ordinal)
                 || string.IsNullOrEmpty(held.ArtifactId) || string.IsNullOrEmpty(held.RelativePath)
+                || string.IsNullOrEmpty(held.SourceDigest)
                 || held.Content == null || string.IsNullOrEmpty(held.Content.Sha256)))
                 why = "the one that stands is not a completely bound output of the admitted representation and rule";
             if (why == null && !string.Equals(held.SourceDigest,
