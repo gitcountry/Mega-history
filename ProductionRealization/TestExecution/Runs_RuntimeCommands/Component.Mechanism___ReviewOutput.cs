@@ -528,6 +528,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             Emit(",\"jpegQuality\":"); JI32(value.JpegQuality);
             Emit(",\"maxJpegBytes\":"); JI64(value.MaxJpegBytes);
             Emit(",\"leadInTicks\":"); JI64(value.LeadIn.Ticks);
+            if (value.FailureTail > TimeSpan.Zero)
+            {
+                Emit(",\"failureTailTicks\":"); JI64(value.FailureTail.Ticks);
+            }
             Emit(",\"activeProtectionMaximumTicks\":"); JI64(value.ActiveProtectionMaximum.Ticks);
             Emit(",\"maxFramesPerWindow\":"); JI32(value.MaxFramesPerWindow);
             Emit(",\"maxWindows\":"); JI32(value.MaxWindows);
@@ -535,10 +539,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             Emit(",\"evidenceByteBound\":"); JI64(value.EvidenceByteBound);
             Emit(",\"requiredReserveBytes\":"); JI64(value.RequiredReserveBytes);
             Emit(",\"sampleCadenceTicks\":"); JI64(value.SampleCadence.Ticks);
-            if (value.FailureTail > TimeSpan.Zero)
-            {
-                Emit(",\"failureTailTicks\":"); JI64(value.FailureTail.Ticks);
-            }
             Emit(",\"maxOwedRecords\":"); JI32(value.MaxOwedRecords);
             Emit("}");
         }

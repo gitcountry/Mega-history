@@ -43,6 +43,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal BrowserRetireStatus BrowserRetirement { get; set; } = BrowserRetireStatus.Retired;
         internal RetireOwnedStatus ProcessRetirement { get; set; } = RetireOwnedStatus.Retired;
         internal BrowserInterveneStatus Intervention { get; set; } = BrowserInterveneStatus.ClosedBeforeAdmission;
+        internal Action BeforeInterveneAnswer { get; set; }
         internal CaptureClosure Closure { get; set; }
         internal bool CaptureStartThrows { get; set; }
         //◆ Invariant:    Record the reached fault entry before throwing.
@@ -189,6 +190,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         {
             InterveneCalls++;
             InterveneCuts.Add(request.Cut);
+            Action before = BeforeInterveneAnswer;
+            BeforeInterveneAnswer = null;
+            before?.Invoke();
             return new BrowserInterveneAnswer(Intervention, null);
         }
 

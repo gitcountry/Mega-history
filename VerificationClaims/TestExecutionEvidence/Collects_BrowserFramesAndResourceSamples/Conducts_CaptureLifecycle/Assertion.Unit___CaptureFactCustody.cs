@@ -1032,10 +1032,57 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         }
 
         [Fact]
+        public void RecordCommandBoundary_ReleasesTheTailExtentAfterItsStillSettlesDuringTheEndingClaim()
+        {
+            var arrangement = new CaptureLifecycleArrangement("tail-still-claim");
+            arrangement.Run(() =>
+            {
+                ICaptureControl control = arrangement.Capture();
+                CommandReference failed = arrangement.Command("failed", 1L);
+                CommandReference following = arrangement.Command("following", 2L);
+                arrangement.Rules.AnswerOnStart(arrangement.Protection(1000L, 90000000L));
+                arrangement.Rules.AnswerOnEnd(arrangement.Window(1000L, 5000L, false),
+                    arrangement.Window(1000L, 15005000L, false));
+                arrangement.Pool.AnswerSelect(Borrowed(arrangement, 1L));
+                arrangement.Record.ScriptStill(FactWriteStatus.Uncertain, FactWriteStatus.Uncertain,
+                    FactWriteStatus.Committed);
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(arrangement.Activation(8,
+                    TimeSpan.FromMilliseconds(1500), CaptureLifecycleArrangement.Video(
+                        TriggerClass.ContinuedFailure, EvidenceRequirement.Required),
+                    CaptureLifecycleArrangement.Stills(EvidenceRequirement.Required)), arrangement.Cut(),
+                    arrangement.Cut(), CancellationToken.None).Standing);
+                Assert.Equal(CaptureStanding.Protected, Boundary(control, arrangement, failed,
+                    BoundaryPhase.Start, null, false, 1500L).Standing);
+                Assert.Equal(CaptureStanding.Owed, Boundary(control, arrangement, failed,
+                    BoundaryPhase.EndFailed, TriggerClass.ContinuedFailure, true, 5000L).Standing);
+                Assert.Single(arrangement.Record.Stills);
+                Assert.Empty(arrangement.Pool.Endings);
+
+                arrangement.Pool.InterleaveBeforeEndAnswer(() =>
+                {
+                    Assert.Equal(ProtectionStanding.Unresolved, Assert.Single(arrangement.Pool.Endings));
+                    Assert.Equal(SampleAdmissionStanding.Written, arrangement.Series.Admission.Admit(
+                        arrangement.UnknownSample("flush", 15006000L), arrangement.Cut(), CancellationToken.None).Standing);
+                    Assert.Single(arrangement.Pool.Endings);
+                });
+                Boundary(control, arrangement, following, BoundaryPhase.EndSucceeded, null, false, 15005000L);
+
+                Assert.Single(arrangement.Record.Windows);
+                Assert.Equal(3, arrangement.Record.Stills.Count);
+                Assert.All(arrangement.Record.Stills, still => Assert.Same(arrangement.Record.Stills[0], still));
+                Assert.Equal(new[] { ProtectionStanding.Unresolved, ProtectionStanding.Selected },
+                    arrangement.Pool.Endings.ToArray());
+            });
+        }
+
+        [Fact]
         public void RetireCapture_RecordsTheFullTailOnceWhenItBecomesDue() { RetireTail("due"); }
 
         [Fact]
         public void RetireCapture_ReportsTheRequestedTailMissingAfterAForcedStop() { RetireTail("forced"); }
+
+        [Fact]
+        public void RetireCapture_ForcedStopBeforeNormalOfferCannotReopenFrameCapture() { RetireTail("force-first"); }
 
         [Fact]
         public void RetireCapture_StopsAtTheDeadlineAndDisclosesTheMissingTail() { RetireTail("deadline"); }
@@ -1068,11 +1115,22 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, false, 5000L).Standing);
                 ObservationTime closing = arrangement.Sample(6000L);
                 TerminalSnapshot terminal = arrangement.Terminal(TerminalOutcome.Failed);
-                Assert.Equal(CaptureStanding.StopRequested, control.StopCaptureSources(closing, true).Standing);
-                Assert.Same(closing, Assert.Single(arrangement.Series.StopCutoffs));
-                Assert.Equal(CaptureStanding.FinishingFailureTail, control.RetireCapture(terminal, closing,
-                    arrangement.Cut(), CancellationToken.None, arrangement.Sample(7000L)).Standing);
-                Assert.Empty(arrangement.Stream.Cutoffs);
+                bool forcedFirst = stop == "force-first";
+                if (forcedFirst)
+                {
+                    Assert.Equal(CaptureStanding.StopRequested, control.StopCaptureSources(closing).Standing);
+                    Assert.Equal(CaptureStanding.StopRequested,
+                        control.StopCaptureSources(arrangement.Sample(7000L), true).Standing);
+                    Assert.All(arrangement.Stream.Cutoffs, at => Assert.Same(closing, at));
+                }
+                else
+                {
+                    Assert.Equal(CaptureStanding.StopRequested, control.StopCaptureSources(closing, true).Standing);
+                    Assert.Same(closing, Assert.Single(arrangement.Series.StopCutoffs));
+                    Assert.Equal(CaptureStanding.FinishingFailureTail, control.RetireCapture(terminal, closing,
+                        arrangement.Cut(), CancellationToken.None, arrangement.Sample(7000L)).Standing);
+                    Assert.Empty(arrangement.Stream.Cutoffs);
+                }
                 Assert.Empty(arrangement.Record.Windows);
 
                 ObservationTime actual = arrangement.Sample(stop == "due" ? 15005000L : 11000L);
@@ -1082,7 +1140,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     CancellationToken.None, stop == "unreadable" ? null : actual);
 
                 Assert.Equal(CaptureStanding.Retired, retired.Standing);
-                Assert.Same(stop == "unreadable" ? closing : actual, retired.Closure.SourceCutoff);
+                Assert.Same(stop == "unreadable" || forcedFirst ? closing : actual, retired.Closure.SourceCutoff);
                 Assert.NotEmpty(arrangement.Stream.Cutoffs);
                 Assert.All(arrangement.Stream.Cutoffs, at => Assert.Same(retired.Closure.SourceCutoff, at));
                 WindowFact recorded = Assert.Single(arrangement.Record.Windows);

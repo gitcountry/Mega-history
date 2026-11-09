@@ -633,6 +633,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 bool appended = false;
                 bool unknown = false;
                 bool materialized = false;
+                bool protectionOwed = false;
                 try
                 {
                     ObservationTime cutoff = retiring ? _state.SourceCutoff : null;
@@ -647,8 +648,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                     PromiseWindow(tail.Command, tail.Trigger, tail.Obligation, tail.Observed, tail.Extent,
                         AdmissionMark(), cut, cancellation, ref appended, ref unknown, cutoff, shortfall);
                     materialized = true;
-                    bool owed = unknown || _state.OwesCommand(tail.Command);
-                    EndExtent(tail.Command, key, owed ? ProtectionStanding.Unresolved
+                    protectionOwed = unknown || _state.OwesCommand(tail.Command);
+                    EndExtent(tail.Command, key, protectionOwed ? ProtectionStanding.Unresolved
                         : appended || Accepted(tail.Command) ? ProtectionStanding.Selected
                         : ProtectionStanding.Released, _state.ProtectionOf(key));
                 }
@@ -656,7 +657,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 {
                     _state.ReleaseFailureTail(key, materialized || OwedUnder(identity) || _state.HasWindow(identity));
                 }
-                if (unknown) SettleExtent(tail.Command);
+                if (protectionOwed) SettleExtent(tail.Command);
             }
         }
 

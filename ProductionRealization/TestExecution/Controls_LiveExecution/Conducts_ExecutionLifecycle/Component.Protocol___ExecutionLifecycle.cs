@@ -322,28 +322,30 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 
             //◆ Duty:
             //◆   Actor:      Lifecycle.
-            //◆   Do:         Close admission and request source stops before record I/O. An ended or withdrawn caller
-            //◆               cut cannot offer a failure tail. The original execution cut distinguishes timeout.
-            CloseAdmissionAndStopSources(activation, request.Cut, cancellation, permitFailureTail: true);
-
-            ClockReading reading = ReadClockQuietly();
-            CutEnd end = reading == null ? CutEnd.None : EndOf(request.Cut, reading, cancellation);
-            if (end != CutEnd.None)
-                return new EndAnswer(end == CutEnd.Expired ? EndStatus.Expired : EndStatus.Cancelled,
-                    _state.ReadAcceptedTerminal(), true, NoBlockers(), _lastFault);
-
-            //◆ BoundInference:
-            //◆   From:       An End caller that could not take the attempt slot.
-            //◆   Warrants:   The pass remains owed. The reply names no writer or other unobserved blocker.
-            if (!_state.TryBeginAttempt())
-            {
-                RequestProgressQuietly();
-                return new EndAnswer(EndStatus.Owed, _state.ReadAcceptedTerminal(), true, NoBlockers(),
-                    _lastFault);
-            }
+            //◆   Do:         Close admission and request source stops before record I/O, even without the attempt slot.
+            //◆               Only its holder with a live cut may offer a tail before any ending pass can run.
+            bool ownsAttempt = _state.TryBeginAttempt();
             ImmutableArray<ReleaseBlocker> blockers;
-            try { blockers = DriveEndingPass(activation, request.Cut, cancellation); }
-            finally { _state.EndAttempt(); }
+            try
+            {
+                CloseAdmissionAndStopSources(activation, request.Cut, cancellation, permitFailureTail: ownsAttempt);
+                ClockReading reading = ReadClockQuietly();
+                CutEnd end = reading == null ? CutEnd.None : EndOf(request.Cut, reading, cancellation);
+                if (end != CutEnd.None)
+                    return new EndAnswer(end == CutEnd.Expired ? EndStatus.Expired : EndStatus.Cancelled,
+                        _state.ReadAcceptedTerminal(), true, NoBlockers(), _lastFault);
+
+                //◆ BoundInference:
+                //◆   From:       An End caller that did not take the attempt slot.
+                //◆   Warrants:   The pass remains owed. The reply names no writer or other unobserved blocker.
+                if (!ownsAttempt)
+                {
+                    RequestProgressQuietly();
+                    return new EndAnswer(EndStatus.Owed, _state.ReadAcceptedTerminal(), true, NoBlockers(), _lastFault);
+                }
+                blockers = DriveEndingPass(activation, request.Cut, cancellation);
+            }
+            finally { if (ownsAttempt) _state.EndAttempt(); }
             //◆ Invariant:    Request future progress only after the caller's own pass and while work remains owed.
             if (blockers.Length > 0) RequestProgressQuietly();
             TerminalSnapshot terminal = _state.ReadAcceptedTerminal();
@@ -1472,33 +1474,33 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             //◆   When:       Capture positively reports its bounded failure tail still due.
             //◆   Actor:      Lifecycle ending.
             //◆   Do:         Leave browser, owned processes and final diagnostics open for the next progress pass.
-            if (configuredTail && captured != null && captured.Standing == CaptureStanding.FinishingFailureTail)
-            {
-                _lastEndingBlockers = 1;
-                return ImmutableArray.Create(ReleaseBlocker.CaptureOwed);
-            }
+            bool finishingTail = configuredTail && captured != null
+                && captured.Standing == CaptureStanding.FinishingFailureTail;
             bool captureOwed = captured == null || captured.Standing != CaptureStanding.Retired;
-            if (configuredTail && captureOwed) StopCaptureSourcesQuietly(frameDecisionObserved ?? cutoff);
-            BrowserRetireAnswer browser = RetireBrowserQuietly(activation, cut, cancellation);
-            //◆ Invariant:    An attempted but owed boundary observation or an unestablished browser retirement keeps
-            //◆               the browser course owed.
-            bool browserOwed = boundaryOwed
-                || browser == null || browser.Status != BrowserRetireStatus.Retired;
-            RetireOwnedResult processes = RetireProcessesQuietly(activation, cut, cancellation);
-            bool cleanupNotObserved = processes == null || processes.Status != RetireOwnedStatus.Retired;
+            bool browserOwed = boundaryOwed;
+            bool cleanupNotObserved = false;
+            bool diagnosticsOwed = _state.ReadPendingDiagnostics() != null;
+            if (!finishingTail)
+            {
+                if (configuredTail && captureOwed) StopCaptureSourcesQuietly(frameDecisionObserved ?? cutoff);
+                BrowserRetireAnswer browser = RetireBrowserQuietly(activation, cut, cancellation);
+                browserOwed |= browser == null || browser.Status != BrowserRetireStatus.Retired;
+                RetireOwnedResult processes = RetireProcessesQuietly(activation, cut, cancellation);
+                cleanupNotObserved = processes == null || processes.Status != RetireOwnedStatus.Retired;
 
-            //◆ Duty:
-            //◆   Actor:      Lifecycle ending.
-            //◆   Do:         After attempting browser retirement, drain diagnostics again before any seal. Keep the
-            //◆               same cursor, batching and acknowledgement rules. Carry acting or interrupted coverage
-            //◆               verbatim and disclose an unestablished final reading as a gap.
-            bool producerUnestablished;
-            bool diagnosticsDrained = DrainSessionDiagnostics(activation, OwnDiagnosticsCut(), cancellation,
-                true, out producerUnestablished);
-            //◆ Invariant:    Retained or undrained diagnostic work blocks sealing. An unknown read whose gap is durable
-            //◆               does not. Browser retirement remains a separate seal prerequisite.
-            bool diagnosticsOwed = _state.ReadPendingDiagnostics() != null
-                || (!diagnosticsDrained && !producerUnestablished);
+                //◆ Duty:
+                //◆   Actor:      Lifecycle ending.
+                //◆   Do:         After attempting browser retirement, drain diagnostics before any seal. Keep the
+                //◆               same cursor and acknowledgement rules. Carry acting or interrupted coverage and
+                //◆               disclose an unestablished final reading as a gap.
+                bool producerUnestablished;
+                bool diagnosticsDrained = DrainSessionDiagnostics(activation, OwnDiagnosticsCut(), cancellation,
+                    true, out producerUnestablished);
+                //◆ Invariant:    Retained or undrained diagnostics block sealing. An unknown read whose gap landed
+                //◆               does not.
+                diagnosticsOwed = _state.ReadPendingDiagnostics() != null
+                    || (!diagnosticsDrained && !producerUnestablished);
+            }
 
             bool recordCloseOwed = true;
             bool handoffOwed = true;

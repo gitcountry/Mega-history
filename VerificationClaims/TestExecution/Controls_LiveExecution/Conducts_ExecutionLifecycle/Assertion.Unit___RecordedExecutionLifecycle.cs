@@ -586,6 +586,33 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         }
 
         [Fact]
+        public void End_ClosesAdmissionBeforeIntervene_AndProgressWaitsForTheFirstCaptureStopDecision()
+        {
+            using (var arranged = new LifecycleUnderTest())
+            {
+                ActivateFailureTail(arranged);
+                int retiredDuringIntervention = -1;
+                int browserStopsDuringIntervention = -1;
+                arranged.Cleanup.BeforeInterveneAnswer = () =>
+                {
+                    Assert.Equal(LifecyclePhase.Ending, arranged.Standing.ReadPhase());
+                    arranged.Subject.AdvanceLifecycle();
+                    retiredDuringIntervention = arranged.Cleanup.CaptureRetireCalls;
+                    browserStopsDuringIntervention = arranged.Cleanup.BrowserRetireCalls;
+                };
+
+                EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-tail",
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
+
+                Assert.Equal(0, retiredDuringIntervention);
+                Assert.Equal(0, browserStopsDuringIntervention);
+                Assert.True(Assert.Single(arranged.Cleanup.FailureTailOffers));
+                Assert.Equal(EndStatus.TerminalReported, ended.Status);
+                Assert.Equal(1, arranged.Cleanup.BrowserRetireCalls);
+            }
+        }
+
+        [Fact]
         public void End_LeavesBrowserOpenOnlyForPositiveTailStandingThenForcesStopBeforeBrowserRetirement()
         {
             using (var arranged = new LifecycleUnderTest())
@@ -598,14 +625,24 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
                 Assert.Equal(EndStatus.TerminalReported, first.Status);
                 Assert.True(first.ReleaseOwed);
-                Assert.Equal(ReleaseBlocker.CaptureOwed, Assert.Single(first.Blockers));
+                Assert.Contains(ReleaseBlocker.CaptureOwed, first.Blockers);
+                Assert.DoesNotContain(ReleaseBlocker.BrowserOwed, first.Blockers);
+                Assert.DoesNotContain(ReleaseBlocker.CleanupNotObserved, first.Blockers);
                 Assert.True(Assert.Single(arranged.Cleanup.FailureTailOffers));
                 Assert.Equal(0, arranged.Cleanup.BrowserRetireCalls);
                 Assert.Equal(0, arranged.Cleanup.ProcessRetireCalls);
 
+                var release = new AwaitReleaseRequest(arranged.Activation.Binding, first.Terminal.Identity,
+                    arranged.CallerCut(CallerBound));
+                arranged.Lines.StandingOwed = OwedLineFacts.Refused;
+                ReleaseAnswer held = arranged.Subject.AwaitRelease(release, CancellationToken.None);
+                Assert.Contains(ReleaseBlocker.CaptureOwed, held.Blockers);
+                Assert.Contains(ReleaseBlocker.LineFactRefused, held.Blockers);
+                Assert.Equal(0, arranged.Cleanup.BrowserRetireCalls);
+
+                arranged.Lines.StandingOwed = OwedLineFacts.None;
                 arranged.Cleanup.CaptureRetirement = CaptureStanding.Owed;
-                arranged.Subject.AwaitRelease(new AwaitReleaseRequest(arranged.Activation.Binding,
-                    first.Terminal.Identity, arranged.CallerCut(CallerBound)), CancellationToken.None);
+                arranged.Subject.AwaitRelease(release, CancellationToken.None);
                 Assert.Equal(new[] { true, false }, arranged.Cleanup.FailureTailOffers.ToArray());
                 Assert.Equal(1, arranged.Cleanup.BrowserRetireCalls);
                 Assert.Equal(2, arranged.Cleanup.StopsBeforeBrowserRetire);

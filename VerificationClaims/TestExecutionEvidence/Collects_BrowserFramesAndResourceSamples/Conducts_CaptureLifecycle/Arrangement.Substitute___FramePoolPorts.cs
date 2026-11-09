@@ -35,6 +35,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private int _interleaveAt;
         private Action _interleave;
         private Action _beforeProtectAnswer;
+        private Action _beforeEndAnswer;
         private int _dropped;
 
         internal FramePoolPorts(CaptureLifecycleArrangement.Calls journal)
@@ -79,6 +80,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal void RefuseEnding() { _refuseEnding = true; }
 
         internal void AcceptEnding() { _refuseEnding = false; }
+
+        internal void InterleaveBeforeEndAnswer(Action other) { _beforeEndAnswer = other; }
 
         //◆ Invariant:    A null scripted selection answers Unresolved with unestablished membership and extents.
         internal void AnswerSelect(WindowFrames selection) { _selection = selection; }
@@ -174,6 +177,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             EndedCommands.Add(command);
             Endings.Add(standing);
             _journal.Note("pool.end");
+            Action other = _beforeEndAnswer;
+            _beforeEndAnswer = null;
+            other?.Invoke();
             if (_refuseEnding)
                 return new ProtectionAnswer(ProtectionStanding.Refused, "this command holds no active extent");
             if (standing != ProtectionStanding.Unresolved) _dropped++;
