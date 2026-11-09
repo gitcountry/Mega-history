@@ -116,6 +116,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             {
                 FactWriteAnswer ready = Ready(cut, cancellation);
                 if (ready != null) return new CommandWriteAnswer(ready, null, _state.Terminal);
+                //◆ Invariant:    Enforce the stated-format rule for an authored write here, where the body built
+                //◆               below is the current command layout that a retained stream's own reader cannot
+                //◆               decode. Open purpose is not the test: a repaired recovery course lawfully resumes
+                //◆               authored work on a current stream.
+                if (_commandsFormat != RecordFactPayloads.WriteFormat)
+                    return Rejected(FactWriteStatus.Refused, RecordFault.Invalid);
                 var fact = new CommandFact(command, CommandStage.Admitted, null, null, UncertaintyKind.None, null,
                     ContinuationKind.Continue, 0, command.Revision);
                 FactWriteAnswer write = WriteRow(CommandFactKind.Admission, command.Reference.AdmissionId,
@@ -1584,12 +1590,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 && kind != CommandFactKind.Finalized && kind != CommandFactKind.Publication
                 && (!operational || _state.Finalized))
                 return Answer(FactWriteStatus.Refused, RecordFault.Closed);
-            //◆ Precondition: A retained-format Commands stream takes no authored command row. The stated format is
-            //◆               this tenure's own, so an accepted key still converges or conflicts first and a closed
-            //◆               recording still answers Closed. Open purpose is not the test: a repaired
-            //◆               current-format recovery course still writes these kinds.
-            if (Authored(kind) && _commandsFormat != RecordFactPayloads.WriteFormat)
-                return Answer(FactWriteStatus.Refused, RecordFault.Invalid);
             RecordRow row;
             FactWriteAnswer appended = AppendRow(RecordStream.Commands, _commandsFile, payload, digest, terminal, cut,
                 cancellation, out row);
@@ -1922,15 +1922,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         private static bool Settled(FactWriteAnswer write)
         {
             return write.Status == FactWriteStatus.Committed || write.Status == FactWriteStatus.Existing;
-        }
-
-        //◆ Invariant:    These four kinds are exactly the rows RecordFactPayloads.BuildCommand emits, carrying the
-        //◆               current command meaning layout. Every other kind has its own builder and is judged
-        //◆               elsewhere.
-        private static bool Authored(CommandFactKind kind)
-        {
-            return kind == CommandFactKind.Admission || kind == CommandFactKind.Issuance
-                || kind == CommandFactKind.Result || kind == CommandFactKind.Uncertainty;
         }
 
         private static FactWriteAnswer Answer(FactWriteStatus status, RecordFault fault)

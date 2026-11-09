@@ -6,19 +6,13 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestExecution.Keeps_ExecutionFacts
 {
-    //◆ Invariant:    A Commands stream whose head states a retained format takes no authored command row. Admission,
-    //◆               issuance, result and uncertainty answer Refused with Invalid and append nothing, for a retained
-    //◆               admission as much as for a new one, while that stream's own rows stay readable and its lawful
-    //◆               format-compatible recovery writes continue. A refused issuance authorizes no effect, so a
-    //◆               retained course dispatches no browser action.
     public interface IRecordCommands : IEffectAuthorization
     {
         //◆ Invariant:    Only flushed bytes are acknowledged. Exact canonical retries converge, changed payloads
         //◆               conflict and admitted I/O may answer Uncertain.
         FactWriteAnswer Activate(ActivationSnapshot activation, MonotonicCut cut, CancellationToken cancellation);
-        //◆ Precondition: An authored admission requires this course's Commands stream to state the current write
-        //◆               format. A current-format recovery course may admit, which is how a repaired course
-        //◆               resumes; new authored work otherwise reaches Record through the live execution route.
+        //◆ Precondition: An authored admission requires a live course whose Commands stream uses the current write
+        //◆               format.
         CommandWriteAnswer Admit(CommandAdmission command, MonotonicCut cut, CancellationToken cancellation);
         //◆ Invariant:    A result and its first terminal latch commit together. The terminal's Command basis names this
         //◆               admission identity.
