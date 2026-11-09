@@ -17,7 +17,10 @@ $Utf8=[Text.UTF8Encoding]::new($false,$true)
 function Fail([string]$Reason) { throw [IO.InvalidDataException]::new($Reason) }
 function Is-Token($Value,[string]$Expected) { return $Value -is [string] -and [string]::Equals($Value,$Expected,[StringComparison]::Ordinal) }
 function In-Tokens($Value,[string[]]$Expected) { foreach($token in $Expected){if(Is-Token $Value $token){return $true}};return $false }
-function Same-Text($First,$Second) { return [string]::Equals((Text $First -Nullable),(Text $Second -Nullable),[StringComparison]::Ordinal) }
+function Same-Text($First,$Second) {
+ if($null -eq $First -or $null -eq $Second){return $null -eq $First -and $null -eq $Second}
+ return [string]::Equals((Text $First),(Text $Second),[StringComparison]::Ordinal)
+}
 function Sha([string]$Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() }
 function Check-Hash($Value) { if($Value -isnot [string] -or $Value -cnotmatch '^[0-9a-f]{64}\z'){Fail 'invalid-sha256'} }
 function Check-Id($Value) { if($Value -isnot [string] -or $Value -cnotmatch '^[A-Za-z0-9][A-Za-z0-9_-]{0,79}\z'){Fail 'invalid-bounded-identity'} }
@@ -318,6 +321,7 @@ function Get-WholeIndexedArtifact($Read,$Reads,$Role) {
  Keys $request @('artifact','offset','maximumBytes')
  Keys $reference @('binding','role','identity','representation','qualificationRule','content')
  Keys $reference['binding'] @('root','executionId','activationId')
+ if([string]::IsNullOrEmpty((Text $reference['binding']['executionId'] -Nullable)) -or [string]::IsNullOrEmpty((Text $reference['binding']['activationId'] -Nullable))){Fail 'evidence-binding-unknown'}
  Keys $reference['binding']['root'] @('identity')
  if((Text $reference['binding']['root']['identity']).Length -eq 0){Fail 'evidence-reference-mismatch'}
  if(-not (In-Tokens $reference['role'] @('AdmittedStill','VideoOutput')) -or -not (Is-Token $reference['role'] $Role)){Fail 'evidence-role-mismatch'}
@@ -821,6 +825,7 @@ function Check-Model($Model) {
    Keys $asset @('role','status','path','url','reason','reference')
    if(-not (In-Tokens $asset['status'] @('Available','Unavailable','Pending'))){Fail 'invalid-archived-evidence-standing'}
    if($asset['status'] -ceq 'Available'){
+    if($null -eq $item['executionId'] -or $null -eq $item['activationId']){Fail 'evidence-binding-unknown'}
     if($asset['path'] -cnotmatch ('^occurrences/'+[Regex]::Escape($item['occurrenceId'])+'/media/item-[0-9]+\.(jpg|jpeg|png|mp4|json|jsonl|bin)$') -or $asset['url'] -cne (Artifact-Url $Model['context']['buildUrl'] ('run/'+$Model['context']['runId']+'/'+$asset['path']))){Fail 'foreign-media-link'}
     Check-Hash $asset['reference']['sha256'];if($asset['reference']['executionId'] -cne $item['executionId']){Fail 'foreign-media-reference'}
    }elseif($asset['status'] -cnotin @('Unavailable','Pending') -or $null -ne $asset['path'] -or $null -ne $asset['url'] -or $asset['reason'] -isnot [string]){Fail 'invalid-archived-evidence-standing'}

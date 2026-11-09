@@ -237,7 +237,8 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Covers:     Rendering the archived, byte-checked MP4 digest and length and a compact download/open note.
+        //◆   Covers:     Rendering the byte-checked MP4 digest and length with download guidance, and refusing
+        //◆               media without a known execution or activation.
         //◆   Excludes:   Independent decode or container qualification. Role, extension, Available and digest do not
         //◆               establish it.
         [Fact]
@@ -356,6 +357,23 @@ namespace Mega.Tests.ProductGoals
                     "Download video; if Jenkins blocks playback, save it and open locally.", dossierHtml);
                 Assert.Contains("Not a decode/container check.", dossierHtml);
                 Assert.DoesNotContain("has been verified for playback", dossierHtml);
+
+                foreach (string identity in new[] { "executionId", "activationId" })
+                {
+                    JsonObject unknown = occurrence.DeepClone().AsObject();
+                    unknown[identity] = null;
+                    JsonObject unknownRows = rowsWithIndex.DeepClone().AsObject();
+                    unknownRows["request"]["binding"][identity] = null;
+                    JsonObject unknownEvidence = bytesExport.DeepClone().AsObject();
+                    unknownEvidence["request"]["artifact"]["binding"][identity] = null;
+                    unknown["reads"] = new JsonArray(
+                        WriteExportAndRead(work, identity + "-rows.json", unknownRows),
+                        WriteExportAndRead(work, identity + "-evidence.json", unknownEvidence));
+                    string refusedManifest = Path.Combine(work, identity + "-manifest.json");
+                    WriteJson(refusedManifest, Manifest(FullContext("run-mp4-1", "1", "job-mp4"), unknown));
+                    string refusedOut = Directory.CreateDirectory(Path.Combine(work, identity + "-out")).FullName;
+                    AssertReportRefused(refusedManifest, refusedOut, work, "evidence-binding-unknown");
+                }
             });
         }
 
@@ -686,6 +704,14 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(refused.Launch.NormalCompletion, refused.Describe());
                 Assert.True(refused.ExitCode == 2, refused.Describe());
                 Assert.Contains("archived-overview-projection-mismatch", refused.Stderr);
+
+                tampered = JsonNode.Parse(File.ReadAllText(currentFacts));
+                tampered["occurrences"][1]["externalAttempt"] = "";
+                WriteJson(tamperedPath, tampered);
+                refused = RunToolRaw(work, "-Mode Compare " + Arg("FactsFile", tamperedPath) + " "
+                    + Arg("BaselineFactsFile", priorFacts) + " " + JsonAssetArgs(work));
+                Assert.True(refused.Launch.NormalCompletion && refused.ExitCode == 2, refused.Describe());
+                Assert.Contains("external-reference-mismatch", refused.Stderr);
             });
         }
 
