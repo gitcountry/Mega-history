@@ -359,8 +359,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //◆  session that reported it cannot resume. A case that scripts none still refuses every Abandon.
         //◇ The answer set is not bounded here, and the real producer's is narrower: its own body answers
         //◇ Abandoned, Failed or Finalized (MediaFoundationEncoder Close), and its refusal path answers Busy,
-        //◇ Expired or Unfinished (End). It can never answer Unresumable, so a case scripting one would
-        //◇ record a passing claim about a stimulus no real owner produces.
+        //◇ Expired, Unfinished or, where its owner thread cannot be started, StartupFailed (End). It can never
+        //◇ answer Unresumable, so a case scripting one would record a passing claim about a stimulus no real
+        //◇ owner produces.
         internal void WillAbandon(EncodeOutcome answer) { _abandonings.Add(answer); }
 
         //◆ The next Abandon call escapes with exactly this fault, once.

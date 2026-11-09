@@ -42,11 +42,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         private MachineSample _previous;
 
         //◆ How far the attempt this slot holds has ACTUALLY got, and nothing more: Nothing until a slice
-        //◆  answered with its whole timeline written, Written until a finalize answered Finalized, Ending once
-        //◆  either of them answered that its own session cannot resume. It records observed answers only - an
-        //◆  Unfinished, Busy, Unavailable, absent or escaped reply advances it never - so it says either that an
-        //◆  operation this owner already completed need not be submitted again, or - Ending - that the ONE
-        //◆  ending it owes is the only operation this attempt may submit.
+        //◆  answered with its whole timeline written, Written until a finalize - or the owed ending itself -
+        //◆  answered Finalized, Ending once a slice or a finalize answered that its own session cannot resume.
+        //◆  It records observed answers only - an Unfinished, Busy, Unavailable, absent or escaped reply advances
+        //◆  it never - so it says either that an operation this owner already completed need not be submitted
+        //◆  again, or - Ending - that the ONE ending it owes is the only operation this attempt may submit.
         //◆ Its one duty: a resumed turn asks the exact next operation instead of re-submitting a completed
         //◆  one. The native owner reserves a completed reply for its exact operation and refuses every unrelated
         //◆  one, so re-submitting an earlier phase is not merely wasteful - it is refused Busy, and the retained

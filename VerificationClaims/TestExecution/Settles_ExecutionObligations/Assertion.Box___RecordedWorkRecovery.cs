@@ -26,6 +26,7 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 {
+    //◆ Proves too that an attempt whose own session ended with nothing retained frees this course's one attempt slot.
     //◆ BoundedWorkDispatchTest owns missed/Busy kick discovery; FactDrivenRecoveryTest owns held-course custody
     //◆ and verified completion; WorkFilesUnitTest owns selective input removal and crash-convergent publication.
     //◆ RecoverAcceptedEvidenceProductTest owns the real killed-owner course.
@@ -108,7 +109,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.True(healthyPass.Wait(ProgressBound),
                     "B's recovery did not return within " + ProgressBound + " while A's open was held");
                 PendingWithCustody("B", healthyAnswer);
-                Assert.Equal(WindowId, Assert.Single(Assert.Single(Jobs(healthyRecord, root, healthy)).WindowIds));
+                Assert.Equal(WindowId, Assert.Single(Assert.Single(JobsOf(healthyRecord, root, healthy)).WindowIds));
 
                 //◆ A's custody is kept, neither taken over nor dropped: its pass is still unreturned, and both
                 //◆ courses stay retained beside each other.
@@ -123,7 +124,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 hold = null;
                 Assert.True(heldPass.Wait(JoinBound), "A's recovery pass did not return after its hold was released");
                 PendingWithCustody("A", heldAnswer);
-                Assert.Equal(WindowId, Assert.Single(Assert.Single(Jobs(heldRecord, root, held)).WindowIds));
+                Assert.Equal(WindowId, Assert.Single(Assert.Single(JobsOf(heldRecord, root, held)).WindowIds));
                 ReconcileAnswer closed = recovery.Retire(Cut(), CancellationToken.None);
                 retired = true;
                 Assert.Equal(ReconcileStatus.Settled, closed.Status);
@@ -168,7 +169,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         //◇ returned hold, and for every other request writes known bytes where that encoder's output would go.
         //◇ So the publication, the record writes, the custody and the paging are real; the encode is not, and a
         //◇ Verified answer here certifies only that these known bytes were written at the locator the real
-        //◇ WorkFiles named.
+        //◇ WorkFiles named. The stamps are not exercised either: this composition reads no host clock
+        //◇ (NoHostReading), so every row it records carries no observation at all.
         //◇ That a REAL provider actually answers this value over a real image-decode refusal is
         //◇ Assertion.Box___VideoProcessing's own claim; no single Fact spans that refusal and this dispatcher.
         //◇ The pass count is the real page and fold shape, not an arrangement convenience: one bounded page per
@@ -210,6 +212,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                     + " media request(s), the pass answered " + second.Standing + " over " + second.Visited
                     + " execution(s)");
                 Assert.Equal(new[] { ended, sibling }, AskedJobs(prepared.Media));
+                //◆ Both asks were THIS execution's own. The later page's one job carries the very same id as
+                //◆ the ended job here, so the ids alone cannot tell the two executions' jobs apart.
+                Assert.Equal(prepared.Target.ExecutionId, prepared.Media.Asked[0].Binding.ExecutionId);
+                Assert.Equal(prepared.Target.ExecutionId, prepared.Media.Asked[1].Binding.ExecutionId);
                 //◆ The sibling's own completion stands, on the artifact of the bytes that were really published
                 //◆ to this execution's own folder, and the artifact was recorded before the completion.
                 JobProgress completed = Assert.Single(ProgressOf(prepared.TargetRecord, prepared.Root,
@@ -891,7 +897,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             Committed("activate", producer.Commands.Activate(Activation(binding), Cut(), CancellationToken.None));
             Committed("lifecycle", producer.Commands.RecordLifecycle(BoundaryCause(), null, Cut(),
                 CancellationToken.None));
-            Committed("window", producer.Capture.RecordWindow(Window(), Cut(), CancellationToken.None));
+            Committed("window", producer.Capture.RecordWindow(Window(WindowId, 100L, 600L), Cut(),
+                CancellationToken.None));
             Committed("close capture", producer.Capture.CloseCapture(new CaptureClosure("cc-held-course", 1L,
                 Observed(700L), CaptureClosureReason.Deadline, ImmutableArray.Create(WindowId),
                 ImmutableArray<string>.Empty, ImmutableArray<string>.Empty), Cut(), CancellationToken.None));
@@ -913,41 +920,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             Assert.True(answer.Status == ReconcileStatus.Pending && answer.NativeCustodyOwed,
                 execution + "'s pass answered " + answer.Status + ", NativeCustodyOwed=" + answer.NativeCustodyOwed
                     + ": " + answer.Reason);
-        }
-
-        //◆ Every Job row this execution's real evidence stream now holds, read back through the record's own
-        //◆ source read and evidence reader, with that reader's own release observed.
-        private static List<VideoJob> Jobs(ExecutionFactsOffer facts, StorageRoot root, ExecutionBinding binding)
-        {
-            SourceRead sources = facts.Read.ReadSources(root, binding, Cut(), CancellationToken.None);
-            Assert.True(sources.Status == RecordReadStatus.Read, "the record's source read answered "
-                + sources.Status);
-            var jobs = new List<VideoJob>();
-            if (sources.Evidence == null) return jobs;
-            RecordReadStatus opened = facts.Read.OpenEvidence(root, sources.Evidence, out IEvidenceFactReader reader,
-                out _, out _, Cut(), CancellationToken.None);
-            Assert.True(opened == RecordReadStatus.Read, "the record's evidence reader answered " + opened);
-            try
-            {
-                while (true)
-                {
-                    EvidencePage page = reader.ReadNext(1, sources.Evidence.End, Cut(), CancellationToken.None);
-                    if (page == null || page.Facts.IsDefault) break;
-                    for (int at = 0; at < page.Facts.Length; at++)
-                    {
-                        RecordedEvidence row = page.Facts[at];
-                        if (row != null && row.Kind == EvidenceFactKind.Job && row.Job != null) jobs.Add(row.Job);
-                    }
-                    if (page.Status != RecordReadStatus.Read) break;
-                }
-            }
-            finally
-            {
-                ReaderCloseAnswer released = reader.Close(Cut(), CancellationToken.None);
-                Assert.True(released.Status == ReaderCloseStatus.Retired,
-                    "this case's evidence reader was not released: " + released.Status);
-            }
-            return jobs;
         }
 
         //◆ The single file of exactly this length beneath the case's own storage root. The real record created it
@@ -1003,14 +975,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             return new LifecycleFact(Cause, LifecycleFactKind.Deadline, BoundaryKind.None,
                 BoundaryObservationKind.None, ObservedEffect.None, TerminalDeliveryStanding.None, null, null,
                 null, Observed(70000000L), null, null, OwnClosureScope.None, null, null, 1L);
-        }
-
-        //◆ One accepted boundary window over an exact source interval, promising an established empty frame set.
-        private static WindowFact Window()
-        {
-            return new WindowFact(WindowId, null, TriggerClass.ExecutionTimeout, Video(), "profile-digest-held",
-                Observed(100L), Observed(600L), false, Observed(100L), ImmutableArray<FrameReference>.Empty,
-                ImmutableArray<MissingExtent>.Empty, Cause);
         }
 
         private static EvidenceObligation Video()

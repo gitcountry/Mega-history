@@ -1830,9 +1830,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 //◆  pass. The key and the locator are not lost with it - both are pure derivations this arm
                 //◆  reproduces from inputs that have not changed (MediaIdentity.Attempt, WorkFiles.VideoScratch)
                 //◆  - and nothing terminal is recorded, claimed or implied for the job, which stays Pending.
-                //◆ BOTH halves of the answer are read. A pending REASON is only ever a Pending answer's own
-                //◆  value, so a Busy, Uncertain or Unavailable answer that happens to carry one releases
-                //◆  nothing: the shape this arm acts on is exactly Pending with that one reason.
+                //◆ BOTH halves of the answer are read. An answer that is not Pending releases nothing even
+                //◆  where it carries a pending reason, as a Busy answer does: the shape this arm acts on is
+                //◆  exactly Pending with that one reason.
                 //◆ Only that one reason releases. Every other pending reason, Busy, Uncertain, Unavailable and
                 //◆  every cut end leaves this slot exactly where it is: an owed native tail, an unconfirmed
                 //◆  scratch removal and a deferral all keep the attempt that may still be acting.
