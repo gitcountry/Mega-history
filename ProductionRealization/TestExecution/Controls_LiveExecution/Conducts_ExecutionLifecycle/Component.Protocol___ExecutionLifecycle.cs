@@ -65,10 +65,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //◆   Owns:       Retains the stop port for this activation's timeout notice.
         //◆   Excludes:   Ordinary line replies.
         private IScriptStop _stop;
-        //◇ Meaning:
-        //◇   From:       A change in fault generation over an ending pass.
-        //◇   Warrants:   The pass observed a LifecycleFault blocker.
-        //◇   Excludes:   Election of an outcome.
+        //◆ Meaning:
+        //◆   From:       A change in fault generation over an ending pass.
+        //◆   Warrants:   The pass observed a LifecycleFault blocker.
+        //◆   Excludes:   Election of an outcome.
         private LifecycleFaultObservation _lastFault;
         private int _lastEndingBlockers = int.MaxValue;
 
@@ -160,11 +160,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 RecordOpenAnswer opened = _record.Open(binding, RecordOpenPurpose.Live, request.Cut, cancellation);
                 if (opened == null || opened.Status != RecordOpenStatus.Opened)
                     return new RunActivationAnswer(OpenedStatus(opened), null, null, OpenRefusal(opened));
-                //◇ Meaning:
-                //◇   From:       An existing durable header without this instance's original proposal.
-                //◇   Warrants:   Historical evidence for recovery. Refuse live activation, start neither deadline nor
-                //◇               capture, and drive the actual custody close.
-                //◇   Excludes:   An established release merely because activation refused.
+                //◆ Meaning:
+                //◆   From:       An existing durable header without this instance's original proposal.
+                //◆   Warrants:   Historical evidence for recovery. Refuse live activation, start neither deadline nor
+                //◆               capture, and drive the actual custody close.
+                //◆   Excludes:   An established release merely because activation refused.
                 if (opened.Activation != null)
                 {
                     _state.CloseAdmission(reading.Observed);
@@ -324,10 +324,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 return new EndAnswer(end == CutEnd.Expired ? EndStatus.Expired : EndStatus.Cancelled,
                     _state.ReadAcceptedTerminal(), true, NoBlockers(), _lastFault);
 
-            //◇ Meaning:
-            //◇   From:       An End caller that could not take the attempt slot.
-            //◇   Warrants:   Its pass remains owed.
-            //◇   Excludes:   A writer or any other blocker that caller never observed.
+            //◆ Meaning:
+            //◆   From:       An End caller that could not take the attempt slot.
+            //◆   Warrants:   Its pass remains owed.
+            //◆   Excludes:   A writer or any other blocker that caller never observed.
             if (!_state.TryBeginAttempt())
             {
                 RequestProgressQuietly();
@@ -388,10 +388,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //◆   Do:         Join owners without ending an acknowledged unreleased execution. Leave its original deadline
         //◆               and progress activity to drive the ending. A retained unacknowledged proposal has admitted no
         //◆               authored work, so close unused resources and leave any durable activation to the later writer.
-        //◇ Meaning:
-        //◇   From:       Channel loss or retirement request.
-        //◇   Warrants:   A boundary observation or a join request, respectively.
-        //◇   Excludes:   An End, a runner death or a durable handoff invented by retirement.
+        //◆ Meaning:
+        //◆   From:       Channel loss or retirement request.
+        //◆   Warrants:   A boundary observation or a join request, respectively.
+        //◆   Excludes:   An End, a runner death or a durable handoff invented by retirement.
             if (_state.IsActivationAcknowledged() && _state.ReadPhase() != LifecyclePhase.Released)
                 return Unfinished(cut, cancellation);
             bool owed = false;
@@ -415,9 +415,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return Unfinished(cut, cancellation);
         }
 
-        //◇ Meaning:
-        //◇   From:       Unfinished retirement.
-        //◇   Warrants:   Owed on lapse, or Cancelled when withdrawal came before lapse. The owner retains its duty.
+        //◆ Meaning:
+        //◆   From:       Unfinished retirement.
+        //◆   Warrants:   Owed on lapse, or Cancelled when withdrawal came before lapse. The owner retains its duty.
         private RunRetireAnswer Unfinished(MonotonicCut cut, CancellationToken cancellation)
         {
             CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp, _time.GetTimestamp()),
@@ -433,10 +433,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         {
             ActivationSnapshot activation = _state.ReadActivation();
             if (activation == null) return new LifecycleAdvanceAnswer(false, false);
-            //◇ Meaning:
-            //◇   From:       A change in acknowledged diagnostic state.
-            //◇   Warrants:   This pass established diagnostic progress.
-            //◇   Excludes:   A healthy empty or unchanged pull.
+            //◆ Meaning:
+            //◆   From:       A change in acknowledged diagnostic state.
+            //◆   Warrants:   This pass established diagnostic progress.
+            //◆   Excludes:   A healthy empty or unchanged pull.
             long cursorBefore = _state.ReadDiagnosticsCursor();
             SessionDiagnosticsCoverage coverageBefore = _state.ReadAcknowledgedCoverage();
             bool unknownBefore = _state.IsDiagnosticsUnknownDisclosed();
@@ -456,10 +456,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                     unknownBefore), false);
             try
             {
-                //◇ Meaning:
-                //◇   From:       A smaller blocker set, newly durable evidence or observed release.
-                //◇   Warrants:   This pass made progress.
-                //◇   Excludes:   Completion of an unchanged pass.
+                //◆ Meaning:
+                //◆   From:       A smaller blocker set, newly durable evidence or observed release.
+                //◆   Warrants:   This pass made progress.
+                //◆   Excludes:   Completion of an unchanged pass.
                 int before = _lastEndingBlockers;
                 ImmutableArray<ReleaseBlocker> blockers = DriveEndingPass(activation, OwnEndingCut(),
                     CancellationToken.None);
@@ -499,10 +499,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (_state.ReadPendingCommit() != null) return OwedCommandWrite();
             bool established;
             OutcomeCommand pending = CompletedState(command, result, cut, cancellation, out established);
-            //◇ Meaning:
-            //◇   From:       An exact admission probe.
-            //◇   Warrants:   A complete absence refuses the prerequisite. An unavailable read keeps the original line
-            //◇               facts owed.
+            //◆ Meaning:
+            //◆   From:       An exact admission probe.
+            //◆   Warrants:   A complete absence refuses the prerequisite. An unavailable read keeps the original line
+            //◆               facts owed.
             if (pending == null)
                 return established ? RefusedCommandWrite(RecordFault.PrerequisiteMissing) : OwedCommandWrite();
             //◆ Invariant:    Pass through the line's supplied attempt identity without fabricating issuance.
@@ -557,9 +557,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //◆               observations.
         internal FactWriteStatus SettlePendingCommandWrite(MonotonicCut cut, CancellationToken cancellation)
         {
-            //◇ Meaning:
-            //◇   From:       Pending settlement Committed with no occupied slot, or Uncertain with another holder.
-            //◇   Warrants:   No outstanding write, or no established result from this caller, respectively.
+            //◆ Meaning:
+            //◆   From:       Pending settlement Committed with no occupied slot, or Uncertain with another holder.
+            //◆   Warrants:   No outstanding write, or no established result from this caller, respectively.
             if (_state.ReadPendingCommit() == null) return FactWriteStatus.Committed;
             if (!_state.TryBeginCommit()) return FactWriteStatus.Uncertain;
             try
@@ -608,10 +608,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //◆   Do:         Read the browser ledger after the acknowledged cursor. Preserve each original sequence, times,
         //◆               exact participant birth, session and closure context. Stop at the first unaccounted loss.
         //◆               Retry unavailable lookups and unaccepted appends before advancing the cursor.
-        //◇ Meaning:
-        //◇   From:       A successful attribution lookup with null.
-        //◇   Warrants:   The loss can be recorded with unknown command attribution.
-        //◇   Excludes:   A causal inference from its place in the observation order.
+        //◆ Meaning:
+        //◆   From:       A successful attribution lookup with null.
+        //◆   Warrants:   The loss can be recorded with unknown command attribution.
+        //◆   Excludes:   A causal inference from its place in the observation order.
         private bool DrainBoundaryLosses(MonotonicCut cut, CancellationToken cancellation)
         {
             ActivationSnapshot activation = _state.ReadActivation();
@@ -627,9 +627,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 BrowserLoss loss = reading.Losses[index];
                 if (loss == null) return false;
                 CommandReference attributed;
-                //◇ Meaning:
-                //◇   From:       An attribution lookup throw.
-                //◇   Warrants:   The call is unavailable and counted. That loss remains owed without an append.
+                //◆ Meaning:
+                //◆   From:       An attribution lookup throw.
+                //◆   Warrants:   The call is unavailable and counted. That loss remains owed without an append.
                 if (!TryAttributedCommand(loss.Sequence, out attributed)) return false;
                 LifecycleFact observed = ObservedLossFact(activation, loss, attributed);
                 //◆ Invariant:    Ask for the exact loss's window while protection holds and before its append. The
@@ -642,11 +642,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return true;
         }
 
-        //◇ Meaning:
-        //◇   From:       A browser loss fact.
-        //◇   Warrants:   The producer's observed boundary and closure context. Null command means no association was
-        //◇               established.
-        //◇   Excludes:   Effect, owner-caused closure or a later cause retrofitted into the observation.
+        //◆ Meaning:
+        //◆   From:       A browser loss fact.
+        //◆   Warrants:   The producer's observed boundary and closure context. Null command means no association was
+        //◆               established.
+        //◆   Excludes:   Effect, owner-caused closure or a later cause retrofitted into the observation.
         private static LifecycleFact ObservedLossFact(ActivationSnapshot activation, BrowserLoss loss,
             CommandReference attributed)
         {
@@ -692,10 +692,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         private static ObservedSession SessionOf(SessionRef session)
         { return session != null ? new ObservedSession(session.SessionId, session.Occurrence) : null; }
 
-        //◇ Meaning:
-        //◇   From:       A moved cursor, new acknowledged coverage or an accepted unknown gap.
-        //◇   Warrants:   This pass made a diagnostics row durable.
-        //◇   Excludes:   An uncommitted proposal.
+        //◆ Meaning:
+        //◆   From:       A moved cursor, new acknowledged coverage or an accepted unknown gap.
+        //◆   Warrants:   This pass made a diagnostics row durable.
+        //◆   Excludes:   An uncommitted proposal.
         private bool RecordedDiagnostics(long cursorBefore, SessionDiagnosticsCoverage coverageBefore,
             bool unknownBefore)
         {
@@ -709,10 +709,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //◆   Do:         Carry retained browser console and page-error events into Evidence in exact acknowledged
         //◆               batches. Settle the original row before reading anew and advance producer acknowledgement only
         //◆               over durable events. Report whole-prefix drain only after coverage is durable.
-        //◇ Meaning:
-        //◇   From:       An unestablished observer read.
-        //◇   Warrants:   The producer's ledger was not obtained. Disclose it as a gap before final sealing.
-        //◇   Excludes:   Established absence, inferred command or cause, or a live poll treated as final.
+        //◆ Meaning:
+        //◆   From:       An unestablished observer read.
+        //◆   Warrants:   The producer's ledger was not obtained. Disclose it as a gap before final sealing.
+        //◆   Excludes:   Established absence, inferred command or cause, or a live poll treated as final.
         private bool DrainSessionDiagnostics(ActivationSnapshot activation, MonotonicCut cut,
             CancellationToken cancellation, bool finalDisclosure, out bool producerUnestablished)
         {
@@ -733,9 +733,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 {
                     SessionDiagnosticsReading reading = ReadSessionDiagnosticsQuietly(activation, cut,
                         cancellation);
-                    //◇ Meaning:
-                    //◇   From:       An unavailable, expired, withdrawn or defaulted reading.
-                    //◇   Warrants:   No producer ledger or coverage was established.
+                    //◆ Meaning:
+                    //◆   From:       An unavailable, expired, withdrawn or defaulted reading.
+                    //◆   Warrants:   No producer ledger or coverage was established.
                     if (reading == null || reading.Status != SessionDiagnosticsReadingStatus.Read
                         || reading.Events.IsDefault)
                     {
@@ -765,11 +765,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             finally { _state.EndDiagnostics(); }
         }
 
-        //◇ Meaning:
-        //◇   From:       A coverage-only row.
-        //◇   Warrants:   Observer-wide coverage with no event or session. It carries no observation time and
-        //◇               acknowledges no span.
-        //◇   Excludes:   A synthetic clock read or cursor advance.
+        //◆ Meaning:
+        //◆   From:       A coverage-only row.
+        //◆   Warrants:   Observer-wide coverage with no event or session. It carries no observation time and
+        //◆               acknowledges no span.
+        //◆   Excludes:   A synthetic clock read or cursor advance.
         private bool CarryCoverageOnly(ActivationSnapshot activation, SessionDiagnosticsCoverage coverage,
             MonotonicCut cut, CancellationToken cancellation)
         {
@@ -784,11 +784,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return _state.ReadPendingDiagnostics() == null;
         }
 
-        //◇ Meaning:
-        //◇   From:       The lifecycle's gap for an unestablished diagnostics read.
-        //◇   Warrants:   A first-hand observation of unknown extent. Once accepted, the same unknown no longer holds
-        //◇               close.
-        //◇   Excludes:   An unmet-obligation inference, lost-event count, command or window.
+        //◆ Meaning:
+        //◆   From:       The lifecycle's gap for an unestablished diagnostics read.
+        //◆   Warrants:   A first-hand observation of unknown extent. Once accepted, the same unknown no longer holds
+        //◆               close.
+        //◆   Excludes:   An unmet-obligation inference, lost-event count, command or window.
         private bool CarryUnknownCollection(ActivationSnapshot activation, SessionDiagnosticsReading reading,
             MonotonicCut cut, CancellationToken cancellation)
         {
@@ -973,10 +973,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 else CloseOutstandingReader(cut, cancellation);
                 return opened;
             }
-            //◇ Meaning:
-            //◇   From:       Read with no reader.
-            //◇   Warrants:   The prefix is unavailable.
-            //◇   Excludes:   A complete empty read or absent command.
+            //◆ Meaning:
+            //◆   From:       Read with no reader.
+            //◆   Warrants:   The prefix is unavailable.
+            //◆   Excludes:   A complete empty read or absent command.
             if (reader == null)
             {
                 _state.ReleaseUnusedReaderClaim();
@@ -1328,10 +1328,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         {
             if (lastAccepted == null || lastAccepted.Stage != CommandStage.Uncertain) return lastAccepted;
             NamedCommandProbe probe = ProbeNamedCommandQuietly(lastAccepted.Command, cut, cancellation);
-            //◇ Meaning:
-            //◇   From:       Unread or partial named probe.
-            //◇   Warrants:   Keep the local uncertain state.
-            //◇   Excludes:   Established absence or a healthier command.
+            //◆ Meaning:
+            //◆   From:       Unread or partial named probe.
+            //◆   Warrants:   Keep the local uncertain state.
+            //◆   Excludes:   Established absence or a healthier command.
             return probe != null && probe.Status == RecordReadStatus.Read && probe.Command != null
                 ? probe.Command : lastAccepted;
         }
@@ -1417,9 +1417,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             OwedLineFacts owed = SettleOwedLineFacts(cut, cancellation);
             lineFactsOwed = owed == OwedLineFacts.Owed;
             lineFactRefused = owed == OwedLineFacts.Refused || owed == OwedLineFacts.RefusedParticipantOnly;
-            //◇ Meaning:
-            //◇   From:       Line reader-only debt.
-            //◇   Warrants:   RecordCloseOwed without unsettled line facts.
+            //◆ Meaning:
+            //◆   From:       Line reader-only debt.
+            //◆   Warrants:   RecordCloseOwed without unsettled line facts.
             if (owed == OwedLineFacts.ReaderOwed) readerOwed = true;
 
             if (_state.ReadPendingCommit() != null) writersOwed = true;
@@ -1501,10 +1501,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 }
                 if (!handoffOwed)
                 {
-                    //◇ Meaning:
-                    //◇   From:       A kick of finite durable handoff.
-                    //◇   Warrants:   An attempt to dispatch, with Busy admitting nothing.
-                    //◇   Excludes:   Settlement of the handed-off work or a wait for it before release.
+                    //◆ Meaning:
+                    //◆   From:       A kick of finite durable handoff.
+                    //◆   Warrants:   An attempt to dispatch, with Busy admitting nothing.
+                    //◆   Excludes:   Settlement of the handed-off work or a wait for it before release.
                     KickOwedWorkQuietly(activation);
                     RecordCloseAnswer closed = CloseRecordQuietly(cut, cancellation);
                     recordCloseOwed = closed == null || !closed.CommandsClosed || !closed.EvidenceClosed;
@@ -1603,11 +1603,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 terminal.Basis, observed != null ? observed : terminal.Observed);
         }
 
-        //◇ Meaning:
-        //◇   From:       The bound handoff.
-        //◇   Warrants:   Observed foreground joins, original host, actual capture closure and current Evidence prefix
-        //◇               with its own fault.
-        //◇   Excludes:   Completed background work or publication.
+        //◆ Meaning:
+        //◆   From:       The bound handoff.
+        //◆   Warrants:   Observed foreground joins, original host, actual capture closure and current Evidence prefix
+        //◆               with its own fault.
+        //◆   Excludes:   Completed background work or publication.
         private HandoffFact BoundHandoff(ActivationSnapshot activation, TerminalSnapshot terminal,
             CaptureAnswer captured, MonotonicCut cut, CancellationToken cancellation)
         {
@@ -1772,9 +1772,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return new CommandWriteAnswer(new FactWriteAnswer(FactWriteStatus.Refused, fault, null), null, null);
         }
 
-        //◇ Meaning:
-        //◇   From:       An unsettled or losing writer.
-        //◇   Warrants:   Owed without a new fact or terminal. The original producer retains its values.
+        //◆ Meaning:
+        //◆   From:       An unsettled or losing writer.
+        //◆   Warrants:   Owed without a new fact or terminal. The original producer retains its values.
         private CommandWriteAnswer OwedCommandWrite()
         {
             return new CommandWriteAnswer(new FactWriteAnswer(FactWriteStatus.Uncertain, RecordFault.Busy, null),
@@ -1830,9 +1830,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 ? activation.Policy.Kind : (FrozenPolicyKind?)null;
         }
 
-        //◇ Meaning:
-        //◇   From:       Closed admission, nothing outstanding or an unestablished answer.
-        //◇   Warrants:   Requested, Observed or Unknown, respectively.
+        //◆ Meaning:
+        //◆   From:       Closed admission, nothing outstanding or an unestablished answer.
+        //◆   Warrants:   Requested, Observed or Unknown, respectively.
         private static StopStanding StopStandingOf(BrowserInterveneAnswer intervened)
         {
             if (intervened == null) return StopStanding.Unknown;
@@ -2064,11 +2064,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
         }
 
-        //◇ Meaning:
-        //◇   From:       The exact sequence lookup.
-        //◇   Warrants:   True means the line answered, with either positive attribution or null for unknown
-        //◇               association. False means the call was unavailable and the loss stays owed.
-        //◇   Excludes:   Proof from null that no command ever owned the loss.
+        //◆ Meaning:
+        //◆   From:       The exact sequence lookup.
+        //◆   Warrants:   True means the line answered, with either positive attribution or null for unknown
+        //◆               association. False means the call was unavailable and the loss stays owed.
+        //◆   Excludes:   Proof from null that no command ever owned the loss.
         private bool TryAttributedCommand(long lossSequence, out CommandReference attributed)
         {
             attributed = null;

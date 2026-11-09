@@ -1210,10 +1210,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             if (value == null) { Emit("null"); return; }
             Emit("{\"identity\":"); JStr(value.Identity);
             Emit(",\"source\":"); JStr(value.Source);
-            //◇ Meaning:
-            //◇   From:       Null origin.
-            //◇   Warrants:   This row establishes no origin.
-            //◇   Excludes:   Derivation from source text or an output version.
+            //◆ Meaning:
+            //◆   From:       Null origin.
+            //◆   Warrants:   This row establishes no origin.
+            //◆   Excludes:   Derivation from source text or an output version.
             Emit(",\"origin\":"); JStr(value.Origin == null ? null : value.Origin.Value.ToString());
             Emit(",\"kind\":"); JStr(value.Kind.ToString());
             Emit(",\"reason\":"); JStr(value.Reason);
@@ -1668,10 +1668,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private void WriteGapLines(ImmutableArray<GapFact> gaps)
         {
             if (gaps.IsDefault) return;
-            //◇ Meaning:
-            //◇   From:       Plain unknown origin.
-            //◇   Warrants:   This row establishes no origin.
-            //◇   Excludes:   A claim that no origin was recorded.
+            //◆ Meaning:
+            //◆   From:       Plain unknown origin.
+            //◆   Warrants:   This row establishes no origin.
+            //◆   Excludes:   A claim that no origin was recorded.
             foreach (GapFact gap in gaps)
                 Emit("  gap: " + TextOrDash(gap.Identity) + " kind: " + gap.Kind.ToString()
                     + " origin: " + (gap.Origin == null ? "unknown" : gap.Origin.Value.ToString()) + "\n");

@@ -11,10 +11,10 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
-    //◇ Meaning:
-    //◇   From:       A scripted window promise.
-    //◇   Warrants:   The line reached the capture port with a live cut and eligible failure class.
-    //◇   Excludes:   An actual window, frame, protection, obligation, job or shipping footage.
+    //◆ Meaning:
+    //◆   From:       A scripted window promise.
+    //◆   Warrants:   The line reached the capture port with a live cut and eligible failure class.
+    //◆   Excludes:   An actual window, frame, protection, obligation, job or shipping footage.
     //◇ Assumption:
     //◇   Source:     The case's frozen evidence policy.
     //◇   Fact:       The arranged failure class requests Required FailureVideo.
@@ -37,9 +37,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         internal RecordedBoundary[] Boundaries() { return _boundaries.ToArray(); }
 
-        //◇ Meaning:
-        //◇   From:       PromisedFailureWindows.
-        //◇   Warrants:   Only eligible requests whose cut was still live. Other attempts remain visible in Boundaries.
+        //◆ Meaning:
+        //◆   From:       PromisedFailureWindows.
+        //◆   Warrants:   Only eligible requests whose cut was still live. Other attempts remain visible in Boundaries.
         internal RecordedBoundary[] PromisedFailureWindows() { return _promised.ToArray(); }
 
         public CaptureAnswer RecordCommandBoundary(CommandReference command, BoundaryPhase phase,

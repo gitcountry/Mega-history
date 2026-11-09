@@ -7,10 +7,10 @@ using Mega.BrowserAutomation.Operates_BrowserSessions;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
-    //◇ Meaning:
-    //◇   From:       Recorded scripted requests.
-    //◇   Warrants:   What the subject dispatched. Intervention throws when called.
-    //◇   Excludes:   Actual browser activity, issuance or effect.
+    //◆ Meaning:
+    //◆   From:       Recorded scripted requests.
+    //◆   Warrants:   What the subject dispatched. Intervention throws when called.
+    //◆   Excludes:   Actual browser activity, issuance or effect.
     internal sealed class ScriptedBrowserEffects : IBrowserEffects
     {
         private readonly List<PerformRequest> _requests = new List<PerformRequest>();

@@ -59,9 +59,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆ Invariant:    Pending, a partial read or an expired pass ends the current quiet interval. The queued
         //◆               successor keeps its place until it takes Run. Per-pass budget and idle expiry cannot expire,
         //◆               abandon or reclassify a job.
-        //◇ Meaning:
-        //◇   From:       Coalesced.
-        //◇   Warrants:   A holder and its queued successor already exist, so this worker owes no dispatch.
+        //◆ Meaning:
+        //◆   From:       Coalesced.
+        //◆   Warrants:   A holder and its queued successor already exist, so this worker owes no dispatch.
         //◇ Reason:
         //◇   Choice:     Keep retrying an expired pass.
         //◇   Because:    Deployment bounds each pass without supplying a job deadline. The unowned shipping worker also
@@ -75,10 +75,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     new MonotonicCut(_time.GetTimestamp(), _passBudget)), CancellationToken.None);
                 if (pass == null) return WorkerDrain.Unavailable;
                 if (pass.NativeCustodyOwed) custody = true;
-                //◇ Meaning:
-                //◇   From:       Unavailable with zero visited executions.
-                //◇   Warrants:   A request or exclusion could not be taken.
-                //◇   Excludes:   A reached execution whose work is durably blocked.
+                //◆ Meaning:
+                //◆   From:       Unavailable with zero visited executions.
+                //◆   Warrants:   A request or exclusion could not be taken.
+                //◆   Excludes:   A reached execution whose work is durably blocked.
                 if (pass.Standing == DispatchStanding.Cancelled
                     || (pass.Standing == DispatchStanding.Unavailable && pass.Visited == 0))
                     return WorkerDrain.Unavailable;
@@ -127,11 +127,11 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◇   Because:    Settled executions keep their names and accepted work can add names. A retried prefix cannot
         //◇               enter a baseline, and the settled count includes old settlements rather than only fresh
         //◇               progress.
-        //◇ Meaning:
-        //◇   From:       A changed page count in an eligible census.
-        //◇   Warrants:   The kicked target contributes a visit per page, so the changed count can delay idle exit by a
-        //◇               census.
-        //◇   Excludes:   Aborted traversals whose counts are discarded.
+        //◆ Meaning:
+        //◆   From:       A changed page count in an eligible census.
+        //◆   Warrants:   The kicked target contributes a visit per page, so the changed count can delay idle exit by a
+        //◆               census.
+        //◆   Excludes:   Aborted traversals whose counts are discarded.
         private bool Quieted()
         {
             bool trustworthy = !_untrusted && _pending == 0;

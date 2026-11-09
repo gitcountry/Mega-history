@@ -11,10 +11,10 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
-    //◇ Meaning:
-    //◇   From:       Submissions to this fake sink.
-    //◇   Warrants:   What the line submitted and in which order. Continue and terminal are independent literals.
-    //◇   Excludes:   Real record writes, lifecycle policy, accepted summaries, soft counts or durable terminal.
+    //◆ Meaning:
+    //◆   From:       Submissions to this fake sink.
+    //◆   Warrants:   What the line submitted and in which order. Continue and terminal are independent literals.
+    //◆   Excludes:   Real record writes, lifecycle policy, accepted summaries, soft counts or durable terminal.
     internal sealed class ScriptedLineFactRecording : ILineFactRecording
     {
         private readonly List<RecordedAdmission> _admissions = new List<RecordedAdmission>();
@@ -73,9 +73,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             if (stored != null && !SameCanonicalAdmission(stored, command))
                 return Written(FactWriteStatus.Conflict, null);
             FactWriteStatus status = stored != null ? FactWriteStatus.Existing : Next(_admitStatuses);
-            //◇ Meaning:
-            //◇   From:       Scripted uncertain admission.
-            //◇   Warrants:   The fake stores the write and loses its reply. An identical retry converges to Existing.
+            //◆ Meaning:
+            //◆   From:       Scripted uncertain admission.
+            //◆   Warrants:   The fake stores the write and loses its reply. An identical retry converges to Existing.
             if (status == FactWriteStatus.Committed || status == FactWriteStatus.Existing
                 || status == FactWriteStatus.Uncertain)
             {
@@ -158,10 +158,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return new FactWriteAnswer(Next(_participantStatuses), RecordFault.None, null);
         }
 
-        //◇ Meaning:
-        //◇   From:       Recorded fault notifications.
-        //◇   Warrants:   Exact errors and positions in the submission order, including duplicates.
-        //◇   Excludes:   The real owner's category or transient fault standing.
+        //◆ Meaning:
+        //◆   From:       Recorded fault notifications.
+        //◆   Warrants:   Exact errors and positions in the submission order, including duplicates.
+        //◆   Excludes:   The real owner's category or transient fault standing.
         public void RememberFault(System.Exception error, LifecycleFaultStep? step)
         {
             _order++;

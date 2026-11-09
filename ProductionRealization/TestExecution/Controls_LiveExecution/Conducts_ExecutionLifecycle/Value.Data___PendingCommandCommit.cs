@@ -36,10 +36,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             Handoff = handoff;
             Decision = decision;
         }
-        //◇ Meaning:
-        //◇   From:       A nonzero BoundarySequence.
-        //◇   Warrants:   This retained write observes that original loss. Its eventual acceptance advances only that
-        //◇               loss's cursor.
+        //◆ Meaning:
+        //◆   From:       A nonzero BoundarySequence.
+        //◆   Warrants:   This retained write observes that original loss. Its eventual acceptance advances only that
+        //◆               loss's cursor.
         internal long BoundarySequence { get; }
         internal PendingCommandKind Kind { get; }
         internal ActivationSnapshot Activation { get; }
@@ -67,18 +67,18 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         { Gap = gap; }
         internal UnassignedDiagnostics Payload { get; }
         internal GapFact Gap { get; }
-        //◇ Meaning:
-        //◇   From:       The highest sequence in Payload or zero.
-        //◇   Warrants:   A positive value acknowledges that producer span. Counter-only coverage and a gap do not
-        //◇               advance the cursor.
+        //◆ Meaning:
+        //◆   From:       The highest sequence in Payload or zero.
+        //◆   Warrants:   A positive value acknowledges that producer span. Counter-only coverage and a gap do not
+        //◆               advance the cursor.
         internal long LastSequence { get; }
     }
 
-    //◇ Meaning:
-    //◇   From:       One browser diagnostics coverage reading.
-    //◇   Warrants:   Observer-wide totals with their exactness and collection standing. CallbacksActing is a live
-    //◇               gauge.
-    //◇   Excludes:   Per-session totals or adding readings together.
+    //◆ Meaning:
+    //◆   From:       One browser diagnostics coverage reading.
+    //◆   Warrants:   Observer-wide totals with their exactness and collection standing. CallbacksActing is a live
+    //◆               gauge.
+    //◆   Excludes:   Per-session totals or adding readings together.
     //◇ Reason:
     //◇   Choice:     Keep six values from the last acknowledged coverage.
     //◇   Because:    They detect unchanged coverage without retaining diagnostic event text.

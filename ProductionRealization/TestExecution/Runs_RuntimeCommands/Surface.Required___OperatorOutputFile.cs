@@ -9,9 +9,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     internal interface IOperatorOutputFile
     {
-        //◇ Meaning:
-        //◇   From:       Written.
-        //◇   Warrants:   A complete no-replace move was observed within the original cut.
+        //◆ Meaning:
+        //◆   From:       Written.
+        //◆   Warrants:   A complete no-replace move was observed within the original cut.
         //◆ Duty:
         //◆   Actor:      Destination owner.
         //◆   Do:         Keep partial owned scratch for Retire and preserve a complete move observed late.

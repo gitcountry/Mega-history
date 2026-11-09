@@ -9,10 +9,10 @@ using Mega.TestExecution.Controls_OwnedProcesses;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
-    //◇ Meaning:
-    //◇   From:       Scripted establishment and ending.
-    //◇   Warrants:   Requests to this session substitute. Unexpected retirement throws.
-    //◇   Excludes:   Provider effects, issuance or an actual browser process.
+    //◆ Meaning:
+    //◆   From:       Scripted establishment and ending.
+    //◆   Warrants:   Requests to this session substitute. Unexpected retirement throws.
+    //◆   Excludes:   Provider effects, issuance or an actual browser process.
     internal sealed class ScriptedBrowserSessions : IBrowserSessions
     {
         private readonly List<EstablishSessionRequest> _establishments = new List<EstablishSessionRequest>();

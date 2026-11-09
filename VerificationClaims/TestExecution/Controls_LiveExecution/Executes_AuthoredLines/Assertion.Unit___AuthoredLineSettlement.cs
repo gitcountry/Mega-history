@@ -20,10 +20,10 @@ using Mega.Tests.TestFacilities.Controls_TestTime;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
-    //◇ Meaning:
-    //◇   From:       The real line Protocol, State and pure rules over scripted ports.
-    //◇   Warrants:   This unit's own forwarding and settlement order.
-    //◇   Excludes:   Real record writes, browser effects, capture windows, accepted summaries or shipping joins.
+    //◆ Meaning:
+    //◆   From:       The real line Protocol, State and pure rules over scripted ports.
+    //◆   Warrants:   This unit's own forwarding and settlement order.
+    //◆   Excludes:   Real record writes, browser effects, capture windows, accepted summaries or shipping joins.
     public sealed class AuthoredLineSettlementTest
     {
         private const string ExecutionId = "exec-1";
@@ -193,11 +193,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                     ImmutableArray<string>.Empty, attributeName));
         }
 
-        //◇ Meaning:
-        //◇   From:       Accepted pure-read facts for exact text, empty and absent attributes.
-        //◇   Warrants:   Only a passed pure read returns its own observed value. The request carries its exact read
-        //◇               mode and attribute without polling.
-        //◇   Excludes:   A value inferred from status or text alone.
+        //◆ Meaning:
+        //◆   From:       Accepted pure-read facts for exact text, empty and absent attributes.
+        //◆   Warrants:   Only a passed pure read returns its own observed value. The request carries its exact read
+        //◆               mode and attribute without polling.
+        //◆   Excludes:   A value inferred from status or text alone.
         [Fact]
         public void Run_ReturnsThePureReadsOwnObservedValueFromItsAcceptedFact_KeepingEmptyAndAbsentApart()
         {
@@ -264,10 +264,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(before + 2, world.Effects.Requests().Length);
         }
 
-        //◇ Meaning:
-        //◇   From:       Recorded requests for property verification and refused twins.
-        //◇   Warrants:   Accepted single-observation, comparison and polarity reach the property request. Misplaced
-        //◇               input is recorded as a local refusal with no dispatch or issuance.
+        //◆ Meaning:
+        //◆   From:       Recorded requests for property verification and refused twins.
+        //◆   Warrants:   Accepted single-observation, comparison and polarity reach the property request. Misplaced
+        //◆               input is recorded as a local refusal with no dispatch or issuance.
         [Fact]
         public void Run_KeepsTheVerificationInputsOnAPropertyVerification_AndNeverDispatchesThemElsewhere()
         {
@@ -304,10 +304,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal("Payroll.QuickEntry", Assert.Single(issued.ExpectedValues));
         }
 
-        //◇ Meaning:
-        //◇   From:       Following verification requests before and after point, timeout set and reset.
-        //◇   Warrants:   The point enables one observation without changing timeout. Valid set and reset clear it, and
-        //◇               refused settings preserve it.
+        //◆ Meaning:
+        //◆   From:       Following verification requests before and after point, timeout set and reset.
+        //◆   Warrants:   The point enables one observation without changing timeout. Valid set and reset clear it, and
+        //◆               refused settings preserve it.
         [Fact]
         public void Run_SetsAndClearsTheVerificationPointAsASetting_WithoutTouchingTheOperationBudget()
         {
@@ -359,10 +359,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(LineStatus.Passed, world.Run("r-point-3",
                 Line(CommandIntent.SetVerificationPoint, authoredId: "14", command: "SetVerificationPoint",
                     target: "")).Status);
-            //◇ Meaning:
-            //◇   From:       The fake's literal Continue.
-            //◇   Warrants:   The refused setting presents FailedContinue in this unit.
-            //◇   Excludes:   The real policy's classification or Stop election.
+            //◆ Meaning:
+            //◆   From:       The fake's literal Continue.
+            //◆   Warrants:   The refused setting presents FailedContinue in this unit.
+            //◆   Excludes:   The real policy's classification or Stop election.
             Assert.Equal(LineStatus.FailedContinue, world.Run("r-refused",
                 Line(CommandIntent.SetOperationTimeout, authoredId: "15", command: "SetOperationTimeout",
                     target: "", operationTimeout: TimeSpan.Zero)).Status);
@@ -372,10 +372,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(TimeSpan.FromSeconds(5), world.Effects.Requests().Last().Cut.Bound);
         }
 
-        //◇ Meaning:
-        //◇   From:       Actual cuts and request counts received by the provider fake.
-        //◇   Warrants:   The verification timeout is line-local. The next line and neutral visibility use ambient
-        //◇               budget, and invalid overrides never dispatch.
+        //◆ Meaning:
+        //◆   From:       Actual cuts and request counts received by the provider fake.
+        //◆   Warrants:   The verification timeout is line-local. The next line and neutral visibility use ambient
+        //◆               budget, and invalid overrides never dispatch.
         [Fact]
         public void Run_GivesAVerificationWaitItsOwnStatedBudget_WithoutDisturbingTheAmbientOneOrTheDeadline()
         {
@@ -427,10 +427,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 TimeSpan.Zero })
             {
                 int before = world.Effects.Requests().Length;
-                //◇ Meaning:
-                //◇   From:       The fake's Continue decision for an accepted refusal fact.
-                //◇   Warrants:   The observed FailedContinue status.
-                //◇   Excludes:   A real outcome rule decision.
+                //◆ Meaning:
+                //◆   From:       The fake's Continue decision for an accepted refusal fact.
+                //◆   Warrants:   The observed FailedContinue status.
+                //◆   Excludes:   A real outcome rule decision.
                 Assert.Equal(LineStatus.FailedContinue, world.Run("r-bad-" + rejected.Ticks,
                     Overriding(waiting, rejected)).Status);
                 Assert.Equal(before, world.Effects.Requests().Length);
@@ -440,9 +440,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(TimeSpan.FromSeconds(5), world.Effects.Requests().Last().Cut.Bound);
         }
 
-        //◇ Meaning:
-        //◇   From:       A stated wait timeout longer than the remaining execution cut.
-        //◇   Warrants:   The provider receives only that remainder.
+        //◆ Meaning:
+        //◆   From:       A stated wait timeout longer than the remaining execution cut.
+        //◆   Warrants:   The provider receives only that remainder.
         [Fact]
         public void Run_BoundsAStatedWaitBudgetByTheOriginalExecutionDeadline_NeverByTheAuthoredNumber()
         {
@@ -466,10 +466,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 line.SingleObservationRequested, line.Match, line.Negated);
         }
 
-        //◇ Meaning:
-        //◇   From:       Scripted lost provider or issuance replies and exact re-ask.
-        //◇   Warrants:   One attempt, no repeated provider call and healthy progress by a distinct successor.
-        //◇   Excludes:   Native issuance or effect execution.
+        //◆ Meaning:
+        //◆   From:       Scripted lost provider or issuance replies and exact re-ask.
+        //◆   Warrants:   One attempt, no repeated provider call and healthy progress by a distinct successor.
+        //◆   Excludes:   Native issuance or effect execution.
         [Fact]
         public void Run_RetainsOneExactAttemptAfterLostIssuanceOrResultReply()
         {
@@ -532,17 +532,17 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(2, world.Facts.Results().Length);
             Assert.Equal("issued-act", world.Facts.Results()[1].AttemptId);
             Assert.Equal(ObjectiveResultKind.Succeeded, world.Facts.Results()[1].Result.Kind);
-            //◇ Meaning:
-            //◇   From:       Untouched record-read fake.
-            //◇   Warrants:   The answered ordinary paths did not rescan history.
+            //◆ Meaning:
+            //◆   From:       Untouched record-read fake.
+            //◆   Warrants:   The answered ordinary paths did not rescan history.
             Assert.Equal(0, world.Read.ActivationReads);
             Assert.Equal(0, world.Read.OpenedCommandReaders);
         }
 
-        //◇ Meaning:
-        //◇   From:       Unavailable, uncertain and refused append replies.
-        //◇   Warrants:   This unit retains original facts for retry without repeating provider work.
-        //◇   Excludes:   Continuation, soft count or terminal election.
+        //◆ Meaning:
+        //◆   From:       Unavailable, uncertain and refused append replies.
+        //◆   Warrants:   This unit retains original facts for retry without repeating provider work.
+        //◆   Excludes:   Continuation, soft count or terminal election.
         [Fact]
         public void SettleOwed_RetriesOriginalFactsWithoutNewProviderCalls()
         {
@@ -632,10 +632,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(2, refusing.Facts.Admissions().Length);
         }
 
-        //◇ Meaning:
-        //◇   From:       The exact cause and raw uncertainty submitted to the sink.
-        //◇   Warrants:   The line preserves the provider's original observed cause before its command fact.
-        //◇   Excludes:   Lifecycle outcome policy or summary.
+        //◆ Meaning:
+        //◆   From:       The exact cause and raw uncertainty submitted to the sink.
+        //◆   Warrants:   The line preserves the provider's original observed cause before its command fact.
+        //◆   Excludes:   Lifecycle outcome policy or summary.
         [Fact]
         public void Run_ForwardsOriginalObservedCauseToLifecycleFactOwner()
         {
@@ -711,10 +711,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(UncertaintyKind.ProviderLost, unread.Facts.Uncertainties()[0].Uncertainty);
         }
 
-        //◇ Meaning:
-        //◇   From:       A scripted throw on the reached start boundary.
-        //◇   Warrants:   The admitted operation still runs once and settles, and the original sink receives the defect.
-        //◇               An ordinary Unavailable reply would not discriminate the throwing path.
+        //◆ Meaning:
+        //◆   From:       A scripted throw on the reached start boundary.
+        //◆   Warrants:   The admitted operation still runs once and settles, and the original sink receives the defect.
+        //◆               An ordinary Unavailable reply would not discriminate the throwing path.
         [Fact]
         public void Run_PerformsAndSettlesTheAdmittedLineWhenItsStartBoundaryThrows()
         {
@@ -737,9 +737,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal("issued-act", world.Facts.Results()[1].AttemptId);
             Assert.Empty(world.Facts.Uncertainties());
 
-            //◇ Meaning:
-            //◇   From:       A single ordered fault submission before settlement.
-            //◇   Warrants:   The reached error, original object and exact step, rather than a silent catch.
+            //◆ Meaning:
+            //◆   From:       A single ordered fault submission before settlement.
+            //◆   Warrants:   The reached error, original object and exact step, rather than a silent catch.
             Assert.Single(world.Facts.Faults());
             RecordedFault notified = world.Facts.Faults()[0];
             Assert.Same(defect, notified.Error);
@@ -785,9 +785,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 command: "EnterText", target: "#field", protectedValue: "hunter2"), later);
             Assert.Equal(LineStatus.Passed, redriven.Status);
             Assert.Equal(4, frozen.Capture.Boundaries().Length);
-            //◇ Meaning:
-            //◇   From:       The later sink received the repeated proposal but no fault or result.
-            //◇   Warrants:   It had an opportunity to be called and did not replace the original owner.
+            //◆ Meaning:
+            //◆   From:       The later sink received the repeated proposal but no fault or result.
+            //◆   Warrants:   It had an opportunity to be called and did not replace the original owner.
             Assert.Single(later.Admissions());
             Assert.Empty(later.Faults());
             Assert.Empty(later.Results());
@@ -796,10 +796,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(2, frozen.Facts.Results().Length);
         }
 
-        //◇ Meaning:
-        //◇   From:       A scripted throw after provider work under REQ-047.
-        //◇   Warrants:   The already performed result or uncertainty, attribution and cause still settle without
-        //◇               repeating the provider. A start-boundary case cannot establish this order.
+        //◆ Meaning:
+        //◆   From:       A scripted throw after provider work under REQ-047.
+        //◆   Warrants:   The already performed result or uncertainty, attribution and cause still settle without
+        //◆               repeating the provider. A start-boundary case cannot establish this order.
         [Fact]
         public void Run_RetainsThePerformedResultAndAttributionWhenItsEndBoundaryThrows()
         {
@@ -853,11 +853,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(BoundaryPhase.EndFailed, lost.Capture.Boundaries()[3].Phase);
         }
 
-        //◇ Meaning:
-        //◇   From:       The cancelling and exhausted-memory capture throws.
-        //◇   Warrants:   Cancellation is contained to the call. Exhausted memory propagates without an invented result
-        //◇               or notification.
-        //◇   Excludes:   Observation of fatal CLR failures.
+        //◆ Meaning:
+        //◆   From:       The cancelling and exhausted-memory capture throws.
+        //◆   Warrants:   Cancellation is contained to the call. Exhausted memory propagates without an invented result
+        //◆               or notification.
+        //◆   Excludes:   Observation of fatal CLR failures.
         [Fact]
         public void Run_ContainsACancellingCaptureBoundaryAndPropagatesAnExhaustedMemoryOne()
         {
@@ -895,10 +895,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Empty(exhausted.Facts.Uncertainties());
         }
 
-        //◇ Meaning:
-        //◇   From:       The provider's named loss compared with unmatched sequences.
-        //◇   Warrants:   Only positive exact associations are retained. A later named association displaces the earlier
-        //◇               pair.
+        //◆ Meaning:
+        //◆   From:       The provider's named loss compared with unmatched sequences.
+        //◆   Warrants:   Only positive exact associations are retained. A later named association displaces the earlier
+        //◆               pair.
         [Fact]
         public void AttributedCommand_ReportsActualLossOwnerAndLeavesUnassignedTailUnknown()
         {
@@ -926,9 +926,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Null(world.Subject.AttributedCommand(4));
             Assert.Null(world.Subject.AttributedCommand(0));
             Assert.Null(world.Subject.AttributedCommand(9));
-            //◇ Meaning:
-            //◇   From:       Named sequence absent from the scripted stream.
-            //◇   Warrants:   No forwarded loss detail, while the provider's exact association remains known.
+            //◆ Meaning:
+            //◆   From:       Named sequence absent from the scripted stream.
+            //◆   Warrants:   No forwarded loss detail, while the provider's exact association remains known.
             Assert.Empty(world.Facts.Participants());
 
             world.Effects.Script(Concluded(ObjectiveResultKind.Succeeded, true));
@@ -946,10 +946,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Null(world.Subject.AttributedCommand(3));
         }
 
-        //◇ Meaning:
-        //◇   From:       The scripted line settlement of a representable out-of-range setting.
-        //◇   Warrants:   An admitted recorded local failure without dispatch, fabricated issuance or ambient change.
-        //◇               Pure preparation alone would only establish refusal.
+        //◆ Meaning:
+        //◆   From:       The scripted line settlement of a representable out-of-range setting.
+        //◆   Warrants:   An admitted recorded local failure without dispatch, fabricated issuance or ambient change.
+        //◆               Pure preparation alone would only establish refusal.
         [Fact]
         public void Run_AdmitsAndRecordsAnOutOfRangeAuthoredTimeoutWithoutDispatchOrAmbientChange()
         {
@@ -1029,10 +1029,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal("9", world.Facts.Admissions()[5].Command.Meaning.TimeoutSource);
         }
 
-        //◇ Meaning:
-        //◇   From:       The request and settlement for a read-only verification.
-        //◇   Warrants:   A null attempt with read and poll observations still carried. The scripted case distinguishes
-        //◇               this from a state-changing issuance path.
+        //◆ Meaning:
+        //◆   From:       The request and settlement for a read-only verification.
+        //◆   Warrants:   A null attempt with read and poll observations still carried. The scripted case distinguishes
+        //◆               this from a state-changing issuance path.
         [Fact]
         public void Run_PerformsReadOnlyVerificationWithoutIssuanceAndKeepsItsProviderWork()
         {
@@ -1134,11 +1134,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Null(waiting.Capture.Boundaries()[3].TriggerClass);
         }
 
-        //◇ Meaning:
-        //◇   From:       Scripted Owed and Retired reader answers.
-        //◇   Warrants:   The exact reader remains in custody until its own Retired. Authored work can continue while
-        //◇               only close is owed, with no new reader over it.
-        //◇   Excludes:   An observed native handle, OS stall or real record retirement.
+        //◆ Meaning:
+        //◆   From:       Scripted Owed and Retired reader answers.
+        //◆   Warrants:   The exact reader remains in custody until its own Retired. Authored work can continue while
+        //◆               only close is owed, with no new reader over it.
+        //◆   Excludes:   An observed native handle, OS stall or real record retirement.
         [Fact]
         public void SettleOwed_KeepsUnretiredReaderCustodyUntilItsOwnRetiredAnswer()
         {
@@ -1159,9 +1159,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(1, world.Read.ActivationReads);
             Assert.Equal(1, world.Read.OpenedCommandReaders);
             Assert.Equal(1, world.Read.ReaderCloses);
-            //◇ Meaning:
-            //◇   From:       A complete prefix whose reader remains owed.
-            //◇   Warrants:   The read still establishes absence of stored issuance.
+            //◆ Meaning:
+            //◆   From:       A complete prefix whose reader remains owed.
+            //◆   Warrants:   The read still establishes absence of stored issuance.
             Assert.Single(world.Facts.Uncertainties());
             RecordedUncertainty first = world.Facts.Uncertainties()[0];
             Assert.Equal(UncertaintyKind.DeliveryUnconfirmed, first.Uncertainty);
@@ -1170,9 +1170,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Single(world.Effects.Requests());
             Assert.Equal(2, world.Facts.Admissions().Length);
 
-            //◇ Meaning:
-            //◇   From:       A healthy successor while the first reader remains held.
-            //◇   Warrants:   Reader cleanup alone does not gate the next dispatch.
+            //◆ Meaning:
+            //◆   From:       A healthy successor while the first reader remains held.
+            //◆   Warrants:   Reader cleanup alone does not gate the next dispatch.
             world.Clock.Advance(TimeSpan.FromSeconds(1));
             world.Effects.Script(Concluded(ObjectiveResultKind.Succeeded, true));
             LineAnswer healthy = world.Run("r-3", Line(CommandIntent.Navigate, authoredId: "3", row: 3,
@@ -1200,11 +1200,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(1, world.Read.OpenedCommandReaders);
         }
 
-        //◇ Meaning:
-        //◇   From:       The scripted sink's accepted admission with a lost acknowledgement.
-        //◇   Warrants:   The equal re-ask resubmits the exact frozen admission and dispatches once under the original
-        //◇               line cut. A changed request conflicts and a later request progresses.
-        //◇   Excludes:   The real Record join.
+        //◆ Meaning:
+        //◆   From:       The scripted sink's accepted admission with a lost acknowledgement.
+        //◆   Warrants:   The equal re-ask resubmits the exact frozen admission and dispatches once under the original
+        //◆               line cut. A changed request conflicts and a later request progresses.
+        //◆   Excludes:   The real Record join.
         [Fact]
         public void Run_ReDrivesTheSameAdmissionAfterItsLostAcknowledgementWithoutASecondProposal()
         {
@@ -1270,10 +1270,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(2, world.Effects.Requests().Length);
         }
 
-        //◇ Meaning:
-        //◇   From:       An accepted result with scripted lost acknowledgement.
-        //◇   Warrants:   An equal re-ask presents the later acknowledged original fact. A changed request cannot retry
-        //◇               it, and nothing dispatches again.
+        //◆ Meaning:
+        //◆   From:       An accepted result with scripted lost acknowledgement.
+        //◆   Warrants:   An equal re-ask presents the later acknowledged original fact. A changed request cannot retry
+        //◆               it, and nothing dispatches again.
         [Fact]
         public void Run_PresentsTheAcknowledgedFactAfterItsLostResultAcknowledgement()
         {
@@ -1345,10 +1345,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(2, world.Effects.Requests().Length);
         }
 
-        //◇ Meaning:
-        //◇   From:       A definite pre-issuance conclusion compared with withdrawal before any work.
-        //◇   Warrants:   A real objective conclusion can be recorded without an issuance. Where no objective conclusion
-        //◇               was established, the line records uncertainty.
+        //◆ Meaning:
+        //◆   From:       A definite pre-issuance conclusion compared with withdrawal before any work.
+        //◆   Warrants:   A real objective conclusion can be recorded without an issuance. Where no objective conclusion
+        //◆               was established, the line records uncertainty.
         [Fact]
         public void Run_NamesNoAttemptAndInventsNoResultWithoutAnEstablishedIssuanceOrConclusion()
         {
@@ -1389,11 +1389,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal("r-4-attempt1", world.Effects.Requests()[2].Attempt.AttemptId);
         }
 
-        //◇ Meaning:
-        //◇   From:       Verification and neutral wait after the line's own expiry, with the execution cut still live.
-        //◇   Warrants:   The received execution cut bounds settlement and the end boundary. Only the verification's
-        //◇               requested failure class promises a window at the fake.
-        //◇   Excludes:   Actual retained footage. The fake requires a live cut and matching trigger.
+        //◆ Meaning:
+        //◆   From:       Verification and neutral wait after the line's own expiry, with the execution cut still live.
+        //◆   Warrants:   The received execution cut bounds settlement and the end boundary. Only the verification's
+        //◆               requested failure class promises a window at the fake.
+        //◆   Excludes:   Actual retained footage. The fake requires a live cut and matching trigger.
         [Fact]
         public void Run_SettlesAnExpiredVerificationOnTheExecutionBudgetAndCapturesItsFailure()
         {
@@ -1559,9 +1559,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Single(refused.Effects.Requests());
         }
 
-        //◇ Meaning:
-        //◇   From:       A settled poll at the original execution expiry.
-        //◇   Warrants:   No failure window is requested from that execution lapse.
+        //◆ Meaning:
+        //◆   From:       A settled poll at the original execution expiry.
+        //◆   Warrants:   No failure window is requested from that execution lapse.
         [Fact]
         public void Run_RetainsTheSettledPollWithoutAFailureWindow_WhenTheExecutionCutExpires()
         {
@@ -1603,10 +1603,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         }
 
 
-        //◇ Meaning:
-        //◇   From:       An already elapsed execution cut and a distinct still-live withdrawn caller.
-        //◇   Warrants:   The exact original cut and withdrawal reach the end boundary. Neither can obtain a window,
-        //◇               extend budget or dispatch again.
+        //◆ Meaning:
+        //◆   From:       An already elapsed execution cut and a distinct still-live withdrawn caller.
+        //◆   Warrants:   The exact original cut and withdrawal reach the end boundary. Neither can obtain a window,
+        //◆               extend budget or dispatch again.
         [Fact]
         public void Run_NeverExtendsOrUnwithdrawsTheEndingBeyondTheReceivedExecutionCut()
         {
@@ -1659,10 +1659,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Single(withdrawn.Effects.Requests());
         }
 
-        //◇ Meaning:
-        //◇   From:       Definitively refused admission and a distinct successor.
-        //◇   Warrants:   The refused request is stable on exact re-ask, permits no provider work and does not consume
-        //◇               the next ordinal.
+        //◆ Meaning:
+        //◆   From:       Definitively refused admission and a distinct successor.
+        //◆   Warrants:   The refused request is stable on exact re-ask, permits no provider work and does not consume
+        //◆               the next ordinal.
         [Fact]
         public void Run_AnswersADefinitivelyRefusedAdmissionStablyAndAdmitsTheNextRequest()
         {
@@ -1715,10 +1715,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 protectedValue: "value");
         }
 
-        //◇ Meaning:
-        //◇   From:       The scripted existing result.
-        //◇   Warrants:   Present its exact stored conclusion and accepted terminal without writing or repeating the
-        //◇               provider.
+        //◆ Meaning:
+        //◆   From:       The scripted existing result.
+        //◆   Warrants:   Present its exact stored conclusion and accepted terminal without writing or repeating the
+        //◆               provider.
         [Fact]
         public void Run_PresentsTheStoredConclusionForAnExistingResultWithoutWritingOrReplaying()
         {
@@ -1752,10 +1752,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(3, world.Facts.Admissions().Length);
         }
 
-        //◇ Meaning:
-        //◇   From:       Unavailable prefix followed by a readable exact stored command.
-        //◇   Warrants:   An equal re-ask reads again and presents the result without new admission, append, dispatch or
-        //◇               capture emission.
+        //◆ Meaning:
+        //◆   From:       Unavailable prefix followed by a readable exact stored command.
+        //◆   Warrants:   An equal re-ask reads again and presents the result without new admission, append, dispatch or
+        //◆               capture emission.
         [Fact]
         public void Run_ReReadsTheStoredConclusionOnAnEqualRequestAfterAnUnavailablePrefix()
         {
@@ -1803,10 +1803,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(2, world.Effects.Requests().Length);
         }
 
-        //◇ Meaning:
-        //◇   From:       Stored success and failure with owed reader close.
-        //◇   Warrants:   No failure footage is requested for presentation. The stored status remains available and an
-        //◇               accepted terminal forces Stop.
+        //◆ Meaning:
+        //◆   From:       Stored success and failure with owed reader close.
+        //◆   Warrants:   No failure footage is requested for presentation. The stored status remains available and an
+        //◆               accepted terminal forces Stop.
         [Fact]
         public void Run_RequestsNoFailureFootageWhenPresentingAStoredConclusion()
         {

@@ -16,9 +16,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
 {
     public sealed class RecordedRunControlTest
     {
-        //◇ Meaning:
-        //◇   From:       Identical, changed and foreign activation twins on the live box.
-        //◇   Warrants:   Exact retry and the distinct refusal gates before additional effect work.
+        //◆ Meaning:
+        //◆   From:       Identical, changed and foreign activation twins on the live box.
+        //◆   Warrants:   Exact retry and the distinct refusal gates before additional effect work.
         [Fact]
         public void Activate_RejectsConflictingOrForeignRequestsBeforeAnyEffect()
         {
@@ -85,10 +85,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
             }
         }
 
-        //◇ Meaning:
-        //◇   From:       A real issuance gate and a scripted effect reply loss.
-        //◇   Warrants:   The same public request retains one issuance and reports its original uncertainty.
-        //◇   Excludes:   Native effect execution.
+        //◆ Meaning:
+        //◆   From:       A real issuance gate and a scripted effect reply loss.
+        //◆   Warrants:   The same public request retains one issuance and reports its original uncertainty.
+        //◆   Excludes:   Native effect execution.
         [Fact]
         public void Execute_ProtectsBeforeDispatchAndNeverRepeatsUncertainEffects()
         {
@@ -121,9 +121,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                 Assert.Equal(first.Status, retry.Status);
                 Assert.Equal(LineStatus.Unestablished, retry.Status);
 
-                //◇ Meaning:
-                //◇   From:       The real uncertainty row.
-                //◇   Warrants:   The issued operation's scripted delivery and unobserved completion remain distinct.
+                //◆ Meaning:
+                //◆   From:       The real uncertainty row.
+                //◆   Warrants:   The issued operation's scripted delivery and unobserved completion remain distinct.
                 ImmutableArray<RecordedCommand> facts = world.ReadCommandFacts();
                 var uncertain = new System.Collections.Generic.List<RecordedCommand>();
                 for (int at = 0; at < facts.Length; at++)
@@ -138,16 +138,16 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
             }
         }
 
-        //◇ Meaning:
-        //◇   From:       Typed read and retry after a withheld durable acknowledgement.
-        //◇   Warrants:   The original cause and terminal survive a later retry without another physical append.
+        //◆ Meaning:
+        //◆   From:       Typed read and retry after a withheld durable acknowledgement.
+        //◆   Warrants:   The original cause and terminal survive a later retry without another physical append.
         [Fact]
         public void End_PreservesOriginalTerminalFactsAcrossUncertainDurability()
         {
-            //◇ Meaning:
-            //◇   From:       This controlled foreground retry.
-            //◇   Warrants:   Real record append, read and close with one clock domain.
-            //◇   Excludes:   Autonomous timer delivery or native elapsed progress.
+            //◆ Meaning:
+            //◆   From:       This controlled foreground retry.
+            //◆   Warrants:   Real record append, read and close with one clock domain.
+            //◆   Excludes:   Autonomous timer delivery or native elapsed progress.
             var clock = new UndeliveredTimerClock();
             using (var world = new LiveExecutionArrangement("end", "invocation-1", clock))
             {
@@ -177,10 +177,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                 Assert.True(first.Blockers.Contains(ReleaseBlocker.TerminalOwed));
                 Assert.True(first.Blockers.Contains(ReleaseBlocker.WritersOwed));
 
-                //◇ Meaning:
-                //◇   From:       A typed read while the public answer stays owed.
-                //◇   Warrants:   Durable cause and terminal.
-                //◇   Excludes:   Receipt of the original acknowledgement.
+                //◆ Meaning:
+                //◆   From:       A typed read while the public answer stays owed.
+                //◆   Warrants:   Durable cause and terminal.
+                //◆   Excludes:   Receipt of the original acknowledgement.
                 string causeIdentity = world.Commands.TargetIdentity;
                 Assert.NotNull(causeIdentity);
                 ImmutableArray<RecordedCommand> durableRows =
@@ -209,9 +209,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                 Assert.Equal(durable.Observed.ReceiptTick, retry.Terminal.Observed.ReceiptTick);
                 Assert.Equal(durable.Observed.ClockDomain, retry.Terminal.Observed.ClockDomain);
 
-                //◇ Meaning:
-                //◇   From:       Existing answers for the exact cause and one matching physical row.
-                //◇   Warrants:   The retry converged. Sealing and handoff have different identities.
+                //◆ Meaning:
+                //◆   From:       Existing answers for the exact cause and one matching physical row.
+                //◆   Warrants:   The retry converged. Sealing and handoff have different identities.
                 ImmutableArray<FactWriteStatus> real = world.Commands.TargetRealStatuses;
                 Assert.True(real.Length >= 2);
                 for (int at = 1; at < real.Length; at++) Assert.Equal(FactWriteStatus.Existing, real[at]);
@@ -228,10 +228,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
             }
         }
 
-        //◇ Meaning:
-        //◇   From:       Scripted retirement Owed then Retired, with kick held Busy.
-        //◇   Warrants:   The live box waits for foreground retirement and can release with the kick unadmitted.
-        //◇   Excludes:   Native process custody, actual queued video or the next runner test.
+        //◆ Meaning:
+        //◆   From:       Scripted retirement Owed then Retired, with kick held Busy.
+        //◆   Warrants:   The live box waits for foreground retirement and can release with the kick unadmitted.
+        //◆   Excludes:   Native process custody, actual queued video or the next runner test.
         [Fact]
         public void AwaitRelease_WaitsForNativeCustodyButNotQueuedMedia()
         {
@@ -268,18 +268,18 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
 
                 Assert.Equal(ReleaseStatus.Released, released.Status);
                 Assert.Empty(released.Blockers);
-                //◇ Meaning:
-                //◇   From:       One accepted handoff response and a Busy kick.
-                //◇   Warrants:   The case observed a real Record response and no admitted dispatch.
+                //◆ Meaning:
+                //◆   From:       One accepted handoff response and a Busy kick.
+                //◆   Warrants:   The case observed a real Record response and no admitted dispatch.
                 Assert.Equal(KickStatus.Busy, world.Kick.Standing);
                 Assert.True(world.Kick.Calls > 0);
                 Assert.Equal(1, world.Commands.BoundHandoffCount);
             }
         }
 
-        //◇ Meaning:
-        //◇   From:       An observed release after removing a collaborator's scripted hold.
-        //◇   Warrants:   Owned ending progress without another End or release call.
+        //◆ Meaning:
+        //◆   From:       An observed release after removing a collaborator's scripted hold.
+        //◆   Warrants:   Owned ending progress without another End or release call.
         [Fact]
         public void Release_ProgressesAutonomouslyWithoutAnotherPublicCall()
         {
@@ -302,11 +302,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                 Assert.True(world.Sessions.OwedRetirementDelivered);
                 string causeIdentity = first.Terminal.Basis.FactId;
 
-                //◇ Meaning:
-                //◇   From:       A later bounded probe with both a handoff in its prefix and a deny-write open.
-                //◇   Warrants:   The owner's autonomous pass reached release. A writer-excluded probe alone can scan a
-                //◇               prefix that predates the handoff.
-                //◇   Excludes:   A public End, Execute, AwaitRelease or Retire driving the observed progress.
+                //◆ Meaning:
+                //◆   From:       A later bounded probe with both a handoff in its prefix and a deny-write open.
+                //◆   Warrants:   The owner's autonomous pass reached release. A writer-excluded probe alone can scan a
+                //◆               prefix that predates the handoff.
+                //◆   Excludes:   A public End, Execute, AwaitRelease or Retire driving the observed progress.
                 ReleaseRead released = null;
                 ReleaseRead frozenBeforeHandoff = null;
                 for (int attempt = 0; attempt < 200; attempt++)
@@ -326,9 +326,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                 Assert.NotNull(released.Handoff);
                 Assert.Equal(BasisKind.Lifecycle, released.Handoff.Terminal.Kind);
                 Assert.Equal(causeIdentity, released.Handoff.Terminal.FactId);
-                //◇ Meaning:
-                //◇   From:       A prior writer-excluded probe without a handoff.
-                //◇   Warrants:   Its prefix is shorter than the released probe's prefix.
+                //◆ Meaning:
+                //◆   From:       A prior writer-excluded probe without a handoff.
+                //◆   Warrants:   Its prefix is shorter than the released probe's prefix.
                 if (frozenBeforeHandoff != null)
                 {
                     Assert.NotNull(frozenBeforeHandoff.Commands);
@@ -342,9 +342,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
             }
         }
 
-        //◇ Meaning:
-        //◇   From:       Five submitted boundary shapes in the real typed record.
-        //◇   Warrants:   Distinct observations and participant birth identities without invented causal inference.
+        //◆ Meaning:
+        //◆   From:       Five submitted boundary shapes in the real typed record.
+        //◆   Warrants:   Distinct observations and participant birth identities without invented causal inference.
         [Fact]
         public void ObserveBoundary_PreservesExactBirthSessionOwnCloseAndUnknownLoss()
         {
@@ -414,11 +414,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
             }
         }
 
-        //◇ Meaning:
-        //◇   From:       The stop substitute's signal while lifecycle appends are held.
-        //◇   Warrants:   A timeout-port call carrying the lapse and currently unconfirmed terminal, independent of the
-        //◇               append hold.
-        //◇   Excludes:   Runner receipt, competing dispatch or first-answer arbitration.
+        //◆ Meaning:
+        //◆   From:       The stop substitute's signal while lifecycle appends are held.
+        //◆   Warrants:   A timeout-port call carrying the lapse and currently unconfirmed terminal, independent of the
+        //◆               append hold.
+        //◆   Excludes:   Runner receipt, competing dispatch or first-answer arbitration.
         [Fact]
         public void AnswerTimeout_IsFirstAnswerWinsWithoutWaitingForBlockedDispatchOrRecordIo()
         {
@@ -444,9 +444,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                 var lapsing = System.Threading.Tasks.Task.Run(
                     () => clock.Advance(System.TimeSpan.FromMinutes(20)));
 
-                //◇ Meaning:
-                //◇   From:       The observed stop-port call before release of the append barrier.
-                //◇   Warrants:   The timeout path did not wait for a handoff or kick.
+                //◆ Meaning:
+                //◆   From:       The observed stop-port call before release of the append barrier.
+                //◆   Warrants:   The timeout path did not wait for a handoff or kick.
                 Assert.True(world.ScriptStop.Answered.Wait(System.TimeSpan.FromSeconds(10)));
                 ScriptStopRequest notice = Assert.Single(world.ScriptStop.Requests);
                 Assert.Equal(0, world.Kick.Calls);
@@ -459,10 +459,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                 Assert.Equal(TerminalPersistence.Unconfirmed, notice.Notice.Persistence);
                 Assert.Null(notice.Notice.Terminal);
 
-                //◇ Meaning:
-                //◇   From:       One recorded port call across later ending passes.
-                //◇   Warrants:   The lifecycle did not request a second notice.
-                //◇   Excludes:   Delivery of either notice to a runner.
+                //◆ Meaning:
+                //◆   From:       One recorded port call across later ending passes.
+                //◆   Warrants:   The lifecycle did not request a second notice.
+                //◆   Excludes:   Delivery of either notice to a runner.
                 world.Commands.Held.Set();
                 Assert.True(lapsing.Wait(System.TimeSpan.FromSeconds(30)));
                 clock.Advance(System.TimeSpan.FromSeconds(1));

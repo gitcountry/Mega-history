@@ -44,10 +44,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         public MachineSampleResult SampleMachine(MachineSampleRequest request, CancellationToken cancellation)
         { return new MachineSampleResult(ReadingStatus.Unavailable, null); }
 
-        //◇ Meaning:
-        //◇   From:       A scripted host reading.
-        //◇   Warrants:   Raw timestamp, its persisted coordinate, UTC bracket and precision from the same read.
-        //◇   Excludes:   A source occurrence.
+        //◆ Meaning:
+        //◆   From:       A scripted host reading.
+        //◆   Warrants:   Raw timestamp, its persisted coordinate, UTC bracket and precision from the same read.
+        //◆   Excludes:   A source occurrence.
         public ClockReading ReadClock()
         {
             DateTimeOffset before = _clock.GetUtcNow();
@@ -115,16 +115,16 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
     internal sealed class WorkKickSubstitute : IWorkKick
     {
         private int _calls;
-        //◇ Meaning:
-        //◇   From:       Kick call count.
-        //◇   Warrants:   Requests to dispatch remaining durable work. A case can sample it at the observed stop-port
-        //◇               call.
-        //◇   Excludes:   Completed or accepted media.
+        //◆ Meaning:
+        //◆   From:       Kick call count.
+        //◆   Warrants:   Requests to dispatch remaining durable work. A case can sample it at the observed stop-port
+        //◆               call.
+        //◆   Excludes:   Completed or accepted media.
         internal int Calls { get { return Volatile.Read(ref _calls); } }
-        //◇ Meaning:
-        //◇   From:       Scripted Busy.
-        //◇   Warrants:   No kick admission and no settlement.
-        //◇   Excludes:   A real worker, accepted video or observed queue occupancy.
+        //◆ Meaning:
+        //◆   From:       Scripted Busy.
+        //◆   Warrants:   No kick admission and no settlement.
+        //◆   Excludes:   A real worker, accepted video or observed queue occupancy.
         internal KickStatus Standing { get; set; } = KickStatus.Admitted;
 
         public KickAnswer Kick(KickRequest request)
@@ -138,10 +138,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
     {
         private readonly object _gate = new object();
         private readonly List<ScriptStopRequest> _requests = new List<ScriptStopRequest>();
-        //◇ Meaning:
-        //◇   From:       Answered signalled.
-        //◇   Warrants:   The stop port received its request. It returns NoOutstanding.
-        //◇   Excludes:   Runner receipt or a first-answer race.
+        //◆ Meaning:
+        //◆   From:       Answered signalled.
+        //◆   Warrants:   The stop port received its request. It returns NoOutstanding.
+        //◆   Excludes:   Runner receipt or a first-answer race.
         internal ManualResetEventSlim Answered { get; } = new ManualResetEventSlim(false);
 
         internal ImmutableArray<ScriptStopRequest> Requests
@@ -172,30 +172,30 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         //◆ Invariant:    Before arming, every real answer passes through unchanged.
         internal void LoseNextLifecycleAcknowledgement() { lock (_gate) { _armed = true; } }
 
-        //◇ Meaning:
-        //◇   From:       Entered signalled.
-        //◇   Warrants:   A lifecycle append reached the hold barrier before the real port.
+        //◆ Meaning:
+        //◆   From:       Entered signalled.
+        //◆   Warrants:   A lifecycle append reached the hold barrier before the real port.
         internal ManualResetEventSlim Held { get; } = new ManualResetEventSlim(true);
         internal ManualResetEventSlim Entered { get; } = new ManualResetEventSlim(false);
 
-        //◇ Meaning:
-        //◇   From:       Target identity.
-        //◇   Warrants:   The real lifecycle fact whose acknowledgement the wrapper targets, or null before it reaches
-        //◇               the wrapper.
+        //◆ Meaning:
+        //◆   From:       Target identity.
+        //◆   Warrants:   The real lifecycle fact whose acknowledgement the wrapper targets, or null before it reaches
+        //◆               the wrapper.
         internal string TargetIdentity { get { lock (_gate) return _targetIdentity; } }
 
         internal bool LostAckDelivered { get { lock (_gate) return _lost; } }
 
-        //◇ Meaning:
-        //◇   From:       BoundHandoffCount.
-        //◇   Warrants:   The number of Committed or Existing replies from the real handoff port.
-        //◇   Excludes:   A count of distinct physical rows.
+        //◆ Meaning:
+        //◆   From:       BoundHandoffCount.
+        //◆   Warrants:   The number of Committed or Existing replies from the real handoff port.
+        //◆   Excludes:   A count of distinct physical rows.
         internal int BoundHandoffCount { get { return Volatile.Read(ref _boundHandoffs); } }
         private int _boundHandoffs;
 
-        //◇ Meaning:
-        //◇   From:       The real statuses for the target identity.
-        //◇   Warrants:   The port's answers in call order. Existing establishes convergence rather than another append.
+        //◆ Meaning:
+        //◆   From:       The real statuses for the target identity.
+        //◆   Warrants:   The port's answers in call order. Existing establishes convergence rather than another append.
         internal ImmutableArray<FactWriteStatus> TargetRealStatuses
         { get { lock (_gate) return ImmutableArray.Create(_targetStatuses.ToArray()); } }
 
@@ -298,10 +298,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         { _commands = commands; _binding = binding; }
 
         internal int PerformCalls { get { return _performCalls; } }
-        //◇ Meaning:
-        //◇   From:       Effect dispatch counter.
-        //◇   Warrants:   Only calls that received the real Record's FreshIssued answer.
-        //◇   Excludes:   A real provider effect.
+        //◆ Meaning:
+        //◆   From:       Effect dispatch counter.
+        //◆   Warrants:   Only calls that received the real Record's FreshIssued answer.
+        //◆   Excludes:   A real provider effect.
         internal int DispatchCount { get { return _dispatchCount; } }
 
         public EffectFacts Perform(PerformRequest request, CancellationToken cancellation)
@@ -328,11 +328,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                     BrowserRefusal.None, issued.Status, null, 0L);
 
             Interlocked.Increment(ref _dispatchCount);
-            //◇ Meaning:
-            //◇   From:       A scripted lost effect reply.
-            //◇   Warrants:   The real issuance write occurred and the substitute leaves the caller's completion
-            //◇               uncertain.
-            //◇   Excludes:   Actual FitSharp transport or browser execution.
+            //◆ Meaning:
+            //◆   From:       A scripted lost effect reply.
+            //◆   Warrants:   The real issuance write occurred and the substitute leaves the caller's completion
+            //◆               uncertain.
+            //◆   Excludes:   Actual FitSharp transport or browser execution.
             return new EffectFacts(EffectStatus.CompletionUnknown, null, true, false, "substitute-provider",
                 ImmutableArray<CommandDetail>.Empty, ImmutableArray<DiagnosticEntry>.Empty,
                 DiagnosticsCollection.NotCollected, ImmutableArray<PollRecord>.Empty, null, null,
@@ -368,22 +368,22 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         private int _owedRetirementDelivered;
         private int _retireBrowserCalls;
 
-        //◇ Meaning:
-        //◇   From:       Session work count.
-        //◇   Warrants:   Only establishment, ending and retirement calls that could mutate browser state.
+        //◆ Meaning:
+        //◆   From:       Session work count.
+        //◆   Warrants:   Only establishment, ending and retirement calls that could mutate browser state.
         internal int MutatingCalls { get { return Volatile.Read(ref _calls); } }
-        //◇ Meaning:
-        //◇   From:       Separate observation count.
-        //◇   Warrants:   Read-only ledger calls, whose count may change with autonomous pacing.
+        //◆ Meaning:
+        //◆   From:       Separate observation count.
+        //◆   Warrants:   Read-only ledger calls, whose count may change with autonomous pacing.
         internal int Observations { get { return Volatile.Read(ref _observations); } }
-        //◇ Meaning:
-        //◇   From:       Establishment counter.
-        //◇   Warrants:   FreshIssued answers from the real Record.
+        //◆ Meaning:
+        //◆   From:       Establishment counter.
+        //◆   Warrants:   FreshIssued answers from the real Record.
         internal int EstablishDispatchCount { get { return _establishDispatchCount; } }
         internal int RetireBrowserCalls { get { return Volatile.Read(ref _retireBrowserCalls); } }
-        //◇ Meaning:
-        //◇   From:       Owed delivered.
-        //◇   Warrants:   The armed retirement answer actually reached the caller.
+        //◆ Meaning:
+        //◆   From:       Owed delivered.
+        //◆   Warrants:   The armed retirement answer actually reached the caller.
         internal bool OwedRetirementDelivered { get { return Volatile.Read(ref _owedRetirementDelivered) != 0; } }
 
         //◆ Invariant:    Arm one Owed retirement answer, including when an autonomous pass consumes it. Other calls use
@@ -430,10 +430,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                 request.AfterSequence);
         }
 
-        //◇ Meaning:
-        //◇   From:       The substitute's diagnostic read.
-        //◇   Warrants:   An empty readable ledger with its cursor unchanged.
-        //◇   Excludes:   Browser collection evidence.
+        //◆ Meaning:
+        //◆   From:       The substitute's diagnostic read.
+        //◆   Warrants:   An empty readable ledger with its cursor unchanged.
+        //◆   Excludes:   Browser collection evidence.
         public SessionDiagnosticsReading ReadSessionDiagnostics(ReadSessionDiagnosticsRequest request, CancellationToken cancellation)
         {
             Interlocked.Increment(ref _observations);

@@ -10,10 +10,10 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
-    //◇ Meaning:
-    //◇   From:       The scripted activation and Commands prefix.
-    //◇   Warrants:   Which reads the line asked for. Unoffered reads throw.
-    //◇   Excludes:   Durability, digest verification or native exclusion.
+    //◆ Meaning:
+    //◆   From:       The scripted activation and Commands prefix.
+    //◆   Warrants:   Which reads the line asked for. Unoffered reads throw.
+    //◆   Excludes:   Durability, digest verification or native exclusion.
     internal sealed class ScriptedRecordRead : IRecordRead
     {
         private readonly List<RecordedCommand> _facts = new List<RecordedCommand>();
@@ -30,9 +30,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         internal RecordReadStatus ActivationStatus { get; set; }
         internal RecordReadStatus OpenStatus { get; set; }
-        //◇ Meaning:
-        //◇   From:       The scripted page status.
-        //◇   Warrants:   End completes this prefix. Read leaves it partial.
+        //◆ Meaning:
+        //◆   From:       The scripted page status.
+        //◆   Warrants:   End completes this prefix. Read leaves it partial.
         internal RecordReadStatus PageStatus { get; set; }
         internal ReaderCloseStatus CloseStatus { get; set; }
         internal int ActivationReads { get; private set; }

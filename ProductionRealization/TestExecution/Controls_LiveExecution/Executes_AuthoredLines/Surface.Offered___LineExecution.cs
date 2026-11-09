@@ -32,11 +32,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             MonotonicCut executionCut,
             ILineFactRecording facts, CancellationToken cancellation);
         OwedLineFacts SettleOwed(MonotonicCut cut, CancellationToken cancellation);
-        //◇ Meaning:
-        //◇   From:       An attribution lookup for one loss sequence.
-        //◇   Warrants:   A returned command's own provider answer named that loss. Null means no association is
-        //◇               established in the one retained pair. A later pair displaces the earlier one.
-        //◇   Excludes:   Null proves no historical absence. An exception is an unavailable lookup.
+        //◆ Meaning:
+        //◆   From:       An attribution lookup for one loss sequence.
+        //◆   Warrants:   A returned command's own provider answer named that loss. Null means no association is
+        //◆               established in the one retained pair. A later pair displaces the earlier one.
+        //◆   Excludes:   Null proves no historical absence. An exception is an unavailable lookup.
         //◆ Invariant:    Lookup returns a coherent pair without waiting or side effects, including inside a call the
         //◆               line owner made.
         CommandReference AttributedCommand(long lossSequence);

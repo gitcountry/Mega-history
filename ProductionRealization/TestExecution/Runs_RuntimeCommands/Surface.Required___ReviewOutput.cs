@@ -18,9 +18,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             string outputPath, OutputWriteStatus? written, int exit);
         void FinalWait(FinalWaitRequest request, FinalWaitAnswer answer);
         OutputStageStatus Complete(out long length, out string digest);
-        //◇ Meaning:
-        //◇   From:       A failed Publish after Complete verified the whole stage.
-        //◇   Warrants:   Stdout may already contain a prefix.
+        //◆ Meaning:
+        //◆   From:       A failed Publish after Complete verified the whole stage.
+        //◆   Warrants:   Stdout may already contain a prefix.
         //◆ Duty:
         //◆   When:       Publication fails.
         //◆   Actor:      Review output owner.

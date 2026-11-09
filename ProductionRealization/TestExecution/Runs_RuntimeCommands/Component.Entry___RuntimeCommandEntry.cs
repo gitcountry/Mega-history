@@ -18,9 +18,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     internal static class RuntimeCommandEntry
     {
-        //◇ Meaning:
-        //◇   From:       Exit 2 for startup admission.
-        //◇   Warrants:   The invocation or required deployment was refused before root/native admission.
+        //◆ Meaning:
+        //◆   From:       Exit 2 for startup admission.
+        //◆   Warrants:   The invocation or required deployment was refused before root/native admission.
         private const int RefusedExit = 2;
         //◆ Invariant:    Refusal categories are fixed literals distinguishing argument and deployment admission. They
         //◆               contain no supplied input.
@@ -192,10 +192,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆   Do:         Serve only the runner identified by the bootstrap PID, birth and credential digest. Keep the
         //◆               process alive until ProcessExit observes the server's closed admission, connection join and
         //◆               run retirement, then joins its siblings.
-        //◇ Meaning:
-        //◇   From:       StartServing Refused or Unavailable.
-        //◇   Warrants:   No peer was served within the exchange budget. Still join the constructed setup resources
-        //◇               before exit 1.
+        //◆ Meaning:
+        //◆   From:       StartServing Refused or Unavailable.
+        //◆   Warrants:   No peer was served within the exchange budget. Still join the constructed setup resources
+        //◆               before exit 1.
         private static int RunLive(RuntimeInvocation invocation, RuntimeDeployment deployment, TimeProvider time,
             Guid clockContext)
         {
@@ -251,14 +251,14 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆   Actor:      Recovery entry.
         //◆   Do:         Kick only the exact requested execution. Omit an idle argument so the worker uses its
         //◆               documented default.
-        //◇ Meaning:
-        //◇   From:       Exit 0 from the kick.
-        //◇   Warrants:   One launch attempt was admitted or another worker already holds the work.
-        //◇   Excludes:   Recovery, encoding, finalization and publication still require their own readiness
-        //◇               observation.
-        //◇ Meaning:
-        //◇   From:       Exit 2 from the kick.
-        //◇   Warrants:   The exact request was refused.
+        //◆ Meaning:
+        //◆   From:       Exit 0 from the kick.
+        //◆   Warrants:   One launch attempt was admitted or another worker already holds the work.
+        //◆   Excludes:   Recovery, encoding, finalization and publication still require their own readiness
+        //◆               observation.
+        //◆ Meaning:
+        //◆   From:       Exit 2 from the kick.
+        //◆   Warrants:   The exact request was refused.
         private static int RunRecovery(RuntimeInvocation invocation, RuntimeDeployment deployment, TimeProvider time,
             Guid clockContext)
         {
@@ -419,10 +419,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return FinishOutput(root, exit);
         }
 
-        //◇ Meaning:
-        //◇   From:       A refused source for Series or Failures.
-        //◇   Warrants:   The refusal details are retained.
-        //◇   Excludes:   A partial page.
+        //◆ Meaning:
+        //◆   From:       A refused source for Series or Failures.
+        //◆   Warrants:   The refusal details are retained.
+        //◆   Excludes:   A partial page.
         private static int RunSeries(ReviewRoot root, RuntimeDeployment deployment, TimeProvider time,
             OperatorSelection selection, MonotonicCut readCut)
         {

@@ -43,10 +43,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             return StandingOwed;
         }
 
-        //◇ Meaning:
-        //◇   From:       The attribution fake's three answers.
-        //◇   Warrants:   A throw is unavailable, null establishes no association, and a command establishes positive
-        //◇               attribution.
+        //◆ Meaning:
+        //◆   From:       The attribution fake's three answers.
+        //◆   Warrants:   A throw is unavailable, null establishes no association, and a command establishes positive
+        //◆               attribution.
         public CommandReference AttributedCommand(long lossSequence)
         {
             AttributionAsks.Add(lossSequence);
