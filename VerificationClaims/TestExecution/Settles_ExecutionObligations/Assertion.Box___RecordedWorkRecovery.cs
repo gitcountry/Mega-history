@@ -365,9 +365,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             {
                 ExecutionFactsOffer record = Departed(root, binding, producers, out _);
                 recovery = Worker(root, rootPath, Path.Combine(owned, "published"));
-                ILiveHandoff observer = Mega.TestExecution.Settles_ExecutionObligations.Observes_LiveRelease.UnitFactory.Create(
-                    record.Read,
-                    new BoxHostReading(StagedHost(binding)));
+                ILiveHandoff observer = Observer(record, binding);
 
                 //◆ Before any recovery course exists: the origin's own file is readable and UNHELD, and the one
                 //◆ thing missing is the handoff. That is the stranding, stated as the gate's own answer.
@@ -571,9 +569,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             {
                 ExecutionFactsOffer record = FinalizedWithoutPublication(root, binding, producers);
                 recovery = Worker(root, rootPath, destination);
-                ILiveHandoff observer = Mega.TestExecution.Settles_ExecutionObligations.Observes_LiveRelease.UnitFactory.Create(
-                    record.Read,
-                    new BoxHostReading(StagedHost(binding)));
+                ILiveHandoff observer = Observer(record, binding);
 
                 //◆ Before: finalized, with its own bound Evidence extent, and no publication and no handoff.
                 SourceRead before = record.Read.ReadSources(root, binding, Cut(), CancellationToken.None);
@@ -764,6 +760,33 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             {
                 return new CompletenessAssessment(EvidenceCompleteness.Owed,
                     ImmutableArray<CoverageItem>.Empty, true);
+            }
+        }
+
+        //◆ The REAL release observer, composed through the public foreground offer this test project already
+        //◆  references, over this execution's own real record read and a reading of exactly the identity its
+        //◆  accepted activation recorded as its runtime host.
+        //◇ CreateLive also builds the kick that offer carries, which needs an independent launch port. No case
+        //◇ here asks for a kick, so that port creates nothing and answers the refusal of a composition with no
+        //◇ independent image configured; the one claim below is what ReadSettlement answers.
+        private static ILiveHandoff Observer(ExecutionFactsOffer record, ExecutionBinding binding)
+        {
+            LiveObligationsOffer live = ExecutionObligationsBox.CreateLive(Budget, TimeProvider.System,
+                record.Read, new BoxHostReading(StagedHost(binding)), new UnlaunchedWorker());
+            Assert.NotNull(live.Handoff);
+            return live.Handoff;
+        }
+
+        //◆ An independent launch this claim never asks for: no case here kicks a worker, so nothing is created
+        //◆  and the answer is the honest refusal of a composition that configured no independent image. It
+        //◆  reports no creation and invents no process identity.
+        private sealed class UnlaunchedWorker : IIndependentLaunch
+        {
+            public IndependentLaunchResult LaunchIndependent(IndependentLaunchRequest request,
+                CancellationToken cancellation)
+            {
+                return new IndependentLaunchResult(IndependentLaunchDisposition.Refused,
+                    IndependentCreation.NotCreated, null, 0, OwnedRefusal.InvalidImage);
             }
         }
 
