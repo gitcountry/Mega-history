@@ -45,11 +45,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             using (var withdrawal = new CancellationTokenSource())
             {
                 //◆ The handoff is bound in the origin's Commands and the exact host has exited, yet a writer
-                //◆ still holds that source: an accepted handoff is not a release.
+                //◆ still holds that source: an accepted handoff is not a release, and that holder is named as
+                //◆ the present holder it is rather than as a host that may still write.
                 SettlementAnswer held = subject.ReadSettlement(request, withdrawal.Token);
                 Assert.Equal(SettlementStatus.Owed, held.Status);
                 Assert.Equal(SettlementBasis.None, held.Basis);
-                Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(held.Blockers));
+                Assert.Equal(SettlementBlocker.OriginWriterBusy, Assert.Single(held.Blockers));
                 //◆ The origin reread comes after the exact host observation, which is what makes an observed
                 //◆ exit precede it, and it is given exactly the extent the first read bound, at the origin.
                 Assert.Equal(new[] { "sources", "host", "release" }, ports.Calls);
@@ -167,6 +168,60 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
                 Assert.Equal(SettlementBasis.Discharged, again.Basis);
                 Assert.Empty(again.Blockers);
             }
+        }
+
+        //◆ Busy named as itself: at this point the exact original host is positively Exited or NotPresent and
+        //◆ the origin's own deny-writers open was refused, so SOME writer holds that exact file now. It is the
+        //◆ one blocker whose condition is a present holder, and it is no handoff, no release and no promise of
+        //◆ one — only the writer exclusion plus the terminal gates below it can still settle.
+        //◇ A live exact host is the discrimination: the origin is never read for it, so a held file cannot even
+        //◇ be observed there and the answer keeps the unchanged may-still-write blocker. An unestablished
+        //◇ identity keeps it too, because an unreadable reading says nothing at all about a holder.
+        [Fact]
+        public void ReadSettlement_NamesTheOriginWriterItselfAsTheBlocker_OnlyWhileTheExactHostIsGoneAndThatFileIsHeld()
+        {
+            ExecutionBinding binding = Binding();
+            ProcessRef host = Host(HostPid, HostBirth);
+            var ports = new ScriptedReleasePorts();
+            ports.SourceCommands = Commands(binding);
+            ports.BoundHandoff = Handoff(TerminalId, Evidence(binding));
+            ILiveHandoff subject = UnitFactory.Create(ports, ports);
+            var request = new SettlementRequest(binding, TerminalId, true, host, Cut());
+
+            //◆ Both positively gone states reach the origin read and both name the holder.
+            foreach (ProcessState gone in new[] { ProcessState.Exited, ProcessState.NotPresent })
+            {
+                ports.Calls.Clear();
+                ports.Standings = ImmutableArray.Create(Standing(host, gone));
+                SettlementAnswer busy = subject.ReadSettlement(request, CancellationToken.None);
+                Assert.Equal(SettlementStatus.Owed, busy.Status);
+                Assert.Equal(SettlementBasis.None, busy.Basis);
+                Assert.Equal(SettlementBlocker.OriginWriterBusy, Assert.Single(busy.Blockers));
+                Assert.Equal(new[] { "sources", "host", "release" }, ports.Calls);
+            }
+
+            ports.Calls.Clear();
+            ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.Alive));
+            SettlementAnswer live = subject.ReadSettlement(request, CancellationToken.None);
+            Assert.Equal(SettlementStatus.Owed, live.Status);
+            Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(live.Blockers));
+            Assert.Equal(new[] { "sources", "host" }, ports.Calls);
+
+            ports.Calls.Clear();
+            ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.Unknown));
+            SettlementAnswer unknown = subject.ReadSettlement(request, CancellationToken.None);
+            Assert.Equal(SettlementStatus.Unavailable, unknown.Status);
+            Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(unknown.Blockers));
+            Assert.Equal(new[] { "sources", "host" }, ports.Calls);
+
+            //◇ Control that these are the origin read's own answers and not an arrangement that never settles:
+            //◇ the same gone host with the writer excluded discharges on the same bound handoff.
+            ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.Exited));
+            ports.ReleaseStatus = ReleaseReadStatus.WriterExcluded;
+            SettlementAnswer settled = subject.ReadSettlement(request, CancellationToken.None);
+            Assert.Equal(SettlementStatus.Settled, settled.Status);
+            Assert.Equal(SettlementBasis.Discharged, settled.Basis);
+            Assert.Empty(settled.Blockers);
         }
 
         //◆ Keep origin writer live while its exact copied pair is readable; settlement must remain

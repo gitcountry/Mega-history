@@ -603,13 +603,37 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Null(Codec.DecodeActivationAnswer(Changed(PayloadVectors.ActivationWithBinding, PayloadVectors.ActivationPolicyFlagOffset, 0x02)));
             Assert.Null(Codec.DecodeActivationAnswer(Changed(PayloadVectors.ActivationWithBinding, PayloadVectors.ActivationExecutionTextOffset + 1, 0x7F)));
             Assert.Null(Codec.DecodeActivationAnswer(Changed(PayloadVectors.ActivationWithBinding, PayloadVectors.ActivationExecutionTextOffset + 3, 0x80)));
-            Assert.Null(Codec.DecodeActivationAnswer(Changed(PayloadVectors.ActivationNoBinding, 2, 0x09)));
+            //◆ One above the status ceiling this schema admits. The ceiling is the enum's last member, so it
+            //◆ moves with an appended member and the sentinel moves with it.
+            Assert.Null(Codec.DecodeActivationAnswer(Changed(PayloadVectors.ActivationNoBinding, 2, 0x0A)));
             Assert.Null(Codec.DecodeActivationAnswer(Changed(PayloadVectors.ActivationNoBinding, 8, 0xFF)));
             Assert.Null(Codec.DecodeActivationAnswer(Cut(PayloadVectors.ActivationWithBinding, PayloadVectors.ActivationRootFlagOffset + 1)));
             Assert.Null(Codec.DecodeActivationAnswer(Cut(PayloadVectors.ActivationWithBinding, PayloadVectors.ActivationWithBinding.Length - 1)));
             Assert.Null(Codec.DecodeActivationAnswer(Extended(PayloadVectors.ActivationWithBinding)));
             Assert.Null(Codec.DecodeActivationAnswer(Extended(PayloadVectors.ActivationNoBinding)));
-            Assert.True(Codec.EncodeActivationAnswer(new RunActivationAnswer((RunActivationStatus)9, null, null, RefusalExplanation.None)).IsDefault);
+            Assert.True(Codec.EncodeActivationAnswer(new RunActivationAnswer((RunActivationStatus)10, null, null, RefusalExplanation.None)).IsDefault);
+        }
+
+        //◆ The retryable predecessor-writer answer travels as the ordinary activation answer with its own
+        //◆ status code and NOTHING else: absent binding, absent policy, refusal None. The wire layout and every
+        //◆ existing code are unchanged, so only the admitted ceiling moved.
+        //◇ The expectation is a literal vector rather than an encoder round trip, so an appended member that
+        //◇ shifted an existing code or added a field would fail here instead of agreeing with itself.
+        [Fact]
+        public void ActivationAnswer_CarriesThePredecessorWriterBusyStatusWithNoBindingPolicyOrRefusal()
+        {
+            byte[] busy = { 0x06, 0x81, 0x09, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+            RunActivationAnswer decoded = Codec.DecodeActivationAnswer(Of(busy));
+            Assert.Equal(RunActivationStatus.PredecessorWriterBusy, decoded.Status);
+            Assert.Null(decoded.Binding);
+            Assert.Null(decoded.Policy);
+            Assert.Equal(RefusalExplanation.None, decoded.Refusal);
+            Assert.Equal(busy, Codec.EncodeActivationAnswer(decoded).ToArray());
+            Assert.Equal(busy, Codec.EncodeActivationAnswer(new RunActivationAnswer(
+                RunActivationStatus.PredecessorWriterBusy, null, null, RefusalExplanation.None)).ToArray());
+            //◆ Its own frame is the same length as every other null-binding activation answer, so no field was
+            //◆ added for it.
+            Assert.Equal(PayloadVectors.ActivationNoBinding.Length, busy.Length);
         }
 
         [Fact]
