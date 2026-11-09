@@ -359,7 +359,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆ False while the slot is held for a DIFFERENT job: one attempt acts at a time, and a job whose earlier
         //◆  attempt is still acting is never regrouped or re-encoded under a new key by this pass.
         //◇ One slot per held course, not an attempt history: it holds the one key a pass may still need and is
-        //◇ dropped as soon as that job reaches a terminal observation.
+        //◇ dropped as soon as that job reaches a terminal observation, or as soon as that ATTEMPT's own native
+        //◇ custody has ended with nothing of it retained.
+        //◇ A pass given back no key derives the same one again: it is a function of this binding, this job and
+        //◇ this worker process (MediaIdentity.Attempt), so a slot dropped between passes costs no identity.
         internal bool TryHoldAttempt(ExecutionBinding binding, IRecordControl control, string jobId,
             string attemptId, string scratch)
         {
@@ -512,9 +515,15 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             }
         }
 
-        //◆ Drop the slot only for that exact job, and only once its own work actually reached a terminal
-        //◆  observation. A deferral, a busy encoder or an unfinished native tail keeps it, so the next pass
-        //◆  resumes the same attempt rather than opening a second one.
+        //◆ Drop the slot only for that exact job, and only on one of the two facts that actually end what it
+        //◆  reserves: a terminal observation of that job recorded by this course, or an established end of that
+        //◆  ATTEMPT's own native custody with nothing of it retained - no session, no turn, no unremoved
+        //◆  scratch. Both mean the same thing about this slot: nothing of that attempt is acting.
+        //◆ A deferral, a busy encoder, an unconfirmed scratch removal and an unfinished native tail keep it, so
+        //◆  the next pass resumes the same attempt rather than opening a second one.
+        //◇ Dropping it loses no identity: the key and the scratch are pure derivations of this binding, this
+        //◇ job and this worker process (MediaIdentity.Attempt, WorkFiles.VideoScratch), so a later pass of the
+        //◇ same job reproduces both exactly. It is a reservation, never an observation.
         internal bool ReleaseAttempt(ExecutionBinding binding, IRecordControl control, string jobId)
         {
             if (binding == null) throw new ArgumentNullException(nameof(binding));

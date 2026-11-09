@@ -1824,6 +1824,28 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             }
             if (encoded.Status != VideoProcessingStatus.Verified)
             {
+                //◆ An attempt whose own session ENDED with nothing of it retained no longer needs this course's
+                //◆  one attempt slot: there is no session to resume and no scratch to resume onto, so the
+                //◆  reservation is dropped and the next job of this same execution may take it on this very
+                //◆  pass. The key and the locator are not lost with it - both are pure derivations this arm
+                //◆  reproduces from inputs that have not changed (MediaIdentity.Attempt, WorkFiles.VideoScratch)
+                //◆  - and nothing terminal is recorded, claimed or implied for the job, which stays Pending.
+                //◆ BOTH halves of the answer are read. A pending REASON is only ever a Pending answer's own
+                //◆  value, so a Busy, Uncertain or Unavailable answer that happens to carry one releases
+                //◆  nothing: the shape this arm acts on is exactly Pending with that one reason.
+                //◆ Only that one reason releases. Every other pending reason, Busy, Uncertain, Unavailable and
+                //◆  every cut end leaves this slot exactly where it is: an owed native tail, an unconfirmed
+                //◆  scratch removal and a deferral all keep the attempt that may still be acting.
+                //◆ An unacknowledged terminal payload this course is holding for that job outranks it: dropping
+                //◆  the slot would drop the exact artifact and completion a retry must submit unchanged.
+                if (encoded.Status == VideoProcessingStatus.Pending
+                    && encoded.Pending == VideoPendingReason.AttemptEnded)
+                {
+                    QualifiedArtifact authored;
+                    JobProgress unacknowledged;
+                    if (!_custody.TryReadPending(binding, job.JobId, out authored, out unacknowledged))
+                        _custody.ReleaseAttempt(binding, control, job.JobId);
+                }
                 owed = "this execution's job is not encoded yet: its media surface answered " + Named(encoded);
                 return null;
             }
@@ -2461,6 +2483,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             if (reason == VideoPendingReason.IoFailure) return "Pending after an input or output failure";
             if (reason == VideoPendingReason.NativeTail) return "Pending on its own retained native tail";
             if (reason == VideoPendingReason.Unknown) return "Pending for an unestablished reason";
+            //◆ This attempt's own session, and nothing else: the JOB is still pending and nothing here says it
+            //◆  ended or failed. It is the one reason a reader may read as "no attempt of it is acting now".
+            if (reason == VideoPendingReason.AttemptEnded)
+                return "Pending with this attempt's own session ended and nothing of it retained";
             return "Pending";
         }
 
