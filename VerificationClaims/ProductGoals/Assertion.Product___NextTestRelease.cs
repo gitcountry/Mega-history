@@ -1,4 +1,4 @@
-//◆ Declares owed predecessor release and honest runner/channel-loss gate behavior.
+//◆ Scope:        Checks observed runner loss and release and locates the owed native ending-store intersection.
 //◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
 //◇ Minimal sufficiency: One actual runner and native gate need no replacement-runner scheduler.
 using System;
@@ -22,8 +22,9 @@ namespace Mega.Tests.ProductGoals
         private const string SlimException = "__EXCEPTION__:";
         private const string Void = "/__VOID__/";
 
-        //◆ The whole first line of the ArgumentException a Slim exception answer carries (FitSharp prints
-        //◆  "<type>: <message>" then the stack on the next line); null for any other answer.
+        //◇ Assumption:
+        //◇   Source:     Pinned FitSharp exception rendering.
+        //◇   Fact:       An ArgumentException's first line carries type and message. The next line begins the stack.
         private static string Thrown(string answer)
         {
             const string Marker = "System.ArgumentException: ";
@@ -34,13 +35,14 @@ namespace Mega.Tests.ProductGoals
             return end < 0 ? text : text.Substring(0, end);
         }
 
-        //◆ Calibrate real PredecessorUnsettled before the origin's own release, then execute a healthy successor
-        //◆ on the same runner; origin exclusion, not an unlocked source copy, proves release.
+        //◆ Scope:        Real same-runner predecessor refusal before origin release, then a healthy successor. Observe
+        //◆               exclusion at the origin.
         [Fact]
         public void NextTestRelease_StartsNextTestOnlyAfterPredecessorReleased()
         {
-            //◇ Zero authored rows: this claims the activation/predecessor/release/cleanup sequence over three
-            //◇ real private hosts of one real stock runner, never a command or provider outcome.
+            //◆ Scope:
+            //◆   Owns:       Activation, predecessor, release and cleanup over three private hosts in one stock runner.
+            //◆   Excludes:   Any authored command or browser outcome.
             var runnerCase = new StockRunnerCase();
             SlimRun run = runnerCase.Run(
                 StockRunnerCase.Step("make-as", "a"),
@@ -66,28 +68,21 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("0", run.RunnerExit);
             Assert.True(run.Drained, run.Describe());
 
-            //◆ The origin's own real activation names a durable execution before anything else is asked.
             string originExecutionId = run.Answers[2];
             Assert.False(string.IsNullOrEmpty(originExecutionId) || originExecutionId.StartsWith(SlimException, StringComparison.Ordinal), run.Describe());
 
-            //◆ The second real private host's own activation, over the same runner while the origin's own
-            //◆  execution/Commands boundary is still open, is positively refused: never a seeded or invented
-            //◆  settlement, and never a silent success.
             string blocked = run.Answers[4];
             Assert.StartsWith(SlimException, blocked);
             Assert.Equal("Mega activation PredecessorUnsettled: the runner's earlier execution is not settled", Thrown(blocked));
 
-            //◆ The rejected host's own channel and process are bounded by this Fact's own cleanup, through the
-            //◆  fixture's documented idempotent-retire contract (Retired answers void; a later Dispose is a new
-            //◆  Retire), not only by the case's owning Job at teardown.
+            //◇ Reason:
+            //◇   Choice:     Dispose the rejected fixture through its own idempotent retirement.
+            //◇   Because:    The case needs a fixture-side cleanup observation in addition to teardown Job containment.
             Assert.Equal(Void, run.Answers[5]);
 
-            //◆ Only the origin's own real End/AwaitRelease course, over its own exact binding, opens the gate.
             Assert.StartsWith("Released:", run.Answers[6]);
             Assert.Equal(Void, run.Answers[7]);
 
-            //◆ The healthy successor's own real activation, after that release, names a fresh durable execution
-            //◆  distinct from the origin's: the next test, never an adopted one.
             string successorExecutionId = run.Answers[10];
             Assert.False(string.IsNullOrEmpty(successorExecutionId) || successorExecutionId.StartsWith(SlimException, StringComparison.Ordinal), run.Describe());
             Assert.NotEqual(originExecutionId, successorExecutionId);
@@ -95,49 +90,40 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(Void, run.Answers[12]);
         }
 
-        //◆ One real retirement of an acknowledged activation: its own channel loss is latched against the exact
-        //◆ runner, its own course then ends by its own deadline and its host actually exits, and the same runner
-        //◆ still refuses a later invocation because the gate holds no End-reported terminal identity. A fresh
-        //◆ runner on the same root proceeds, so the refusal is the predecessor gate and not a spoiled root.
-        //◇ Retirement is not settlement, and this case exists to keep those apart: Dispose maps to the
-        //◇ abandonment exit (IScriptExecution.Retire), which closes the channel and retires the launch but
-        //◇ records no terminal with the gate, because only EndExecution's own End answer does that. So nothing
-        //◇ here seeds history or invents an activation terminal to close that gap, and nothing weakens the
-        //◇ identity comparison that refuses two absent identities.
-        //◇ The opening arm lives in StartsNextTestOnlyAfterPredecessorReleased above, where a real release does
-        //◇ admit a same-runner successor; the two together are what discriminate, so this one is not a gate that
-        //◇ could never open.
-        //◆ Claimed here: the latched loss, the elected terminal and the gate's refusal. NOT claimed: any
-        //◆ readiness or publication standing, because finalization runs off the release path (REQ-017) and is
-        //◆ not what this gate reads.
+        //◆ Scope:
+        //◆   Owns:       Real acknowledged activation retirement, exact runner-channel loss, deadline terminal,
+        //◆               observed host exit and continued same-runner predecessor refusal.
+        //◆   Excludes:   Readiness or publication (REQ-017), and a native store hold during channel loss.
+
+        //◇ Reason:
+        //◇   Choice:     Run a fresh runner on the same data root and pair with the real same-runner release case
+        //◇               above.
+        //◇   Because:    The former isolates runner-gate standing from a bad root. The latter shows that actual
+        //◇               End/AwaitRelease can open the gate. Dispose supplies no End-reported terminal.
         [Fact]
         public void NextTestRelease_LatchesTheRunnerChannelLossAndKeepsTheSameRunnerRefused_WhenTheRetiredActivationsOwnCourseEndedWithNoReportedTerminal()
         {
-            //◇ Zero authored rows and no browser: this claims the loss/terminal/gate sequence over two real
-            //◇ private hosts of one real stock runner, never a command, provider or evidence outcome.
             var runnerCase = new StockRunnerCase();
             Dictionary<string, string> live = runnerCase.CompleteEnvironment();
 
             SlimRun run = runnerCase.Run(live,
                 StockRunnerCase.Step("make-as", "a"),
-                //◆ This case's own authored duration, and the one term it arranges. The abandonment exit joins
-                //◆  the launch it published, and that join cannot succeed while the host it launched is still
-                //◆  live, so the duration is chosen LONGER than the fixture's own retirement budget: the owed
-                //◆  answer below is this case's arranged outcome rather than a race against the host's ending.
-                //◆  The retirement budget is no longer an input, so the relation is arranged from this side.
-                //◇ 90 s against the fixture's internal 60 s leaves 30 s of live host after the retirement is
-                //◇  owed, which the exact host wait below observes with its own 45 s headroom. It also still
-                //◇  separates the loss from the ending by many seconds, and the 20-minute default would outlive
-                //◇  the whole run.
+                //◇ Reason:
+                //◇   Choice:     Use 90 authored seconds against the fixture's 60-second retire budget and pin the host
+                //◇               for a further 45-second wait.
+                //◇   Because:    The planned ordering leaves the launch still owed while the host lives and separates
+                //◇               loss from deadline. The 20-minute default would exceed this course.
                 StockRunnerCase.Step("call-as", "a", "BeginExecutionWithDuration", RetiredAttempt, "",
                     "ntl-invocation-1", Runner, RetiredTest, "", "", "", DurationSeconds),
                 StockRunnerCase.Step("call-as", "a", "ExecutionIdentity"),
-                //◆ The abandonment exit, and the only stimulus of the channel loss asserted below: no End and no
-                //◆  AwaitRelease is ever sent on this fixture, so no terminal identity can reach the gate.
+                //◇ Assumption:
+                //◇   Source:     The case's abandonment stimulus.
+                //◇   Fact:       Dispose closes the channel without End or AwaitRelease, so the gate receives no
+                //◇               reported terminal identity.
                 StockRunnerCase.Step("call-as", "a", "Dispose"),
-                //◆ Selected and pinned while this execution's host is the only member of this child's Job
-                //◆  running the shipping image under the runner, which is true until the second fixture below
-                //◆  starts its own, then waited on that one handle so a reused pid is never read as this exit.
+                //◇ Reason:
+                //◇   Choice:     Pin the sole shipping host before the second fixture starts.
+                //◇   Because:    The exact held handle excludes PID reuse and selection of the later same-image host.
                 StockRunnerCase.Step("await-host-exit", runnerCase.RuntimeImage, HostExitBoundMs),
                 StockRunnerCase.Step("make-as", "b"),
                 StockRunnerCase.Step("call-as", "b", "BeginExecution", RefusedAttempt, "", "ntl-invocation-2",
@@ -146,39 +132,29 @@ namespace Mega.Tests.ProductGoals
             Assert.True(run.Launch.NormalCompletion, run.Describe());
             Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
             Assert.Null(run.Transport);
-            //◆ Six Slim steps answer; await-host-exit is a driver observation and answers nothing.
             Assert.Equal(6, run.Answers.Length);
             Assert.Equal("0", run.RunnerExit);
 
-            //◆ The retired host's own real activation named a durable execution before anything else was asked.
             Assert.StartsWith("Mega ", run.Answers[1]);
             string executionId = run.Answers[2];
             Assert.False(string.IsNullOrEmpty(executionId)
                 || executionId.StartsWith(SlimException, StringComparison.Ordinal), run.Describe());
 
-            //◆ The abandonment exit answered honestly: its channel closed, but the launch it published could not
-            //◆  be joined within the fixture's own retirement budget, because the host serving that live
-            //◆  execution had not ended. It is a refusal carrying that exact owed standing, never a claimed
-            //◆  clean retirement. No public 3-second retirement property is claimed any longer; what is claimed
-            //◆  is that a retirement which cannot join answers Owed, arranged by outlasting it from this side.
             Assert.StartsWith(SlimException, run.Answers[3]);
             Assert.Equal("Mega fixture retirement is owed: Owed", Thrown(run.Answers[3]));
 
-            //◆ The later invocation's own activation, over the same runner after that retirement, is positively
-            //◆  refused for the one honest reason: the runner's earlier execution is not settled. Never a seeded
-            //◆  or invented settlement, and never a silent success.
             Assert.StartsWith(SlimException, run.Answers[5]);
             Assert.Equal("Mega activation PredecessorUnsettled: the runner's earlier execution is not settled",
                 Thrown(run.Answers[5]));
 
-            //◆ That exact host ended by itself, signalled on the handle this case pinned: an actually observed
-            //◆  exit with its own code, never an absence read as one. No kill was ever sent.
+            //◆ Meaning:
+            //◆   From:       A signal on the exact pinned host handle with its exit code.
+            //◆   Warrants:   The case observed that host exit without killing it.
+            //◆   Excludes:   Inferring exit merely from absence.
             string[] hostExit = HostExit(run);
             Assert.Equal("exited", hostExit[3]);
             Assert.NotNull(hostExit[4]);
             Assert.Null(hostExit[5]);
-            //◆ Nothing of this case's own course is left running, so the host's end was complete and the worker
-            //◆  its own release kicked finished and exited by itself.
             Assert.True(run.Drained, run.Describe());
 
             Dictionary<string, string> read = runnerCase.CompleteEnvironment();
@@ -186,8 +162,9 @@ namespace Mega.Tests.ProductGoals
             long activationHostCreatedTicks;
             string activation = Activation(runnerCase, read, executionId, out activationHostPid,
                 out activationHostCreatedTicks);
-            //◆ The process whose exit was observed IS the host this execution's own public activation names, so
-            //◆  the ending below belongs to this execution and not to another process of the same image.
+            //◇ Reason:
+            //◇   Choice:     Match the observed host to the process named in public activation.
+            //◇   Because:    A same-image process cannot stand in for the execution's host.
             Assert.Equal(activationHostPid.ToString(CultureInfo.InvariantCulture), hostExit[0]);
             Assert.Equal(activationHostCreatedTicks.ToString(CultureInfo.InvariantCulture), hostExit[1]);
 
@@ -196,17 +173,14 @@ namespace Mega.Tests.ProductGoals
             DateTimeOffset deadlineBefore;
             using (RowsView rows = Rows(runnerCase, read, executionId, activation))
             {
-                //◇ The real page course this allowance took, printed whether the claims below hold or not, so
-                //◇  the receipt itself shows how many pages the view needed and how many rows they carried.
                 _output.WriteLine("Rows view of {0}: {1} real page(s) [{2}], {3} established row(s).",
                     executionId, rows.Pages, rows.Course, rows.Timeline.Count);
 
-                //◆ The one latched channel loss of this execution: a boundary observation at the runner
-                //◆  boundary, disconnected, naming the EXACT runner this child started by pid and birth. The
-                //◆  runner was alive across it and went on serving this same script, so this row is a channel
-                //◆  loss and never a process death.
-                //◆ Its shape is the drained-observation producer's own: no command is attributed, the effect
-                //◆  stays Unknown and no delivery is claimed, so the row elects nothing by itself.
+                //◆ Scope:
+                //◆   Owns:       One disconnected Runner observation attributed to the exact runner PID and birth. The
+                //◆               runner continues serving. The row has no command, Unknown effect and no claimed
+                //◆               delivery.
+                //◆   Excludes:   Process death or terminal election from the loss alone.
                 JsonElement lost = OnlyLifecycle(rows.Timeline, "BoundaryObservation", "Runner", "Disconnected");
                 Assert.Equal("Unknown", lost.GetProperty("effect").GetString());
                 Assert.Equal("None", lost.GetProperty("delivery").GetString());
@@ -218,8 +192,6 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(run.RunnerCreatedTicks,
                     participant.GetProperty("startTime").GetDateTimeOffset().UtcTicks);
 
-                //◆ And the one recorded deadline of this execution, which is the only ending cause this course
-                //◆  ever had.
                 Assert.DoesNotContain(rows.Timeline, entry =>
                 {
                     JsonElement fact = entry.GetProperty("lifecycle");
@@ -236,10 +208,10 @@ namespace Mega.Tests.ProductGoals
                 deadlineBefore = ObservedUtcBefore(deadline);
             }
 
-            //◆ The loss is recorded strictly before the ending, in the record's OWN observed UTC and in no clock
-            //◆  of this case's. The two are disjoint by this case's own arrangement rather than by luck: the
-            //◆  retirement that caused the loss answers within the fixture's own 60-second budget while the
-            //◆  ending cannot arrive before the authored 90 seconds, so 30 seconds separate them.
+            //◇ Reason:
+            //◇   Choice:     Order loss and ending by the record's own observed UTC intervals.
+            //◇   Because:    The arrangement spaces retirement and deadline so their positive chronology can be
+            //◇               established without borrowing the case clock.
             Assert.True(lostAfter <= deadlineBefore, "the latched loss at " + lostAfter.ToString("O",
                 CultureInfo.InvariantCulture) + " is not recorded before this execution's own ending at "
                 + deadlineBefore.ToString("O", CultureInfo.InvariantCulture) + ": " + run.Describe());
@@ -254,22 +226,15 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal("Found", answer.GetProperty("status").GetString());
                 JsonElement terminal = answer.GetProperty("overview").GetProperty("terminal");
                 Assert.NotEqual(JsonValueKind.Null, terminal.ValueKind);
-                //◆ This execution's own course did end, and the cause it ended on is its deadline: the one
-                //◆  shared outcome authority elects Failed from a recorded deadline, on a Lifecycle basis naming
-                //◆  that exact deadline fact. So the latched channel loss elected nothing at all, which is the
-                //◆  alternative this cross-check exists to exclude.
+                //◇ Reason:
+                //◇   Choice:     Bind the Failed terminal's Lifecycle basis to the exact recorded deadline.
+                //◇   Because:    This distinguishes an elected deadline from a loss that only latched.
                 Assert.Equal("Failed", terminal.GetProperty("outcome").GetString());
                 JsonElement basis = terminal.GetProperty("basis");
                 Assert.Equal("Lifecycle", basis.GetProperty("kind").GetString());
                 Assert.Equal(deadlineIdentity, basis.GetProperty("factId").GetString());
             }
 
-            //◆ So the predecessor's own course is over and its host is gone, and the gate still refused above.
-            //◆  The one thing it never received is the predecessor's own End-reported terminal identity, which
-            //◆  only an EndExecution answer supplies, and this fixture sent none.
-            //◆ A fresh runner process over this SAME data root, under the same deployed profile, then runs a
-            //◆  healthy execution through to its own release: the refusal above is this runner's own predecessor
-            //◆  gate, not a root the retirement spoiled and not a configuration that refuses everything.
             SlimRun fresh = runnerCase.Run(live,
                 StockRunnerCase.Step("make"),
                 StockRunnerCase.Step("call", "BeginExecution", FreshAttempt, "", "ntl-invocation-3", Runner,
@@ -285,47 +250,43 @@ namespace Mega.Tests.ProductGoals
             string freshExecutionId = fresh.Answers[2];
             Assert.False(string.IsNullOrEmpty(freshExecutionId)
                 || freshExecutionId.StartsWith(SlimException, StringComparison.Ordinal), fresh.Describe());
-            //◆ A fresh durable execution, never the refused one adopted and never the retired one resumed.
             Assert.NotEqual(executionId, freshExecutionId);
-            //◆ Its own real End/AwaitRelease course released, and its own retirement then answered clean.
             Assert.StartsWith("Released:", fresh.Answers[3]);
             Assert.Equal(Void, fresh.Answers[4]);
             Assert.Equal("0", fresh.RunnerExit);
             Assert.True(fresh.Drained, fresh.Describe());
         }
 
-        //◆ Real ending I/O hold establishes loss in strict post-break/pre-release UTC brackets with exact runner alive.
-        //◆ Keep Undeliverable/unknown facts honest; actual release permits a healthy same-runner successor.
-        //◆ Owed, and still owed after the latch case above: that case establishes the real shipping loss, its
-        //◆  exact runner, its recorded pre-ending bracket and the gate's standing, and deliberately claims
-        //◆  NOTHING about the lifecycle slot. This case's own distinguishing condition is the slot: the loss must
-        //◆  arrive while a store call actually holds it.
-        //◆ Coverage limit, by source: the store call in the ending pass appends through a record handle opened
-        //◆  once at activation and retained for the whole course, so no conflicting-open hold can block it, and
-        //◆  the oplock facility grants only on a file it alone has open, which that retained writer excludes. A
-        //◆  produced-frame hold and a lapsed budget are therefore not this witness. The slot-held claim needs a
-        //◆  blockable record port, which belongs to a controlled unit arrangement over the lifecycle owner; the
-        //◆  real-loss half must not be read as having discharged it.
+        //◆ Scope:
+        //◆   Owns:       Owed Product proof of channel loss while the real native ending store call holds the lifecycle
+        //◆               slot. Requires exact runner alive, strict loss/ending observation, honest Undeliverable and
+        //◆               unknown facts, then a healthy same-runner successor after release.
+        //◆   Excludes:   The adjacent native loss tests or the controlled lifecycle-held append alone. The existing
+        //◆               conflicting-open oplock cannot hold an append through the writer handle retained from
+        //◆               activation.
+
+        //◇ Reason:
+        //◇   Choice:     Keep the exact owed test identity and physical intersection explicit.
+        //◇   Because:    A produced-frame hold or a lapsed budget cannot witness the actual ending append. The unit
+        //◇               arrangement controls that port, while the neighboring native cases prove a different loss
+        //◇               path.
         [Fact]
         public void NextTestRelease_LatchesChannelLossAndKeepsGateClosed_WhenRunnerChannelLostWhileStoreCallHoldsLifecycleSlot()
         { throw new System.NotImplementedException(); }
 
-        //◆ Pin the exact runner before real death; preserve birth/exit and unknown tail through the original host
-        //◆ deadline.
-        //◆ Absence is not observed exit; no fresh deadline or fabricated NormalEnd replaces the loss.
+        //◆ Scope:
+        //◆   Owns:       Observed death of the pinned runner, the original host's deadline and honest unknown tail.
+        //◆   Excludes:   Absence as exit, a fabricated NormalEnd or an extension from rearming at loss.
         [Fact]
         public void RunnerProcessLoss_PersistsExactExit_WhileItsLiveHostEndsByTheExistingDeadline()
         {
-            //◇ Zero authored rows and no browser: this claims the runner's own death and its live host's own
-            //◇ ending, never a command, provider or evidence outcome.
-            //◆ The activation carries this case's own 20-second duration, the shortest the product accepts, so
-            //◆ the existing deadline is a value this case chose rather than one read back from the runtime, and
-            //◆ the product's own 20-minute default would outlive this whole run.
             var runnerCase = new StockRunnerCase();
             SlimRun run = runnerCase.Run(
                 StockRunnerCase.Step("make"),
-                //◆ These two marks bracket the whole activation, so the product's own arming instant lies
-                //◆  between them and its deadline cannot fire before 20 s less that measured span.
+                //◇ Reason:
+                //◇   Choice:     Bracket the activation between two case clock marks.
+                //◇   Because:    The host armed its cut inside that interval, allowing an independent lower bound for
+                //◇               deadline expiry.
                 StockRunnerCase.Step("observe-clock", "activating"),
                 StockRunnerCase.Step("call", "BeginExecutionWithDuration", "rl-attempt-1", "", "rl-invocation-1",
                     "rl-runner-1", "rl-script-1", "", "", "", "20"),
@@ -333,9 +294,10 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("call", "ExecutionIdentity"),
                 StockRunnerCase.Step("observe"),
                 StockRunnerCase.Step("observe-clock", "pinned"),
-                //◇ Real time between the activation and the kill, so an end at the original deadline and an end
-                //◇ at a deadline re-armed on the loss fall in disjoint windows; the witness is the pinned handle's
-                //◇ own observed exit below, never this wait.
+                //◇ Reason:
+                //◇   Choice:     Allow time between activation and the exact runner kill.
+                //◇   Because:    The original-deadline and loss-rearmed exit windows become disjoint. The pinned host
+                //◇               exit, not the wait itself, is the witness.
                 StockRunnerCase.Step("pause", "12000"),
                 StockRunnerCase.Step("kill-runner"),
                 StockRunnerCase.Step("observe-clock", "runner-dead"),
@@ -350,9 +312,6 @@ namespace Mega.Tests.ProductGoals
             Assert.StartsWith("Mega ", activated);
             Assert.False(activated.StartsWith(SlimException, StringComparison.Ordinal), run.Describe());
 
-            //◆ The exact runner was pinned by pid and birth before it died, and its death is its own observed
-            //◆ exit: the same birth at the kill, this stimulus's own exit code, and a real exit occurrence after
-            //◆ that birth. No fixture End, release or bye was ever sent, so nothing asked the host to stop.
             Assert.NotNull(run.Killed);
             Assert.Null(run.Killed.Refusal);
             Assert.Equal(run.RunnerPid, run.Killed.Pid);
@@ -362,9 +321,6 @@ namespace Mega.Tests.ProductGoals
             long exitOccurrence = RunnerExitOccurrence(run);
             Assert.True(exitOccurrence > run.RunnerCreatedTicks, run.Describe());
 
-            //◆ Its live host, the one owned member running this case's own shipping image, was pinned alive while
-            //◆ the execution was still live, and one whole argument of its launch is the exact pid of the runner
-            //◆ it was started to serve.
             Assert.Single(run.Observations);
             SlimMember host = OnlyHost(run, runnerCase.RuntimeImage);
             Assert.True(host.CreatedTicks > 0, run.Describe());
@@ -381,21 +337,14 @@ namespace Mega.Tests.ProductGoals
             double toRunnerDead = DriverClockObservation.MillisecondsBetween(activatedAt, runnerDeadAt);
             double toHostSettled = DriverClockObservation.MillisecondsBetween(activatedAt, hostSettledAt);
 
-            //◆ The host armed its own deadline inside that bracketed activation, so measured from the activated
-            //◆ mark the earliest its 20 seconds can arrive is 20 s less the whole span of the call. The span is
-            //◆ required small, so this floor stays at the deadline rather than short of it.
             Assert.True(activationSpan <= 2000, "the activation spanned " + activationSpan
                 + " ms, too wide to bound its own deadline tightly: " + run.Describe());
             double deadlineFloor = 20000 - activationSpan;
 
-            //◆ Both the live pin and the runner's death fall strictly before that floor, so the execution was
-            //◆ still live when its runner died and the host's own deadline had not yet arrived.
             Assert.True(toPinned < deadlineFloor, "the host was pinned " + toPinned + " ms after activation: " + run.Describe());
             Assert.True(toRunnerDead >= 10000 && toRunnerDead < deadlineFloor,
                 "the runner died " + toRunnerDead + " ms after activation: " + run.Describe());
 
-            //◆ That exact host then ended by itself, signalled on the handle this case pinned, with no kill, no
-            //◆ channel and no caller: an actually observed exit, never an absence read as one.
             string[] hostExit = HostExit(run);
             Assert.Equal("exited", hostExit[3]);
             Assert.Equal(host.Pid.ToString(CultureInfo.InvariantCulture), hostExit[0]);
@@ -403,9 +352,10 @@ namespace Mega.Tests.ProductGoals
             Assert.NotNull(hostExit[4]);
             Assert.Null(hostExit[5]);
 
-            //◆ The end is its original deadline's own: not before that deadline can arrive at all, and strictly
-            //◆ earlier than a deadline re-armed at the loss could allow, which is the one alternative this
-            //◆ bracket exists to exclude.
+            //◇ Reason:
+            //◇   Choice:     Require observed host exit inside the original deadline bracket and before a loss-rearmed
+            //◇               deadline could expire.
+            //◇   Because:    It excludes a restart of the execution timer at runner death.
             Assert.True(toHostSettled >= deadlineFloor,
                 "the host ended " + toHostSettled + " ms after activation, before its own deadline could arrive at "
                     + deadlineFloor + " ms, so with the loss at " + toRunnerDead
@@ -414,8 +364,6 @@ namespace Mega.Tests.ProductGoals
                 "the host ended " + toHostSettled + " ms after activation, no earlier than a deadline re-armed at "
                     + "the loss at " + toRunnerDead + " ms would allow: " + run.Describe());
 
-            //◆ Nothing of this case's own course is left running: the owned Job drained to the child alone before
-            //◆ it reported, so the host's end was complete and not merely begun.
             Assert.True(run.Drained, run.Describe());
             string execution = run.Answers[2];
             Assert.False(string.IsNullOrEmpty(execution) || execution.StartsWith(SlimException, StringComparison.Ordinal));
@@ -450,14 +398,11 @@ namespace Mega.Tests.ProductGoals
                     exitUtc, ObservedUtcBefore(disconnect), ObservedUtcAfter(disconnect));
             }
 
-            //◇ The host keeps sampling across its runner's death. Its own readings and the independently
-            //◇ observed exit establish temporal coverage. The external runner is not an owned counter row.
-            //◆ The whole series of this execution, over the full fixed Evidence prefix, through the supported
-            //◆  --after continuation at this case's own unchanged page allowance. This view bounds a page by
-            //◆  its own byte budget, so a page may establish no sample and still name the next unscanned
-            //◆  address: that answer is Partial with Capacity and a continuation, and it is the only answer
-            //◆  accepted beside a whole Found page, whose own fault is always None. A stalled read offers no
-            //◆  position and is never Found, so it cannot satisfy the last page below.
+            //◆ Scope:
+            //◆   Owns:       Host samples before and after observed runner death over one pinned Evidence prefix.
+            //◆               Follow Capacity with a progressing cursor until Found/None completes the series.
+            //◆   Excludes:   An owned counter row for the external runner. A stalled read cannot establish a whole
+            //◆               series.
             const int SeriesPageCeiling = 8;
             var samples = new List<JsonElement>();
             var pages = new List<JsonDocument>();
@@ -477,11 +422,9 @@ namespace Mega.Tests.ProductGoals
                     JsonDocument document = JsonDocument.Parse(series.Output);
                     pages.Add(document);
                     JsonElement answer = document.RootElement.GetProperty("answer");
-                    //◆ Every page reads the one Evidence prefix the rows view already named.
                     Assert.Equal(evidencePrefix, answer.GetProperty("source").GetProperty("evidence").GetRawText());
                     string status = answer.GetProperty("status").GetString();
                     string fault = answer.GetProperty("fault").GetString();
-                    //◆ Only samples this page established, never a null group read as none.
                     JsonElement established = answer.GetProperty("samples");
                     Assert.Equal(JsonValueKind.Array, established.ValueKind);
                     foreach (JsonElement sample in established.EnumerateArray()) samples.Add(sample);
@@ -534,19 +477,12 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ The exact exit code this case's own kill stimulus asks for, as the owned-runner kill reports it.
         private const int KilledExitCode = 9;
 
-        //◆ The latch case's own authored values. The three label triples are caller labels only, distinct per
-        //◆  fixture; the actual binding is the execution identity the fixture answers and the activation the
-        //◆  record holds. The duration is authored LONGER than the fixture's own 60-second retirement budget,
-        //◆  which is what makes that retirement answer owed while the host is still live now that the budget is
-        //◆  the fixture's internal value and not an input. The host-exit bound covers the 30 seconds of live
-        //◆  host that remain after the retirement is owed, with headroom, and never sets the ending.
-        //◇ This case is therefore intentionally about 90 seconds of wall time. That cost is paid here, in this
-        //◇  one case, rather than by padding any product budget or shared profile, and it is why the case is
-        //◇  worth selecting separately. StockRunnerCase's existing 420-second Slim bound accommodates it
-        //◇  unchanged.
+        //◇ Reason:
+        //◇   Choice:     Give the case a longer authored duration than the fixture's internal retire budget.
+        //◇   Because:    The abandonment answers Owed while the exact host is live. The stock Slim watchdog only bounds
+        //◇               the arrangement. Independent caller labels do not identify the execution.
         private const string Runner = "ntl-runner-1";
         private const string RetiredAttempt = "ntl-attempt-retired";
         private const string RetiredTest = "ntl-script-retired";
@@ -557,10 +493,6 @@ namespace Mega.Tests.ProductGoals
         private const string DurationSeconds = "90";
         private const string HostExitBoundMs = "45000";
 
-        //◆ The activation this execution actually recorded, located by its execution alone, together with the
-        //◆  exact runtime host that activation itself names. Both come from one public read of one binding.
-        //◆ A live activation always names the host process that opened it, so an absent or unestablished host
-        //◆  identity here is a real failure rather than a tolerated absence.
         private static string Activation(StockRunnerCase runnerCase, Dictionary<string, string> read,
             string execution, out int hostPid, out long hostCreatedTicks)
         {
@@ -586,25 +518,16 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ This case's own operator page allowance, unchanged: the real pages below are the ones the shipping
-        //◆  read actually yields for exactly these two flags, so no bound is widened to make one page suffice.
         private const string RowsMaximumItems = "500";
         private const string RowsMaximumBytes = "1048576";
-        //◆ This case's own ceiling on how many real pages one rows view may take, so a continuation that stops
-        //◆  advancing fails here instead of looping. It is this case's watchdog, never a product budget, and it
-        //◆  bounds nothing the product reads.
+        //◇ Reason:
+        //◇   Choice:     Bound page count separately from product read limits.
+        //◇   Because:    A nonadvancing continuation must fail the case instead of hanging it.
         private const int RowsPageCeiling = 8;
 
-        //◆ The whole rows view of this execution's own binding, read as the real pages this allowance yields
-        //◆  through the supported --after continuation, with every established row carried forward in order.
-        //◆ Status and continuation are DIFFERENT facts (ReviewRetrieval.Build): status says whether the groups
-        //◆  this page hands back are established, and the continuation says whether anything remains. So a
-        //◆  Found page may carry one, and this reads each page's own pair rather than merging them.
-        //◆ Per page: no fault at all, so no I/O, capacity, expiry, withdrawal or damage passes as a page; a
-        //◆  Found page has every group established; a Partial page has at least one group unestablished, which
-        //◆  is the unread group its own reason names and never a classification gap over established ones; the
-        //◆  one bound source is identical throughout; and a continuation is nonempty and unrepeated under this
-        //◆  case's own finite page bound. The last page is Found with no continuation.
+        //◆ Scope:        Read every established row in order through real fault-free pages pinned to the same binding
+        //◆               and source. Validate established arrays versus unknown null groups, and require nonrepeating
+        //◆               nonempty cursors until terminal Found with no continuation.
         private static RowsView Rows(StockRunnerCase runnerCase, Dictionary<string, string> read,
             string execution, string activation)
         {
@@ -640,8 +563,6 @@ namespace Mega.Tests.ProductGoals
                         Assert.Equal("Partial", status);
                         Assert.True(unestablished > 0, answer.GetRawText());
                     }
-                    //◆ Only rows this page actually established are taken; an unestablished group is null, and
-                    //◆  no other shape is accepted in its place.
                     JsonElement timeline = answer.GetProperty("timeline");
                     if (timeline.ValueKind == JsonValueKind.Array)
                         foreach (JsonElement entry in timeline.EnumerateArray()) view.Timeline.Add(entry);
@@ -670,8 +591,6 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ The groups a rows page answers with. An established group is an array; one this page did not
-        //◆  establish is null, which is the shape its own pages actually carry.
         private static readonly string[] RowGroups = { "timeline", "index", "jobs", "triggers", "gaps" };
 
         private static int Unestablished(JsonElement answer)
@@ -682,19 +601,17 @@ namespace Mega.Tests.ProductGoals
             return count;
         }
 
-        //◆ The pages of one rows view, held together: a row is only readable while the page document it came
-        //◆  from is, so the rows this view hands back reference the pages it owns and disposes.
+        //◇ Reason:
+        //◇   Choice:     Keep the page documents alive while exposing their rows.
+        //◇   Because:    Each row references its owning document.
         private sealed class RowsView : IDisposable
         {
             private readonly List<JsonDocument> _pages = new List<JsonDocument>();
             private readonly List<string> _course = new List<string>();
             internal List<JsonElement> Timeline { get; } = new List<JsonElement>();
-            //◆ The one bound source every page of this view named, and that source's own Evidence prefix.
             internal string Source { get; set; }
             internal string Evidence { get; set; }
             internal int Pages { get { return _pages.Count; } }
-            //◆ What each real page actually answered, for the run's own record: its status, whether it carried
-            //◆  a continuation, how many rows it established and anything it excluded as unknown.
             internal string Course { get { return string.Join(", ", _course.ToArray()); } }
             internal JsonElement Add(JsonDocument page)
             {
@@ -716,9 +633,9 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ The ONE lifecycle row of this whole view of that kind and, when they are named, that boundary and
-        //◆  observation. A different count is this record's own failure to hold one such row rather than a row
-        //◆  this case may choose between, so a second latched loss or a second ending fails here.
+        //◇ Reason:
+        //◇   Choice:     Require exactly one lifecycle observation for the selected kind and boundary.
+        //◇   Because:    The case must fail on duplicate loss or ending facts instead of selecting a favorable row.
         private static JsonElement OnlyLifecycle(List<JsonElement> timeline, string kind, string boundary,
             string observation)
         {
@@ -741,14 +658,15 @@ namespace Mega.Tests.ProductGoals
             return found[0];
         }
 
-        //◆ The close of this row's own actually observed UTC interval, refusing anything the producer did not
-        //◆  establish: an unavailable or inferred disposition is no occurrence to order by.
+        //◇ Assumption:
+        //◇   Source:     The record's observed UTC interval.
+        //◇   Fact:       Only an established observed close orders these events. An inferred or unavailable time is
+        //◇               insufficient.
         private static DateTimeOffset ObservedUtcAfter(JsonElement lifecycle)
         {
             return Observed(lifecycle).GetProperty("utcAfter").GetDateTimeOffset();
         }
 
-        //◆ The open of that same interval, used where this case needs the earliest instant a row can name.
         private static DateTimeOffset ObservedUtcBefore(JsonElement lifecycle)
         {
             return Observed(lifecycle).GetProperty("utcBefore").GetDateTimeOffset();
@@ -762,8 +680,6 @@ namespace Mega.Tests.ProductGoals
             return observed;
         }
 
-        //◆ The one owned member whose image is this case's own shipping runtime; a different count is this
-        //◆  observation's own failure rather than a host identity.
         private static SlimMember OnlyHost(SlimRun run, string image)
         {
             SlimMember found = null;
@@ -777,8 +693,6 @@ namespace Mega.Tests.ProductGoals
             return found;
         }
 
-        //◆ The owned runner's own exit occurrence in UTC ticks, which the kill step reports unencoded beside its
-        //◆  pinned identity.
         private static long RunnerExitOccurrence(SlimRun run)
         {
             const string Line = "runner-exit-occurrence ";
@@ -793,8 +707,6 @@ namespace Mega.Tests.ProductGoals
             return found;
         }
 
-        //◆ The six decoded fields of the one host-exit observation: pid, creation UTC ticks, waited
-        //◆  milliseconds, standing, exit code and reason, each null exactly where the step reported none.
         private static string[] HostExit(SlimRun run)
         {
             string[] found = null;

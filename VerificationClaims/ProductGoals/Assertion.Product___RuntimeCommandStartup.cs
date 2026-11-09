@@ -1,4 +1,4 @@
-//◆ Checks current native startup admission, refusal and final-report meaning.
+//◆ Scope:        Checks current native startup admission, refusal and final-report meaning.
 //◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
 //◇ Minimal sufficiency: Native path admission avoids deleted private per-store path quotas.
 using System;
@@ -13,15 +13,13 @@ namespace Mega.Tests.ProductGoals
 {
     public sealed class RuntimeCommandStartupProductTest
     {
-        //◆ Mode-selected native inputs refuse before source work; healthy follow-up progresses. Final exits
-        //◆ preserve0/1/2/3 distinctions.
-        //◆ Each refusal names its own reason on standard error as one bounded line under the invalid-invocation
-        //◆ category, while standard output stays empty, so a reader learns which boundary refused and why
-        //◆ without any machine-readable answer changing; the healthy follow-up writes nothing to that stream.
-        //◇ No arguments and an unknown reserved mode both fail RuntimeArguments.Parse itself, before any root,
-        //◇ so this needs no Live/Review/Worker unit to actually run; nothing new appears under the data root.
-        //◇ The unknown-mode case also carries the no-echo law: the refused flag is this case's own value, so its
-        //◇ absence from the line is a real witness that no argument vector reaches the diagnostic.
+        //◆ Scope:        Native mode and argument admission before source work, the bounded one-line refusal on stderr
+        //◆               and a silent healthy follow-up. Preserve separate exit meanings.
+
+        //◇ Reason:
+        //◇   Choice:     Use no arguments and an unknown reserved flag with a sentinel value.
+        //◇   Because:    Both refuse before root work. Empty stdout and omission of the actual sentinel preserve the
+        //◇               diagnostic boundary.
         [Fact]
         public void RuntimeCommand_RefusesWithExit2BeforeAnyRoot_WhenTheModeOrItsArgumentsAreMalformed()
         {
@@ -55,15 +53,11 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ None of these is a deployment input any more: the runtime image and the evidence policy are derived
-        //◆ from this program's own stage layout, and the other 24 are its own internal profile. Every one of the
-        //◆ retired names is set here to a value that WOULD have been accepted-and-wrong or refused outright while
-        //◆ it was read - a nonexistent image, a nonexistent policy file, zero and over-range numbers - and the
-        //◆ recovery kick still starts, drains and exits 0. So no retired name is aliased, translated, honoured as
-        //◆ a legacy override or reachable by any expert route: a stale deployment script cannot steer this
-        //◆ program, and the one actually supplied input (the data root) is still what it runs on.
-        //◇ The launched worker's own argument vector is asserted where that cohort is owned
-        //◇ (RecoverAcceptedEvidence's real kick), so the derived value is proved there rather than twice.
+        //◇ Reason:
+        //◇   Choice:     Set retired names to formerly effective or refused values and observe a real kick drain over
+        //◇               the supplied root.
+        //◇   Because:    An old reader or override would take the wrong image/path or refuse. Exact worker launch
+        //◇               arguments remain the separate recovery cohort's proof.
         [Fact]
         public void RuntimeCommand_KicksRecoveryIgnoringEveryRetiredInput_NamingTheImageItAlreadyRuns()
         {
@@ -74,8 +68,6 @@ namespace Mega.Tests.ProductGoals
                     Assert.False(ignored.ContainsKey(retired), retired + " is still part of a complete environment");
                 ignored["MEGA_RUNTIME_EXECUTABLE"] = Path.Combine(command.Root, "no-such-build", "Mega.Other.exe");
                 ignored["MEGA_EVIDENCE_SETTINGS"] = Path.Combine(command.Root, "no-such-policy.settings");
-                //◆ Zero and past-range values: a reader would have refused these with exit 2 before any root, so
-                //◆  a successful drain is positive evidence that nothing read them.
                 foreach (string zeroed in new[] { "MEGA_RECONCILIATION_TIMEOUT_MS", "MEGA_RETIRE_ATTEMPT_TIMEOUT_MS",
                     "MEGA_RECORD_MAX_ROW_BYTES", "MEGA_DISPATCH_WINDOW_ITEMS", "MEGA_CHANNEL_MAX_FRAME_BYTES" })
                     ignored[zeroed] = "0";
@@ -91,9 +83,6 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ The complete retired surface, named here so a name quietly returning to a complete environment fails
-        //◆  the loop above rather than passing unnoticed. The fixture's own five budgets are retired with it but
-        //◆  belong to the runner process, so they are asserted at the fixture entry instead.
         private static readonly string[] RetiredInputs =
         {
             "MEGA_RUNTIME_EXECUTABLE", "MEGA_EVIDENCE_SETTINGS",
@@ -108,8 +97,9 @@ namespace Mega.Tests.ProductGoals
 
         private const int RecoveryDrainMs = 180000;
 
-        //◇ A locate --after token missing the required "N:" prefix is rejected by RuntimeArguments.Parse
-        //◇ itself, before any root or read, so this needs no Locate unit (still owed) to actually run.
+        //◇ Reason:
+        //◇   Choice:     Omit the required N: prefix from the locate cursor.
+        //◇   Because:    The argument layer refuses before any locate or root read.
         [Fact]
         public void OfflineReview_RefusesWithExit2BeforeAnyRead_WhenTheViewOrItsFieldsAreMalformed()
         {
@@ -122,8 +112,8 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ A real empty data root, through the whole composed ReviewRoot/ReviewOutput pipeline for the first
-        //◆ time: Page status, zero items, the actual printed "items: 0" line a plain reader can trust.
+        //◆ Scope:        The actual composed ReviewRoot/ReviewOutput path on an empty physical root, with a typed page
+        //◆               and plain items count.
         [Fact]
         public void OfflineReview_LocatesNoExecution_InAnEmptyDataRoot()
         {
@@ -137,11 +127,10 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ The literal empty-locate document, byte for byte, with no stage left behind: the whole stdout is that
-        //◆ exact text and the operator stage root the run was given is as empty after it as before.
-        //◇ The output ceiling this case once refused at (one byte below the document's own length) has no
-        //◇  public flag now and no owner test project to relocate into; --max-items/--max-bytes bound the page,
-        //◇  not the output. The whole-output ceiling obligation is named at ProfileMaximumOutputBytes.
+        //◆ Scope:
+        //◆   Owns:       An exact empty-locate stdout document and empty operator staging root afterwards.
+        //◆   Excludes:   The retired public output-ceiling control. Page bounds do not configure the output writer
+        //◆               ceiling.
         [Fact]
         public void OfflineReview_PublishesTheExactWholeDocumentAndLeavesNoStage()
         {
@@ -160,10 +149,9 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◇ An empty EXECUTION/ACTIVATION fails Parse itself for Recovery, SharedWorker and FinalWait, and an
-        //◇ empty --execution value fails Review's own flag handling before the while loop finishes; none
-        //◇ reaches its kick, dispatch, wait or read. A valid ROOT isolates the id shape from the SharedWorker's
-        //◇ own separate origin-equality refusal.
+        //◇ Reason:
+        //◇   Choice:     Use admitted roots with empty execution/activation values across the applicable modes.
+        //◇   Because:    This isolates parsing from worker origin-root equality and later dispatch or reads.
         [Fact]
         public void RuntimeCommand_RefusesMalformedExecutionIds_BeforeAnyRecoveryDispatchWaitOrRead()
         {
@@ -209,8 +197,9 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◇ A relative --report-file and a relative --out-file both fail Parse's own LooksAbsolute check before
-        //◇ the loop finishes, so neither ever reaches FinalWait's own report write or Review's evidence read.
+        //◇ Reason:
+        //◇   Choice:     Use relative report and output paths.
+        //◇   Because:    Their argument refusal occurs before FinalWait report staging or Review source work.
         [Fact]
         public void RuntimeCommand_RefusesMalformedOutputPaths_BeforeTheWaitOrEvidenceRead()
         {
@@ -242,13 +231,9 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ Review refuses a missing REQUIRED INPUT before reading, publishing no partial answer, and reads with
-        //◆ the healthy environment. The inputs are the three external names plus the standard process TEMP;
-        //◆ TEMP is the one exercised here because a review mode needs it for its own operator staging and a
-        //◆ complete environment can be built without it, while removing a storage destination is already the
-        //◆ separate path-admission refusal below.
-        //◇ MEGA_REVIEW_PAGE_ITEMS and MEGA_OPERATOR_READ_TIMEOUT_MS are no longer read, so there is no value
-        //◇  left to malform; those rows retire with the capability rather than refuse for a different reason.
+        //◆ Scope:
+        //◆   Owns:       Missing TEMP for Review, no partial answer and a working healthy twin.
+        //◆   Excludes:   Retired tuning variables, or every possible missing storage input.
         [Fact]
         public void Review_RefusesAMissingRequiredInput_ThenReadsWithTheHealthyEnvironment()
         {
@@ -260,8 +245,6 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(refused.Launch.NormalCompletion && refused.Launch.SingleProcess, refused.Describe());
                 Assert.True(refused.Launch.ExitCode == 2, refused.Describe());
                 Assert.True(string.IsNullOrEmpty(refused.Output), refused.Describe());
-                //◆ Which input was missing, by name, under the deployment-refused category: the absence itself is
-                //◆  the reason, so an admission refusing for any other cause would fail this case.
                 Assert.Equal("deployment refused: TEMP is missing", refused.Error.Trim());
 
                 CommandRun healthy = command.Run(command.CompleteEnvironment(), 30000,
@@ -274,14 +257,10 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ The deployment-refused category names the setting and the admission sentence that actually refused,
-        //◆ so this case now discriminates WHICH path law rejected the value rather than exit 2 alone, and the
-        //◆ same command with the healthy environment still reads.
-        //◇ A relative MEGA_DATA_ROOT is refused by StartupPaths.Admit before any read; a NUL-bearing value
-        //◇ cannot be carried through a real Win32 environment block at all (CONVENTIONS: that boundary is
-        //◇ the OS's own, not this process's), so only the relative-path shape is exercised here.
-        //◇ The refused value itself is this case's own text and is deliberately absent from the line: a
-        //◇ configured path is never echoed, only the name of the setting that held it.
+        //◆ Scope:
+        //◆   Owns:       Relative MEGA_DATA_ROOT refusal with the exact path admission reason and no path echo,
+        //◆               followed by a valid read.
+        //◆   Excludes:   NUL-bearing environment input, which Win32 cannot carry as one value.
         [Fact]
         public void RuntimeCommand_RefusesWithExit2_WhenAConfiguredPathIsNotAnExistingLocalPhysicalPath()
         {
@@ -308,28 +287,23 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ The real shipping live host, composed for real (one producing clock context, one record course, one
-        //◆ owned-process ledger, the browser and capture owners and the authenticated server) against a runner
-        //◆ that never connects: this process's own identity is the expected peer, so the identity is a true one
-        //◆ and no stand-in principal is involved, but nothing ever dials the endpoint.
-        //◆ The exchange budget therefore elapses with no peer served, and the host answers 1 only after its own
-        //◆ exit course joined every setup resource it had constructed: a normal single-process completion, never
-        //◆ a crash, a hang past the budget or a fabricated 0.
-        //◇ This is the unused-admission branch of the corrected exit ordering: the server closes its admission
-        //◇ atomically on the first observation, so the siblings are joined in that same pass instead of waiting
-        //◇ for a peer that will never arrive. The served branch, where a healthy connection must keep those same
-        //◇ siblings unretired, needs a real connecting runner and is prepared but not claimed here.
+        //◆ Scope:
+        //◆   Owns:       The shipping live host with real composition and this process as the expected runner, which
+        //◆               never connects. The host exits 1 through the unused admission and joined cleanup route.
+        //◆   Excludes:   Retirement of an actually served healthy connection.
+
+        //◇ Reason:
+        //◇   Choice:     Keep the endpoint deliberately undialed.
+        //◇   Because:    The course reaches the first unused-admission close instead of waiting for an established
+        //◇               peer.
         [Fact]
         public void LiveHost_ExitsOneAfterOwnedRetirement_WhenNoAuthenticatedPeerArrivesWithinTheExchangeBudget()
         {
             ShippingRuntimeCommand.WithRoots("data", command =>
             {
-                //◆ Live requires the active evidence policy, which the runtime derives from the stage its own
-                //◆ package sits in rather than from any value. So this case takes a private staged copy of that
-                //◆ package: the default policy published beside that stage is its own, and running in place
-                //◆ would instead name a file beside this build's output that every case here would share.
-                //◇ Startup admits that location by existence only; no activation occurs on this course, so its
-                //◇ content is still never read, and this claims nothing about policy resolution.
+                //◆ Scope:
+                //◆   Owns:       A private stage with the stage-derived active policy path admitted by existence.
+                //◆   Excludes:   Content resolution. No activation occurs.
                 command.StagePrivateRuntimePackage();
                 Assert.True(File.Exists(command.DerivedSettingsFile), command.DerivedSettingsFile);
                 Dictionary<string, string> environment = command.CompleteEnvironment();
@@ -345,10 +319,9 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ The shared worker's ROOT argument must equal the configured canonical origin root before any
-        //◆ dispatch (COMMAND-LINE.md). Both paths here exist and are admitted, so this refusal is the equality
-        //◆ itself rather than a path admission: the publication root is a real local directory of this case and
-        //◆ is still not this worker's data root, and the CLI never overrides the configured one.
+        //◇ Reason:
+        //◇   Choice:     Give the worker two distinct, existing admitted roots.
+        //◇   Because:    The refusal must be exact origin-root inequality rather than a nonexistent or invalid path.
         [Fact]
         public void SharedWorker_RefusesWithExit2BeforeAnyDispatch_WhenRootIsNotTheConfiguredOriginRoot()
         {
@@ -361,7 +334,6 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ Malformed worker arguments refuse before dispatch touches the configured data root.
         [Fact]
         public void SharedWorker_RefusesBeforeDispatch_WhenArgumentCountOrIdleIsInvalid()
         {
@@ -385,16 +357,10 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ The real shipping worker root, composed for real (one producing clock context, one record course, one
-        //◆ owned-process ledger, the later-writer recovery, the bounded dispatcher and the encoder and qualifier
-        //◆ recovery needs) over an empty data root, with a frozen zero IDLE_MS: it takes its own Run exclusion,
-        //◆ attempts the kicked folder that does not exist, completes one bounded forward traversal that reaches
-        //◆ nothing still owed, and only then stops, because Idle with a complete traversal and no pending work
-        //◆ is the whole idle condition. It answers 0 after its exit course joined every owner it constructed,
-        //◆ the dispatcher's own Run and Waiter handles included, as a normal single-process completion.
-        //◇ No execution folder exists, so no reconcile, encode, qualification or publication is reached: this
-        //◇ claims a drained empty root and the owned retirement of a producing worker, nothing about recovery of
-        //◇ real work. A kicked target that is simply absent is a healthy absence, never a refusal.
+        //◆ Scope:
+        //◆   Owns:       The real shipping worker's exclusion, empty-root census and zero-idle retirement including
+        //◆               Run/Waiter cleanup.
+        //◆   Excludes:   Reconcile, encode, qualification or publication of an actual execution.
         [Fact]
         public void SharedWorker_DrainsAnEmptyDataRootAndRetiresItsOwnExclusions_WhenTheFrozenIdleBoundIsZero()
         {
@@ -407,14 +373,10 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ The inactivity bound is an actual clock over whole censuses of the root, not a per-page flag. This
-        //◆ root needs several bounded traversal pages (the window is one folder per pass, and the root holds
-        //◆ more folders than that), and the configured idle bound is positive, so the worker can only stop by
-        //◆ keeping its clock across the clean pages that did not reach the end of the listing and then
-        //◆ completing a whole quiet traversal. A worker that restarted the clock on every incomplete page
-        //◆ could never reach a positive bound at all and would still be sweeping when this run's bound ends.
-        //◇ The extra folders carry no Commands stream, so each is a healthy absence rather than work: this
-        //◇ case claims a paged quiet census and a real elapsed idle bound, nothing about recovering anything.
+        //◇ Reason:
+        //◇   Choice:     Use multiple quiet pages and a positive idle bound.
+        //◇   Because:    Restarting inactivity at every incomplete page would prevent the bounded exit. Missing
+        //◇               Commands on these folders is healthy absence, not owed work.
         [Fact]
         public void SharedWorker_IdlesOutAfterAPositiveInactivityBound_WhenItsQuietRootNeedsSeveralTraversalPages()
         {
@@ -431,9 +393,10 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ Real PublishFile through the whole FinalWait pipeline: a fresh report is created (never a parent,
-        //◆ never adopting an existing name), carries the exact COMMAND-LINE.md exit line, and a second call
-        //◆ at the same path is refused (CreateNew's own AlreadyExists) rather than silently overwriting it.
+        //◆ Scope:
+        //◆   Owns:       Real FinalWait report creation with exact exit text and a second CreateNew refusal at the same
+        //◆               path.
+        //◆   Excludes:   Adopting an existing report or creating its parent.
         [Fact]
         public void FinalWait_WritesANewReportAndRefusesToOverwriteIt_WhenTheSelectionIsExplicitlyEmpty()
         {
@@ -495,11 +458,10 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ A selected execution absent from a real empty physical root reads Commands Absent, so the actual
-        //◆ readiness assessor answers NotLocated; FinalWait's own invalid-outranks-pending precedence then
-        //◆ reports exit2, never a fabricated Ready or an unbounded wait for work that cannot exist.
-        //◇ The budget must be live for that structural invalidity to stand: an already-ended cut downgrades it
-        //◇ to pending instead. NotLocated settles on the first read, so no round is ever waited out.
+        //◇ Reason:
+        //◇   Choice:     Select an absent execution under a live budget in a real empty root.
+        //◇   Because:    NotLocated must outrank pending and answer exit 2. An already-ended cut exercises different
+        //◇               precedence.
         [Fact]
         public void FinalWait_ReportsUnavailableSelectionWhenBindingIsAbsentFromPhysicalDiscovery()
         {
@@ -511,8 +473,6 @@ namespace Mega.Tests.ProductGoals
                     "--execution", "mega-absent-execution", "mega-absent-activation",
                     "--timeout-seconds", "5", "--poll-ms", "50");
                 Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
-                //◆ The report is the only artifact naming the readiness this case claims, and the owned roots
-                //◆ are removed when this body ends, so it is read and asserted before any exit.
                 Assert.True(File.Exists(report));
                 string text = File.ReadAllText(report);
                 Assert.Contains("selected: 1", text);
@@ -522,9 +482,9 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ Real native valid target, actual invalid target and healthy follow-up replace the private SRB numeric quota.
-        //◆ PublishFile never creates a missing parent directory; that native refusal is Unavailable (exit2),
-        //◆ never a fabricated success, and a later valid target still writes cleanly afterward.
+        //◆ Scope:
+        //◆   Owns:       A missing parent producing native Unavailable, with a later healthy report target.
+        //◆   Excludes:   The retired numeric path quota.
         [Fact]
         public void RuntimeCommand_AdmitsValidNativePublicationTargetAndRefusesInvalidTargetWithHealthyFollowup()
         {
@@ -560,21 +520,15 @@ namespace Mega.Tests.ProductGoals
         private const string CourseGroup = "Startup";
         private const string SlimException = "__EXCEPTION__:";
         private const string Void = "/__VOID__/";
-        //◆ A successful EstablishSession/VerifyProperty/EndSession carries no detail text (the fixture's
-        //◆  Message is null on an established, non-degraded, non-Unobservable outcome), so its status-plus-
-        //◆  message wire answer is exactly "Passed: ".
         private const string PassedRow = "Passed: ";
 
-        //◆ The healthy course this startup owner is responsible for, end to end through real processes: the
-        //◆ pinned stock FitSharp runner starts the real fixture, which starts this shipping EXE as the
-        //◆ private live host whose authenticated server serves that exact runner, across activation,
-        //◆ authored rows and a foreground release, then a second test on the same runner as a new
-        //◆ execution, not an adopted one. Dispose answers void per its documented idempotent-retire
-        //◆ contract, so cleanup is required explicitly rather than inferred from a clean exit code; the
-        //◆ runner exits normally and the owned Job drains, so no host, browser or worker is left.
-        //◇ Every value asserted here is independent of the product: the identities and positions come from this
-        //◇ case's own authored steps, and the page's own text is this case's own file, so nothing is read back
-        //◇ from what the runtime chose to report.
+        //◆ Scope:        Pinned stock runner, real fixture and shipping host through authenticated activation, browser
+        //◆               rows, foreground release, distinct same-runner successor, explicit void Dispose and drained
+        //◆               owned Job.
+
+        //◇ Reason:
+        //◇   Choice:     Use exact authored step positions and a local page with independent literal text.
+        //◇   Because:    The product's own output cannot supply its expected results.
         [Fact]
         public void ShippingHost_ServesTheStockRunnerThroughActivateExecuteEndAndRelease_ThenTheNextTest()
         {
@@ -612,40 +566,29 @@ namespace Mega.Tests.ProductGoals
             Assert.False(string.IsNullOrEmpty(second) || second.StartsWith(SlimException, StringComparison.Ordinal), run.Describe());
             Assert.NotEqual(first, second);
 
-            //◆ The first execution's three authored rows each actually passed; a row that failed or refused
-            //◆  would have latched the fixture and stopped every later row, never reaching EndExecution.
             Assert.Equal(PassedRow, run.Answers[3]);
             Assert.Equal(PassedRow, run.Answers[4]);
             Assert.Equal(PassedRow, run.Answers[5]);
             Assert.StartsWith("Released:", run.Answers[6]);
             Assert.Equal(Void, run.Answers[7]);
 
-            //◆ The second execution's two authored rows each actually passed, by the same witness.
             Assert.Equal(PassedRow, run.Answers[11]);
             Assert.Equal(PassedRow, run.Answers[12]);
             Assert.StartsWith("Released:", run.Answers[13]);
             Assert.Equal(Void, run.Answers[14]);
         }
 
-        //◆ The one refusal line both junction cases below must present: the deployment-refused category, the
-        //◆ setting that held the value, and the reparse-chain admission sentence itself. Written here, from the
-        //◆ laws those cases claim, rather than read back from whatever the program chose to print.
+        //◇ Assumption:
+        //◇   Source:     The expected reparse-chain refusal contract.
+        //◇   Fact:       The literal checks category, setting and admission reason rather than exit 2 alone.
         private const string ReparseRefusal = "deployment refused: MEGA_DATA_ROOT is not an existing local "
             + "physical path: the configured path has a reparse point in its directory chain";
 
-        //◆ A real local junction AT the configured MEGA_DATA_ROOT itself is refused with exit 2: the intended
-        //◆ reason is that StartupPaths.Admit's own root-outward walk finds the ReparsePoint attribute at the
-        //◆ target itself, the first and only level it ever reaches here, before admitting it as plain.
-        //◇ Proof scope: this and the next case are real positive counterexamples that a reparse point
-        //◇  anywhere in the admitted chain is refused, through the real EXE (StartupPaths is internal, so
-        //◇  this owner's existing idiom is used rather than a friend grant or a new test project). Each now
-        //◇  reads back the reparse-chain sentence itself, so the refusal is identified by its own reason and
-        //◇  not by exit 2 alone - a different path law refusing instead would fail this case. What the pair
-        //◇  still does not discriminate is the root-outward ORDER the production fix establishes: both
-        //◇  arrangements name no ancestor beyond the junction level itself, so a leaf-first walk over the same
-        //◇  chain would reach and report the identical ReparsePoint with the identical sentence. That order
-        //◇  distinction needs a redirecting, non-terminal ancestor with its own observable side effect, which
-        //◇  this suite does not attempt to fabricate.
+        //◆ Scope:
+        //◆   Owns:       Real junction-at-root and junction-in-ancestor rejections through the shipping entry with the
+        //◆               exact reparse-chain reason.
+        //◆   Excludes:   Root-outward walk order. A leaf-first implementation could reach the same refusal in these
+        //◆               arrangements.
         [Fact]
         public void RuntimeCommand_RefusesWithExit2_WhenMegaDataRootIsAReparsePointItself()
         {
@@ -669,10 +612,9 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ A plain directory UNDER a reparsed ancestor - the configured MEGA_DATA_ROOT itself is an ordinary
-        //◆ directory, with no ReparsePoint attribute of its own - is refused the same way: the intended reason
-        //◆ is that StartupPaths.Admit's root-outward walk reaches and flags its reparsed parent before the
-        //◆ walk ever gets to probe this plain leaf.
+        //◇ Reason:
+        //◇   Choice:     Use a plain configured leaf under a real junction.
+        //◇   Because:    The admission test must check ancestors as well as the selected leaf.
         [Fact]
         public void RuntimeCommand_RefusesWithExit2_WhenMegaDataRootIsAPlainDirectoryUnderAReparsedAncestor()
         {
@@ -698,9 +640,9 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ One real local junction, the same technique BrowserAutomation's own ProfileStorage already uses
-        //◆ for its sibling reparse check (fresh code here, not a cross-box fixture import): no admin
-        //◆ privilege or symlink right is needed for a junction, so this needs no install or privilege change.
+        //◇ Assumption:
+        //◇   Source:     Windows local junction support in the selected test profile.
+        //◇   Fact:       This case creates its own junction without requiring symlink privilege or a cross-box fixture.
         private const int StimulusTimeoutMs = 10000;
         private static void CreateJunction(string link, string target)
         {
@@ -712,10 +654,10 @@ namespace Mega.Tests.ProductGoals
                 if (child == null) throw new InvalidOperationException("junction stimulus did not start");
                 if (!child.WaitForExit(StimulusTimeoutMs))
                 {
-                    //◆ Kill only requests termination; it neither waits for nor confirms the exit, and neither
-                    //◆ does the using block's own Dispose below. Join with the same bounded wait already used
-                    //◆ above so this helper never claims the child is gone without having actually observed
-                    //◆ it - whatever that join finds, the timeout already decided is the one failure reported.
+                    //◇ Reason:
+                    //◇   Choice:     Join the helper after requesting termination on timeout.
+                    //◇   Because:    A kill request or Dispose alone cannot confirm exit, and the original timeout
+                    //◇               remains the primary failure.
                     child.Kill();
                     child.WaitForExit(StimulusTimeoutMs);
                     throw new TimeoutException("junction stimulus timed out");

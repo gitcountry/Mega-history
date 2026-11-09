@@ -1,4 +1,4 @@
-//◆ Authors one native table call for the pinned stock runner and reads its composed answer as rows.
+//◆ Scope:        Authors one native table call for the pinned stock runner and reads its composed answer as rows.
 //◆ Best-known arts: consumer-driven protocol testing; length-framed nested serialization.
 //◇ Minimal sufficiency: One table author/reader over the existing step and list grammar; no second parser.
 using System.Collections.Generic;
@@ -6,26 +6,26 @@ using System.IO;
 
 namespace Mega.Tests.ProductGoals
 {
-    //◆ The native authoring surface a FitNesse Table table reaches: one call whose single argument is the
-    //◆  whole table and whose answer is the composed result table. Stock 2022.11.13 binds it by the member
-    //◆  name alone, case-insensitively after trimming (fitSharp.Machine.Model.IdentifierName.Matches), so a
-    //◆  page's "doTable" reaches a public DoTable; the argument binds because the declared parameter type is
-    //◆  assignable to IList, has a public parameterless constructor and has one generic argument that each
-    //◆  branch is parsed as in turn (fitSharp.Slim.Operators.ParseList), and the answer composes back because
-    //◆  the returned value is an IList composed element by element (ComposeList). An interface parameter type
-    //◆  would have no instance to create and is not bindable.
-    //◇ Read from the pinned fitSharp.dll's own metadata and IL, not from a fixture or a guessed binder; the
-    //◇  real carriage is still only what the pinned runner actually does when these cases run.
-    //◆ The rows this author sends are the rows a FitNesse table table passes: that list begins at the wiki
-    //◆  table's second row, the fixture-name row being consumed by the make, so row 0 here is the first
-    //◆  authored row. Taken from the pinned FitNesse 5.3.26 reference page, not from this driver's own shape.
+    //◇ Assumption:
+    //◇   Source:     Pinned FitSharp 2022.11.13 IdentifierName, ParseList and ComposeList metadata and IL.
+    //◇   Fact:       The trimmed member name binds case-insensitively. The table is carried as one argument and
+    //◇               composed as an IList result. The binder constructs each declared branch, so an interface parameter
+    //◇               cannot supply its own instance.
+
+    //◇ Assumption:
+    //◇   Source:     Pinned FitNesse 5.3.26 table-table reference.
+    //◇   Fact:       The fixture-name row is consumed by make. The rows passed to DoTable start at the first authored
+    //◇               row.
+
+    //◆ Scope:
+    //◆   Owns:       Authored and parsed table carriage through the pinned runner.
+    //◆   Excludes:   General binder compatibility inferred from source metadata alone.
     internal static class SlimTableCarriage
     {
         internal const string TableMethod = "DoTable";
 
-        //◆ The lifecycle rows, spelled exactly as the existing public members and in their pinned parameter
-        //◆  order, so a table authors the same begin and end the packed route already offers. Fresh arrays per
-        //◆  call: no case shares a cell with another.
+        //◆ Invariant:    Author fresh lifecycle row arrays using the existing public member spelling and pinned
+        //◆               argument order.
         internal static string[] BeginRow(string attempt, string invocation, string runner, string test)
         {
             return new[] { "BeginExecution", attempt, "", invocation, runner, test, "", "", "" };
@@ -36,17 +36,18 @@ namespace Mega.Tests.ProductGoals
             return new[] { "EndExecution" };
         }
 
-        //◆ The step lines that send these rows as one table to instance: each row is accumulated, then one
-        //◆  call-table consumes them all. The rows cross verbatim; nothing here pads, trims or orders them.
+        //◆ Invariant:    Accumulate the supplied rows, then issue one call-table. Preserve all cells and ordering
+        //◆               without padding or trimming.
         internal static IEnumerable<string> Steps(string instance, params string[][] rows)
         {
             foreach (string[] row in rows) yield return StockRunnerCase.Step("table-row", row);
             yield return StockRunnerCase.Step("call-table", instance, TableMethod);
         }
 
-        //◆ The answer read as rows of cells, or null when it is not a composed table at all: a thrown refusal,
-        //◆  a flat list or a leaf is reported as the absence of a table so the caller asserts on the raw answer
-        //◆  rather than on an invented empty one.
+        //◆ Meaning:
+        //◆   From:       Null from the composed answer reader.
+        //◆   Warrants:   The raw answer was a throw, flat list or leaf.
+        //◆   Excludes:   A legitimately empty table.
         internal static string[][] Rows(string answer)
         {
             if (answer == null) return null;
@@ -63,8 +64,8 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ One result cell's directive: the text before its first colon, or the whole cell when it carries
-        //◆  none. "" is the directive of a cell the fixture leaves as the author wrote it.
+        //◆ Invariant:    A directive is the cell text before its first colon, or the full cell without one. Empty
+        //◆               leaves the authored cell intact.
         internal static string Verdict(string cell)
         {
             int colon = cell.IndexOf(':');
