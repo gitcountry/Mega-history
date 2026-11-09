@@ -2551,79 +2551,83 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         public void ChromeProvider_RestoresTheStagedAdmissionEnvironmentAtSubmission_AndStillIdentifiesItsRealDriver()
         {
             var clock = new WitnessChannelClock(TimeSpan.Zero, true, WitnessLatch.Announced);
-            string foreign = ForeignChannel(announced: true);
-            string priorOptions = Environment.GetEnvironmentVariable(NodeOptionsVariable);
-            string priorWitness = Environment.GetEnvironmentVariable(WitnessVariable);
-            using (var launcher = new JobLaunchedChrome())
+            string foreign = null;
+            try
             {
-                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
-                Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
-                IProviderPage opened = null;
-                string openedCode = null;
-                var opening = new Background<ProviderStatus>(() =>
+                foreign = ForeignChannel(announced: true);
+                string priorOptions = Environment.GetEnvironmentVariable(NodeOptionsVariable);
+                string priorWitness = Environment.GetEnvironmentVariable(WitnessVariable);
+                using (var launcher = new JobLaunchedChrome())
                 {
-                    IProviderPage page;
-                    ImmutableArray<ProcessRef> members;
-                    string code;
-                    ProviderDiagnostics diagnostics;
-                    ProviderStatus answer = provider.Open(Terms(), Scope, Session, clock.Cut(Budget), CancellationToken.None, out page, out members, out code, out diagnostics);
-                    opened = page;
-                    openedCode = code;
-                    return answer;
-                });
-                Exception failure = null;
-                try
-                {
-                    clock.Starter.AwaitEntered(() => "driver " + provider.ReadRetirementDiagnosis());
-                    string identifying = provider.ReadRetirementDiagnosis();
-                    _output.WriteLine("submitted start parked in identification as " + identifying);
-                    string channel = clock.Channel;
-                    Assert.NotNull(channel);
-                    Assert.True(Directory.Exists(channel), "the submitted start kept no channel: " + channel);
-                    Assert.NotEqual(foreign, channel);
-                    Assert.True(Directory.Exists(foreign), "a channel this process never staged was removed: " + foreign);
-                    using (Process node = Process.GetProcessById(AnnouncedPid(channel)))
+                    var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
+                    Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
+                    IProviderPage opened = null;
+                    string openedCode = null;
+                    var opening = new Background<ProviderStatus>(() =>
                     {
-                        Assert.NotEqual(IntPtr.Zero, node.Handle);
-                        Assert.False(node.HasExited, "the announcing driver had already exited");
-                    }
-                    Assert.NotEqual("none", Field(identifying, "startingDriver"));
-                    Assert.Equal("none", Field(identifying, "adopted"));
-
-                    Assert.Equal(priorOptions, Environment.GetEnvironmentVariable(NodeOptionsVariable));
-                    Assert.Equal(priorWitness, Environment.GetEnvironmentVariable(WitnessVariable));
-                }
-                catch (Exception primary) { failure = primary; }
-                finally
-                {
-                    clock.Starter.Release();
-                    RemoveForeignChannel(foreign);
+                        IProviderPage page;
+                        ImmutableArray<ProcessRef> members;
+                        string code;
+                        ProviderDiagnostics diagnostics;
+                        ProviderStatus answer = provider.Open(Terms(), Scope, Session, clock.Cut(Budget), CancellationToken.None, out page, out members, out code, out diagnostics);
+                        opened = page;
+                        openedCode = code;
+                        return answer;
+                    });
+                    Exception failure = null;
                     try
                     {
-                        Assert.Equal(ProviderStatus.Done, opening.Result());
-                        Assert.Equal("opened", openedCode);
-                        Assert.NotNull(opened);
-                        string identified = provider.ReadRetirementDiagnosis();
-                        _output.WriteLine("identified start settled as " + identified);
-                        Assert.StartsWith("registered;", identified);
-                        Assert.NotEqual("none", Field(identified, "adopted"));
-                        Assert.Equal("released", Field(identified, "custody"));
-                        Assert.Equal(1, launcher.Registrations);
-                        Assert.True(launcher.DriverPinHeld);
-                        Assert.False(Directory.Exists(clock.Channel), "the authenticated custody kept its channel: " + clock.Channel);
-
-                        Assert.Equal(ProviderOperationStatus.Completed,
-                            opened.Execute(CommandIntent.Navigate, GreetingPage(), null, clock.Cut(Budget), CancellationToken.None).Status);
-                        Assert.Equal("hello", Actual(Read(opened, BrowserReadKind.TextContent, "#greeting")));
+                        clock.Starter.AwaitEntered(() => "driver " + provider.ReadRetirementDiagnosis());
+                        string identifying = provider.ReadRetirementDiagnosis();
+                        _output.WriteLine("submitted start parked in identification as " + identifying);
+                        string channel = clock.Channel;
+                        Assert.NotNull(channel);
+                        Assert.True(Directory.Exists(channel), "the submitted start kept no channel: " + channel);
+                        Assert.NotEqual(foreign, channel);
+                        Assert.True(Directory.Exists(foreign), "a channel this process never staged was removed: " + foreign);
+                        using (Process node = Process.GetProcessById(AnnouncedPid(channel)))
+                        {
+                            Assert.NotEqual(IntPtr.Zero, node.Handle);
+                            Assert.False(node.HasExited, "the announcing driver had already exited");
+                        }
+                        Assert.NotEqual("none", Field(identifying, "startingDriver"));
+                        Assert.Equal("none", Field(identifying, "adopted"));
 
                         Assert.Equal(priorOptions, Environment.GetEnvironmentVariable(NodeOptionsVariable));
                         Assert.Equal(priorWitness, Environment.GetEnvironmentVariable(WitnessVariable));
-                        RetiredWithAccountedCleanup(provider, launcher, clock);
                     }
-                    catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException("identified start assertion and retirement failed", failure, cleanup); }
+                    catch (Exception primary) { failure = primary; }
+                    finally
+                    {
+                        clock.Starter.Release();
+                        try
+                        {
+                            Assert.Equal(ProviderStatus.Done, opening.Result());
+                            Assert.Equal("opened", openedCode);
+                            Assert.NotNull(opened);
+                            string identified = provider.ReadRetirementDiagnosis();
+                            _output.WriteLine("identified start settled as " + identified);
+                            Assert.StartsWith("registered;", identified);
+                            Assert.NotEqual("none", Field(identified, "adopted"));
+                            Assert.Equal("released", Field(identified, "custody"));
+                            Assert.Equal(1, launcher.Registrations);
+                            Assert.True(launcher.DriverPinHeld);
+                            Assert.False(Directory.Exists(clock.Channel), "the authenticated custody kept its channel: " + clock.Channel);
+
+                            Assert.Equal(ProviderOperationStatus.Completed,
+                                opened.Execute(CommandIntent.Navigate, GreetingPage(), null, clock.Cut(Budget), CancellationToken.None).Status);
+                            Assert.Equal("hello", Actual(Read(opened, BrowserReadKind.TextContent, "#greeting")));
+
+                            Assert.Equal(priorOptions, Environment.GetEnvironmentVariable(NodeOptionsVariable));
+                            Assert.Equal(priorWitness, Environment.GetEnvironmentVariable(WitnessVariable));
+                            RetiredWithAccountedCleanup(provider, launcher, clock);
+                        }
+                        catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException("identified start assertion and retirement failed", failure, cleanup); }
+                    }
+                    if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
                 }
-                if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
             }
+            finally { RemoveForeignChannel(foreign); }
         }
 
         //◆ Scope:
@@ -2683,69 +2687,73 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         public void ChromeProvider_SubmitsNoDriverAndDrainsItsStage_WhenItsTokenWasWithdrawnBeforeSubmission()
         {
             var clock = new WitnessChannelClock(TimeSpan.Zero, true, WitnessLatch.Staged);
-            string foreign = ForeignChannel(announced: false);
-            string priorOptions = Environment.GetEnvironmentVariable(NodeOptionsVariable);
-            string priorWitness = Environment.GetEnvironmentVariable(WitnessVariable);
-            using (var withdrawn = new CancellationTokenSource())
-            using (var launcher = new JobLaunchedChrome())
+            string foreign = null;
+            try
             {
-                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
-                Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
-                IProviderPage opened = null;
-                string openedCode = null;
-                var opening = new Background<ProviderStatus>(() =>
+                foreign = ForeignChannel(announced: false);
+                string priorOptions = Environment.GetEnvironmentVariable(NodeOptionsVariable);
+                string priorWitness = Environment.GetEnvironmentVariable(WitnessVariable);
+                using (var withdrawn = new CancellationTokenSource())
+                using (var launcher = new JobLaunchedChrome())
                 {
-                    IProviderPage page;
-                    ImmutableArray<ProcessRef> members;
-                    string code;
-                    ProviderDiagnostics diagnostics;
-                    ProviderStatus answer = provider.Open(Terms(), Scope, Session, clock.Cut(Budget), withdrawn.Token, out page, out members, out code, out diagnostics);
-                    opened = page;
-                    openedCode = code;
-                    return answer;
-                });
-                Exception failure = null;
-                try
-                {
-                    clock.Starter.AwaitEntered(() => "driver " + provider.ReadRetirementDiagnosis());
-                    string staging = provider.ReadRetirementDiagnosis();
-                    _output.WriteLine("start parked at its staged channel as " + staging);
-                    string staged = clock.Channel;
-                    Assert.NotNull(staged);
-                    Assert.True(Directory.Exists(staged), "the park left no staged channel: " + staged);
-                    Assert.NotEqual(foreign, staged);
-                    Assert.True(Directory.Exists(foreign), "a channel this process never staged was removed: " + foreign);
-                    Assert.False(File.Exists(Path.Combine(staged, "announce.json")), "this start had already submitted its driver");
-                    Assert.Equal("none", Field(staging, "startingDriver"));
-                    Assert.Equal("none", Field(staging, "custody"));
-                    withdrawn.Cancel();
-                }
-                catch (Exception primary) { failure = primary; }
-                finally
-                {
-                    clock.Starter.Release();
-                    RemoveForeignChannel(foreign);
+                    var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
+                    Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
+                    IProviderPage opened = null;
+                    string openedCode = null;
+                    var opening = new Background<ProviderStatus>(() =>
+                    {
+                        IProviderPage page;
+                        ImmutableArray<ProcessRef> members;
+                        string code;
+                        ProviderDiagnostics diagnostics;
+                        ProviderStatus answer = provider.Open(Terms(), Scope, Session, clock.Cut(Budget), withdrawn.Token, out page, out members, out code, out diagnostics);
+                        opened = page;
+                        openedCode = code;
+                        return answer;
+                    });
+                    Exception failure = null;
                     try
                     {
-                        Assert.Equal(ProviderStatus.Unknown, opening.Result());
-                        Assert.Equal("driver-not-admitted:Cancelled", openedCode);
-                        Assert.Null(opened);
-                        string unsubmitted = provider.ReadRetirementDiagnosis();
-                        _output.WriteLine("withdrawn start settled as " + unsubmitted);
-                        Assert.StartsWith("none;", unsubmitted);
-                        Assert.Equal("none", Field(unsubmitted, "startingDriver"));
-                        Assert.Equal("none", Field(unsubmitted, "custody"));
-                        Assert.Equal("none", Field(unsubmitted, "adopted"));
-                        Assert.Equal(0, launcher.Registrations);
-                        Assert.False(Directory.Exists(clock.Channel), "the withdrawn start left its stage behind: " + clock.Channel);
-                        Assert.Equal(priorOptions, Environment.GetEnvironmentVariable(NodeOptionsVariable));
-                        Assert.Equal(priorWitness, Environment.GetEnvironmentVariable(WitnessVariable));
-                        RetiredWithAccountedCleanup(provider, launcher, clock);
+                        clock.Starter.AwaitEntered(() => "driver " + provider.ReadRetirementDiagnosis());
+                        string staging = provider.ReadRetirementDiagnosis();
+                        _output.WriteLine("start parked at its staged channel as " + staging);
+                        string staged = clock.Channel;
+                        Assert.NotNull(staged);
+                        Assert.True(Directory.Exists(staged), "the park left no staged channel: " + staged);
+                        Assert.NotEqual(foreign, staged);
+                        Assert.True(Directory.Exists(foreign), "a channel this process never staged was removed: " + foreign);
+                        Assert.False(File.Exists(Path.Combine(staged, "announce.json")), "this start had already submitted its driver");
+                        Assert.Equal("none", Field(staging, "startingDriver"));
+                        Assert.Equal("none", Field(staging, "custody"));
+                        withdrawn.Cancel();
                     }
-                    catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException("withdrawn start assertion and retirement failed", failure, cleanup); }
+                    catch (Exception primary) { failure = primary; }
+                    finally
+                    {
+                        clock.Starter.Release();
+                        try
+                        {
+                            Assert.Equal(ProviderStatus.Unknown, opening.Result());
+                            Assert.Equal("driver-not-admitted:Cancelled", openedCode);
+                            Assert.Null(opened);
+                            string unsubmitted = provider.ReadRetirementDiagnosis();
+                            _output.WriteLine("withdrawn start settled as " + unsubmitted);
+                            Assert.StartsWith("none;", unsubmitted);
+                            Assert.Equal("none", Field(unsubmitted, "startingDriver"));
+                            Assert.Equal("none", Field(unsubmitted, "custody"));
+                            Assert.Equal("none", Field(unsubmitted, "adopted"));
+                            Assert.Equal(0, launcher.Registrations);
+                            Assert.False(Directory.Exists(clock.Channel), "the withdrawn start left its stage behind: " + clock.Channel);
+                            Assert.Equal(priorOptions, Environment.GetEnvironmentVariable(NodeOptionsVariable));
+                            Assert.Equal(priorWitness, Environment.GetEnvironmentVariable(WitnessVariable));
+                            RetiredWithAccountedCleanup(provider, launcher, clock);
+                        }
+                        catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException("withdrawn start assertion and retirement failed", failure, cleanup); }
+                    }
+                    if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
                 }
-                if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
             }
+            finally { RemoveForeignChannel(foreign); }
         }
 
         //◆ Scope:
