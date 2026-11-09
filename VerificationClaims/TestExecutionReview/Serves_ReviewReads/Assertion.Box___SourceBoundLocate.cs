@@ -89,6 +89,63 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             });
         }
 
+        //◆ Scope:
+        //◆   Owns:       Replay a continuation emitted for a real, space-containing, unreadable folder name, then
+        //◆               replay a second continuation emitted for the real dotted name it reaches, before a final
+        //◆               healthy page completes the composed Box's traversal.
+        //◆   Excludes:   The native mechanism's own byte/ordinal resume behavior, proved at its own scope.
+        [Fact]
+        public void LocateExecutions_ReplaysAnUnreadableSpaceNamedFolderCursorThenTheDottedNameCursorToCompletion()
+        {
+            new LocateWaitRoot("locate-replay-cursor").Run(root =>
+            {
+                root.Folder("bad folder");
+                root.Folder("exec.v1");
+                root.Folder("exec2");
+                BoxRecordSource record = new BoxRecordSource();
+                record.SetDiscovered("exec.v1", new ActivationRead(RecordReadStatus.Read, RecordFault.None,
+                    Activation(root.Physical, "exec.v1", "run-1", "test-1", "attempt-1"), null));
+                record.SetDiscovered("exec2", new ActivationRead(RecordReadStatus.Read, RecordFault.None,
+                    Activation(root.Physical, "exec2", "run-1", "test-1", "attempt-2"), null));
+                //◆ Invariant:    "bad folder" is left unregistered so the Record seam reports it unreadable, exactly
+                //◆               the real malformed-for-Record folder this route must still carry as a cursor.
+
+                ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, Limits(16), TimeProvider.System);
+                ExecutionSelector anyAttempt = new ExecutionSelector(null, new ExternalReferences("run-1", "test-1", null));
+
+                LocateAnswer first = offer.Locate.LocateExecutions(
+                    new LocateRequest(root.Physical, anyAttempt, 1, 10, null, Cut()), CancellationToken.None);
+                Assert.Equal(LocateStatus.Partial, first.Status);
+                Assert.Equal(1, first.UnreadableFolders.Length);
+                Assert.Equal("bad folder", first.UnreadableFolders[0]);
+                Assert.NotNull(first.After);
+                Assert.Equal("bad folder", first.After.AfterFolder);
+                Assert.False(first.After.CleanSoFar);
+
+                //◆ Invariant:    MaximumItems = 1 stops right after the dotted name matches, so this page's own
+                //◆               continuation names the dotted folder itself rather than skipping past it.
+                LocateAnswer dottedPage = offer.Locate.LocateExecutions(
+                    new LocateRequest(root.Physical, anyAttempt, 1, 65536, first.After, Cut()), CancellationToken.None);
+                Assert.Equal(LocateStatus.Partial, dottedPage.Status);
+                Assert.Equal(1, dottedPage.Items.Length);
+                Assert.Equal("exec.v1", dottedPage.Items[0].Binding.ExecutionId);
+                Assert.False(dottedPage.TraversalComplete);
+                Assert.NotNull(dottedPage.After);
+                Assert.Equal("exec.v1", dottedPage.After.AfterFolder);
+                Assert.False(dottedPage.After.CleanSoFar);
+
+                LocateAnswer retried = offer.Locate.LocateExecutions(
+                    new LocateRequest(root.Physical, anyAttempt, 10, 65536, dottedPage.After, Cut()), CancellationToken.None);
+                Assert.Equal(LocateStatus.Partial, retried.Status);
+                Assert.Equal(1, retried.Items.Length);
+                Assert.Equal("exec2", retried.Items[0].Binding.ExecutionId);
+                Assert.True(retried.TraversalComplete);
+                Assert.Null(retried.After);
+                foreach (IReviewRetirement retirement in offer.Retirements)
+                    retirement.Retire(Cut(), CancellationToken.None);
+            });
+        }
+
         //◆ Scope:        Disclose an unreadable activation supplied by the header substitute while keeping the healthy
         //◆               matching occurrence.
         [Fact]
