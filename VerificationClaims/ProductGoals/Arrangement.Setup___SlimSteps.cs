@@ -1,4 +1,4 @@
-//◆ Drives actual stock Slim exchanges and records neutral observed answers and owned members.
+//◆ Scope:        Drives actual stock Slim exchanges and records neutral observed answers and owned members.
 //◆ Best-known arts: protocol testing; bounded structured cleanup.
 //◇ Minimal sufficiency: One driver keeps course oracles out of transport mechanics.
 using System;
@@ -13,15 +13,19 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.ProductGoals
 {
-    //◆ All actions share one caller-chosen steps budget (300000ms default); answers240s, then
-    //◆  exit30s/stderr5s/drain60s run after it, independent of its value.
-    //◆ Transport fault stops without replay/bye; flush known answers, identities, exits and drain facts.
-    //◆ Exact nonce marker uses remaining cut; own driver clocks never name product occurrence times.
-    //◆ Only explicit product actions construct owed schema observers; neutral transport stays independent.
-    //◆ Kill only birth/image/owned-member matched handle; preserve its pin through later calls and cleanup.
-    //◆ A host's own end is awaited on its pinned handle and reported observed or still running, never inferred
-    //◆  from absence, and that wait ends nothing.
-    //◆ ChildText keeps null distinct; actual encoder/parser defines the finite step/report grammar.
+    //◆ Scope:
+    //◆   Owns:       The finite neutral step/report grammar, observed replies, process identities and Job cleanup.
+    //◆   Excludes:   Business verdicts or product occurrence time inferred from driver-clock marks.
+
+    //◆ Invariant:    One caller-selected steps budget covers every step, with separate finite exchange, runner exit,
+    //◆               stderr and drain limits. A transport fault stops dispatch without replay or bye. Retain known
+    //◆               report facts.
+
+    //◆ Duty:
+    //◆   Actor:      Slim driver.
+    //◆   Do:         Check a nonce under the remaining steps cut. Create observers only for explicit actions. Intervene
+    //◆               only on an exact revalidated owned process. Observe a host's exit on its pinned handle without
+    //◆               ending it or guessing from absence.
     internal static class SlimSteps
     {
         private const string Instance = "mega";
@@ -38,9 +42,8 @@ namespace Mega.Tests.ProductGoals
             return Run(runnerImage, fixtureAssembly, stepsPath, reportPath, StepsBudgetMs);
         }
 
-        //◆ As Run, but with this caller's own explicit steps budget instead of the default StepsBudgetMs.
-        //◆  The same one Stopwatch still gates every pause/marker/observer/exchange through Left, never
-        //◆  refreshed per action; AnswerBoundMs/RunnerExitBoundMs/ErrorReadBoundMs/DrainBoundMs are unchanged.
+        //◆ Invariant:    The explicit budget replaces the steps duration only. One Stopwatch supplies every action's
+        //◆               remaining time. The separate exchange and cleanup caps stay fixed.
         internal static int Run(string runnerImage, string fixtureAssembly, string stepsPath, string reportPath, int stepsBudgetMs)
         {
             string[] steps = File.ReadAllLines(stepsPath);
@@ -117,10 +120,10 @@ namespace Mega.Tests.ProductGoals
                                     report.Add(KillHost(runner.Id, ChildText.Decode(parts[1])));
                                     continue;
                                 }
-                                //◆ Arms the one owned host observer from here on, for a host that both
-                                //◆  appears and exits inside a later single call, where await-host-exit
-                                //◆  can no longer select anything. It observes only; it starts, ends and
-                                //◆  signals nothing.
+                                //◇ Reason:
+                                //◇   Choice:     Arm the observer before dispatching the short-lived host's subject.
+                                //◇   Because:    A host that starts and exits during one call cannot be selected
+                                //◇               afterwards. The observer only reads and waits.
                                 if (parts[0] == "watch-host-exit")
                                 {
                                     if (parts.Length != 3) throw new InvalidDataException("watch-host-exit needs the host image and a bound in milliseconds");
@@ -171,9 +174,10 @@ namespace Mega.Tests.ProductGoals
                                     heldPayload.Interrupt(ChildText.Decode(parts[1]));
                                     continue;
                                 }
-                                //◆ One row of the table the next call-table sends; nothing crosses yet. A cell
-                                //◆  is any text but null, because Slim carries no null cell and substituting
-                                //◆  empty text would hide which cell the author meant.
+                                //◆ Precondition:
+                                //◆   Requires:   Each table cell is text, not null.
+                                //◆   By:         Stock Slim carries no null cell. Refuse it before call-table instead
+                                //◆               of converting it to empty.
                                 if (parts[0] == "table-row")
                                 {
                                     var cells = new List<string>();
@@ -187,10 +191,8 @@ namespace Mega.Tests.ProductGoals
                                     continue;
                                 }
                                 var instruction = new List<string> { "i" + Number(++id) };
-                                //◆ Trailing fields, when present, decode and forward unchanged as the stock
-                                //◆  Slim make's own constructor arguments; an exact zero-field "make"/
-                                //◆  "make-as instance" still sends no argument, so every existing noarg
-                                //◆  caller is unchanged.
+                                //◆ Invariant:    Forward decoded trailing fields unchanged as the stock constructor's
+                                //◆               arguments. Without fields, make sends no arguments.
                                 if (parts[0] == "make")
                                 {
                                     instruction.AddRange(new[] { "make", Instance, FixtureType });
@@ -203,11 +205,10 @@ namespace Mega.Tests.ProductGoals
                                     for (int i = 2; i < parts.Length; i++) instruction.Add(ChildText.Decode(parts[i]));
                                     report.Add("next-make " + parts[1]);
                                 }
-                                //◆ One call whose single argument is the accumulated table, sent as a real
-                                //◆  nested Slim list: a list item whose own text is a list IS that nested list
-                                //◆  (stock Document.Read recurses on the item text), so the same List encoder
-                                //◆  serves both levels and no cell text is reinterpreted on the way out. The
-                                //◆  rows are consumed, so a later call-table sends its own table only.
+                                //◇ Assumption:
+                                //◇   Source:     Stock Document.Read recursion.
+                                //◇   Fact:       An item whose text is itself a list carries the nested table. Reuse
+                                //◇               List at both levels and consume the accumulated rows once.
                                 else if (parts[0] == "call-table")
                                 {
                                     if (parts.Length != 3) throw new InvalidDataException("call-table needs one instance and one method");
@@ -249,16 +250,14 @@ namespace Mega.Tests.ProductGoals
             return FixtureEntryChild.Completed;
         }
 
-        //◆ What remains of the caller's own stepsBudgetMs, at most cap and never below zero.
         private static int Left(Stopwatch budget, int stepsBudgetMs, int cap)
         {
             long left = stepsBudgetMs - budget.ElapsedMilliseconds;
             return (int)Math.Max(0, Math.Min(cap, left));
         }
 
-        //◆ Null once the marker holds the expected nonce; otherwise the refusal text, which stops the steps like
-        //◆  any other fault. The caller already clamped boundMs to the one remaining step budget; no poll extends it.
-        //◆  Each poll opens and closes the marker, holding nothing of the caller's.
+        //◆ Invariant:    Only the expected nonce satisfies the marker. Each poll opens and closes the file under the
+        //◆               remaining steps cut. Otherwise a refusal stops the steps.
         private static string AwaitMarker(string path, string nonce, int boundMs, ReportLines report)
         {
             if (string.IsNullOrEmpty(path) || string.IsNullOrEmpty(nonce)) return "await-marker needs a nonempty marker path and nonce";
@@ -280,9 +279,6 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ The marker's current text, trimmed, or null while it does not exist or cannot be read yet: a
-        //◆  missing file or a transient sharing refusal is simply "not published yet", because only the exact nonce
-        //◆  ever satisfies the barrier.
         private static string ReadMarker(string path)
         {
             try
@@ -295,7 +291,9 @@ namespace Mega.Tests.ProductGoals
             catch (UnauthorizedAccessException) { return null; }
         }
 
-        //◆ The report file, created new and shared for reading; each line is written and flushed at once.
+        //◇ Reason:
+        //◇   Choice:     Flush each line of the exclusively created report.
+        //◇   Because:    A live observer can read complete retained facts while the child still runs.
         private sealed class ReportLines : IDisposable
         {
             private readonly StreamWriter _writer;
@@ -329,10 +327,12 @@ namespace Mega.Tests.ProductGoals
             return Encoding.UTF8.GetString(line.ToArray());
         }
 
-        //◆ One Slim V0.5 message: six ASCII digits of the UTF-8 byte count, ':', then the instruction list
-        //◆  holding this one instruction. A list is '[', its six-digit item count and ':', then per item its six-digit
-        //◆  UTF-16 length, ':', the item and ':', then ']'. The whole message goes out in one write.
-        //◇ The stock 2022.11.13 stdio port pads a short read with zero bytes instead of waiting for the rest.
+        //◆ Invariant:    Slim V0.5 uses six ASCII digits of UTF-8 byte count, a colon and the instruction list. A list
+        //◆               carries brackets, a six-digit count and six-digit UTF-16 lengths delimiting its elements.
+
+        //◇ Assumption:
+        //◇   Source:     Stock FitSharp 2022.11.13 stdio.
+        //◇   Fact:       A short read pads with zeros, so write each complete message together.
         private static string Exchange(Stream input, Stream output, List<string> instruction)
         {
             Send(input, Encoding.UTF8.GetBytes(List(new List<string> { List(instruction) })));
@@ -376,8 +376,6 @@ namespace Mega.Tests.ProductGoals
             return text.Append(']').ToString();
         }
 
-        //◆ The one reader of that grammar, shared so a composed nested answer is read level by level here
-        //◆  rather than by a second parser.
         internal static List<string> Parse(string list)
         {
             if (list.Length < 9 || list[0] != '[' || list[7] != ':' || list[list.Length - 1] != ']') throw new InvalidDataException("not a Slim list: " + list);
@@ -395,8 +393,8 @@ namespace Mega.Tests.ProductGoals
             return items;
         }
 
-        //◆ A bounded wait for one blocking stdio exchange: an expiry or fault is reported, never retried;
-        //◆  the abandoned read ends when the runner exits or the owned Job closes.
+        //◆ Invariant:    A failed or expired blocking stdio exchange is reported without retry. The runner's exit or
+        //◆               owned Job close ends an abandoned read.
         private static string Bounded(Func<string> exchange, int boundMs, out string fault)
         {
             Task<string> pending = Task.Run(exchange);
@@ -442,10 +440,11 @@ namespace Mega.Tests.ProductGoals
             return observed;
         }
 
-        //◆ Require one last-observed browser root with exact birth/image/live command line and current owned Job
-        //◆ membership.
-        //◆ Terminate only that pinned handle; observe bounded exit and retain pin through later Slim calls.
-        //◆ Unknown identity refuses; every exit path closes the pin, never selects a process by name alone.
+        //◆ Duty:
+        //◆   Actor:      Owned browser intervention.
+        //◆   Do:         Select one last-observed root by birth, image, live command line and current Job membership.
+        //◆               Revalidate and terminate only that handle, observe exit within the bound and retain the pin
+        //◆               through later calls. Unknown identity refuses.
         private static string KillObservedBrowser(List<SlimMember> observed, string browserImage, ExitedMemberPin pin)
         {
             if (pin.Handle != IntPtr.Zero) return "killed none " + ChildText.Encode("an exited member is already pinned");
@@ -491,17 +490,15 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ Terminates the one owned shared worker: a current member of this child's Job whose image is image and
-        //◆  whose command line, split by the one standard Windows parser, names mode at argument 1 and ownedRoot
-        //◆  at argument 2 over at least five arguments, the fixed launch shape of a kicked worker. The runtime
-        //◆  host runs the same image, so that mode position, not the image, is what tells a worker from a host,
-        //◆  and ownedRoot is this case's own subject root. Exactly one such member is required; the handle is
-        //◆  reopened and its birth, image, command line through the same parser, Job membership and live standing
-        //◆  are all revalidated before that one handle is terminated, so a reused pid is never killed and nothing
-        //◆  is selected from absence or from a value appearing anywhere in the text.
-        //◆ A command line this parser cannot split is not a candidate: there is no looser match to fall back to.
-        //◆ Answers the same "killed <pid> <creation UTC ticks> <exit code or none>" or "killed none <reason>" as
-        //◆  the other owned kills; a refusal names the count at each filter so a mismatched root is visible.
+        //◆ Precondition:
+        //◆   Requires:   Exactly one live member of this child's Job matches the image, worker mode and subject root at
+        //◆               the required Windows argument positions.
+        //◆   By:         An unsplittable command line never qualifies.
+
+        //◆ Duty:
+        //◆   Actor:      Owned worker intervention.
+        //◆   Do:         Reopen and revalidate birth, image, exact command line and membership before ending only that
+        //◆               handle. Report PID, creation ticks and observed exit code, or a refusal with filter counts.
         private static string KillObservedWorker(string image, string mode, string ownedRoot, ExitedMemberPin pin)
         {
             if (pin.Handle != IntPtr.Zero) return "killed none " + ChildText.Encode("an exited member is already pinned");
@@ -558,9 +555,10 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ The kicked worker's own launch shape: mode exactly at argument 1 and, when asked, ownedRoot exactly at
-        //◆  argument 2, over at least the five the kick always passes. A position is compared whole, never searched
-        //◆  for in the text, so an argument that merely contains the mode cannot stand in for it.
+        //◇ Assumption:
+        //◇   Source:     The worker launch vector.
+        //◇   Fact:       At least five arguments, with whole mode at argument 1 and requested ownedRoot at argument 2.
+        //◇               A textual substring does not match.
         private static bool IsKickedWorker(string[] arguments, string mode, string ownedRoot)
         {
             if (arguments == null || arguments.Length < 5) return false;
@@ -568,28 +566,24 @@ namespace Mega.Tests.ProductGoals
             return ownedRoot == null || string.Equals(arguments[2], ownedRoot, StringComparison.OrdinalIgnoreCase);
         }
 
-        //◆ The one standard Windows split, from the neutral process mechanics that own it; null when there is
-        //◆  no command line or Windows itself cannot split this one, which makes the member no candidate at all.
         private static string[] Argv(string commandLine)
         {
             try { return JobLaunch.Arguments(commandLine); }
             catch (System.ComponentModel.Win32Exception) { return null; }
         }
 
-        //◆ Waits for the one private host to end by itself: the single member of this Job whose image is
-        //◆  hostImage (ordinal, ignoring case) and whose parent is the runner, pinned by pid and creation time
-        //◆  through the very handle that waits, so a reused pid is never watched. Answers six encoded fields,
-        //◆  "host-exit <pid> <creation UTC ticks> <waited ms> <standing> <exit code> <reason>": standing is
-        //◆  exited for an actually signalled exit (with its code), running when that exact host is still
-        //◆  running at the bound, or unavailable with its reason and null fields when no single such host is a
-        //◆  current member. An absent member is reported as that absence, never as an observed exit.
-        //◆ The first call of this script selects and pins one handle in pin; every later call of this same
-        //◆  script waits and reads exit on that exact retained handle, never a fresh PID lookup, so a host that
-        //◆  already left this Job's own active membership by a later call is still the same observed object.
-        //◆  A later call naming a different image than the one already pinned is a refused substitution, not a
-        //◆  fresh selection.
-        //◇ It holds only QueryLimitedInformation and Synchronize, so it observes; it ends nothing and asks
-        //◇  nothing of the host.
+        //◆ Duty:
+        //◆   Actor:      Host-exit observation.
+        //◆   Do:         Pin one owned member whose exact image and parent identify the private host. Read creation
+        //◆               through the handle used to wait. Keep that same pin for later calls and refuse image
+        //◆               substitution.
+
+        //◆ Meaning:
+        //◆   From:       The host-exit report.
+        //◆   Warrants:   Exited requires a signaled pin and observed exit code when available. Running is a bounded
+        //◆               wait on that exact live host. Unavailable reports selection or wait failure.
+        //◆   Excludes:   Inferring exit from an absent member or changing the process. Only query and synchronize
+        //◆               rights are held.
         private static string AwaitHostExit(int runnerPid, string hostImage, int boundMs, AwaitedHostPin pin)
         {
             if (string.IsNullOrEmpty(hostImage)) return HostExitUnavailable("no host image was named");
@@ -642,7 +636,6 @@ namespace Mega.Tests.ProductGoals
             var waited = Stopwatch.StartNew();
             uint signalled = WaitForSingleObject(host, (uint)Math.Max(0, boundMs));
             string elapsed = ChildText.Encode(Number(waited.ElapsedMilliseconds));
-            //◆ Only an actual timeout is still running; a failed wait established nothing and says so.
             if (signalled == 258) return pinnedLine + elapsed + " " + ChildText.Encode("running") + " ~ ~";
             if (signalled != 0) return HostExitUnavailable("the wait on the owned host failed: "
                 + Number(Marshal.GetLastWin32Error()));
@@ -656,25 +649,21 @@ namespace Mega.Tests.ProductGoals
             return "host-exit ~ ~ ~ " + ChildText.Encode("unavailable") + " ~ " + ChildText.Encode(reason);
         }
 
-        //◆ The one owned observer of a host whose whole life falls inside a single call, which no step can
-        //◆  select afterwards: once armed it polls this child's own Job on its own Task for the single member
-        //◆  whose image is hostImage and whose parent is the runner, opens that exact pid, confirms its
-        //◆  creation time through the very handle it will wait on (so a reused pid is never watched), then
-        //◆  waits for that handle and reads its exit code.
-        //◆ It holds QueryLimitedInformation and Synchronize only, so it can observe and wait but cannot
-        //◆  start, end or signal anything, and it never sleeps in place of an observation: the poll only
-        //◆  looks for the member, and the exit itself comes from the handle.
-        //◆ Every outcome, including its own fault or a host it never found, becomes exactly one host-exit
-        //◆  report line in the existing grammar, written once by Dispose on the caller's own thread. Dispose
-        //◆  stops and joins on every path and never throws, so an unobserved exit is visible evidence rather
-        //◆  than a replaced failure.
+        //◆ Duty:
+        //◆   Actor:      Armed host observer.
+        //◆   Do:         Poll for one exact owned host of the runner, recheck birth on its handle and observe exit on
+        //◆               that handle. Publish one report line, even for an unobserved host or observer failure. Dispose
+        //◆               stops and joins the observer and never replaces the primary case failure.
+
+        //◆ Scope:
+        //◆   Owns:       Positive native host observation across a single authored call.
+        //◆   Excludes:   Starting, ending or signaling the host. Polling locates the pin and cannot establish exit.
         private sealed class WatchedHostExit : IDisposable
         {
             private readonly Action<string> _report;
-            //◆ Completed by the observer itself as its first act, so Arm can establish that it is actually
-            //◆  polling before the subject is dispatched. Nothing waits on it after Arm returns.
-            //◇ A completion source rather than an event: there is no handle to own, release or race against,
-            //◇  so a late signal after a failed Arm or a Dispose cannot touch a disposed object.
+            //◇ Reason:
+            //◇   Choice:     Signal polling readiness with a completion source.
+            //◇   Because:    Arm needs a positive rendezvous. A late signal must not touch a disposed native event.
             private readonly TaskCompletionSource<bool> _polling = new TaskCompletionSource<bool>();
             private Task _task;
             private volatile bool _stopped;
@@ -692,13 +681,10 @@ namespace Mega.Tests.ProductGoals
                 _report = report;
             }
 
-            //◆ One armed observer per script, from the step that names the host image and its own bound. It
-            //◆  does not return, and so the steps that dispatch the subject do not run, until the observer is
-            //◆  actually polling: an observer that has not begun cannot witness a host whose whole life is
-            //◆  short, and a subject launched before it began would be unobserved while looking armed.
-            //◆ The wait is bounded by this step's own declared bound and the script's remaining budget, with
-            //◆  no new deadline and nothing padded. An observer that cannot be established refuses the step,
-            //◆  so the subject is never dispatched as if it were being watched.
+            //◆ Duty:
+            //◆   Actor:      Arm.
+            //◆   Do:         Start one observer under its declared bound and the remaining steps budget. Return only
+            //◆               after polling is established, or refuse without dispatching the subject.
             internal void Arm(int runnerPid, string image, int boundMs, Func<int> remaining)
             {
                 if (_task != null) throw new InvalidDataException("watch-host-exit arms one owned observer per script");
@@ -736,17 +722,14 @@ namespace Mega.Tests.ProductGoals
                 }
             }
 
-            //◆ What is left of this observer's own bound and of the script's remaining budget, so it can
-            //◆  never outlive either.
             private int Left(Stopwatch waited, Func<int> remaining)
             {
                 long elapsed = waited.ElapsedMilliseconds;
                 return (int)Math.Max(0, Math.Min(_boundMs - Math.Min(_boundMs, elapsed), remaining()));
             }
 
-            //◆ True once this observer holds the one matching host's handle, with its creation time read back
-            //◆  through that handle. A member whose identity changed between the list and the open is no
-            //◆  candidate at all, and nothing is pinned until exactly one candidate survives every check.
+            //◆ Invariant:    A host pin is accepted only after one candidate survives all checks and creation time is
+            //◆               read through the same handle. Identity changes during listing/opening refuse.
             private bool Pinned(int runnerPid, string image)
             {
                 var found = new List<KeyValuePair<int, long>>();
@@ -785,10 +768,11 @@ namespace Mega.Tests.ProductGoals
                 _reason = reason;
             }
 
-            //◆ Stops the poll, joins the owned Task within this observer's own declared bound, releases the
-            //◆  pin and writes the one line. An observer that will not end is reported as exactly that, from
-            //◆  this thread alone: nothing it may still be writing is read, so a late finish can never be
-            //◆  reported as an observed exit, and its handle is not closed while it may still be waiting.
+            //◆ Duty:
+            //◆   Actor:      Observer disposal.
+            //◆   Do:         Stop and join the poll within its bound. If it joins, release its pin and report the
+            //◆               result. If it still acts, report the owed observation without reading its incomplete
+            //◆               result or closing its active handle.
             public void Dispose()
             {
                 _stopped = true;
@@ -820,10 +804,8 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ Retains the one host handle this script observes across every await-host-exit call, so a host that
-        //◆  physically exits between two calls is still the exact same observed OS object, never re-selected by
-        //◆  PID. One invocation pins at most one host; Dispose releases it at script exit on every path,
-        //◆  including a failed setup or assertion.
+        //◆ Invariant:    Each script retains at most one exact host pin across waits until Dispose, including when it
+        //◆               leaves active Job membership. Never reselect by PID.
         private sealed class AwaitedHostPin : IDisposable
         {
             internal IntPtr Handle;
@@ -837,11 +819,11 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ Kills the one private host: the single member of this Job whose image is hostImage (ordinal,
-        //◆  ignoring case) and whose parent is the runner. Its creation time is read again through the handle that
-        //◆  terminates it, so a reused pid is never killed; then it waits up to 30 s for the exit. Answers "killed
-        //◆  <pid> <creation UTC ticks> <exit code or none>", or "killed none <reason>" when no single such host exists
-        //◆  or its identity changed; nothing else is ever terminated.
+        //◆ Duty:
+        //◆   Actor:      Owned private-host intervention.
+        //◆   Do:         Select the one owned member matching image and runner parent. Confirm creation time through
+        //◆               the handle before terminating it and wait up to 30 seconds. Refuse missing, multiple or
+        //◆               changed identities.
         private static string KillHost(int runnerPid, string hostImage)
         {
             var found = new List<KeyValuePair<int, long>>();
@@ -877,7 +859,9 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◇ PROCESS_BASIC_INFORMATION (class 0): six pointer-sized fields, the parent pid the last one.
+        //◇ Assumption:
+        //◇   Source:     Windows PROCESS_BASIC_INFORMATION (0).
+        //◇   Fact:       The parent PID is the last of six pointer-sized fields.
         private static long Parent(IntPtr process)
         {
             int size = 6 * IntPtr.Size;
@@ -894,10 +878,10 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ Every distinct file the runner process has mapped (image or data views, as the device path
-        //◆  GetMappedFileName answers), walking its address space once with VirtualQueryEx. The CLR maps IL-only
-        //◆  assemblies itself, so they appear here although the loader's module list omits them. A 64-bit layout of
-        //◆  MEMORY_BASIC_INFORMATION; a fault is reported as one null entry followed by its text.
+        //◇ Reason:
+        //◇   Choice:     Walk mapped addresses with VirtualQueryEx and resolve device paths with GetMappedFileName.
+        //◇   Because:    CLR-mapped IL assemblies need not appear in the loader list. Preserve a mapping fault
+        //◇               explicitly.
         private static List<string> MappedFiles(IntPtr process)
         {
             var files = new List<string>();
@@ -940,8 +924,9 @@ namespace Mega.Tests.ProductGoals
             public uint Type;
         }
 
-        //◆ Waits, polling the owned Job's own process list, until this process is its only member or the
-        //◆  bound passes; answers the member count last seen. It observes; it ends nothing.
+        //◆ Scope:
+        //◆   Owns:       Bounded Job drain observation and last seen member count.
+        //◆   Excludes:   Terminating a member.
         private static int Drain()
         {
             var watch = Stopwatch.StartNew();
@@ -954,8 +939,9 @@ namespace Mega.Tests.ProductGoals
             return count;
         }
 
-        //◆ The process ids of the Job this process belongs to (a NULL job handle names it), nested Jobs'
-        //◆  members included.
+        //◇ Assumption:
+        //◇   Source:     Windows JobObjectBasicProcessIdList.
+        //◇   Fact:       A null handle selects this process's Job and includes nested members.
         internal static List<int> Members()
         {
             const int Capacity = 4096;
@@ -982,7 +968,6 @@ namespace Mega.Tests.ProductGoals
             return CreatedTicks(process, out exited);
         }
 
-        //◆ Retain the exit field of the same existing exact-handle query; this adds no observer or pin.
         internal static long CreatedTicks(IntPtr process, out long exitTicks)
         {
             long created, exited, kernel, user;
@@ -998,8 +983,10 @@ namespace Mega.Tests.ProductGoals
             return QueryFullProcessImageName(process, 0, name, ref size) ? name.ToString() : null;
         }
 
-        //◇ ProcessCommandLineInformation (60): a UNICODE_STRING (Length, MaximumLength, then a pointer
-        //◇  aligned to IntPtr.Size) followed by its text in the same buffer.
+        //◇ Assumption:
+        //◇   Source:     Windows ProcessCommandLineInformation (60).
+        //◇   Fact:       The returned UNICODE_STRING has two length fields and a pointer aligned to IntPtr.Size, with
+        //◇               its text in the same buffer.
         internal static string CommandLine(IntPtr process)
         {
             const int Size = 65536;

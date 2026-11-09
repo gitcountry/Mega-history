@@ -1,4 +1,4 @@
-//◆ Owns actual fixture-entry child invocation, its isolated environment and failure evidence.
+//◆ Scope:        Owns actual fixture-entry child invocation, its isolated environment and failure evidence.
 //◆ Best-known arts: process isolation; exception-safe teardown.
 //◇ Minimal sufficiency: One child case needs no browser or shared orchestration fixture.
 using System;
@@ -13,11 +13,10 @@ namespace Mega.Tests.ProductGoals
     internal sealed class FixtureEntryCase : IDisposable
     {
         internal const string Executable = "Mega.Tests.ProductGoals.exe";
-        //◆ Above the fixture's own 60 s start budget plus the child's launch and drain, because that budget is
-        //◆  now the fixture's internal profile and no case can shorten it. A case whose start legitimately
-        //◆  expires therefore spends the whole 60 s, and this Job bound has to outlast one such start or the
-        //◆  harness would kill the child before the fixture could report its honest Expired answer. It is a
-        //◆  harness containment bound only: it decides nothing the product promises.
+        //◇ Reason:
+        //◇   Choice:     Let the child Job outlast the fixture's internal 60-second start budget and child drain.
+        //◇   Because:    A legitimate Expired must reach its caller before containment ends the child. This is a
+        //◇               harness bound.
         private const int ChildBoundMs = 120000;
         private readonly string _root;
         private int _runs;
@@ -28,21 +27,17 @@ namespace Mega.Tests.ProductGoals
             Directory.CreateDirectory(Path.Combine(_root, "temp"));
         }
 
-        //◆ This test executable, beside the test assembly.
         internal static string ExecutablePath
         {
             get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Executable); }
         }
 
-        //◆ The complete environment the child receives: the platform's SystemRoot and this case's TEMP and TMP,
-        //◆  and nothing else. The fixture reads no setting at all now, so there is no configuration here to be
-        //◆  valid or invalid, and no case can establish its condition by removing or replacing a name; nothing
-        //◆  of the test host's environment reaches the child either.
-        //◆ No name supplies the host image: the fixture derives it from its own package, and this child's package
-        //◆  does have the real host package beside it. Nothing here is that host's own configuration, so a start
-        //◆  reaches a real child that refuses its own startup and exits at once; these cases stay neutral because
-        //◆  no host ever serves, not because no image exists. A genuinely absent image is StockRunnerCase's
-        //◆  WithoutHostPackage case.
+        //◆ Scope:
+        //◆   Owns:       Give the fixture child only SystemRoot and this case's TEMP and TMP. Its deployment derives
+        //◆               the real staged sibling host image. A start can launch a real host that refuses its own
+        //◆               startup and never serves.
+        //◆   Excludes:   Inherited environment, a portability guarantee or a physically absent host image.
+        //◆               WithoutHostPackage owns the latter.
         internal Dictionary<string, string> CompleteEnvironment()
         {
             string temp = Path.Combine(_root, "temp");
@@ -54,7 +49,6 @@ namespace Mega.Tests.ProductGoals
             };
         }
 
-        //◆ One step: an action and its arguments, each argument any text (null included).
         internal static string Step(string action, params string[] arguments)
         {
             var line = new StringBuilder(action);
@@ -82,7 +76,6 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    //◆ One child run as observed: the owned Job's facts and each step's outcome in order.
     internal sealed class FixtureRun
     {
         internal FixtureRun(JobLaunchResult launch, string[] report, string error)
