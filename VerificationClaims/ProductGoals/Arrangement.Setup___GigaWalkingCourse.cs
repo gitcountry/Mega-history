@@ -403,6 +403,10 @@ namespace Mega.Tests.ProductGoals
         private static void WriteOwnedPolicy(string profile, string stage)
         {
             var lines = new List<string>(StockRunnerCase.EvidenceSettings);
+            lines[lines.IndexOf("frame-width=960")] = "frame-width=1280";
+            lines[lines.IndexOf("frame-height=600")] = "frame-height=800";
+            lines[lines.IndexOf("video-width=960")] = "video-width=1280";
+            lines[lines.IndexOf("video-height=600")] = "video-height=800";
             if (profile == GigaWalkingTruth.SoftRuntimeProfile)
                 lines.Insert(lines.Count - 1, "obligation=FailureVideo,Required,ContinuedFailure");
             File.WriteAllText(StockRunnerCase.SettingsFileFor(stage), string.Join("\n", lines) + "\n",
