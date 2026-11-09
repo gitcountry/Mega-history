@@ -2415,6 +2415,99 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(video.Encodes[0].ScratchLocator, video.Encodes[1].ScratchLocator);
         }
 
+        //◆ Scope:
+        //◆   Covers:     Settle the exact prefix a worker leaves when it is lost between its accepted video artifact
+        //◆               and its own completion row: one durable Mp4 artifact for the job and no progress row for it
+        //◆               at all. A successor with its own process identity and no retained custody settles that job.
+        //◆   Excludes:   Native process loss, real encoding and a no-replace rename. The lost worker's pass is
+        //◆               arranged as the prefix it actually left behind, not executed here.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Script a successful encode and publication for the successor.
+        //◇   Because:    A deferred or refused media answer would hide the duplicate under an unrelated stop. The
+        //◇               prohibited second payload has to be able to happen for its absence to mean anything.
+        [Fact]
+        public void ReconcileExecution_RequestsNoSecondEncodeOrPublication_WhenTheLostArtifactStandsAlone()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var video = new ScriptedVideo();
+            var files = new ScriptedWorkFiles();
+            var host = new ScriptedHostObservation();
+            var successor = new ScriptedProcessRead();
+            host.ScriptAdvancing();
+            successor.ScriptSelf(5151, new DateTimeOffset(2026, 11, 1, 13, 30, 0, TimeSpan.Zero));
+            video.ScriptEncode(ScriptedVideo.Verified("C:\data\exec-01\.video-scratch\job-1-b.mp4",
+                new ContentBinding(2048, "sha-256-of-the-encoded-output")));
+            Settling(read, ArtifactRow(4, StandingVideoArtifact, "job-1", "Mp4", VideoRules.Mp4V1RuleId,
+                "videos/job-1-attempt-of-the-lost-worker.mp4"));
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
+                new ScriptedOutcomePolicy(), Assessed(), video, files, new ScriptedQualifier(), successor, host);
+
+            Reached(recovery, Request(Binding("exec-01", "activation-01")));
+
+            //◆ BoundInference:
+            //◆   From:       A media request of this pass naming this job.
+            //◆   Warrants:   The successor positively reached this job's own media decision, so the observations
+            //◆               below are that boundary's outcome and not an earlier refusal or an unreached arm.
+            Assert.True(video.Encodes.Count + video.Verifications.Count > 0,
+                "this pass never reached its own job's media decision");
+            //◆ Invariant:    One accepted recording keeps one authoritative payload. A durable artifact of this job
+            //◆               and binding is the output to re-authenticate, never an input to encode again.
+            Assert.Empty(video.Encodes);
+            Assert.Empty(files.PublishedOutputs);
+            Assert.Empty(files.Scratches);
+            //◆ Invariant:    A resumed terminal names the payload that already stands. Minting a second artifact key
+            //◆               for the same recording is the same duplicate under another name.
+            for (int i = 0; i < offers.Created[0].Artifacts.Count; i++)
+                Assert.Equal(StandingVideoArtifact, offers.Created[0].Artifacts[i].ArtifactId);
+            for (int i = 0; i < offers.Created[0].Progress.Count; i++)
+            {
+                JobProgress appended = offers.Created[0].Progress[i];
+                if (appended.Standing != JobStanding.Completed) continue;
+                Assert.NotNull(appended.Output);
+                Assert.Equal(StandingVideoArtifact, appended.Output.ArtifactId);
+            }
+        }
+
+        //◆ Scope:
+        //◆   Covers:     The same successor arrangement with the one distinguishing fact removed, so no artifact of
+        //◆               its own job stands. Calibrates the encode, scratch and publication probes the case above
+        //◆               reads as absences, and keeps a lost worker's successor able to finish unstarted media.
+        //◆   Excludes:   The exact request contents, which
+        //◆               ReconcileExecution_EncodesAndPublishesAJobWithNoOutputOfItsOwn already owns.
+        [Fact]
+        public void ReconcileExecution_EncodesAndPublishesThatJobOnce_WhenNoArtifactOfItsOwnJobStands()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var video = new ScriptedVideo();
+            var files = new ScriptedWorkFiles();
+            var host = new ScriptedHostObservation();
+            var successor = new ScriptedProcessRead();
+            host.ScriptAdvancing();
+            successor.ScriptSelf(5151, new DateTimeOffset(2026, 11, 1, 13, 30, 0, TimeSpan.Zero));
+            video.ScriptEncode(ScriptedVideo.Verified("C:\data\exec-01\.video-scratch\job-1-b.mp4",
+                new ContentBinding(2048, "sha-256-of-the-encoded-output")));
+            Settling(read);
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
+                new ScriptedOutcomePolicy(), Assessed(), video, files, new ScriptedQualifier(), successor, host);
+
+            Reached(recovery, Request(Binding("exec-01", "activation-01")));
+
+            ProcessVideoRequest asked = Assert.Single(video.Encodes);
+            Assert.Equal("job-1", asked.Job.JobId);
+            Assert.Equal(new[] { "job-1/" + asked.AttemptId }, files.PublishedOutputs);
+            Assert.Equal(asked.AttemptId, Assert.Single(files.Scratches));
+            QualifiedArtifact recorded = Assert.Single(offers.Created[0].Artifacts);
+            Assert.NotEqual(StandingVideoArtifact, recorded.ArtifactId);
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Name the lost worker's accepted artifact key once.
+        //◇   Because:    The red above and its twin both compare appended keys against this exact standing one, and
+        //◇               the pair's meaning depends on it being the same literal in both.
+        private const string StandingVideoArtifact = "artifact-of-the-lost-worker-attempt";
+
         [Fact]
         public void ReconcileExecution_AdvancesTheNextJob_WhenTheHeldCompletionIsReadBack()
         {
