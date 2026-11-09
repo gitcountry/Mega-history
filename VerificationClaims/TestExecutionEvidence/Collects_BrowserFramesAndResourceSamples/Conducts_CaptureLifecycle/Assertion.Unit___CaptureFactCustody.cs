@@ -18,10 +18,11 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Conducts_CaptureLifecycle
 {
-    //◆ Each case composes the real capture through its own unit factory over five controlled ports, or
-    //◆  exercises the real pending-state owner directly, and says which of the two it observes. The cuts and the
-    //◆  case threads are real, as is the clock unless a case scripts it; every frame, record and source answer
-    //◆  is controlled.
+    //◆ Scope:
+    //◆   Owns:       Exercises either real Capture through its unit factory or the real pending state. The arrangement
+    //◆               owns the test threads and cuts.
+    //◆   Excludes:   Native frame, storage or source effects. The ports are controlled and the clock is scripted only
+    //◆               where named.
     public sealed class CaptureFactCustodyTest
     {
         private static readonly TimeSpan LineTimeout = TimeSpan.FromSeconds(10);
@@ -51,7 +52,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ Peek returns the replacement's own exact fact and cut, independent of any stale mutation.
+        //◆ Meaning:
+        //◆   From:       A stale mutation after replacing the owed row.
+        //◆   Warrants:   Peek still returns the replacement's own fact and cut.
         [Fact]
         public void PendingStill_RejectsARetryAndNegativeSettlementForAReplacedOriginal()
         {
@@ -86,22 +89,21 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ Use actual finite limits with healthy admissible work; do not retroactively drop an accepted
-        //◆ obligation.
+        //◇ Reason:
+        //◇   Choice:     Use a filled finite bound and then settle an owed item.
+        //◇   Because:    The positive twin distinguishes priority from permanent refusal of sample admission.
         [Fact]
         public void Pending_PrioritizesRequiredWindowsAndStillsBeforeOptionalSamples()
         {
             var owner = new CaptureLifecycleArrangement("pending-owner");
             owner.Run(() =>
             {
-                //◆ This leg observes the pending-state owner itself over a frozen owed bound of two.
                 CapturePending pending = owner.Pending();
                 ActivationSnapshot activation = owner.Activation(2,
                     CaptureLifecycleArrangement.Video(TriggerClass.BlockingFailure,
                         EvidenceRequirement.Required),
                     CaptureLifecycleArrangement.Stills(EvidenceRequirement.Required));
                 Assert.True(pending.Begin(activation, owner.Cut()));
-                //◆ One capture only: a second begin adopts nothing and keeps the first frozen terms.
                 Assert.False(pending.Begin(activation, owner.Cut()));
                 Assert.True(pending.MayAdmitSample());
                 WindowFact window = OwedWindow(owner, "adm-1");
@@ -110,12 +112,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.True(pending.MayAdmitSample());
                 StillFact still = OwedStill(owner, "adm-2");
                 Assert.True(pending.OweStill(still, owner.Cut()));
-                //◆ Both slots of the frozen bound are held by required obligations, so the optional sample
-                //◆  yields rather than taking custody they already have.
                 Assert.False(pending.MayAdmitSample());
                 Assert.Equal(2, pending.OwedCount);
-                //◆ An accepted obligation is never dropped to make room, and a repeat is not a second
-                //◆  custody: the first value and its own original cut stay exactly as they were.
                 Assert.False(pending.OweWindow(window, owner.Cut()));
                 WindowFact owed;
                 MonotonicCut owedCut;
@@ -124,12 +122,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(windowCut.EntryTimestamp, owedCut.EntryTimestamp);
                 Assert.Equal(windowCut.Bound, owedCut.Bound);
                 Assert.True(pending.OwesCommand(window.Command));
-                //◆ A settled obligation frees its own slot again; nothing else moves.
                 Assert.True(pending.SettleOwedStill(still));
                 Assert.False(pending.SettleOwedStill(still));
                 Assert.True(pending.MayAdmitSample());
                 Assert.Equal(1, pending.OwedCount);
-                //◆ Accepted membership holds each identity once, whatever a retry repeats.
                 pending.RetainWindow(window);
                 pending.RetainWindow(window);
                 Assert.Single(pending.Windows());
@@ -141,8 +137,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             var capture = new CaptureLifecycleArrangement("pending-capture");
             capture.Run(() =>
             {
-                //◆ This leg observes the same priority through the composed capture's public surface, with a
-                //◆  frozen bound of exactly one owed record.
+                //◆ Scope:        Checks the one-slot priority through the composed capture surface, alongside the
+                //◆               direct state case.
                 ICaptureControl control = capture.Capture();
                 CommandReference command = capture.Command("adm-9", 1L);
                 capture.Rules.AnswerOnStart(capture.Protection(1000L, 100000L));
@@ -159,18 +155,13 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 CaptureAnswer ending = Boundary(control, capture, command, BoundaryPhase.EndFailed,
                     TriggerClass.BlockingFailure, false, 5000L);
                 Assert.Equal(CaptureStanding.Owed, ending.Standing);
-                //◆ An unknown append keeps this command's extent standing, so its frames stay borrowable.
                 Assert.Equal(new ProtectionStanding[] { ProtectionStanding.Unresolved },
                     capture.Pool.Endings.ToArray());
-                //◆ The one owed slot is held by that required window, so the optional sample is declined and
-                //◆  nothing at all is submitted for it.
                 SampleAdmissionAnswer deferred = capture.Series.Admission.Admit(
                     capture.UnknownSample("tick-1", 6000L), capture.Cut(), CancellationToken.None);
                 Assert.Equal(SampleAdmissionStanding.Deferred, deferred.Standing);
                 Assert.Null(deferred.Write);
                 Assert.Empty(capture.Record.Samples);
-                //◆ The required window keeps its custody until it actually lands, and only the slot it then
-                //◆  frees admits the sample.
                 SampleAdmissionAnswer written = capture.Series.Admission.Admit(
                     capture.UnknownSample("tick-2", 7000L), capture.Cut(), CancellationToken.None);
                 Assert.Equal(SampleAdmissionStanding.Written, written.Standing);
@@ -189,8 +180,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             var none = new CaptureLifecycleArrangement("sample-no-coverage");
             none.Run(() =>
             {
-                //◆ A run whose settings froze no coverage at all still starts its resource series (REQ-016
-                //◆  O75) and starts no frame source, which is this case's own precondition.
+                //◇ Reason:
+                //◇   Choice:     Start with an activation whose settings froze no coverage.
+                //◇   Because:    REQ-016 O75 still requires a resource series, independently of configured frame
+                //◇               coverage.
                 ICaptureControl control = none.Capture();
                 ActivationSnapshot activation = none.NoCoverageActivation();
                 Assert.Equal(CaptureStanding.Started,
@@ -206,8 +199,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     CancellationToken.None);
                 Assert.Equal(SampleAdmissionStanding.Owed, owed.Standing);
                 Assert.Equal(FactWriteStatus.Uncertain, owed.Write.Status);
-                //◆ The next admission resubmits that same immutable value under its OWN original cut first,
-                //◆  then admits the new one; no identity, time or sequence is replaced.
+                //◆ Meaning:
+                //◆   From:       The next admission after an unknown sample submission.
+                //◆   Warrants:   The exact original value and cut are retried before the new sample.
                 ResourceSample second = none.UnknownSample("tick-2", 2000L);
                 MonotonicCut secondCut = none.Cut();
                 Assert.Equal(SampleAdmissionStanding.Written,
@@ -219,8 +213,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(firstCut.EntryTimestamp, none.Record.SampleCuts[1].EntryTimestamp);
                 Assert.Equal(firstCut.Bound, none.Record.SampleCuts[1].Bound);
                 Assert.Equal(secondCut.EntryTimestamp, none.Record.SampleCuts[2].EntryTimestamp);
-                //◆ The settled value is not resubmitted again, and the zero and unknown readings it carries
-                //◆  reached the record exactly as the sampler observed them.
                 Assert.Equal(SampleAdmissionStanding.Written, none.Series.Admission.Admit(
                     none.UnknownSample("tick-3", 3000L), none.Cut(), CancellationToken.None).Standing);
                 Assert.Equal(4, none.Record.Samples.Count);
@@ -232,8 +224,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             var kept = new CaptureLifecycleArrangement("sample-first-original");
             kept.Run(() =>
             {
-                //◆ With room for two owed records, a second unknown append does not replace the first frozen
-                //◆  original: the FIRST value stays the one every retry resubmits.
+                //◇ Reason:
+                //◇   Choice:     Leave room for two owed records and keep the first sample unknown.
+                //◇   Because:    The second uncertain response can then expose a replacement of the original frozen
+                //◇               sample.
                 ICaptureControl control = kept.Capture();
                 Assert.Equal(CaptureStanding.Started, control.StartCapture(
                     kept.Activation(2, CaptureLifecycleArrangement.Series_(EvidenceRequirement.Required)),
@@ -261,8 +255,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             var unknown = new CaptureLifecycleArrangement("sample-unknown-coverage");
             unknown.Run(() =>
             {
-                //◆ Unknown coverage is not an empty obligation set: no frame source starts and the capture
-                //◆  says so, while the series it owes every run still started.
+                //◆ Meaning:
+                //◆   From:       An activation whose coverage could not be resolved.
+                //◆   Warrants:   Capture discloses unknown coverage and still starts the resource series.
+                //◆   Excludes:   A known empty obligation set.
                 ICaptureControl control = unknown.Capture();
                 CaptureAnswer answer = control.StartCapture(unknown.UnknownCoverageActivation(),
                     unknown.Cut(), unknown.Cut(), CancellationToken.None);
@@ -274,8 +270,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ Actual owned frame flush/containment is a prerequisite; missing/corrupt/unavailable bytes stay
-        //◆ distinct.
+        //◆ Scope:
+        //◆   Owns:       Checks exact pool selection and missing extents through controlled frame ports.
+        //◆   Excludes:   Actual frame flushing, native files or decoder evidence.
         [Fact]
         public void WindowPromise_ComesOnlyAfterFlushedContainedFrameBytes()
         {
@@ -291,8 +288,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     CaptureLifecycleArrangement.Video(TriggerClass.BlockingFailure,
                         EvidenceRequirement.Required)), arrangement.Cut(), arrangement.Cut(),
                     CancellationToken.None).Standing);
-                //◆ The frame source received this execution's frozen bounds and the pool's OWN sink; capture
-                //◆  itself never offers a frame, so it holds no frame bytes at all.
+                //◆ Meaning:
+                //◆   From:       The received stream request.
+                //◆   Warrants:   It carries frozen capture bounds and the pool's own sink.
+                //◆   Excludes:   Capture producing frame bytes itself.
                 StartFramesRequest started = Assert.Single(arrangement.Stream.Started);
                 Assert.Same(arrangement.Binding, started.Binding);
                 Assert.Equal(400000L, started.Bounds.MaxBytes);
@@ -303,8 +302,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Same(arrangement.Pool, arrangement.Stream.Sink);
                 Assert.Equal(0, arrangement.Pool.OfferCalls);
 
-                //◆ Nothing borrowable: the window exists and is truthfully empty, with its whole extent
-                //◆  declared missing, and the promise names no frame at all.
                 CommandReference first = arrangement.Command("adm-1", 1L);
                 Assert.Equal(CaptureStanding.Protected,
                     Boundary(control, arrangement, first, BoundaryPhase.Start, null, false, 1500L).Standing);
@@ -318,15 +315,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(1000L, whole.From.ReceiptTick);
                 Assert.Equal(5000L, whole.To.ReceiptTick);
                 Assert.Empty(arrangement.Pool.Promised[0]);
-                //◆ The window's own clamped and observed-boundary facts are the rule's and the caller's, not
-                //◆  this owner's invention.
                 Assert.True(empty.Clamped);
                 Assert.Equal(5000L, empty.Mark.ReceiptTick);
                 Assert.Equal(42L, arrangement.Pool.Marks[0]);
                 Assert.Equal("policy-digest-1", empty.ProfileDigest);
 
-                //◆ Actually borrowed bytes: exactly the pool's own references are promised, exactly its own
-                //◆  declared missing extent survives, and the promise precedes the extent's ending.
                 CommandReference second = arrangement.Command("adm-2", 2L);
                 Assert.Equal(CaptureStanding.Protected,
                     Boundary(control, arrangement, second, BoundaryPhase.Start, null, false, 2500L).Standing);
@@ -344,8 +337,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal<FrameReference>(new FrameReference[] { one, two },
                     arrangement.Pool.Promised[1]);
 
-                //◆ A retention that failed keeps its own distinct reason: the window carries the pool's exact
-                //◆  unavailability, never a generic no-frame wording, and still promises nothing.
+                //◇ Reason:
+                //◇   Choice:     Give the empty selection a distinct retention-failure reason.
+                //◇   Because:    The window must preserve that reason instead of normalizing it to a generic shortage.
                 CommandReference third = arrangement.Command("adm-3", 3L);
                 Assert.Equal(CaptureStanding.Protected,
                     Boundary(control, arrangement, third, BoundaryPhase.Start, null, false, 3500L).Standing);
@@ -480,9 +474,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ A disclosure of a permanently refused gap still states WHICH source was degraded: its typed origin
-        //◆ and source/kind survive unchanged. Only the foreign command is dropped, and the disclosure is what
-        //◆ actually lands before retirement closes.
+        //◆ Meaning:
+        //◆   From:       A scripted permanent refusal of a source gap.
+        //◆   Warrants:   The accepted disclosure keeps its source and typed origin, drops the foreign command, and
+        //◆               reaches closure.
+        //◆   Excludes:   A real Record conflict or durable write.
         [Fact]
         public void Retire_DisclosesTheRefusedGapsOwnSourceRatherThanDroppingOrRestatingIt()
         {
@@ -498,7 +494,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 GapFact gap = arrangement.Gap("gap-series-origin", GapKind.Missing);
                 Assert.Equal(EvidenceSourceKind.ResourceSeries, gap.Origin);
                 arrangement.Series.AnswerRetireGap(gap);
-                //◆ The one honest permanent refusal this port actually answers for an existing row.
+                //◇ Reason:
+                //◇   Choice:     Script a conflict on the original gap identity.
+                //◇   Because:    The disclosure path must respond to an observed refusal.
                 arrangement.Record.ConflictingGapId = gap.Identity;
                 var terminal = arrangement.Terminal(TerminalOutcome.Failed);
                 ObservationTime cutoff = arrangement.Sample(8000L);
@@ -506,7 +504,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 CaptureAnswer retired = control.RetireCapture(terminal, cutoff, arrangement.Cut(),
                     CancellationToken.None);
 
-                //◆ The refused attempt is positively witnessed before anything is read off the disclosure.
                 Assert.Equal(2, arrangement.Record.GapAttempts.Count);
                 Assert.Equal(gap.Identity, arrangement.Record.GapAttempts[0].Identity);
                 GapFact disclosure = arrangement.Record.GapAttempts[1];
@@ -516,12 +513,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(gap.Source, disclosure.Source);
                 Assert.Equal(gap.Kind, disclosure.Kind);
                 Assert.Null(disclosure.Command);
-                //◆ The disclosure says why it exists instead of repeating the original's own reason.
                 Assert.NotEqual(gap.Reason, disclosure.Reason);
 
-                //◆ And the owner progresses on it: the disclosure is the row that actually lands, with its own
-                //◆ source still readable from the record, the closure names it, and this retirement completes
-                //◆ rather than owing the refused original for ever.
                 Assert.Equal(CaptureStanding.Retired, retired.Standing);
                 GapFact landed = Assert.Single(arrangement.Record.Gaps);
                 Assert.Equal(disclosure.Identity, landed.Identity);
@@ -602,8 +595,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     false, 6000L);
                 Assert.Equal(2, arrangement.Record.Windows.Count);
 
-                //◆ The stop is a request: it reaches both sources with the cutoff and appends nothing, and the
-                //◆  gap its answer carries is not a record event.
+                //◆ Meaning:
+                //◆   From:       Stop requests to both sources.
+                //◆   Warrants:   The same cutoff reaches both ports without a record append. The provisional series gap
+                //◆               is not a record event.
                 ObservationTime cutoff = arrangement.Sample(8000L);
                 arrangement.Series.AnswerStopGap(arrangement.Gap("gap-series-stop", GapKind.Unknown));
                 arrangement.Series.AnswerRetireGap(arrangement.Gap("gap-series-final", GapKind.Missing));
@@ -613,8 +608,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Empty(arrangement.Record.Gaps);
                 Assert.Empty(arrangement.Record.Closures);
 
-                //◆ A source that has not ended is joined, not assumed: no final loss is read, no closure is
-                //◆  appended and the pool's own custody is not even asked to finish.
+                //◆ Meaning:
+                //◆   From:       A controlled frame source answering Owed.
+                //◆   Warrants:   Capture neither reads final loss nor attempts to finish the pool or append closure.
+                //◆   Excludes:   An actual native stall.
                 arrangement.Stream.AnswerOwedRetirement(FrameOwedStage.Delivery);
                 CaptureAnswer owed = control.RetireCapture(arrangement.Terminal(TerminalOutcome.Failed),
                     arrangement.Sample(9999L), arrangement.Cut(), CancellationToken.None);
@@ -625,12 +622,12 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(0, arrangement.Series.RetireCalls);
                 Assert.False(arrangement.Pool.ReadLossesTooEarly);
                 Assert.Empty(arrangement.Record.Closures);
-                //◆ The FIRST latched cutoff holds: a later retirement cannot move the boundary the sources
-                //◆  were already given.
+                //◇ Reason:
+                //◇   Choice:     Pass a different cutoff to retirement.
+                //◇   Because:    It distinguishes reuse of the first latched cutoff from recomputation.
                 Assert.Equal(2, arrangement.Stream.Cutoffs.Count);
                 Assert.Same(cutoff, arrangement.Stream.Cutoffs[1]);
 
-                //◆ A refused closure leaves the same frozen membership owed after the sources have joined.
                 arrangement.Stream.AnswerRetired(ImmutableArray.Create(Loss(FrameLossStage.Provider, true)));
                 arrangement.Pool.AnswerLosses(
                     ImmutableArray.Create(Loss(FrameLossStage.TemporaryStorage, false)));
@@ -641,17 +638,20 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.NotNull(closed.Closure);
                 Assert.True(arrangement.Journal.Before("pool.finish", "pool.losses"));
                 Assert.True(arrangement.Journal.Before("pool.losses", "record.close"));
-                //◆ Three observed losses, each appended once with its own typed kind: a counted comparable
-                //◆  envelope is Missing, an incomplete one stays Unknown, and the series' one FINAL frozen gap
-                //◆  is the only series gap in the record.
+                //◆ Meaning:
+                //◆   From:       The three controlled loss answers.
+                //◆   Warrants:   A counted comparable envelope becomes Missing, the incomplete one stays Unknown, and
+                //◆               only the final series gap is recorded.
                 Assert.Equal(3, arrangement.Record.Gaps.Count);
                 Assert.Equal("gap-frames-Provider-Ordinary", arrangement.Record.Gaps[0].Identity);
                 Assert.Equal(GapKind.Missing, arrangement.Record.Gaps[0].Kind);
                 Assert.Equal("gap-frames-TemporaryStorage-Ordinary", arrangement.Record.Gaps[1].Identity);
                 Assert.Equal(GapKind.Unknown, arrangement.Record.Gaps[1].Kind);
                 Assert.Equal("gap-series-final", arrangement.Record.Gaps[2].Identity);
-                //◆ The closure names this capture's own membership, the stream's immutable final mark and the
-                //◆  latched cutoff, and a failed terminal is an ordinary ending.
+                //◆ Meaning:
+                //◆   From:       The frozen capture closure.
+                //◆   Warrants:   It names accepted membership, final admission mark and first cutoff. The failed
+                //◆               terminal closes as Ended.
                 CaptureClosure closure = Assert.Single(arrangement.Record.Closures);
                 Assert.Equal("capture-closed-" + arrangement.ExecutionId, closure.Identity);
                 Assert.Equal(42L, closure.AdmissionMark);
@@ -664,7 +664,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal<string>(new string[]
                     { "gap-frames-Provider-Ordinary", "gap-frames-TemporaryStorage-Ordinary",
                         "gap-series-final" }, closure.GapIds);
-                //◆ Retry uses the same frozen closure without recording another loss.
                 CaptureAnswer retired = control.RetireCapture(arrangement.Terminal(TerminalOutcome.Failed),
                     arrangement.Sample(9999L), arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(CaptureStanding.Retired, retired.Standing);
@@ -674,16 +673,20 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ A reached held collaborator must not hold the pool state lock or block Commands progression.
+        //◆ Scope:
+        //◆   Owns:       Checks progress of a second command while the first append is held inside the controlled
+        //◆               Record port.
+        //◆   Excludes:   Pool-lock or native-stall behavior.
         [Fact]
         public void Pending_UsesOnlyShortStateSectionsWithoutRecordOrNativeIo()
         {
             var arrangement = new CaptureLifecycleArrangement("short-sections");
             arrangement.Run(() =>
             {
-                //◇ The pending-state owner receives no port at all, so a record or native call under its
-                //◇ monitor is impossible by construction; what this case establishes is that the protocol
-                //◇ holds no state section across the record append it actually makes.
+                //◇ Reason:
+                //◇   Choice:     Hold the append inside the Record port.
+                //◇   Because:    The case can distinguish a short protocol state decision from a state section kept
+                //◇               across the append.
                 ICaptureControl control = arrangement.Capture();
                 arrangement.Rules.AnswerOnStart(arrangement.Protection(1000L, 100000L));
                 arrangement.Rules.AnswerOnEnd(arrangement.Window(1000L, 5000L, false));
@@ -705,18 +708,18 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     answers[0] = Boundary(control, arrangement, held, BoundaryPhase.EndFailed,
                         TriggerClass.BlockingFailure, false, 5000L);
                 });
-                //◆ Positively established: the record append is actually inside the port and unreturned.
+                //◆ Meaning:
+                //◆   From:       The entered signal before the held append is released.
+                //◆   Warrants:   The second command's progress is measured while the first call is still in the port.
                 Assert.True(entered.Wait(GateBound));
                 Assert.Equal(1, arrangement.Journal.Count("record.window"));
                 Assert.Equal(0, arrangement.Journal.Count("pool.promise"));
-                //◆ Another command's own capture decision progresses meanwhile, within a bounded join.
                 Thread progressing = arrangement.Start(delegate ()
                 {
                     answers[1] = Boundary(control, arrangement, next, BoundaryPhase.Start, null, false, 2500L);
                 });
                 Assert.True(arrangement.Joined(progressing));
                 Assert.Equal(CaptureStanding.Protected, answers[1].Standing);
-                //◆ Only after the append returns is the membership promised and the extent ended.
                 release.Set();
                 Assert.True(arrangement.Joined(holding));
                 Assert.Equal(CaptureStanding.Recorded, answers[0].Standing);
@@ -725,8 +728,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     arrangement.Pool.Endings.ToArray());
                 Assert.True(arrangement.Journal.Before("record.window.released", "pool.promise"));
                 Assert.True(arrangement.Journal.Before("pool.promise", "pool.end"));
-                //◆ This owner performs no frame or file work at all: the sink it hands to the stream is never
-                //◆  called here.
                 Assert.Equal(0, arrangement.Pool.OfferCalls);
             });
         }
@@ -809,11 +810,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ The requested failure extent is what the record must show (REQ-027, PRODUCT:732): capture records it
-        //◆ whole and makes every uncovered part visible instead of narrowing it or dropping the window.
-        //◇ The pure rule expressly assumes no capture start, and the pool already preserves the request while
-        //◇ declaring what it could not borrow, so clipping here would relocate that rule and hide the missing
-        //◇ interval.
+        //◆ Meaning:
+        //◆   From:       A partly uncovered request and a wholly unavailable request.
+        //◆   Warrants:   Capture preserves the rule's full requested extent and the pool's Missing disclosure under
+        //◆               REQ-027 and PRODUCT:732.
+        //◆   Excludes:   Independent extent arithmetic or physical frame loss.
         [Fact]
         public void WindowPromise_KeepsTheRequestedExtentAndMakesEveryMissingPartVisible()
         {
@@ -821,7 +822,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             arrangement.Run(() =>
             {
                 ICaptureControl control = arrangement.Capture();
-                //◆ One requested extent whose lead-in precedes anything this capture could ever have held.
                 WindowDecision requested = arrangement.Window(1000L, 5000L, false);
                 arrangement.Rules.AnswerOnStart(arrangement.Protection(1000L, 100000L));
                 arrangement.Rules.AnswerOnEnd(requested);
@@ -830,8 +830,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                         EvidenceRequirement.Required)), arrangement.Cut(), arrangement.Cut(),
                     CancellationToken.None).Standing);
 
-                //◆ A missing prefix and a later discontinuity: the recorded window keeps the rule's exact
-                //◆  coordinates and carries both declared extents, in the pool's own order.
+                //◇ Reason:
+                //◇   Choice:     Give the selection both a missing prefix and a later discontinuity.
+                //◇   Because:    The case distinguishes exact preservation from clipping or combining the pool's
+                //◇               declarations.
                 CommandReference partial = arrangement.Command("adm-1", 1L);
                 Boundary(control, arrangement, partial, BoundaryPhase.Start, null, false, 1500L);
                 FrameReference middle = arrangement.Frame(1L, 3000L);
@@ -844,16 +846,15 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(CaptureStanding.Recorded, Boundary(control, arrangement, partial,
                     BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, false, 5000L).Standing);
                 WindowFact kept = arrangement.Record.Windows[0];
-                //◆ The same coordinate instances the rule answered: nothing was clipped, floored to another
-                //◆  event, re-stamped or rebuilt, and the selection was asked for that same whole extent.
                 Assert.Same(requested.From, kept.From);
                 Assert.Same(requested.To, kept.To);
                 Assert.Same(requested, arrangement.Pool.Selections[0]);
                 Assert.Equal<MissingExtent>(new MissingExtent[] { prefix, tail }, kept.Missing);
                 Assert.Same(middle, Assert.Single(kept.Frames));
 
-                //◆ A wholly unavailable wanted extent is still a window with its full request and a visible
-                //◆  whole-extent Missing: never a dropped window and never a bare Degraded standing.
+                //◆ Meaning:
+                //◆   From:       A wholly unavailable requested extent.
+                //◆   Warrants:   Capture records the full window with whole-extent Missing and promises no frame.
                 CommandReference absent = arrangement.Command("adm-2", 2L);
                 Boundary(control, arrangement, absent, BoundaryPhase.Start, null, false, 2500L);
                 arrangement.Pool.AnswerSelect(null);
@@ -867,8 +868,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Same(requested.From, all.From);
                 Assert.Same(requested.To, all.To);
                 Assert.Empty(whole.Frames);
-                //◆ Its disposition is recorded, not inferred: the promise names no frame, the extent is
-                //◆  resolved, and no gap is invented for a shortage the window itself already states.
                 Assert.Empty(arrangement.Pool.Promised[1]);
                 Assert.Empty(arrangement.Record.Gaps);
                 Assert.Equal(new ProtectionStanding[]
@@ -877,8 +876,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ The closure reason states that capture ended its own capture, not how the execution ended, so every
-        //◆ actual terminal outcome closes as Ended and the richer cause stays with the terminal fact.
+        //◆ Meaning:
+        //◆   From:       Closures over all actual terminal outcomes.
+        //◆   Warrants:   Ended describes capture's own completion.
+        //◆   Excludes:   A new explanation of the terminal's cause.
         [Fact]
         public void Retire_ClosesWithEndedWhateverTheTerminalOutcomeEstablishes()
         {
@@ -887,9 +888,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             ClosesAtTerminal(TerminalOutcome.Interrupted);
         }
 
-        //◆ A known operational storage failure of the record port is capture's own degradation: it is contained
-        //◆ with a truthful fault, never thrown into the authored line, and the original pending value keeps its
-        //◆ exact custody so a healthy follow-up resubmits it unchanged under its own original cut.
+        //◆ Meaning:
+        //◆   From:       A known storage exception injected at the Record port.
+        //◆   Warrants:   Capture reports degradation and retries the exact original value and cut.
+        //◆   Excludes:   A real native storage fault.
         [Fact]
         public void RecordCommandBoundary_ContainsAKnownStorageFailureAndKeepsTheOriginalPendingValue()
         {
@@ -908,22 +910,20 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 CommandReference command = window.Command("adm-1", 1L);
                 Assert.Equal(CaptureStanding.Protected,
                     Boundary(control, window, command, BoundaryPhase.Start, null, false, 1500L).Standing);
-                //◆ One known storage failure at the received record boundary, before anything is retained.
+                //◇ Reason:
+                //◇   Choice:     Throw before the controlled port retains the first window call.
+                //◇   Because:    The retry must reveal the fact Capture itself kept, without reading it back from the
+                //◇               substitute.
                 MonotonicCut boundaryCut = window.Cut();
                 window.Record.ThrowOnceOnWindow();
                 CaptureAnswer contained = Boundary(control, window, command, BoundaryPhase.EndFailed,
                     TriggerClass.BlockingFailure, false, 5000L, boundaryCut);
-                //◆ Contained with its own truthful fault: nothing is thrown at the line and nothing is green.
                 Assert.Equal(CaptureStanding.Degraded, contained.Standing);
                 Assert.Equal(RecordFault.IoFailure, contained.Fault);
                 Assert.Empty(window.Record.Windows);
-                //◆ Custody is intact: the extent was never ended, so those frames stay protected and
-                //◆  promisable, nothing was promised, and no gap was invented for the contained failure.
                 Assert.Empty(window.Pool.Endings);
                 Assert.Empty(window.Pool.Promised);
                 Assert.Empty(window.Record.Gaps);
-                //◆ The healthy follow-up resubmits the EXACT original window under its ORIGINAL cut, without
-                //◆  reselecting frames or rebuilding the value, and only then promises and resolves the extent.
                 int selections = window.Pool.Selections.Count;
                 Assert.Equal(SampleAdmissionStanding.Written, window.Series.Admission.Admit(
                     window.UnknownSample("tick-1", 6000L), window.Cut(), CancellationToken.None).Standing);
@@ -948,12 +948,12 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 sample.Record.ThrowOnceOnSample();
                 SampleAdmissionAnswer owed = sample.Series.Admission.Admit(original, originalCut,
                     CancellationToken.None);
-                //◆ A contained failure gives no port answer, so none is invented, and the sampler is told the
-                //◆  submission is not established rather than written.
+                //◆ Meaning:
+                //◆   From:       Sample admission after the controlled storage exception.
+                //◆   Warrants:   Capture reports Owed without fabricating a Record answer.
                 Assert.Equal(SampleAdmissionStanding.Owed, owed.Standing);
                 Assert.Null(owed.Write);
                 Assert.Empty(sample.Record.Samples);
-                //◆ That exact original value and its own original cut are what the next admission resubmits.
                 Assert.Equal(SampleAdmissionStanding.Written, sample.Series.Admission.Admit(
                     sample.UnknownSample("tick-2", 2000L), sample.Cut(), CancellationToken.None).Standing);
                 Assert.Equal(2, sample.Record.Samples.Count);
@@ -963,8 +963,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ One capture closed at one actual terminal outcome: the closure reason is Ended whichever it was, and
-        //◆  no second owner of the terminal's own cause is created here.
         private static void ClosesAtTerminal(TerminalOutcome outcome)
         {
             var arrangement = new CaptureLifecycleArrangement("closure-" + outcome);
@@ -977,8 +975,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 ObservationTime cutoff = arrangement.Sample(8000L);
                 CaptureAnswer retired = control.RetireCapture(arrangement.Terminal(outcome), cutoff,
                     arrangement.Cut(), CancellationToken.None);
-                //◆ An interrupted terminal is retired and closed, never left permanently owed for a cause
-                //◆  nobody established.
                 Assert.Equal(CaptureStanding.Retired, retired.Standing);
                 CaptureClosure closure = Assert.Single(arrangement.Record.Closures);
                 Assert.Same(closure, retired.Closure);
@@ -993,16 +989,19 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ Owed: NotPerformed+BlockingFailure requests footage; NotPerformed+null trigger is the stored-result
-        //◆ presentation and releases protection without invoking bounds, like a healthy EndSucceeded.
+        //◆ Meaning:
+        //◆   From:       NotPerformed with a covered blocking trigger and NotPerformed with no trigger.
+        //◆   Warrants:   The covered case asks for footage. The stored-result presentation releases the extent without
+        //◆               selecting footage.
         [Fact]
         public void RecordCommandBoundary_QualifiesNotPerformedFootageByTriggerAndReleasesOnNullTrigger()
         {
             var arrangement = new CaptureLifecycleArrangement("qualify-footage");
             arrangement.Run(() =>
             {
-                //◆ This policy asks for footage for one class only, and holds a frame-consuming obligation for
-                //◆  no other: a second class carrying only lifecycle observations asks for none.
+                //◇ Reason:
+                //◇   Choice:     Include a trigger class with diagnostics coverage alone.
+                //◇   Because:    A frame-consuming obligation of another class cannot enable footage for it.
                 ICaptureControl control = arrangement.Capture();
                 arrangement.Rules.AnswerOnStart(arrangement.Protection(1000L, 100000L));
                 arrangement.Rules.AnswerOnEnd(arrangement.Window(1000L, 5000L, false));
@@ -1013,8 +1012,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     CaptureLifecycleArrangement.Diagnostics(TriggerClass.ContinuedFailure)),
                     arrangement.Cut(), arrangement.Cut(), CancellationToken.None).Standing);
 
-                //◆ A command that was not performed at all still asks for footage when its own trigger class
-                //◆  is the one this policy covers.
                 CommandReference blocking = arrangement.Command("adm-1", 1L);
                 Boundary(control, arrangement, blocking, BoundaryPhase.Start, null, false, 1500L);
                 Assert.Equal(CaptureStanding.Recorded, Boundary(control, arrangement, blocking,
@@ -1028,8 +1025,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal("window-adm-1-BlockingFailure", window.WindowId);
                 Assert.Equal(ProtectionStanding.Selected, arrangement.Pool.Endings[0]);
 
-                //◆ A null trigger class is the stored-result presentation: it asks for no footage, so the
-                //◆  window rule is never invoked and the extent is simply released.
                 CommandReference stored = arrangement.Command("adm-2", 2L);
                 Boundary(control, arrangement, stored, BoundaryPhase.Start, null, false, 2500L);
                 CaptureAnswer released = Boundary(control, arrangement, stored, BoundaryPhase.NotPerformed,
@@ -1040,8 +1035,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Single(arrangement.Record.Windows);
                 Assert.Equal(ProtectionStanding.Released, arrangement.Pool.Endings[1]);
 
-                //◆ No class's requirement upgrades another's: a class whose only obligation consumes no frame
-                //◆  asks for no footage even on an actual failure.
                 CommandReference continued = arrangement.Command("adm-3", 3L);
                 Boundary(control, arrangement, continued, BoundaryPhase.Start, null, false, 3500L);
                 Assert.Equal(CaptureStanding.Started, Boundary(control, arrangement, continued,
@@ -1050,7 +1043,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Single(arrangement.Record.Windows);
                 Assert.Equal(ProtectionStanding.Released, arrangement.Pool.Endings[2]);
 
-                //◆ A healthy ending behaves exactly like that null-trigger presentation.
                 CommandReference succeeded = arrangement.Command("adm-4", 4L);
                 Boundary(control, arrangement, succeeded, BoundaryPhase.Start, null, false, 4500L);
                 Assert.Equal(CaptureStanding.Started, Boundary(control, arrangement, succeeded,
@@ -1058,19 +1050,15 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(1, arrangement.Rules.OnEndCalls);
                 Assert.Single(arrangement.Record.Windows);
                 Assert.Equal(ProtectionStanding.Released, arrangement.Pool.Endings[3]);
-                //◆ Nothing on the three released boundaries reached the record or the pool's selection.
                 Assert.Equal(1, arrangement.Journal.Count("pool.select"));
                 Assert.Equal(0, arrangement.Journal.Count("record.gap"));
             });
         }
 
-        //◆ Nothing membership-bearing is submitted that could not be owned first, and an unknown fact already
-        //◆ owned is never evicted to fund a newer one: a saturated owed bound yields a known absence with no
-        //◆ record write and no promised frame, while a reused identity keeps its own original value and cut.
-        //◇ The two refusals are different facts: a full bound ends the extent ordinarily because nothing is
-        //◇ owed for it, while an identity already owed keeps its extent standing because that original
-        //◇ append's outcome is still unknown. Answering them alike would either lose the original or claim an
-        //◇ unknown custody with no value in it.
+        //◆ Meaning:
+        //◆   From:       A full owed bound and a reused identity with an original still owed.
+        //◆   Warrants:   Full refuses without submitting and may release the extent. Reuse preserves the original fact,
+        //◆               cut and protection.
         [Fact]
         public void WindowPromise_SubmitsNothingItCannotOwnAndKeepsTheOwnedOriginal()
         {
@@ -1088,7 +1076,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             var saturated = new CaptureLifecycleArrangement("owed-bound-full");
             saturated.Run(() =>
             {
-                //◆ The frozen bound is one record, and one original unknown sample already holds it.
                 ICaptureControl control = saturated.Capture();
                 saturated.Rules.AnswerOnStart(saturated.Protection(1000L, 100000L));
                 saturated.Rules.AnswerOnEnd(saturated.Window(1000L, 5000L, false));
@@ -1104,14 +1091,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(SampleAdmissionStanding.Owed,
                     saturated.Series.Admission.Admit(original, originalCut, CancellationToken.None).Standing);
 
-                //◆ A failure window is then asked for, with no slot left to own it.
                 CommandReference first = saturated.Command("adm-1", 1L);
                 Assert.Equal(CaptureStanding.Protected,
                     Boundary(control, saturated, first, BoundaryPhase.Start, null, false, 1500L).Standing);
                 CaptureAnswer unowned = Boundary(control, saturated, first, BoundaryPhase.EndFailed,
                     TriggerClass.BlockingFailure, false, 5000L);
-                //◆ Known absence, not an unknown one: no record write for the value nothing could own, no
-                //◆  promised frame, and the extent ended ordinarily because nothing is owed for it.
                 Assert.Equal(CaptureStanding.Degraded, unowned.Standing);
                 Assert.Contains("was not submitted at all", unowned.Reason);
                 Assert.Empty(saturated.Record.Windows);
@@ -1119,17 +1103,15 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Empty(saturated.Record.Gaps);
                 Assert.Equal(new ProtectionStanding[] { ProtectionStanding.Released },
                     saturated.Pool.Endings.ToArray());
-                //◆ The failed-Owe group: an Optional ask acquires exactly one temporary claim before the owed
-                //◆ bound is read full, and that claim -- never any other -- is what the refusal releases once.
-                //◆ A Required ask claims nothing here at all, so neither count moves for it.
+                //◆ Meaning:
+                //◆   From:       A saturated owed bound with Optional and Required requests.
+                //◆   Warrants:   Only Optional acquires a temporary claim and the failed admission releases that claim
+                //◆               once.
                 Assert.Equal(requirement == EvidenceRequirement.Optional ? 1 : 0,
                     saturated.Journal.Count("pool.claim-optional"));
                 Assert.Equal(requirement == EvidenceRequirement.Optional ? 1 : 0,
                     saturated.Journal.Count("pool.release-optional"));
 
-                //◆ The owned original was not displaced to fund it: that exact sample instance, under its own
-                //◆  original cut, is what the next admission resubmits, and only once it settles does the
-                //◆  freed slot admit new work.
                 Assert.Equal(SampleAdmissionStanding.Written, saturated.Series.Admission.Admit(
                     saturated.UnknownSample("tick-2", 2000L), saturated.Cut(),
                     CancellationToken.None).Standing);
@@ -1139,8 +1121,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(originalCut.EntryTimestamp, saturated.Record.SampleCuts[2].EntryTimestamp);
                 Assert.Equal(4, saturated.Record.Samples.Count);
 
-                //◆ Healthy progress after that existing duty settled: the next required window is owned,
-                //◆  submitted once and promised.
                 CommandReference second = saturated.Command("adm-2", 2L);
                 Boundary(control, saturated, second, BoundaryPhase.Start, null, false, 2500L);
                 Assert.Equal(CaptureStanding.Recorded, Boundary(control, saturated, second,
@@ -1170,7 +1150,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             var reused = new CaptureLifecycleArrangement("owed-identity-reused");
             reused.Run(() =>
             {
-                //◆ A slot is free here, so the first ending owns its original and its append stays unknown.
                 ICaptureControl control = reused.Capture();
                 WindowDecision requested = reused.Window(1000L, 5000L, false);
                 reused.Rules.AnswerOnStart(reused.Protection(1000L, 100000L));
@@ -1188,8 +1167,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(CaptureStanding.Owed, Boundary(control, reused, command, BoundaryPhase.EndFailed,
                     TriggerClass.BlockingFailure, false, 5000L, originalCut).Standing);
 
-                //◆ The same ending asked again under a later cut: the newer instance is submitted nowhere, and
-                //◆  what the flush resubmits is the ORIGINAL value under the ORIGINAL cut.
+                //◇ Reason:
+                //◇   Choice:     Refuse the newer optional claim in this duplicate leg.
+                //◇   Because:    The companion case with both claims admitted isolates the duplicate-identity release
+                //◇               path.
                 if (requirement == EvidenceRequirement.Optional) reused.Pool.RefuseOptional();
                 CaptureAnswer again = Boundary(control, reused, command, BoundaryPhase.EndFailed,
                     TriggerClass.BlockingFailure, false, 5000L, reused.Cut());
@@ -1199,7 +1180,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Same(reused.Record.Windows[0], reused.Record.Windows[1]);
                 Assert.Equal(originalCut.EntryTimestamp, reused.Record.WindowCuts[1].EntryTimestamp);
                 Assert.Equal(originalCut.Bound, reused.Record.WindowCuts[1].Bound);
-                //◆ Its extent stays standing, because that original append's outcome is still unknown.
                 Assert.Equal(new ProtectionStanding[]
                     { ProtectionStanding.Unresolved, ProtectionStanding.Unresolved },
                     reused.Pool.Endings.ToArray());
@@ -1207,7 +1187,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Empty(reused.Record.Gaps);
                 Assert.Equal(0, reused.Journal.Count("pool.release-optional"));
 
-                //◆ Healthy progress: that one original settles, is promised once and resolves its extent.
                 Assert.Equal(SampleAdmissionStanding.Written, reused.Series.Admission.Admit(
                     reused.UnknownSample("tick-1", 6000L), reused.Cut(), CancellationToken.None).Standing);
                 Assert.Equal(3, reused.Record.Windows.Count);
@@ -1219,7 +1198,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◇ Window cases cover the shared admission guard; still custody has a separate typed release path.
+        //◆ Scope:        Checks the verification still's typed release path under the shared custody limit.
         [Fact]
         public void StillPromise_SubmitsNothingItCannotOwnAndKeepsTheOwnedOriginal()
         {
@@ -1237,8 +1216,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             var saturated = new CaptureLifecycleArrangement("still-owed-bound-full");
             saturated.Run(() =>
             {
-                //◆ The same shared bound as the window admission-custody case above: one record, held by
-                //◆  one original unknown sample.
                 ICaptureControl control = saturated.Capture();
                 saturated.Rules.AnswerOnStart(saturated.Protection(1000L, 100000L));
                 saturated.Pool.AnswerSelect(Borrowed(saturated, 1L));
@@ -1252,14 +1229,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(SampleAdmissionStanding.Owed,
                     saturated.Series.Admission.Admit(original, originalCut, CancellationToken.None).Standing);
 
-                //◆ A verification still is then asked for, with no slot left to own it.
                 CommandReference first = saturated.Command("adm-1", 1L);
                 Assert.Equal(CaptureStanding.Protected,
                     Boundary(control, saturated, first, BoundaryPhase.Start, null, false, 1500L).Standing);
                 CaptureAnswer unowned = Boundary(control, saturated, first, BoundaryPhase.EndFailed, null,
                     true, 5000L);
-                //◆ The same known-absence shape as the window case above: no record write, no promised
-                //◆  frame, and the extent ends ordinarily because nothing is owed for it.
                 Assert.Equal(CaptureStanding.Degraded, unowned.Standing);
                 Assert.Contains("was not submitted at all", unowned.Reason);
                 Assert.Empty(saturated.Record.Stills);
@@ -1267,17 +1241,15 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Empty(saturated.Record.Gaps);
                 Assert.Equal(new ProtectionStanding[] { ProtectionStanding.Released },
                     saturated.Pool.Endings.ToArray());
-                //◆ The failed-Owe group: an Optional ask acquires exactly one temporary claim before the owed
-                //◆  bound is read full, and that claim -- never any other -- is what the refusal releases
-                //◆  once, through PromiseStill's own overload. A Required ask claims nothing here at all, so
-                //◆  neither count moves for it.
+                //◆ Meaning:
+                //◆   From:       A saturated owed bound with Optional and Required stills.
+                //◆   Warrants:   Only Optional acquires a temporary claim and the still's own release path returns it
+                //◆               once.
                 Assert.Equal(requirement == EvidenceRequirement.Optional ? 1 : 0,
                     saturated.Journal.Count("pool.claim-optional"));
                 Assert.Equal(requirement == EvidenceRequirement.Optional ? 1 : 0,
                     saturated.Journal.Count("pool.release-optional"));
 
-                //◆ The same undisplaced-original custody as the window case above: that exact sample
-                //◆  instance and its own original cut are what the next admission resubmits.
                 Assert.Equal(SampleAdmissionStanding.Written, saturated.Series.Admission.Admit(
                     saturated.UnknownSample("tick-2", 2000L), saturated.Cut(),
                     CancellationToken.None).Standing);
@@ -1287,8 +1259,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(originalCut.EntryTimestamp, saturated.Record.SampleCuts[2].EntryTimestamp);
                 Assert.Equal(4, saturated.Record.Samples.Count);
 
-                //◆ Healthy progress after that existing duty settled: the next still is owned, submitted once
-                //◆  and promised.
                 CommandReference second = saturated.Command("adm-2", 2L);
                 Boundary(control, saturated, second, BoundaryPhase.Start, null, false, 2500L);
                 Assert.Equal(CaptureStanding.Recorded, Boundary(control, saturated, second,
@@ -1316,12 +1286,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ The companion to the refused-claim leg above: here the pool admits every claim, so a reused
-        //◆ identity's own newer claim is released because the identity is already owed, never because the
-        //◆ pool declined it. The original's own occurrence is the only one still holding until it settles,
-        //◆ and its own promise precedes its own final release.
-        //◇ Both claims succeed, so this exercises exactly the branch RefuseOptional short-circuits in the leg
-        //◇ above: ClaimOptionalFrames returning null (admitted) while OweWindow still refuses the duplicate.
+        //◇ Reason:
+        //◇   Choice:     Admit both optional claims for the reused window identity.
+        //◇   Because:    The newer claim then reaches duplicate refusal after admission. The original stays held until
+        //◇               its own promise and release.
         [Fact]
         public void OptionalWindow_SuccessfulReusedIdentityClaimIsReleasedAtOnce_AndTheOriginalSettlesLast()
         {
@@ -1344,13 +1312,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 MonotonicCut originalCut = reused.Cut();
                 Assert.Equal(CaptureStanding.Owed, Boundary(control, reused, command, BoundaryPhase.EndFailed,
                     TriggerClass.BlockingFailure, false, 5000L, originalCut).Standing);
-                //◆ The original's own first, successful claim. Nothing is owed to release yet.
                 Assert.Equal(1, reused.Journal.Count("pool.claim-optional"));
                 Assert.Equal(0, reused.Journal.Count("pool.release-optional"));
 
-                //◆ The newer instance's own claim is admitted too -- the pool refuses nothing here -- and is
-                //◆ released at once because this window's identity is already owed, before the original ever
-                //◆ settles: 2 claims, 1 release, and the original's own occurrence is the one still standing.
                 CaptureAnswer again = Boundary(control, reused, command, BoundaryPhase.EndFailed,
                     TriggerClass.BlockingFailure, false, 5000L, reused.Cut());
                 Assert.Equal(CaptureStanding.Owed, again.Standing);
@@ -1359,9 +1323,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(1, reused.Journal.Count("pool.release-optional"));
                 Assert.Empty(reused.Pool.Promised);
 
-                //◆ Healthy progress: the original settles, is promised once, and only then releases its own
-                //◆ occurrence -- the second and last release, with its own promise before it, never a third
-                //◆ claim and never a second promise.
                 Assert.Equal(SampleAdmissionStanding.Written, reused.Series.Admission.Admit(
                     reused.UnknownSample("tick-1", 6000L), reused.Cut(), CancellationToken.None).Standing);
                 Assert.Single(reused.Pool.Promised);
@@ -1390,8 +1351,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 unknown.Rules.AnswerOnStart(unknown.Protection(1000L, 100000L));
                 unknown.Rules.AnswerOnEnd(requested);
                 unknown.Pool.AnswerSelect(Borrowed(unknown, 1L));
-                //◆ The append stays unknown through the boundary, one admitted sample and the first
-                //◆  retirement, and only the fourth attempt is the record's established existing row.
+                //◇ Reason:
+                //◇   Choice:     Keep the scripted append uncertain through the first retirement.
+                //◇   Because:    Only the later Existing answer lets the unchanged original enter the closure.
                 unknown.Record.ScriptWindow(FactWriteStatus.Uncertain, FactWriteStatus.Uncertain,
                     FactWriteStatus.Uncertain, FactWriteStatus.Existing);
                 Assert.Equal(CaptureStanding.Started, control.StartCapture(unknown.Activation(64,
@@ -1405,7 +1367,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, false, 5000L,
                     boundaryCut).Standing);
 
-                //◆ An unrelated healthy sample lands meanwhile and is not confused with that membership.
                 Assert.Equal(SampleAdmissionStanding.Written, unknown.Series.Admission.Admit(
                     unknown.UnknownSample("tick-1", 6000L), unknown.Cut(), CancellationToken.None).Standing);
                 Assert.Single(unknown.Record.Samples);
@@ -1420,7 +1381,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Contains("has not settled", first.Reason);
                 Assert.Null(first.Closure);
                 Assert.Empty(unknown.Record.Closures);
-                //◆ The original is still exactly itself, promised to nobody, with its extent still standing.
                 Assert.Empty(unknown.Pool.Promised);
                 Assert.Equal(new ProtectionStanding[] { ProtectionStanding.Unresolved },
                     unknown.Pool.Endings.ToArray());
@@ -1449,9 +1409,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             var declined = new CaptureLifecycleArrangement("membership-declined-promise");
             declined.Run(() =>
             {
-                //◆ The same law for the other unsettled kind: the append landed but the pool declined the
-                //◆  promise. An optional sample tail stays unknown throughout and must NOT freeze out this
-                //◆  required membership, because the record admits samples and resource gaps after a closure.
+                //◇ Reason:
+                //◇   Choice:     Keep an optional sample uncertain while the required window's pool promise is refused.
+                //◇   Because:    A later successful promise must allow membership to close while the sample debt
+                //◇               remains.
                 ICaptureControl control = declined.Capture();
                 declined.Rules.AnswerOnStart(declined.Protection(1000L, 100000L));
                 declined.Rules.AnswerOnEnd(declined.Window(1000L, 5000L, false));
@@ -1489,9 +1450,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ Every source this capture started is asked to stop even after a first known operational failure,
-        //◆ and both receive the one latched cutoff: this request path's caller never retries, so a source
-        //◆ skipped here would never be asked at all.
+        //◆ Meaning:
+        //◆   From:       A known fault from the first controlled stop request.
+        //◆   Warrants:   Capture still asks the other started source to stop with the same cutoff.
+        //◆   Excludes:   A source join or a record append.
         [Fact]
         public void StopCaptureSources_AsksEverySourceEvenAfterAFirstKnownFailure()
         {
@@ -1504,22 +1466,16 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                         EvidenceRequirement.Required)), arrangement.Cut(), arrangement.Cut(),
                     CancellationToken.None).Standing);
                 ObservationTime cutoff = arrangement.Sample(8000L);
-                //◆ The first source is asked with the latched cutoff and then fails inside its own request.
                 arrangement.Stream.ThrowOnceOnRetire();
                 CaptureAnswer stopped = control.StopCaptureSources(cutoff);
-                //◆ The second source was still asked, with that same cutoff, and the answer is the truthful
-                //◆  contained degradation rather than a healthy StopRequested.
                 Assert.Same(cutoff, Assert.Single(arrangement.Stream.Cutoffs));
                 Assert.Same(cutoff, Assert.Single(arrangement.Series.StopCutoffs));
                 Assert.Equal(CaptureStanding.Degraded, stopped.Standing);
                 Assert.Equal(RecordFault.IoFailure, stopped.Fault);
-                //◆ A request is all this is: nothing was appended and no source was joined.
                 Assert.Empty(arrangement.Record.Gaps);
                 Assert.Empty(arrangement.Record.Closures);
                 Assert.Equal(0, arrangement.Pool.FinishCalls);
                 Assert.Equal(0, arrangement.Series.RetireCalls);
-                //◆ The FIRST latched cutoff still holds after that failure: a later stop naming another
-                //◆  coordinate cannot move the boundary the sources were already given.
                 Assert.Equal(CaptureStanding.StopRequested,
                     control.StopCaptureSources(arrangement.Sample(9999L)).Standing);
                 Assert.Equal(2, arrangement.Stream.Cutoffs.Count);
@@ -1553,15 +1509,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 arrangement.Pool.RefusePromise();
                 CaptureAnswer declined = Boundary(control, arrangement, command, BoundaryPhase.EndFailed,
                     TriggerClass.BlockingFailure, false, 5000L);
-                //◆ The append landed, but the promise did not: this is owed, never Recorded.
                 Assert.Equal(CaptureStanding.Owed, declined.Standing);
                 Assert.Contains("declined this window's promise", declined.Reason);
                 Assert.Single(arrangement.Record.Windows);
-                //◆ The extent is kept standing, not released on that branch, so those frames stay protected.
                 Assert.Equal(new ProtectionStanding[] { ProtectionStanding.Unresolved },
                     arrangement.Pool.Endings.ToArray());
-                //◆ The healthy retry resubmits the same value, which the record answers as the existing one,
-                //◆  and only the accepted promise ends the extent.
                 arrangement.Pool.AcceptPromise();
                 Assert.Equal(SampleAdmissionStanding.Written, arrangement.Series.Admission.Admit(
                     arrangement.UnknownSample("tick-1", 6000L), arrangement.Cut(),
@@ -1582,9 +1534,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ A Busy refusal is the record's Evidence slot held by another Evidence operation, such as an
-        //◆ in-flight sample: nothing was written, but while its cut runs the required window stays owed and
-        //◆ protected and the next capture operation's flush lands that same original exactly once.
+        //◆ Meaning:
+        //◆   From:       A scripted Busy window refusal followed by acceptance while its original cut runs.
+        //◆   Warrants:   Capture retains the original and protection, then retries and promises it once.
+        //◆   Excludes:   Observed contention on a real Evidence slot.
         [Fact]
         public void WindowPromise_StaysOwedAndProtectedWhenTheRecordAnswersBusy()
         {
@@ -1604,14 +1557,12 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 arrangement.Record.BusyOnceOnWindow();
                 CaptureAnswer busy = Boundary(control, arrangement, command, BoundaryPhase.EndFailed,
                     TriggerClass.BlockingFailure, false, 5000L);
-                //◆ Owed, never a Degraded "not appended": the extent stands and nothing is promised yet.
                 Assert.Equal(CaptureStanding.Owed, busy.Standing);
                 Assert.DoesNotContain("not appended", busy.Reason ?? string.Empty);
                 Assert.Single(arrangement.Record.Windows);
                 Assert.Equal(new ProtectionStanding[] { ProtectionStanding.Unresolved },
                     arrangement.Pool.Endings.ToArray());
                 Assert.Empty(arrangement.Pool.Promised);
-                //◆ A later capture operation's flush resubmits the same original, which lands and is promised.
                 Assert.Equal(SampleAdmissionStanding.Written, arrangement.Series.Admission.Admit(
                     arrangement.UnknownSample("tick-1", 6000L), arrangement.Cut(),
                     CancellationToken.None).Standing);
@@ -1621,7 +1572,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(new ProtectionStanding[]
                     { ProtectionStanding.Unresolved, ProtectionStanding.Selected },
                     arrangement.Pool.Endings.ToArray());
-                //◆ Exactly once: a further flush resubmits nothing and the closure names the window once.
                 Assert.Equal(SampleAdmissionStanding.Written, arrangement.Series.Admission.Admit(
                     arrangement.UnknownSample("tick-2", 7000L), arrangement.Cut(),
                     CancellationToken.None).Standing);
@@ -1634,8 +1584,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ A Busy refusal is a known non-write: once its own cut has elapsed unlanded, the next capture operation
-        //◆ settles the window as not appended and releases its extent, and retirement records the loss once.
+        //◆ Meaning:
+        //◆   From:       A scripted Busy refusal and later elapsed original cut.
+        //◆   Warrants:   The known non-write settles without resubmission, and retirement records its loss once.
         [Fact]
         public void WindowPromise_SettlesAsNotAppendedWhenItsCutElapsesAfterABusyAnswer()
         {
@@ -1666,11 +1617,12 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 CommandReference command = arrangement.Command("adm-1", 1L);
                 Boundary(control, arrangement, command, BoundaryPhase.Start, null, false, 1500L);
                 arrangement.Record.BusyOnceOnWindow();
-                //◆ The window is owed under this boundary's own short cut, which runs until the case moves the clock.
                 var cut = new MonotonicCut(arrangement.Clock.GetTimestamp(), TimeSpan.FromSeconds(1));
                 Assert.Equal(CaptureStanding.Owed, Boundary(control, arrangement, command,
                     BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, false, 5000L, cut).Standing);
-                //◆ A withdrawn flush while that cut still runs is no expiry: nothing is resubmitted or settled.
+                //◇ Reason:
+                //◇   Choice:     Withdraw a flush while the original cut is live.
+                //◇   Because:    Cancellation alone must neither resubmit nor settle the known non-write.
                 using (var withdrawn = new CancellationTokenSource())
                 {
                     withdrawn.Cancel();
@@ -1683,7 +1635,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(new ProtectionStanding[] { ProtectionStanding.Unresolved },
                     arrangement.Pool.Endings.ToArray());
                 clock.Advance(TimeSpan.FromSeconds(1));
-                //◆ The next capture operation's flush settles it: nothing resubmitted or promised, extent Released.
                 Assert.Equal(SampleAdmissionStanding.Written, arrangement.Series.Admission.Admit(
                     arrangement.UnknownSample("tick-2", 7000L), arrangement.Cut(),
                     CancellationToken.None).Standing);
@@ -1694,8 +1645,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(new ProtectionStanding[]
                     { ProtectionStanding.Unresolved, ProtectionStanding.Released },
                     arrangement.Pool.Endings.ToArray());
-                //◆ Retirement is not held by it; the closure lacks the window and names its one Missing gap, which
-                //◆  carries the command, the window, its whole extent, the stage and the record's own answer.
                 Assert.Equal(CaptureStanding.Retired, control.RetireCapture(
                     arrangement.Terminal(TerminalOutcome.Failed), arrangement.Sample(8000L),
                     arrangement.Cut(), CancellationToken.None).Standing);
@@ -1710,8 +1659,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ A later Uncertain answer replaces the known non-write: the window is unknown again, so its elapsed
-        //◆ cut settles nothing, its extent stays protected and retirement stays Owed for it.
+        //◆ Meaning:
+        //◆   From:       A scripted Uncertain reply after Busy.
+        //◆   Warrants:   A later unknown submission prevents elapsed-cut settlement and keeps the original extent owed.
         [Fact]
         public void WindowPromise_StaysOwedPastItsCutWhenARetryAfterBusyAnswersUncertain()
         {
@@ -1729,7 +1679,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     CancellationToken.None).Standing);
                 CommandReference command = arrangement.Command("adm-1", 1L);
                 Boundary(control, arrangement, command, BoundaryPhase.Start, null, false, 1500L);
-                //◆ The first window call is answered Busy; every later one answers Uncertain.
                 arrangement.Record.BusyOnceOnWindow();
                 arrangement.Record.ScriptWindow(FactWriteStatus.Uncertain);
                 var cut = new MonotonicCut(arrangement.Clock.GetTimestamp(), TimeSpan.FromSeconds(1));
@@ -1747,7 +1696,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Empty(arrangement.Pool.Promised);
                 Assert.Equal(new ProtectionStanding[] { ProtectionStanding.Unresolved },
                     arrangement.Pool.Endings.ToArray());
-                //◆ Retirement freezes no membership while that unknown original can still join it.
                 Assert.Equal(CaptureStanding.Owed, control.RetireCapture(
                     arrangement.Terminal(TerminalOutcome.Failed), arrangement.Sample(8000L),
                     arrangement.Cut(), CancellationToken.None).Standing);
@@ -1756,8 +1704,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ A retry the record refuses before writing, here at its own cut check, is a known non-write like the
-        //◆ Busy before it: once the cut has elapsed the window settles as not appended and retirement completes.
+        //◆ Meaning:
+        //◆   From:       A live retry positively refused before writing, after Busy.
+        //◆   Warrants:   Both submissions are known non-writes. Once the original cut lapses, retirement can settle and
+        //◆               report the loss.
         [Fact]
         public void WindowPromise_SettlesAsNotAppendedWhenARetryAfterBusyIsRefusedBeforeWriting()
         {
@@ -1775,7 +1725,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     CancellationToken.None).Standing);
                 CommandReference command = arrangement.Command("adm-1", 1L);
                 Boundary(control, arrangement, command, BoundaryPhase.Start, null, false, 1500L);
-                //◆ The first window call is answered Busy; every later one answers Expired, written nowhere.
                 arrangement.Record.BusyOnceOnWindow();
                 arrangement.Record.ScriptWindow(FactWriteStatus.Expired);
                 var cut = new MonotonicCut(arrangement.Clock.GetTimestamp(), TimeSpan.FromSeconds(1));
@@ -1786,7 +1735,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     CancellationToken.None).Standing);
                 Assert.Equal(2, arrangement.Record.Windows.Count);
                 clock.Advance(TimeSpan.FromSeconds(1));
-                //◆ The next capture operation's flush settles it: nothing resubmitted or promised, extent Released.
                 Assert.Equal(SampleAdmissionStanding.Written, arrangement.Series.Admission.Admit(
                     arrangement.UnknownSample("tick-2", 7000L), arrangement.Cut(),
                     CancellationToken.None).Standing);
@@ -1795,7 +1743,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(new ProtectionStanding[]
                     { ProtectionStanding.Unresolved, ProtectionStanding.Released },
                     arrangement.Pool.Endings.ToArray());
-                //◆ Retirement is not held by it; the closure lacks the window and its loss is one Missing gap.
                 Assert.Equal(CaptureStanding.Retired, control.RetireCapture(
                     arrangement.Terminal(TerminalOutcome.Failed), arrangement.Sample(8000L),
                     arrangement.Cut(), CancellationToken.None).Standing);
@@ -1806,8 +1753,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ An established negative on the FIRST submission settles the item at once, and its loss is still
-        //◆ recorded once: a command window, its verification still and a boundary window each keep one gap.
+        //◆ Meaning:
+        //◆   From:       Established negative first replies for a command window, still and global window.
+        //◆   Warrants:   Each attempted member settles without joining closure and retains one loss gap.
         [Fact]
         public void RecordCommandBoundary_RecordsALossGapForEachFirstAppendTheRecordRefuses()
         {
@@ -1964,8 +1912,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ The still half of Busy custody: a Busy refusal keeps the verification still owed and its extent
-        //◆ protected, and the next capture operation's flush lands that same original exactly once.
+        //◆ Meaning:
+        //◆   From:       A scripted Busy still refusal followed by a healthy flush.
+        //◆   Warrants:   The exact original is retained and promised once before its extent ends.
         [Fact]
         public void StillPromise_StaysOwedAndProtectedWhenTheRecordAnswersBusy()
         {
@@ -2013,8 +1962,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ And its known non-write: Busy, then a live retry refused before writing. Once the cut has elapsed
-        //◆ the still settles as not appended, its extent is released and retirement records its loss once.
+        //◆ Meaning:
+        //◆   From:       Busy followed by a retry refused before writing for a verification still.
+        //◆   Warrants:   The elapsed cut permits known non-write settlement, extent release and one loss gap.
         [Fact]
         public void StillPromise_SettlesAndRecordsItsLossWhenItsCutElapsesAfterABusyAnswer()
         {
@@ -2030,7 +1980,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     arrangement.Cut(), CancellationToken.None).Standing);
                 CommandReference command = arrangement.Command("adm-1", 1L);
                 Boundary(control, arrangement, command, BoundaryPhase.Start, null, false, 1500L);
-                //◆ The first still call is answered Busy; every later one answers Expired, written nowhere.
                 arrangement.Record.BusyOnceOnStill();
                 arrangement.Record.ScriptStill(FactWriteStatus.Expired);
                 var cut = new MonotonicCut(arrangement.Clock.GetTimestamp(), TimeSpan.FromSeconds(1));
@@ -2064,9 +2013,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ A command's own boundary holds its extent while it runs: a flush that lands that boundary's Busy window
-        //◆ before its still is selected does not end the extent under it, so the still is recorded with its frame
-        //◆ and the extent ends exactly once, after that boundary.
+        //◆ Meaning:
+        //◆   From:       A reentrant flush during the boundary's controlled still selection.
+        //◆   Warrants:   Landing the Busy window does not end the extent under the same boundary. The still records and
+        //◆               one ending follows.
+        //◆   Excludes:   A native scheduling or pool-lock guarantee.
         [Fact]
         public void StillPromise_IsRecordedAndItsExtentEndsOnceWhenAFlushLandsTheBusyWindowFirst()
         {
@@ -2085,8 +2036,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     arrangement.Cut(), CancellationToken.None).Standing);
                 CommandReference command = arrangement.Command("adm-1", 1L);
                 Boundary(control, arrangement, command, BoundaryPhase.Start, null, false, 1500L);
-                //◆ The window is answered Busy. Inside the still's selection, before it answers, the sampler's next
-                //◆  admission runs its flush, which lands that same window.
+                //◇ Reason:
+                //◇   Choice:     Run the sample admission inside still selection before the substitute answers.
+                //◇   Because:    The flush can land the original window while the current boundary still needs its
+                //◇               extent.
                 arrangement.Record.BusyOnceOnWindow();
                 SampleAdmissionAnswer sampled = null;
                 arrangement.Pool.InterleaveAtSelect(arrangement.Pool.Selections.Count + 2, () =>
@@ -2097,12 +2050,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(SampleAdmissionStanding.Written, sampled.Standing);
                 Assert.Equal(2, arrangement.Record.Windows.Count);
                 Assert.Same(arrangement.Record.Windows[0], arrangement.Record.Windows[1]);
-                //◆ The still was taken from the extent that stood throughout, with its own frame, and promised.
                 Assert.Same(borrowed.Frames[0], Assert.Single(arrangement.Record.Stills).Frame);
                 Assert.Equal(2, arrangement.Pool.Promised.Count);
                 Assert.Equal(new ProtectionStanding[] { ProtectionStanding.Unresolved, ProtectionStanding.Selected },
                     arrangement.Pool.Endings.ToArray());
-                //◆ Nothing is left owed, so retirement closes both members once with no loss gap.
                 Assert.Equal(CaptureStanding.Retired, control.RetireCapture(
                     arrangement.Terminal(TerminalOutcome.Failed), arrangement.Sample(8000L),
                     arrangement.Cut(), CancellationToken.None).Standing);
@@ -2366,8 +2317,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ A loss belongs to the item, not to one attempt: a boundary window refused once and then landed by a
-        //◆ re-ask of the same cause stands in the closure, and retirement records no loss for it.
+        //◆ Meaning:
+        //◆   From:       A refused global window that later lands for the same cause.
+        //◆   Warrants:   The accepted member joins closure and no loss is recorded for the earlier attempt.
         [Fact]
         public void RecordExecutionBoundary_RecordsNoLossWhenAReaskOfItsRefusedWindowLands()
         {
@@ -2396,8 +2348,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ And a loss waits for membership to settle: a re-ask still owed at the first retirement lands on the
-        //◆ next one, so no loss was recorded while it could still join the closure.
+        //◆ Meaning:
+        //◆   From:       A repeated global window still owed at first retirement and later accepted.
+        //◆   Warrants:   Loss recording waits while that exact member can still join closure.
         [Fact]
         public void RecordExecutionBoundary_RecordsNoLossWhenAReaskOwedAtRetirementLandsOnItsRetry()
         {
@@ -2433,8 +2386,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ A refused ending is not an ending: capture keeps the extent it holds, says so, and claims no
-        //◆ release, so the pool is never left holding a protection capture has forgotten.
+        //◆ Meaning:
+        //◆   From:       A refused pool ending followed by another Start and a healthy ending.
+        //◆   Warrants:   Capture keeps the retained extent, refuses the duplicate Start and releases only after
+        //◆               accepted ending.
         [Fact]
         public void RecordCommandBoundary_ReportsARefusedExtentEndingAndKeepsTheProtectionItHolds()
         {
@@ -2450,7 +2405,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 CommandReference command = arrangement.Command("adm-1", 1L);
                 Assert.Equal(CaptureStanding.Protected,
                     Boundary(control, arrangement, command, BoundaryPhase.Start, null, false, 1500L).Standing);
-                //◆ A boundary asking for no footage would ordinarily release the extent; the pool declines.
                 arrangement.Pool.RefuseEnding();
                 CaptureAnswer unended = Boundary(control, arrangement, command, BoundaryPhase.NotPerformed,
                     null, false, 5000L);
@@ -2458,14 +2412,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Contains("declined to end", unended.Reason);
                 Assert.Equal(new ProtectionStanding[] { ProtectionStanding.Released },
                     arrangement.Pool.Endings.ToArray());
-                //◆ Capture did not discard what it holds: a second Start for that same command is still
-                //◆  refused as already holding an extent, which is only true while this owner still has it.
                 CaptureAnswer again = Boundary(control, arrangement, command, BoundaryPhase.Start, null, false,
                     1600L);
                 Assert.Equal(CaptureStanding.Refused, again.Standing);
                 Assert.Contains("already holds a protected extent", again.Reason);
-                //◆ Once an ending is actually accepted, the extent is released exactly once more and the
-                //◆  boundary answers normally again.
                 arrangement.Pool.AcceptEnding();
                 Assert.Equal(CaptureStanding.Started, Boundary(control, arrangement, command,
                     BoundaryPhase.NotPerformed, null, false, 5100L).Standing);
@@ -2476,13 +2426,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ An execution-level boundary belongs to no authored command, so its window carries no command at all
-        //◆ and instead references the cause's own already-owned identity. The extent is the shared rule's over
-        //◆ exactly the protections this capture holds now, the observed point is the cause's own, and only an
-        //◆ actually qualifying cause becomes footage.
-        //◇ Both qualifying classes are exercised, and the three rejections establish that the qualifier is an
-        //◇ actual reading of the cause's own recorded fields rather than a pass-through of whatever a caller
-        //◇ hands over: an own closure, an unknown observation and an ordinary end are each refused.
+        //◆ Meaning:
+        //◆   From:       Recorded deadline and original boundary-loss cases, with nonqualifying controls.
+        //◆   Warrants:   A global window has no command, uses the cause identity and observation, and receives the
+        //◆               rule's own extent.
+        //◆   Excludes:   Independent extent arithmetic or physical custody of all forwarded rows.
         [Fact]
         public void RecordExecutionBoundary_RecordsOriginalDeadlineAndLossWindowsWithNoCommandOfTheirOwn()
         {
@@ -2502,13 +2450,14 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     CaptureLifecycleArrangement.Video(TriggerClass.InterruptionOrBoundaryLoss,
                         EvidenceRequirement.Required)), arrangement.Cut(), arrangement.Cut(),
                     CancellationToken.None).Standing);
-                //◆ One command holds an extent right now: that is the only physical context an execution-level
-                //◆  boundary may draw on, and it is not this boundary's own to end.
+                //◇ Reason:
+                //◇   Choice:     Start one command before the global boundary.
+                //◇   Because:    The case can see whether the global operation forwards that retained context without
+                //◇               ending it.
                 CommandReference running = arrangement.Command("adm-1", 1L);
                 Assert.Equal(CaptureStanding.Protected,
                     Boundary(control, arrangement, running, BoundaryPhase.Start, null, false, 1500L).Standing);
 
-                //◆ A recorded deadline: one window with NO command, referencing the cause's own identity.
                 LifecycleFact deadline = Deadline(arrangement, "life-deadline-1", 9000L);
                 Assert.Equal(CaptureStanding.Recorded, control.RecordExecutionBoundary(deadline,
                     arrangement.Cut(), CancellationToken.None).Standing);
@@ -2517,12 +2466,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal("life-deadline-1", timeout.LifecycleFactIdentity);
                 Assert.Equal(TriggerClass.ExecutionTimeout, timeout.TriggerClass);
                 Assert.Equal(EvidenceSourceKind.FailureVideo, timeout.Obligation.Source);
-                //◆ A global scope of its own: deterministic from the cause's own identity and class, and
-                //◆  distinct from every command window's scope, so no command can be impersonated by it.
                 Assert.Equal("window-boundary-life-deadline-1-ExecutionTimeout", timeout.WindowId);
                 Assert.DoesNotContain("adm-1", timeout.WindowId);
-                //◆ The extent is the rule's own answer over exactly the protections held now, and the observed
-                //◆  point is the cause's own: nothing here is a second time this capture could disagree about.
                 Assert.Equal(1, arrangement.Rules.OnExecutionBoundaryCalls);
                 Assert.Same(held, Assert.Single(arrangement.Rules.HeldAtBoundary[0]));
                 Assert.Same(deadline.Observed, arrangement.Rules.BoundaryObservations[0]);
@@ -2534,8 +2479,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal("policy-digest-1", timeout.ProfileDigest);
                 Assert.Single(arrangement.Pool.Promised[0]);
 
-                //◆ An ACTUALLY observed original boundary loss qualifies under its own class, with its own
-                //◆  distinct global scope; no second cause, catalogue entry or gap is minted for either.
                 Assert.Equal(CaptureStanding.Recorded, control.RecordExecutionBoundary(
                     OriginalLoss(arrangement, "life-loss-1", 9500L), arrangement.Cut(),
                     CancellationToken.None).Standing);
@@ -2546,15 +2489,13 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(TriggerClass.InterruptionOrBoundaryLoss, loss.TriggerClass);
                 Assert.Equal("window-boundary-life-loss-1-InterruptionOrBoundaryLoss", loss.WindowId);
                 Assert.Empty(arrangement.Record.Gaps);
-                //◆ Neither boundary touched the running command's extent: this owner protected nothing of its
-                //◆  own and ended nothing of anyone else's.
                 Assert.Equal(1, arrangement.Journal.Count("pool.protect"));
                 Assert.Equal(0, arrangement.Journal.Count("pool.end"));
                 Assert.Equal(0, arrangement.Rules.OnEndCalls);
 
-                //◆ The qualifier is an actual reading, not a pass-through. A capture's own closure scope, an
-                //◆  unknown observation and an ordinary end each establish no execution-level boundary, so none
-                //◆  of them becomes footage and none reaches the window rule at all.
+                //◇ Reason:
+                //◇   Choice:     Provide own closure, unknown observation and ordinary end as controls.
+                //◇   Because:    They distinguish cause qualification from a pass-through into the bounds rule.
                 LifecycleFact ownClosure = Cause(arrangement, "life-own-1",
                     LifecycleFactKind.BoundaryObservation, BoundaryKind.Chrome,
                     BoundaryObservationKind.ProcessExitObserved, OwnClosureScope.Session, 9600L);
@@ -2572,8 +2513,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     arrangement.Cut(), CancellationToken.None).Standing);
                 Assert.Equal(2, arrangement.Record.Windows.Count);
                 Assert.Equal(2, arrangement.Rules.OnExecutionBoundaryCalls);
-                //◆ A cause with no identity at all is refused before anything else is read: this window can
-                //◆  only reference an identity that already exists.
                 Assert.Equal(CaptureStanding.Refused,
                     control.RecordExecutionBoundary(null, arrangement.Cut(),
                         CancellationToken.None).Standing);
@@ -2582,8 +2521,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     CancellationToken.None).Standing);
             });
 
-            //◆ A class this policy asks no footage for records no window and claims no append: the frozen
-            //◆  policy still decides, exactly as it does for a command boundary.
+            //◆ Meaning:
+            //◆   From:       A qualifying cause outside configured footage coverage.
+            //◆   Warrants:   Capture appends no window and claims no append.
             var unasked = new CaptureLifecycleArrangement("boundary-unasked");
             unasked.Run(() =>
             {
@@ -2602,9 +2542,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ Two authored commands can each hold their own extent at once. The copy an execution-level boundary
-        //◆  reads must forward both as the original retained references, in the exact order they were
-        //◆  retained - the one fact a single-row case can never discriminate.
+        //◆ Meaning:
+        //◆   From:       Two completed command starts with distinct extent instances.
+        //◆   Warrants:   The global rule receives both original retained references in order.
+        //◆   Excludes:   Whether an in-flight pool decision has physically accepted a retained row.
         [Fact]
         public void HeldProtections_ForwardsTwoSimultaneouslyRetainedExtentsAsTheirOriginalReferencesInHoldOrder()
         {
@@ -2625,13 +2566,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                         EvidenceRequirement.Required)), arrangement.Cut(), arrangement.Cut(),
                     CancellationToken.None).Standing);
 
-                //◆ The first command's own Start retains its own row before the second command exists at all.
                 CommandReference first_ = arrangement.Command("adm-1", 1L);
                 Assert.Equal(CaptureStanding.Protected,
                     Boundary(control, arrangement, first_, BoundaryPhase.Start, null, false, 1500L).Standing);
 
-                //◆ A second, distinct command retains its own row too: a second key is never refused by the
-                //◆  first command's own standing extent.
                 arrangement.Rules.AnswerOnStart(second);
                 CommandReference second_ = arrangement.Command("adm-2", 2L);
                 Assert.Equal(CaptureStanding.Protected,
@@ -2644,18 +2582,18 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
                 ImmutableArray<ProtectionSpec> held = arrangement.Rules.HeldAtBoundary[0];
                 Assert.Equal(2, held.Length);
-                //◆ Hold order is retain order: the first Start's own reference leads, the second's follows.
                 Assert.Same(first, held[0]);
                 Assert.Same(second, held[1]);
-                //◆ Isolated wrong-order control: a swapped read would fail here even though both references
-                //◆  are present, so this is an actual order witness and not merely a set-membership check.
+                //◇ Reason:
+                //◇   Choice:     Assert the retained order as well as both references.
+                //◇   Because:    A swapped sequence must fail even though it contains the same members.
                 Assert.NotSame(second, held[0]);
             });
         }
 
-        //◆ The stop is only a request, so a stopped-but-unretired capture still admits the original global
-        //◆ window the deadline that caused the stop needs; a retired or never-started capture refuses
-        //◆ truthfully instead of recording late footage.
+        //◆ Meaning:
+        //◆   From:       An unstarted capture, a stopped capture and a retired capture.
+        //◆   Warrants:   Only the stopped but unretired capture can still accept the qualifying global window.
         [Fact]
         public void RecordExecutionBoundary_AdmitsAStoppedCaptureAndRefusesARetiredOrUnstartedOne()
         {
@@ -2663,7 +2601,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             arrangement.Run(() =>
             {
                 ICaptureControl control = arrangement.Capture();
-                //◆ Refused before anything started: no capture stands, so no window can.
                 CaptureAnswer unstarted = control.RecordExecutionBoundary(
                     Deadline(arrangement, "life-deadline-1", 9000L), arrangement.Cut(),
                     CancellationToken.None);
@@ -2678,15 +2615,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                         EvidenceRequirement.Required)), arrangement.Cut(), arrangement.Cut(),
                     CancellationToken.None).Standing);
 
-                //◆ The lifecycle owner's own ordering: the nonblocking stop first, then this window, then
-                //◆  retirement. The stop asked both sources to stop and appended nothing.
                 ObservationTime cutoff = arrangement.Sample(9000L);
                 Assert.Equal(CaptureStanding.StopRequested, control.StopCaptureSources(cutoff).Standing);
                 Assert.Empty(arrangement.Record.Windows);
                 Assert.Equal(0, arrangement.Series.RetireCalls);
 
-                //◆ Stopped is not retired: the sources were only asked, so this capture still admits the
-                //◆  original window of the very deadline that caused that stop.
                 LifecycleFact deadline = Deadline(arrangement, "life-deadline-1", 9000L);
                 Assert.Equal(CaptureStanding.Recorded, control.RecordExecutionBoundary(deadline,
                     arrangement.Cut(), CancellationToken.None).Standing);
@@ -2705,8 +2638,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     new string[] { "window-boundary-life-deadline-1-ExecutionTimeout" }, closure.WindowIds);
                 Assert.Same(cutoff, closure.SourceCutoff);
 
-                //◆ After actual retirement the refusal is truthful: a later boundary records no late footage
-                //◆  into a closed capture, and the frozen membership is untouched.
                 CaptureAnswer late = control.RecordExecutionBoundary(
                     OriginalLoss(arrangement, "life-loss-1", 10500L), arrangement.Cut(),
                     CancellationToken.None);
@@ -2717,9 +2648,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ A global boundary window is owned before it is submitted and keeps that custody exactly like a
-        //◆ command window: an unknown reply leaves the ORIGINAL value and its own original cut as the only
-        //◆ thing any retry resubmits, and a closure can never outrun that unsettled reservation.
+        //◆ Meaning:
+        //◆   From:       An unknown reply for the global window.
+        //◆   Warrants:   The original value and cut stay owed, and closure waits until its reservation settles.
         [Fact]
         public void RecordExecutionBoundary_KeepsItsOwnedOriginalAndHoldsTheClosedMembershipUntilItSettles()
         {
@@ -2730,8 +2661,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 WindowDecision requested = arrangement.Window(1000L, 9000L, false);
                 arrangement.Rules.AnswerOnExecutionBoundary(requested);
                 arrangement.Pool.AnswerSelect(Borrowed(arrangement, 1L));
-                //◆ The append stays unknown through this boundary, its retry and the first retirement; only
-                //◆  the fourth attempt is the record's established existing row.
                 arrangement.Record.ScriptWindow(FactWriteStatus.Uncertain, FactWriteStatus.Uncertain,
                     FactWriteStatus.Uncertain, FactWriteStatus.Existing);
                 Assert.Equal(CaptureStanding.Started, control.StartCapture(arrangement.Activation(64,
@@ -2744,9 +2673,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(CaptureStanding.Owed, owed.Standing);
                 Assert.Equal(RecordFault.Unestablished, owed.Fault);
 
-                //◆ The SAME cause asked again under a later cut: the newer instance is submitted nowhere, and
-                //◆  what the flush resubmits is the original value under its own original cut. The membership
-                //◆  this window will join is therefore immutable across the retry.
+                //◇ Reason:
+                //◇   Choice:     Repeat the same cause under a later cut.
+                //◇   Because:    A regenerated value or cut would differ from the original asserted by the retry.
                 CaptureAnswer again = control.RecordExecutionBoundary(
                     OriginalLoss(arrangement, "life-loss-1", 9400L), arrangement.Cut(),
                     CancellationToken.None);
@@ -2759,8 +2688,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Same(requested.From, arrangement.Record.Windows[1].From);
                 Assert.Equal(9000L, arrangement.Record.Windows[1].Mark.ReceiptTick);
                 Assert.Empty(arrangement.Pool.Promised);
-                //◆ The repeat recomputed nothing: it read no held protection, asked for no extent and selected
-                //◆  no frame, so no identity or content of that owned original could be rebuilt behind it.
                 Assert.Equal(1, arrangement.Journal.Count("pool.select"));
                 Assert.Equal(1, arrangement.Rules.OnExecutionBoundaryCalls);
 
@@ -2790,22 +2717,16 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     new string[] { "window-boundary-life-loss-1-InterruptionOrBoundaryLoss" },
                     closure.WindowIds);
                 Assert.Same(closure, retired.Closure);
-                //◆ No gap and no command extent were ever created for a window that belongs to no command.
                 Assert.Empty(arrangement.Record.Gaps);
                 Assert.Equal(0, arrangement.Journal.Count("pool.protect"));
                 Assert.Equal(0, arrangement.Journal.Count("pool.end"));
             });
         }
 
-        //◆ An accepted boundary window is answered from what it already IS. Being owed and being accepted are
-        //◆ different facts about the same identity, and the flush at the top of this very call can turn the
-        //◆ first into the second: after that, asking only whether the identity is still owed would rebuild the
-        //◆ window from today's protections, mark and selection and submit a DIFFERENT payload over evidence
-        //◆ that already stands, borrowing frames that are then promised to nobody.
-        //◇ Every answer a rebuild would consult is deliberately changed between the two calls, and a distinct
-        //◇ cause afterwards records from those NEW answers. That distinct case is what makes the no-rebuild
-        //◇ assertions real rather than an artifact of substitutes nobody touched: if the repeat had
-        //◇ recomputed, it would have produced the second leg's observable values, not the first's.
+        //◇ Reason:
+        //◇   Choice:     Change every input a rebuild could consult, then send a distinct healthy cause.
+        //◇   Because:    The positive twin shows the changed mark, extent and frame are live. A same-cause rebuild
+        //◇               after the flush would then be visible.
         [Fact]
         public void RecordExecutionBoundary_AnswersAnAcceptedCauseWithoutRebuildingOrResubmittingIt()
         {
@@ -2820,8 +2741,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 settles.Rules.AnswerOnExecutionBoundary(original);
                 settles.Pool.AnswerSelect(new WindowFrames(ProtectionStanding.Selected,
                     ImmutableArray.Create(originalFrame), ImmutableArray<MissingExtent>.Empty));
-                //◆ Unknown once, then committed: that second reply lands inside the NEXT call's own flush,
-                //◆  which is the exact reservation-to-membership transition this case exists for.
+                //◇ Reason:
+                //◇   Choice:     Script Uncertain followed by Committed.
+                //◇   Because:    The repeat's own flush moves the original from owed to accepted before the remaining
+                //◇               admission decision.
                 settles.Record.ScriptWindow(FactWriteStatus.Uncertain, FactWriteStatus.Committed);
                 Assert.Equal(CaptureStanding.Started, control.StartCapture(settles.Activation(64,
                     CaptureLifecycleArrangement.Video(TriggerClass.ExecutionTimeout,
@@ -2835,12 +2758,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 MonotonicCut originalCut = settles.Cut();
                 Assert.Equal(CaptureStanding.Owed,
                     control.RecordExecutionBoundary(cause, originalCut, CancellationToken.None).Standing);
-                //◆ Still owed, not yet accepted: exactly one append so far, and no promise.
                 Assert.Single(settles.Record.Windows);
                 Assert.Empty(settles.Pool.Promised);
 
-                //◆ Everything a rebuild would read now answers differently, and a second command holds a
-                //◆  second extent, so any recomputation would be observable rather than coincidentally equal.
                 settles.Stream.AnswerAdmitted(99L);
                 settles.Rules.AnswerOnExecutionBoundary(settles.Window(2000L, 9500L, true));
                 settles.Rules.AnswerOnStart(settles.Protection(4000L, 100000L));
@@ -2851,32 +2771,26 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     Boundary(control, settles, second, BoundaryPhase.Start, null, false, 4500L).Standing);
                 Assert.Single(settles.Record.Windows);
 
-                //◆ The repeat of that same cause. Its own flush settles the original into the accepted
-                //◆  membership and frees the owed slot, so the identity is no longer owed; it must still be
-                //◆  answered from the accepted window rather than built a second time.
                 CaptureAnswer again = control.RecordExecutionBoundary(
                     Deadline(settles, "life-deadline-1", 9000L), settles.Cut(), CancellationToken.None);
                 Assert.Equal(CaptureStanding.Recorded, again.Standing);
                 Assert.Equal(RecordFault.None, again.Fault);
-                //◆ One extent asked, one selection at the ORIGINAL mark, one promise of the ORIGINAL frame.
-                //◇ Discriminated by these effect and custody counts, not by the Reason's own wording: a
-                //◇ rebuild that happened to still answer Recorded must still be caught here.
+                //◆ Meaning:
+                //◆   From:       Extent, selection and promise call counts after the repeat.
+                //◆   Warrants:   The original mark and frame were retained without another borrow, independent of the
+                //◆               result wording.
                 Assert.Equal(1, settles.Rules.OnExecutionBoundaryCalls);
                 Assert.Equal(1, settles.Journal.Count("pool.select"));
                 Assert.Equal(1, settles.Pool.Marks.Count);
                 Assert.Equal(42L, settles.Pool.Marks[0]);
                 Assert.Single(settles.Pool.Promised);
                 Assert.Same(originalFrame, Assert.Single(settles.Pool.Promised[0]));
-                //◆ Exactly two appends of the ONE original value: this call's flush retry, and nothing after
-                //◆  it. No third, differing submission reached the record under that identity.
                 Assert.Equal(2, settles.Record.Windows.Count);
                 Assert.Same(settles.Record.Windows[0], settles.Record.Windows[1]);
                 Assert.Same(original.From, settles.Record.Windows[1].From);
                 Assert.Equal(originalCut.EntryTimestamp, settles.Record.WindowCuts[1].EntryTimestamp);
                 Assert.False(settles.Record.Windows[1].Clamped);
 
-                //◆ A DISTINCT cause is not an accepted one and still proceeds healthily, from exactly the new
-                //◆  answers above: this is what establishes that those answers were live all along.
                 Assert.Equal(CaptureStanding.Recorded, control.RecordExecutionBoundary(
                     Deadline(settles, "life-deadline-2", 9600L), settles.Cut(),
                     CancellationToken.None).Standing);
@@ -2891,8 +2805,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(7L, Assert.Single(fresh.Frames).Sequence);
                 Assert.Equal(2, settles.Pool.Promised.Count);
 
-                //◆ The closed membership is the two accepted windows, each named once, and the first is still
-                //◆  the ORIGINAL value rather than a rebuilt one.
                 Assert.Equal(CaptureStanding.Retired, control.RetireCapture(
                     settles.Terminal(TerminalOutcome.Failed), settles.Sample(9999L), settles.Cut(),
                     CancellationToken.None).Standing);
@@ -2906,8 +2818,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             var recorded = new CaptureLifecycleArrangement("boundary-recorded-then-retry");
             recorded.Run(() =>
             {
-                //◆ The same law for the other arrival order: the append lands immediately, so the identity is
-                //◆  accepted and never owed at all. A caller whose own acknowledgement was lost repeats it.
+                //◇ Reason:
+                //◇   Choice:     Include an immediately accepted original as the other arrival order.
+                //◇   Because:    An accepted identity must avoid rebuilding even when it was never owed.
                 ICaptureControl control = recorded.Capture();
                 recorded.Stream.AnswerAdmitted(42L);
                 WindowDecision original = recorded.Window(1000L, 9000L, false);
@@ -2932,8 +2845,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 CaptureAnswer again = control.RecordExecutionBoundary(
                     Deadline(recorded, "life-deadline-1", 9000L), recorded.Cut(), CancellationToken.None);
                 Assert.Equal(CaptureStanding.Recorded, again.Standing);
-                //◆ No second extent, no second borrow, no second append and no second promise: the accepted
-                //◆  standing is told apart from a rebuild by these counts, never by the Reason's own wording.
                 Assert.Equal(1, recorded.Rules.OnExecutionBoundaryCalls);
                 Assert.Equal(1, recorded.Journal.Count("pool.select"));
                 Assert.Equal(1, recorded.Journal.Count("record.window"));
@@ -2943,15 +2854,15 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Same(original.From, recorded.Record.Windows[0].From);
                 Assert.Empty(recorded.Record.Gaps);
 
-                //◆ That identity joins the closed membership exactly once.
                 Assert.Equal(CaptureStanding.Retired, control.RetireCapture(
                     recorded.Terminal(TerminalOutcome.Failed), recorded.Sample(9999L), recorded.Cut(),
                     CancellationToken.None).Standing);
                 Assert.Equal<string>(new string[] { "window-boundary-life-deadline-1-ExecutionTimeout" },
                     Assert.Single(recorded.Record.Closures).WindowIds);
 
-                //◆ This idempotence lasts while the capture runs and no longer: a retired capture is NOT
-                //◆  reopened to re-answer a cause it already holds, so the truthful refusal still governs.
+                //◆ Meaning:
+                //◆   From:       The same cause asked again after a successful retirement.
+                //◆   Warrants:   Capture refuses rather than reopening to answer an accepted identity.
                 CaptureAnswer afterClose = control.RecordExecutionBoundary(
                     Deadline(recorded, "life-deadline-1", 9000L), recorded.Cut(), CancellationToken.None);
                 Assert.Equal(CaptureStanding.Refused, afterClose.Standing);
@@ -2961,9 +2872,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ Closing start admission is an effect, so a retirement whose own cut already ended may not have it:
-        //◆ it reports that end, closes nothing and fabricates no closure, and this capture is still startable
-        //◆ afterwards. The proof is the real start that follows it and the ordinary retirement that closes it.
+        //◆ Meaning:
+        //◆   From:       A retirement whose cut already ended before first start.
+        //◆   Warrants:   It reports expiry without closing admission. The successful Start and ordinary retirement
+        //◆               prove admission remained available.
         [Fact]
         public void RetireCapture_ClosesNoStartAdmission_WhenItsOwnCutAlreadyEnded()
         {
@@ -2972,9 +2884,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             {
                 ICaptureControl control = arrangement.Capture();
 
-                //◆ An ended call closes no admission: this retirement's own cut had already lapsed, so it
-                //◆  reports that end, fabricates no closure and leaves this capture startable. Closing
-                //◆  admission is an effect, and an operation past its own cut may have none.
                 CaptureAnswer tooLate = control.RetireCapture(null, arrangement.Sample(9999L),
                     arrangement.Lapsed(), CancellationToken.None);
                 Assert.Equal(CaptureStanding.Expired, tooLate.Standing);
@@ -2982,8 +2891,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Empty(arrangement.Record.Closures);
                 Assert.Equal(0, arrangement.Series.RetireCalls);
 
-                //◆ Proof that nothing was closed behind that answer: a real start still starts, and its own
-                //◆  ordinary retirement then closes it.
                 arrangement.Stream.AnswerAdmitted(42L);
                 arrangement.Rules.AnswerOnStart(arrangement.Protection(1000L, 100000L));
                 arrangement.Pool.AnswerSelect(Borrowed(arrangement, 1L));
@@ -3001,12 +2908,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ A host whose execution never activated still composed this capture owner, so its retirement is the
-        //◆ whole of that owner's shutdown. Under this call's own live cut there is nothing to join, freeze,
-        //◆ close or delete, so it answers Retired with no closure, needs no accepted terminal and reaches
-        //◆ neither source nor record; and that same step closes admission, so a start arriving behind the
-        //◆ answer publishes nothing. Refusing here instead left the composing host's own exit course owed for
-        //◆ ever, because its run control can never report Retired while this capture answers anything else.
+        //◆ Meaning:
+        //◆   From:       A never-started capture retired under a live cut.
+        //◆   Warrants:   It needs no terminal, joins no source, appends no closure and seals future start admission.
+        //◆   Excludes:   A retirement of an already-started owner.
         [Fact]
         public void StartCapture_RefusesAnExpiredExecutionEvenWithAFreshCallerCut()
         {
@@ -3063,7 +2968,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(0, arrangement.Series.RetireCalls);
                 Assert.Equal(0, arrangement.Pool.FinishCalls);
 
-                //◆ No source can appear behind that answer: this start is refused and touches nothing.
                 Assert.Equal(CaptureStanding.Refused, control.StartCapture(arrangement.Activation(64,
                     CaptureLifecycleArrangement.Video(TriggerClass.BlockingFailure,
                         EvidenceRequirement.Required)), arrangement.Cut(), arrangement.Cut(),
@@ -3071,7 +2975,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Empty(arrangement.Series.Activations);
                 Assert.Empty(arrangement.Record.Closures);
 
-                //◆ Repeating it is the same settled answer, still with nothing appended.
                 Assert.Equal(CaptureStanding.Retired, control.RetireCapture(null, arrangement.Sample(9999L),
                     arrangement.Cut(), CancellationToken.None).Standing);
                 Assert.Empty(arrangement.Record.Closures);
@@ -3109,7 +3012,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 arrangement.Stream.AnswerRetired(ImmutableArray<FrameLoss>.Empty);
                 arrangement.Pool.AnswerLosses(ImmutableArray<FrameLoss>.Empty);
                 arrangement.Series.AnswerRetireGap(arrangement.Gap("gap-series-final", GapKind.Missing));
-                //◆ The first close commits; the record is closed after it, so any second one is refused.
                 arrangement.Record.ScriptClose(FactWriteStatus.Committed, FactWriteStatus.Refused);
                 CaptureAnswer retired = control.RetireCapture(arrangement.Terminal(TerminalOutcome.Failed),
                     arrangement.Sample(9999L), arrangement.Cut(), CancellationToken.None);
@@ -3117,8 +3019,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 CaptureClosure closure = Assert.Single(arrangement.Record.Closures);
                 int joinedSources = arrangement.Series.RetireCalls;
 
-                //◆ The settled answer: the same standing and the same frozen closure, with no second close,
-                //◆  and no second source join.
                 CaptureAnswer again = control.RetireCapture(arrangement.Terminal(TerminalOutcome.Failed),
                     arrangement.Sample(9999L), arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(CaptureStanding.Retired, again.Standing);
@@ -3127,9 +3027,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Single(arrangement.Record.Closures);
                 Assert.Equal(joinedSources, arrangement.Series.RetireCalls);
 
-                //◆ A call whose own cut ended reports that end even here: the completion this owner knows is
-                //◆  not erased by it and nothing is redone, but an operation past its own cut answers for
-                //◆  itself rather than for what some other call established.
+                //◆ Meaning:
+                //◆   From:       Lapsed and withdrawn retries of a completed retirement.
+                //◆   Warrants:   Each reports its own end without changing the established closure, which the next live
+                //◆               retry returns.
                 CaptureAnswer lapsed = control.RetireCapture(arrangement.Terminal(TerminalOutcome.Failed),
                     arrangement.Sample(9999L), arrangement.Lapsed(), CancellationToken.None);
                 Assert.Equal(CaptureStanding.Expired, lapsed.Standing);
@@ -3142,11 +3043,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     Assert.Equal(CaptureStanding.Cancelled, cancelled.Standing);
                     Assert.Null(cancelled.Closure);
                 }
-                //◆ Neither ended call closed the record or joined the sources again.
                 Assert.Single(arrangement.Record.Closures);
                 Assert.Equal(joinedSources, arrangement.Series.RetireCalls);
 
-                //◆ And the known completion survives them: the next live call is the same frozen Retired.
                 CaptureAnswer afterEnds = control.RetireCapture(arrangement.Terminal(TerminalOutcome.Failed),
                     arrangement.Sample(9999L), arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(CaptureStanding.Retired, afterEnds.Standing);
@@ -3163,8 +3062,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 arrangement.Cut());
         }
 
-        //◆ The same boundary with a cut the case keeps, so it can state that a retry resubmitted the original
-        //◆  value under that exact original cut and not under a later one.
+        //◇ Reason:
+        //◇   Choice:     Let the case keep the boundary's original cut.
+        //◇   Because:    It can distinguish an exact retry from resubmission under a fresh budget.
         private static CaptureAnswer Boundary(ICaptureControl control, CaptureLifecycleArrangement arrangement,
             CommandReference command, BoundaryPhase phase, TriggerClass? triggerClass, bool verification,
             long observedTick, MonotonicCut cut)
@@ -3173,7 +3073,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 arrangement.Sample(observedTick), cut, CancellationToken.None);
         }
 
-        //◆ One borrowed frame with no missing extent: the simple healthy selection the ordering cases need.
         private static WindowFrames Borrowed(CaptureLifecycleArrangement arrangement, long sequence)
         {
             return new WindowFrames(ProtectionStanding.Selected,
@@ -3181,8 +3080,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 ImmutableArray<MissingExtent>.Empty);
         }
 
-        //◆ One window's recorded loss: Missing under its own identity, command, window, whole extent, obligation
-        //◆  and boundary observation, naming the record-append stage, the record's answer and no recovery.
         private static void AssertWindowLoss(GapFact gap, WindowFact lost, string answer)
         {
             Assert.Equal("gap-" + lost.WindowId, gap.Identity);
@@ -3199,7 +3096,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.EndsWith("; not recovered", gap.Reason);
         }
 
-        //◆ The same for a still, which belongs to no window: its one named frame is its extent and its time.
         private static void AssertStillLoss(GapFact gap, StillFact lost, string answer)
         {
             Assert.Equal("gap-" + lost.StillId, gap.Identity);
@@ -3216,9 +3112,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.EndsWith("; not recovered", gap.Reason);
         }
 
-        //◆ A final loss summary of one stage. Complete means every contribution was counted and carries a
-        //◆  comparable observed source, which is the only shape that establishes actually missing samples;
-        //◆  the incomplete shape has an unestablished source extent and an uncounted report.
+        //◇ Reason:
+        //◇   Choice:     Give the complete loss both a counted contribution and comparable source time.
+        //◇   Because:    The incomplete twin exercises the distinction between Missing and Unknown.
         private static FrameLoss Loss(FrameLossStage stage, bool complete)
         {
             ObservationTime first = Reading(100000L, complete);
@@ -3235,9 +3131,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 TimeSpan.FromMilliseconds(1));
         }
 
-        //◆ A cause as the lifecycle owner already recorded it. Only its identity, its kind, its own
-        //◆  boundary/observation/closure facts and its observed time are what a boundary window reads, so every
-        //◆  other field stays honestly unestablished here rather than invented for the case.
+        //◆ Scope:        Builds an already-recorded cause using only the fields read by execution-boundary
+        //◆               qualification.
         private static LifecycleFact Cause(CaptureLifecycleArrangement arrangement, string identity,
             LifecycleFactKind kind, BoundaryKind boundary, BoundaryObservationKind observation,
             OwnClosureScope scope, long observedTick)
@@ -3248,7 +3143,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 null, 1L);
         }
 
-        //◆ The execution's own recorded deadline: the timeout class's cause, with no boundary observation.
         private static LifecycleFact Deadline(CaptureLifecycleArrangement arrangement, string identity,
             long observedTick)
         {
@@ -3256,8 +3150,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 BoundaryObservationKind.None, OwnClosureScope.None, observedTick);
         }
 
-        //◆ An actually observed ORIGINAL boundary loss: a browser process exit this owner did not cause, which
-        //◆  is why its own closure scope is None.
+        //◆ Scope:        Builds an original browser loss with closure scope None for the qualifying-cause control.
         private static LifecycleFact OriginalLoss(CaptureLifecycleArrangement arrangement, string identity,
             long observedTick)
         {
