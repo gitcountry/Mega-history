@@ -1,4 +1,4 @@
-//◆ Own direct plain/JSON rendering, bounded stage growth, readback verification and stdout.
+//◆ Scope:        Renders bounded plain and JSON output into an owned verified stage and publishes it.
 //◆ Best-known arts: bounded streaming; verified publication; exact encoding.
 //◇ Minimal sufficiency: direct view writes need no full strings, Measure twins or secondary DTO graph.
 using System;
@@ -21,8 +21,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     internal sealed class ReviewOutput : IReviewOutput
     {
-        //◆ JSON output is ASCII-safe by construction (FORMAT-JSON-V2.md), so UTF8 encoding of the text this
-        //◆ owner builds never differs from its ASCII bytes; this is the one native transfer encoding.
+        //◇ Reason:
+        //◇   Choice:     Use UTF-8 for native transfer.
+        //◇   Because:    The FORMAT-JSON-V2.md grammar renders ASCII-safe JSON, so its encoded bytes are its ASCII
+        //◇               bytes.
         private static readonly UTF8Encoding Utf8NoBom = new UTF8Encoding(false, true);
         private readonly IOperatorOutputFile _destination;
         private readonly string _stageRoot;
@@ -47,8 +49,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private bool _publishFileAttempted;
         private long _completedLength;
         private string _completedDigest;
-        //◆ Fed from exactly the bytes Emit actually wrote, so Complete compares what was rendered against a
-        //◆ bounded readback of the same single handle, never a second render or a whole-document array.
+        //◆ Invariant:    The expected digest covers exactly the bytes Emit wrote. Verify by bounded readback of the one
+        //◆               original handle.
         private SHA256Managed _writeHash;
 
         public ReviewOutput(string stageRoot, int bufferBytes, long maximumOutputBytes, TimeProvider time,
@@ -67,9 +69,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             _endedDuringRender = CutEnd.None;
         }
 
-        //◆ One owned stage per instance: a fresh unexposed name under stageRoot, never the view text, so no
-        //◆ caller-chosen view string ever reaches a path. The one handle this opens is read/write and stays
-        //◆ open through Complete's readback and Publish's stdout stream; neither closes it and reopens a path.
+        //◆ Invariant:    Open one stage per instance under a fresh unexposed name independent of the view text. Keep
+        //◆               its read/write handle through verification and stdout publication.
         public OutputStageStatus Begin(string view, OutputFormat format, MonotonicCut cut, CancellationToken cancellation)
         {
             if (_began || string.IsNullOrEmpty(view)) return OutputStageStatus.Refused;
@@ -138,8 +139,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             else WriteEvidenceText(request, answer, outputPath, written, exit);
         }
 
-        //◇ FinalWait's report grammar is fixed by COMMAND-LINE.md's exit table, not FORMAT-JSON-V2's view
-        //◇ schema, so it renders the same fixed text whatever format was requested.
+        //◆ Invariant:    FinalWait uses the fixed report grammar from COMMAND-LINE.md independent of view format.
         public void FinalWait(FinalWaitRequest request, FinalWaitAnswer answer)
         {
             if (_stage == null || answer == null) return;
@@ -166,12 +166,11 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             }
         }
 
-        //◆ Complete verifies the whole stage through the one handle Begin opened: a cap or cut fault during
-        //◆ rendering removes the stage instead of ever reaching readback, and a cut that elapses during the
-        //◆ bounded readback itself refuses Verified even though every chunk read cleanly. A repeated call
-        //◆ after a first Verified is idempotent: it returns the already-established length/digest unchanged,
-        //◆ with no further native readback, since elapsed time or cancellation since that success cannot
-        //◆ un-verify bytes already confirmed on disk.
+        //◆ Duty:
+        //◆   Actor:      Review output owner.
+        //◆   Do:         Verify the whole stage through the Begin handle. A cap or cut fault during render removes the
+        //◆               stage. Lapse during readback refuses Verified. A repeat after Verified returns the same length
+        //◆               and digest without another read.
         public OutputStageStatus Complete(out long length, out string digest)
         {
             length = 0;
@@ -190,7 +189,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             long expected = _written;
             try { _stage.Flush(true); }
             catch (IOException) { CleanupStage(); return OutputStageStatus.Unavailable; }
-            //◆ The expected digest is exactly the bytes Emit actually wrote, finalized once; no second render.
             _writeHash.TransformFinalBlock(new byte[0], 0, 0);
             string expectedDigest = HexText.Of(_writeHash.Hash);
             _writeHash.Dispose();
@@ -204,7 +202,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             {
                 while (verified < expected)
                 {
-                    //◆ Each chunk of the readback is its own admitted native read, exactly as each write was.
                     CutEnd duringRead = End(_cut, _cancellation);
                     if (duringRead != CutEnd.None)
                     {
@@ -227,7 +224,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 CleanupStage();
                 return OutputStageStatus.Unavailable;
             }
-            //◆ The public Verified status must not survive a cut that elapsed while the readback itself ran.
             CutEnd afterRead = End(_cut, _cancellation);
             if (afterRead != CutEnd.None)
             {
@@ -242,11 +238,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return OutputStageStatus.Verified;
         }
 
-        //◆ Publish streams the already verified stage through the same one handle Complete used, rewound to
-        //◆ its start; a failed mid-stream write to stdout is reported as FailedOrPartial and never retried
-        //◆ into a second document. Without a prior Verified Complete, nothing is attempted and zero bytes
-        //◆ reach stdout. Publication is latched attempted before any native byte, including the first call's
-        //◆ own, so a second call of any kind (after success or failure) never streams a second document.
+        //◆ Duty:
+        //◆   Actor:      Review output owner.
+        //◆   Do:         Publish only after Verified, using the same stage handle from its start. Latch the attempt
+        //◆               before emitting any byte. FailedOrPartial permits no second stdout document.
         public OutputPublishStatus Publish()
         {
             if (!_completed || _stage == null || _publishAttempted) return OutputPublishStatus.FailedOrPartial;
@@ -273,7 +268,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             catch (IOException) { return OutputPublishStatus.FailedOrPartial; }
         }
 
-        //◆ The destination owner writes and retires its own scratch.
         public OutputWriteStatus PublishFile(string directory, string fileName)
         {
             if (!_completed || _stage == null || _publishFileAttempted) return OutputWriteStatus.Unavailable;
@@ -290,8 +284,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return DrainRetained();
         }
 
-        //◇ Deleting the stage is only attempted once its own handle is confirmed released; one whose close
-        //◇ failed stays retained instead, so a still-open handle is never targeted by a delete.
+        //◆ Precondition: Observe release of the stage handle before attempting path deletion. Retain a handle whose
+        //◆               close failed.
         private void CleanupStage()
         {
             FileStream stream = _stage;
@@ -301,9 +295,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             if (released) TryRemoveStagePath();
         }
 
-        //◆ Ordinary best effort, never falsely joined: _stagePath is cleared only once File.Delete's own
-        //◆ absence is confirmed, so a failed or swallowed delete keeps the owned path retained for the next
-        //◆ Retire attempt instead of a handle-only check reporting Retired while the file remains.
+        //◆ Invariant:    Keep the stage path owed for another Retire when deletion has not confirmed absence.
         private void TryRemoveStagePath()
         {
             if (_stagePath == null) return;
@@ -359,8 +351,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
         }
 
-        //◆ Every native write is admitted against the original cut and the received output bound before it
-        //◆ is submitted; a refused or expired stage writes no further byte.
+        //◆ Invariant:    Admit each stage write against the original cut and received output bound before submission.
+        //◆               Refusal or expiry prevents further stage bytes.
         private void Emit(string text)
         {
             if (_stage == null || _writeFailed || _capExceeded || _endedDuringRender != CutEnd.None) return;
@@ -374,8 +366,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             _written = _written + bytes.Length;
         }
 
-        //◆ A code unit sequence is well formed only when every surrogate is paired; a lone surrogate takes
-        //◆ the raw UTF16LE base64 fallback instead of an invalid escape.
+        //◆ Invariant:    An unpaired surrogate uses the raw UTF16LE base64 fallback.
         private static bool WellFormedUtf16(string value)
         {
             for (int i = 0; i < value.Length; i++)
@@ -391,8 +382,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return true;
         }
 
-        //◆ One owner buffer sized by the received bufferBytes carries the whole escaped field: it flushes
-        //◆ in bounded chunks through Emit, never growing a carrier proportional to the field's own length.
+        //◆ Invariant:    Escape fields through Emit in chunks of one received-size owner buffer, independent of field
+        //◆               length.
         private void JStr(string value)
         {
             if (value == null) { Emit("null"); return; }
@@ -418,12 +409,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             Emit("\"");
         }
 
-        //◇ .NET Framework's Encoding.Unicode replaces an unpaired surrogate with U+FFFD instead of preserving
-        //◇ it, so the raw little-endian bytes are taken directly from each code unit's own ordinal value, never
-        //◇ through an encoder. A chunk of charsPerChunk code units is charsPerChunk*2 bytes, a multiple of 3
-        //◇ by construction, so each full chunk's base64 carries no padding and chunks concatenate exactly as one
-        //◇ whole encoding would; only the final, possibly partial chunk is padded. One owner buffer sized by the
-        //◇ received bufferBytes carries this regardless of the field's own length.
+        //◇ Reason:
+        //◇   Choice:     Read unpaired UTF-16 code units as raw little-endian bytes.
+        //◇   Because:    .NET Framework's Encoding.Unicode substitutes U+FFFD. Full chunks hold a multiple of three
+        //◇               bytes so only the final partial chunk may add base64 padding.
         private void EmitUtf16Fallback(string value)
         {
             Emit("{\"encoding\":\"utf16le-base64\",\"data\":\"");
@@ -807,8 +796,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 }
             }
             Emit("traversalComplete: " + (answer.TraversalComplete ? "true" : "false") + "\n");
-            //◆ The COMMAND-LINE --after grammar: "1:" or "0:" for CleanSoFar, then the exact AfterFolder,
-            //◆ code-unit for code-unit, so this printed line is itself a valid copyable token.
+            //◆ Invariant:    Render a copyable COMMAND-LINE.md --after token with the CleanSoFar prefix and exact
+            //◆               AfterFolder code units.
             if (answer.After == null) Emit("after: none\n");
             else Emit("after: " + (answer.After.CleanSoFar ? "1:" : "0:") + (answer.After.AfterFolder ?? "") + "\n");
             if (!answer.UnreadableFolders.IsDefault)
@@ -860,11 +849,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             Emit(",\"occurrence\":"); JI32(value.Occurrence);
             Emit("}");
         }
-        //◆ Every field this selection actually carries, in its own declared order. The attribute name and the two
-        //◆  probe texts are additive passive fields written always, null included, by this document's
-        //◆  retained-null rule: a read that names one DOM attribute, or asks one text predicate, is only
-        //◆  attributable in a public answer if the answer says WHICH, so omitting them would leave a recorded
-        //◆  failure naming no query. Null here is this row's own absence of that field, not a suppressed one.
+        //◆ Invariant:    Render the exact declared selection in order. Attribute and predicate text fields retain null
+        //◆               for actual absence so the query can be identified.
         private void JBrowserReadSelection(BrowserReadSelection value)
         {
             if (value == null) { Emit("null"); return; }
@@ -902,20 +888,13 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             Emit(",\"effectiveTimeoutTicks\":"); JI64(value.EffectiveTimeout.Ticks);
             Emit(",\"timeoutSource\":"); JStr(value.TimeoutSource);
             Emit(",\"readSelection\":"); JBrowserReadSelection(value.ReadSelection);
-            //◆ The three comparison inputs this meaning already froze, in declared order: whether the row asked
-            //◆  to be decided on one observation, which rule decided it and under which polarity. Written always,
-            //◆  by the same retained-null rule, so a reviewed verdict states the comparison it was reached under
-            //◆  rather than leaving a reader to assume the default.
+            //◆ Invariant:    Render the frozen single-observation flag, comparison rule and polarity, retaining null
+            //◆               under the document rule.
             Emit(",\"singleObservation\":"); JBool(value.SingleObservation);
             Emit(",\"match\":"); JStr(value.Match.ToString());
             Emit(",\"negated\":"); JBool(value.Negated);
-            //◆ Which expected values this row asked for as patterns, aligned to them by position. This member
-            //◆  is the ONE exception to this document's retained-null rule: it is written only when the row
-            //◆  actually states a vector, and omitted entirely otherwise, so a literal row's output is byte for
-            //◆  byte what it was before patterns existed.
-            //◆ It is the only public place the interpretation is readable: the authored spelling alone cannot
-            //◆  say whether a value was read as a literal or as a pattern, so a reviewed row states it here --
-            //◆  and states it whether or not any cell was ever observed.
+            //◆ Invariant:    Render an expected-pattern vector only when the row states one. Keep its positional
+            //◆               alignment even when no cell was observed. Its absence is the exception to retained nulls.
             if (!value.ExpectedPatternFlags.IsDefault)
             {
                 Emit(",\"expectedPatternFlags\":[");
@@ -1087,8 +1066,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 Emit("]");
             }
             Emit(",\"collection\":"); JStr(value.Collection.ToString());
-            //◆ Received/Dropped/DroppedBytes/CallbacksActing: UnassignedDiagnostics's own meaning
-            //◆ (Value.Data___CommandResults.cs).
             Emit(",\"received\":"); JI64(value.Received);
             Emit(",\"dropped\":"); JI64(value.Dropped);
             Emit(",\"droppedBytes\":"); JI64(value.DroppedBytes);
@@ -1115,7 +1092,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             Emit(",\"basis\":"); JTerminalBasis(value.Basis);
             Emit("}");
         }
-        //◆ Position is rendered beside Stream so neither is read alone (TimelineEntry, Value.Data___Review.cs).
+        //◆ Invariant:    Render the position with its stream so a bare coordinate cannot imply a common position across
+        //◆               streams.
         private void JTimelineEntry(TimelineEntry value)
         {
             if (value == null) { Emit("null"); return; }
@@ -1232,9 +1210,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             if (value == null) { Emit("null"); return; }
             Emit("{\"identity\":"); JStr(value.Identity);
             Emit(",\"source\":"); JStr(value.Source);
-            //◆ Additive, declared like every other passive field of this row, and null for an origin this row never
-            //◆  established. Null is this output's own representation of the unestablished value; it is not derived
-            //◆  from source text and no output version is stated for it.
+            //◇ Meaning:
+            //◇   From:       Null origin.
+            //◇   Warrants:   This row establishes no origin.
+            //◇   Excludes:   Derivation from source text or an output version.
             Emit(",\"origin\":"); JStr(value.Origin == null ? null : value.Origin.Value.ToString());
             Emit(",\"kind\":"); JStr(value.Kind.ToString());
             Emit(",\"reason\":"); JStr(value.Reason);
@@ -1262,9 +1241,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             Emit("{\"commands\":"); JRecordPrefix(value.Commands);
             Emit(",\"evidence\":"); JRecordPrefix(value.Evidence);
             Emit(",\"final\":"); JBool(value.Final);
-            //◆ The operational bound travels beside the stable pair so a consumer reading the publication facts of
-            //◆ this same answer sees the actual prefix they were folded from, rather than being left to assume the
-            //◆ shorter stable one. Written always, null included, by this document's retained-null rule.
+            //◆ Invariant:    Render the operational bound beside the stable pair, including null, to identify the
+            //◆               actual prefix behind the folded publication facts.
             Emit(",\"operationalCommands\":"); JRecordPrefix(value.OperationalCommands);
             Emit("}");
         }
@@ -1383,15 +1361,13 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 + " unknownExcluded: " + (established
                     ? answer.UnknownExcluded.ToString(CultureInfo.InvariantCulture) : "unknown") + "\n");
             WriteSourceText(answer.Source);
-            //◆ Each position is printed qualified by its own stream (CONVENTIONS, Value.Data___Review.cs):
-            //◆ never a bare number that could be misread as one shared coordinate across Commands/Evidence.
+            //◆ Invariant:    Render each position qualified by its own stream.
             if (!answer.Timeline.IsDefault)
                 for (int i = 0; i < answer.Timeline.Length; i++)
                 {
                     TimelineEntry entry = answer.Timeline[i];
                     Emit("  timeline: " + entry.Stream.ToString() + "#"
                         + entry.Position.ToString(CultureInfo.InvariantCulture) + "\n");
-                    //◆ Coverage fields: UnassignedDiagnostics's own meaning (Value.Data___CommandResults.cs).
                     if (entry.Diagnostics != null)
                         Emit("    coverage: received=" + entry.Diagnostics.Received.ToString(CultureInfo.InvariantCulture)
                             + " dropped=" + entry.Diagnostics.Dropped.ToString(CultureInfo.InvariantCulture)
@@ -1692,8 +1668,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private void WriteGapLines(ImmutableArray<GapFact> gaps)
         {
             if (gaps.IsDefault) return;
-            //◆ 'unknown' is the plain word for an origin this row never established. It does not assert that the
-            //◆  origin went unrecorded, which is a different claim this reader cannot make.
+            //◇ Meaning:
+            //◇   From:       Plain unknown origin.
+            //◇   Warrants:   This row establishes no origin.
+            //◇   Excludes:   A claim that no origin was recorded.
             foreach (GapFact gap in gaps)
                 Emit("  gap: " + TextOrDash(gap.Identity) + " kind: " + gap.Kind.ToString()
                     + " origin: " + (gap.Origin == null ? "unknown" : gap.Origin.Value.ToString()) + "\n");

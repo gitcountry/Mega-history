@@ -1,4 +1,4 @@
-//◆ Select one runtime mode, read deployment and hand it to its exact composed root.
+//◆ Scope:        Selects one runtime mode, admits deployment and dispatches to its exact composed root.
 //◆ Best-known arts: composition root; explicit startup boundary.
 //◇ Minimal sufficiency: one executable selects the required modes without another host service.
 using System;
@@ -18,26 +18,23 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     internal static class RuntimeCommandEntry
     {
-        //◆ Exit codes mirror COMMAND-LINE.md: 2 is every refusal before root/native admission.
+        //◇ Meaning:
+        //◇   From:       Exit 2 for startup admission.
+        //◇   Warrants:   The invocation or required deployment was refused before root/native admission.
         private const int RefusedExit = 2;
-        //◆ The two refusal boundaries a reader can act on differently: a command line this program does not
-        //◆ accept, and a deployment location it will not admit. Fixed text, chosen here and never derived from
-        //◆ the input, so the category itself can never carry anything the input supplied.
+        //◆ Invariant:    Refusal categories are fixed literals distinguishing argument and deployment admission. They
+        //◆               contain no supplied input.
         private const string InvalidInvocation = "invalid invocation";
         private const string DeploymentRefused = "deployment refused";
-        //◆ The hard ceiling on the reason text one refusal line may carry. Every message these two boundaries
-        //◆ actually produce is far shorter (the longest is a setting name plus one admission sentence), so this
-        //◆ bounds an unexpected producer rather than trimming an expected one; it never grows with the input.
         private const int ReasonBound = 200;
 
-        //◆ Main selects TimeProvider.System once; malformed startup refuses before native admission or root
-        //◆ construction.
+        //◆ Invariant:    Malformed startup refuses before native admission and root construction.
         private static int Main(string[] arguments)
         {
             return Run(arguments, TimeProvider.System);
         }
 
-        //◆ A producing mode acquires its clock namespace once through the native source, never from configuration.
+        //◆ Invariant:    A producing mode obtains one clock namespace from the native source.
         internal static int Run(string[] arguments, TimeProvider time)
         {
             RuntimeInvocation invocation;
@@ -67,18 +64,11 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             }
         }
 
-        //◆ One bounded human line on standard error for a refusal this boundary decided, then the same exit 2 as
-        //◆ before. Standard output is not written at all, so every machine-readable answer stays exactly what it
-        //◆ was; the category names which boundary refused and the reason is that boundary's own already-composed
-        //◆ message, bounded above. What it never carries: the argument vector, the live bootstrap vector, a
-        //◆ credential, a configured or canonical path, or an exception stack - each reason is either composed
-        //◆ from this program's own constants, or echoes a token an upstream validator already constrained to one
-        //◆ of this program's own literals; seven producers that echoed an unconstrained argument were fixed to
-        //◆ the first form (RuntimeArguments' unknown-mode, --format, review-option, final-wait-option, VIEW,
-        //◆ --role and --availability refusals).
-        //◇ A write that fails cannot replace the refusal already decided: a closed, redirected or broken standard
-        //◇ error is swallowed here so the exit code this method returns is still the one the caller sees. This
-        //◇ presents a decision; it is not a log, a status channel or an options surface.
+        //◆ Duty:
+        //◆   Actor:      Startup entry.
+        //◆   Do:         Write one bounded human line to stderr and return the selected exit 2, even if the diagnostic
+        //◆               write fails. Leave stdout untouched. Omit input vectors, credentials, paths and exception
+        //◆               stacks.
         private static int Refuse(string category, string reason)
         {
             string bounded = reason == null ? "" : reason;
@@ -89,12 +79,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return RefusedExit;
         }
 
-        //◆ Reads the selected mode's own required deployment inputs (COMMAND-LINE.md Deployment table) once.
-        //◆ Exactly three MEGA settings are read, each a storage destination or the host's pinned browser, plus
-        //◆ the standard process TEMP; every other value this program needs is its own selected profile at
-        //◆ RuntimeDeployment, and the two locations that used to be configured are derived from the supported
-        //◆ deployment layout through the startup port. There is no alias, legacy override or expert route by
-        //◆ which a retired name can still reach this method.
+        //◆ Invariant:    Read only the selected mode's inputs from the COMMAND-LINE.md deployment table. Use the
+        //◆               program's internal profile and derive stage locations through the startup port. Retired
+        //◆               settings provide no override.
         private static RuntimeDeployment ReadDeployment(RuntimeMode mode, IStartupPaths paths)
         {
             bool live = mode == RuntimeMode.Live;
@@ -109,16 +96,12 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 && string.Equals(publicationRoot, dataRootPath, StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException(RuntimeDeployment.PublicationRootSetting + " must be distinct from "
                     + RuntimeDeployment.DataRootSetting);
-            //◆ The standard process TEMP, never PublicationRoot (which stays optional for the read modes and is
-            //◆ never written under) and never a new MEGA_* setting; already owned by the launcher environment,
-            //◆ just validated like any other path. Every mode needs it: the read modes stage operator output
-            //◆ there and Live parents its browser profiles there.
+            //◆ Invariant:    Admit standard process TEMP for every mode. The review stage and live browser profiles use
+            //◆               it. Read modes leave the optional PublicationRoot read-only.
             string operatorStageRoot = RequirePath(paths, RuntimeDeployment.OperatorStageRootSetting, true, true);
-            //◆ Both exclusion namespaces are derived, never configured: the worker's from the canonical
-            //◆ DataRoot so every process of one DataRoot meets the same path, the encoder's from the standard
-            //◆ machine CommonApplicationData so its machine-wide default scope is preserved. Only the
-            //◆ already-admitted parents are validated here; each owning Mechanism does its own directory/open,
-            //◆ and a physically unwritable namespace is that owner's Unavailable, never a silent fallback.
+            //◆ Invariant:    Derive worker exclusions under canonical DataRoot and encoder exclusions under machine
+            //◆               CommonApplicationData. Startup admits parents. Each mechanism owns its own directory and
+            //◆               open, with Unavailable for an unwritable namespace.
             string workerExclusionDirectory = dataRootPath + "\\" + RuntimeDeployment.WorkerExclusionFolderName;
             string encoderExclusionDirectory = producing
                 ? RequireCommonApplicationData(paths) + "\\" + RuntimeDeployment.EncoderExclusionFolderName
@@ -133,10 +116,14 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 browserExecutable, evidenceSettings);
         }
 
-        //◆ Admits an existing local physical path, canonicalized once through the owned Mechanism; never creates,
-        //◆ repairs or installs it (CONVENTIONS Admission).
-        //◇ No deployment setting names a path-admission budget, so the cut carries no effective bound; a private
-        //◇ helper cannot itself read the received clock (MEGA016 scopes that to a declared nonprivate operation).
+        //◆ Duty:
+        //◆   Actor:      Startup entry.
+        //◆   Do:         Use the owned path mechanism to admit an existing canonical local path without installing,
+        //◆               creating or repairing it.
+        //◇ Reason:
+        //◇   Choice:     Pass a cut with no effective limit.
+        //◇   Because:    Deployment specifies no path-admission budget and MEGA016 excludes a clock read in this
+        //◇               private helper.
         private static string RequirePath(IStartupPaths paths, string settingName, bool directory, bool required)
         {
             string raw = Environment.GetEnvironmentVariable(settingName);
@@ -156,10 +143,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return answer.CanonicalPath;
         }
 
-        //◆ The image a worker of this program runs: this program's own file in its own admitted deployment
-        //◆ directory, which no environment names. The port owns asking the platform where this program is; this
-        //◆ derives only the fixed child. A mode that launches no worker keeps the same standing an absent
-        //◆ configured image had, so an unadmitted deployment refuses only the modes that would run it.
+        //◆ Invariant:    Derive the worker image from this program's admitted deployment directory. Refuse an
+        //◆               unadmitted deployment in modes that require a worker image.
         private static string RequireOwnImage(IStartupPaths paths, bool required)
         {
             StartupPathAnswer answer = paths.AdmitOwnDeployment(new MonotonicCut(0, TimeSpan.MaxValue),
@@ -174,10 +159,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return answer.CanonicalPath.TrimEnd('\\') + "\\" + RuntimeDeployment.RuntimeImageName;
         }
 
-        //◆ The one active editable evidence policy of this program's own stage, located by the port that owns
-        //◆ the deployment layout. No value names it, so no run can point at another stage's file. A mode that
-        //◆ resolves no policy keeps the same standing an absent configured file had, and an absent file in a
-        //◆ mode that needs it refuses visibly: this Entry never creates the file and never falls back.
+        //◆ Invariant:    Resolve only this deployment's own editable evidence policy. Its absence refuses a mode that
+        //◆               requires it. Entry supplies no file or fallback.
         private static string RequireOwnStageSettings(IStartupPaths paths, bool required)
         {
             StartupPathAnswer answer = paths.AdmitOwnStageSettings(new MonotonicCut(0, TimeSpan.MaxValue),
@@ -192,8 +175,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return answer.CanonicalPath;
         }
 
-        //◆ The machine CommonApplicationData parent, admitted through the port that owns asking the platform
-        //◆ where it is; an unavailable or unusable answer refuses startup rather than falling back per user.
+        //◆ Invariant:    An unavailable or unusable machine CommonApplicationData parent refuses startup without a
+        //◆               per-user fallback.
         private static string RequireCommonApplicationData(IStartupPaths paths)
         {
             StartupPathAnswer answer = paths.AdmitCommonApplicationData(new MonotonicCut(0, TimeSpan.MaxValue),
@@ -204,15 +187,15 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return answer.CanonicalPath;
         }
 
-        //◆ Serve exactly the runner that launched this host: its expected peer is that runner's own PID and
-        //◆ birth from the bootstrap vector, and the credential is proved by the digest it also carries. There is
-        //◆ no unauthenticated course and no stand-in principal: a peer that is not that exact process, or a
-        //◆ credential that does not match, is refused by the transport and never served.
-        //◆ StartServing returns once the authenticated connection is running, so the exit course below is what
-        //◆ keeps this process alive: ProcessExit observes the server until its own admission closes and it has
-        //◆ retired the run control and joined the connection itself, and only then joins the siblings.
-        //◆ Refused or Unavailable means no peer was ever served within the exchange budget; that still joins the
-        //◆ setup resources this root constructed before answering 1.
+        //◆ Duty:
+        //◆   Actor:      Live entry.
+        //◆   Do:         Serve only the runner identified by the bootstrap PID, birth and credential digest. Keep the
+        //◆               process alive until ProcessExit observes the server's closed admission, connection join and
+        //◆               run retirement, then joins its siblings.
+        //◇ Meaning:
+        //◇   From:       StartServing Refused or Unavailable.
+        //◇   Warrants:   No peer was served within the exchange budget. Still join the constructed setup resources
+        //◇               before exit 1.
         private static int RunLive(RuntimeInvocation invocation, RuntimeDeployment deployment, TimeProvider time,
             Guid clockContext)
         {
@@ -233,17 +216,15 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             finally { root.Exit.AwaitRetired(); }
         }
 
-        //◆ ROOT must equal the configured canonical origin root before dispatch (COMMAND-LINE.md). It is
-        //◆ admitted through the very port that canonicalized the configured root, so the comparison is canonical
-        //◆ against canonical rather than raw text against a canonical path; a ROOT that is not an existing local
-        //◆ physical path, or names a different root, refuses with exit 2 before any root is constructed. The
-        //◆ argument never overrides the configured path: it is only ever compared with it.
-        //◆ IDLE_MS is this launch's own frozen value; its absence selects the product's operational idle
-        //◆ default, and a present zero means census once more and stop. It is not read from any setting.
-        //◆ The paced loop itself belongs to the WorkerCourse Lifetime, because this kind may hold no
-        //◆ asynchronous activity; this body makes one call and maps its answer. Unavailable and owed native
-        //◆ custody are the two nonzero answers, and both are reported only after the exit course below joined
-        //◆ every owner this root constructed, never instead of joining them.
+        //◆ Precondition: Admit ROOT using the same path owner as the configured origin. Compare canonical paths and
+        //◆               return 2 before root construction if ROOT is not an existing local physical path or differs
+        //◆               from that origin.
+        //◆ Invariant:    IDLE_MS is the launch's own frozen value. Omission selects the operational default. Zero means
+        //◆               census once more and stop.
+        //◆ Duty:
+        //◆   Actor:      Worker entry.
+        //◆   Do:         Map the WorkerCourse drain answer only after joining all constructed owners. Unavailable or
+        //◆               CustodyOwed yields 1 unless independent confirmed shutdown failure yields 3.
         private static int RunWorker(RuntimeInvocation invocation, RuntimeDeployment deployment,
             IStartupPaths paths, TimeProvider time, Guid clockContext)
         {
@@ -266,14 +247,18 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return drained == WorkerDrain.Unavailable || drained == WorkerDrain.CustodyOwed ? 1 : 0;
         }
 
-        //◆ One kick for the exact requested execution and nothing more: Admitted is one launch attempt, never a
-        //◆ claim that anything was recovered, encoded, finalized or published, and Busy admits nothing at all.
-        //◆ Exit 0 reports that this request was admitted or that another worker already holds the work; 2 reports
-        //◆ a refused request. Readiness remains the observation route, not this answer.
-        //◆ This mode freezes no per-execution idle linger: it resolves no evidence policy, and the requested
-        //◆ execution's own frozen terms are not an input here, so the kick is given none and the worker it
-        //◆ launches lingers for its documented operational default (COMMAND-LINE IDLE_MS). An omitted value is
-        //◆ stated as one, never filled with a zero or another root's budget.
+        //◆ Duty:
+        //◆   Actor:      Recovery entry.
+        //◆   Do:         Kick only the exact requested execution. Omit an idle argument so the worker uses its
+        //◆               documented default.
+        //◇ Meaning:
+        //◇   From:       Exit 0 from the kick.
+        //◇   Warrants:   One launch attempt was admitted or another worker already holds the work.
+        //◇   Excludes:   Recovery, encoding, finalization and publication still require their own readiness
+        //◇               observation.
+        //◇ Meaning:
+        //◇   From:       Exit 2 from the kick.
+        //◇   Warrants:   The exact request was refused.
         private static int RunRecovery(RuntimeInvocation invocation, RuntimeDeployment deployment, TimeProvider time,
             Guid clockContext)
         {
@@ -287,7 +272,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             finally { root.Exit.AwaitRetired(); }
         }
 
-        //◆ Read-only ReviewRoot lookup/read/extract and bounded rendering; no recovery, encoding or producing clock.
+        //◆ Scope:
+        //◆   Owns:       Read-only lookup, read, extraction and bounded rendering.
+        //◆   Excludes:   Recovery, encoding or a producing clock.
         internal static int RunReview(RuntimeInvocation invocation, RuntimeDeployment deployment, TimeProvider time)
         {
             ReviewRoot root = RuntimeHostComposition.CreateReview(deployment, time);
@@ -307,8 +294,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             finally { root.Exit.AwaitRetired(); }
         }
 
-        //◆ A fresh cut from deployment.OutputBudget, started just before Begin and never reused across a
-        //◆ second attempt: the read cut bounds the read, this one bounds only render/readback/publish.
+        //◆ Invariant:    Start a fresh OutputBudget cut immediately before Begin. It bounds rendering, readback and
+        //◆               publication independently of the read cut and is never reused for a second attempt.
         internal static MonotonicCut OutputCut(RuntimeDeployment deployment, TimeProvider time)
         {
             return new MonotonicCut(time.GetTimestamp(), deployment.OutputBudget);
@@ -318,7 +305,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             OperatorSelection selection, MonotonicCut readCut)
         {
             ExecutionSelector selector = new ExecutionSelector(selection.ExecutionId, selection.ExternalReferences);
-            //◆ Decode the admitted "1:"/"0:" + folder continuation verbatim; never force CleanSoFar.
             LocateContinuation after = selection.After == null ? null
                 : new LocateContinuation(selection.After.Substring(2), selection.After[0] == '1');
             LocateRequest request = new LocateRequest(deployment.DataRoot, selector, selection.MaximumItems,
@@ -330,11 +316,11 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return FinishOutput(root, exit);
         }
 
-        //◆ The one shared binding resolution for every exact-execution view and FinalWait: DiscoverActivation
-        //◆ reads the execution's own header at the physical DataRoot and returns its real original binding,
-        //◆ since a copied source's logical root is never the current physical path (COMMAND-LINE.md). Resolved
-        //◆ only when that header actually names the requested execution and activation; a foreign match is
-        //◆ refused, never silently served. Locate is unaffected: it scans by folder, never resolves one binding.
+        //◆ Duty:
+        //◆   Actor:      Exact review and FinalWait.
+        //◆   Do:         Resolve the requested execution and activation from their header at the physical DataRoot. Use
+        //◆               the original binding, including for a copied source, and refuse a foreign match. Locate scans
+        //◆               folders without resolving a binding.
         private static bool TryResolveBinding(ReviewRoot root, RuntimeDeployment deployment, string executionId,
             string activationId, MonotonicCut cut, out ExecutionBinding binding, out ActivationRead discovery)
         {
@@ -433,7 +419,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return FinishOutput(root, exit);
         }
 
-        //◆ Series and Failures preserve source refusal details; without a source there is no partial page.
+        //◇ Meaning:
+        //◇   From:       A refused source for Series or Failures.
+        //◇   Warrants:   The refusal details are retained.
+        //◇   Excludes:   A partial page.
         private static int RunSeries(ReviewRoot root, RuntimeDeployment deployment, TimeProvider time,
             OperatorSelection selection, MonotonicCut readCut)
         {
@@ -536,10 +525,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return FinishOutput(root, exit);
         }
 
-        //◆ Publish only once Complete actually reports Verified, and only once; an unverified stage or a
-        //◆  failed/partial Publish becomes the process's own output-failure exit, never a silently successful 0,
-        //◆  and is never retried with a second document. A rendered failure answer (exit already 2 from the
-        //◆  content itself) still completes and publishes normally: that honest failure document is real output.
+        //◆ Duty:
+        //◆   Actor:      Review entry.
+        //◆   Do:         Publish once after Complete reports Verified. Return output-failure exit 2 on an unverified
+        //◆               stage or failed or partial Publish. Publish a verified failure document through the same path.
         private static int FinishOutput(ReviewRoot root, int exit)
         {
             long length;
@@ -561,17 +550,18 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return "evidence";
         }
 
-        //◆ Final wait is read-only like Review: it joins the same composed ReviewRoot, renders through the
-        //◆ same Begin/FinalWait/Complete sequence as every other view, then streams that one verified stage
-        //◆ to the operator's own report file through PublishFile; never stdout, never a second formatter.
+        //◆ Duty:
+        //◆   Actor:      Final wait entry.
+        //◆   Do:         Use the composed read-only review stage, then stream the one verified report through
+        //◆               PublishFile. Never write it to stdout.
         internal static int RunFinalWait(RuntimeInvocation invocation, RuntimeDeployment deployment, TimeProvider time)
         {
             ReviewRoot root = RuntimeHostComposition.CreateReview(deployment, time);
             try
             {
-                //◆ Resolve each entry's real original binding the same way Review does; an entry that cannot be
-                //◆ discovered keeps its naive binding, since Wait's own per-entry readiness classification
-                //◆ already types an absent or foreign activation and Entry never duplicates that here.
+                //◇ Reason:
+                //◇   Choice:     Use the requested binding when discovery cannot establish the original.
+                //◇   Because:    Wait owns the absent or foreign readiness classification.
                 ExecutionBinding[] selectionArray = new ExecutionBinding[invocation.WaitSelection.Length];
                 for (int at = 0; at < selectionArray.Length; at++)
                 {
@@ -584,8 +574,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 }
                 FinalWaitRequest request = new FinalWaitRequest(ImmutableArray.Create(selectionArray),
                     invocation.WaitBudget, invocation.WaitPoll);
-                //◆ The wait itself is bounded by WaitBudget/WaitPoll only; the output cut starts fresh from
-                //◆ OutputBudget just before Begin so waiting time is never charged against render/publish.
+                //◆ Invariant:    WaitBudget and WaitPoll bound waiting. Start the output cut separately just before
+                //◆               Begin.
                 FinalWaitAnswer answer = root.Wait.Wait(request, CancellationToken.None);
                 MonotonicCut outputCut = OutputCut(deployment, time);
                 root.Output.Begin("final-wait", OutputFormat.Text, outputCut, CancellationToken.None);
@@ -602,8 +592,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             finally { root.Exit.AwaitRetired(); }
         }
 
-        //◆ Parse the parent without filesystem calls. A drive-root parent keeps its backslash ("C:\", never "C:").
-        //◇ Path.Combine treats "C:" as drive-relative and can redirect output to that drive's current directory.
+        //◇ Reason:
+        //◇   Choice:     Keep the backslash of a drive-root parent.
+        //◇   Because:    Without it, Path.Combine resolves a drive-relative output path.
         private static string DirectoryOf(string path)
         {
             int last = LastSeparator(path);

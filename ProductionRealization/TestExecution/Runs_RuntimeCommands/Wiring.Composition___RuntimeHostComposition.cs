@@ -1,4 +1,4 @@
-//◆ Construct exactly the capabilities and retirement owners each process mode can reach.
+//◆ Scope:        Constructs each runtime mode's reachable capabilities and retirement owners.
 //◆ Best-known arts: composition root; least authority; explicit resource ownership.
 //◇ Minimal sufficiency: read roots receive no writer, encoder, qualification or process-control capability.
 using System;
@@ -41,8 +41,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             Course = course;
             Exit = exit;
         }
-        //◆ The dispatcher is reached only through this course, which is the paced caller it requires; no other
-        //◆  owner of this root may ask it for a pass, so one worker process makes exactly one sequence of them.
+        //◆ Invariant:    One WorkerCourse is the only paced caller of this process's dispatcher.
         public IWorkerCourse Course { get; }
         public IProcessExit Exit { get; }
     }
@@ -95,27 +94,19 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         {
             return new StartupPaths(time);
         }
-        //◆ One producing clock context, one Record offer, one owned-process ledger and one host observation per
-        //◆  root: every owner below receives those same instances, so no second clock domain, process ledger or
-        //◆  record course can exist in this process.
-        //◆ The shared worker's own terms: the fields ExecutionObligationsBox.CreateWorker's dispatch and recovery
-        //◆  owners actually read, this root's own truthful values throughout. The idle bound those owners act on
-        //◆  is CreateWorker's own received parameter, passed straight to WorkerCourse below rather than carried
-        //◆  through here, because neither of CreateWorker's constructed owners reads it from WorkerOptions.
+        //◆ Invariant:    Each producing root shares one clock context, Record offer, owned-process ledger and host
+        //◆               observation among its owners.
+        //◆ Invariant:    WorkerCourse receives the frozen idle bound directly. The dispatch and recovery owners do not
+        //◆               read it from WorkerOptions.
         private static WorkerOptions WorkerTerms(RuntimeDeployment deployment, TimeProvider time)
         {
             return new WorkerOptions(deployment.DataRoot, deployment.WorkerExclusionDirectory,
                 deployment.Resources.DispatchWindowItems, deployment.PublicationRoot, time);
         }
 
-        //◆ The live host: a run control over the one record course, the browser and capture it drives, and the
-        //◆  authenticated server the runner speaks to. The server receives the run control because it retires
-        //◆  that control itself once its own admission closes; ProcessExit therefore observes the server first.
-        //◆ The browser's profile parent is the admitted standard TEMP: the provider mints its own per-session
-        //◆  child under it and this root never owns or deletes that parent (RULING31).
-        //◇ The endpoint is this launch's own bootstrap argument, not deployment configuration, so it is passed
-        //◇ in rather than read from a setting: no CLI value may override a configured path, and no configured
-        //◇ value may stand in for the runner's actual endpoint.
+        //◆ Invariant:    The authenticated server owns run-control retirement. ProcessExit observes that server first.
+        //◆               Bootstrap supplies its endpoint, and the browser owns only profile children minted under
+        //◆               admitted TEMP.
         public static LiveRoot CreateLive(RuntimeDeployment deployment, string endpoint, TimeProvider time,
             Guid clockContext)
         {
@@ -133,10 +124,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 browser.Frames, observation, own.Read, EvidenceBytesBox.CreateJpegRules());
             LiveObligationsOffer obligations = ExecutionObligationsBox.CreateLive(deployment.WorkerLaunchBudget,
                 time, facts.Read, observation, own.Independent);
-            //◆ The lifecycle's Evidence append port is facts.Capture: the very same IRecordCapture this root
-            //◆  already gave CaptureBox, from this one Record offer. Taking it from anywhere else would make a
-            //◆  second, undeclared writer to the same record course (Lifecycle09's declared reason for the
-            //◆  parameter), and constructing a second Record offer would make a second course outright.
+            //◆ Invariant:    The lifecycle and capture receive the same Record offer's Evidence append port. No second
+            //◆               record course is constructed.
             IRunControl run = LiveExecutionBox.Create(deployment.DataRoot, time, facts.Control, facts.Commands,
                 facts.Capture, facts.Read, facts.Outcome, policy, browser.Sessions, browser.Effects,
                 capture.Control, obligations.Handoff, obligations.Kick, own.Control, own.Read, observation);
@@ -148,21 +137,16 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return new LiveRoot(run, server, exit);
         }
 
-        //◆ The background worker: the later-writer recovery and the bounded dispatcher over one Record offer,
-        //◆  one owned-process ledger and one host observation, plus the encoder and qualifier that recovery
-        //◆  needs to finish accepted media. No server, browser, capture lifecycle, policy or kick is
-        //◆  constructed, so nothing here can start, resume or observe a live execution.
-        //◆ Three native namespaces stay distinct by construction (RULING31): the dispatcher's worker exclusion
-        //◆  under the canonical DataRoot, so every process of one DataRoot meets the same place; the encoder's
-        //◆  under the standard machine CommonApplicationData, so one configured scope is one machine-wide lock;
-        //◆  and the encoder's scratch under this process's own TEMP, which it mints a child of and no owner
-        //◆  here owns or deletes. None is created or repaired by this wiring.
-        //◆ The pure window union and the later writer's selective frame cleanup come from CaptureBox's own
-        //◆  narrow factories, which construct no sink, pool, series or capture lifecycle, so this root receives
-        //◆  them without acquiring any capture capability. The evidence assessment likewise comes from
-        //◆  ReviewReadsBox.CreateCompleteness, which constructs no review read or pause owner.
-        //◇ The candidate-byte root is the canonical DataRoot: every frame a qualification reads is a file
-        //◇ beneath it, and that lexical containment is the qualifier's own refusal of anything else.
+        //◆ Scope:
+        //◆   Owns:       Worker recovery, dispatch, encoding and qualification over one Record, process ledger and host
+        //◆               observation.
+        //◆   Excludes:   Live server, browser, capture lifecycle, policy or kick.
+        //◆ Invariant:    Workers coordinate under canonical DataRoot. Encoder exclusion uses the separate machine
+        //◆               CommonApplicationData namespace. Qualification confines candidate bytes to canonical DataRoot.
+        //◇ Reason:
+        //◇   Choice:     Use CaptureBox and ReviewReadsBox's narrow factories.
+        //◇   Because:    They provide window union, selective frame cleanup and completeness without a live capture or
+        //◇               review-read capability.
         public static WorkerRoot CreateWorker(RuntimeDeployment deployment, ExecutionBinding kicked,
             TimeSpan idleBound, TimeProvider time, Guid clockContext)
         {
@@ -173,9 +157,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             IJpegFramingRules jpeg = EvidenceBytesBox.CreateJpegRules();
             EvidenceBytesOffer bytes = EvidenceBytesBox.Create(new EvidenceBytesOptions(
                 deployment.DataRootPath, time), jpeg);
-            //◆ Encoder attempt scratch is the execution's own DataRoot namespace, which is what lets WorkFiles
-            //◆  publish a verified attempt by its contained same-volume no-replace move. WorkFiles names the
-            //◆  attempt path; this composition supplies only the root, and creates and reserves nothing.
+            //◇ Reason:
+            //◇   Choice:     Supply the execution's DataRoot namespace as attempt scratch.
+            //◇   Because:    WorkFiles names the contained same-volume path for verified no-replace publication.
+            //◇               Composition creates and reserves nothing.
             EvidenceVideosOffer videos = EvidenceVideosBox.Create(new EvidenceVideosOptions(deployment.DataRoot,
                 deployment.DataRootPath, deployment.EncoderExclusionDirectory, time), observation, jpeg);
             WorkerObligationsOffer obligations = ExecutionObligationsBox.CreateWorker(
@@ -183,25 +168,20 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 CaptureBox.CreateWindowUnion(), CaptureBox.CreateCleanup(new CaptureOptions(deployment.DataRoot,
                     time)), videos.Processing, videos.Retirement, bytes.Qualification, bytes.Retirement,
                 ReviewReadsBox.CreateCompleteness(), own.Read, observation);
-            //◆ The global video and qualification retirements are handed to the process exit as its own owners,
-            //◆  each observed under its own fresh attempt so a slow one cannot spend the other's bound. They are
-            //◆  not this root's only observer: Recovery's own retirement observes the same two before its
-            //◆  unpromised-frame cleanup, which is its ordering to own. A native owner ends once and these
-            //◆  observations are idempotent, so repeating one is a reading, never a second shutdown.
+            //◆ Invariant:    ProcessExit observes video and qualification retirement under separate fresh attempts.
+            //◆               Recovery observes those same owners before unpromised-frame cleanup. These retirement
+            //◆               observations are idempotent.
             IProcessExit exit = new ProcessExit(null, null, facts.Control, null, videos.Retirement,
                 bytes.Retirement, null, obligations.DispatchRetirement, obligations.Recovery, own.Retirement,
                 null, null, null, null, null, CreateStartupPaths(time), time, deployment.RetirementBudget);
-            //◆ One bounded pass is given the configured reconciliation budget, and the inactivity clock is this
-            //◆  launch's own frozen idle bound. No duration is configured for holding the queued place: a
-            //◆  successor keeps it until it actually takes Run.
             IWorkerCourse course = new WorkerCourse(obligations.Dispatch, kicked, deployment.ReconciliationBudget,
                 idleBound, time);
             return new WorkerRoot(course, exit);
         }
 
-        //◆ Recovery reaches exactly one kick and nothing else: no dispatch, reconciliation, encoder or browser
-        //◆  owner is constructed, so an admitted kick never becomes an in-process encode. It still joins the
-        //◆  record course and owned-process ledger it constructed, plus the kick's own launch tail.
+        //◆ Scope:
+        //◆   Owns:       One recovery kick plus retirement of its launch tail, record course and owned-process ledger.
+        //◆   Excludes:   Dispatch, reconciliation, encoder or browser ownership.
         public static RecoveryRoot CreateRecovery(RuntimeDeployment deployment, TimeProvider time, Guid clockContext)
         {
             IHostObservation observation = HostMachineBox.Create(new HostMachineOptions(time, clockContext));
@@ -215,9 +195,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 CreateStartupPaths(time), time, deployment.RetirementBudget);
             return new RecoveryRoot(obligations.Kick, exit);
         }
-        //◆ Read-only root: no writer, encoder, qualification, kick, recovery or owned-process capability is
-        //◆  constructed; the three ReviewReads unit retirements, plus output and outputFile themselves, are
-        //◆  the capability list ProcessExit joins.
+        //◆ Scope:
+        //◆   Owns:       Three ReviewReads retirements and both output retirements.
+        //◆   Excludes:   Writer, encoder, qualification, kick, recovery or owned-process capability.
         public static ReviewRoot CreateReview(RuntimeDeployment deployment, TimeProvider time)
         {
             ExecutionFactsOffer facts = ExecutionFactsBox.Create(time, deployment.Resources.MaximumRowBytes);
