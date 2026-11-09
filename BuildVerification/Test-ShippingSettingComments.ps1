@@ -58,7 +58,7 @@ $fixtureLines = [IO.File]::ReadAllLines($fixture)
 # sources that violate it, so neither direction is a restatement and neither is always green.
 $fixtureThrown = ''
 try { Assert-ShippingFixtureSurface $fixtureLines } catch { $fixtureThrown = $_.Exception.Message }
-Record 'CurrentFixtureReadsNoSettingAndTakesTheBoxWireBound' ($fixtureThrown -ceq '') 'no refusal' $fixtureThrown
+Record 'CurrentFixtureReadsNoEnvironmentSettingAndTakesTheBoxWireBound' ($fixtureThrown -ceq '') 'no refusal' $fixtureThrown
 $boxBound = '            new FixtureOptions(image, ChannelFraming.MaximumFrameBytes, clock));'
 CheckThrows 'FixtureNamingASettingAgainIsRefused' {
   Assert-ShippingFixtureSurface @('        internal const string RowBudgetSetting = "MEGA_FIXTURE_ROW_TIMEOUT_MS";', $boxBound)
