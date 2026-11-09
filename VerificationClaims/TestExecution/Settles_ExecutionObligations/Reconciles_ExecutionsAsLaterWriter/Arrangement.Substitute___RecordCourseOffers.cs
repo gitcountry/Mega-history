@@ -436,6 +436,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         private readonly List<GapFact> _gaps = new List<GapFact>();
         private readonly List<FactWriteAnswer> _artifactAnswers = new List<FactWriteAnswer>();
         private readonly List<RecordingClosure> _closures = new List<RecordingClosure>();
+        private readonly List<HandoffFact> _handoffs = new List<HandoffFact>();
         private readonly List<FactWriteAnswer> _closureAnswers = new List<FactWriteAnswer>();
         //◆ Invariant:    An accepted recording closure is held separately from the accepted terminal basis.
         private RecordingClosure _acceptedClosure;
@@ -474,6 +475,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         internal IList<JobProgress> Progress { get { return _progress; } }
         internal IList<QualifiedArtifact> Artifacts { get { return _artifacts; } }
         internal IList<RecordingClosure> Closures { get { return _closures; } }
+        internal IList<HandoffFact> Handoffs { get { return _handoffs; } }
         internal IList<GapFact> Gaps { get { return _gaps; } }
         internal IList<FinalizedFact> Finalized { get { return _finalized; } }
         internal IList<PublicationFact> Publications { get { return _publications; } }
@@ -734,9 +736,22 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             return _write;
         }
 
+        //◆ Scope:
+        //◆   Owns:       Record each whole handoff asked for, in order, and refuse one with no identity or no
+        //◆               terminal basis.
+        //◆   Excludes:   Every other judgement the real Record makes about this fact.
+        //◇ Reason:
+        //◇   Choice:     Model no Evidence-prefix precondition.
+        //◇   Because:    This writer claims no Evidence extent, so the real prefix law never engages.
         public FactWriteAnswer BindRecoveredHandoff(HandoffFact handoff, MonotonicCut cut,
             CancellationToken cancellation)
-        { throw Unreached("BindRecoveredHandoff"); }
+        {
+            _appends.Add("handoff:" + (handoff == null ? "none" : handoff.Identity));
+            _handoffs.Add(handoff);
+            if (handoff == null || string.IsNullOrEmpty(handoff.Identity) || handoff.Terminal == null)
+                return new FactWriteAnswer(FactWriteStatus.Refused, RecordFault.Invalid, null);
+            return _write;
+        }
 
         //◆ Scope:
         //◆   Owns:       Check logical closure, an independently latched terminal and exact terminal basis. Return the
