@@ -2,6 +2,7 @@
 //◆ Best-known arts: public-box composition; owner-driven confirmed close.
 //◇ Minimal sufficiency: one small scenario-specific seed; no internal cross-assembly import or second fixture.
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
 using System.Security.Cryptography;
@@ -10,6 +11,7 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.SharedPrimitives.Binds_ContentBytes;
+using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
@@ -172,6 +174,84 @@ namespace Mega.Tests.ProductGoals
         {
             return offer.Capture.RecordGap(gap, Cut(), CancellationToken.None);
         }
+
+        internal FactWriteAnswer RecordLifecycle(LifecycleFact fact, TerminalProposal terminal)
+        {
+            return offer.Commands.RecordLifecycle(fact, terminal, Cut(), CancellationToken.None);
+        }
+
+        internal FactWriteAnswer CloseRecording(RecordingClosure closure)
+        {
+            return offer.Commands.CloseRecording(closure, Cut(), CancellationToken.None);
+        }
+
+        internal SourceRead ReadSources()
+        {
+            return offer.Read.ReadSources(Root, Binding, Cut(), CancellationToken.None);
+        }
+
+        //◆ Scope:
+        //◆   Owns:       Seal over exactly the extent the caller supplies, through the owner's public port.
+        //◆   Excludes:   Any judgement of that extent. The record's own prerequisites decide.
+        internal FactWriteAnswer Finalize(FinalizedFact finalized)
+        {
+            return offer.Work.Finalize(finalized, Cut(), CancellationToken.None);
+        }
+
+        //◆ Invariant:    Reads every command row in appended order through the record's own reader and
+        //◆               observes its release. A reader this seed cannot release is its own fault, never a
+        //◆               silent empty answer.
+        internal List<RecordedCommand> CommandRows()
+        {
+            SourceRead sources = ReadSources();
+            var rows = new List<RecordedCommand>();
+            if (sources.Status != RecordReadStatus.Read || sources.Commands == null) return rows;
+            ICommandFactReader reader;
+            if (offer.Read.OpenCommands(Root, sources.Commands, out reader, Cut(), CancellationToken.None)
+                != RecordReadStatus.Read || reader == null)
+                return rows;
+            try
+            {
+                while (true)
+                {
+                    CommandPage page = reader.ReadNext(1, sources.Commands.End, Cut(), CancellationToken.None);
+                    if (page == null || page.Facts.IsDefault) break;
+                    for (int at = 0; at < page.Facts.Length; at++)
+                        if (page.Facts[at] != null) rows.Add(page.Facts[at]);
+                    if (page.Status != RecordReadStatus.Read) break;
+                }
+            }
+            finally
+            {
+                ReaderCloseAnswer released = reader.Close(Cut(), CancellationToken.None);
+                if (released.Status != ReaderCloseStatus.Retired)
+                    throw new InvalidOperationException("this seed's commands reader was not released: "
+                        + released.Status);
+            }
+            return rows;
+        }
+
+        //◇ Reason:
+        //◇   Choice:     Probe the origin's own writer-strict exclusion over the current accepted extent.
+        //◇   Because:    It is the one read that distinguishes a released origin from a held one.
+        internal ReleaseRead ReleasedHandoff()
+        {
+            SourceRead sources = ReadSources();
+            return offer.Read.ReadReleasedHandoff(Binding, sources.Commands, Cut(), CancellationToken.None);
+        }
+
+        //◆ Invariant:    The one identity a release observation of this execution may be taken about is the
+        //◆               runtime host this seed's own activation records.
+        internal ProcessRef Host
+        {
+            get
+            {
+                return new ProcessRef(4120, Moment(),
+                    new OwnedScope(Binding.ExecutionId, OwnedScopeKind.Execution));
+            }
+        }
+
+        internal IRecordRead Read { get { return offer.Read; } }
 
         private static string Hex(byte[] hash)
         {
