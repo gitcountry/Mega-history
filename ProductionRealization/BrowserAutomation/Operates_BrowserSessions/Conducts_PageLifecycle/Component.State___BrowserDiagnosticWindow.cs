@@ -1,15 +1,17 @@
-//◆ Bounds each page window's independent HTTP and console evidence.
+//◆ Scope:        Track bounded HTTP and console diagnostics for their respective owners.
 //◆ Best-known arts: bounded buffers; independent resource budgets.
 //◇ Minimal sufficiency: polling never replenishes quotas; no unbounded event history.
 using System;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    //◆ concrete process-memory accounting only. Received is partitioned into retained, dropped,
-    //◆  malformed, non-HTTP and excluded-status notifications. Marker bytes are reserved before response admission;
-    //◆  reading counts never replenishes the budget. Console accounting is 2*(Kind.Length+Message.Length),
-    //◆  independent of per-message UTF8 omissions; one final marker is reserved. Only HTTP 500..599 are retained;
-    //◆  no endpoint-reachability claim.
+    //◆ Invariant:    HTTP retains only 500–599 responses. Counts distinguish retained, dropped, malformed, non-HTTP and
+    //◆               excluded status. Reserve marker space before admission. Console memory charges twice the Kind plus
+    //◆               Message character count, independent of UTF-8 omissions.
+    //◆ Meaning:
+    //◆   From:       Diagnostic accounting
+    //◆   Warrants:   Process memory charges and observed drop counts.
+    //◆   Excludes:   Endpoint reachability.
     internal sealed class BrowserDiagnosticWindow
     {
         internal const int MaximumResponses = 128;
@@ -39,7 +41,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             _responseBytes = maximumBytes - markerReservationBytes;
         }
 
-        //◆ only a new logical operation/idle boundary renews both quotas; reads never do.
+        //◆ Meaning:
+        //◆   From:       Reset
+        //◆   Warrants:   Start fresh accounting after the owning window is renewed. Reading counts alone never
+        //◆               replenishes quotas.
         internal void Reset()
         {
             lock (_gate)
@@ -74,7 +79,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             lock (_gate) return new HttpWindowCounts(_received, _retained, _dropped, _malformed, _nonHttp, _excluded, _bytes, _exact);
         }
 
-        //◆ the one reserved omission slot is outside the entry quota and inside the byte cap.
+        //◆ Invariant:    The reserved omission slot is outside the entry quota and inside the byte cap.
         internal bool AdmitConsole(int encodedBytes)
         {
             if (encodedBytes < 0) throw new ArgumentException(nameof(encodedBytes));

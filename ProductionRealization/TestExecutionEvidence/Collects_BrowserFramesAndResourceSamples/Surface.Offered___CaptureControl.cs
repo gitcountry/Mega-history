@@ -1,4 +1,4 @@
-//◆ Own capture start, command boundaries, nonblocking source stop and actual bounded retirement.
+//◆ Scope:        Own capture start, command boundaries, nonblocking source stop and actual bounded retirement.
 //◆ Best-known arts: explicit lifetime; immutable observed facts; commit before reclamation.
 //◇ Minimal sufficiency: one original uncertain value replaces producer registries, batches and queue platforms.
 using System;
@@ -13,45 +13,65 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
 {
     public interface ICaptureControl
     {
-        //◆ Start once for this execution: resource sampling always; frames only for frozen video/still obligations.
-        //◆ Started means all requested sources run; Degraded means requested startup or frozen terms are unestablished.
-        //◆ Refused means missing execution or repeat start; Expired/Cancelled means call admission ended.
-        //◆ executionCut is the sources' lifetime; cut is this request's admission budget.
+        //◆ Duty:
+        //◆   Actor:      Capture.
+        //◆   Do:         Start resource sampling once for this execution and start frames only for frozen video or
+        //◆               still obligations. Use executionCut for source lifetime and cut for request admission.
+        //◆ Meaning:
+        //◆   From:       The capture start answer.
+        //◆   Warrants:   Started means all requested sources run. Degraded leaves startup or frozen terms
+        //◆               unestablished. Missing execution or repeat start is Refused. Expired or Cancelled means
+        //◆               request admission ended.
         CaptureAnswer StartCapture(ActivationSnapshot activation, MonotonicCut executionCut, MonotonicCut cut,
             CancellationToken cancellation);
-        //◆ The caller serializes command boundaries with RetireCapture.
+        //◆ Precondition:
+        //◆   Requires:   Serialize command boundaries with RetireCapture.
+        //◆   By:         The caller.
         CaptureAnswer RecordCommandBoundary(CommandReference command, BoundaryPhase phase, TriggerClass? triggerClass,
             bool verification, TimeSpan lineTimeout, ObservationTime observed, MonotonicCut cut,
             CancellationToken cancellation);
-        //◆ Record the evidence window of an execution-level boundary that belongs to no authored command: a
-        //◆ recorded deadline or an actually observed original boundary loss. It records a WINDOW, never the
-        //◆ lifecycle fact itself, and references that fact's own already-owned Identity rather than minting a
-        //◆ cause or fabricating a command. The observed time is the cause's own, so there is no second
-        //◆ parameter that could disagree with it.
-        //◆ Caller obligation (Lifecycle owns this ordering): request the nonblocking source stop first for a
-        //◆ deadline, then this, then retirement. A stopped-but-unretired capture still admits this window; a
-        //◆ retired or never-started capture refuses truthfully rather than recording late footage.
-        //◆ Repeating ONE cause while the capture runs is safe for a caller whose own acknowledgement was lost:
-        //◆ that cause's window is answered from what it already is, Owed while unsettled and Recorded once
-        //◆ accepted, and neither repeat rebuilds its extent, re-borrows frames or appends a second time. Only
-        //◆ after an original that settled as not appended does a repeat build and submit it again, and one
-        //◆ that lands withdraws that loss. This is idempotence while the capture runs only: after retirement
-        //◆ the refusal above governs, because a closed capture is not reopened to re-answer anything.
+        //◆ Precondition:
+        //◆   Requires:   For a deadline, request nonblocking source stop first, then record its execution-boundary
+        //◆               window, then retire.
+        //◆   By:         Lifecycle.
+        //◆ Duty:
+        //◆   Actor:      Capture.
+        //◆   Do:         Record a window for the recorded deadline or observed original boundary loss. Reference the
+        //◆               already owned lifecycle fact and use its own observation. Admit it after stop until
+        //◆               retirement, and refuse retired or never-started capture.
+        //◆ Scope:
+        //◆   Owns:       A window referencing the cause's identity.
+        //◆   Excludes:   The original lifecycle fact and any authored command.
+        //◆ Meaning:
+        //◆   From:       A repeat of the same cause while capture runs.
+        //◆   Warrants:   Owed retains its unsettled original. Recorded returns the accepted window without rebuilding,
+        //◆               borrowing or appending. Only an established non-append may be resubmitted, and success
+        //◆               withdraws that loss.
         CaptureAnswer RecordExecutionBoundary(LifecycleFact cause, MonotonicCut cut, CancellationToken cancellation);
-        //◆ Request-only and nonblocking; no record I/O, collaborator join, expired cut or cancellation can postpone
-        //◆ stop.
-        //◆ A stop before start closes admission for this capture.
+        //◆ Duty:
+        //◆   Actor:      Capture.
+        //◆   Do:         Request source stop without Record I/O or collaborator join, regardless of elapsed cut or
+        //◆               cancellation. A request before start closes admission.
         CaptureAnswer StopCaptureSources(ObservationTime sourceCutoff);
-        //◆ Join sources and commit CaptureClosed. Recovery forms jobs from it. Unconfirmed custody forbids deletion.
-        //◆ Owed includes unestablished gaps or member losses. Retry on the existing pass with the same terminal.
+        //◆ Duty:
+        //◆   Actor:      Capture.
+        //◆   Do:         Join sources and commit CaptureClosed. Keep unestablished gaps or member losses Owed and retry
+        //◆               the existing pass with the same terminal. Permit cleanup only after confirmed custody end.
+        //◆ Scope:
+        //◆   Owns:       Capture closure.
+        //◆   Excludes:   Recovery owns job formation.
         CaptureAnswer RetireCapture(TerminalSnapshot terminal, ObservationTime sourceCutoff, MonotonicCut cut,
             CancellationToken cancellation);
     }
 
     public interface ITemporaryFrameCleanup
     {
-        //◆ Only after prior native retirement; retain exact promised membership, never delete an entire execution
-        //◆ folder.
+        //◆ Precondition:
+        //◆   Requires:   Establish prior native retirement and supply exact promised membership.
+        //◆   By:         The later writer.
+        //◆ Duty:
+        //◆   Actor:      Capture cleanup.
+        //◆   Do:         Retain the exact promised set and leave the execution folder intact.
         CaptureAnswer RemoveUnpromisedFrames(ActivationSnapshot activation, ImmutableArray<FrameReference> promised,
             MonotonicCut cut, CancellationToken cancellation);
     }

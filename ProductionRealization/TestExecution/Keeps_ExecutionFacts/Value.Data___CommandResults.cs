@@ -1,4 +1,4 @@
-//◆ Keep objective conclusions, actual observations, uncertainty and continuation distinct.
+//◆ Scope:        Keep objective conclusions, actual observations, uncertainty and continuation distinct.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -166,11 +166,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         public long Revision { get; }
     }
 
-    //◆ Collection describes this batch's own attachment/loss, never omitted-callback coverage. Received/
-    //◆  Dropped/DroppedBytes are the observer's own cumulative EXECUTION-wide totals at this exact reading --
-    //◆  never this batch's own Session, never summed across rows by this unit. CountsExact qualifies those
-    //◆  three; CallbacksActing is a live gauge at this reading, not a cumulative total. A reading may carry
-    //◆  zero events and a null Session while all five still report real, durable coverage.
+    //◆ Meaning:
+    //◆   From:       One UnassignedDiagnostics reading.
+    //◆   Warrants:   Collection describes attachment or loss. Counts are the observer's cumulative execution-wide
+    //◆               scalars, qualified by CountsExact. CallbacksActing is a current gauge. Zero events and null
+    //◆               Session can still carry an observed reading.
+    //◆   Excludes:   Per-session batch totals or callback coverage inferred from Collection.
     public sealed class UnassignedDiagnostics
     {
         public UnassignedDiagnostics(
@@ -181,9 +182,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             long received,
             long dropped,
             long droppedBytes,
-            //◆ Whether Received/Dropped/DroppedBytes above are the observer's own exact totals or a
-            //◆  saturated/inexact reading; the raw source's own inexactness is preserved verbatim, never
-            //◆  rounded to a false zero.
+            //◆ Invariant:    Preserve an inexact or saturated count reading without converting it to zero.
             bool countsExact,
             int callbacksActing,
             ObservationTime observed)

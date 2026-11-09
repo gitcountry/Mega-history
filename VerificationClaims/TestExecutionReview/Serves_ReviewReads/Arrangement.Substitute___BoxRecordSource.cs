@@ -1,4 +1,4 @@
-//◆ One controlled Record read port, at the exact depth each Box fact actually needs.
+//◆ Scope:        One controlled Record read port, at the exact depth each Box fact actually needs.
 //◆ Best-known arts: single-shot reader double; least authority.
 //◇ Minimal sufficiency: no real Record writer is wired at Box scope; this port answers only what it was told.
 using System;
@@ -12,21 +12,15 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 {
-    //◆ Every executionId this record answers for is either Absent (no commands at all, giving NotLocated), carries
-    //◆  exactly one activation row and nothing else (no terminal, giving Running, via SetRunning), or carries the
-    //◆  exact typed source and rows a caller explicitly supplied (via SetSource/SetCommandRows/SetEvidenceRows).
-    //◆  A SetSource execution also names its own expected physical read root: a call arriving through a different
-    //◆  root (for instance the origin ExecutionBinding.Root, instead of the root this box was actually composed
-    //◆  over) is refused, never silently served. A SetSource execution with no configured rows for an opened
-    //◆  prefix is refused too, never handed the SetRunning fallback's invented single Activation row -- only a
-    //◆  legacy SetRunning execution ever reaches that fallback.
+    //◆ Scope:        Model an absent execution, one running activation, or the caller's exact typed prefixes and rows.
+    //◆ Invariant:    Configured sources refuse the wrong physical root and unregistered prefixes. Only SetRunning
+    //◆               supplies the single-activation fallback.
     internal sealed class BoxRecordSource : IRecordRead
     {
         private readonly Dictionary<string, ActivationRead> discovered = new Dictionary<string, ActivationRead>();
         private readonly HashSet<string> runningIds = new HashSet<string>();
         private readonly Dictionary<string, SourceConfig> sources = new Dictionary<string, SourceConfig>();
-        //◆ Keyed by the exact RecordPrefix instance a case already holds, since the box's own ReadSources answer
-        //◆  carries that identical reference back into OpenCommands/OpenEvidence: no decode and no second identity.
+        //◆ Invariant:    Serve configured rows only for the exact prefix instance returned by the substitute.
         private readonly Dictionary<RecordPrefix, ImmutableArray<RecordedCommand>> commandRows
             = new Dictionary<RecordPrefix, ImmutableArray<RecordedCommand>>();
         private readonly Dictionary<RecordPrefix, ImmutableArray<RecordedEvidence>> evidenceRows
@@ -37,21 +31,16 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         internal void SetDiscovered(string executionId, ActivationRead answer) { discovered[executionId] = answer; }
         internal void SetRunning(string executionId) { runningIds.Add(executionId); }
 
-        //◆ One exact copied source answer this box reads for an execution: the caller's own prefixes, status and
-        //◆  fault, never a canned "generic healthy record". expectedReadRoot is the one physical root every
-        //◆  ReadSources/OpenCommands/OpenEvidence call for this execution must actually carry; a different root
-        //◆  (reference or Identity) is refused. Finalized/finalizedCommands stay null for a nonfinal selection,
-        //◆  matching ReviewRetrieval.Selected's own Commands-stream choice.
+        //◆ Precondition: Every call for a configured execution must use the expected physical read root. A nonfinal
+        //◆               source has neither finalized field.
         internal void SetSource(string executionId, StorageRoot expectedReadRoot, RecordPrefix commands, RecordPrefix evidence,
             RecordReadStatus status = RecordReadStatus.Read, RecordFault fault = RecordFault.None,
             FinalizedFact finalized = null, RecordPrefix finalizedCommands = null)
         {
             sources[executionId] = new SourceConfig(expectedReadRoot, status, fault, commands, evidence, finalized, finalizedCommands);
         }
-        //◆ The exact Commands rows a case built, served once in sequence order through a fresh bounded reader.
         internal void SetCommandRows(RecordPrefix prefix, params RecordedCommand[] rows)
         { commandRows[prefix] = ImmutableArray.Create(rows); }
-        //◆ The exact Evidence rows a case built, served once in sequence order through a fresh bounded reader.
         internal void SetEvidenceRows(RecordPrefix prefix, params RecordedEvidence[] rows)
         { evidenceRows[prefix] = ImmutableArray.Create(rows); }
 
@@ -64,10 +53,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         }
         public ActivationRead ReadActivation(StorageRoot readRoot, ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         { throw new NotSupportedException(); }
-        //◆ A running execution's own actual source shape has both prefixes present -- Evidence not yet holding a
-        //◆  fact is still an actually opened, actually empty stream, never the same thing as no Evidence prefix
-        //◆  at all. Announcing only Commands here was exactly the "generic healthy record" gap: a null Evidence
-        //◆  prefix reads as that prefix's own genuine absence and reaches ExpectedRecordMissing, never Running.
+        //◆ Invariant:    The running arrangement supplies both prefixes. Its empty Evidence differs from an absent
+        //◆               Evidence prefix.
         public SourceRead ReadSources(StorageRoot readRoot, ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
             ReadSourcesCalls = ReadSourcesCalls + 1;
@@ -95,8 +82,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             if (configuredExecution && !SameRoot(readRoot, configured.ExpectedReadRoot)) { reader = null; return RecordReadStatus.Refused; }
             ImmutableArray<RecordedCommand> rows;
             if (commandRows.TryGetValue(prefix, out rows)) { reader = new RowsCommandReader(prefix, rows); return RecordReadStatus.Read; }
-            //◆ A configured execution with no rows registered for this prefix is an authoring gap, never a
-            //◆  healthy empty record: the legacy single-Activation fallback belongs only to SetRunning.
             if (configuredExecution) { reader = null; return RecordReadStatus.Unavailable; }
             reader = new OneActivationReader(prefix);
             return RecordReadStatus.Read;
@@ -146,14 +131,13 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             internal RecordPrefix FinalizedCommands { get; }
         }
 
-        //◆ A fresh bounded reader over one case-supplied, already sequence-ordered row set: a nonpositive ask,
-        //◆  a lapsed cut or a withdrawn caller is refused before anything is served, each served page charges a
-        //◆  simple uniform per-row cost against the caller's own byte ask, and no further ReadNext succeeds once
-        //◆  Close has answered. It carries no state a second OpenCommands call could see.
+        //◆ Invariant:    A fresh reader serves the given order within item and byte asks. Nonpositive asks, ended cuts
+        //◆               and post-close reads are refused.
         private sealed class RowsCommandReader : ICommandFactReader
         {
-            //◆ One simple uniform declared charge per served row -- enough to make maximumBytes a real bound
-            //◆  without a private codec or per-row configuration no current case needs.
+            //◇ Reason:
+            //◇   Choice:     Charge one uniform recorded extent per row.
+            //◇   Because:    The Box needs to distinguish capacity without a private wire codec.
             private const long AssumedRowBytes = 64;
             private readonly RecordPrefix prefix;
             private readonly ImmutableArray<RecordedCommand> rows;
@@ -165,14 +149,14 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             {
                 if (closed) return Stopped(RecordReadStatus.Refused, RecordFault.Invalid);
                 if (maximumFacts <= 0 || maximumBytes <= 0) return Stopped(RecordReadStatus.Refused, RecordFault.Invalid);
-                //◆ Elapsed time is read first, exactly like MonotonicCut.End's own law: a lapsed cut is Expired
-                //◆  even when the caller also withdrew.
+                //◆ Invariant:    Elapsed wins when the cut has both expired and been withdrawn.
                 if (cut.Lapsed(TimeProvider.System.GetElapsedTime(cut.EntryTimestamp))) return Stopped(RecordReadStatus.Expired, RecordFault.None);
                 if (cancellation.IsCancellationRequested) return Stopped(RecordReadStatus.Cancelled, RecordFault.None);
                 if (served >= rows.Length) return new CommandPage(RecordReadStatus.End, RecordFault.None, prefix, NextSequence(), ImmutableArray<RecordedCommand>.Empty);
                 int take = (int)Math.Min(Math.Min((long)maximumFacts, maximumBytes / AssumedRowBytes), rows.Length - served);
-                //◆ The real Record reader answers Refused/Capacity, never Unavailable, when the byte budget
-                //◆  cannot even fit one row.
+                //◆ Meaning:
+                //◆   From:       The first row cannot fit.
+                //◆   Warrants:   The reader refuses with Capacity.
                 if (take <= 0) return Stopped(RecordReadStatus.Refused, RecordFault.Capacity);
                 ImmutableArray<RecordedCommand> page = ImmutableArray.CreateRange(rows.Skip(served).Take(take));
                 served = served + take;
@@ -198,14 +182,10 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             {
                 if (closed) return Stopped(RecordReadStatus.Refused, RecordFault.Invalid);
                 if (maximumFacts <= 0 || maximumBytes <= 0) return Stopped(RecordReadStatus.Refused, RecordFault.Invalid);
-                //◆ Elapsed time is read first, exactly like MonotonicCut.End's own law: a lapsed cut is Expired
-                //◆  even when the caller also withdrew.
                 if (cut.Lapsed(TimeProvider.System.GetElapsedTime(cut.EntryTimestamp))) return Stopped(RecordReadStatus.Expired, RecordFault.None);
                 if (cancellation.IsCancellationRequested) return Stopped(RecordReadStatus.Cancelled, RecordFault.None);
                 if (served >= rows.Length) return new EvidencePage(RecordReadStatus.End, RecordFault.None, prefix, NextSequence(), ImmutableArray<RecordedEvidence>.Empty);
                 int take = (int)Math.Min(Math.Min((long)maximumFacts, maximumBytes / AssumedRowBytes), rows.Length - served);
-                //◆ The real Record reader answers Refused/Capacity, never Unavailable, when the byte budget
-                //◆  cannot even fit one row.
                 if (take <= 0) return Stopped(RecordReadStatus.Refused, RecordFault.Capacity);
                 ImmutableArray<RecordedEvidence> page = ImmutableArray.CreateRange(rows.Skip(served).Take(take));
                 served = served + take;
@@ -218,10 +198,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             { closed = true; return new ReaderCloseAnswer(ReaderCloseStatus.Retired, RecordFault.None); }
         }
 
-        //◆ One Activation row, once, then End: enough for a fold to establish Activation != null and no
-        //◆  Terminal, which is exactly Running. The row's own binding is the exact one ReadSources already
-        //◆  announced for this prefix, never a separate invented execution: a fabricated row naming another
-        //◆  execution is exactly the "generic healthy record" shortcut this double must not take.
+        //◆ Invariant:    The running fallback returns one activation carrying the exact announced binding, then End.
         private sealed class OneActivationReader : ICommandFactReader
         {
             private readonly RecordPrefix prefix;

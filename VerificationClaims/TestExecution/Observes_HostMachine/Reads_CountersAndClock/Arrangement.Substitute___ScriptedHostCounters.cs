@@ -1,4 +1,4 @@
-//◆ Supplies case-selected counter rows, machine/clock readings and optional post-return stimuli.
+//◆ Scope:        Supplies case-selected counter rows, machine/clock readings and optional post-return stimuli.
 //◆ Best-known arts: coherent native-port substitute.
 //◇ Minimal sufficiency: no real machine facts or timing conclusions are invented.
 using System;
@@ -10,10 +10,7 @@ using Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock;
 
 namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 {
-    //◆ one coherent port protocol: each call answers exactly what the case scripted and records that it was
-    //◆  called. AfterReadMachine and AfterReadProcesses run once each call has produced its answer and before it
-    //◆  returns (controlled delivery between the port step and the caller's next step); they never change the answer.
-    //◆  Unit simulation only: no native call is made.
+    //◆ Invariant:    A post-read stimulus runs before return without changing the selected answer.
     internal sealed class ScriptedHostCounters : IHostCounters
     {
         internal CounterSnapshot Machine { get; set; }

@@ -1,4 +1,4 @@
-//◆ Keep delivery, bounded protection, borrowed selection, rolling reclamation and final loss truth in one owner.
+//◆ Scope:        Own frame delivery, bounded protection, selection, rolling reclamation and final loss reporting.
 //◆ Best-known arts: single resource owner; atomic promise/charge; two-phase reclaim with I/O outside the lock.
 //◇ Minimal sufficiency: one charged frame per observation; no pin list, payload copy or reclaim activity.
 using System;
@@ -19,8 +19,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         private readonly ITemporaryFrames _files;
         private readonly FramePoolState _state;
         private readonly IJpegFramingRules _jpeg;
-        //◆ Supplied clock, read only to check whether an original cut has already ended before submitting or
-        //◆  answering.
         private readonly TimeProvider _time;
 
         internal FrameBuffer(ITemporaryFrames files, FramePoolState state, IJpegFramingRules jpeg,
@@ -32,17 +30,20 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             _time = time;
         }
 
-        //◆ Accepted only once this offer's promised retention is established. Count and bytes are reserved
-        //◆  before anything is allocated, the declared length is bounded before the one copy of the bytes, and
-        //◆  that same owned buffer is what the framing rules inspect and what the native write submits.
-        //◆ Outcomes: OverBound is this unit's own capacity or declared-bound refusal; Closed is a pool that is
-        //◆  not admitting this execution, whose own execution cut has ended, or that is retired; Unavailable is
-        //◆  retention that failed or stays unestablished, which includes bytes the framing rules refuse, an
-        //◆  admission mark this pool already holds, and room that no established file removal could free. A
-        //◆  reservation is released only when nothing was submitted: unreturned native work keeps its charge.
-        //◆ One atomic admission covers this whole offer, not only its native write: the framing answer, the
-        //◆  eviction turns, the write and the application of all their results happen inside it, and it ends in
-        //◆  a guaranteed finally. A retirement is therefore never reported while any of that is still to come.
+        //◆ Duty:
+        //◆   Actor:      The frame pool.
+        //◆   Do:         Reserve count and bytes before allocating the bounded copy. Give the same owned buffer to
+        //◆               framing and native storage. Release the reservation only when nothing was submitted.
+        //◆ Invariant:    A whole admitted offer stays active through framing, eviction, native write and settlement,
+        //◆               ending in a guaranteed finally.
+        //◆ Meaning:
+        //◆   From:       Accepted.
+        //◆   Warrants:   Promised frame retention is established.
+        //◆ Meaning:
+        //◆   From:       OverBound, Closed or Unavailable.
+        //◆   Warrants:   OverBound is this pool's capacity or declared-bound refusal. Closed means admission ended.
+        //◆               Unavailable leaves retention unestablished, including framing refusal, a duplicate mark or
+        //◆               failed reclamation.
         public SinkAnswer Offer(FrameOffer offer)
         {
             if (offer == null) return SinkAnswer.Closed;
@@ -61,8 +62,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             if (binding == null || terms == null || offer.Jpeg.IsDefault) return SinkAnswer.Closed;
             if (!string.Equals(binding.ExecutionId, offer.ExecutionId, StringComparison.OrdinalIgnoreCase))
                 return SinkAnswer.Closed;
-            //◆ The local sample point is derived once here and used for every answer about this frame, so the
-            //◆  written reference and any refusal summary state the same rule over the same coordinate.
+            //◆ Invariant:    Use one derived sample point for the reference and any refusal summary for this frame.
             ObservationTime represented = Represented(offer.Source);
             if (offer.Jpeg.Length > terms.MaxJpegBytes)
             {
@@ -74,10 +74,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             SinkAnswer reserved = Reserve(offer, binding, cut);
             if (reserved != SinkAnswer.Accepted)
             {
-                //◆ Only this pool's own capacity refusal of a frame it does not already hold is a loss of that
-                //◆  observation. A duplicate admission mark keeps its own retained frame, and a pool that
-                //◆  stopped admitting is a retirement, not a capacity shortage: neither is tallied, so no
-                //◆  retirement race reaches the final summary, or a consumer's diagnosis, as a capacity loss.
+                //◆ Invariant:    Count capacity loss only for a frame this pool never retained. A duplicate mark or
+                //◆               closed admission is not a lost observation.
                 bool ownCapacity = reserved != SinkAnswer.Closed && !_state.Retains(offer.Sequence);
                 if (ownCapacity)
                     _state.TallyLoss(FrameLossReason.Full, represented, offer.Source, offer.Jpeg.Length);
@@ -104,17 +102,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             }
             if (written == null || written.Standing != FrameWriteStanding.Unfinished)
                 _state.ReleaseReservation(offer.Sequence);
-            //◆ A failed or unfinished write of an admitted offer is always this pool's own storage failure and
-            //◆  never a normal closure, so it is recorded even when a retirement was requested meanwhile: the
-            //◆  native owner is asked to retire only once no admitted offer is acting, so this write cannot
-            //◆  have been refused merely because that request arrived.
+            //◆ Invariant:    An admitted offer's failed or unfinished native write is a storage loss even if retirement
+            //◆               was requested. Native retirement waits for the whole offer to end.
             _state.TallyLoss(FrameLossReason.WriteFailed, represented, offer.Source, bytes.Length);
             return SinkAnswer.Unavailable;
         }
 
-        //◆ Binds this pool to exactly one accepted execution, its frozen capture terms and the execution's own
-        //◆  cut. Protected means this pool is admitting that execution; a second begin, an activation without
-        //◆  frozen capture terms, or a begin after retirement is Refused.
+        //◆ Invariant:    Bind once to the accepted execution, frozen terms and execution cut. Refuse a repeat begin,
+        //◆               missing terms or retirement.
         public ProtectionAnswer Begin(ActivationSnapshot activation, MonotonicCut executionCut)
         {
             if (activation == null || activation.Binding == null || activation.Policy == null
@@ -125,17 +120,15 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return new ProtectionAnswer(ProtectionStanding.Protected, null);
         }
 
-        //◆ Holds one active extent for this authored command: while it stands, every frame whose represented
-        //◆  sample point lies in [From, From+Cap] of the extent's own clock domain survives rolling eviction
-        //◆  and is what a window may borrow, frames admitted after this call included. Protected means it
-        //◆  stands.
-        //◆ Refused: a second extent for the same command, a missing coordinate or domain, a cap no tick
-        //◆  coordinate can carry, a span above the frozen ceiling of LeadIn plus the active maximum, or one
-        //◆  beyond MaxWindows outstanding extents. A refusal holds nothing new, so every standing extent keeps
-        //◆  protecting exactly what it did, and the unprotected span is then honestly unknown: a later window
-        //◆  over it is Unresolved rather than an empty answer.
-        //◇ The ceiling is the frozen terms' own total, not a second copy of the window rule's
-        //◇ min(lineTimeout, active maximum) arithmetic, which stays with its owner.
+        //◆ Invariant:    One bounded active extent per authored command protects all comparable represented sample
+        //◆               points it covers, including later frames.
+        //◆ Meaning:
+        //◆   From:       Refused protection.
+        //◆   Warrants:   Nothing new is held and existing protection is unchanged. Refusal includes a duplicate,
+        //◆               missing or unrepresentable extent, or a frozen duration or count limit.
+        //◆ Scope:
+        //◆   Owns:       Check the frozen total duration ceiling.
+        //◆   Excludes:   Line timeout arithmetic belongs to the window rule.
         public ProtectionAnswer Protect(CommandReference command, ProtectionSpec protection)
         {
             string key = Key(command);
@@ -157,15 +150,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return new ProtectionAnswer(ProtectionStanding.Protected, null);
         }
 
-        //◆ Retains exactly the accepted membership. Protected means every named frame is now an accepted
-        //◆  promise that no capacity policy may evict; each stays the one retained reference and the one charge
-        //◆  it already is, so a frame accepted by several windows or stills is neither copied nor charged
-        //◆  again. All or nothing: an unestablished membership, or a frame this pool does not retain, is
-        //◆  Refused and promises nothing.
-        //◆ Omission is not rejection: a frame this call leaves out keeps whatever standing extent covers it and
-        //◆  loses nothing here, so unknown acceptance is never cleared by an incomplete membership.
-        //◆ Excludes: the window or still identity that accepted these frames stays with the caller's own
-        //◆  record. This unit protects physical frames and holds no identity of its consumers' evidence.
+        //◆ Invariant:    Promise all named retained frames or none. A frame shared across memberships retains one
+        //◆               reference and charge. Omitting a frame changes neither standing protection nor unknown
+        //◆               acceptance.
+        //◆ Scope:
+        //◆   Owns:       The exact accepted physical membership.
+        //◆   Excludes:   Window or still identity stays with its record.
         public ProtectionAnswer MarkPromised(ImmutableArray<FrameReference> acceptedFrames)
         {
             if (acceptedFrames.IsDefault) return Refused("the accepted membership is unestablished");
@@ -186,7 +176,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             _state.ReleaseOptional(frames);
         }
 
-        //◆ Hold this boundary's exact extent unless eviction is already closed.
+        //◆ Invariant:    Hold the exact boundary extent while eviction remains open.
         public ProtectionAnswer ProtectBoundary(string windowId, WindowDecision extent)
         {
             CaptureTerms terms = _state.Terms;
@@ -210,13 +200,13 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return EndProtection(string.IsNullOrEmpty(windowId) ? null : "boundary:" + windowId, standing);
         }
 
-        //◆ The caller declares how the protected line ended, and the answer repeats that standing. Unresolved
-        //◆  keeps the extent standing, because Record acceptance that is unknown must stay protected. Released
-        //◆  and Selected are positive resolutions and drop it: nothing was requested or the membership was
-        //◆  already promised, so frames this pool does not hold as accepted promises become reclaimable.
-        //◆  Protected and Refused are not endings, and a command holding no active extent is Refused.
-        //◆ Precondition: the accepted promise for this command's frames precedes this call. Ending an extent
-        //◆  ends the borrowing that let them be selected, and this unit cannot observe a caller that ends first.
+        //◆ Precondition:
+        //◆   Requires:   Establish the frame promise before declaring the extent Selected.
+        //◆   By:         The caller.
+        //◆ Meaning:
+        //◆   From:       An extent ending.
+        //◆   Warrants:   Unresolved preserves protection. Released and Selected are positive endings that free
+        //◆               unpromised frames. An absent extent or a non-ending standing is Refused.
         public ProtectionAnswer EndProtection(CommandReference command, ProtectionStanding standing)
         {
             return EndProtection(Key(command), standing);
@@ -233,20 +223,21 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return new ProtectionAnswer(standing, null);
         }
 
-        //◆ One window's membership, borrowed from the retained frames only: those admitted up to and including
-        //◆  the frozen admission mark whose represented sample point lies inside the extent, in admission order
-        //◆  and only in the extent's own clock domain. Before this pool's native custody has actually ended a
-        //◆  frame is borrowable only while it is an accepted promise or a standing protection covers it, so a
-        //◆  narrower protection yields the covered membership and the uncovered portions are declared missing.
-        //◆  Once that custody has actually ended nothing can be admitted or evicted, so the answer is the
-        //◆  stable final membership and needs no extent or command at all.
-        //◆ Unresolved means nothing was established: a decision that is not a Window, a missing or mismatched
-        //◆  coordinate, an extent that ends before it begins, an unestablished admission mark, a pool never
-        //◆  begun, a cut that has ended, or, before retirement, no standing extent covering any of this window.
-        //◆  It carries missing frames and missing extents, never a healthy empty selection, and no reason:
-        //◆  WindowFrames has no reason field, so the caller's own gap fact owns why.
-        //◆ Selecting borrows and pins nothing: the caller keeps its extent until MarkPromised settles the
-        //◆  membership, which is what protects an unknown Record outcome.
+        //◆ Invariant:    Borrow retained frames up to the frozen admission mark in admission order and the window's own
+        //◆               clock domain. Before native custody ends, a frame needs an accepted promise or standing
+        //◆               protection.
+        //◆ Meaning:
+        //◆   From:       The selection before retirement.
+        //◆   Warrants:   A narrower standing extent yields its available membership and declares uncovered portions
+        //◆               missing. With no standing coverage, or an invalid request, absent mark, unstarted pool or
+        //◆               ended cut, Unresolved establishes neither frames nor extents.
+        //◆ Meaning:
+        //◆   From:       Selection after actual retirement.
+        //◆   Warrants:   The final stable membership can be read without a command or protection.
+        //◆ Duty:
+        //◆   Actor:      The caller.
+        //◆   Do:         Keep the extent through MarkPromised. Selection only borrows and does not pin; the caller's
+        //◆               gap owns the reason for an unresolved selection.
         public WindowFrames Select(WindowDecision window, long admissionMark, MonotonicCut cut,
             CancellationToken cancellation)
         {
@@ -267,17 +258,15 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return new WindowFrames(ProtectionStanding.Selected, frames, Missing(window, frames, truncated));
         }
 
-        //◆ Admission closes first. Then this pool's own admitted offers must have ended before the native owner
-        //◆  is asked to retire at all: an admitted offer still has its framing answer, its write and the
-        //◆  application of those results to come, and none of that may land after a reported retirement.
-        //◆  Retired therefore requires both ownerships ended, the native custody as its owner reports it and
-        //◆  this pool's whole-offer activity; anything else is Owed with that fact.
-        //◆ This call waits for nothing and joins nothing, exactly as before: a lapsed cut, a withdrawn caller
-        //◆  or a requested stop bounds a wait, never the custody, and a later call answers Retired once the
-        //◆  offer and the native work have actually ended.
-        //◇ Not asking the native owner to retire while an offer acts is also what keeps a failed write honest:
-        //◇ a write of an admitted offer can never be refused merely because retirement was requested, so a
-        //◇ normal closure is never recorded as a storage failure.
+        //◆ Duty:
+        //◆   Actor:      The pool.
+        //◆   Do:         Close admission and answer Owed while any whole offer acts. Ask for native retirement only
+        //◆               after those offers end. Report Retired only after the native owner also establishes its end.
+        //◆ Invariant:    Finish joins nothing. An expired cut or withdrawal bounds observation without discarding
+        //◆               active custody.
+        //◇ Reason:
+        //◇   Choice:     Keep the native owner available while an admitted offer acts.
+        //◇   Because:    A normal retirement request cannot make its unfinished write look like a storage refusal.
         public CaptureAnswer Finish(MonotonicCut cut, CancellationToken cancellation)
         {
             _state.LatchClosed();
@@ -290,18 +279,15 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return ended;
         }
 
-        //◆ This execution's own final temporary-storage losses, as the retirement contract states: missing
-        //◆  until that custody has actually ended, then the fixed tally of what was actually refused. Only a
-        //◆  refusal of an observation this pool never retained appears; ordinary rolling eviction, an owed
-        //◆  removal and expected cleanup are not losses, and no frame nobody offered is counted.
         public ImmutableArray<FrameLoss> ReadLosses()
         {
             return _state.ReadLosses();
         }
 
-        //◆ Only after this pool's own native retirement: while a frame write may still be acting, no deletion
-        //◆  is authorized and the answer stays Owed. The caller supplies the exact promised membership to
-        //◆  retain; this unit decides none of it and never removes a folder.
+        //◆ Precondition:
+        //◆   Requires:   Establish actual native retirement and supply exact promised membership before selective
+        //◆               cleanup.
+        //◆   By:         The caller.
         public CaptureAnswer RemoveUnpromisedFrames(ActivationSnapshot activation,
             ImmutableArray<FrameReference> promised,
             MonotonicCut cut, CancellationToken cancellation)
@@ -312,23 +298,17 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return _files.RemoveUnpromised(activation, promised, cut, cancellation);
         }
 
-        //◆ Reserves this offer's count and bytes before anything is allocated, making room by rolling eviction
-        //◆  of one unpromised frame at a time: the pool chooses that frame atomically and the removal of its
-        //◆  own file is submitted to the native owner outside the pool monitor. Only an established removal
-        //◆  frees that frame's charge and lets the reservation be tried again, so an unestablished removal can
-        //◆  never turn into capacity and the frame's custody keeps counting against the same bound.
-        //◆ A removal this pool already owes is retried first, with that same exact frame, before anything
-        //◆  further is chosen: deleting that previously owned candidate again is idempotent, so its capacity is
-        //◆  recoverable rather than monotonically lost. The retry happens only on a later offer that needs the
-        //◆  room, never on a loop or a background activity of its own, and it is bound by the execution cut
-        //◆  this offer has just rechecked, the only cut the sink contract supplies.
-        //◆ Accepted means the reservation stands. A duplicate admission mark is Unavailable before any frame is
-        //◆  chosen, so a repeated offer evicts nothing; an unestablished removal is Unavailable; nothing
-        //◆  evictable is OverBound; a pool that stopped admitting meanwhile is Closed.
-        //◇ Each turn either answers or removes one frame of a finite retained set, so the loop is bounded by
-        //◇ the actually evictable frames and the steady state is one removal per accepted frame. No folder is
-        //◇ enumerated here: the whole-folder sweep keeps only a caller's promised set and would refuse while
-        //◇ native work acts, so it can neither run during capture nor spare an uncertain frame.
+        //◆ Duty:
+        //◆   Actor:      The pool.
+        //◆   Do:         Reserve before allocation. Retry the exact owed removal first, then atomically select an
+        //◆               unpromised frame if necessary. Submit removal outside the monitor under the execution cut and
+        //◆               free the charge only on established absence.
+        //◆ Invariant:    Room-making is bounded by evictable frames. Retry occurs only on a later offer needing room,
+        //◆               without whole-folder enumeration.
+        //◆ Meaning:
+        //◆   From:       The reservation answer.
+        //◆   Warrants:   Accepted holds the charge. Duplicate admission or unestablished removal is Unavailable. No
+        //◆               evictable frame is OverBound. Closed admission is Closed.
         private SinkAnswer Reserve(FrameOffer offer, ExecutionBinding binding, MonotonicCut cut)
         {
             while (!_state.TryReserve(offer))
@@ -340,26 +320,24 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                 CaptureAnswer removed = _files.Remove(binding, evicting, cut, CancellationToken.None);
                 bool established = removed != null && removed.Standing == CaptureStanding.Retired;
                 _state.SettleEviction(evicting, established);
-                //◆ The port's own closure evidence decides this, never a guess about timing: a removal refused
-                //◆  because this execution's frames are retired is a closed pool, answered Closed and tallied
-                //◆  as nothing, which also covers a closure that arrives after the candidate was handed over.
-                //◆  Any other unestablished removal is this pool's own capacity still unfreed.
+                //◆ Meaning:
+                //◆   From:       A native removal refused because custody already retired.
+                //◆   Warrants:   The pool is Closed and no loss is tallied. Other unestablished removals keep their
+                //◆               charge.
                 if (removed != null && removed.Fault == RecordFault.Closed) return SinkAnswer.Closed;
                 if (!established) return SinkAnswer.Unavailable;
             }
             return SinkAnswer.Accepted;
         }
 
-        //◆ What this window could not safely borrow is declared, and each reason says exactly that and no more:
-        //◆  a selection with nothing in it misses the whole extent, and one with frames misses the part before
-        //◆  its first and after its last. The same wording is therefore true whether no frame was admitted
-        //◆  there or one was admitted and no standing extent covered it, so a clipped protection needs no
-        //◆  second rule and this unit forms no interval union. These reasons reach a consumer's own gap
-        //◆  diagnosis, so none of them claims an absence that was never observed. A frame omitted by this
-        //◆  window's own frame bound ends the declared coverage at the last borrowed frame.
-        //◇ A retained frame outside the covered portion is deliberately declared unborrowable: nothing protects
-        //◇ it, so it may be reclaimed at any moment before the caller's record append and cannot be promised,
-        //◇ even while its bytes are still on disk.
+        //◆ Meaning:
+        //◆   From:       The declared missing extents.
+        //◆   Warrants:   No selection misses the whole request. Otherwise report uncovered prefix and suffix, including
+        //◆               a suffix omitted by the frame limit.
+        //◆   Excludes:   An inference that frames were never admitted or that bytes are absent.
+        //◇ Reason:
+        //◇   Choice:     Exclude retained frames that the selection cannot safely borrow.
+        //◇   Because:    An unprotected unpromised frame can be reclaimed before Record accepts it.
         private static ImmutableArray<MissingExtent> Missing(WindowDecision window,
             ImmutableArray<FrameReference> frames, bool truncated)
         {
@@ -393,9 +371,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return ImmutableArray.Create(exact);
         }
 
-        //◆ This frame's own local sample point: the receipt tick becomes the known source tick in the same
-        //◆  domain and precision, as a point, and no UTC is claimed for it. The offer's original tuple is never
-        //◆  altered, so the image's own provenance, which may be old or unknown, travels separately.
+        //◆ Invariant:    Derive the represented point from receipt time in the same domain and precision, with UTC
+        //◆               unestablished. Keep the original image provenance separately.
         private static ObservationTime Represented(ObservationTime source)
         {
             if (source == null) return null;
@@ -404,7 +381,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                 source.Precision);
         }
 
-        //◆ The command's own identity is the protection key; this unit mints no second identifier.
         private static string Key(CommandReference command)
         {
             if (command == null || string.IsNullOrEmpty(command.ExecutionId)
@@ -412,8 +388,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return "command:" + command.ExecutionId + "/" + command.AdmissionId;
         }
 
-        //◆ An admitted offer has not returned, so this pool's own custody is owed whatever the native owner
-        //◆  would answer; Busy is that same unreturned-work fault the native custody reports.
         private static CaptureAnswer StillOffering()
         {
             return new CaptureAnswer(CaptureStanding.Owed, null, RecordFault.Busy,

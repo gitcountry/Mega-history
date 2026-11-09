@@ -1,4 +1,4 @@
-//◆ Owns launch-case clocks, held wake/disposal, callers and drain after assertion failure.
+//◆ Scope:        Owns launch-case clocks, held wake/disposal, callers and drain after assertion failure.
 //◆ Best-known arts: failure-safe resource ownership; independent joins.
 //◇ Minimal sufficiency: one case lifetime; no shared live launch state.
 using System;

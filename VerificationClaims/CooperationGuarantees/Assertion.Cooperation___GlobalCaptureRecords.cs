@@ -1,4 +1,4 @@
-//◆ Declares a global boundary cause's reference survives the actual producer, the durable v2 Record and Review.
+//◆ Scope:        Checks durable attribution from real Capture through Record to public Review.
 //◆ Best-known arts: public-box composition; end-to-end attribution proof; controlled external ports.
 //◇ Minimal sufficiency: the real Capture box plus the real Record and Review boxes; no fabricated video job.
 using System.Threading;
@@ -13,26 +13,19 @@ using Xunit;
 
 namespace Mega.Tests.CooperationGuarantees
 {
-    //◆ Proof scope: this case composes the real public CaptureBox over controlled local stand-ins for the
-    //◆  ports Capture receives from elsewhere (the browser frame stream, host observation, owned-process read
-    //◆  and JPEG framing), so no browser, sampler or native media qualification is claimed. The pool, the
-    //◆  resource series state, the pure window rules, the actual Capture lifecycle and the actual durable
-    //◆  Record and Review boxes are all real.
-    //◆ The real resource series arms a real background timer at its own frozen cadence; this scenario does
-    //◆  not claim it cannot wake before StopCaptureSources runs, only that its own local host/owned-process
-    //◆  stand-ins answer a legitimate wake truthfully (an honest Unavailable/null reading, never a fabricated
-    //◆  one), so this case's own video-item assertions below are unaffected whichever way that race lands.
-    //◇ Capture's own pending-state, protocol and pure-rule units already have their own proofs; this case
-    //◇ proves only that the public CaptureBox wires them to one real producer whose appended reference a
-    //◇ fresh public Review composition, reading durable bytes after a close, still retains.
+    //◆ Scope:
+    //◆   Owns:       Exercises real Capture, frame pool, resource-series state and window rules, with real Record and
+    //◆               Review.
+    //◆   Excludes:   Controls external frame, host, process and framing ports. No native browser, resource measurement
+    //◆               or qualified media is claimed.
     public sealed class GlobalCaptureRecordsCooperationTest
     {
         [Fact]
         public void RecordExecutionBoundary_ThroughTheActualCaptureBoxPersistsAndIsRetainedByReview()
         {
-            //◆ The recorded cause and the window's own reference are the SAME identity: the one established
-            //◆  link for footage belonging to no command. The actual producer's own window claims this single
-            //◆  recorded cause, so it counts once as expected and pending until its video work settles.
+            //◆ Meaning:
+            //◆   From:       A window naming the same recorded global cause.
+            //◆   Warrants:   The cause and window count once, pending video work.
             CoverageItem matched = RunScenario("global-capture-matched", "lc-global-coop-matched",
                 "lc-global-coop-matched", out _);
             Assert.Equal(1, matched.Expected);
@@ -41,10 +34,9 @@ namespace Mega.Tests.CooperationGuarantees
             Assert.Equal(1, matched.Pending);
             Assert.Equal(CoverageStanding.Pending, matched.Standing);
 
-            //◆ The SAME shape, except the actual producer's own window references a DIFFERENT recorded cause:
-            //◆  the recorded one stays its own absent footage (never borrowed by class or time) and the
-            //◆  window naming the other event counts separately. Had the real Record/Review path dropped or
-            //◆  blanked the window's own reference, both legs would read identically; they do not.
+            //◆ Meaning:
+            //◆   From:       A window naming a different cause.
+            //◆   Warrants:   The original cause stays missing and the other window counts separately.
             CoverageItem foreign = RunScenario("global-capture-foreign", "lc-global-coop-recorded",
                 "lc-global-coop-elsewhere", out EvidenceCompleteness foreignOverall);
             Assert.Equal(2, foreign.Expected);
@@ -54,11 +46,10 @@ namespace Mega.Tests.CooperationGuarantees
             Assert.Equal(CoverageStanding.Missing, foreign.Standing);
             Assert.Equal(EvidenceCompleteness.Degraded, foreignOverall);
 
-            //◆ The honest differentiation this scope can make without processing: the actual causal match
-            //◆  changes the expected count (1 against 2) and the missing count (0 against 1), because only a
-            //◆  reader that actually matched the window's durable reference to its cause folds them into one.
-            //◆  A completed-video verdict (Missing turning Complete) needs an actual qualified job output,
-            //◆  which this scope never fakes and leaves an explicitly separate, still-owed proof.
+            //◆ Meaning:
+            //◆   From:       Matched and mismatched references reread through public Review.
+            //◆   Warrants:   The expected count changes from one to two and the missing count from zero to one.
+            //◆   Excludes:   A qualified-media verdict needs a separate completed-job witness.
             Assert.NotEqual(matched.Expected, foreign.Expected);
             Assert.NotEqual(matched.Missing, foreign.Missing);
         }
@@ -70,12 +61,6 @@ namespace Mega.Tests.CooperationGuarantees
                 out _, true);
         }
 
-        //◆ One real execution: a frozen video promise for the timeout class, one recorded lifecycle cause, the
-        //◆  real public CaptureBox over controlled outside ports, the actual producer's StopCaptureSources then
-        //◆  RecordExecutionBoundary then RetireCapture (Lifecycle's own documented ordering, with a FRESH cut
-        //◆  for the boundary rather than the already-spent execution cut), then the real public Review over
-        //◆  the closed, durable record. Capture's own sources are always retired, even on a failed assertion,
-        //◆  so no owned timer or folder is left behind.
         private static CoverageItem RunScenario(string caseName, string recordedCauseIdentity,
             string producedCauseIdentity, out EvidenceCompleteness overall, bool conflict = false)
         {
@@ -124,12 +109,13 @@ namespace Mega.Tests.CooperationGuarantees
                 try
                 {
                     ObservationTime cutoff = c.Observed(80000000L);
-                    //◆ Lifecycle's own documented caller obligation for a deadline: the nonblocking stop
-                    //◆  first, then this boundary, then retirement.
+                    //◆ Duty:
+                    //◆   Actor:      The lifecycle caller
+                    //◆   Do:         Request nonblocking stop, record the boundary, then retire Capture.
                     CaptureAnswer stopped = offer.Control.StopCaptureSources(cutoff);
                     Assert.Equal(CaptureStanding.StopRequested, stopped.Standing);
 
-                    //◆ A fresh recording cut, never the execution cut StartCapture already spent.
+                    //◆ Precondition: Use a fresh boundary-recording cut after the execution cut is spent.
                     CaptureAnswer boundary = offer.Control.RecordExecutionBoundary(producedCause, c.Cut(),
                         CancellationToken.None);
                     Assert.True(boundary != null && boundary.Standing == CaptureStanding.Recorded,
@@ -152,9 +138,10 @@ namespace Mega.Tests.CooperationGuarantees
                 }
                 finally
                 {
-                    //◆ A failed assertion above must not leave this execution's own real sources (its sample
-                    //◆  timer, its pool) unretired: best-effort retirement here, swallowing its own failure so
-                    //◆  the real primary assertion failure above still travels unobscured.
+                    //◆ Duty:
+                    //◆   Actor:      The case
+                    //◆   Do:         Attempt source retirement on assertion failure without obscuring the original
+                    //◆               failure.
                     if (!retired)
                     {
                         try { offer.Control.StopCaptureSources(c.Observed(89999999L)); } catch { }
@@ -170,7 +157,7 @@ namespace Mega.Tests.CooperationGuarantees
                     }
                 }
 
-                //◆ Close before reading, so the review reads durable v2 bytes rather than a live writer's tail.
+                //◆ Precondition: Close the fresh V7 Commands and Evidence streams before Review reads the durable pair.
                 RecordCloseAnswer closed = facts.Control.Close(c.Cut(), CancellationToken.None);
                 Assert.True(closed.CommandsClosed, "the Commands stream was not closed: " + closed.Fault);
                 Assert.True(closed.EvidenceClosed, "the Evidence stream was not closed: " + closed.Fault);
@@ -200,16 +187,12 @@ namespace Mega.Tests.CooperationGuarantees
                     if (item.Source == EvidenceSourceKind.FailureVideo) video = item;
                 Assert.NotNull(video);
                 Assert.Equal(TriggerClass.ExecutionTimeout, video.TriggerClass);
-                //◆ Qualified-media acceptance is explicitly owed, not exercised: no QualifiedArtifact and no
-                //◆  JobProgress were ever recorded, so a Complete standing here would be a fabricated claim.
                 Assert.Equal(0, video.Present);
             });
             overall = overallAnswer;
             return video;
         }
 
-        //◆ Same expectation as the existing read-selection coverage: the operation and the record's own answer
-        //◆  named, so one of several committed writes failing says which it was.
         private static void Committed(string operation, FactWriteAnswer write)
         {
             Assert.True(write != null && write.Status == FactWriteStatus.Committed,

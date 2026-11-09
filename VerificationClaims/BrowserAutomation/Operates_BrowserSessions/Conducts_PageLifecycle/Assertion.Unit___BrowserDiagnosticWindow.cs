@@ -1,4 +1,4 @@
-//◆ Tests finite HTTP diagnostic admission with controlled inputs.
+//◆ Scope:        Check independent HTTP and console diagnostic budgets with controlled inputs.
 //◆ Best-known arts: boundary-value testing; explicit scope limits.
 //◇ Minimal sufficiency: No SDK, browser or HTTP-server claim is made.
 using Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle;
@@ -98,7 +98,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.True(after.Exact);
             window.Reset();
             Assert.True(window.Admit(true, 500, false, 80));
-            //◆ already-returned snapshots remain unchanged.
             Assert.Equal(2, after.Dropped);
             Assert.Equal(0, window.Read().Dropped);
             var next = new BrowserDiagnosticWindow(128, 100, 20);

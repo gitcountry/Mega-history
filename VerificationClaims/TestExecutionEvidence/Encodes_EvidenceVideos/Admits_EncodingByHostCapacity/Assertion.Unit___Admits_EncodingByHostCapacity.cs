@@ -1,4 +1,4 @@
-//◆ Checks start/continue/pause/defer decisions through the unit's real offer on supplied samples.
+//◆ Scope:        Checks start/continue/pause/defer decisions through the unit's real offer on supplied samples.
 //◆ Best-known arts: decision-table tests; independently written expected outcomes.
 //◇ Minimal sufficiency: controlled inputs prove policy, not real machine capacity.
 using System;
@@ -12,10 +12,10 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHostCapacity
 {
-    //◇ Controlled interval inputs (BUILD-PLAYBOOK.md, Test design standards S6): each sample is a value
-    //◇  whose CPU share stands for one real H1 interval. The expected rows are literal, never computed by
-    //◇  the subject's comparisons. Terms are start below 50, pause at 80 unless a case names others; max
-    //◇  output 1000 bytes.
+    //◇ Reason:
+    //◇   Choice:     Use controlled H1 interval samples and literal expected decisions under the test-design standards.
+    //◇   Because:    They discriminate threshold policy independently of the subject's own comparisons. The samples
+    //◇               stand in for measured intervals.
     public sealed class Admits_EncodingByHostCapacityUnitTest
     {
         private const long MaxOutput = 1000;
@@ -61,7 +61,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_Encodin
                 AssertDecision(AdmissionDecisionKind.Defer, VideoPendingReason.Unknown, null, Terms, MaxOutput, running);
                 AssertDecision(AdmissionDecisionKind.Defer, VideoPendingReason.Unknown, Sample(Cpu(10.0), Known(5000)), null, MaxOutput, running);
                 AssertDecision(AdmissionDecisionKind.Defer, VideoPendingReason.Unknown, Sample(Cpu(10.0), Known(5000)), Terms, -1, running);
-                //◇ an unknown CPU is not overruled by a short disk: unknown is answered first.
                 AssertDecision(AdmissionDecisionKind.Defer, VideoPendingReason.Unknown, Sample(new Measured<double>(Disposition.Unavailable, 0.0), Known(0)), Terms, MaxOutput, running);
             }
         }

@@ -1,4 +1,4 @@
-//◆ Closed typed values of the real producer shapes this unit receives: identities, admissions, results and facts.
+//◆ Scope:        Supplies typed producer values for lifecycle identity, admission, observations and facts.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -18,8 +18,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal const string ActivationId = "activation-mi31";
         internal static readonly DateTimeOffset Birth = new DateTimeOffset(2026, 10, 31, 17, 0, 0, TimeSpan.Zero);
 
-        //◆ A persisted observation at one persisted 100 ns coordinate of this domain. Its ticks are deliberately
-        //◆ not the raw TimeProvider units a MonotonicCut carries.
+        //◆ Invariant:    Persisted observation uses 100 ns coordinates rather than raw cut units.
         internal static ObservationTime At(long receiptTick)
         {
             DateTimeOffset utc = Birth.AddTicks(receiptTick);
@@ -27,7 +26,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 TimeShape.Point, TimeSpan.Zero);
         }
 
-        //◆ The same observation with its producing clock domain unestablished; no domain is substituted.
+        //◆ Invariant:    An unestablished producer domain stays absent.
         internal static ObservationTime AtWithoutDomain(long receiptTick)
         {
             DateTimeOffset utc = Birth.AddTicks(receiptTick);
@@ -53,8 +52,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal static ExternalReferences References()
         { return new ExternalReferences("run-1", "test-1", "attempt-1"); }
 
-        //◆ The activation an accepted Activate would have retained. Its armed coordinate is a persisted receipt
-        //◆ tick of this domain, never the raw TimeProvider timestamp the live cut carries.
+        //◆ Invariant:    The activation snapshot records the persisted receipt coordinate rather than the process-local
+        //◆               timestamp.
         internal static ActivationSnapshot Activation(long armedReceiptTick, TimeSpan duration,
             int softFailureMaximum)
         {
@@ -67,7 +66,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 "meaning-digest-1");
         }
 
-        //◆ A durable activation header of another invocation and another clock domain: historical evidence only.
+        //◆ Meaning:
+        //◆   From:       A different invocation's durable header.
+        //◆   Warrants:   Historical evidence.
+        //◆   Excludes:   Live authority.
         internal static ActivationSnapshot ForeignDurableActivation(long armedReceiptTick, TimeSpan duration)
         {
             ExecutionBinding binding = new ExecutionBinding(Root(), "exec-historical", "activation-historical");
@@ -83,8 +85,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 1, "meaning-digest-historical");
         }
 
-        //◆ One browser loss exactly as the browser reports it: its own sequence, received and source times, the
-        //◆ exact participant birth identity, the session it concerns and the closure context it was received in.
+        //◆ Invariant:    Keep exact loss sequence, times, participant birth, session and closure context.
         internal static BrowserLoss Loss(long sequence, BrowserLossKind kind, int pid, long receiptTick,
             string sessionId, int occurrence)
         {
@@ -93,9 +94,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 At(receiptTick + 5), ClosureScope.None, null, null);
         }
 
-        //◆ A resolved policy whose only term is one per-run BrowserDiagnostics obligation at the given
-        //◆ requirement. It is the activation's own frozen policy, which is the only place a diagnostics gap may
-        //◆ take its requirement from.
+        //◆ Invariant:    The given BrowserDiagnostics requirement comes from this per-run frozen policy.
         internal static PolicyResolutionResult DiagnosticsPolicy(EvidenceRequirement requirement)
         {
             return new PolicyResolutionResult(PolicyResolutionStatus.Resolved, "policy-digest-1",
@@ -105,9 +104,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 InvalidSettingsReason.None);
         }
 
-        //◆ A resolved policy whose admission terms carry this worker idle linger and no evidence obligation. It
-        //◆ is the only place an activation's frozen idle bound can come from, and a case reads the value back
-        //◆ from the activation rather than from this argument.
+        //◆ Invariant:    Freeze the supplied worker idle linger in policy admission terms and read it back from
+        //◆               activation.
         internal static PolicyResolutionResult AdmissionPolicy(TimeSpan workerIdleBound)
         {
             return new PolicyResolutionResult(PolicyResolutionStatus.Resolved, "policy-digest-admission",
@@ -116,9 +114,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 InvalidSettingsReason.None);
         }
 
-        //◆ One console or page-error callback exactly as the browser reports it: the producer's own sequence over
-        //◆ all of its pages, the exact session (id and occurrence) whose page produced it, and the receipt
-        //◆ reading of the observer that took it. No command is named, because none owns it.
+        //◆ Invariant:    A diagnostic event keeps exact producer sequence, session occurrence and receipt, with no
+        //◆               command owner.
         internal static SessionDiagnosticEvent Diagnostic(long sequence, string sessionId, int occurrence,
             string kind, string message, long receiptTick)
         {
@@ -146,8 +143,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal static ObservedSession Session(string sessionId, int occurrence)
         { return new ObservedSession(sessionId, occurrence); }
 
-        //◆ Provider facts exactly as a line supplies them; a read-only or definite pre-dispatch result carries no
-        //◆ issuance, so no attempt identity is present to fabricate.
+        //◆ Invariant:    Read-only and definite pre-dispatch results do not invent an attempt identity.
         internal static CommandObservations Observations(string providerCode, long observedTick,
             ObservedSession session, bool completionObserved)
         {
@@ -160,7 +156,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal static ObjectiveResult Result(ObjectiveResultKind kind, CommandObservations observations)
         { return new ObjectiveResult(kind, observations); }
 
-        //◆ The capture closure a retiring capture owner answers with, as the handoff must carry it.
         internal static CaptureClosure CaptureClosed(long cutoffReceiptTick)
         {
             return new CaptureClosure("capture-closed", 1, At(cutoffReceiptTick), CaptureClosureReason.Deadline,

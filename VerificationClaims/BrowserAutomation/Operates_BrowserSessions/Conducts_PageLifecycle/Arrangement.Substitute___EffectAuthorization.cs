@@ -1,4 +1,4 @@
-//◆ Records issuance, scripts status and compares actual binding with admitted meaning.
+//◆ Scope:        Record issuance, script standing and compare actual binding with admitted meaning.
 //◆ Best-known arts: recording test double; semantic argument checking.
 //◇ Minimal sufficiency: One scripted authorization port avoids durable issuance setup.
 using System;
@@ -9,8 +9,8 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    //◆ Scripted Unit port, not the real record gate. Refuse mismatched actual binding;
-    //◆ only FreshIssued/ExistingIssuance return the candidate's effect identity.
+    //◆ Invariant:    The scripted Unit port refuses a mismatched binding. Only FreshIssued and ExistingIssuance return
+    //◆               the candidate effect identity.
     internal sealed class ScriptedEffectAuthorization : IEffectAuthorization
     {
         private readonly object _gate = new object();

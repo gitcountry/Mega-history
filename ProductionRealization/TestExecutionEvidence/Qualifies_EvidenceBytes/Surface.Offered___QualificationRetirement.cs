@@ -1,4 +1,4 @@
-//◆ Observe actual qualification-reader and native-decoder retirement.
+//◆ Scope:        Observe actual qualification-reader and native-decoder retirement.
 //◆ Best-known arts: resource ownership; explicit shutdown.
 //◇ Minimal sufficiency: one retirement prevents timed-out native work becoming false cleanup.
 using System.Threading;
@@ -8,16 +8,35 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
 {
     public interface IQualificationRetirement
     {
-        //◆ from the first call no new decode starts (QualifyRepresentation then answers Unavailable, never
-        //◆  Qualified and never a representation defect). Retired only after any held decode returned and its native
-        //◆  context was torn down on its own thread; Owed while one still acts (the caller already had its bounded
-        //◆  Unfinished or Busy); Expired when the cut lapsed before either could be established. A later call answers
-        //◆  Retired once the held decode has returned and its context was torn down (Owed then Retired is the healthy
-        //◆  progression); an Owed answer is never upgraded without that; repeated calls are safe.
-        //◆ Failed is reported only once the decode owner has joined and native custody is still held after an
-        //◆  unsuccessful release; a later call still checks its own fresh cut and token for expiry or withdrawal
-        //◆  before reporting that standing.
-        //◆ Whether a platform decode can stay stuck permanently is an owed real-provider observation, not a promise.
+        //◆ Duty:
+        //◆   Actor:      The qualification owner.
+        //◆   Do:         Prevent every new decode from starting from the first retirement call. Later qualification
+        //◆               calls answer Unavailable.
+        //◆ Meaning:
+        //◆   From:       Retired.
+        //◆   Warrants:   Any held decode has returned and its native context was torn down on its own thread.
+        //◆   Excludes:   Treating an earlier Owed answer as completion without an observed join.
+        //◆ Meaning:
+        //◆   From:       Owed.
+        //◆   Warrants:   A decode still acts after the caller's bounded observation.
+        //◆ Meaning:
+        //◆   From:       Expired.
+        //◆   Warrants:   The cut lapsed before Owed or Retired could be established.
+        //◆ Meaning:
+        //◆   From:       Failed.
+        //◆   Warrants:   The decode owner joined and an unsuccessful release left native custody held.
+        //◆ Duty:
+        //◆   When:       A caller repeats retirement after Failed.
+        //◆   Actor:      The qualification owner.
+        //◆   Do:         Check the fresh cut and token before reporting Failed again.
+        //◆ Duty:
+        //◆   When:       A caller repeats retirement after Owed.
+        //◆   Actor:      The qualification owner.
+        //◆   Do:         Report Retired once the held decode returns and teardown completes.
+        //◆ Meaning:
+        //◆   From:       Observed retirement outcomes.
+        //◆   Warrants:   They describe custody at the bounded observation.
+        //◆   Excludes:   Whether a real platform decode can remain stuck permanently.
         QualificationRetirement Retire(MonotonicCut cut, CancellationToken cancellation);
     }
 }

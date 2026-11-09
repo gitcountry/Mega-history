@@ -1,4 +1,4 @@
-//◆ Inline sample admission and the actual missed or unconfirmed close span.
+//◆ Scope:        Inline sample admission and the actual missed or unconfirmed close span.
 using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Samples_MachineAndOwnProcessResources

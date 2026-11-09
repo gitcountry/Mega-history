@@ -1,4 +1,4 @@
-//◆ Owns one real isolated Record course and the actual LiveExecutionBox it is composed into for one case.
+//◆ Scope:        Owns one isolated real Record course and its composed live execution for a case.
 //◆ Best-known arts: per-case resource isolation; owner-driven cleanup; public-factory-only composition.
 //◇ Minimal sufficiency: one owned directory plus plain builders replace a shared fixture or byte donor.
 using System;
@@ -14,20 +14,15 @@ using Mega.TestExecution.Controls_OwnedProcesses;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution
 {
-    //◆ Each instance owns a private base directory beneath the task's own process temporary root and a fresh
-    //◆  execution identity, so concurrent cases never share a directory, a file or an execution.
+    //◆ Invariant:    Every case owns its own temporary directory and fresh execution identity.
     internal sealed class LiveExecutionArrangement : IDisposable
     {
         private readonly string _base;
         private readonly ExecutionFactsOffer _facts;
         private readonly List<ICommandFactReader> _readers = new List<ICommandFactReader>();
 
-        //◆ Binding is the exact canonical ExecutionIdentity.BindInvocation(Root, invocationId) result: the real
-        //◆  Lifecycle derives the same value from invocationId alone, so a case's own request/answer bindings
-        //◆  must match it, never an arrangement-fabricated identity.
-        //◆ clock is this case's one clock domain: the box, the record course, every cut this arrangement stamps
-        //◆  and the host reading all take it. A case that needs no delivery control omits it and gets the system
-        //◆  clock; a case that must own timer delivery passes the neutral facility clock.
+        //◆ Precondition: Use the canonical invocation binding and one clock for the case's Record, LiveExecutionBox,
+        //◆               host observation and operation cuts. Inject timer delivery only when a case requires it.
         internal LiveExecutionArrangement(string caseName, string invocationId, TimeProvider clock = null)
         {
             Clock = clock ?? TimeProvider.System;
@@ -40,11 +35,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
 
             _facts = ExecutionFactsBox.Create(Clock, MaximumRowBytes);
 
-            //◆ One commands port for this whole case: the real one, behind a pass-through that a case can arm to
-            //◆  lose exactly one durable acknowledgement. Disarmed it changes nothing.
+            //◆ Invariant:    Use the real Commands port through one pass-through that can withhold an acknowledgement.
             Commands = new LostAckRecordCommands(_facts.Commands);
             Policy = new PolicyResolutionReadSubstitute();
-            //◆ A plain local name for this arrangement's one clock; no oracle needs per-execution distinctness.
             Observation = new HostObservationSubstitute(Clock, "test-clock");
             Processes = new OwnedProcessControlSubstitute();
             ProcessRead = new OwnedProcessReadSubstitute();
@@ -55,18 +48,17 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
             Kick = new WorkKickSubstitute();
             ScriptStop = new ScriptStopSubstitute();
 
-            //◆ The Evidence append port is the real one from this same owned record course, not a substitute:
-            //◆ session diagnostics must land in that course's own Evidence slot, and only the real course can
-            //◆ show they did so without touching the Commands stream beside it.
+            //◇ Reason:
+            //◇   Choice:     Use the same real course's Evidence port.
+            //◇   Because:    Only that join can establish where diagnostics were appended relative to Commands.
             RunControl = LiveExecutionBox.Create(Root, Clock, _facts.Control, Commands, _facts.Capture,
                 _facts.Read, _facts.Outcome, Policy, Sessions, Effects, Capture, Handoff, Kick, Processes,
                 ProcessRead, Observation);
         }
 
         internal StorageRoot Root { get; }
-        //◆ Set by a case that wants its own raw records left on disk when it fails. It suppresses ONLY the
-        //◆ directory removal: the readers are still closed and the run is still retired and joined below, so
-        //◆ no owner is left holding native custody because a case failed.
+        //◆ Invariant:    Retaining diagnostic files withholds directory deletion only. Readers and run retirement still
+        //◆               need observed cleanup.
         internal bool RetainRecordsForDiagnosis { get; set; }
         internal string InvocationId { get; }
         internal ExecutionBinding Binding { get; }
@@ -86,7 +78,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         internal WorkKickSubstitute Kick { get; }
         internal ScriptStopSubstitute ScriptStop { get; }
 
-        //◆ A live operation cut with ample room; no case here needs a lapsed one.
         internal MonotonicCut Cut() { return new MonotonicCut(Clock.GetTimestamp(), TimeSpan.FromMinutes(2)); }
 
         internal ProcessRef Runner(int pid)
@@ -98,9 +89,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         internal RunnerPredecessor NoPredecessor()
         { return new RunnerPredecessor(PredecessorStanding.None, null, null, null, false, null); }
 
-        //◆ Genuinely write and close a real head frame naming a different activation under this arrangement's own
-        //◆  canonical ExecutionId, so the real Lifecycle's own fresh Open for InvocationId authentically disagrees
-        //◆  with it (RecordFault.ForeignBinding), never a scripted refusal.
+        //◆ Duty:
+        //◆   Actor:      Arrangement.
+        //◆   Do:         Write and close a real header with a different activation under the same canonical execution.
+        //◆               The lifecycle's next Open then reaches the actual ForeignBinding check.
         internal void SeedForeignActivation()
         {
             var foreign = new ExecutionBinding(Root, Binding.ExecutionId, "foreign-" + Token());
@@ -127,8 +119,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                 "LoginPage", ImmutableArray.Create("field-one"), null, BrowserReadSelection.None);
         }
 
-        //◆ EnterText needs an actually established session first (AuthoredLineExecution refuses it locally with
-        //◆  none); this authors that prerequisite EstablishSession line over the exact same public path.
+        //◆ Precondition: Establish a session through the same public line path before EnterText.
         internal AuthoredLine EstablishSessionLine(string authoredId, string startLocation)
         {
             return new AuthoredLine(authoredId, 0, "establishSession", CommandIntent.EstablishSession,
@@ -145,10 +136,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         internal DateTimeOffset Moment(int hour)
         { return new DateTimeOffset(2026, 10, 31, hour, 15, 0, 0, TimeSpan.FromHours(1)); }
 
-        //◆ Read this execution's actual durable Commands facts through the public typed reader, and observe that
-        //◆  reader's own close answer. A reader this call opened is retained until it is closed, so cleanup
-        //◆  closes and observes one a failing case abandoned.
-        //◇ Reading says what is durable; it is never evidence that the writer was acknowledged.
+        //◆ Meaning:
+        //◆   From:       Typed read of this real Commands course.
+        //◆   Warrants:   What was durable. Observe the read's close and retain a reader whose close is unestablished.
+        //◆   Excludes:   The writer having received acknowledgement.
         internal ImmutableArray<RecordedCommand> ReadCommandFacts()
         {
             MonotonicCut cut = Cut();
@@ -179,8 +170,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
             return ImmutableArray.Create(facts.ToArray());
         }
 
-        //◆ A read-only origin probe: the current Commands prefix, then the deny-write open that only
-        //◆  succeeds once the live writer has actually released its own handle.
+        //◆ Meaning:
+        //◆   From:       Read-only origin probe.
+        //◆   Warrants:   The scanned Commands prefix, followed by a deny-write open that needs the live writer's handle
+        //◆               released.
         internal ReleaseRead ObserveReleasedHandoff()
         {
             MonotonicCut cut = Cut();
@@ -190,7 +183,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
             return _facts.Read.ReadReleasedHandoff(Binding, sources.Commands, cut, CancellationToken.None);
         }
 
-        //◆ The durable rows of one exact lifecycle fact identity, as the record actually holds them.
         internal static ImmutableArray<RecordedCommand> LifecycleRows(ImmutableArray<RecordedCommand> facts,
             string identity)
         {
@@ -205,8 +197,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
             return ImmutableArray.Create(found.ToArray());
         }
 
-        //◆ Ample for the few rows one of these cases writes; a read that needs more pages than this is a defect
-        //◆  to report, not a loop to widen silently.
+        //◆ Invariant:    Keep this read bounded. A case that exceeds its page budget fails rather than widening it
+        //◆               silently.
         private const int MaximumPages = 64;
 
         private ReaderCloseAnswer Close(ICommandFactReader reader, MonotonicCut cut)
@@ -216,16 +208,15 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
             return closed;
         }
 
-        //◆ Retire the run, which drives the real Record course's own close as part of its retirement, observe
-        //◆  the actual answer, and remove the owned directory only once it reports confirmed custody ended. An
-        //◆  owed or unconfirmed retirement leaves the directory in place: this never deletes unconfirmed live
-        //◆  custody.
+        //◆ Duty:
+        //◆   Actor:      Arrangement.
+        //◆   Do:         Retire the run and remove its owned directory only after confirmed custody ended. Keep the
+        //◆               directory if retirement remains owed.
         public void Dispose()
         {
             var failures = new List<string>();
             MonotonicCut readerCut = Cut();
-            //◆ A reader a failing case abandoned is closed first and its actual answer observed: the record
-            //◆  course cannot be reported closed while this arrangement still holds a reader over it.
+            //◆ Invariant:    Close every retained reader first and observe each answer.
             foreach (ICommandFactReader reader in _readers.ToArray())
             {
                 ReaderCloseAnswer closed = reader.Close(readerCut, CancellationToken.None);
@@ -237,9 +228,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
             try
             {
                 RunRetireAnswer answer = RunControl.Retire(new RunRetireRequest(Cut()), CancellationToken.None);
-                //◆ Retirement joins owners and never ends a live execution: while an acknowledged activation has
-                //◆  not released it answers Owed and touches nothing. A case that left its execution live has it
-                //◆  ended here through the public End, and only the attempt after that may join the owners.
+                //◆ Invariant:    Retirement never ends a live execution. Drive public End before retrying retirement on
+                //◆               an unreleased run.
                 string ending = "";
                 if (answer.Status == RunRetireStatus.Owed)
                 {
@@ -252,8 +242,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
             }
             catch (NotImplementedException) { failures.Add("run retire owed"); }
 
-            //◆ A case that asked to keep its records keeps them: the owners above are already closed and
-            //◆ joined, so this withholds evidence from deletion without withholding cleanup.
             if (retired && _readers.Count == 0 && !RetainRecordsForDiagnosis)
             {
                 try { Directory.Delete(_base, true); }

@@ -1,4 +1,4 @@
-//◆ Proves one accepted video finishing naturally while the successor execution's own command is outstanding.
+//◆ Scope:        Check video completion during an outstanding successor command and held input deletion.
 //◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
 //◇ Minimal sufficiency: One held real command avoids guessed-phase scheduling pauses.
 using System;
@@ -18,8 +18,9 @@ namespace Mega.Tests.ProductGoals
 {
     public sealed class LiveSuccessorEncodingCompletionProductTest
     {
-        //◆ This case's own authored labels. The two attempt labels are what the shipping locate selects each
-        //◆  execution by, so neither execution is ever identified by a folder name or a guessed order.
+        //◇ Reason:
+        //◇   Choice:     Give both attempts distinct authored labels.
+        //◇   Because:    Shipping Locate can select each execution independently of folder name or observed order.
         private const string OriginalPage = "LiveSuccessorEncodingCompletionOriginal";
         private const string SuccessorPage = "LiveSuccessorEncodingCompletionSuccessor";
         private const string CourseGroup = "Successor";
@@ -28,44 +29,39 @@ namespace Mega.Tests.ProductGoals
         private const string SlimException = "__EXCEPTION__:";
         private const string Void = "/__VOID__/";
 
-        //◆ The authored operation budgets of this course, in milliseconds. A session needs more than the
-        //◆  product's own 10 s default because a real Chrome launch happens inside that one line cut; the held
-        //◆  navigation gets the largest setting the product accepts at all (REQ-021's 90 s ceiling), which is what
-        //◆  bounds the whole overlap below and is still well inside the fixture's own 120 s row budget.
+        //◇ Reason:
+        //◇   Choice:     Allow the real Chrome launch its own line budget and give the held navigation 90 seconds.
+        //◇   Because:    The held line stays inside REQ-021 and the fixture's 120-second row budget.
         private const string SessionBoundMs = "45000";
         private const string HeldSessionBoundMs = "90000";
         private const string MarkerBoundMs = "60000";
 
-        //◆ The ordinal, among this script's own next-call/next-make lines in order, of VerifyProperty's own
-        //◆  call: 1 make-as (original) + 5 call-as (BeginExecution, ExecutionIdentity, rows 1-3) land before
-        //◆  it, so it is the 7th. BeginHeldCourse checks only this count, never which row it names.
+        //◇ Reason:
+        //◇   Choice:     Count the authored calls to the verification ordinal.
+        //◇   Because:    BeginHeldCourse recognizes the seventh next-call or next-make entry, not its method name.
         private const int VerifyPropertyOutstandingOrdinal = 7;
 
-        //◆ The rows-view page bound for this course's own cardinality-sensitive reads: this deployment's own
-        //◆  max-execution-frames=4096 ceiling (RequiredContinuedFailureVideo), plus headroom for every
-        //◆  command/trigger/job row one execution can also carry. Chosen to make truncation unlikely, never to
-        //◆  replace the completed Evidence page required by VideoRows.
+        //◆ Precondition: Require a complete Evidence page for cardinality. A larger item allowance does not establish
+        //◆               completeness.
         private const string RowPageItems = "4608";
         private const string RowPageBytes = "4194304";
 
-        //◆ The held-deletion case's own authored labels, distinct from the case above so each selects its own
-        //◆ execution by its own attempt label.
         private const string HeldOriginalPage = "HeldInputReclamationOriginal";
         private const string HeldSuccessorPage = "HeldInputReclamationSuccessor";
         private const string HeldOriginalAttempt = "hir-attempt-original";
         private const string HeldSuccessorAttempt = "hir-attempt-successor";
-        //◆ Both inner final-wait limits sit inside StockRunnerCase's own 60 s ReviewBoundMs for the command's
-        //◆ owned Job, leaving its report write and retirement their own headroom. The owed limit is still long
-        //◆ enough that a body which DID seal over the held input has published and would answer Ready inside
-        //◆ it, so exit 3 is a positive observation rather than a race this case happened to win.
+        //◇ Reason:
+        //◇   Choice:     Give the Ready and Owed waits distinct inner bounds within the review Job's 60 seconds.
+        //◇   Because:    The Owed control gives premature publication time to surface while preserving budget for
+        //◇               report writing and retirement.
         private const string OwedWaitSeconds = "30";
         private const string ReadyWaitSeconds = "30";
-        //◆ COMMAND-LINE: --mega-recover takes EXECUTION ACTIVATION and no idle argument, so the worker it
-        //◆ launches lingers on its documented 60 s operational default; this watch bound lets that worker
-        //◆ reclaim, finalize, publish and then end by itself.
+        //◇ Assumption:
+        //◇   Source:     The shipping recovery command shape.
+        //◇   Fact:       It takes EXECUTION ACTIVATION without an idle argument. The watch allows the worker's
+        //◇               60-second default and natural exit.
         private const int RecoveryWatchMs = 180000;
 
-        //◆ This case's own waits. Each one bounds a positively observed rendezvous, never a scheduling guess.
         private static readonly TimeSpan CompletionWait = TimeSpan.FromMinutes(3);
         private static readonly TimeSpan PollStep = TimeSpan.FromMilliseconds(250);
         private static readonly TimeSpan FrameWait = TimeSpan.FromSeconds(120);
@@ -73,18 +69,13 @@ namespace Mega.Tests.ProductGoals
         private static readonly TimeSpan NavigationWait = TimeSpan.FromSeconds(120);
         private static readonly TimeSpan CourseJoin = TimeSpan.FromMinutes(5);
 
-        //◆ Witness a held conflicting open of this job's own frame and a real outstanding successor command;
-        //◆ the original attempt completes naturally without rescue.
-        //◇ The owed intent asked for a Processing witness. No worker records a Pending or Processing standing in
-        //◇ this product: between accepting a job and its outcome the record carries no progress row at all, so a
-        //◇ held conflicting open plus that absent row is what this case can and does establish.
-        //◆ One stock runner carries two same-runner executions: the original's own FailureVideo job finishes
-        //◆ naturally - observed terminal-with-work-pending, then Published, through the shipping read surface
-        //◆ alone - while the successor's EstablishSession is held outstanding behind a loopback barrier that
-        //◆ only releases after that completion; each step's own detail is asserted at its own site below.
-        //◇ Expected values are this case's own: the page, group, attempt labels, the wrong expectation, both
-        //◇ authored budgets and the two nonces are authored here. The record is only observed - no accepted job,
-        //◇ grant, process event or artifact is ever seeded.
+        //◆ Scope:
+        //◆   Owns:       A held open on the original's promised frame, a real outstanding successor command, and
+        //◆               natural completion through the shipping read.
+        //◆   Excludes:   An inferred native processing phase or seeded job, grant, process event or artifact.
+        //◇ Reason:
+        //◇   Choice:     Observe an absent outcome and held open rather than a Processing row.
+        //◇   Because:    The record appends no progress row between job acceptance and outcome.
         [Fact]
         public void AcceptedVideoCompletes_WhileTheSuccessorExecutionsOwnAuthoredCommandIsOutstanding_ThenThatCommandPassesAndReleases()
         {
@@ -115,14 +106,13 @@ namespace Mega.Tests.ProductGoals
                             "EstablishSession", runnerCase.Page),
                         StockRunnerCase.Step("call-as", "original", "ExecuteAuthoredRow", OriginalPage, "3", CourseGroup,
                             "ResetOperationTimeout", ""),
-                        //◆ A real failing verification: this case's own page says exactly "Hello Mega" at #greeting,
-                        //◆  so this expectation is authored wrong on purpose. A verification is continuation
-                        //◆  permitted, so its boundary's trigger class is ContinuedFailure and the deployed settings
-                        //◆  owe a FailureVideo for exactly that class.
+                        //◇ Reason:
+                        //◇   Choice:     Author the wrong expectation for the page's known greeting.
+                        //◇   Because:    The fixture must produce a continued failure before the frame can be held.
                         StockRunnerCase.Step("call-as", "original", "ExecuteAuthoredRow", OriginalPage, "4", CourseGroup,
                             "VerifyProperty", "#greeting\ttext\tGoodbye Mega"),
-                        //◆ Armed only once BeginHeldCourse's own hold is confirmed standing, so the script cannot
-                        //◆  reach EndSession's own capture-closing retirement before that hold exists.
+                        //◆ Precondition: Observe BeginHeldCourse's hold marker before dispatching the original
+                        //◆               EndSession that closes capture.
                         StockRunnerCase.Step("await-marker", course.MarkerFile, course.MarkerNonce, MarkerBoundMs),
                         StockRunnerCase.Step("call-as", "original", "ExecuteAuthoredRow", OriginalPage, "5", CourseGroup,
                             "EndSession", ""),
@@ -142,8 +132,9 @@ namespace Mega.Tests.ProductGoals
                         StockRunnerCase.Step("call-as", "successor", "Dispose"),
                     }, VerifyPropertyOutstandingOrdinal, FrameWait);
 
-                    //◆ The successor's own authored command actually started: its navigation reached this case's own
-                    //◆  loopback address asking for exactly this course's nonce path, and nothing has answered it.
+                    //◆ Meaning:
+                    //◆   From:       The held navigation reaches the loopback barrier.
+                    //◆   Warrants:   The successor's own authored command is outstanding.
                     Assert.True(course.AwaitNavigationRequest(NavigationWait),
                         "the successor's navigation never reached " + course.StartLocation
                             + "; other connections answered: "
@@ -168,8 +159,8 @@ namespace Mega.Tests.ProductGoals
                         Assert.Equal(OriginalAttempt, items[0].GetProperty("activation")
                             .GetProperty("externalReferences").GetProperty("attempt").GetString());
 
-                        //◆ The original is already terminal, released and retired, and its own finalization is
-                        //◆  still outstanding, read from the record alone.
+                        //◆ Scope:        The original's already recorded terminal, release and retirement while
+                        //◆               finalization remains owed.
                         JsonElement readiness = items[0].GetProperty("readiness");
                         Assert.Equal("TerminalPendingWork", readiness.GetProperty("kind").GetString());
                         Assert.Equal("None", readiness.GetProperty("unavailable").GetString());
@@ -197,7 +188,6 @@ namespace Mega.Tests.ProductGoals
                     Assert.Contains("FinalizeOwed", selection.Substring(duties + "; pending: ".Length)
                         .Split(new[] { ", " }, StringSplitOptions.None));
 
-                    //◆ The same runner reached the successor while no worker could define the original's job.
                     using (JsonDocument document = JsonDocument.Parse(VideoRows(runnerCase, read, execution,
                         activation, "VideoOutput").Output))
                     {
@@ -210,10 +200,10 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(course.AwaitConflictingFrameOpen(ConflictingOpenWait),
                     "no conflicting open of the held frame " + course.HeldFrame + " arrived");
 
-                //◆ Its one accepted video job has no recorded outcome of any kind and no qualified output yet,
-                //◆  so the encoding whose frame open is held above has genuinely not finished.
-                //◇ No Pending or Processing standing exists in this product, so the absent progress row, not a
-                //◇ standing, is what the record can say here.
+                //◆ Meaning:
+                //◆   From:       One accepted job with no outcome row or qualified output.
+                //◆   Warrants:   The original job has not yet recorded completion.
+                //◆   Excludes:   A Pending or Processing standing or an inferred native phase.
                 string job;
                 using (JsonDocument document = JsonDocument.Parse(VideoRows(runnerCase, read, execution,
                     activation, "VideoOutput").Output))
@@ -228,25 +218,26 @@ namespace Mega.Tests.ProductGoals
                     Assert.Equal(JsonValueKind.Null, jobs[0].GetProperty("progress").ValueKind);
                 }
 
-                //◆ The frame whose open is held belongs to that exact original execution, so the hold this
-                //◆  case takes is on the original's own source and not the successor's.
+                //◆ Precondition: Bind the held frame to the original execution before using the open as evidence.
                 Assert.StartsWith(Path.Combine(runnerCase.DataRoot, execution) + Path.DirectorySeparatorChar,
                     course.HeldFrame, StringComparison.OrdinalIgnoreCase);
 
-                //◆ Release only the held open. From here the original's own worker finishes by itself: no
-                //◆  recovery is invoked, nothing is killed and no teardown runs.
+                //◆ Duty:
+                //◆   Actor:      The case.
+                //◆   Do:         Release only the held open, with no recovery launch, termination or teardown.
                 course.ReleaseFrameRead();
                 CommandRun wait = runnerCase.Command(read, "--mega-final-wait", "--report-file",
                     runnerCase.NewFile("live-successor-final-wait.txt"), "--execution", execution, activation,
                     "--timeout-seconds", "30", "--poll-ms", "250");
                 Assert.True(wait.Launch.NormalCompletion && wait.Launch.SingleProcess, wait.Describe());
-                //◆ Exit 0 is this one read-only wait's Ready: the original execution reached Published, so its
-                //◆  accepted video really completed.
+                //◆ Meaning:
+                //◆   From:       Exit zero of the bounded public read-only wait.
+                //◆   Warrants:   The original reached Ready and its accepted video is Published.
                 Assert.Equal(0, wait.Launch.ExitCode);
 
-                //◆ That completion happened while the successor's command was still outstanding: this case has
-                //◆  not answered the held response, and the course itself is still inside its own steps, so the
-                //◆  held row cannot have settled.
+                //◆ Meaning:
+                //◆   From:       Published before the case answers the held successor response.
+                //◆   Warrants:   Original completion occurs while the successor's command is still outstanding.
                 Assert.False(course.CourseEnded, "the course ended before the held navigation was answered");
 
                 course.AnswerNavigation();
@@ -256,44 +247,34 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(run.Launch.NormalCompletion, run.Describe());
                 Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
                 Assert.Null(run.Transport);
-                //◆ Eighteen of the nineteen steps answer; the barrier is a driver action and answers nothing.
                 Assert.Equal(18, run.Answers.Length);
 
-                //◆ The identity this case read from the record mid-course is the fixture's own answered
-                //◆  execution, so every read above was about the original execution and nothing else.
-                //◇ Compared ignoring ASCII letter case, which is the record's own aliasing of an execution
-                //◇ identity (its folder name is the lowercased form of it).
+                //◇ Reason:
+                //◇   Choice:     Compare the identity read mid-course with the fixture's own answer.
+                //◇   Because:    The case cannot attribute original completion to a different execution.
                 Assert.Equal(execution, run.Answers[2], true);
                 Assert.StartsWith("Passed: ", run.Answers[3]);
                 Assert.StartsWith("Passed: ", run.Answers[4]);
                 Assert.StartsWith("Passed: ", run.Answers[5]);
-                //◆ The authored verification really failed, rather than being refused, expired or left
-                //◆  unestablished, and it permitted continuation: that is the ContinuedFailure boundary whose
-                //◆  FailureVideo this course owes.
                 Assert.StartsWith(SlimException, run.Answers[6]);
                 Assert.Contains("FailedContinue", run.Answers[6]);
                 Assert.StartsWith("Passed: ", run.Answers[7]);
-                //◆ Release admits the next test. The durable terminal below establishes the outcome.
                 Assert.Contains(run.Answers[8], new[] { "Released: Failed", "Released: outcome unknown" });
                 Assert.Equal(Void, run.Answers[9]);
 
-                //◆ The successor is a fresh durable execution of the same runner, not an adopted one.
                 string successor = run.Answers[12];
                 Assert.False(string.IsNullOrEmpty(successor)
                     || successor.StartsWith(SlimException, StringComparison.Ordinal), run.Describe());
                 Assert.NotEqual(execution, successor);
-                //◆ The authored 90 s operation setting was accepted, so the held line's own budget is the one
-                //◆  this case authored and the overlap above stood inside it.
+                //◆ Precondition: Observe acceptance of the authored 90-second line setting before using that budget for
+                //◆               the overlap.
                 Assert.StartsWith("Passed: ", run.Answers[13]);
-                //◆ The held authored command passed once its response was answered, and the successor's own
-                //◆  session ended and its execution released.
                 Assert.StartsWith("Passed: ", run.Answers[14]);
                 Assert.StartsWith("Passed: ", run.Answers[15]);
                 Assert.Contains(run.Answers[16], new[] { "Released: Succeeded", "Released: outcome unknown" });
                 Assert.Equal(Void, run.Answers[17]);
 
-                //◆ Owned cleanup, observed rather than assumed: the stock runner exited normally, the owned Job
-                //◆  drained to the child alone and its own cleanup was confirmed without force.
+                //◆ Scope:        Normal stock runner exit, actual owned Job drain and observed cleanup.
                 Assert.Equal("0", run.RunnerExit);
                 Assert.True(run.Drained, run.Describe());
                 Assert.True(run.Launch.CleanupConfirmed && !run.Launch.ForcedCleanup, run.Describe());
@@ -320,11 +301,11 @@ namespace Mega.Tests.ProductGoals
                     AssertDurableNormalEnd(runnerCase, read, successor, successorActivation, "Succeeded");
                 }
 
-                //◆ That same one job is now Completed with exactly one qualified output of the declared encoder
-                //◆  layout rule, and the completion names that very artifact: so the held encoding finished once,
-                //◆  naturally. A replayed or duplicated attempt would carry a second job or a second artifact.
-                //◇ A rows read never stats a payload, so an index entry's availability is the record's own
-                //◇ Unknown; the bytes below, not that field, are what establishes the produced file.
+                //◆ Meaning:
+                //◆   From:       One Completed job and its one qualified indexed output.
+                //◆   Warrants:   The original job and its recorded output converge without duplicate durable
+                //◆               membership. The record's Unknown availability needs a separate physical byte check.
+                //◆   Excludes:   An assertion that no internal retry occurred.
                 CommandRun rows = VideoRows(runnerCase, read, execution, activation, "VideoOutput");
                 string relativePath;
                 string length;
@@ -357,11 +338,10 @@ namespace Mega.Tests.ProductGoals
                         progress.GetProperty("output").GetProperty("relativePath").GetString());
                 }
 
-                //◆ The frame this case held was a promised source of that job, by its own indexed name, which
-                //◆  excludes retirement's own deletion as the cause of the earlier conflicting open
-                //◆  (RemoveUnpromised deletes only unpromised frames and refuses while any frame write acts).
-                //◇ It does not exclude every other opener the OS admits, such as a scanner or a hash read of
-                //◇ the frame's own bytes; this case claims only what it establishes.
+                //◆ Meaning:
+                //◆   From:       The held path is one of the job's promised sources.
+                //◆   Warrants:   Unpromised-frame cleanup could not select it.
+                //◆   Excludes:   An identity for the process or code that opened the file.
                 using (JsonDocument document = JsonDocument.Parse(VideoRows(runnerCase, read, execution,
                     activation, "VideoInput").Output))
                 {
@@ -377,34 +357,27 @@ namespace Mega.Tests.ProductGoals
                     Assert.Equal(1, found);
                 }
 
-                //◆ The output is an actual file at its own execution-relative name, and the record's binding is
-                //◆  checked against those bytes rather than taken from the answer.
                 string produced = Produced(runnerCase.DataRoot, execution, relativePath);
                 byte[] bytes = File.ReadAllBytes(produced);
                 Assert.Equal(bytes.Length.ToString(CultureInfo.InvariantCulture), length);
                 Assert.False(string.IsNullOrEmpty(sha256), produced);
-                //◆ A supported MediaFoundation output, by its own container signature rather than its name.
                 Assert.True(bytes.Length > 12, "the encoded output is too small to carry a container: " + produced);
                 Assert.Equal("ftyp", Encoding.ASCII.GetString(bytes, 4, 4));
 
-                //◆ Reclamation follows that verified completion and nothing else: the frames this execution
-                //◆  promised, the one this case held included, are gone once the output stands.
                 string frames = Path.Combine(runnerCase.DataRoot, execution, "frames");
                 Assert.Empty(Directory.Exists(frames) ? Directory.GetFiles(frames, "*.jpg") : new string[0]);
                 Assert.False(File.Exists(course.HeldFrame), course.HeldFrame);
             });
         }
 
-        //◆ One accepted video finishes while this process holds its own promised input against deletion, and
-        //◆ that execution's finalization then stays OWED through the successor, the runner drain and the public
-        //◆ final wait rather than being sealed over an input that is still there. One named shipping recovery
-        //◆ after release settles it, the input is actually gone, and the original verdict and the very same
-        //◆ encoded output stand unchanged.
-        //◇ The rows projection carries no input-absence key at all (a VideoInput row is projected from the
-        //◇ window fact alone), so this case asserts the FILE and the readiness it does carry; the durable row
-        //◇ count is the real Cooperation case's claim. The hold is FileShare.Read, which denies every delete of
-        //◇ that name while admitting the encoder's own Open/Read/FileShare.Read, so an encode that fails under
-        //◇ it is a setup failure. Nothing is killed, seeded or patched.
+        //◆ Scope:
+        //◆   Owns:       A completed video whose promised input cannot be deleted, then a named recovery that settles
+        //◆               finalization after release.
+        //◆   Excludes:   The durable input-absence row count. Public rows project VideoInput from window facts.
+        //◇ Reason:
+        //◇   Choice:     Use FileShare.Read for the held input.
+        //◇   Because:    It denies deletion but admits the encoder's read. An encode failure would leave this setup
+        //◇               unproved.
         [Fact]
         public void AcceptedVideosFinalization_StaysOwedWhileItsOwnPromisedInputCannotBeDeleted_ThenOneNamedRecoverySettlesItUnchanged()
         {
@@ -435,9 +408,6 @@ namespace Mega.Tests.ProductGoals
                             CourseGroup, "EstablishSession", runnerCase.Page),
                         StockRunnerCase.Step("call-as", "original", "ExecuteAuthoredRow", HeldOriginalPage, "3",
                             CourseGroup, "ResetOperationTimeout", ""),
-                        //◆ The same authored-wrong verification as the case above: a continuation-permitted
-                        //◆  failure, so its boundary's class is ContinuedFailure and these settings owe a
-                        //◆  Required FailureVideo for exactly that class.
                         StockRunnerCase.Step("call-as", "original", "ExecuteAuthoredRow", HeldOriginalPage, "4",
                             CourseGroup, "VerifyProperty", "#greeting\ttext\tGoodbye Mega"),
                         StockRunnerCase.Step("await-marker", course.MarkerFile, course.MarkerNonce, MarkerBoundMs),
@@ -459,14 +429,12 @@ namespace Mega.Tests.ProductGoals
                         StockRunnerCase.Step("call-as", "successor", "Dispose"),
                     }, VerifyPropertyOutstandingOrdinal, FrameWait);
 
-                    //◆ The successor's own authored command actually started and nothing has answered it.
                     Assert.True(course.AwaitNavigationRequest(NavigationWait),
                         "the successor's navigation never reached " + course.StartLocation
                             + "; other connections answered: "
                             + course.OtherRequests.ToString(CultureInfo.InvariantCulture));
                     Assert.Equal("/" + course.NavigationNonce, course.RequestTarget);
 
-                    //◆ The original execution, selected by its own authored attempt label and never by a folder.
                     CommandRun located = runnerCase.Command(read, "--mega-review", "locate", "--attempt",
                         HeldOriginalAttempt, "--max-items", "2", "--max-bytes", "1048576", "--format", "json");
                     Assert.True(located.Launch.NormalCompletion && located.Launch.SingleProcess, located.Describe());
@@ -484,15 +452,12 @@ namespace Mega.Tests.ProductGoals
                             .GetProperty("externalReferences").GetProperty("attempt").GetString());
                     }
 
-                    //◆ The frame held belongs to that exact original execution, so this hold is on the
-                    //◆  original's own source and not the successor's.
                     Assert.StartsWith(Path.Combine(runnerCase.DataRoot, execution) + Path.DirectorySeparatorChar,
                         course.HeldFrame, StringComparison.OrdinalIgnoreCase);
                 }
 
-                //◆ PREREQUISITE 1, the real work this proof stands on: with the worker exclusion released the
-                //◆  original's own job is defined, encoded and recorded Completed with its own qualified output,
-                //◆  under the hold. A failure to reach this is a setup failure and earns no product claim.
+                //◆ Precondition: Reach the original job's actual Completed standing and qualified output under the
+                //◆               deletion hold before testing readiness.
                 string job;
                 string[] jobWindows;
                 string relativePath;
@@ -501,16 +466,18 @@ namespace Mega.Tests.ProductGoals
                 AwaitCompletedVideo(runnerCase, read, execution, activation, course.HeldFrame,
                     out job, out jobWindows, out relativePath, out length, out sha256);
 
-                //◆ PREREQUISITE 2: the held file is still there, is a promised input of THAT completed job
-                //◆  through the window its own VideoInput row names, and no admitted still also consumes it.
+                //◆ Precondition: The held file is still present, belongs to the completed job's named window, and is
+                //◆               not shared by an admitted still.
                 Assert.True(File.Exists(course.HeldFrame),
                     "the held promised input must still stand: " + course.HeldFrame);
                 Assert.Contains(HeldInputWindow(runnerCase, read, execution, activation, course.HeldFrame),
                     jobWindows);
                 AssertNoStillConsumes(runnerCase, read, execution, activation, course.HeldFrame);
 
-                //◆ The output is an actual supported container at its own execution-relative name, and these
-                //◆  exact bytes are what every later phase is compared against.
+                //◇ Reason:
+                //◇   Choice:     Read the real supported output and retain its bytes.
+                //◇   Because:    Every later phase compares the same output against this independent physical
+                //◇               observation.
                 string produced = Produced(runnerCase.DataRoot, execution, relativePath);
                 byte[] encoded = File.ReadAllBytes(produced);
                 Assert.Equal(encoded.Length.ToString(CultureInfo.InvariantCulture), length);
@@ -518,8 +485,8 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(encoded.Length > 12, "the encoded output carries no container: " + produced);
                 Assert.Equal("ftyp", Encoding.ASCII.GetString(encoded, 4, 4));
 
-                //◆ The real successor runs and releases, and the runner's own owned course drains - observed,
-                //◆  not inferred from any worker's exit code - all while the hold still stands.
+                //◆ Precondition: Observe the successor complete and the runner's owned course drain while the deletion
+                //◆               hold still stands.
                 course.AnswerNavigation();
                 Assert.Null(course.AnswerFault);
                 SlimRun run = course.AwaitCourse(CourseJoin);
@@ -528,7 +495,6 @@ namespace Mega.Tests.ProductGoals
                 Assert.Null(run.Transport);
                 Assert.Equal(18, run.Answers.Length);
                 Assert.Equal(execution, run.Answers[2], true);
-                //◆ The authored verification really failed and permitted continuation.
                 Assert.StartsWith(SlimException, run.Answers[6]);
                 Assert.Contains("FailedContinue", run.Answers[6]);
                 string successor = run.Answers[12];
@@ -536,40 +502,35 @@ namespace Mega.Tests.ProductGoals
                     || successor.StartsWith(SlimException, StringComparison.Ordinal), run.Describe());
                 Assert.NotEqual(execution, successor);
                 Assert.StartsWith("Passed: ", run.Answers[14]);
-                //◆ PREREQUISITE 3, cleanup: the stock runner exited normally, its owned Job drained to the
-                //◆  child alone and its cleanup was confirmed without force.
+                //◆ Precondition: Confirm normal stock exit, owned drain and cleanup without force.
                 Assert.Equal("0", run.RunnerExit);
                 Assert.True(run.Drained, run.Describe());
                 Assert.True(run.Launch.CleanupConfirmed && !run.Launch.ForcedCleanup, run.Describe());
-                //◆ The original's own durable verdict, which nothing below may change.
                 AssertDurableNormalEnd(runnerCase, read, execution, activation, "Failed");
                 Assert.True(File.Exists(course.HeldFrame),
                     "the held promised input must still stand after the drain: " + course.HeldFrame);
 
-                //◆ THE NAMED READINESS CONTROL. The public final wait does not call this execution ready while
-                //◆  an input its completed output stands in for is still there: a sealed prefix could never
-                //◆  afterwards record that reclamation, so Ready here would mean the opposite was done.
-                //◇ Completed is not Finalized: one is the job's standing above, the other this readiness.
+                //◆ Meaning:
+                //◆   From:       Completed while the held input remains, with final wait DeadlineUnresolved.
+                //◆   Warrants:   The video job has finished and execution finalization is still owed.
                 AssertFinalWaitUnresolved(runnerCase, read, execution, activation, course.HeldFrame,
                     "while this execution's own promised input was held against deletion");
 
-                //◆ Release the exact holder. Nothing else is touched: no kick yet, nothing killed.
                 course.ReleaseFrameRead();
 
-                //◆ Releasing changes nothing by itself: one ordinary current readiness read, with no waiting,
-                //◆  still finds this execution's finalization owed and its input in place, so whatever settles
-                //◆  below is the named recovery's own work and not a pass that retried on its own.
+                //◆ Meaning:
+                //◆   From:       An immediate readiness read after the hold is released and before a kick.
+                //◆   Warrants:   Readiness remains owed and the input still exists at that boundary.
                 AssertOwedReadiness(runnerCase, read, course.HeldFrame,
                     "after the hold was released and before any recovery was asked for");
                 Assert.True(File.Exists(course.HeldFrame),
                     "the released input must still stand before any kick: " + course.HeldFrame);
 
-                //◆ ONE named shipping recovery of exactly this binding, watched through its whole owned process
-                //◆  cohort: every observed member ended by itself, and the one shared worker it owns names this
-                //◆  execution's own root and binding and reached ordinary retirement rather than containment.
-                //◇ No exit code here is the settlement: a pass that reported custody before its normal
-                //◇ retirement exits 1 on this route, so 0 and 1 are both ordinary outcomes and the readiness,
-                //◇ the file and the digest below are what establish what happened.
+                //◆ Scope:
+                //◆   Owns:       One named shipping recovery of the exact binding, with natural end of its watched
+                //◆               cohort.
+                //◆   Excludes:   Using worker exit 0 or 1 as proof of settlement. Readiness, file absence and output
+                //◆               digest establish it.
                 string watchFolder = runnerCase.NewFile("held-input-recovery-watch");
                 Directory.CreateDirectory(watchFolder);
                 WatchedRecovery kicked = RecoveryWatchLaunch.Run(watchFolder, live, RecoveryWatchMs,
@@ -585,9 +546,11 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal("exited", worker.State);
                 Assert.True(worker.ExitCode == 0 || worker.ExitCode == 1, worker.Describe());
 
-                //◆ Now the public final wait calls it ready, the input is actually gone, and the original
-                //◆  verdict and the very same qualified output are retained: the same job, the same recorded
-                //◆  artifact and byte-for-byte the same encoded file. A re-encode would change those bytes.
+                //◆ Meaning:
+                //◆   From:       Ready after the named recovery, held input gone and unchanged verdict, job, artifact
+                //◆               and file bytes.
+                //◆   Warrants:   Reclamation settled without changing the accepted output.
+                //◆   Excludes:   A claim about unobserved internal processing.
                 string readyReport = runnerCase.NewFile("held-input-ready-wait.txt");
                 CommandRun ready = runnerCase.Command(read, "--mega-final-wait", "--report-file", readyReport,
                     "--execution", execution, activation, "--timeout-seconds", ReadyWaitSeconds,
@@ -617,11 +580,11 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ This execution's one video job once its rows carry exactly one job standing Completed with its own
-        //◆ qualified output, within a bound: the job identity, the windows that job names, and the recorded
-        //◆ artifact's own relative path, length and digest. The only observation is the public rows read.
-        //◇ A bound that elapses is this prerequisite failing, never a skipped one. The held path is named in
-        //◇ that message because whether the input still stands is what a reader needs beside it.
+        //◆ Scope:        Poll complete public rows for the one completed job, its windows and qualified path, length
+        //◆               and digest.
+        //◆ Duty:
+        //◆   Actor:      The case.
+        //◆   Do:         Fail the prerequisite on elapsed bound and name the held input path in diagnostics.
         private static void AwaitCompletedVideo(StockRunnerCase runnerCase, Dictionary<string, string> read,
             string execution, string activation, string held, out string job, out string[] windows,
             out string relativePath, out string length, out string sha256)
@@ -665,8 +628,7 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ The window named by the one VideoInput row of exactly this held frame, which is what binds the file
-        //◆ this case holds to a job's own promised input set. Exactly one row may name it.
+        //◆ Precondition: Use the held frame's single VideoInput row to bind it to the completed job's window.
         private static string HeldInputWindow(StockRunnerCase runnerCase, Dictionary<string, string> read,
             string execution, string activation, string held)
         {
@@ -685,8 +647,8 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ No admitted still of this execution names the held frame, so a retained still's own protection of
-        //◆ those bytes is excluded as the reason the file is still there.
+        //◆ Precondition: Rule out a retained still sharing this frame before treating continued presence as owed
+        //◆               reclamation.
         private static void AssertNoStillConsumes(StockRunnerCase runnerCase, Dictionary<string, string> read,
             string execution, string activation, string held)
         {
@@ -704,8 +666,6 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ This execution's own CURRENT readiness, through the public locate selection by its authored attempt
-        //◆ label and with no waiting at all: its finalization is owed and its kind is terminal-with-work.
         private static void AssertOwedReadiness(StockRunnerCase runnerCase, Dictionary<string, string> read,
             string held, string phase)
         {
@@ -728,10 +688,9 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ One bounded public final wait that must answer DeadlineUnresolved: the exit code, the report's own
-        //◆ fixed exit line, the selected execution's TerminalPendingWork kind and FinalizeOwed among its named
-        //◆ duties. A Ready answer here is the behaviour this case exists to refuse, so the witness carries the
-        //◆ whole report and whether the input actually stood.
+        //◆ Meaning:
+        //◆   From:       The public wait's exit and report at its bounded deadline.
+        //◆   Warrants:   DeadlineUnresolved rather than Ready while the completed job's input remains.
         private static void AssertFinalWaitUnresolved(StockRunnerCase runnerCase, Dictionary<string, string> read,
             string execution, string activation, string held, string phase)
         {
@@ -756,9 +715,7 @@ namespace Mega.Tests.ProductGoals
                 .Split(new[] { ", " }, StringSplitOptions.None));
         }
 
-        //◆ Whether this watched member is the recovery child's own shared worker for exactly this root and
-        //◆ binding: started from the launched image, a child of that recovery process, and carrying the literal
-        //◆ shared-worker vector of this data root, execution and activation.
+        //◆ Scope:        Identify this recovery's exact shared-worker mode, root and binding from its command line.
         private static bool OwnedSharedWorker(WatchedMember member, int recovery, string dataRoot,
             string execution, string activation)
         {
@@ -771,7 +728,9 @@ namespace Mega.Tests.ProductGoals
                 && string.Equals(vector[4], activation, StringComparison.Ordinal);
         }
 
-        //◇ Compared by hand so a mismatch reports the two lengths rather than rendering a whole media payload.
+        //◇ Reason:
+        //◇   Choice:     Compare media bytes without rendering the payload.
+        //◇   Because:    A mismatch reports lengths without flooding test output.
         private static bool SameBytes(byte[] expected, byte[] actual)
         {
             if (expected == null || actual == null || expected.Length != actual.Length) return false;
@@ -799,7 +758,6 @@ namespace Mega.Tests.ProductGoals
                 string identity = terminal.GetProperty("identity").GetString();
                 Assert.False(string.IsNullOrEmpty(identity));
                 Assert.Equal(outcome, terminal.GetProperty("outcome").GetString());
-                //◆ Later lifecycle observations may carry the same terminal fact.
                 foreach (JsonElement row in timeline.EnumerateArray())
                 {
                     JsonElement repeated = row.GetProperty("terminal");
@@ -810,9 +768,6 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ This case's own deployed settings plus a required FailureVideo for the one trigger class its authored
-        //◆  verification failure actually produces, written as its own file so the neutral profile is unchanged.
-        //◆  The obligation line precedes end.
         private static string RequiredContinuedFailureVideo(StockRunnerCase runnerCase)
         {
             var lines = new List<string>(StockRunnerCase.EvidenceSettings);
@@ -822,7 +777,7 @@ namespace Mega.Tests.ProductGoals
             return path;
         }
 
-        //◆ Read this course's media in one complete source view. A continuation cannot establish cardinality.
+        //◆ Precondition: Read one complete source view before asserting media cardinality.
         private static CommandRun VideoRows(StockRunnerCase runnerCase, Dictionary<string, string> read,
             string execution, string activation, string role)
         {
@@ -841,7 +796,7 @@ namespace Mega.Tests.ProductGoals
             return rows;
         }
 
-        //◆ These courses need a new physical frame during the original verification call.
+        //◆ Precondition: The original verification must produce a fresh physical frame.
         private static void AnimateOriginalPage(StockRunnerCase runnerCase)
         {
             File.AppendAllText(new Uri(runnerCase.Page).LocalPath,
@@ -850,7 +805,6 @@ namespace Mega.Tests.ProductGoals
                 + "</style><div id=\"capture-motion\"></div>", new UTF8Encoding(false));
         }
 
-        //◆ The text values of one JSON array, so a named reason is read from the array itself.
         private static string[] Texts(JsonElement array)
         {
             var values = new List<string>();
@@ -858,8 +812,7 @@ namespace Mega.Tests.ProductGoals
             return values.ToArray();
         }
 
-        //◆ An artifact's relative path is execution-relative by its producing contract, so it resolves under one
-        //◆  root and that execution's own folder and nowhere else.
+        //◆ Precondition: Resolve artifact paths relative to the producing execution folder.
         private static string Produced(string root, string execution, string relativePath)
         {
             Assert.False(string.IsNullOrEmpty(relativePath));

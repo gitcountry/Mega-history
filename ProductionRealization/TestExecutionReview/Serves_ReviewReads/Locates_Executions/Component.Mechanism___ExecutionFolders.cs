@@ -1,4 +1,4 @@
-//◆ Own directory enumeration and every late native enumeration handle.
+//◆ Scope:        Own directory enumeration and every late native enumeration handle.
 //◆ Best-known arts: resource ownership; bounded native admission.
 //◇ Minimal sufficiency: one read-only filesystem port; no activation codec, folder repair or metadata database.
 using System;
@@ -15,11 +15,11 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
     internal sealed class ExecutionFolders : IExecutionFolders
     {
         private readonly TimeProvider time;
-        //◆ The whole critical section is this flag, this counter and the retained handle list: no native call
-        //◆ happens inside it, so one enumeration never gates another.
+        //◆ Invariant:    The admission gate holds no native work, so an enumeration does not block another inside it.
         private readonly object gate = new object();
-        //◆ Every enumerator this owner opened and did not see actually released, including one whose own close
-        //◆ threw. Bounded by the admitted reads this port's own caller allows at once.
+        //◆ Duty:
+        //◆   Actor:      ExecutionFolders.
+        //◆   Do:         Retain each enumerator until its close has been observed, including when a close throws.
         private readonly List<IEnumerator<string>> retained = new List<IEnumerator<string>>();
         private int acting;
         private bool closed;
@@ -30,12 +30,13 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             if (this.time == null) throw new ArgumentNullException("time");
         }
 
-        //◆ One bounded keyset page of folder names strictly after the given cursor, in ordinal order. Native
-        //◆ listing order is unspecified, so every name seen is a candidate for the smallest-first bounded set
-        //◆ actually retained; a later, truly smaller name may still evict an already-held larger one. Re-walking
-        //◆ the whole directory every call keeps memory bounded to the admitted page, never the whole listing.
-        //◇ Unreadable stays empty from this layer: a name this call actually enumerated was, by that fact,
-        //◇ readable as a name. A folder's own header content is a separate read this port does not attempt.
+        //◇ Reason:
+        //◇   Choice:     Retain the smallest bounded set of names strictly after the cursor while walking the
+        //◇               directory.
+        //◇   Because:    Native enumeration order is unspecified. A later name can displace a larger retained name.
+        //◆ Scope:
+        //◆   Owns:       Observe folder names.
+        //◆   Excludes:   A folder header read or unreadable-header classification.
         public FolderPage Read(StorageRoot root, string afterFolder, int maximumItems, long maximumBytes,
             MonotonicCut cut, CancellationToken cancellation)
         {
@@ -75,8 +76,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
                     if (InsertBounded(bounded, name, maximumItems)) overflow = true;
                 }
             }
-            //◇ A root never yet created is a legitimate absence, not a disclosed defect of this observation,
-            //◇ unless the elapsed-first read below finds the cut already ended.
+            //◆ Meaning:
+            //◆   From:       DirectoryNotFound before enumeration.
+            //◆   Warrants:   The root can be absent. The final cut check still decides whether the observation lapsed.
             catch (DirectoryNotFoundException) { }
             finally
             {
@@ -93,9 +95,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
                 if (final != CutEnd.None) stop = StatusOf(final);
             }
 
-            //◆ The byte bound trims the already-sorted smallest-first candidates from the front, so a page never
-            //◆ exceeds it; a trim short of the full candidate set is itself an overflow, resumed at the last name
-            //◆ this page actually kept.
+            //◆ Invariant:    The UTF-8 byte bound keeps the smallest names that fit. A trim leaves more ground, and the
+            //◆               native page names its last kept candidate.
             List<string> kept = new List<string>();
             long bytes = 0;
             for (int i = 0; i < bounded.Count; i++)
@@ -111,9 +112,12 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
                 ImmutableArray<string>.Empty);
         }
 
-        //◆ Retirement closes this owner first, so no further enumeration starts, then asks every retained
-        //◆ handle again outside the critical section. Retired requires every handle actually released and no
-        //◆ enumeration still acting; anything short of that is Owed with the handles still held.
+        //◆ Duty:
+        //◆   Actor:      ExecutionFolders.
+        //◆   Do:         Close admission and retry retained enumerators outside the gate.
+        //◆ Meaning:
+        //◆   From:       Retired.
+        //◆   Warrants:   No enumeration is active and every retained enumerator actually closed.
         public ReaderCloseAnswer Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             lock (this.gate) { this.closed = true; }
@@ -131,15 +135,15 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             return new ReaderCloseAnswer(ReaderCloseStatus.Owed, RecordFault.IoFailure);
         }
 
-        //◆ A leading-dot name is this host's own private namespace, never a recorded execution; every other
-        //◆  invalid name is still retained so a later stage discloses it as an honest unreadable gap.
+        //◆ Invariant:    Leading-dot folders are private. Keep other invalid names so Discovery can disclose them.
         private static bool PrivateNamespace(string name)
         {
             return name.Length > 0 && name[0] == '.';
         }
 
-        //◆ Smallest-first bounded candidate keyset: memory stays at most maximumItems, never the whole
-        //◆ directory, and the return value alone discloses whether a larger name was excluded.
+        //◆ Meaning:
+        //◆   From:       InsertBounded returns true.
+        //◆   Warrants:   A candidate was excluded by the configured item bound.
         private static bool InsertBounded(List<string> sorted, string name, int limit)
         {
             int index = sorted.BinarySearch(name, StringComparer.Ordinal);

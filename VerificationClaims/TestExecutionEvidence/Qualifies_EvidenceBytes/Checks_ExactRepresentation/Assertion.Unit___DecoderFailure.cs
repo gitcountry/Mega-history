@@ -1,4 +1,4 @@
-//◆ Checks which literal platform failure statuses identify defective bytes.
+//◆ Scope:        Checks which literal platform failure statuses identify defective bytes.
 //◆ Best-known arts: decision-table tests against declared outcomes.
 //◇ Minimal sufficiency: no platform decoder or generalized error taxonomy.
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation;
@@ -8,7 +8,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
 {
     public sealed class DecoderFailureUnitTest
     {
-        //◇ the GDI+ status values are written out from GdiPlusTypes.h.
+        //◇ Assumption:
+        //◇   Source:     GdiPlusTypes.h.
+        //◇   Fact:       The literal status values below are the GDI+ values declared in that header.
         [Fact]
         public void OfStatus_IsUndecodable_OnlyForInvalidParameter()
         {

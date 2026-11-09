@@ -1,4 +1,4 @@
-//◆ Proves this unit's activation gate, commit protocol, terminal election, deadline and foreground release.
+//◆ Scope:        Checks lifecycle activation, commits, deadline and foreground release through scripted ports.
 //◆ Best-known arts: controlled logical time; explicit resource lifetime.
 //◇ Minimal sufficiency: One lifecycle and owned ending activity need no background media supervisor.
 using System;
@@ -20,9 +20,10 @@ using Mega.TestExecution.Controls_OwnedProcesses;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    //◆ Composition limit: the record course, outcome rule, authored line and cleanup participants are scripted
-    //◆ here, so no file exclusion or flush, no real decision rule and no browser, capture or process join is
-    //◆ claimed by any fact below; each of those belongs to its own owner and to Root's Box and Pair gates.
+    //◆ Meaning:
+    //◆   From:       The actual lifecycle over scripted Record, outcome, line and cleanup ports.
+    //◆   Warrants:   This unit's own activation, commit, timing and release protocol.
+    //◆   Excludes:   File exclusion, flush, policy truth, or a physical browser, capture or process join.
     public sealed class RecordedExecutionLifecycleTest
     {
         [Fact]
@@ -83,15 +84,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◇ Driven at this owner's own state, because the gate and the monotonic phase that carry this law are its
-        //◇ own; the End course below proves the same freeze through the public operation a caller actually drives.
-        //◇ A bare standing is its whole subject here: this law needs no activation, record port or ending pass,
-        //◇ and the phase starts before Admitting, so the first closure is the first phase advance.
+        //◆ Meaning:
+        //◆   From:       The bare lifecycle standing and the public End case below.
+        //◆   Warrants:   First closure is retained even when its observed time is unestablished.
         [Fact]
         public void CloseAdmission_FreezesItsFirstClosureIncludingAnUnestablishedOne()
         {
-            //◆ The unestablished first closure. Reaching Ending is what states that a closure happened at all,
-            //◆ and the later real reading must not become this execution's source cutoff.
             LifecycleStanding unknownFirst = new LifecycleStanding();
             unknownFirst.CloseAdmission(null);
             Assert.Equal(LifecyclePhase.Ending, unknownFirst.ReadPhase());
@@ -100,8 +98,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Null(unknownFirst.ReadAdmissionClosure());
             Assert.Equal(LifecyclePhase.Ending, unknownFirst.ReadPhase());
 
-            //◆ The same law in the other direction: an established first closure is replaced neither by a later
-            //◆ different reading nor by a later unestablished one.
             ObservationTime established = LifecycleValues.At(50000000L);
             LifecycleStanding knownFirst = new LifecycleStanding();
             knownFirst.CloseAdmission(established);
@@ -113,20 +109,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(LifecyclePhase.Ending, knownFirst.ReadPhase());
         }
 
-        //◆ The first End's own clock read establishes nothing, so it carries that honest absence two ways:
-        //◆ Capture's stop request receives an unestablished cutoff rather than a fabricated one, AND no
-        //◆ terminal can be elected at all, because EnsureEndingCause needs its own real reading to retain an
-        //◆ ending cause in the first place -- so TerminalOwed is the honest answer, never TerminalReported.
-        //◆ That frozen null admission closure is this execution's own for good: a later, legitimate retry of
-        //◆ the same End whose clock now answers for real must still request Capture's stop with that SAME
-        //◆ frozen null, never the later reading, even though THAT same later reading is what finally lets a
-        //◆ terminal be elected and this execution reach a healthy, joined retirement.
-        //◇ End unconditionally requests every source stop ahead of any fallible record I/O, on every call, so
-        //◇ a second End is the same admission latch this owner's own deadline-wake path shares, driven
-        //◇ through the actual public End operation rather than a private method or a timer guess. The ending
-        //◇ cause itself is a separate latch from the admission closure: nothing freezes it on the first,
-        //◇ clock-unavailable call, so the second call's own real reading is what first establishes it -- that
-        //◇ is healthy progress, not an overwrite of a frozen value.
+        //◆ Meaning:
+        //◆   From:       End with an unavailable clock, followed by a healthy retry.
+        //◆   Warrants:   The first cutoff remains unestablished while a later clock reading can independently establish
+        //◆               the cause and complete release.
         [Fact]
         public void End_HonestlyOwesTerminalOnAnUnknownFirstCutoff_ThenReportsItOnceTheClockAnswers()
         {
@@ -137,22 +123,18 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     LifecycleValues.Summary(0, false, 0),
                     LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 800, BasisKind.Lifecycle, "end"));
 
-                //◆ The honest first answer: no clock reading means no ending cause can be retained, so the
-                //◆ terminal stays unelected and TerminalOwed names exactly why -- never a fabricated success.
                 arranged.Host.ClockUnavailable = true;
                 EndAnswer first = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
                     arranged.CallerCut(CallerBound), false), CancellationToken.None);
                 Assert.Equal(EndStatus.Owed, first.Status);
                 Assert.Null(first.Terminal);
                 Assert.Contains(ReleaseBlocker.TerminalOwed, first.Blockers);
-                //◆ The admission-closure commitment is unconditional and happens before that election gate:
-                //◆ Capture's stop already carries the unestablished cutoff even though the whole pass answers
-                //◆ Owed for the separate, honest reason above.
                 Assert.Single(arranged.Cleanup.CaptureStopRequests);
                 Assert.Null(arranged.Cleanup.CaptureStopRequests[0]);
 
-                //◆ Proof the clock can now answer for real, independent of anything End does with it, so the
-                //◆ frozen null below is conclusively the latch's own doing and not a clock still unavailable.
+                //◇ Reason:
+                //◇   Choice:     Read the recovered clock directly before the retry.
+                //◇   Because:    A still-unavailable clock could otherwise explain the unchanged cutoff.
                 arranged.Host.ClockUnavailable = false;
                 Assert.NotNull(arranged.Host.ReadClock());
 
@@ -161,14 +143,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(EndStatus.TerminalReported, second.Status);
                 Assert.NotNull(second.Terminal);
                 Assert.DoesNotContain(ReleaseBlocker.TerminalOwed, second.Blockers);
-                //◆ The meaningful bad-latch challenge: a later, now-available reading must still never reach
-                //◆ Capture's stop request. Had the admission closure re-read instead of staying frozen, this
-                //◆ second entry would be non-null, exactly like the proof just taken above.
                 Assert.Equal(2, arranged.Cleanup.CaptureStopRequests.Count);
                 Assert.Null(arranged.Cleanup.CaptureStopRequests[1]);
 
-                //◆ Healthy progress, not an always-Owed trap: this execution reaches a real joined retirement
-                //◆ once the clock answers, exactly as a normal healthy ending would.
                 arranged.Subject.AdvanceLifecycle();
                 RunRetireAnswer retired = arranged.Subject.Retire(new RunRetireRequest(
                     arranged.CallerCut(CallerBound)), CancellationToken.None);
@@ -350,7 +327,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 arranged.Cleanup.BeforeProcessRetirement = () =>
                 {
                     arranged.Cleanup.BeforeProcessRetirement = null;
-                    //◆ This attempt cannot form a commit, so only the admitted loss can hold the seal.
+                    //◇ Reason:
+                    //◇   Choice:     Prevent this attempt forming a commit.
+                    //◇   Because:    The admitted loss is then the only cause that can hold the seal.
                     arranged.Outcomes.Script((ExecutionDecision)null);
                     answer = arranged.Subject.ObserveBoundary(new BoundaryObservationRequest("invocation-1",
                         arranged.Activation.Binding, BoundaryKind.Runner, BoundaryObservationKind.Disconnected,
@@ -372,7 +351,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         private static readonly TimeSpan ExecutionDuration = TimeSpan.FromMinutes(20);
         private static readonly TimeSpan CallerBound = TimeSpan.FromSeconds(30);
 
-        //◆ A real released handoff is required; uncertain predecessor reply never becomes a guessed release.
+        //◆ Meaning:
+        //◆   From:       Scripted predecessor settlement variants.
+        //◆   Warrants:   The exact predecessor request reaches the settlement port before record acquisition. Only
+        //◆               Settled admits the new course.
+        //◆   Excludes:   Real successor activation under pending media.
         [Fact]
         public void Activate_RespectsUnreleasedPredecessorAndExactSnapshot()
         {
@@ -390,13 +373,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
                 Assert.Equal(RunActivationStatus.PredecessorUnsettled, owed.Status);
                 Assert.Null(owed.Binding);
-                //◆ Settlement precedes acquisition: no record course was opened and no activation was appended.
                 Assert.DoesNotContain("open", arranged.Record.Calls);
                 Assert.Empty(arranged.Record.Activations);
                 Assert.Null(arranged.Standing.ReadActivation());
 
-                //◇ The request the settlement owner receives must be the predecessor's exact facts; a wrong
-                //◇ identity or a dropped acknowledgement would let it answer about another execution.
+                //◇ Reason:
+                //◇   Choice:     Check predecessor identity and acknowledged standing together.
+                //◇   Because:    A wrong binding or dropped acknowledgement could ask about a different execution.
                 SettlementRequest asked = Assert.Single(arranged.Host.SettlementRequests);
                 Assert.Equal("exec-previous", asked.Execution.ExecutionId);
                 Assert.Equal("activation-previous", asked.Execution.ActivationId);
@@ -406,8 +389,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(cut.EntryTimestamp, asked.Cut.EntryTimestamp);
                 Assert.Equal(cut.Bound, asked.Cut.Bound);
 
-                //◆ An unavailable or unknown reply is not a release either, and expiry and withdrawal stay
-                //◆ themselves rather than collapsing into the unsettled answer.
+                //◆ Invariant:    Expiry and withdrawal stay distinct from a generic unsettled predecessor answer.
                 arranged.Host.Settlement = new SettlementAnswer(SettlementStatus.Unavailable,
                     SettlementBasis.None, ImmutableArray<SettlementBlocker>.Empty);
                 Assert.Equal(RunActivationStatus.PredecessorUnsettled,
@@ -426,8 +408,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Empty(arranged.Record.Activations);
                 Assert.Equal(4, arranged.Host.SettlementRequests.Count);
 
-                //◆ REQ-021 and REQ-020 admission: a representable but out-of-range override is refused Invalid
-                //◆ before any settlement read or acquisition, and is never clamped into range.
+                //◆ Invariant:    Out-of-range REQ-021 and REQ-020 overrides refuse before settlement or acquisition.
                 int settlementReads = arranged.Host.SettlementRequests.Count;
                 RunActivationAnswer tooShort = arranged.Subject.Activate(new RunActivationRequest("invocation-1",
                     LifecycleValues.References(), true, TimeSpan.FromSeconds(19), false, 0,
@@ -444,10 +425,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(settlementReads, arranged.Host.SettlementRequests.Count);
                 Assert.Empty(arranged.Record.Calls);
 
-                //◆ A settled predecessor admits the acquisition: the binding comes from the actual shared
-                //◆ identity helper, and the appended snapshot is the exact frozen one this unit then holds.
-                //◇ The clock is advanced first, so neither the persisted coordinate nor the local raw origin can
-                //◇ pass by being zero, and the two carry deliberately different units.
                 arranged.Time.Advance(TimeSpan.FromSeconds(3));
                 long rawAtActivation = arranged.Time.GetTimestamp();
                 arranged.Host.Settlement = new SettlementAnswer(SettlementStatus.Settled,
@@ -469,13 +446,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(derived.ExecutionId, appended.Binding.ExecutionId);
                 Assert.Equal("invocation-1", appended.InvocationId);
                 Assert.Equal("run-1", appended.ExternalReferences.Run);
-                //◆ REQ-021 and REQ-020 defaults are frozen into the snapshot when nothing was overridden.
                 Assert.Equal(TimeSpan.FromMinutes(20), appended.Settings.ExecutionDuration);
                 Assert.False(appended.Settings.DurationOverridden);
                 Assert.Equal(4, appended.Settings.SoftFailureMaximum);
-                //◆ Units mapping. The persisted coordinate is this reading's ReceiptTick in persisted 100 ns
-                //◆ units of its actual domain; the live cut keeps the same instant's raw TimeProvider timestamp.
-                //◆ Both are nonzero and deliberately differ, so neither can stand in for the other.
+                //◇ Reason:
+                //◇   Choice:     Use different nonzero raw and persisted time units.
+                //◇   Because:    Neither time coordinate can pass by standing in for the other.
                 Assert.Equal(arranged.PersistedTickOf(rawAtActivation), appended.Deadline.ArmedMonotonicTick);
                 Assert.NotEqual(0L, appended.Deadline.ArmedMonotonicTick);
                 Assert.NotEqual(rawAtActivation, appended.Deadline.ArmedMonotonicTick);
@@ -487,10 +463,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(TimeSpan.FromMinutes(20), liveCut.Bound);
                 Assert.Equal(TimeSpan.FromMinutes(20), appended.Deadline.Duration);
                 Assert.Equal(1, arranged.Cleanup.CaptureStartCalls);
-                //◆ Exactly two owned activities after an acknowledged activation, and they are distinguished by
-                //◆ what each was armed on, not merely counted: the deadline on the remaining original budget,
-                //◆ and the one progress pace whose first wake is immediate so the live diagnostics pull begins
-                //◆ at activation instead of waiting out a cadence or deferring to exit.
+                //◆ Meaning:
+                //◆   From:       The two owned activities after acknowledgement.
+                //◆   Warrants:   One deadline on the original remaining duration and one immediate diagnostic wake. An
+                //◆               exact retry creates neither again.
                 Assert.Equal(2, arranged.Time.TimerCount);
                 Assert.Equal(MonotonicCut.ArmInterval(TimeSpan.FromMinutes(20)),
                     arranged.Time.TimerAt(0).DueTime);
@@ -499,14 +475,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(4242, appended.Host.Pid);
                 Assert.Equal(1111, appended.Runner.Pid);
 
-                //◆ An accepted activation is never restarted: a repeat answers Existing with the same binding
-                //◆ and appends nothing further.
                 RunActivationAnswer again = arranged.Subject.Activate(request, arranged.Host,
                     CancellationToken.None);
                 Assert.Equal(RunActivationStatus.Existing, again.Status);
                 Assert.Equal(derived.ExecutionId, again.Binding.ExecutionId);
                 Assert.Single(arranged.Record.Activations);
-                //◆ Neither owned activity is duplicated by the repeat: no second deadline and no second pace.
                 Assert.Equal(2, arranged.Time.TimerCount);
             }
         }
@@ -530,7 +503,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 ObservationTime closure = arranged.Standing.ReadAdmissionClosure();
                 Assert.False(closure.SourceKnown);
 
-                //◇ Frame ingress compares represented receipt points without UTC to the local capture cutoff.
+                //◆ Invariant:    Frame ingress compares local receipt points against the cutoff independently of UTC.
                 var earlierFrame = new ObservationTime(closure.ClockDomain, true, closure.ReceiptTick - 100,
                     closure.ReceiptTick - 100, Disposition.Unavailable, default(DateTimeOffset),
                     default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
@@ -579,15 +552,16 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     LifecycleValues.Summary(0, false, 0),
                     LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 500, BasisKind.Lifecycle, "end"));
 
-                //◆ A caller whose cut already lapsed and who also withdrew still gets every source stopped, and
-                //◆ the record is not written at all, so no stop waited on fallible I/O.
+                //◆ Meaning:
+                //◆   From:       A caller both lapsed and withdrawn.
+                //◆   Warrants:   All stops were requested before record I/O. The caller answer is elapsed-first
+                //◆               Expired.
                 CancellationTokenSource withdrawn = new CancellationTokenSource();
                 withdrawn.Cancel();
                 MonotonicCut lapsed = new MonotonicCut(arranged.Time.GetTimestamp(), TimeSpan.Zero);
                 EndAnswer expired = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
                     lapsed, false), withdrawn.Token);
 
-                //◇ Elapsed time is read before cancellation, so a lapsed and withdrawn caller is Expired.
                 Assert.Equal(EndStatus.Expired, expired.Status);
                 Assert.True(expired.ReleaseOwed);
                 Assert.Equal(1, arranged.Cleanup.InterveneCalls);
@@ -599,11 +573,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.DoesNotContain("lifecycle", arranged.Record.Calls);
                 Assert.DoesNotContain("close", arranged.Record.Calls);
 
-                //◆ A second End under a healthy cut still requests every stop, and the first closure's own
-                //◆ observation stays the source cutoff: a later caller never restamps it.
                 arranged.Time.Advance(TimeSpan.FromSeconds(5));
-                //◇ Three unavailable replies: the ending cause's own append and the resubmission each later pass
-                //◇ drives, so the same retained write is still this owner's debt when the twin case below runs.
+                //◇ Reason:
+                //◇   Choice:     Script successive unavailable writes across ending passes.
+                //◇   Because:    The same exact write remains owed when browser retirement is varied independently.
                 arranged.Record.Script(FactWriteStatus.Unavailable, FactWriteStatus.Unavailable,
                     FactWriteStatus.Unavailable);
                 EndAnswer owed = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
@@ -613,29 +586,28 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(2, arranged.Cleanup.CaptureStopRequests.Count);
                 Assert.Equal(closure, arranged.Standing.ReadAdmissionClosure());
                 Assert.Equal(closure, arranged.Cleanup.CaptureStopRequests[1]);
-                //◆ The failing record port leaves the terminal owed and the write retained; it elects nothing.
                 Assert.Equal(EndStatus.Owed, owed.Status);
                 Assert.Null(owed.Terminal);
                 Assert.Contains(ReleaseBlocker.TerminalOwed, owed.Blockers);
                 Assert.NotNull(arranged.Standing.ReadPendingCommit());
 
-                //◆ This owner's own unsettled write is reported as its own debt. With an actually Retired browser
-                //◆ and an empty ledger there is no browser-owner problem, so a deferred drain must never be
-                //◆ attributed to that owner.
+                //◆ Meaning:
+                //◆   From:       A retained writer with a healthy retired browser and empty ledger.
+                //◆   Warrants:   Writer debt, without an unobserved browser blocker.
                 Assert.Equal(BrowserRetireStatus.Retired, arranged.Cleanup.BrowserRetirement);
                 Assert.Empty(arranged.Cleanup.Losses);
                 Assert.Contains(ReleaseBlocker.WritersOwed, owed.Blockers);
                 Assert.DoesNotContain(ReleaseBlocker.BrowserOwed, owed.Blockers);
 
-                //◆ A stop request that itself fails cannot postpone the remaining stops of the same closure.
                 arranged.Cleanup.CaptureStopThrows = true;
                 arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
                     arranged.CallerCut(CallerBound), false), CancellationToken.None);
                 Assert.Equal(3, arranged.Cleanup.InterveneCalls);
                 Assert.Equal(3, arranged.Cleanup.CaptureStopRequests.Count);
 
-                //◆ Twin debts stay independent: an actually owed browser retirement alongside the same unsettled
-                //◆ write retains BOTH, so neither conceals the other.
+                //◆ Meaning:
+                //◆   From:       A retained writer with an independently owed browser join.
+                //◆   Warrants:   Both blockers remain visible.
                 arranged.Cleanup.CaptureStopThrows = false;
                 arranged.Cleanup.BrowserRetirement = BrowserRetireStatus.Owed;
                 EndAnswer twin = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
@@ -644,8 +616,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Contains(ReleaseBlocker.BrowserOwed, twin.Blockers);
                 Assert.NotNull(arranged.Standing.ReadPendingCommit());
 
-                //◆ Once that retained write is acknowledged, the actual ledger is drained before anything is
-                //◆ sealed or released, and a genuine boundary debt still gates release on its own.
+                //◆ Meaning:
+                //◆   From:       After the exact write is acknowledged.
+                //◆   Warrants:   The actual ledger is drained before sealing. An unavailable attribution remains a
+                //◆               separate boundary debt.
                 arranged.Cleanup.BrowserRetirement = BrowserRetireStatus.Retired;
                 arranged.Cleanup.Losses.Add(LifecycleValues.Loss(1, BrowserLossKind.ControlDisconnected, 5301,
                     1400, "session-1", 1));
@@ -656,15 +630,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
                 ReleaseAnswer boundaryGated = arranged.Subject.AwaitRelease(new AwaitReleaseRequest(
                     arranged.Activation.Binding, null, arranged.CallerCut(CallerBound)), CancellationToken.None);
-                //◆ An unavailable attribution is owed, not accounted: the ledger debt is now this owner's only
-                //◆ remaining boundary problem and it is reported as such, with no writer debt left.
                 Assert.Equal(ReleaseStatus.Owed, boundaryGated.Status);
                 Assert.Contains(ReleaseBlocker.BrowserOwed, boundaryGated.Blockers);
                 Assert.DoesNotContain(ReleaseBlocker.WritersOwed, boundaryGated.Blockers);
                 Assert.Equal(0L, arranged.Standing.ReadBoundaryCursor());
                 Assert.NotEqual(LifecyclePhase.Released, arranged.Standing.ReadPhase());
 
-                //◆ Healthy progress: once that boundary settles, the drain accounts for it and release follows.
                 arranged.Lines.AttributionThrowsForSequence = 0L;
                 ReleaseAnswer released = arranged.Subject.AwaitRelease(new AwaitReleaseRequest(
                     arranged.Activation.Binding, null, arranged.CallerCut(CallerBound)), CancellationToken.None);
@@ -675,14 +646,15 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Actual owned wake/pause delivery and healthy recovery after a held boundary are observed.
+        //◆ Meaning:
+        //◆   From:       Controlled owned wake delivery after a scripted cleanup hold.
+        //◆   Warrants:   Foreground release progresses without another caller once the hold is removed.
+        //◆   Excludes:   Native elapsed progress or media completion.
         [Fact]
         public void LifecycleProgress_RetriesOwedCleanupWithoutFurtherCallerTraffic()
         {
             using (LifecycleUnderTest arranged = new LifecycleUnderTest())
             {
-                //◆ The whole healthy foreground course of one execution: a real activation, one admitted command
-                //◆ with its recorded outcome, the ending, then release once the held boundary actually joins.
                 Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
 
                 CommandAdmission admission = LifecycleValues.Admission("line-1", 1, 100,
@@ -717,7 +689,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
                     LifecycleValues.Summary(0, false, 0),
                     LifecycleValues.Proposal(TerminalOutcome.Succeeded, 1, 700, BasisKind.Lifecycle, "end"));
-                //◆ Establish the held boundary positively: the browser tail is observed owed, not absent.
                 arranged.Cleanup.BrowserRetirement = BrowserRetireStatus.Owed;
 
                 EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
@@ -729,8 +700,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Contains(ReleaseBlocker.BrowserOwed, ended.Blockers);
                 Assert.NotEqual(LifecyclePhase.Released, arranged.Standing.ReadPhase());
 
-                //◆ Entering the ending started this unit's own wake, and the sealing facts were not written
-                //◆ while a foreground join was still owed.
                 Assert.Empty(arranged.Record.Handoffs);
                 Assert.Empty(arranged.Record.Closures);
                 Assert.Equal(0, arranged.Record.CloseCalls);
@@ -742,9 +711,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.True(arranged.Cleanup.BrowserRetireCalls > browserCallsAfterEnd);
                 Assert.NotEqual(LifecyclePhase.Released, arranged.Standing.ReadPhase());
 
-                //◆ A pass that establishes nothing new reports no progress, so a permanently owed tail can never
-                //◆ be read as advancing. Its diagnostics drain completes healthily here, with nothing to carry
-                //◆ and its coverage already durable: completing is not advancing.
+                //◆ Meaning:
+                //◆   From:       An unchanged pass with healthy empty diagnostics.
+                //◆   Warrants:   A completed read without progress.
                 LifecycleAdvanceAnswer stuck = arranged.Subject.AdvanceLifecycle();
                 Assert.False(stuck.Progressed);
                 Assert.False(stuck.Released);
@@ -752,27 +721,24 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.False(stillStuck.Progressed);
                 Assert.False(stillStuck.Released);
 
-                //◆ Healthy recovery: once the boundary is actually joined, the owned activity reaches release by
-                //◆ itself and the record course is closed last.
                 arranged.Cleanup.BrowserRetirement = BrowserRetireStatus.Retired;
                 arranged.Time.FireEnabledTimers();
 
                 Assert.Equal(LifecyclePhase.Released, arranged.Standing.ReadPhase());
-                //◆ Each sealing fact is appended exactly once, in the order the owners require, with the record
-                //◆ course closed last and the owed durable work handed over by one kick.
+                //◆ Meaning:
+                //◆   From:       The observed sealing, handoff and close calls.
+                //◆   Warrants:   One exact seal and handoff with close last. No supplied idle terms remain absent on
+                //◆               the kick.
                 Assert.Single(arranged.Record.Closures);
                 Assert.Single(arranged.Record.Handoffs);
                 Assert.Equal(1, arranged.Record.CloseCalls);
                 Assert.Equal(1, arranged.Host.KickCalls);
-                //◆ This activation froze no policy terms at all, so the handover carries no idle linger and the
-                //◆ worker it launches takes its own documented default: an absent value is handed over absent.
                 Assert.Equal(FrozenPolicyKind.NoConfiguredCoverage, arranged.Activation.Policy.Kind);
                 Assert.Null(arranged.Host.Kicked.WorkerIdleBound);
                 Assert.Equal(ObservedEffect.Observed, arranged.Record.Handoffs[0].ForegroundCleanup);
                 Assert.Equal(arranged.Standing.ReadAcceptedTerminal().Basis.FactId,
                     arranged.Record.Handoffs[0].Terminal.FactId);
 
-                //◆ Release is idempotent and needs no further pass once actually observed.
                 ReleaseAnswer released = arranged.Subject.AwaitRelease(new AwaitReleaseRequest(
                     arranged.Activation.Binding, null, arranged.CallerCut(CallerBound)), CancellationToken.None);
                 Assert.Equal(ReleaseStatus.Released, released.Status);
@@ -780,13 +746,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ A retirement request asked while this acknowledged execution has not released joins owners; it never
-        //◆ ends one. The one original cut armed before that acknowledgement still owns the ending, so the
-        //◆ deadline and the owned progress activity survive the request; the lapse then drives the existing
-        //◆ ending, which elects the terminal, and only the attempt after release joins the real owners.
-        //◇ Retiring them here left this owner answering Owed on every later attempt, with no owner able to
-        //◇ reach a terminal, a release or a closure. The disposed deadline is the decisive witness, because a
-        //◇ disposed wake never fires again.
+        //◆ Meaning:
+        //◆   From:       Retire on a live acknowledged execution, then its original deadline wake.
+        //◆   Warrants:   The first join request preserves both owned activities. The lapse drives the original ending
+        //◆               and release before retirement can complete.
         [Fact]
         public void Retire_KeepsTheOriginalDeadlineAndProgress_UntilTheLapseReleasesTheExecutionItself()
         {
@@ -797,7 +760,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.True(arranged.Time.TimerCount > 0);
                 Assert.Null(arranged.Standing.ReadAcceptedTerminal());
 
-                //◆ The retirement a lost channel provokes: owed, and nothing of this live course touched.
                 RunRetireAnswer early = arranged.Subject.Retire(new RunRetireRequest(
                     arranged.CallerCut(CallerBound)), CancellationToken.None);
                 Assert.Equal(RunRetireStatus.Owed, early.Status);
@@ -810,11 +772,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Empty(arranged.Record.Closures);
                 Assert.NotEqual(LifecyclePhase.Released, arranged.Standing.ReadPhase());
 
-                //◆ The surviving original cut still ends this execution, through its own owners and with no
-                //◆  later caller: the lapse and the owned passes elect the terminal, bind the handoff and seal
-                //◆  the closure within a bounded number of sweeps.
-                //◇ Which sweep delivers which callback is the clock helper's own business, so no intermediate
-                //◇ phase is pinned: one sweep can deliver both the lapse and an already enabled pass.
+                //◇ Reason:
+                //◇   Choice:     Use a bounded series of controlled sweeps.
+                //◇   Because:    One sweep can deliver both enabled wakes, so the case need not assume which
+                //◇               intermediate phase each sweep exposes.
                 arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
                     LifecycleValues.Summary(0, false, 0),
                     LifecycleValues.Proposal(TerminalOutcome.Interrupted, 0, 700, BasisKind.Lifecycle, "lapse"));
@@ -828,17 +789,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.NotNull(arranged.Standing.ReadAcceptedTerminal());
                 Assert.Single(arranged.Record.Handoffs);
                 Assert.Single(arranged.Record.Closures);
-                //◆ The ending this release carries is the deadline's own, so nothing was ended by a caller:
-                //◆  no End receipt was ever sent and no normal end was recorded for it.
                 Assert.Contains(arranged.Record.Lifecycles, s => s.Fact.Kind == LifecycleFactKind.Deadline);
                 Assert.DoesNotContain(arranged.Record.Lifecycles,
                     s => s.Fact.Kind == LifecycleFactKind.NormalEnd);
-                //◆ And it ended on the instant the first arming fixed: the retained original cut is unchanged,
-                //◆  so no sweep, confirm or retry restamped or extended this execution's duration.
                 Assert.Equal(original.EntryTimestamp, arranged.ExecutionCut().EntryTimestamp);
                 Assert.Equal(original.Bound, arranged.ExecutionCut().Bound);
 
-                //◆ Only now does retirement join the real owners, so this owner can answer Retired at all.
                 RunRetireAnswer joined = arranged.Subject.Retire(new RunRetireRequest(
                     arranged.CallerCut(CallerBound)), CancellationToken.None);
                 Assert.Equal(RunRetireStatus.Retired, joined.Status);
@@ -849,8 +805,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ There is no state in which this owner could only ever answer Owed, which a swallowed arming failure
-        //◆  would have created.
+        //◆ Meaning:
+        //◆   From:       A failed timer arming followed by recovered timer support.
+        //◆   Warrants:   That activation refuses without durability, re-arming or stranding its retirement. A separate
+        //◆               healthy startup still activates.
         [Fact]
         public void Activate_AnswersUnavailableAndRetiresPromptly_WhenTheDeadlineCannotBeArmed()
         {
@@ -867,9 +825,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(0, arranged.Time.TimerCount);
                 MonotonicCut proposed = arranged.ExecutionCut();
 
-                //◆ The exact same invocation retried before any retirement is answered by the same definite
-                //◆  failure, not confirmed into a live execution: this owner arms once, so a retry has no way
-                //◆  to establish the ending its course lost, and it commits nothing and acknowledges nothing.
                 RunActivationAnswer retried = arranged.Activate(null);
                 Assert.Equal(RunActivationStatus.Unavailable, retried.Status);
                 Assert.False(arranged.Standing.IsActivationAcknowledged());
@@ -877,9 +832,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Empty(arranged.Record.Activations);
                 Assert.Equal(0, arranged.Time.TimerCount);
 
-                //◆ The same retry once the host grants timers again answers the same way, because the failure
-                //◆  that closed this admission is already definite: a healthy provider reopens no admission,
-                //◆  starts no second timer and does not restamp the proposal's own original instant.
                 arranged.Time.CreateTimerThrows = false;
                 RunActivationAnswer healthyRetry = arranged.Activate(null);
                 Assert.Equal(RunActivationStatus.Unavailable, healthyRetry.Status);
@@ -890,8 +842,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(proposed.EntryTimestamp, arranged.ExecutionCut().EntryTimestamp);
                 Assert.Equal(proposed.Bound, arranged.ExecutionCut().Bound);
 
-                //◆ Nothing is protected, so the unused resources close on the first attempt, and neither retry
-                //◆  stranded that cleanup or made this owner answer Owed instead.
                 RunRetireAnswer retired = arranged.Subject.Retire(new RunRetireRequest(
                     arranged.CallerCut(CallerBound)), CancellationToken.None);
                 Assert.Equal(RunRetireStatus.Retired, retired.Status);
@@ -901,8 +851,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(1, arranged.Record.CloseCalls);
             }
 
-            //◆ What was refused is this one course's own admission, so an independent startup on a host that
-            //◆ grants timers is admitted exactly as before: the refusal is not a property of the provider.
             using (LifecycleUnderTest healthy = new LifecycleUnderTest())
             {
                 Assert.Equal(RunActivationStatus.Activated, healthy.Activate(null).Status);
@@ -912,10 +860,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ This owner invents no End, no runner death and no handoff for it, so whatever that append actually
-        //◆  established stays the record's to state and a later writer's authority over it is unchanged.
-        //◇ A refused append left nothing durable and an unknown one may have left the activation durable; the
-        //◇ two answers stay distinct here, and neither licenses a fabricated ending.
+        //◆ Meaning:
+        //◆   From:       Refused and unknown activation append replies.
+        //◆   Warrants:   Retirement of the unused course without an invented terminal or handoff. An unknown append can
+        //◆               have landed, unlike a refused one.
         [Fact]
         public void Retire_ClosesAnUnacknowledgedProposalPromptly_WhenTheActivationAppendWasRefusedOrUnknown()
         {
@@ -935,7 +883,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.True(arranged.Time.AllTimersDisposed());
                 Assert.Equal(1, arranged.Cleanup.CaptureRetireCalls);
                 Assert.Equal(1, arranged.Record.CloseCalls);
-                //◆ No ending was invented for it: no terminal, no handoff and no recording closure exist.
                 Assert.Null(arranged.Standing.ReadAcceptedTerminal());
                 Assert.Empty(arranged.Record.Handoffs);
                 Assert.Empty(arranged.Record.Closures);
@@ -944,7 +891,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 {
                     unknown.Record.Script(FactWriteStatus.Uncertain);
                     RunActivationAnswer uncertain = unknown.Activate(null);
-                    //◆ The distinct answer for an append whose outcome is unknown, not a refusal.
                     Assert.Equal(RunActivationStatus.Uncertain, uncertain.Status);
                     Assert.False(unknown.Standing.IsActivationAcknowledged());
                     Assert.Equal(0, unknown.Cleanup.CaptureStartCalls);
@@ -980,14 +926,15 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Read elapsed first; a timer callback is a wake, not the authority for the execution deadline.
+        //◆ Meaning:
+        //◆   From:       Early, delayed and withheld deadline wakes and the End control.
+        //◆   Warrants:   Expiry follows the original elapsed cut and cannot be restamped. The lifecycle offers the
+        //◆               observed cause and the outcome rule elects the outcome.
         [Fact]
         public void Deadline_KeepsOriginalCutWithDelayedOrUndeliveredWake()
         {
             using (LifecycleUnderTest arranged = new LifecycleUnderTest())
             {
-                //◆ The owned deadline itself: an early wake rearms and elects nothing; only an actually elapsed
-                //◆ original cut calls its owner, exactly once however many wakes arrive.
                 int lapses = 0;
                 MonotonicCut executionCut = new MonotonicCut(arranged.Time.GetTimestamp(),
                     TimeSpan.FromSeconds(10));
@@ -997,7 +944,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(1, arranged.Time.FireEnabledTimers());
                 Assert.Equal(0, lapses);
 
-                //◆ A second arming with another cut is ignored: one original execution cut cannot be restamped.
                 arranged.Deadline.Arm(new MonotonicCut(arranged.Time.GetTimestamp(), TimeSpan.FromHours(1)),
                     () => lapses += 100);
                 Assert.Equal(1, arranged.Time.TimerCount);
@@ -1008,8 +954,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 arranged.Time.FireEnabledTimers();
                 Assert.Equal(1, lapses);
 
-                //◆ A stop request disables further wakes without disposing the owned timer, which stays this
-                //◆ owner's to dispose and join at its retirement.
+                //◆ Invariant:    Stop disables wakes without disposing the deadline's owned timer.
                 arranged.Deadline.RequestStop();
                 Assert.False(arranged.Time.AllTimersDisposed());
                 Assert.Equal(0, arranged.Time.FireEnabledTimers());
@@ -1020,8 +965,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
             using (LifecycleUnderTest undelivered = new LifecycleUnderTest())
             {
-                //◆ An undelivered wake changes nothing: End reads elapsed time against the one original cut and
-                //◆ elects the deadline cause itself, so a lost callback cannot turn a timeout into a normal end.
                 undelivered.SeedActivation(TimeSpan.FromSeconds(1), 4);
                 undelivered.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
                     LifecycleValues.Summary(0, false, 0),
@@ -1036,7 +979,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(LifecycleFactKind.Deadline, submitted.Fact.Kind);
                 Assert.Equal(LifecycleFactKind.Deadline,
                     undelivered.Standing.ReadEndingCause().Kind);
-                //◆ The pure rule, not this unit, turns the cause into the outcome: the cause reached Propose.
                 ProposalCall proposed = undelivered.EndingProposal();
                 Assert.NotNull(proposed);
                 Assert.Equal(LifecycleFactKind.Deadline, proposed.PendingLifecycle.Kind);
@@ -1045,8 +987,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
             using (LifecycleUnderTest beforeDeadline = new LifecycleUnderTest())
             {
-                //◇ The same End on an unelapsed cut must elect a normal end, which is what makes the deadline
-                //◇ assertion above discriminate rather than always reporting a timeout.
+                //◇ Reason:
+                //◇   Choice:     End another course while its original cut is live.
+                //◇   Because:    The control distinguishes elapsed-first deadline election from always electing
+                //◇               timeout.
                 beforeDeadline.SeedActivation(ExecutionDuration, 4);
                 beforeDeadline.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
                     LifecycleValues.Summary(0, false, 0),
@@ -1061,22 +1005,20 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ A Stop/Dispose request and a timed Join do not establish native completion or Commands exclusion
-        //◆ release.
+        //◆ Meaning:
+        //◆   From:       Separate scripted owed cleanup answers after disposal of both owned timers.
+        //◆   Warrants:   A stop, disposed timer or timed join cannot establish participant retirement or record close.
+        //◆   Excludes:   Physical native completion or Commands exclusion release.
         [Fact]
         public void Retire_DoesNotClaimUnjoinedBrowserCaptureOrRecordWorkEnded()
         {
             using (LifecycleUnderTest arranged = new LifecycleUnderTest())
             {
-                //◆ A proposal whose own append never acknowledged it: no authored work was admitted, so this is
-                //◆  the state in which retirement actually joins owners rather than protecting a live course.
                 arranged.SeedActivation(ExecutionDuration, 4, false);
                 arranged.Cleanup.CaptureRetirement = CaptureStanding.Owed;
                 arranged.Cleanup.BrowserRetirement = BrowserRetireStatus.Owed;
                 arranged.Cleanup.ProcessRetirement = RetireOwnedStatus.Owed;
                 arranged.Record.CommandsClosed = false;
-                //◆ Both owned activities are actually running, so retirement has real timers to dispose and
-                //◆ callbacks to join rather than nothing at all.
                 arranged.Deadline.Arm(arranged.ExecutionCut(), () => { });
                 arranged.Progress.RequestAdvance(arranged.Subject);
                 Assert.Equal(2, arranged.Time.TimerCount);
@@ -1084,15 +1026,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 RunRetireAnswer owed = arranged.Subject.Retire(
                     new RunRetireRequest(arranged.CallerCut(CallerBound)), CancellationToken.None);
 
-                //◆ Every owner was actually asked, and an owed answer from any of them refuses the claim.
                 Assert.Equal(RunRetireStatus.Owed, owed.Status);
                 Assert.Equal(1, arranged.Cleanup.CaptureRetireCalls);
                 Assert.Equal(1, arranged.Cleanup.BrowserRetireCalls);
                 Assert.Equal(1, arranged.Cleanup.ProcessRetireCalls);
                 Assert.Equal(1, arranged.Record.CloseCalls);
 
-                //◆ The owned timers are disposed by the first retirement, and that disposal alone did not make
-                //◆ the collaborators' unjoined tails retired.
                 Assert.True(arranged.Time.AllTimersDisposed());
                 Assert.Equal(2, arranged.Time.DisposeCount());
 
@@ -1105,7 +1044,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     new RunRetireRequest(arranged.CallerCut(CallerBound)), CancellationToken.None);
                 Assert.Equal(RunRetireStatus.Retired, retired.Status);
 
-                //◆ Repeated retirement answers current standing and never disposes an owned timer twice.
                 int disposals = arranged.Time.DisposeCount();
                 arranged.Subject.Retire(new RunRetireRequest(arranged.CallerCut(CallerBound)),
                     CancellationToken.None);
@@ -1113,8 +1051,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Preserve original exception category, phase and step; a failed catch clock yields unknown time, not
-        //◆ stale time.
+        //◆ Meaning:
+        //◆   From:       A reached catch with known and unestablished clock readings.
+        //◆   Warrants:   The original category, phase and step, using catch time when established, with no outcome
+        //◆               change.
         [Fact]
         public void Fault_ReportsActualCatchTimeAndUnknownReadingWithoutNewOutcome()
         {
@@ -1130,8 +1070,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 EndAnswer faulted = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
                     arranged.CallerCut(CallerBound), false), CancellationToken.None);
 
-                //◆ The fault entry point was actually reached, and its category, phase and step are the original
-                //◆ ones rather than a generic unexpected label.
                 Assert.Equal(1, arranged.Cleanup.BrowserRetireCalls);
                 Assert.Contains(ReleaseBlocker.LifecycleFault, faulted.Blockers);
                 Assert.Contains(ReleaseBlocker.BrowserOwed, faulted.Blockers);
@@ -1141,18 +1079,14 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(LifecycleFaultPhase.Ending, observed.Phase);
                 Assert.Equal(LifecycleFaultStep.Cleanup, observed.Step);
                 Assert.NotNull(observed.Observed);
-                //◆ The catch's own reading, in persisted 100 ns units, which deliberately differ from the raw
-                //◆ TimeProvider units the live cut carries.
+                //◆ Invariant:    The catch's persisted timestamp differs from the raw clock units.
                 Assert.Equal(arranged.PersistedTickOf(arranged.Time.GetTimestamp()), observed.Observed.SourceTick);
                 Assert.NotEqual(arranged.Time.GetTimestamp(), observed.Observed.SourceTick);
 
-                //◆ The fault elected no outcome: the accepted terminal and summary are the ones the accepted
-                //◆ append installed, unchanged by the catch.
                 TerminalSnapshot afterFault = arranged.Standing.ReadAcceptedTerminal();
                 Assert.NotNull(afterFault);
                 Assert.Equal(TerminalOutcome.Succeeded, afterFault.Outcome);
 
-                //◆ A catch whose own clock read fails reports unknown time, never the earlier reading.
                 arranged.Time.Advance(TimeSpan.FromSeconds(7));
                 arranged.Host.ClockUnavailable = true;
                 ReleaseAnswer unknownTime = arranged.Subject.AwaitRelease(new AwaitReleaseRequest(
@@ -1166,9 +1100,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ One commit owner serializes proposal/append; accepted summary changes only with that same accepted fact.
-        //◆ Confirm the exact occupied append on Committed/Existing once; Uncertain cannot install or double-count.
-        //◆ Retried payload/decision keep original observations, count and proposal; a fresh wait cut changes none.
+        //◆ Meaning:
+        //◆   From:       Exact pending command writes through multiple acknowledgement standings.
+        //◆   Warrants:   The accepted summary installs once for the same accepted payload and frozen decision. A fresh
+        //◆               wait cut cannot change observations.
         [Fact]
         public void Record_UpdatesDecisionAndConstantSummaryOnlyAfterTheSameAcceptedAppend()
         {
@@ -1186,8 +1121,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(FactWriteStatus.Committed, admitted.Write.Status);
                 Assert.NotNull(admitted.Command);
                 Assert.Null(arranged.Standing.ReadPendingCommit());
-                //◆ The rule saw the admission's own frozen classification and intent, with no prior state for a
-                //◆ command's first accepted state.
                 ProposalCall admissionProposal = Assert.Single(arranged.Outcomes.Proposals);
                 Assert.Null(admissionProposal.Facts.PriorCommand);
                 Assert.Equal(CommandStage.Admitted, admissionProposal.PendingCommand.Stage);
@@ -1196,22 +1129,20 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(CommandIntent.EnterText, admissionProposal.PendingCommand.Intent);
                 Assert.Equal(4, admissionProposal.Facts.SoftFailureMaximum);
 
-                //◆ One soft failure, recorded with no stored issuance: the attempt identity the line supplied is
-                //◆ passed through exactly, a null one included, and no issuance is fabricated.
                 CommandObservations observations = LifecycleValues.Observations("provider-1", 180,
                     LifecycleValues.Session("session-1", 1), true);
                 ObjectiveResult failed = LifecycleValues.Result(ObjectiveResultKind.Failed, observations);
                 arranged.Outcomes.Script(LifecycleValues.Decision(ContinuationKind.Continue,
                     LifecycleValues.Summary(1, true, 0), null));
-                //◇ Three scripted non-acknowledgements in a row: the first submission, the resubmission a later
-                //◇ request drives, and one exact retry that expires. Only the fourth is acknowledged.
+                //◇ Reason:
+                //◇   Choice:     Withhold acknowledgement on the original and two re-drives.
+                //◇   Because:    Later work must still be blocked before the fourth answer accepts.
                 arranged.Record.Script(FactWriteStatus.Uncertain, FactWriteStatus.Uncertain,
                     FactWriteStatus.Expired);
 
                 CommandWriteAnswer uncertain = arranged.Subject.RecordResult(admission.Reference, null, failed,
                     first, CancellationToken.None);
 
-                //◆ An unknown reply installs nothing and retains the exact payload and its frozen decision.
                 Assert.Equal(FactWriteStatus.Uncertain, uncertain.Write.Status);
                 PendingCommandCommit retained = arranged.Standing.ReadPendingCommit();
                 Assert.NotNull(retained);
@@ -1226,20 +1157,15 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(1, firstSubmission.SoftFailureCount);
                 Assert.Same(observations, firstSubmission.Result.Observations);
 
-                //◆ No later write or admission passes before that slot ends: a new command is answered owed and
-                //◆ nothing new is appended or proposed.
                 CommandAdmission later = LifecycleValues.Admission("line-2", 2, 200,
                     EffectiveClassification.Blocking, CommandIntent.ActivateTarget);
                 CommandWriteAnswer blocked = arranged.Subject.Admit(later, first, CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Uncertain, blocked.Write.Status);
                 Assert.Single(arranged.Record.Admitted);
                 Assert.Equal(2, arranged.Outcomes.Proposals.Count);
-                //◆ That later request resubmitted the retained payload rather than proposing anything new.
                 Assert.Equal(2, arranged.Record.Results.Count);
                 AssertSamePayload(firstSubmission, arranged.Record.Results[1]);
 
-                //◆ An exact retry under a fresh storage wait cut that expires does not disprove the original
-                //◆ acceptance: the payload, decision and observations stay retained for a further retry.
                 arranged.Time.Advance(TimeSpan.FromSeconds(2));
                 MonotonicCut second = arranged.CallerCut(TimeSpan.FromSeconds(10));
                 FactWriteStatus expired = arranged.Subject.SettlePendingCommandWrite(second,
@@ -1253,7 +1179,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.NotEqual(firstSubmission.Cut.EntryTimestamp, arranged.Record.Results[2].Cut.EntryTimestamp);
                 Assert.Equal(0, arranged.Standing.ReadCommandSummary().SoftFailureCount);
 
-                //◆ The healthy acknowledgement of that same slot installs the frozen decision exactly once.
                 arranged.Time.Advance(TimeSpan.FromSeconds(3));
                 MonotonicCut third = arranged.CallerCut(TimeSpan.FromSeconds(10));
                 FactWriteStatus acknowledged = arranged.Subject.SettlePendingCommandWrite(third,
@@ -1267,13 +1192,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(4, arranged.Record.Results.Count);
                 AssertSamePayload(firstSubmission, arranged.Record.Results[3]);
 
-                //◆ Nothing else reached the record between the first submission and its acknowledgement: the
-                //◆ blocked later admission appended nothing of its own.
                 Assert.Equal(new[] { "admit", "result", "result", "result", "result" },
                     arranged.Record.Calls.ToArray());
 
-                //◆ A later accepted append of the same command carries that command's own previous accepted
-                //◆ state as PriorCommand, never the preceding different authored command.
+                //◆ Invariant:    Only that command's own accepted state reaches the next proposal as PriorCommand.
                 arranged.Outcomes.Script(LifecycleValues.Decision(ContinuationKind.Continue,
                     LifecycleValues.Summary(1, true, 1), null));
                 arranged.Subject.RecordUncertainty(admission.Reference, null,
@@ -1288,7 +1210,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Current terminal Stop belongs to the lifecycle response; cached Continue and original append stay unchanged.
+        //◆ Meaning:
+        //◆   From:       A current terminal beside an originally continuing line answer.
+        //◆   Warrants:   Only returned control changes to Stop. The cached payload and accepted append stay unchanged.
         [Fact]
         public void Execute_ReturnsCurrentTerminalStopWithoutRewritingOriginalPendingDecision()
         {
@@ -1301,7 +1225,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     LifecycleValues.Summary(0, false, 0), null));
                 arranged.Subject.Admit(admission, arranged.CallerCut(CallerBound), CancellationToken.None);
 
-                //◆ A blocking failure's accepted append latches this execution's terminal.
                 arranged.Outcomes.Script(LifecycleValues.Decision(ContinuationKind.Stop,
                     LifecycleValues.Summary(0, true, 0),
                     LifecycleValues.Proposal(TerminalOutcome.Failed, 1, 300, BasisKind.Command, "line-1")));
@@ -1317,7 +1240,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 int appends = arranged.Record.Calls.Count;
                 int proposals = arranged.Outcomes.Proposals.Count;
 
-                //◆ The line still answers its own semantic outcome; only the returned control becomes Stop.
                 arranged.Lines.StandingAnswer = new LineAnswer(LineStatus.Passed, "line answer",
                     ContinuationKind.Continue, null, TerminalPersistence.NotApplicable);
                 LineAnswer presented = arranged.Subject.Execute(new ExecuteRequest(arranged.Activation.Binding,
@@ -1329,7 +1251,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Same(accepted, presented.Terminal);
                 Assert.Equal(TerminalPersistence.Durable, presented.Persistence);
 
-                //◆ Nothing was rewritten: no new append, no new proposal and the installed summary is unchanged.
                 Assert.Equal(appends, arranged.Record.Calls.Count);
                 Assert.Equal(proposals, arranged.Outcomes.Proposals.Count);
                 Assert.Same(installed, arranged.Standing.ReadCommandSummary());
@@ -1338,10 +1259,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Reusing the last request ID with a different full authored line/binding conflicts before proposal/effects.
-        //◆ Owed at its own owner: that a changed authored payload under the same request ID conflicts is the
-        //◆ authored-line owner's promise and is asserted by its own unit facts; this unit proves the foreign
-        //◆ binding refusal and the exact unchanged request it hands that owner.
+        //◆ Meaning:
+        //◆   From:       Foreign binding and exact unchanged request at the line port.
+        //◆   Warrants:   This unit's binding refusal and full request forwarding.
+        //◆   Excludes:   Changed authored-payload rejection, owned by the authored-line unit.
         [Fact]
         public void Execute_ReAskRequiresOriginalBindingAndFullAuthoredLine()
         {
@@ -1356,21 +1277,17 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 LineAnswer refused = arranged.Subject.Execute(new ExecuteRequest(foreign, "request-1",
                     LifecycleValues.Line("line-1", "target-1")), CancellationToken.None);
 
-                //◆ Refused before any proposal, append or line dispatch.
                 Assert.Equal(LineStatus.Refused, refused.Status);
                 Assert.Equal(ContinuationKind.Stop, refused.Continuation);
                 Assert.Empty(arranged.Lines.Runs);
                 Assert.Empty(arranged.Outcomes.Proposals);
                 Assert.Empty(arranged.Record.Calls);
 
-                //◆ The same activation id under another execution id is foreign too, so an exact pair is needed.
                 Assert.Equal(LineStatus.Refused, arranged.Subject.Execute(new ExecuteRequest(
                     new ExecutionBinding(LifecycleValues.Root(), LifecycleValues.ExecutionId, "activation-other"),
                     "request-1", LifecycleValues.Line("line-1", "target-1")), CancellationToken.None).Status);
                 Assert.Empty(arranged.Lines.Runs);
 
-                //◆ The original binding reaches the line owner with the exact request id, the complete authored
-                //◆ value and the one original execution cut, which is what lets that owner judge a re-ask.
                 AuthoredLine line = LifecycleValues.Line("line-1", "target-1");
                 arranged.Subject.Execute(new ExecuteRequest(arranged.Activation.Binding, "request-1", line),
                     CancellationToken.None);
@@ -1382,8 +1299,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(arranged.ExecutionCut().Bound, ran.ExecutionCut.Bound);
                 Assert.NotNull(ran.Arrival);
 
-                //◆ After admission closes, no later line is admitted at all: the current terminal standing is
-                //◆ returned instead of a new dispatch.
                 arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
                     LifecycleValues.Summary(0, false, 0),
                     LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 600, BasisKind.Lifecycle, "end"));
@@ -1398,7 +1313,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Remember only confirmed Succeeded EndSession for its actual observed session pair, never a textual name.
+        //◆ Meaning:
+        //◆   From:       Successful, failed and unaccepted session endings over exact session occurrences.
+        //◆   Warrants:   Only an accepted successful EndSession is remembered for the matching observed session pair.
         [Fact]
         public void EndSession_CachesOnlyAcceptedSuccessForTheExactObservedSession()
         {
@@ -1407,7 +1324,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 arranged.SeedActivation(ExecutionDuration, 4);
                 ObservedSession second = LifecycleValues.Session("session-1", 2);
 
-                //◆ An unaccepted end is never remembered, however healthy its result looks.
                 CommandAdmission uncertainEnd = LifecycleValues.Admission("end-uncertain", 1, 100,
                     EffectiveClassification.Blocking, CommandIntent.EndSession);
                 AcceptAdmission(arranged, uncertainEnd);
@@ -1420,7 +1336,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     arranged.CallerCut(CallerBound), CancellationToken.None);
                 Assert.Null(arranged.Standing.FindSucceededSessionEnd(second));
 
-                //◇ Clear the retained slot so the next case-local step is its own deliberate arrangement.
                 Assert.Equal(FactWriteStatus.Committed,
                     arranged.Subject.SettlePendingCommandWrite(arranged.CallerCut(CallerBound),
                         CancellationToken.None));
@@ -1430,11 +1345,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal("session-1", remembered.Session.SessionId);
                 Assert.Equal(2, remembered.Session.Occurrence);
 
-                //◆ The exact observed pair selects it: another occurrence of the same textual name is not it.
                 Assert.Null(arranged.Standing.FindSucceededSessionEnd(LifecycleValues.Session("session-1", 1)));
                 Assert.Null(arranged.Standing.FindSucceededSessionEnd(LifecycleValues.Session("session-2", 2)));
 
-                //◆ A failed end and a successful non-end command are not remembered as a successful session end.
                 CommandAdmission failedEnd = LifecycleValues.Admission("end-failed", 2, 200,
                     EffectiveClassification.Blocking, CommandIntent.EndSession);
                 AcceptAdmission(arranged, failedEnd);
@@ -1459,9 +1372,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     arranged.CallerCut(CallerBound), CancellationToken.None);
                 Assert.Null(arranged.Standing.FindSucceededSessionEnd(fourth));
 
-                //◆ At the ending, the remembered successful end of the selected final command's own observed
-                //◆ session is the exact SessionEndCommand probe the rule receives: the final command's session
-                //◆ here is occurrence 4, which has no remembered successful end, so none is offered.
+                //◆ Meaning:
+                //◆   From:       The selected final command's session occurrence without a remembered end.
+                //◆   Warrants:   No SessionEndCommand reaches the rule even if another occurrence used the same name.
                 arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
                     LifecycleValues.Summary(1, true, 0),
                     LifecycleValues.Proposal(TerminalOutcome.Failed, 3, 400, BasisKind.Lifecycle, "end"));
@@ -1477,8 +1390,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
             using (LifecycleUnderTest matching = new LifecycleUnderTest())
             {
-                //◆ The positive pair: when the selected final command's own observed session is the one whose
-                //◆ successful end was remembered, that exact remembered end reaches the rule.
                 matching.SeedActivation(ExecutionDuration, 4);
                 ObservedSession ended = LifecycleValues.Session("session-9", 2);
                 CommandAdmission endSession = LifecycleValues.Admission("end-good", 1, 100,
@@ -1515,8 +1426,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(FactWriteStatus.Committed, admitted.Write.Status);
         }
 
-        //◆ A record reader whose own close did not establish Retired stays this owner's custody: release is owed
-        //◆ with a truthful blocker, no second reader is opened over it, and the next pass re-drives that close.
+        //◆ Meaning:
+        //◆   From:       Scripted reader close Owed through another ending pass, then Retired.
+        //◆   Warrants:   Retain and re-drive the exact reader. Release waits for its own close and opens no reader over
+        //◆               it.
         [Fact]
         public void Reader_KeepsCustodyAndRecordCloseOwedUntilItsCloseEstablishesRetired()
         {
@@ -1526,39 +1439,30 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
                     LifecycleValues.Summary(0, false, 0),
                     LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 800, BasisKind.Lifecycle, "end"));
-                //◆ Establish the owed close positively: the reader's own close answers Owed, which is a real
-                //◆ status of its contract, not an exception and not an absent answer. It stays owed across one
-                //◆ further pass, so the retained reference is actually re-driven rather than coincidentally
-                //◆ cleared by the very next close.
                 arranged.Record.ReaderCloses.Enqueue(ReaderCloseStatus.Owed);
                 arranged.Record.ReaderCloses.Enqueue(ReaderCloseStatus.Owed);
 
                 EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
                     arranged.CallerCut(CallerBound), false), CancellationToken.None);
 
-                //◆ The terminal was still elected, and the reader that read it back is retained.
                 Assert.Equal(EndStatus.TerminalReported, ended.Status);
                 Assert.True(ended.ReleaseOwed);
                 Assert.Contains(ReleaseBlocker.RecordCloseOwed, ended.Blockers);
                 Assert.NotNull(arranged.Standing.ReadOutstandingReader());
                 Assert.Single(arranged.Record.ReadersIssued);
                 Assert.Equal(1, arranged.Record.ReaderCloseCalls);
-                //◆ Nothing claimed the record course closed while a reader still held it.
                 Assert.Equal(0, arranged.Record.CloseCalls);
                 Assert.Empty(arranged.Record.Handoffs);
 
-                //◆ Release is refused while that custody is held, and no further reader is opened over it.
                 ReleaseAnswer owed = arranged.Subject.AwaitRelease(new AwaitReleaseRequest(
                     arranged.Activation.Binding, null, arranged.CallerCut(CallerBound)), CancellationToken.None);
                 Assert.Equal(ReleaseStatus.Owed, owed.Status);
                 Assert.Contains(ReleaseBlocker.RecordCloseOwed, owed.Blockers);
                 Assert.NotEqual(LifecyclePhase.Released, arranged.Standing.ReadPhase());
                 Assert.Single(arranged.Record.ReadersIssued);
-                //◆ That exact same reader's close was re-driven on the owner's next pass.
                 Assert.Equal(2, arranged.Record.ReaderCloseCalls);
                 Assert.Same(arranged.Record.ReadersIssued[0], arranged.Standing.ReadOutstandingReader());
 
-                //◆ Healthy release once the reader's own close actually establishes Retired.
                 ReleaseAnswer released = arranged.Subject.AwaitRelease(new AwaitReleaseRequest(
                     arranged.Activation.Binding, null, arranged.CallerCut(CallerBound)), CancellationToken.None);
                 Assert.Equal(ReleaseStatus.Released, released.Status);
@@ -1569,11 +1473,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ It raises the supported-failure fact alone: the counted soft failures and unresolved commands are
-        //◆  untouched, so no continuation allowance is spent by the report.
-        //◆ Distinguishing: the two ends differ in that one bit alone, and the lifecycle is given no decision rule
-        //◆ here, so a report that never reached the policy port, or one that arrived as a counted soft failure,
-        //◆ would show in the retained facts. What the rule then elects is the policy owner's own claim.
+        //◆ Meaning:
+        //◆   From:       Ending requests differing only in the supported-failure report.
+        //◆   Warrants:   The proposal's supported-failure bit rises without spending soft allowance or creating an
+        //◆               unresolved command.
+        //◆   Excludes:   The outcome policy's terminal election.
         [Fact]
         public void End_CarriesTheReportedSupportedFailureIntoTheFactsTheTerminalIsElectedFrom()
         {
@@ -1600,11 +1504,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 }
         }
 
-        //◆ A record this build cannot write live is explained as an incompatible format, not as damaged bytes and
-        //◆ not as an invalid request: that is the one explanation an operator can act on, because the record is
-        //◆ intact and recovery is what completes it. Nothing is armed, admitted or appended by the refusal.
-        //◆ Distinguishing: the same refusal status and fault without the format fact must stay Corrupt, so an
-        //◆ explanation that followed the fault alone, or overrode every refusal, would show here.
+        //◆ Meaning:
+        //◆   From:       Paired scripted format and corrupt refusals.
+        //◆   Warrants:   Incompatible format remains a distinct explanation. Neither refusal admits, arms or appends
+        //◆               the execution.
+        //◆   Excludes:   Observed damage or recovery success.
         [Fact]
         public void Activate_ExplainsAnIncompatibleRecordFormatRatherThanDamagedBytes()
         {
@@ -1636,9 +1540,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ A durable activation read back from the record is historical evidence, never authority: without this
-        //◆ instance's own retained proposal and live cut it starts no timer or capture, admits no authored work
-        //◆ and reports the original owner ended, while the custody it did acquire is driven.
+        //◆ Meaning:
+        //◆   From:       An existing durable header without this instance's original proposal.
+        //◆   Warrants:   Refusal without timer, capture or authored admission, with the acquired course's close driven.
+        //◆               A matching clock label grants no live authority.
         [Fact]
         public void Activate_RefusesHistoricalDurableHeaderWithoutThisOwnersOwnOriginal()
         {
@@ -1657,7 +1562,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                         LifecycleValues.Process(1111), null, arranged.CallerCut(CallerBound)), arranged.Host,
                         CancellationToken.None);
 
-                    //◆ Even a historical header whose recorded clock label matches this process is not re-armed.
                     Assert.Equal(RunActivationStatus.Refused, refused.Status);
                     Assert.Equal(RefusalExplanation.OriginalOwnerEnded, refused.Refusal);
                     Assert.Null(refused.Binding);
@@ -1667,11 +1571,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     Assert.Null(arranged.Standing.ReadActivation());
                     Assert.False(arranged.Standing.ReadLiveExecutionCut().HasValue);
                     Assert.False(arranged.Standing.IsActivationAcknowledged());
-                    //◆ Normal admission is closed and the acquired record course was driven closed.
                     Assert.Equal(LifecyclePhase.Ending, arranged.Standing.ReadPhase());
                     Assert.Equal(1, arranged.Record.CloseCalls);
 
-                    //◆ No authored work is admitted against a historical header.
                     arranged.Lines.StandingAnswer = new LineAnswer(LineStatus.Passed, null,
                         ContinuationKind.Continue, null, TerminalPersistence.NotApplicable);
                     LineAnswer refusedLine = arranged.Subject.Execute(new ExecuteRequest(historical.Binding,
@@ -1681,9 +1583,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 }
         }
 
-        //◆ A same-instance lost acknowledgement is confirmed against the retained original: the original
-        //◆ proposal, its live cut, the one timer and the one capture are reused, policy is not re-resolved, the
-        //◆ duration is not extended, and exactly one activation reaches the record.
+        //◆ Meaning:
+        //◆   From:       Same-instance retry after a scripted lost activation acknowledgement.
+        //◆   Warrants:   The exact proposal and original cut survive. Acknowledgement starts capture and progress
+        //◆               without a new deadline or policy read.
         [Fact]
         public void Activate_ConfirmsItsOwnPendingActivationWithoutASecondOriginOrDeadline()
         {
@@ -1701,8 +1604,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 RunActivationAnswer uncertain = arranged.Subject.Activate(request, arranged.Host,
                     CancellationToken.None);
 
-                //◆ The acknowledgement is unknown, so the activation is pending, not acknowledged; the deadline
-                //◆ is already armed and the exact proposal stays retained. Capture waits for confirmation.
+                //◆ Invariant:    The pending proposal already owns its deadline. Capture waits for confirmation.
                 Assert.Equal(RunActivationStatus.Uncertain, uncertain.Status);
                 Assert.False(arranged.Standing.IsActivationAcknowledged());
                 ActivationSnapshot original = arranged.Standing.ReadActivation();
@@ -1715,7 +1617,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.NotNull(pending);
                 Assert.Same(original, pending.Activation);
 
-                //◆ Authored work is not admitted while the activation is only pending.
                 arranged.Lines.StandingAnswer = new LineAnswer(LineStatus.Passed, null, ContinuationKind.Continue,
                     null, TerminalPersistence.NotApplicable);
                 Assert.Equal(LineStatus.Unestablished, arranged.Subject.Execute(new ExecuteRequest(
@@ -1723,11 +1624,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     CancellationToken.None).Status);
                 Assert.Empty(arranged.Lines.Runs);
 
-                //◆ The retry confirms that exact retained proposal. Nothing new is proposed, sampled or armed:
-                //◆ no new activation payload, no second policy read and no re-armed
-                //◆ deadline. Confirmation starts Capture and this owner's progress pace, because this is
-                //◆ the point at which the activation finally became durable and the execution live; a late
-                //◆ acknowledgement must not leave the live evidence drain unstarted for the whole run.
                 arranged.Time.Advance(TimeSpan.FromSeconds(4));
                 RunActivationAnswer confirmed = arranged.Subject.Activate(request, arranged.Host,
                     CancellationToken.None);
@@ -1735,16 +1631,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(RunActivationStatus.Existing, confirmed.Status);
                 Assert.True(arranged.Standing.IsActivationAcknowledged());
                 Assert.Same(original, arranged.Standing.ReadActivation());
-                //◆ Every submission was that same retained snapshot, so the retry proposed nothing fresh, and
-                //◆ the canonical course accepted exactly one durable activation row for them.
                 Assert.Equal(2, arranged.Record.Activations.Count);
                 for (int index = 0; index < arranged.Record.Activations.Count; index++)
                     Assert.Same(original, arranged.Record.Activations[index]);
                 Assert.Equal(1L, arranged.Record.CommandsPrefix().LastSequence);
                 Assert.Equal(rawAtActivation, arranged.Standing.ReadLiveExecutionCut().Value.EntryTimestamp);
                 Assert.Equal(ExecutionDuration, arranged.Standing.ReadLiveExecutionCut().Value.Bound);
-                //◆ The original deadline timer plus the progress pace this acknowledgement started, and the
-                //◆ deadline is still the one armed at the original origin rather than a fresh one.
                 Assert.Equal(2, arranged.Time.TimerCount);
                 Assert.Equal(MonotonicCut.ArmInterval(ExecutionDuration), arranged.Time.TimerAt(0).DueTime);
                 Assert.Equal(TimeSpan.Zero, arranged.Time.TimerAt(1).DueTime);
@@ -1752,10 +1644,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(1, arranged.Host.PolicyReads);
                 Assert.Null(arranged.Standing.ReadPendingCommit());
 
-                //◆ The local deadline still expires at the original duration from the original origin, however
-                //◆ late the acknowledgement arrived: the delay never extended the budget.
                 arranged.Time.Advance(ExecutionDuration);
-                //◆ The deadline's own wake (timer 0), delivered without the progress pass it then requests.
+                //◇ Reason:
+                //◇   Choice:     Deliver only the original deadline wake.
+                //◇   Because:    This isolates its elapsed-cut observation from the progress pass it requests.
                 Assert.True(arranged.Time.TimerAt(0).Fire());
                 Assert.Equal(LifecyclePhase.Ending, arranged.Standing.ReadPhase());
                 Assert.Equal(LifecycleFactKind.Deadline, arranged.Standing.ReadEndingCause().Kind);
@@ -1777,7 +1669,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(RunActivationStatus.Refused, otherInvocation.Status);
                 Assert.Equal(RefusalExplanation.Conflict, otherInvocation.Refusal);
 
-                //◆ Same invocation, changed meaning: a different runner identity changes the canonical meaning.
                 RunActivationAnswer changedMeaning = arranged.Subject.Activate(new RunActivationRequest(
                     "invocation-1", LifecycleValues.References(), false, TimeSpan.Zero, false, 0,
                     LifecycleValues.Process(2020), null, arranged.CallerCut(CallerBound)), arranged.Host,
@@ -1785,16 +1676,15 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(RunActivationStatus.Refused, changedMeaning.Status);
                 Assert.Equal(RefusalExplanation.Conflict, changedMeaning.Refusal);
 
-                //◆ A conflict appends nothing and leaves the one original activation and both of this owner's
-                //◆ own activities untouched: no third timer, no second deadline and no second progress pace.
                 Assert.Equal(appends, arranged.Record.Activations.Count);
                 Assert.Equal(2, arranged.Time.TimerCount);
                 Assert.Equal(1, arranged.Cleanup.CaptureStartCalls);
             }
         }
 
-        //◆ Coordinates that cannot be established are reported unavailable before the activation is accepted;
-        //◆ no domain, origin or default is substituted and nothing is appended or armed.
+        //◆ Meaning:
+        //◆   From:       Unestablished persisted coordinates or domain.
+        //◆   Warrants:   Activation refuses before append or arming without substituting an origin.
         [Fact]
         public void Activate_ReportsUnavailableWhenCoordinatesCannotBeEstablished()
         {
@@ -1818,8 +1708,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Each browser loss is recorded once as its own boundary observation, with its original sequence,
-        //◆ times, participant birth identity and session preserved, and attributed only for that exact sequence.
+        //◆ Meaning:
+        //◆   From:       A named older-command loss, an unmatched loss and an unavailable read.
+        //◆   Warrants:   Each accepted observation keeps exact provenance and uses only its own sequence attribution.
+        //◆               An unavailable read keeps admission owed.
         [Fact]
         public void Boundary_AttributesEachLossToItsOwnExactCommandAndKeepsOwedObservationsOwed()
         {
@@ -1829,8 +1721,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Continue,
                     LifecycleValues.Summary(0, false, 0), null);
 
-                //◆ An older command is accepted, then a newer one; the loss attributes to the older one while the
-                //◆ newer is the latest admitted command, and a second loss is attributed to nothing at all.
                 CommandAdmission older = LifecycleValues.Admission("line-older", 1, 100,
                     EffectiveClassification.Blocking, CommandIntent.ActivateTarget);
                 AcceptAdmission(arranged, older);
@@ -1847,50 +1737,42 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(OwedLineFacts.None, arranged.Subject.SettleKnownLossesBeforeAdmit(
                     arranged.CallerCut(CallerBound), CancellationToken.None));
 
-                //◆ Attribution was asked for each exact sequence, never for a latest-command shortcut.
                 Assert.Contains(4L, arranged.Lines.AttributionAsks);
                 Assert.Contains(5L, arranged.Lines.AttributionAsks);
 
                 LifecycleSubmission attributedLoss = FindBoundary(arranged, 5150);
                 LifecycleSubmission unattributedLoss = FindBoundary(arranged, 5151);
 
-                //◆ The older loss names its own exact original command and session despite the newer admission.
                 Assert.NotNull(attributedLoss.Fact.Command);
                 Assert.Equal("line-older", attributedLoss.Fact.Command.AdmissionId);
                 Assert.Equal(1L, attributedLoss.Fact.Command.Sequence);
                 Assert.Equal("session-older", attributedLoss.Fact.Session.SessionId);
                 Assert.Equal(BoundaryKind.PageLifecycle, attributedLoss.Fact.Boundary);
-                //◆ Its own received and source times and exact birth identity are preserved, not restamped.
                 Assert.Equal(1200L, attributedLoss.Fact.Observed.ReceiptTick);
                 Assert.Equal(1205L, attributedLoss.Fact.Source.ReceiptTick);
                 Assert.Equal(5150, attributedLoss.Fact.Participant.Pid);
                 Assert.Equal(LifecycleValues.Birth, attributedLoss.Fact.Participant.StartTime);
 
-                //◆ An unattributed loss binds to no command at all: not the newest, not the older one.
                 Assert.Null(unattributedLoss.Fact.Command);
                 Assert.Equal("session-newer", unattributedLoss.Fact.Session.SessionId);
                 Assert.Equal(BoundaryKind.Chrome, unattributedLoss.Fact.Boundary);
-                //◆ A loss is an observed disconnection, never an observed stop, which only an intervention is.
                 Assert.Equal(BoundaryObservationKind.Disconnected, unattributedLoss.Fact.Observation);
                 Assert.Equal(ObservedEffect.Unknown, unattributedLoss.Fact.Effect);
                 Assert.Equal(0, arranged.Cleanup.InterveneCalls);
 
-                //◆ Both losses got their own evidence window, each naming its own original fact: the known
-                //◆ command's loss and the unknown-attribution loss alike, because the window references the
-                //◆ fact's identity rather than a command. An unknown attribution withholds no footage.
+                //◆ Meaning:
+                //◆   From:       Each original observed loss's own window request.
+                //◆   Warrants:   Unknown attribution does not prevent a window that references the exact fact.
                 Assert.Equal(2, arranged.Cleanup.BoundaryCauses.Count);
                 Assert.Contains(attributedLoss.Fact, arranged.Cleanup.BoundaryCauses);
                 Assert.Contains(unattributedLoss.Fact, arranged.Cleanup.BoundaryCauses);
 
-                //◆ Accounted observations advance the cursor, so a healthy second drain re-reads nothing.
                 int recorded = arranged.Record.Lifecycles.Count;
                 Assert.Equal(OwedLineFacts.None, arranged.Subject.SettleKnownLossesBeforeAdmit(
                     arranged.CallerCut(CallerBound), CancellationToken.None));
                 Assert.Equal(recorded, arranged.Record.Lifecycles.Count);
                 Assert.Equal(5L, arranged.Cleanup.BoundaryReads[arranged.Cleanup.BoundaryReads.Count - 1]);
 
-                //◆ An unavailable reading is owed, never absent: the cursor does not move and no new command is
-                //◆ admitted while it is owed.
                 arranged.Cleanup.BoundaryReading = BoundaryReadingStatus.Unavailable;
                 Assert.Equal(OwedLineFacts.Owed, arranged.Subject.SettleKnownLossesBeforeAdmit(
                     arranged.CallerCut(CallerBound), CancellationToken.None));
@@ -1902,9 +1784,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ The ending probe follows the actual question: a pending cause that positively names a command selects
-        //◆ that exact command, an ordinary normal end still selects the final admitted command, and a cause whose
-        //◆ exact probe cannot be established elects no terminal at all.
+        //◆ Meaning:
+        //◆   From:       Normal end, an exactly attributed cause and an unestablished cause.
+        //◆   Warrants:   Use the final command for normal end and the exact attributed command for its cause. No
+        //◆               proposal follows an unavailable probe.
         [Fact]
         public void Ending_SelectsAttributedCauseProbeAndKeepsFinalCommandForNormalEnd()
         {
@@ -1921,7 +1804,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 normal.Subject.End(new EndRequest(normal.Activation.Binding, "end-1",
                     normal.CallerCut(CallerBound), false), CancellationToken.None);
 
-                //◆ No command-bearing cause, so the exact final admitted command stays the selected probe.
                 ProposalCall ending = normal.EndingProposal();
                 Assert.NotNull(ending);
                 Assert.Null(ending.PendingLifecycle.Command);
@@ -1934,7 +1816,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 attributed.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Continue,
                     LifecycleValues.Summary(0, false, 0), null);
 
-                //◆ An older command is accepted, then a newer one, and the loss attributes to the older one.
                 CommandAdmission older = LifecycleValues.Admission("line-older", 1, 100,
                     EffectiveClassification.Blocking, CommandIntent.ActivateTarget);
                 AcceptAdmission(attributed, older);
@@ -1948,7 +1829,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(OwedLineFacts.None, attributed.Subject.SettleKnownLossesBeforeAdmit(
                     attributed.CallerCut(CallerBound), CancellationToken.None));
 
-                //◆ That cause's own exact command is the selected probe, not the newer admitted command.
                 LifecycleSubmission loss = FindBoundary(attributed, 5200);
                 ProposalCall forLoss = null;
                 for (int index = 0; index < attributed.Outcomes.Proposals.Count; index++)
@@ -1961,8 +1841,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
             using (LifecycleUnderTest unestablished = new LifecycleUnderTest())
             {
-                //◆ A cause naming a command this owner cannot establish elects nothing: the rule is not asked,
-                //◆ so a null-as-absent answer can never become a false success.
                 unestablished.SeedActivation(ExecutionDuration, 4);
                 unestablished.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
                     LifecycleValues.Summary(0, false, 0),
@@ -1977,13 +1855,15 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Empty(unestablished.Outcomes.Proposals);
                 Assert.Null(unestablished.Standing.ReadAcceptedTerminal());
                 Assert.Empty(unestablished.Record.Lifecycles);
-                //◆ A member exit is an observed process exit, kept distinct from a disconnect and from a stop.
+                //◆ Invariant:    Keep member exit separate from control disconnection and observed stop.
                 Assert.Equal(0, unestablished.Cleanup.InterveneCalls);
             }
         }
 
-        //◆ Entering the ending requests future progress only after the caller's own pass, so an immediate
-        //◆ background pass cannot win the slot and no writer is reported owed that was never owed.
+        //◆ Meaning:
+        //◆   From:       Controlled ending passes and observed timer re-arms.
+        //◆   Warrants:   The caller's pass runs before requesting more progress. Occupied callers name no unobserved
+        //◆               writer, and the activity stops only on release.
         [Fact]
         public void EndingScheduling_RequestsProgressAfterItsOwnPassAtTheDeclaredPace()
         {
@@ -1998,26 +1878,24 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
                     arranged.CallerCut(CallerBound), false), CancellationToken.None);
 
-                //◆ The caller ran its own pass and reports only what it observed; no writer was owed.
                 Assert.Equal(EndStatus.TerminalReported, ended.Status);
                 Assert.Contains(ReleaseBlocker.BrowserOwed, ended.Blockers);
                 Assert.DoesNotContain(ReleaseBlocker.WritersOwed, ended.Blockers);
                 Assert.Null(arranged.Standing.ReadPendingCommit());
 
-                //◆ The ending activity was asked for future progress, at its own declared pace, after that pass.
                 ControlledTime.ControlledTimer progress = arranged.Time.TimerAt(0);
                 Assert.Equal(1, arranged.Time.TimerCount);
                 Assert.Equal(TimeSpan.Zero, progress.AskedAt(0));
                 Assert.Equal(0, progress.Fires);
 
-                //◆ Its first wake runs one pass; still owed, so it rearms at the declared pace rather than
-                //◆ spinning or stopping.
                 Assert.Equal(1, arranged.Time.FireEnabledTimers());
                 Assert.Equal(1, progress.Fires);
                 Assert.Equal(TimeSpan.FromMilliseconds(250), progress.DueTime);
                 Assert.Equal(TimeSpan.FromMilliseconds(250), progress.AskedAt(progress.ChangeCount - 1));
 
-                //◆ A caller that cannot take the slot names no blocker it did not observe.
+                //◆ Meaning:
+                //◆   From:       A caller that cannot take the attempt slot.
+                //◆   Warrants:   Release remains owed without a blocker that caller never observed.
                 Assert.True(arranged.Standing.TryBeginAttempt());
                 try
                 {
@@ -2033,14 +1911,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 }
                 finally { arranged.Standing.EndAttempt(); }
 
-                //◆ Healthy progress once the boundary joins: the activity reaches release by itself.
                 arranged.Cleanup.BrowserRetirement = BrowserRetireStatus.Retired;
                 arranged.Time.FireEnabledTimers();
                 Assert.Equal(LifecyclePhase.Released, arranged.Standing.ReadPhase());
                 Assert.Equal(1, arranged.Record.CloseCalls);
 
-                //◆ Having released, it stops asking for more progress: a further wake rearms nothing and runs no
-                //◆ second ending course.
                 int askedAtRelease = progress.ChangeCount;
                 arranged.Time.FireEnabledTimers();
                 Assert.Equal(askedAtRelease, progress.ChangeCount);
@@ -2049,8 +1924,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ A line reports a capture fault through the real lifecycle sink while Execute owns its slot.
-        //◆ The snapshot carries the catch's time and step without changing the line's outcome or following work.
+        //◆ Meaning:
+        //◆   From:       A line's capture fault notification during the real Execute attempt.
+        //◆   Warrants:   The lifecycle sink records catch time and step without reacquiring the attempt slot or
+        //◆               changing the line outcome.
         [Fact]
         public void Fault_ClassifiesTheLineCaptureNotificationWithoutReacquiringItsAttemptSlot()
         {
@@ -2096,8 +1973,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◇ Controlled overlap on this unit's own counter and a reached-fault check; it is not OS concurrency
-        //◇ proof, and no native participant is involved.
+        //◆ Meaning:
+        //◆   From:       Controlled overlapping increments and a reached fault during a pass.
+        //◆   Warrants:   This standing does not lose either increment and the pass observes the changed generation.
+        //◆   Excludes:   Native participant cleanup or OS concurrency guarantees.
         [Fact]
         public void Fault_CountsOverlappingRecordedFaultsWithoutLosingOne()
         {
@@ -2106,7 +1985,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 int generationBefore = arranged.Standing.ReadFaultGeneration();
                 Assert.Equal(0, generationBefore);
 
-                //◆ Two threads count faults on the one standing at the same time; every increment survives.
                 const int PerThread = 500;
                 Thread other = new Thread(() =>
                 {
@@ -2118,7 +1996,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
                 Assert.Equal(2 * PerThread, arranged.Standing.ReadFaultGeneration());
 
-                //◆ The pass reads that same generation, so a fault actually reached during a pass is reported.
                 arranged.SeedActivation(ExecutionDuration, 4);
                 arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
                     LifecycleValues.Summary(0, false, 0),
@@ -2135,15 +2012,16 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ The runner's one timeout response carries the terminal durability actually known at the lapse, and the
-        //◆ handoff later states that delivery; a stop request is not a browser boundary observation.
+        //◆ Meaning:
+        //◆   From:       One stop request reaching the scripted Enqueued port before its ending pass.
+        //◆   Warrants:   Lapse observation, observed stop standing and unconfirmed terminal are carried. The handoff
+        //◆               records the scripted port standing.
+        //◆   Excludes:   Runner receipt, first-answer arbitration or actual transport correlation.
         [Fact]
         public void Deadline_AnswersRunnerTimeoutOnceWithKnownPersistenceAndRecordsItsDelivery()
         {
             using (LifecycleUnderTest arranged = new LifecycleUnderTest())
             {
-                //◆ A deployment that configures a worker idle linger, so this activation freezes one and the
-                //◆ handover below has an actual value of its own to carry.
                 arranged.Host.Policy = LifecycleValues.AdmissionPolicy(TimeSpan.FromMilliseconds(250));
                 Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
                 arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
@@ -2152,22 +2030,19 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 arranged.Cleanup.Intervention = BrowserInterveneStatus.NothingOutstanding;
 
                 arranged.Time.Advance(ExecutionDuration);
-                //◆ The deadline's own wake only (timer 0, armed before the progress pace), so this notice is
-                //◆ observed as the callback made it rather than after a following ending pass.
+                //◇ Reason:
+                //◇   Choice:     Deliver only the deadline wake first.
+                //◇   Because:    Observe the notice before the ending can establish a terminal.
                 Assert.True(arranged.Time.TimerAt(0).Fire());
 
-                //◆ One notice, carrying the lapse observation, the stop standing actually observed and the
-                //◆ terminal durability known then, which at the lapse is unconfirmed.
                 ScriptStopRequest notified = Assert.Single(arranged.Host.StopRequests);
                 Assert.Equal(arranged.Activation.InvocationId, notified.RequestId);
                 Assert.Equal(StopStanding.Observed, notified.Notice.Stop);
                 Assert.Equal(TerminalPersistence.Unconfirmed, notified.Notice.Persistence);
                 Assert.Null(notified.Notice.Terminal);
                 Assert.Equal(arranged.Standing.ReadAdmissionClosure(), notified.Notice.Lapsed);
-                //◆ A stop request is not a boundary observation: no boundary fact was recorded for it.
                 Assert.Empty(arranged.Record.Lifecycles);
 
-                //◆ The ending pass then records that same delivery standing in the handoff.
                 arranged.Cleanup.Closure = LifecycleValues.CaptureClosed(1100);
                 ReleaseAnswer released = arranged.Subject.AwaitRelease(new AwaitReleaseRequest(
                     arranged.Activation.Binding, null, arranged.CallerCut(CallerBound)), CancellationToken.None);
@@ -2175,15 +2050,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(ReleaseStatus.Released, released.Status);
                 HandoffFact handoff = Assert.Single(arranged.Record.Handoffs);
                 Assert.Equal(TerminalDeliveryStanding.Delivered, handoff.Delivery);
-                //◆ The handoff carries the actual capture closure the capture owner answered with.
                 Assert.NotNull(handoff.Capture);
                 Assert.Equal("capture-closed", handoff.Capture.Identity);
-                //◆ One notice only: a later pass does not re-answer the runner's timeout.
                 Assert.Single(arranged.Host.StopRequests);
 
-                //◆ The same pass hands the owed durable work over, and that handover carries this activation's
-                //◆ own frozen idle linger: the value is read back from the activation this owner retained, so a
-                //◆ kick that invented or dropped one could not satisfy it. Nothing resolves settings again here.
+                //◆ Meaning:
+                //◆   From:       The idle bound on the later kick.
+                //◆   Warrants:   The value comes from the same frozen activation terms, with no policy re-resolution.
                 Assert.Equal(1, arranged.Host.KickCalls);
                 Assert.Same(arranged.Activation.Binding, arranged.Host.Kicked.Binding);
                 Assert.Equal(FrozenPolicyKind.Resolved, arranged.Activation.Policy.Kind);
@@ -2221,7 +2094,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Contains(ReleaseBlocker.LineFactRefused, refused.Blockers);
                 Assert.DoesNotContain(ReleaseBlocker.LineFactsOwed, refused.Blockers);
 
-                //◆ Healthy progress once the line owes nothing: release follows with no line blocker at all.
                 arranged.Lines.StandingOwed = OwedLineFacts.None;
                 ReleaseAnswer released = arranged.Subject.AwaitRelease(new AwaitReleaseRequest(
                     arranged.Activation.Binding, null, arranged.CallerCut(CallerBound)), CancellationToken.None);
@@ -2263,32 +2135,34 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ An occupied pending slot is never proposed over, by any producer: the original payload, observations
-        //◆ and frozen decision survive, and the rule is not asked for a write that cannot be retained.
+        //◆ Meaning:
+        //◆   From:       An occupied commit slot faced by admission, boundary drain and ending.
+        //◆   Warrants:   No later producer overwrites or re-proposes over the original payload, observations and
+        //◆               decision.
         [Fact]
         public void Pending_IsNeverProposedOverByADrainOrALaterWrite()
         {
             using (LifecycleUnderTest arranged = new LifecycleUnderTest())
             {
                 arranged.SeedActivation(ExecutionDuration, 4);
-                //◇ A neutral standing proposal, so no boundary observation can coincidentally elect a terminal
-                //◇ and the case stays about the pending slot.
+                //◇ Reason:
+                //◇   Choice:     Use a neutral scripted proposal.
+                //◇   Because:    A coincidental terminal election must not mask the occupied-slot case.
                 arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Continue,
                     LifecycleValues.Summary(0, false, 0), null);
                 CommandAdmission admission = LifecycleValues.Admission("line-1", 1, 100,
                     EffectiveClassification.ContinuationPermitted, CommandIntent.EnterText);
                 AcceptAdmission(arranged, admission);
 
-                //◆ Command A's result is retained after an unknown reply, with its own observations and decision.
                 CommandObservations observations = LifecycleValues.Observations("provider-1", 180,
                     LifecycleValues.Session("session-1", 1), true);
                 ObjectiveResult failed = LifecycleValues.Result(ObjectiveResultKind.Failed, observations);
                 ExecutionDecision frozen = LifecycleValues.Decision(ContinuationKind.Continue,
                     LifecycleValues.Summary(1, true, 0), null);
                 arranged.Outcomes.Script(frozen);
-                //◇ Three unknown replies: the original submission, the resubmission the blocked admission
-                //◇ drives, and the one the ending pass drives, so the slot is still occupied when that pass
-                //◇ reports its blockers.
+                //◇ Reason:
+                //◇   Choice:     Hold the original append and both re-drives unacknowledged.
+                //◇   Because:    The ending must encounter the same occupied slot as the competing admission.
                 arranged.Record.Script(FactWriteStatus.Uncertain, FactWriteStatus.Uncertain,
                     FactWriteStatus.Uncertain);
                 arranged.Subject.RecordResult(admission.Reference, null, failed,
@@ -2300,7 +2174,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Same(frozen, retained.Decision);
                 int proposals = arranged.Outcomes.Proposals.Count;
 
-                //◆ A boundary loss now arrives. The drain must not propose over that retained command payload.
                 arranged.Cleanup.Losses.Add(LifecycleValues.Loss(2, BrowserLossKind.ControlDisconnected, 5100,
                     1200, "session-1", 1));
                 CommandWriteAnswer blockedAdmit = arranged.Subject.Admit(LifecycleValues.Admission("line-2", 2,
@@ -2308,8 +2181,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     arranged.CallerCut(CallerBound), CancellationToken.None);
 
                 Assert.NotEqual(FactWriteStatus.Committed, blockedAdmit.Write.Status);
-                //◆ The exact original object, its observations and its frozen decision are still the retained
-                //◆ ones, and no new proposal was asked for while the slot was occupied.
                 Assert.Same(retained, arranged.Standing.ReadPendingCommit());
                 Assert.Same(failed, arranged.Standing.ReadPendingCommit().Result);
                 Assert.Same(observations, arranged.Standing.ReadPendingCommit().Result.Observations);
@@ -2318,7 +2189,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Empty(arranged.Record.Lifecycles);
                 Assert.Single(arranged.Record.Admitted);
 
-                //◆ The ending pass is equally protected, and reports the writer it actually observed as owed.
                 EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
                     arranged.CallerCut(CallerBound), false), CancellationToken.None);
                 Assert.Contains(ReleaseBlocker.WritersOwed, ended.Blockers);
@@ -2326,8 +2196,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Same(frozen, arranged.Standing.ReadPendingCommit().Decision);
                 Assert.Equal(proposals, arranged.Outcomes.Proposals.Count);
 
-                //◆ Healthy progress: once that exact write is acknowledged its own decision installs, and only
-                //◆ then does the drain record the waiting boundary observation.
                 Assert.Equal(FactWriteStatus.Committed, arranged.Subject.SettlePendingCommandWrite(
                     arranged.CallerCut(CallerBound), CancellationToken.None));
                 Assert.Null(arranged.Standing.ReadPendingCommit());
@@ -2352,8 +2220,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     "session-1", 1));
                 arranged.Record.Script(FactWriteStatus.Uncertain);
 
-                //◆ The first append is unknown, so the drain stops there: the second loss is never proposed over
-                //◆ the first retained boundary write.
+                //◆ Meaning:
+                //◆   From:       First loss append unknown with another loss already retained.
+                //◆   Warrants:   The drain stops before the later loss. It already requested the exact first fact's
+                //◆               window.
                 Assert.Equal(OwedLineFacts.Owed, arranged.Subject.SettleKnownLossesBeforeAdmit(
                     arranged.CallerCut(CallerBound), CancellationToken.None));
                 PendingCommandCommit retained = arranged.Standing.ReadPendingCommit();
@@ -2363,44 +2233,35 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(1, arranged.Outcomes.Proposals.Count);
                 Assert.Single(arranged.Record.Lifecycles);
 
-                //◆ That loss's window was asked for before its own command-log append, which answered unknown,
-                //◆ and it names the exact original fact the retained write still carries.
                 LifecycleFact askedForLoss = Assert.Single(arranged.Cleanup.BoundaryCauses);
                 Assert.Same(retained.Lifecycle, askedForLoss);
                 Assert.Null(askedForLoss.Command);
                 Assert.Equal(1, CountJournal(arranged, "boundary"));
 
-                //◆ A further drain attempt while it is retained proposes nothing at all, and asks for no second
-                //◆ window for a loss whose own window was already requested.
                 Assert.Equal(OwedLineFacts.Owed, arranged.Subject.SettleKnownLossesBeforeAdmit(
                     arranged.CallerCut(CallerBound), CancellationToken.None));
                 Assert.Equal(1, arranged.Outcomes.Proposals.Count);
                 Assert.Same(retained, arranged.Standing.ReadPendingCommit());
                 Assert.Single(arranged.Cleanup.BoundaryCauses);
 
-                //◆ Acknowledging that exact retained write advances THAT loss's cursor as part of the
-                //◆ acknowledgement, so it is not manufactured into a second proposal.
+                //◆ Meaning:
+                //◆   From:       Acknowledgement of the exact retained first loss.
+                //◆   Warrants:   Only that sequence advances and its original decision and window are not re-proposed.
                 Assert.Equal(FactWriteStatus.Committed, arranged.Subject.SettlePendingCommandWrite(
                     arranged.CallerCut(CallerBound), CancellationToken.None));
                 Assert.Equal(1L, arranged.Standing.ReadBoundaryCursor());
                 Assert.Null(arranged.Standing.ReadPendingCommit());
-                //◆ The acknowledgement settled that same original fact, and asked for no further window: the
-                //◆ one already recorded keeps its own original membership.
                 Assert.Same(askedForLoss, arranged.Record.Lifecycles[arranged.Record.Lifecycles.Count - 1].Fact);
                 Assert.Single(arranged.Cleanup.BoundaryCauses);
 
-                //◆ Healthy progress: the next drain reads only after that cursor and accounts for loss 2 alone.
                 Assert.Equal(OwedLineFacts.None, arranged.Subject.SettleKnownLossesBeforeAdmit(
                     arranged.CallerCut(CallerBound), CancellationToken.None));
                 Assert.Equal(1L, arranged.Cleanup.BoundaryReads[arranged.Cleanup.BoundaryReads.Count - 1]);
                 Assert.Equal(2L, arranged.Standing.ReadBoundaryCursor());
-                //◆ Both distinct observations exist as their own facts; loss 1 was resubmitted, not re-decided.
                 Assert.NotNull(FindBoundary(arranged, 5101));
                 Assert.NotNull(FindBoundary(arranged, 5102));
-                //◆ Exactly one proposal per distinct boundary observation, never a second for loss 1.
                 Assert.Equal(2, arranged.Outcomes.Proposals.Count);
-                //◆ Root's exact mapping: a member exit is an observed process exit, a control loss a
-                //◆ disconnection, and a page closure an observed stop of its own page boundary.
+                //◆ Invariant:    Keep member exit, control disconnect and page stop distinct.
                 Assert.Equal(BoundaryObservationKind.ProcessExitObserved, FindBoundary(arranged, 5102)
                     .Fact.Observation);
                 Assert.Equal(BoundaryKind.Chrome, FindBoundary(arranged, 5102).Fact.Boundary);
@@ -2417,7 +2278,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 CommandAdmission admission = LifecycleValues.Admission("line-1", 1, 100,
                     EffectiveClassification.ContinuationPermitted, CommandIntent.EnterText);
                 AcceptAdmission(readWithoutReader, admission);
-                //◆ Forget the local accepted state so the result must reach the durable probe.
+                //◇ Reason:
+                //◇   Choice:     Clear the local accepted command state.
+                //◇   Because:    The result must reach the named prefix probe.
                 readWithoutReader.Record.OpenCommandsWithoutReader = true;
                 CommandReference other = LifecycleValues.Command("line-other", 7);
 
@@ -2427,17 +2290,17 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                         "provider-1", 200, LifecycleValues.Session("session-1", 1), true)),
                     readWithoutReader.CallerCut(CallerBound), CancellationToken.None);
 
-                //◆ Unavailable, never absent: the result is owed for retry rather than refused as if the
-                //◆ command did not exist, and no decision was proposed from an unestablished read.
+                //◆ Meaning:
+                //◆   From:       Read without a returned reader.
+                //◆   Warrants:   Unavailable result without custody or a new decision. A later complete empty read can
+                //◆               establish absence.
                 Assert.Equal(FactWriteStatus.Uncertain, owed.Write.Status);
                 Assert.NotEqual(RecordFault.PrerequisiteMissing, owed.Write.Fault);
                 Assert.Equal(proposals, readWithoutReader.Outcomes.Proposals.Count);
-                //◆ Nothing was handed back, so no custody is held and the next read can still proceed.
                 Assert.Null(readWithoutReader.Standing.ReadOutstandingReader());
                 Assert.True(readWithoutReader.Standing.TryClaimReader());
                 readWithoutReader.Standing.ReleaseUnusedReaderClaim();
 
-                //◆ The same probe answers Absent only when the prefix was actually read whole.
                 readWithoutReader.Record.OpenCommandsWithoutReader = false;
                 CommandWriteAnswer refused = readWithoutReader.Subject.RecordResult(other, null,
                     LifecycleValues.Result(ObjectiveResultKind.Succeeded, LifecycleValues.Observations(
@@ -2453,7 +2316,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 nonReadWithReader.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
                     LifecycleValues.Summary(0, false, 0),
                     LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 800, BasisKind.Lifecycle, "end"));
-                //◆ A port that answers Incomplete but still hands back custody; its close is owed once.
+                //◆ Meaning:
+                //◆   From:       Non-Read with a returned reader.
+                //◆   Warrants:   Retain the exact reader, drive its close and permit no other read before observed
+                //◆               Retired.
                 nonReadWithReader.Record.OpenCommandsStatus = RecordReadStatus.Incomplete;
                 nonReadWithReader.Record.ReaderCloses.Enqueue(ReaderCloseStatus.Owed);
 
@@ -2461,8 +2327,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     nonReadWithReader.Activation.Binding, "end-1", nonReadWithReader.CallerCut(CallerBound), false),
                     CancellationToken.None);
 
-                //◆ The reader was retained and its close driven even though the acquisition did not answer Read,
-                //◆ so the failed acquisition never freed the slot with custody still held.
                 Assert.Single(nonReadWithReader.Record.ReadersIssued);
                 Assert.Equal(1, nonReadWithReader.Record.ReaderCloseCalls);
                 Assert.Same(nonReadWithReader.Record.ReadersIssued[0],
@@ -2471,13 +2335,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Contains(ReleaseBlocker.RecordCloseOwed, ended.Blockers);
                 Assert.Equal(0, nonReadWithReader.Record.CloseCalls);
 
-                //◆ Healthy retirement: the next pass re-drives that same close, which now establishes Retired,
-                //◆ and the owner releases.
                 nonReadWithReader.Record.OpenCommandsStatus = RecordReadStatus.Read;
                 ReleaseAnswer released = nonReadWithReader.Subject.AwaitRelease(new AwaitReleaseRequest(
                     nonReadWithReader.Activation.Binding, null, nonReadWithReader.CallerCut(CallerBound)),
                     CancellationToken.None);
-                //◆ The second reader was opened only after the first was actually retired, never over it.
                 Assert.Equal(2, nonReadWithReader.Record.ReadersIssued.Count);
                 Assert.Null(nonReadWithReader.Standing.ReadOutstandingReader());
                 Assert.Equal(ReleaseStatus.Released, released.Status);
@@ -2501,7 +2362,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(OwedLineFacts.Owed, arranged.Subject.SettleKnownLossesBeforeAdmit(
                     arranged.CallerCut(CallerBound), CancellationToken.None));
 
-                //◆ The throw was actually reached, counted as a fault, and nothing was fabricated or advanced.
+                //◆ Meaning:
+                //◆   From:       Reached attribution throw compared with a successful null.
+                //◆   Warrants:   The throw leaves cursor and append owed. Null records unknown attribution while
+                //◆               preserving the loss.
                 Assert.Contains(1L, arranged.Lines.AttributionAsks);
                 Assert.True(arranged.Standing.ReadFaultGeneration() > faultsBefore);
                 Assert.Empty(arranged.Record.Lifecycles);
@@ -2509,8 +2373,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(0L, arranged.Standing.ReadBoundaryCursor());
                 Assert.Null(arranged.Standing.ReadPendingCommit());
 
-                //◆ The same loss, now with the lookup available and answering a normal null, is recorded as
-                //◆ explicitly unknown attribution while keeping every observed fact of its own.
                 arranged.Lines.AttributionThrowsForSequence = 0L;
                 Assert.Equal(OwedLineFacts.None, arranged.Subject.SettleKnownLossesBeforeAdmit(
                     arranged.CallerCut(CallerBound), CancellationToken.None));
@@ -2528,8 +2390,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(ObservedEffect.Unknown, unknown.Fact.Effect);
                 Assert.Equal(1L, arranged.Standing.ReadBoundaryCursor());
 
-                //◆ A later independently established command cause is its own fact and never retrofits that
-                //◆ immutable observation.
+                //◆ Invariant:    A later command cause remains its own fact. It does not rewrite the immutable earlier
+                //◆               loss.
                 CommandAdmission later = LifecycleValues.Admission("line-later", 5, 1400,
                     EffectiveClassification.Blocking, CommandIntent.ActivateTarget);
                 AcceptAdmission(arranged, later);
@@ -2555,7 +2417,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     LifecycleValues.Proposal(TerminalOutcome.Succeeded, 1, 900, BasisKind.Lifecycle, "end"));
                 arranged.Lines.StandingOwed = OwedLineFacts.ReaderOwed;
 
-                //◆ Ordinary healthy admission proceeds: reader cleanup is not an unsettled fact.
+                //◆ Meaning:
+                //◆   From:       Reader close owed after all line facts settle.
+                //◆   Warrants:   Otherwise healthy admission proceeds, while release reports RecordCloseOwed. Separate
+                //◆               unsettled facts still gate admission.
                 arranged.Outcomes.Script(LifecycleValues.Decision(ContinuationKind.Continue,
                     LifecycleValues.Summary(0, false, 0), null));
                 CommandWriteAnswer admitted = arranged.Subject.Admit(LifecycleValues.Admission("line-1", 1, 100,
@@ -2563,7 +2428,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     arranged.CallerCut(CallerBound), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Committed, admitted.Write.Status);
 
-                //◆ At the ending it is the record close that is owed, and it is not dressed up as a line fact.
                 EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
                     arranged.CallerCut(CallerBound), false), CancellationToken.None);
                 Assert.Contains(ReleaseBlocker.RecordCloseOwed, ended.Blockers);
@@ -2573,7 +2437,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(0, arranged.Record.CloseCalls);
                 Assert.Empty(arranged.Record.Handoffs);
 
-                //◆ Release waits for that actual cleanup, then follows once the line owes nothing.
                 ReleaseAnswer owed = arranged.Subject.AwaitRelease(new AwaitReleaseRequest(
                     arranged.Activation.Binding, null, arranged.CallerCut(CallerBound)), CancellationToken.None);
                 Assert.Equal(ReleaseStatus.Owed, owed.Status);
@@ -2587,7 +2450,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Empty(released.Blockers);
                 Assert.Equal(1, arranged.Record.CloseCalls);
 
-                //◆ Real fact debt still gates admission, so the mapping did not weaken that gate.
                 Assert.Equal(OwedLineFacts.None, arranged.Lines.StandingOwed);
                 arranged.Lines.StandingOwed = OwedLineFacts.Owed;
                 Assert.NotEqual(OwedLineFacts.None, arranged.Subject.SettleKnownLossesBeforeAdmit(
@@ -2595,11 +2457,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ A lapsed default-duration deadline is footage this execution owns. Its wake does no fallible work:
-        //◆ it only requests the nonblocking source stop and retains the original cause. The ending pass then
-        //◆ asks the capture owner for that cause's own window, before retiring capture; here the first ask is
-        //◆ accepted and the terminal elects on that same pass, so no later pass asks again for this execution's
-        //◆ own reason: the terminal is already accepted, not because a retired capture refuses a repeat ask.
+        //◆ Meaning:
+        //◆   From:       A controlled original deadline wake followed by ending passes.
+        //◆   Warrants:   Request stop first, then ask for the original cause's window before capture retirement. After
+        //◆               the first window and terminal are accepted, later passes do not ask again.
+        //◆   Excludes:   Actual retained footage.
         [Fact]
         public void Deadline_RecordsItsBoundaryWindowAfterSourceStopAndBeforeRetirement()
         {
@@ -2610,18 +2472,15 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
                     LifecycleValues.Summary(0, false, 0),
                     LifecycleValues.Proposal(TerminalOutcome.Failed, 0, 1200, BasisKind.Lifecycle, "deadline"));
-                //◆ One more ending pass is needed after capture retires, so the no-reopen law is reached.
                 arranged.Record.CommandsClosed = false;
 
                 arranged.Time.Advance(TimeSpan.FromMinutes(20));
-                //◆ Exactly the deadline's own wake is delivered here, and deliberately not every enabled timer:
-                //◆ the progress pace has been running since activation, so a blanket sweep would deliver the
-                //◆ ending pass this callback requests inside the same call and the callback's own work could no
-                //◆ longer be observed in isolation. Timer 0 is the deadline, armed before the pace.
+                //◇ Reason:
+                //◇   Choice:     Deliver the deadline timer alone.
+                //◇   Because:    Delivering every enabled wake would run the ending before its own work could be
+                //◇               isolated.
                 Assert.True(arranged.Time.TimerAt(0).Fire());
 
-                //◆ The wake requested the stop and retained the cause and did nothing fallible: no window was
-                //◆ asked for and capture was not retired from inside the callback.
                 Assert.Equal(new[] { "start", "stop" }, arranged.Cleanup.CaptureJournal.ToArray());
                 Assert.Empty(arranged.Cleanup.BoundaryCauses);
                 Assert.Equal(0, arranged.Cleanup.CaptureRetireCalls);
@@ -2629,44 +2488,33 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.NotNull(cause);
                 Assert.Equal(LifecycleFactKind.Deadline, cause.Kind);
 
-                //◆ The owned ending activity then drives the persisted work.
                 Assert.True(arranged.Time.FireEnabledTimers() > 0);
 
-                //◆ Required order within that pass: the stop already requested, then this window, then retirement.
                 Assert.Equal(new[] { "start", "stop", "boundary", "retire" },
                     arranged.Cleanup.CaptureJournal.GetRange(0, 4).ToArray());
-                //◆ The window names this owner's own original cause, with that cause's own observed time. No
-                //◆ command is fabricated, so the command-boundary route is never used for it.
                 LifecycleFact asked = Assert.Single(arranged.Cleanup.BoundaryCauses);
                 Assert.Same(cause, asked);
                 Assert.Same(arranged.Standing.ReadAdmissionClosure(), asked.Observed);
                 Assert.Null(asked.Command);
-                //◆ The extent is the capture owner's to decide: this producer passes the cause and its own cut
-                //◆ and supplies no lead-in, window identity or extent of its own.
                 Assert.Equal(1, arranged.Cleanup.BoundaryCuts.Count);
-                //◆ The received cut is a genuinely fresh cleanup budget, not a restamped remainder of the
-                //◆ already-lapsed 20-minute execution cut: a nonzero timestamp alone would also pass for a cut
-                //◆ that quietly carried the expired execution budget through, so the actual elapsed-time
-                //◆ relationship against this arranged clock is checked on both, through the same public
-                //◆ MonotonicCut.Lapsed/TimeProvider.GetElapsedTime every caller uses.
+                //◇ Reason:
+                //◇   Choice:     Check both cuts against the arranged clock.
+                //◇   Because:    A nonzero timestamp alone cannot distinguish the new ending budget from the already
+                //◇               elapsed execution cut.
                 MonotonicCut executionCut = arranged.ExecutionCut();
                 Assert.True(executionCut.Lapsed(arranged.Time.GetElapsedTime(executionCut.EntryTimestamp)));
                 MonotonicCut receivedCut = arranged.Cleanup.BoundaryCuts[0];
                 Assert.False(receivedCut.Lapsed(arranged.Time.GetElapsedTime(receivedCut.EntryTimestamp)));
 
-                //◆ Capture is retired and the record close is still owed, so another pass runs.
                 Assert.Equal(1, arranged.Cleanup.CaptureRetireCalls);
                 ReleaseAnswer owed = arranged.Subject.AwaitRelease(new AwaitReleaseRequest(
                     arranged.Activation.Binding, null, arranged.CallerCut(CallerBound)), CancellationToken.None);
                 Assert.Equal(ReleaseStatus.Owed, owed.Status);
                 Assert.Contains(ReleaseBlocker.RecordCloseOwed, owed.Blockers);
-                //◆ That later pass invented no second cause, and asked for no second window because the
-                //◆ terminal this pass elected is already accepted: the whole election block is skipped.
                 Assert.Same(cause, arranged.Standing.ReadEndingCause());
                 Assert.Single(arranged.Cleanup.BoundaryCauses);
                 Assert.Equal(1, CountJournal(arranged, "boundary"));
 
-                //◆ Bounded healthy release, with still no replayed window.
                 arranged.Record.CommandsClosed = true;
                 ReleaseAnswer released = arranged.Subject.AwaitRelease(new AwaitReleaseRequest(
                     arranged.Activation.Binding, null, arranged.CallerCut(CallerBound)), CancellationToken.None);
@@ -2677,7 +2525,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ That absence never blocks the ending or the release.
+        //◆ Meaning:
+        //◆   From:       A normal end with no window request.
+        //◆   Warrants:   That absence does not block release.
         [Fact]
         public void NormalEnd_RequestsNoExecutionBoundaryFootage()
         {
@@ -2695,7 +2545,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(LifecycleFactKind.NormalEnd, arranged.Standing.ReadEndingCause().Kind);
                 Assert.Empty(arranged.Cleanup.BoundaryCauses);
                 Assert.Equal(0, CountJournal(arranged, "boundary"));
-                //◆ The missing window is honest, not a blocker: release still follows.
                 Assert.Empty(ended.Blockers);
                 Assert.Equal(LifecyclePhase.Released, arranged.Standing.ReadPhase());
             }
@@ -2707,7 +2556,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             using (LifecycleUnderTest arranged = new LifecycleUnderTest())
             {
                 Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
-                //◆ Still live and no command has ever run: these callbacks belong to the session's own time.
+                //◆ Meaning:
+                //◆   From:       Scripted callbacks while execution is live and idle.
+                //◆   Warrants:   The owned pace preserves their session, original observations and observer coverage
+                //◆               without touching Commands.
                 Assert.Equal(LifecyclePhase.Admitting, arranged.Standing.ReadPhase());
                 Assert.Empty(arranged.Lines.Runs);
 
@@ -2716,54 +2568,47 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 arranged.Cleanup.SessionDiagnostics.Add(LifecycleValues.Diagnostic(2, "session-1", 1,
                     "pageerror", "late throw", 450));
 
-                //◆ The owned pace, not a caller, performs the pull.
                 Assert.True(arranged.Time.TimerAt(1).Fire());
 
                 UnassignedDiagnostics batch = Assert.Single(arranged.Evidence.Accepted);
-                //◆ The producer's own kind, text and receipt reading, unchanged, and in its observed order.
                 Assert.Equal(2, batch.Diagnostics.Length);
                 Assert.Equal("console.error", batch.Diagnostics[0].Kind);
                 Assert.Equal("idle boom", batch.Diagnostics[0].Message);
                 Assert.Equal(LifecycleValues.At(400).ReceiptTick, batch.Diagnostics[0].Observed.ReceiptTick);
                 Assert.Equal("pageerror", batch.Diagnostics[1].Kind);
                 Assert.Equal(LifecycleValues.At(450).ReceiptTick, batch.Diagnostics[1].Observed.ReceiptTick);
-                //◆ The exact session, and the producer's collection standing, carried as its own fact.
                 Assert.Equal("session-1", batch.Session.SessionId);
                 Assert.Equal(1, batch.Session.Occurrence);
                 Assert.Equal(DiagnosticsCollection.Observed, batch.Collection);
-                //◆ The observer's own coverage travels with the events it observed: nothing dropped, totals
-                //◆ exact, no callback still acting. These are the observer's execution-wide figures recorded
-                //◆ beside this session's events, never counts owned by this session.
                 Assert.Equal(2L, batch.Received);
                 Assert.Equal(0L, batch.Dropped);
                 Assert.Equal(0L, batch.DroppedBytes);
                 Assert.True(batch.CountsExact);
                 Assert.Equal(0, batch.CallbacksActing);
-                //◆ The batch's time is the first carried event's own receipt reading, not a fresh clock read.
                 Assert.Equal(LifecycleValues.At(400).ReceiptTick, batch.Observed.ReceiptTick);
 
-                //◆ Only now, and only because the append was durable, is the producer's retention released.
                 Assert.Equal(2L, arranged.Standing.ReadDiagnosticsCursor());
                 Assert.Null(arranged.Standing.ReadPendingDiagnostics());
-                //◆ The pass asked from zero, then from its own acknowledged cursor to confirm the producer was
-                //◆ actually drained before reporting so: it never claims a complete drain from one prefix.
+                //◆ Meaning:
+                //◆   From:       A pull from zero, then from the acknowledged cursor.
+                //◆   Warrants:   The later read tests whole-prefix drain. Only an accepted row permits producer
+                //◆               acknowledgement.
                 Assert.Equal(new long[] { 0L, 2L }, arranged.Cleanup.DiagnosticReads.ToArray());
 
-                //◆ None of this touched the mandatory Commands course or its one commit slot.
                 Assert.Null(arranged.Standing.ReadPendingCommit());
                 Assert.Empty(arranged.Record.Lifecycles);
                 Assert.Equal(0, arranged.Record.CloseCalls);
 
-                //◆ A later pass reads from the acknowledged cursor and appends nothing again, because both the
-                //◆ events and the coverage that reading reports are already durable.
                 Assert.True(arranged.Time.TimerAt(1).Fire());
                 Assert.Single(arranged.Evidence.Accepted);
                 Assert.Equal(new long[] { 0L, 2L, 2L }, arranged.Cleanup.DiagnosticReads.ToArray());
             }
         }
 
-        //◆ Acknowledging A1 and A3 together would release B2 from a retention that never persisted it, so the
-        //◆  prefix stops at B2.
+        //◇ Reason:
+        //◇   Choice:     Arrange A1, B2 and A3 in one reading.
+        //◇   Because:    Acknowledging the two A events together would let the producer discard B2 before it was
+        //◇               recorded.
         [Fact]
         public void SessionDiagnostics_BatchOneContiguousSessionPrefixWithoutSkippingAnInterleavedSession()
         {
@@ -2777,28 +2622,23 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 arranged.Cleanup.SessionDiagnostics.Add(LifecycleValues.Diagnostic(3, "session-A", 1,
                     "console.log", "a-three", 520));
 
-                //◆ One pass carries all three, in the producer's own order, each as its own row: the pass that
-                //◆ must seal cannot be left with B2 and A3 still inside the producer.
                 Assert.True(arranged.Time.TimerAt(1).Fire());
 
                 Assert.Equal(3, arranged.Evidence.Accepted.Count);
-                //◆ First row: A1 alone. Not A1+A3 with B2 skipped, which would have acknowledged A3 and
-                //◆ released B2 from a retention that never persisted it.
                 Assert.Equal("session-A", arranged.Evidence.Accepted[0].Session.SessionId);
                 Assert.Equal("a-one", Assert.Single(arranged.Evidence.Accepted[0].Diagnostics).Message);
-                //◆ Then B2 alone, then A3 on its own: the interleaved session is never stepped over.
                 Assert.Equal("session-B", arranged.Evidence.Accepted[1].Session.SessionId);
                 Assert.Equal("b-two", Assert.Single(arranged.Evidence.Accepted[1].Diagnostics).Message);
                 Assert.Equal("session-A", arranged.Evidence.Accepted[2].Session.SessionId);
                 Assert.Equal("a-three", Assert.Single(arranged.Evidence.Accepted[2].Diagnostics).Message);
                 Assert.Equal(3L, arranged.Standing.ReadDiagnosticsCursor());
-                //◆ Three distinct durable identities, so no event was recorded twice under one of them.
+                //◆ Meaning:
+                //◆   From:       Three distinct accepted identities in the scripted course.
+                //◆   Warrants:   The interleaved prefixes are individually recorded in order before sealing.
                 Assert.Equal(3, arranged.Evidence.Stored.Count);
                 Assert.Equal(3, new System.Collections.Generic.HashSet<string>(
                     arranged.Evidence.Stored).Count);
 
-                //◆ The whole producer prefix is durable BEFORE anything is sealed, and the ending agrees: with
-                //◆ the ledger drained the record close is no longer owed for diagnostics.
                 arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
                     LifecycleValues.Summary(0, false, 0),
                     LifecycleValues.Proposal(TerminalOutcome.Failed, 0, 600, BasisKind.Lifecycle, "end"));
@@ -2822,7 +2662,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
                 Assert.True(arranged.Time.TimerAt(1).Fire());
 
-                //◆ Nothing durable, nothing acknowledged, and the exact batch is still held here.
                 Assert.Empty(arranged.Evidence.Accepted);
                 Assert.Equal(0L, arranged.Standing.ReadDiagnosticsCursor());
                 PendingSessionDiagnostics retained = arranged.Standing.ReadPendingDiagnostics();
@@ -2830,16 +2669,16 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(7L, retained.LastSequence);
                 UnassignedDiagnostics original = Assert.Single(arranged.Evidence.Submissions);
 
-                //◆ A second unknown reply does not propose anything new: the same reference is resubmitted, so
-                //◆ the identity, the carried events and their times are necessarily unchanged.
+                //◆ Meaning:
+                //◆   From:       An unknown reply and exact resubmission.
+                //◆   Warrants:   The original batch and observations remain owed without another producer read.
+                //◆               Acceptance advances only its carried sequence.
                 Assert.True(arranged.Time.TimerAt(1).Fire());
                 Assert.Equal(2, arranged.Evidence.Submissions.Count);
                 Assert.Same(original, arranged.Evidence.Submissions[1]);
                 Assert.Same(retained, arranged.Standing.ReadPendingDiagnostics());
-                //◆ No fresh read happened while a write was owed, so the producer was never asked to advance.
                 Assert.Equal(new long[] { 0L }, arranged.Cleanup.DiagnosticReads.ToArray());
 
-                //◆ The pass that finally lands it acknowledges that exact sequence and nothing beyond it.
                 Assert.True(arranged.Time.TimerAt(1).Fire());
                 Assert.Same(original, arranged.Evidence.Submissions[2]);
                 Assert.Equal(7L, arranged.Standing.ReadDiagnosticsCursor());
@@ -2848,7 +2687,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ The drain holds no slot that a caller operation needs.
+        //◆ Meaning:
+        //◆   From:       A scripted Evidence append held in the owned pace while Admit runs.
+        //◆   Warrants:   The independent Commands slot still accepts a new admission.
+        //◆   Excludes:   Terminal election during that hold or native write completion.
         [Fact]
         public void SessionDiagnostics_HeldAppendNeverBlocksAnAuthoredCommandOrTheTerminalElection()
         {
@@ -2858,14 +2700,14 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 arranged.Cleanup.SessionDiagnostics.Add(LifecycleValues.Diagnostic(1, "session-1", 1,
                     "console.error", "while a command runs", 700));
 
-                //◆ Hold the optional append inside the record, then let the owned pace enter it on its own
-                //◆ thread. A real native write that never returns looks exactly like this to this owner.
+                //◇ Reason:
+                //◇   Choice:     Wait for the append barrier before calling Admit.
+                //◇   Because:    The optional write must actually be in flight for the check to discriminate.
                 arranged.Evidence.Held.Reset();
                 System.Threading.Tasks.Task pass = System.Threading.Tasks.Task.Run(
                     () => arranged.Time.TimerAt(1).Fire());
                 Assert.True(arranged.Evidence.Entered.Wait(TimeSpan.FromSeconds(5)));
 
-                //◆ With that write still in flight, an authored command is admitted and committed normally.
                 CommandAdmission admission = LifecycleValues.Admission("line-1", 1, 800,
                     EffectiveClassification.ContinuationPermitted, CommandIntent.EnterText);
                 arranged.Outcomes.Script(LifecycleValues.Decision(ContinuationKind.Continue,
@@ -2875,7 +2717,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
                 Assert.Equal(FactWriteStatus.Committed, admitted.Write.Status);
                 Assert.Single(arranged.Record.Admitted);
-                //◆ Not refused for a conflicting slot, and not left owed by the optional write.
                 Assert.NotEqual(RecordFault.Busy, admitted.Write.Fault);
                 Assert.Null(arranged.Standing.ReadPendingCommit());
 
@@ -2886,8 +2727,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ A retained optional write holds that close, and only the close: it never becomes WritersOwed and never
-        //◆  withholds the terminal.
+        //◆ Meaning:
+        //◆   From:       A preloaded interrupted diagnostic tail and an unknown append.
+        //◆   Warrants:   Optional debt holds RecordCloseOwed without becoming WritersOwed or preventing terminal
+        //◆               election.
+        //◆   Excludes:   Observed callback arrival during cleanup or a recorded retirement/read order.
         [Fact]
         public void SessionDiagnostics_DrainAfterObservedRetirementAndHoldOnlyTheRecordClose()
         {
@@ -2897,8 +2741,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
                     LifecycleValues.Summary(0, false, 0),
                     LifecycleValues.Proposal(TerminalOutcome.Failed, 0, 900, BasisKind.Lifecycle, "end"));
-                //◆ The callback arrived while cleanup was running, and the producer reports it as retired with
-                //◆ a callback still acting: an explicitly unknown tail, which must not become a complete one.
+                //◆ Invariant:    Script a retained event and interrupted coverage with a callback still acting before
+                //◆               End.
                 arranged.Cleanup.Retired = true;
                 arranged.Cleanup.CallbacksActing = 1;
                 arranged.Cleanup.Collection = DiagnosticsCollection.Interrupted;
@@ -2909,23 +2753,19 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "request-1",
                     arranged.CallerCut(CallerBound), false), CancellationToken.None);
 
-                //◆ The pass did drain after retirement was observed, and the unknown reply retained the batch.
                 Assert.NotEmpty(arranged.Evidence.Submissions);
                 Assert.NotNull(arranged.Standing.ReadPendingDiagnostics());
-                //◆ The record close is owed and says so; the optional write is not dressed as a command write.
                 Assert.Contains(ReleaseBlocker.RecordCloseOwed, ended.Blockers);
                 Assert.DoesNotContain(ReleaseBlocker.WritersOwed, ended.Blockers);
-                //◆ The mandatory terminal was still elected: optional evidence gates neither it nor the course.
                 Assert.NotNull(arranged.Standing.ReadAcceptedTerminal());
                 Assert.DoesNotContain(ReleaseBlocker.TerminalOwed, ended.Blockers);
-                //◆ Nothing was sealed or closed over an unacknowledged evidence append.
                 Assert.Empty(arranged.Record.Closures);
                 Assert.Empty(arranged.Record.Handoffs);
                 Assert.Equal(0, arranged.Record.CloseCalls);
 
-                //◆ Once it actually lands, every disclosure the producer gave is what was recorded: the
-                //◆ interrupted span, and the callback still acting, so the tail is durably explicit rather
-                //◆ than flattened into a clean complete one.
+                //◆ Meaning:
+                //◆   From:       The later accepted diagnostic row.
+                //◆   Warrants:   The script's interrupted span and acting count remain explicit.
                 arranged.Time.FireEnabledTimers();
                 UnassignedDiagnostics carried = Assert.Single(arranged.Evidence.Accepted);
                 Assert.Equal(DiagnosticsCollection.Interrupted, carried.Collection);
@@ -2934,16 +2774,15 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ An observer that refused console entries has omitted known evidence, and that omission is durable
-        //◆  even when it retained no event at all to carry it.
+        //◆ Meaning:
+        //◆   From:       Counter-only coverage with omissions and no retained events.
+        //◆   Warrants:   An observer-wide row with no session, invented time or cursor acknowledgement.
         [Fact]
         public void SessionDiagnostics_RecordTheKnownOmissionWithNoEventsAndNoSessionOrInventedTime()
         {
             using (LifecycleUnderTest arranged = new LifecycleUnderTest())
             {
                 Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
-                //◆ Nothing retained, but the observer took 9 callbacks, refused 4 of them worth 2048 bytes,
-                //◆ can no longer vouch for its totals, and still has 2 callbacks inside it.
                 arranged.Cleanup.Received = 9;
                 arranged.Cleanup.Dropped = 4;
                 arranged.Cleanup.DroppedBytes = 2048;
@@ -2954,8 +2793,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
                 UnassignedDiagnostics row = Assert.Single(arranged.Evidence.Accepted);
                 Assert.Empty(row.Diagnostics);
-                //◆ The totals are observer-wide, so attributing them to a session would be a false claim, and
-                //◆ no clock was read on behalf of a row that reports no observation of its own.
+                //◆ Invariant:    Keep observer-wide totals separate from per-session counts.
                 Assert.Null(row.Session);
                 Assert.Null(row.Observed);
                 Assert.Equal(9L, row.Received);
@@ -2964,16 +2802,15 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.False(row.CountsExact);
                 Assert.Equal(2, row.CallbacksActing);
 
-                //◆ It acknowledged no span, so the producer's retention is not released by it.
                 Assert.Equal(0L, arranged.Standing.ReadDiagnosticsCursor());
                 Assert.Null(arranged.Standing.ReadPendingDiagnostics());
-                //◆ And it is its own identity domain, so it can never collide with an event range row.
                 Assert.Contains("session-diagnostics-coverage", Assert.Single(arranged.Evidence.Stored));
             }
         }
 
-        //◆ The owned pace wakes four times a second for a whole execution. An unchanged coverage must therefore
-        //◆ write exactly once, not once per wake, and the memo that makes that true holds only the six values.
+        //◆ Meaning:
+        //◆   From:       Repeated unchanged coverage followed by a changed count.
+        //◆   Warrants:   Only initial and changed values produce rows. A completed unchanged read is not new progress.
         [Fact]
         public void SessionDiagnostics_RepeatedUnchangedCoverageWritesNothingFurther()
         {
@@ -2987,24 +2824,18 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Single(arranged.Evidence.Accepted);
                 int submissionsAfterFirst = arranged.Evidence.Submissions.Count;
 
-                //◆ Many further wakes with the same unchanged coverage: the producer is read each time, which
-                //◆ is how this owner learns nothing changed, and nothing further is ever appended.
                 for (int wake = 0; wake < 5; wake++) Assert.True(arranged.Time.TimerAt(1).Fire());
                 Assert.Single(arranged.Evidence.Accepted);
                 Assert.Equal(submissionsAfterFirst, arranged.Evidence.Submissions.Count);
 
-                //◆ A changed count is a new omission and is recorded, under its own distinct identity.
                 arranged.Cleanup.Dropped = 3;
                 Assert.True(arranged.Time.TimerAt(1).Fire());
                 Assert.Equal(2, arranged.Evidence.Accepted.Count);
                 Assert.Equal(3L, arranged.Evidence.Accepted[1].Dropped);
                 Assert.NotEqual(arranged.Evidence.Stored[0], arranged.Evidence.Stored[1]);
 
-                //◆ Still no event was ever retained, so no cursor moved for any of it.
                 Assert.Equal(0L, arranged.Standing.ReadDiagnosticsCursor());
 
-                //◆ A real new row IS progress, so the distinction is between what was made durable and what
-                //◆ merely completed, not between busy and idle passes.
                 arranged.Cleanup.SessionDiagnostics.Add(LifecycleValues.Diagnostic(1, "session-1", 1,
                     "console.error", "something real", 900));
                 LifecycleAdvanceAnswer carried = arranged.Subject.AdvanceLifecycle();
@@ -3016,15 +2847,16 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Without the first row a reader cannot tell a positively collected zero from a span never read.
+        //◆ Meaning:
+        //◆   From:       The first positively collected zero and later unchanged reads.
+        //◆   Warrants:   An initial coverage row distinguishes known zero from a span never read. Unchanged polls add
+        //◆               no row or progress.
         [Fact]
         public void SessionDiagnostics_RecordTheFirstExactZeroCoverageThenSuppressOnlyUnchangedRepeats()
         {
             using (LifecycleUnderTest arranged = new LifecycleUnderTest())
             {
                 Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
-                //◆ Attached, collecting, nothing received, nothing dropped, nothing acting, totals exact: the
-                //◆ reading that the old gate suppressed entirely.
                 Assert.True(arranged.Time.TimerAt(1).Fire());
 
                 UnassignedDiagnostics zero = Assert.Single(arranged.Evidence.Accepted);
@@ -3036,22 +2868,16 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(0L, zero.DroppedBytes);
                 Assert.True(zero.CountsExact);
                 Assert.Equal(0, zero.CallbacksActing);
-                //◆ It acknowledged no span, so the producer's retention is untouched by it.
                 Assert.Equal(0L, arranged.Standing.ReadDiagnosticsCursor());
 
-                //◆ Repeat unchanged: none. Many further wakes read the producer and append nothing.
                 int afterFirst = arranged.Evidence.Submissions.Count;
                 for (int wake = 0; wake < 4; wake++) Assert.True(arranged.Time.TimerAt(1).Fire());
                 Assert.Single(arranged.Evidence.Accepted);
                 Assert.Equal(afterFirst, arranged.Evidence.Submissions.Count);
-                //◆ Those healthy unchanged polls complete, and completing is not progress: a pass reports
-                //◆ advancement only for something it actually made durable, never for a successful no-op.
                 LifecycleAdvanceAnswer quiet = arranged.Subject.AdvanceLifecycle();
                 Assert.False(quiet.Progressed);
                 Assert.False(quiet.Released);
 
-                //◆ Changed counters: written, and the earlier exact row is left exactly as it was rather than
-                //◆ being mutated into the later figures.
                 arranged.Cleanup.Dropped = 2;
                 arranged.Cleanup.DroppedBytes = 128;
                 Assert.True(arranged.Time.TimerAt(1).Fire());
@@ -3064,25 +2890,23 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ The gap distinguishes an unestablished final read from a coverage that was still current at seal,
-        //◆  and nothing is inferred about what was lost.
+        //◆ Meaning:
+        //◆   From:       Unestablished final observer read after accepted coverage.
+        //◆   Warrants:   One separate gap states unknown extent and the frozen diagnostics obligation. It invents no
+        //◆               lost event, command or window, and accepted disclosure permits seal.
         [Fact]
         public void SessionDiagnostics_DiscloseAFinalUnestablishedObserverReadAsOneUnknownGap()
         {
             using (LifecycleUnderTest arranged = new LifecycleUnderTest())
             {
-                //◆ This activation's own frozen policy declares the per-run diagnostics obligation, which is
-                //◆ the only place the gap's requirement may come from.
                 arranged.Host.Policy = LifecycleValues.DiagnosticsPolicy(EvidenceRequirement.Optional);
                 Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
 
-                //◆ A real coverage was already recorded while the observer still answered.
                 arranged.Cleanup.Dropped = 1;
                 Assert.True(arranged.Time.TimerAt(1).Fire());
                 UnassignedDiagnostics recorded = Assert.Single(arranged.Evidence.Accepted);
                 Assert.Equal(1L, recorded.Dropped);
 
-                //◆ Then the observer stops answering and the execution ends.
                 arranged.Cleanup.DiagnosticsReading = SessionDiagnosticsReadingStatus.Unavailable;
                 arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
                     LifecycleValues.Summary(0, false, 0),
@@ -3093,31 +2917,23 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 GapFact gap = Assert.Single(arranged.Evidence.AcceptedGaps);
                 Assert.Equal(GapKind.Unknown, gap.Kind);
                 Assert.Equal("browser-diagnostics-observer", gap.Source);
-                //◆ No command and no window, because neither was observed, and no lost-event count is invented.
                 Assert.Null(gap.Command);
                 Assert.Null(gap.WindowId);
-                //◆ The extent is explicitly unknown rather than guessed at.
                 Assert.NotNull(gap.Extent);
                 Assert.Null(gap.Extent.From);
                 Assert.Null(gap.Extent.To);
-                //◆ The requirement is the frozen policy's own per-run diagnostics obligation, not one minted
-                //◆ here, and it is non-null so the readiness fold can actually raise the standing from it.
+                //◆ Invariant:    The reported requirement comes from the activation's frozen policy.
                 Assert.NotNull(gap.Obligation);
                 Assert.Equal(EvidenceSourceKind.BrowserDiagnostics, gap.Obligation.Source);
                 Assert.Equal(EvidenceRequirement.Optional, gap.Obligation.Requirement);
                 Assert.False(gap.Obligation.TriggerClass.HasValue);
-                //◆ The earlier exact coverage row is untouched: the unknown is a new fact beside it.
                 Assert.Equal(1L, Assert.Single(arranged.Evidence.Accepted).Dropped);
-                //◆ An accepted unknown stops blocking: the recording was sealed and closed.
                 Assert.DoesNotContain(ReleaseBlocker.RecordCloseOwed, ended.Blockers);
                 Assert.Single(arranged.Record.Closures);
-                //◆ It elected nothing: the terminal is the one the rule proposed, and this disclosure went to
-                //◆ the Evidence stream without adding any lifecycle fact or asking for a second decision.
                 Assert.NotNull(arranged.Standing.ReadAcceptedTerminal());
                 Assert.Equal(EndStatus.TerminalReported, ended.Status);
                 Assert.Single(arranged.Record.Lifecycles);
 
-                //◆ And it is disclosed exactly once, however many further passes meet the same failed read.
                 arranged.Time.FireEnabledTimers();
                 Assert.Single(arranged.Evidence.AcceptedGaps);
             }
@@ -3133,14 +2949,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     LifecycleValues.Summary(0, false, 0),
                     LifecycleValues.Proposal(TerminalOutcome.Failed, 0, 1400, BasisKind.Lifecycle, "end"));
                 arranged.Cleanup.DiagnosticsReading = SessionDiagnosticsReadingStatus.Unavailable;
-                //◆ The reply is lost, then the append is refused, then lost again, before it finally lands.
                 arranged.Evidence.Script(FactWriteStatus.Uncertain, FactWriteStatus.Refused,
                     FactWriteStatus.Uncertain);
 
                 EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "request-1",
                     arranged.CallerCut(CallerBound), false), CancellationToken.None);
 
-                //◆ Owed, and the close says so; nothing was sealed over an unacknowledged unknown.
                 Assert.Empty(arranged.Evidence.AcceptedGaps);
                 Assert.NotNull(arranged.Standing.ReadPendingDiagnostics());
                 Assert.Contains(ReleaseBlocker.RecordCloseOwed, ended.Blockers);
@@ -3148,8 +2962,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(0, arranged.Record.CloseCalls);
                 GapFact first = Assert.Single(arranged.Evidence.Gaps);
 
-                //◆ The lost and refused replies keep that same exact gap: every later proposal is the same
-                //◆ reference, so the identity and every byte are necessarily unchanged, and none was accepted.
+                //◆ Meaning:
+                //◆   From:       Unknown and refused replies to the same gap.
+                //◆   Warrants:   Retain the original gap, hold close and record it once when accepted.
                 arranged.Time.FireEnabledTimers();
                 Assert.True(arranged.Evidence.Gaps.Count > 1);
                 Assert.All(arranged.Evidence.Gaps, proposed => Assert.Same(first, proposed));
@@ -3157,18 +2972,20 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.NotNull(arranged.Standing.ReadPendingDiagnostics());
                 Assert.Empty(arranged.Record.Closures);
 
-                //◆ The pass that lands it clears the slot and records exactly one disclosure, not one per try.
                 arranged.Time.FireEnabledTimers();
                 Assert.Same(first, Assert.Single(arranged.Evidence.AcceptedGaps));
                 Assert.Null(arranged.Standing.ReadPendingDiagnostics());
-                //◆ A policy declaring no diagnostics obligation leaves the raw unknown durable with none
-                //◆ attached: the producer never mints a requirement to make the fold raise a standing.
+                //◆ Meaning:
+                //◆   From:       An activation without a diagnostics obligation.
+                //◆   Warrants:   The unknown still has its own accepted disclosure without an invented requirement.
                 Assert.Null(first.Obligation);
             }
         }
 
-        //◆ Latching one would stop the owned pace for good and abandon the later idle console, the ending cause
-        //◆  and every final join.
+        //◆ Meaning:
+        //◆   From:       Empty and unavailable live polls followed by a delayed event.
+        //◆   Warrants:   Neither early poll reports release or stops the pace. The live failure emits no final gap, and
+        //◆               the later event gets its own row.
         [Fact]
         public void SessionDiagnostics_EmptyLivePassNeverLatchesReleaseOrStopsThePace()
         {
@@ -3176,8 +2993,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             {
                 Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
 
-                //◆ Many empty live passes: nothing to drain, and nothing is claimed released. The first pass
-                //◆ does record the coverage it could establish; the rest add nothing.
                 for (int pass = 0; pass < 3; pass++)
                 {
                     LifecycleAdvanceAnswer live = arranged.Subject.AdvanceLifecycle();
@@ -3186,9 +3001,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(LifecyclePhase.Admitting, arranged.Standing.ReadPhase());
                 Assert.Single(arranged.Evidence.Accepted);
 
-                //◆ An unavailable reading is also never a release, and never an absence of events either: it
-                //◆ leaves the cursor where it was rather than acknowledging a span it could not read. A live
-                //◆ pass emits no gap for it, because the next pass may well read successfully.
+                //◆ Invariant:    An unavailable live poll advances no cursor and emits no final gap.
                 arranged.Cleanup.DiagnosticsReading = SessionDiagnosticsReadingStatus.Unavailable;
                 Assert.False(arranged.Subject.AdvanceLifecycle().Released);
                 Assert.False(arranged.Subject.AdvanceLifecycle().Released);
@@ -3196,8 +3009,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Empty(arranged.Evidence.Gaps);
                 arranged.Cleanup.DiagnosticsReading = SessionDiagnosticsReadingStatus.Read;
 
-                //◆ The pace is still this owner's, so a console event arriving long after those empty passes is
-                //◆ still carried, and the ending still reaches release by itself.
                 arranged.Cleanup.SessionDiagnostics.Add(LifecycleValues.Diagnostic(9, "session-1", 1,
                     "console.error", "spoke up late", 1100));
                 arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
@@ -3208,8 +3019,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(EndStatus.TerminalReported, ended.Status);
                 Assert.Equal(9L, arranged.Standing.ReadDiagnosticsCursor());
 
-                //◆ TWO distinct durable rows, not one: the first row stays exactly the zero it was, and the
-                //◆ late event is its own row, so a reader can tell a collected-zero span from the later speech.
                 Assert.Equal(2, arranged.Evidence.Accepted.Count);
                 UnassignedDiagnostics firstZero = arranged.Evidence.Accepted[0];
                 Assert.Empty(firstZero.Diagnostics);
@@ -3224,8 +3033,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◇ The capture journal is an ordered list, so a case counts one kind of call without depending on the
-        //◇ order of the others.
+        //◇ Reason:
+        //◇   Choice:     Select calls of the same journal kind.
+        //◇   Because:    The assertion need not depend on unrelated calls in the list.
         private static int CountJournal(LifecycleUnderTest arranged, string entry)
         {
             int found = 0;
@@ -3234,8 +3044,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             return found;
         }
 
-        //◇ Boundary facts are selected by the exact participant this owner recorded, so a case never depends on
-        //◇ the order in which two observations were drained.
+        //◇ Reason:
+        //◇   Choice:     Select the exact recorded participant.
+        //◇   Because:    Another observation's drain order cannot change the asserted fact.
         private static LifecycleSubmission FindBoundary(LifecycleUnderTest arranged, int pid)
         {
             for (int index = 0; index < arranged.Record.Lifecycles.Count; index++)
@@ -3248,8 +3059,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             return null;
         }
 
-        //◇ The retry claim is exactly that the observed payload and frozen decision did not change, so every
-        //◇ semantic field the record receives is compared, not only the status.
+        //◇ Reason:
+        //◇   Choice:     Compare the whole received payload and decision.
+        //◇   Because:    A repeated status alone cannot distinguish an exact retry from changed observations.
         private static void AssertSamePayload(ResultSubmission original, ResultSubmission retried)
         {
             Assert.Equal(original.AttemptId, retried.AttemptId);

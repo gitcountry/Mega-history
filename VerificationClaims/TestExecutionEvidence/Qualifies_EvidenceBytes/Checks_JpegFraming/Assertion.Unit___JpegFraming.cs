@@ -1,4 +1,4 @@
-//◆ Checks the shared JPEG framing grammar, declared image bounds and borrowed-input preservation.
+//◆ Scope:        Checks shared JPEG framing, declared image bounds and borrowed-input preservation.
 //◆ Best-known arts: grammar boundary cases; own-unit testing; independent literal oracles.
 //◇ Minimal sufficiency: framing facts never claim platform decodability or complete byte qualification.
 using System.Collections.Generic;
@@ -106,7 +106,10 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_JpegFr
             Assert.Equal(overBound ? QualificationRefusal.OverBound : QualificationRefusal.None, Inspect(Bytes(values.ToArray())).Refusal);
         }
 
-        //◆ Hand-built marker bytes exercise framing only; no native decoder is expected to accept them.
+        //◆ Meaning:
+        //◆   From:       Hand-built marker bytes.
+        //◆   Warrants:   The case exercises framing and declared dimensions.
+        //◆   Excludes:   Native decodability.
         private static byte[] Declaring(int marker, int width, int height)
         {
             return Bytes(

@@ -1,4 +1,4 @@
-//◆ Lapses or cancels at the next timestamp after profile-parent creation.
+//◆ Scope:        Lapse or withdraw at the first timestamp after the profile parent exists.
 //◆ Best-known arts: deterministic rendezvous; boundary fault injection.
 //◇ Minimal sufficiency: A semantic filesystem point avoids an ordinal clock script.
 using System;
@@ -7,8 +7,9 @@ using System.Threading;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    //◆ Native case stimulus: the next timestamp after actual parent creation lapses the cut or cancels
-    //◆  the caller. It positively observes that filesystem effect, not an implementation-specific reading count.
+    //◇ Reason:
+    //◇   Choice:     Use actual parent creation as the stimulus.
+    //◇   Because:    A filesystem witness identifies the boundary without counting timestamp reads.
     internal sealed class ParentCreationClock : TimeProvider
     {
         private string _parent;

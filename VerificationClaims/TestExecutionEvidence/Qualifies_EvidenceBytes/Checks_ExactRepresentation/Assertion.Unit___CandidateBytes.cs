@@ -1,4 +1,4 @@
-//◆ Checks real/inline candidates, containment, writer exclusion, byte ceilings and closed handles.
+//◆ Scope:        Checks rooted candidate reads, path containment, writer exclusion, byte ceilings and handle release.
 //◆ Best-known arts: filesystem integration tests; allocation/admission boundary cases.
 //◇ Minimal sufficiency: one owned candidate root; no whole-store simulation.
 using System;
@@ -17,8 +17,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
     {
         private static readonly MonotonicCut Cut = new MonotonicCut(0, TimeSpan.FromSeconds(5));
 
-        //◆ 200 KiB is four read steps of CandidateBytes.StepBytes (64, 64, 64, 8 KiB), so a locator read
-        //◆  takes six clock readings: before opening, before each step and before the end-of-file read.
+        //◇ Reason:
+        //◇   Choice:     Use 200 KiB to exercise four read steps, with an 8 KiB final step.
+        //◇   Because:    Six clock observations cover the open, four data reads and end-of-file check.
         private const int Large = 200 * 1024;
         private const long LargeReadings = 6;
 
@@ -192,8 +193,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        //◇ an exclusive holder would make the open answer Changed, as the unlapsed twin shows, so Expired
-        //◇  here shows that admission precedes the open.
+        //◆ Meaning:
+        //◆   From:       The expired call and a live twin under the same exclusive holder.
+        //◆   Warrants:   Expired is observed before the open that would report Changed.
         [Fact]
         public void Read_AnswersExpired_WithoutOpening_WhenTheCutHasLapsed()
         {
@@ -208,7 +210,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        //◇ one reading more is the exactly sufficient twin and reads the file.
+        //◇ Reason:
+        //◇   Choice:     Give the successful twin one more clock observation.
+        //◇   Because:    It can read the same file with exactly enough budget to complete.
         [Fact]
         public void Read_AnswersExpired_AndCloses_WhenTheCutLapsesAfterAnyReadStep()
         {
@@ -258,7 +262,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
 
     }
 
-    //◆ cases that measure this application domain's allocations run alone, never beside another case.
+    //◇ Reason:
+    //◇   Choice:     Run the allocation cases without parallel tests.
+    //◇   Because:    The measurement includes allocations throughout the test application domain.
     [CollectionDefinition(Name, DisableParallelization = true)]
     public sealed class CandidateAllocationCollection
     {
@@ -268,9 +274,10 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
     [Collection(CandidateAllocationCollection.Name)]
     public sealed class CandidateBytesAllocationUnitTest
     {
-        //◆ Sparse 1.5 GiB candidate vs 1 KiB ceiling: OverBound after admission alone, allocating <1 MiB before any
-        //◆ buffer.
-        //◇ Same-path warmup removes one-time costs; domain allocation monitoring is diagnostic, not part of the reader.
+        //◆ Meaning:
+        //◆   From:       A sparse 1.5 GiB candidate, a 1 KiB ceiling and a warmed allocation measurement.
+        //◆   Warrants:   The case expects OverBound with no returned bytes and less than 1 MiB allocated.
+        //◆   Excludes:   Allocation for a large candidate that is within the caller's ceiling.
         [Fact]
         public void Read_AnswersOverBound_ForALargeFile_WithoutAllocatingItsLength()
         {

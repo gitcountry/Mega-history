@@ -6,12 +6,7 @@
   <ItemGroup>
     <Compile Include="*.cs" />
   </ItemGroup>
-  <!-- Root's selected browser SDK and its exact 13-library closure: Microsoft.Playwright declares only AsyncInterfaces,
-       System.ComponentModel.Annotations and System.Text.Json, so the earlier Microsoft.Extensions.Logging closure is gone and only the
-       Text.Json source generator still needs the decline in Mega.Skeleton.targets. TimeProvider, AsyncInterfaces and Immutable keep
-       their shared compile pins; the existing System.Text.Json pin outranks the SDK's declared minimum and is unchanged.
-       PlaywrightPlatform is none because this unit never starts a driver: unset now resolves to the shared targets' central
-       win, about 100 MB of Windows driver assets that only the roots actually starting a driver need. -->
+  <!-- Entry and relevant test roots stage the SDK driver. This library stages no duplicate payload. -->
   <ItemGroup>
     <Reference Include="System.Net.Http" />
     <PackageReference Include="System.Text.Json" Version="8.0.5" />

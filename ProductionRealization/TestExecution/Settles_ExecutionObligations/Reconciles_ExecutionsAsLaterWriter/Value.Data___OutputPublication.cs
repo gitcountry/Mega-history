@@ -1,4 +1,4 @@
-//◆ The actual no-replace publication observation, distinct from native verification and durable Completed.
+//◆ Scope:        The no-replace publication observation, distinct from native verification and durable Completed.
 using Mega.SharedPrimitives.Binds_ContentBytes;
 
 namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsAsLaterWriter

@@ -1,4 +1,4 @@
-//◆ Owns the memory ledger for process acquisition and retirement.
+//◆ Scope:        Owns the memory ledger for process acquisition and retirement.
 //◆ Best-known arts: single state owner; short critical sections.
 //◇ Minimal sufficiency: memory-only bookkeeping; no native handle operation under its lock.
 using System;
@@ -7,14 +7,10 @@ using System.Collections.Immutable;
 
 namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◆ One entry per acquisition: pending from BeginAcquisition until EndAcquisition, holding at most one
-    //◆  capability once admitted (a member) or retained (owned, not a member). An entry leaves the ledger only when
-    //◆  its acquisition ended with no capability, or when a claim of it finishes released. A scope is one exact
-    //◆  (kind, id) pair compared ordinally; ClaimRetirement closes that scope's admission for good, the only closure
-    //◆  kept. Capabilities are held and enumerated, never called; an entry is found by its reservation's number, and
-    //◆  a claim by its capability's reference. Entries of a scope's OwnedJob (its root and each observed member) are
-    //◆  marked contained; ordinary None entries never are. Each scope has at most one containment record, pending on
-    //◆  one reservation or owning one Job.
+    //◆ Invariant:    One entry per acquisition keeps a pending reservation or one admitted or retained pin. Remove it
+    //◆               only after no capability was created or its release finished. Scope keys are exact ordinal kind
+    //◆               and ID. Retirement closes admission permanently. At most one Job is pending or owned per scope.
+    //◆               Registry operations never call native capabilities.
     internal sealed class OwnedProcessRegistry
     {
         private readonly object _gate = new object();
@@ -23,11 +19,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         private readonly List<Containment> _containments = new List<Containment>();
         private long _reservations;
 
-        //◆ An OwnedJob launch's reservation, decided atomically with the scope's containment: null with
-        //◆  duplicate false when the scope's admission is closed, null with duplicate true when the scope already has
-        //◆  an OwnedJob pending or owned. Otherwise a pending entry exactly as BeginAcquisition makes, and the scope's
-        //◆  one containment record is pending on it. A scope whose earlier OwnedJob launch ended without a Job may
-        //◆  reserve again.
+        //◆ Invariant:    Reserve the one Job atomically. Closed admission and duplicate pending or owned Job refuse
+        //◆               distinctly. A previous attempt that ended without a Job does not prevent another reservation.
         internal Reservation BeginContainedAcquisition(OwnedScope scope, out bool duplicate)
         {
             lock (_gate)
@@ -52,8 +45,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
         }
 
-        //◆ Admits the contained root as an ordinary exact member and makes its Job the scope's owned Job;
-        //◆  false, taking nothing, under TryAdmit's conditions (the caller still owns both).
+        //◆ Duty:
+        //◆   Actor:      The ownership registry
+        //◆   Do:         Admits the contained root as an ordinary exact member and makes its Job the scope's owned Job;
+        //◆               false, taking nothing, under TryAdmit's conditions (the caller still owns both).
         internal bool TryAdmitContained(Reservation reservation, PinnedProcess root, ContainmentJob job)
         {
             lock (_gate)
@@ -69,9 +64,12 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
         }
 
-        //◆ The settlement of an OwnedJob launch's reservation: a Job still owned (not observed empty and
-        //◆  released) becomes the scope's owned Job, a root not released stays retained (owned, not a member), the
-        //◆  containment is no longer pending, and the acquisition ends. With neither, the scope keeps no Job.
+        //◆ Duty:
+        //◆   Actor:      The ownership registry
+        //◆   Do:         The settlement of an OwnedJob launch's reservation: a Job still owned (not observed empty and
+        //◆               released) becomes the scope's owned Job, a root not released stays retained (owned, not a
+        //◆               member), the containment is no longer pending, and the acquisition ends. With neither, the
+        //◆               scope keeps no Job.
         internal void SettleContained(Reservation reservation, ContainmentJob job, PinnedProcess root)
         {
             lock (_gate)
@@ -94,10 +92,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
         }
 
-        //◆ Which containment a scope has for an observation. Closed: its admission is closed. None: no
-        //◆  OwnedJob launch was ever reserved in it. Unestablished: one was, but no Job is owned now (pending, or ended
-        //◆  without one). Busy: its Job is claimed by another native use. Owned: its Job is now claimed for this
-        //◆  observation, with held the pins of its contained entries, until FinishObservation.
+        //◆ Invariant:    A scope with no prior reservation has no Job. A pending or ended-without-Job reservation is
+        //◆               Unestablished. A Job claim is exclusive until FinishObservation returns it.
         internal ContainmentView ClaimObservation(OwnedScope scope, out ContainmentJob job, out ImmutableArray<PinnedProcess> held)
         {
             lock (_gate)
@@ -122,9 +118,12 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
         }
 
-        //◆ Ends an observation's claim of the scope's Job. Each new pin becomes a contained entry of the
-        //◆  scope: an ordinary exact member when admit is true, the scope's admission is still open and its start time
-        //◆  is established; otherwise retained (owned, not a member) until the scope's retirement.
+        //◆ Duty:
+        //◆   Actor:      The ownership registry
+        //◆   Do:         Return the Job observation claim. Register every new pin as a contained entry. Admit it as an
+        //◆               exact member only if admission remains open, admission was requested, and start time is
+        //◆               established. Otherwise retain custody without membership until scope retirement or, for an
+        //◆               exact identified pin, passive release after exit.
         internal void FinishObservation(OwnedScope scope, ImmutableArray<PinnedProcess> pins, bool admit)
         {
             lock (_gate)
@@ -146,7 +145,6 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
         }
 
-        //◆ The exact established members of the scope's Job: contained entries that are members.
         internal ImmutableArray<ProcessRef> ContainedMembers(OwnedScope scope)
         {
             lock (_gate)
@@ -160,10 +158,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
         }
 
-        //◆ Claims the scope's owned Job for its retirement cleanup (null when it has none or another use
-        //◆  holds it); FinishContainment returns the claim, dropping the Job only when released. While a membership
-        //◆  round holds the Job, it is answered as lent instead (null claimed): the retirement may request its stop and
-        //◆  read it, but never releases it, until the round returns its claim and a later call claims it.
+        //◆ Invariant:    Retirement can borrow a Job held by membership for stop and accounting only. Release requires
+        //◆               the observation to return it and retirement to claim it. Remove only after release completes.
         internal ContainmentJob ClaimContainmentRetirement(OwnedScope scope, out ContainmentJob lent)
         {
             lock (_gate)
@@ -192,9 +188,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
         }
 
-        //◆ a pending entry exists before the native call and remains owed until that call's ownership is
-        //◆  settled. Its Reservation names the entry for that acquisition's owner; it grants no native access.
-        //◆ null when the scope's admission is already closed by its retirement: nothing is reserved.
+        //◆ Invariant:    A pending reservation precedes submission and stays owed through settlement. It grants no
+        //◆               native access.
         internal Reservation BeginAcquisition(OwnedScope scope)
         {
             lock (_gate)
@@ -206,9 +201,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
         }
 
-        //◆ Only an established identity becomes a member; an unidentified capability can only be retained.
-        //◆ false, admitting nothing, once the scope's admission closed or for a capability without a start
-        //◆  time; the caller still owns the capability.
+        //◆ Invariant:    Only an established identity becomes a member; an unidentified capability can only be
+        //◆               retained. false, admitting nothing, once the scope's admission closed or for a capability
+        //◆               without a start time; the caller still owns the capability.
         internal bool TryAdmit(Reservation reservation, PinnedProcess process)
         {
             lock (_gate)
@@ -221,7 +216,6 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
         }
 
-        //◆ The entry keeps the capability owned, not a member, until a claim of it finishes released.
         internal void Retain(Reservation reservation, PinnedProcess process)
         {
             lock (_gate)
@@ -257,11 +251,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
         }
 
-        //◆ each entry has at most one native-use claimant. It stays owed until Release has returned and
-        //◆  Finish runs.
-        //◆ Closes the scope's admission first, then claims every unclaimed entry of the scope that holds a
-        //◆  capability, member or retained, identified or not. A pending entry without one cannot be claimed and keeps
-        //◆  the scope owed.
+        //◆ Invariant:    Close scope admission, then exclusively claim every unclaimed pin, admitted or retained,
+        //◆               identified or not. A pending reservation remains owed but is not claimable.
         internal ImmutableArray<PinnedProcess> ClaimRetirement(OwnedScope scope)
         {
             lock (_gate)
@@ -278,13 +269,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
         }
 
-        //◆ claim only matching exact PID/start/scope entries, exclusively against retirement and passive
-        //◆  release. An unidentified retained capability never matches a reference, by pid or otherwise; only scope
-        //◆  retirement claims it. Present distinguishes no matching pin from an existing claim held by another
-        //◆  operation. No scope tombstone or admission closure is added. FinishRetirement returns each claim, retaining
-        //◆  it until actual Release completed.
-        //◆ All or nothing: when any matching entry is already claimed, nothing is claimed and present is
-        //◆  true, so a caller never settles part of the matching pins as if it were all of them.
+        //◆ Invariant:    Match exact PID, start and scope. An unidentified pin is only scope-retirable. Claim all
+        //◆               matching entries or none. An existing conflicting claim sets present without granting native
+        //◆               use. No scope closes here.
         internal ImmutableArray<PinnedProcess> ClaimPins(ProcessRef process, out bool present)
         {
             lock (_gate)
@@ -329,10 +316,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
         }
 
-        //◆ StillOwned lists established identities only; an unidentified retained capability is owed with
-        //◆  no reference.
-        //◆ Retired only when the scope has no entry at all (no pending acquisition, no capability, no
-        //◆  claim) and no Job pending or owned.
+        //◆ Invariant:    StillOwned lists established identities only; an unidentified retained capability is owed with
+        //◆               no reference. Retired only when the scope has no entry at all (no pending acquisition, no
+        //◆               capability, no claim) and no Job pending or owned.
         internal RetireOwnedResult ReadRetirement(OwnedScope scope)
         {
             lock (_gate)
@@ -414,9 +400,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             internal bool Contained { get; set; }
         }
 
-        //◆ A scope's one containment record, kept once an OwnedJob launch was reserved in it: the pending
-        //◆  reservation, else the owned Job (never both), whether one native use claims that Job, and whether that use
-        //◆  is a membership round (which lends the Job to retirement for stop requests and readings only).
+        //◆ Invariant:    A scope's one containment record, kept once an OwnedJob launch was reserved in it: the pending
+        //◆               reservation, else the owned Job (never both), whether one native use claims that Job, and
+        //◆               whether that use is a membership round (which lends the Job to retirement for stop requests
+        //◆               and readings only).
         private sealed class Containment
         {
             internal Containment(OwnedScope scope) { Scope = scope; }

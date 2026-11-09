@@ -1,4 +1,4 @@
-//◆ Checks disclosure cards, borders and uncertainty bands on literal inputs.
+//◆ Scope:        Checks disclosure cards, borders and uncertainty bands on literal inputs.
 //◆ Best-known arts: pure-function boundary tests; independent expected values.
 //◇ Minimal sufficiency: decoded pixels are checked in real encoder cases, not inferred here.
 using System;
@@ -16,19 +16,17 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
     {
         private const string Domain = "mega-clock-disclosure";
 
-        //◆ The established "none observed" loss answer, stated by every case here that is not itself about
-        //◆  the attempt-level loss array; it is a value, not a convenience entry point into the subject.
         private static readonly ImmutableArray<MissingExtent> NoLosses = ImmutableArray<MissingExtent>.Empty;
 
-        //◆ Every case here calls the one production entry point, with the covering-window array and the
-        //◆  attempt-level loss array the renderer itself is given, so each answer is reached through the actual
-        //◆  Contributors lookup rather than a shape only a test could construct.
+        //◆ Scope:        Exercise the single production disclosure entry point with the renderer's covering-window and
+        //◆               loss arrays.
         [Fact]
         public void For_BetweenIsNeverMissingHeldOrAWindowStart_ItCarriesOnlyAnUnestablishedBoundary()
         {
             ImmutableArray<WindowFact> windows = ImmutableArray.Create(Window(default(ImmutableArray<MissingExtent>)));
-            //◇ The covering window's own extents are unestablished, so nothing but the Between segment itself
-            //◇  keeps this card clear: a body that banded unrequested time would fail here.
+            //◇ Reason:
+            //◇   Choice:     Use unestablished window extents for the Between control.
+            //◇   Because:    It would show the red band if the body mislabeled unrequested time as missing footage.
             Disclosures between = FrameDisclosure.For(new TimelineInterval(0, "w", TimelineSegment.Between, -1, 0, 10, false, false), windows, NoLosses, true);
             AssertDisclosures(between, DisclosureCard.Between, false, false, DisclosureBoundary.None);
             Disclosures flagged = FrameDisclosure.For(new TimelineInterval(0, "w", TimelineSegment.Between, -1, 0, 10, false, true), windows, NoLosses, true);
@@ -43,9 +41,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             AssertDisclosures(FrameDisclosure.For(Interval(TimelineSegment.Frame, 150, 300, false, false), known, NoLosses, true), DisclosureCard.None, false, true, DisclosureBoundary.Window);
             AssertDisclosures(FrameDisclosure.For(Interval(TimelineSegment.Gap, 200, 250, false, true), known, NoLosses, true), DisclosureCard.Gap, false, true, DisclosureBoundary.Unestablished);
             AssertDisclosures(FrameDisclosure.For(Interval(TimelineSegment.Gap, 300, 400, true, false), known, NoLosses, false), DisclosureCard.Gap, false, false, DisclosureBoundary.None);
-            //◇ root-gap-final-15: SourceKnown=false here does not make this extent uncomparable, because the
-            //◇  comparison below is on ReceiptTick alone; [900,1000) is honestly clear since the extent's own
-            //◇  receipt span [100,200) does not reach it.
+            //◆ Meaning:
+            //◆   From:       The SourceKnown-false extent on receipt ticks 100 through 200 against interval [900,1000).
+            //◆   Warrants:   The represented interval stays clear because the comparable receipt extent does not reach
+            //◆               it.
             ImmutableArray<WindowFact> sourceUnknown = ImmutableArray.Create(Window(ImmutableArray.Create(Gap(100, 200, false))));
             AssertDisclosures(FrameDisclosure.For(Interval(TimelineSegment.Frame, 900, 1000, false, false), sourceUnknown, NoLosses, false), DisclosureCard.None, false, false, DisclosureBoundary.None);
         }
@@ -62,9 +61,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(new[] { false, false, false, true, true }, first.ToArray());
         }
 
-        //◆ root-gap-final-15 ("Fix both source-shaped media extent predicates"): ReceiptTick is this
-        //◆  process's own received time and is meaningful regardless of SourceKnown, so an extent whose SOURCE
-        //◆  coordinate is unestablished is still usable on the receipt axis it actually compares on.
+        //◇ Reason:
+        //◇   Choice:     Compare a source-unknown extent on the receipt axis.
+        //◇   Because:    ReceiptTick remains meaningful even without an established source coordinate.
         [Fact]
         public void For_AnExtentWithUnestablishedSourceButAnEstablishedSameDomainReceiptSpan_IsUsableOnTheReceiptAxis()
         {
@@ -77,9 +76,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 + "own established receipt span actually covers");
         }
 
-        //◆ root-gap-final-15: an attempt's own authored Losses discloses the Missing WARNING band on a
-        //◆  covering interval even while that window's own Missing stays empty; coverage of that span is not
-        //◆  established as complete, which is distinct from asserting the footage is absent.
+        //◆ Meaning:
+        //◆   From:       The attempt's own loss reaches the interval while window.Missing stays empty.
+        //◆   Warrants:   A coverage warning on footage.
+        //◆   Excludes:   An assertion that footage is absent.
         [Fact]
         public void For_AJobLevelLoss_DisclosesMissingOnTheOverlappingIntervalEvenWithEmptyWindowMissing()
         {
@@ -93,10 +93,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 + "it covers, even though window.Missing is empty");
         }
 
-        //◆ root-gap-final-15: the envelope's REACH is the discriminating claim. A loss aligned to no
-        //◆  represented boundary warns across the whole interval it reaches - the envelope's own granularity -
-        //◆  and leaves the neighbouring intervals it does not reach clear, so a body that painted the whole
-        //◆  timeline conservatively, or that narrowed the band to the literal overlap, fails here.
+        //◇ Reason:
+        //◇   Choice:     Use a loss envelope aligned to no represented boundary.
+        //◇   Because:    The whole interval it reaches warns and its neighbors stay clear, rejecting both a
+        //◇               timeline-wide warning and one narrowed to literal overlap.
         [Fact]
         public void For_AJobLevelLossThatOnlyPartiallyOverlapsOneInterval_DisclosesMissingForTheWholeIntervalNotJustTheOverlap()
         {
@@ -112,9 +112,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 "the envelope does not reach interval [700,1000) at all, so the band must not spread to it");
         }
 
-        //◆ root-gap-final-15: an envelope that surrounds the whole window reaches every one of its
-        //◆  represented intervals, so every one warns - which is exactly what that envelope says, and the
-        //◆  opposite end of the reach rule from the case above.
+        //◆ Meaning:
+        //◆   From:       The envelope surrounds the whole window.
+        //◆   Warrants:   Every represented interval in that window warns.
         [Fact]
         public void For_AJobLevelLossSurroundingTheWindow_WarnsEveryRepresentedIntervalItReaches()
         {
@@ -125,10 +125,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.True(FrameDisclosure.For(Interval(TimelineSegment.Gap, 700, 1000, false, false), windows, losses, false).MissingBand);
         }
 
-        //◆ root-gap-final-15: the binding difference between an UNESTABLISHED loss array and an observed
-        //◆  EMPTY one, on identical intervals and windows. Default cannot say whether any loss was observed, so
-        //◆  every interval of a covering window warns; empty is the established "none of those" and warns
-        //◆  nothing. A body that treated the two alike fails one direction or the other.
+        //◇ Reason:
+        //◇   Choice:     Compare default and explicitly empty arrays with identical windows and intervals.
+        //◇   Because:    Default warns because coverage is unestablished. The empty array states no observed extent of
+        //◇               this kind.
         [Fact]
         public void For_AnUnestablishedLossArray_WarnsEveryIntervalWhileTheObservedEmptyAnswerWarnsNone()
         {

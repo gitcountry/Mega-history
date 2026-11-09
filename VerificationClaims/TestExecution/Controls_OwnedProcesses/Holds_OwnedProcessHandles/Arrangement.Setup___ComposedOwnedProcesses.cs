@@ -1,4 +1,4 @@
-//◆ Composes registry, cleanup, acquisition slot and ownership over supplied host and clock.
+//◆ Scope:        Composes registry, cleanup, acquisition slot and ownership over supplied host and clock.
 //◆ Best-known arts: composition-root testing; explicit resource ownership.
 //◇ Minimal sufficiency: keeps the actual slot for retirement; no duplicate protocol.
 using System;
@@ -9,10 +9,10 @@ using Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◆ Construction is inert: no port call, timer or thread before a case acts. Processes bounds slot waits by
-    //◆ watchdog.
-    //◆ Unbounded requires the case's watched caller; RetireAcquisitions remains independently bounded above its cut.
-    //◆ Quiesce uses a 10 s product cut plus real-time watchdog cancellation; a stuck activity stays Owed and fails.
+    //◆ Invariant:    Construction is inert: no port call, timer or thread before a case acts. Processes bounds slot
+    //◆               waits by watchdog. Unbounded requires the case's watched caller; RetireAcquisitions remains
+    //◆               independently bounded above its cut. Quiesce uses a 10 s product cut plus real-time watchdog
+    //◆               cancellation; a stuck activity stays Owed and fails.
     internal sealed class ComposedOwnedProcesses
     {
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(10);

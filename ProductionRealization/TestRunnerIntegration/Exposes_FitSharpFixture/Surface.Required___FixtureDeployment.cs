@@ -1,12 +1,16 @@
-//◆ Answers the host image this fixture package's own deployment supplies.
+//◆ Scope:        Answers the host image this fixture package's own deployment supplies.
 //◆ Best-known arts: least authority; platform adapter behind a port.
 //◇ Minimal sufficiency: one own-location answer; no location input, probing or search path.
 namespace Mega.Automation.RunnerIntegration
 {
-    //◆ The private host image this deployment supplies, or null when the platform reports no file location for
-    //◆  this assembly (a single-file or in-memory host). Null is that answer, never an empty or partial path: the
-    //◆  Entry refuses its startup configuration honestly and substitutes nothing. No value selects this and no
-    //◆  caller supplies a location to it.
+    //◆ Scope:
+    //◆   Owns:       The private host image supplied by this fixture package's deployment.
+    //◆   Excludes:   A caller-provided location or operator setting.
+    //◆ Meaning:
+    //◆   From:       HostImage returning null.
+    //◆   Warrants:   The assembly location or its package parent could not be identified. Entry refuses startup and
+    //◆               substitutes no location.
+    //◆   Excludes:   An empty or partial image path.
     internal interface IFixtureDeployment
     {
         string HostImage();

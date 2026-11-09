@@ -1,4 +1,4 @@
-//◆ Checks late admission, passive release, scope isolation and duplicate pins on real Protocol/State.
+//◆ Scope:        Checks late admission, passive release, scope isolation and duplicate pins on real Protocol/State.
 //◆ Best-known arts: controlled-port fault injection; boundary-value tests.
 //◇ Minimal sufficiency: only the native port and clock are substituted.
 using System;
@@ -53,8 +53,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        //◇ The exactly permitted twin is in the same case: after Execution "x" is retired, SharedWorker "x"
-        //◇  keeps its member and still admits a new launch.
         [Fact]
         public void Retire_DoesNotTouchAnotherScopeKind_WithTheSameTextId()
         {
@@ -155,7 +153,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(LaunchStatus.Launched, o.LaunchNow().Status);
         }
 
-        //◇ Control: a reference with the right pid and start time but a scope that holds nothing is Foreign and NoPin.
+        //◇ Reason:
+        //◇   Choice:     Also ask with the exact PID and start time in a scope with no matching pin.
+        //◇   Because:    Control: a reference with the right pid and start time but a scope that holds nothing is
+        //◇               Foreign and NoPin.
         [Fact]
         public void ReferenceClaims_StayInsideTheReferenceScope_ForTheSameProcessHeldInTwoScopes()
         {
