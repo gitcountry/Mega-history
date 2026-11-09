@@ -489,6 +489,87 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return false;
         }
 
+        //◆ Meaning:
+        //◆   From:       True for this exact held course under this control.
+        //◆   Warrants:   Its tenure may be ended now: it owes no read cursor's close and holds no closure
+        //◆               observation, artifact or completion this record has not acknowledged.
+        //◆   Excludes:   Any permission to reclaim, seal, publish or decide media, and any statement about
+        //◆               what the encoder has produced. closeOwed and attemptHeld are the opposite facts of
+        //◆               this same entry: an earlier boundary close this custody never observed as
+        //◆               both-closed, and a media attempt key still here.
+        //◇ Reason:
+        //◇   Choice:     Judge the unacknowledged slots, and never the attempt key or its scratch.
+        //◇   Because:    Each unacknowledged slot carries an observation read once, so a newer instant under
+        //◇               its fixed key would conflict for ever. The key and scratch instead travel to the
+        //◇               next tenure on this same entry.
+        internal bool Reproducible(ExecutionBinding binding, IRecordControl control, out bool closeOwed,
+            out bool attemptHeld)
+        {
+            if (binding == null) throw new ArgumentNullException(nameof(binding));
+            if (control == null) throw new ArgumentNullException(nameof(control));
+            closeOwed = false;
+            attemptHeld = false;
+            lock (_gate)
+            {
+                for (int i = 0; i < _held.Count; i++)
+                {
+                    Held course = _held[i];
+                    if (!Same(course.Binding, binding) || !ReferenceEquals(course.Control, control)) continue;
+                    closeOwed = course.CloseOwed;
+                    attemptHeld = course.Attempt != null;
+                    return course.Cursor == null && course.CommandCursor == null && course.Closure == null
+                        && (course.Attempt == null
+                            || (course.Attempt.Artifact == null && course.Attempt.Completion == null));
+                }
+            }
+            return false;
+        }
+
+        //◆ Precondition: Requires the reserving pass's own ending tenure, and a usable replacement course
+        //◆               whenever this entry still holds a media attempt.
+        //◆ Duty:
+        //◆   Actor:      The ending pass's custody.
+        //◆   Do:         Clear the entry on an observed both-closed answer with no attempt held, or keep that
+        //◆               attempt and give the entry the supplied unopened course. Refuse while a read cursor
+        //◆               owes its close.
+        //◆ Invariant:    Any other close answer changes nothing but the owed-close fact: the course stays
+        //◆               held and the next pass resumes that close before any ordinary work. The entry is
+        //◆               never swapped to null and a retained attempt is never lost.
+        //◇ Reason:
+        //◇   Choice:     Let the reserved pass slot travel with the replacement course.
+        //◇   Because:    Closing admission is not available to the pass ending its own tenure, so its own
+        //◇               slot must not refuse the clear it asked for.
+        internal bool ConfirmRelinquished(ExecutionBinding binding, IRecordControl control,
+            RecordCloseAnswer observed, IRecordControl made, IRecordCommands madeCommands, IRecordWork madeWork)
+        {
+            if (binding == null) throw new ArgumentNullException(nameof(binding));
+            if (control == null) throw new ArgumentNullException(nameof(control));
+            lock (_gate)
+            {
+                for (int i = 0; i < _held.Count; i++)
+                {
+                    Held course = _held[i];
+                    if (!Same(course.Binding, binding) || !ReferenceEquals(course.Control, control)) continue;
+                    if (course.Cursor != null || course.CommandCursor != null) return false;
+                    if (observed == null || !observed.CommandsClosed || !observed.EvidenceClosed)
+                    {
+                        _held[i] = course.ClosingOwed(true);
+                        return false;
+                    }
+                    if (course.Attempt == null)
+                    {
+                        _cleanupWithheld |= course.Withheld;
+                        _held.RemoveAt(i);
+                        return true;
+                    }
+                    if (made == null || madeCommands == null || madeWork == null) return false;
+                    _held[i] = course.Rebinding(made, madeCommands, madeWork);
+                    return true;
+                }
+            }
+            return false;
+        }
+
         //◆ Invariant:    Closed admission bars new passes. An already held pass or cursor retains custody.
         internal void CloseAdmission()
         {
@@ -560,14 +641,16 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         {
             internal Held(ExecutionBinding binding, IRecordControl control, IRecordCommands commands,
                 IRecordWork work)
-                : this(binding, control, commands, work, false, null, null, null, null, null, null, false)
+                : this(binding, control, commands, work, false, null, null, null, null, null, null, false, false)
             {
             }
 
             private Held(ExecutionBinding binding, IRecordControl control, IRecordCommands commands,
                 IRecordWork work, bool passReserved, IEvidenceFactReader cursor, ICommandFactReader commandCursor,
-                RecordOpenAnswer opened, MediaAttempt attempt, ObservationTime closure, RecordPrefix cleanupPrefix, bool withheld)
+                RecordOpenAnswer opened, MediaAttempt attempt, ObservationTime closure, RecordPrefix cleanupPrefix, bool withheld,
+                bool closeOwed)
             {
+                CloseOwed = closeOwed;
                 CleanupPrefix = cleanupPrefix;
                 Withheld = withheld;
                 Closure = closure;
@@ -593,53 +676,75 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             internal ObservationTime Closure { get; }
             internal RecordPrefix CleanupPrefix { get; }
             internal bool Withheld { get; }
+            //◆ Meaning:
+            //◆   From:       True on this entry.
+            //◆   Warrants:   Its boundary close was asked and not observed as both-closed, so one stream may
+            //◆               already be gone while the other stayed writable and that close is owed before
+            //◆               anything ordinary runs on this course again.
+            internal bool CloseOwed { get; }
+
+            internal Held ClosingOwed(bool closeOwed)
+            {
+                return new Held(Binding, Control, Commands, Work, PassReserved, Cursor, CommandCursor, Opened,
+                    Attempt, Closure, CleanupPrefix, Withheld, closeOwed);
+            }
+
+            //◆ Invariant:    The same entry keeps its binding and its held media attempt. The offers become
+            //◆               the new course's, the accepted open goes with the course that closed, the
+            //◆               boundary's own pass slot is kept, and the owed close is settled.
+            internal Held Rebinding(IRecordControl control, IRecordCommands commands, IRecordWork work)
+            {
+                return new Held(Binding, control, commands, work, PassReserved, null, null, null,
+                    Attempt, null, null, Withheld, false);
+            }
+
 
             internal Held Reserving(bool passReserved)
             {
                 return new Held(Binding, Control, Commands, Work, passReserved, Cursor, CommandCursor, Opened,
-                    Attempt, Closure, CleanupPrefix, Withheld);
+                    Attempt, Closure, CleanupPrefix, Withheld, CloseOwed);
             }
 
             internal Held Holding(IEvidenceFactReader cursor)
             {
                 return new Held(Binding, Control, Commands, Work, PassReserved, cursor, CommandCursor, Opened,
-                    Attempt, Closure, CleanupPrefix, Withheld);
+                    Attempt, Closure, CleanupPrefix, Withheld, CloseOwed);
             }
 
             internal Held HoldingCommands(ICommandFactReader cursor)
             {
                 return new Held(Binding, Control, Commands, Work, PassReserved, Cursor, cursor, Opened, Attempt,
-                    Closure, CleanupPrefix, Withheld);
+                    Closure, CleanupPrefix, Withheld, CloseOwed);
             }
 
             internal Held Accepting(RecordOpenAnswer opened)
             {
                 return new Held(Binding, Control, Commands, Work, PassReserved, Cursor, CommandCursor, opened,
-                    Attempt, Closure, CleanupPrefix, Withheld);
+                    Attempt, Closure, CleanupPrefix, Withheld, CloseOwed);
             }
 
             internal Held Attempting(MediaAttempt attempt)
             {
                 return new Held(Binding, Control, Commands, Work, PassReserved, Cursor, CommandCursor, Opened,
-                    attempt, Closure, CleanupPrefix, Withheld);
+                    attempt, Closure, CleanupPrefix, Withheld, CloseOwed);
             }
 
             internal Held BindingCleanupPrefix(RecordPrefix prefix)
             {
                 return new Held(Binding, Control, Commands, Work, PassReserved, Cursor, CommandCursor, Opened,
-                    Attempt, Closure, prefix, Withheld);
+                    Attempt, Closure, prefix, Withheld, CloseOwed);
             }
 
             internal Held Withholding()
             {
                 return new Held(Binding, Control, Commands, Work, PassReserved, Cursor, CommandCursor, Opened,
-                    Attempt, Closure, CleanupPrefix, true);
+                    Attempt, Closure, CleanupPrefix, true, CloseOwed);
             }
 
             internal Held Closing(ObservationTime closure)
             {
                 return new Held(Binding, Control, Commands, Work, PassReserved, Cursor, CommandCursor, Opened,
-                    Attempt, closure, CleanupPrefix, Withheld);
+                    Attempt, closure, CleanupPrefix, Withheld, CloseOwed);
             }
         }
     }
