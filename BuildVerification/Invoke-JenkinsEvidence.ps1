@@ -335,14 +335,8 @@ function Copy-Checked([string]$From,[string]$To,[string]$Expected) {
  [IO.File]::Copy($From,$To,$false)
  if((Sha $To) -cne $Expected){Fail 'copied-hash-mismatch'}
 }
-# The real record appends a separate Admission, Issuance, Uncertainty and Result fact for the SAME
-# CommandReference (Value.Data___CommandResults.cs CommandStage order; AuthoredLineExecution.cs
-# reuses one reserved reference across that whole lifecycle); RecordUncertainty gives Uncertain its
-# own slot so a later observed Result is retained BESIDE it, not instead of it
-# (Assertion.Unit___RecordCourse.cs RecordUncertainty_RetainsTheUnknownBesideALaterObservedResult).
-# RecordResult/RecordUncertainty each refuse once the other already settled the command
-# (ExecutionFactRecord.cs), so a real record never has more than one fact per stage and Completed
-# never legitimately follows an accepted Uncertain with a fresh one.
+# One command reference can retain Uncertain and a later Completed result.
+# Keep one accepted value per stage and summarize the highest reached phase.
 function Command-PhaseRank($Stage) {
  if(Is-Token $Stage 'Admitted'){return 0};if(Is-Token $Stage 'Issued'){return 1}
  if(Is-Token $Stage 'Uncertain'){return 2};if(Is-Token $Stage 'Completed'){return 3}
