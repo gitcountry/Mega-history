@@ -7,10 +7,8 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions
 {
-    //◆ Best-known arts: cursor-acknowledged delivery; bounded buffers; explicit collection standing.
-    //◇ Minimal sufficiency: one cursored read replaces a log store, a scheduler and a generic event bus.
     //◇ Reason:
-    //◇   Choice:     Use a dedicated diagnostics standing.
+    //◇   Choice:     Use one bounded cursor and a dedicated diagnostics standing.
     //◇   Because:    Boundary losses and diagnostics keep independent orders and cannot share a cursor.
     public enum SessionDiagnosticsReadingStatus { Read, Unavailable, Expired, Cancelled }
 
