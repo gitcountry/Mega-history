@@ -646,11 +646,18 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆ Precondition: The frozen NV12 dimensions must be positive and even, and the BGRA buffer of width x height x
         //◆               4 bytes must fit a .NET array of at most int.MaxValue bytes. Capture terms must be present and
         //◆               positive. Missing specification or terms are refused elapsed-first before native opening.
+        //◇ Reason:
+        //◇   Choice:     Compare the width by height product against int.MaxValue divided by four, never the product
+        //◇               times four.
+        //◇   Because:    Both admissible dimensions reach int.MaxValue, so their product times four overflows signed
+        //◇               64-bit arithmetic and the wrapped negative value passes the bound. Two int.MaxValue-1
+        //◇               dimensions did reach SetInputMediaType that way. The divided form stays exact, because the
+        //◇               product times four is the only multiple of four being bounded.
         private static bool Encodable(VideoSpecification specification, CaptureTerms capture)
         {
             if (specification == null) return false;
             if (capture == null || capture.MaxJpegBytes < 1 || capture.FrameWidth < 1 || capture.FrameHeight < 1) return false;
-            return specification.Width >= 2 && specification.Height >= 2 && specification.Width % 2 == 0 && specification.Height % 2 == 0 && (long)specification.Width * specification.Height * 4 <= int.MaxValue && specification.FramesPerSecond >= 1 && specification.TargetBitsPerSecond >= 1;
+            return specification.Width >= 2 && specification.Height >= 2 && specification.Width % 2 == 0 && specification.Height % 2 == 0 && (long)specification.Width * specification.Height <= int.MaxValue / 4 && specification.FramesPerSecond >= 1 && specification.TargetBitsPerSecond >= 1;
         }
 
         //◆ Invariant:    A session key frames the exact root, activation, merged job and attempt. Only execution
