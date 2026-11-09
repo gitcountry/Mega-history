@@ -21,8 +21,15 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
         //◆ Duty:
         //◆   When:       Before setup or test activity.
         //◆   Actor:      Fixture execution.
-        //◆   Do:         Activate Mega through the authenticated channel. Name the runner's unreleased predecessor so
-        //◆               the runtime can establish its settlement before admitting a successor.
+        //◆   Do:         Activate Mega through the authenticated channel and name the runner's unreleased predecessor.
+        //◆ Duty:
+        //◆   Actor:      Runtime.
+        //◆   Do:         Admit the successor only after that exact predecessor settles. Keep lapse and withdrawal
+        //◆               as their own answers.
+        //◆ Meaning:
+        //◆   From:       Runtime PredecessorUnsettled.
+        //◆   Warrants:   The dispatched activation did not establish predecessor settlement.
+        //◆   Excludes:   The separate fixture-local refusal without dispatch.
 
         //◆ Duty:
         //◆   When:       An activation reply was lost or unknown with an older predecessor held, leaving a potentially
