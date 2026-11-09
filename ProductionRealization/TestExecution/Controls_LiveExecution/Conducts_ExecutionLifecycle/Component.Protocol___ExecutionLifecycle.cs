@@ -1788,11 +1788,17 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 null, _state.ReadAcceptedTerminal());
         }
 
+        //◆ Invariant:    Only an Owed answer whose single blocker is OriginWriterBusy names the retryable
+        //◆               refusal. A second blocker beside it, or any other blocker, keeps the plain one.
         private static RunActivationStatus UnsettledStatus(SettlementAnswer settled)
         {
             if (settled == null) return RunActivationStatus.PredecessorUnsettled;
             if (settled.Status == SettlementStatus.Expired) return RunActivationStatus.Expired;
             if (settled.Status == SettlementStatus.Cancelled) return RunActivationStatus.Cancelled;
+            if (settled.Status == SettlementStatus.Owed && !settled.Blockers.IsDefault
+                && settled.Blockers.Length == 1
+                && settled.Blockers[0] == SettlementBlocker.OriginWriterBusy)
+                return RunActivationStatus.PredecessorWriterBusy;
             return RunActivationStatus.PredecessorUnsettled;
         }
 
