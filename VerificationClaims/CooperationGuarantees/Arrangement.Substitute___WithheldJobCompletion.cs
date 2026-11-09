@@ -1,7 +1,6 @@
 //◆ Scope: Forwards every record work call to the real course and withholds exactly one completion submission.
 //◆ Best-known arts: thin forwarding boundary; least authority; decline before any write.
-//◇ Minimal sufficiency: one declined submission leaves a real durable artifact without its completion; no substitute
-//◇ record, no retained row, no replay and no second store.
+//◇ Minimal sufficiency: one declined completion preserves the actual artifact-only prefix.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
