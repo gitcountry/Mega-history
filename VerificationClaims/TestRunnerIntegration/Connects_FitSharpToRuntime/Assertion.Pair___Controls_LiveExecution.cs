@@ -531,6 +531,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 
                     HeldClockHost held = null;
                     LivePairHost outage = Host(hosts, "clockoutage", real => held = new HeldClockHost(real));
+                    outage.Served.ObserveRelease = true;
                     ChannelPairing outagePairing = pairings.Create(runner, outage.Served);
                     Assert.Equal(StartRuntimeStatus.Started, outagePairing.Start().Status);
                     AssertTheRuntimeActivated(
@@ -554,10 +555,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                         + unestablished.Message);
                     Assert.Equal(1, outage.Served.Executes.Count);
 
+                    long endStarted = TimeProvider.System.GetTimestamp();
                     ScriptEndAnswer failed =
                         outagePairing.Fixture.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
                     Assert.True(failed.Status == ScriptEndStatus.Released, ClockOutage + " was not released: end="
-                        + failed.Status + " message=" + failed.Message + " " + Course(outage));
+                        + failed.Status + " message=" + failed.Message + " " + Course(outage)
+                        + (failed.Status == ScriptEndStatus.Released ? "" : " elapsedMs="
+                            + (long)TimeProvider.System.GetElapsedTime(endStarted).TotalMilliseconds
+                            + " " + outage.Served.ReleaseObservations()));
                     Assert.True(outage.Served.Ends.Single().SupportedCompletionFailed,
                         ClockOutage + " ended without reporting the completion the runtime could not establish: "
                             + Course(outage));

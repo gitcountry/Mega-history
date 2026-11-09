@@ -230,6 +230,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         private readonly object _gate = new object();
 
         private readonly Action<BoundaryObservationRequest, ObservationAnswer> _observeBoundary;
+        private EndAnswer _endAnswer;
+        private ReleaseAnswer _lastReleaseAnswer;
 
         internal ObservedRunControl(IRunControl real,
             Action<BoundaryObservationRequest, ObservationAnswer> observeBoundary = null)
@@ -242,6 +244,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         internal List<RunActivationAnswer> ActivationAnswers { get; } = new List<RunActivationAnswer>();
         internal List<EndRequest> Ends { get; } = new List<EndRequest>();
         internal List<AwaitReleaseRequest> Releases { get; } = new List<AwaitReleaseRequest>();
+        internal bool ObserveRelease { get; set; }
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Record every authored line that reaches run control.
         //◇   Because:    Count dispatch even when completion is unestablished, including detection of replay.
@@ -272,13 +275,33 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         public EndAnswer End(EndRequest request, CancellationToken cancellation)
         {
             lock (_gate) Ends.Add(request);
-            return _real.End(request, cancellation);
+            EndAnswer answer = _real.End(request, cancellation);
+            if (ObserveRelease)
+                lock (_gate) _endAnswer = answer;
+            return answer;
         }
 
         public ReleaseAnswer AwaitRelease(AwaitReleaseRequest request, CancellationToken cancellation)
         {
             lock (_gate) Releases.Add(request);
-            return _real.AwaitRelease(request, cancellation);
+            ReleaseAnswer answer = _real.AwaitRelease(request, cancellation);
+            if (ObserveRelease)
+                lock (_gate) _lastReleaseAnswer = answer;
+            return answer;
+        }
+
+        internal string ReleaseObservations()
+        {
+            lock (_gate)
+            {
+                string blockers = _lastReleaseAnswer == null || _lastReleaseAnswer.Blockers.IsDefaultOrEmpty
+                    ? "none" : string.Join(", ", _lastReleaseAnswer.Blockers);
+                return "runtimeEnd=" + (_endAnswer?.Status.ToString() ?? "none")
+                    + " terminal=" + (_endAnswer?.Terminal?.Outcome.ToString() ?? "none")
+                    + " awaitReleaseCalls=" + Releases.Count
+                    + " lastAwaitRelease=" + (_lastReleaseAnswer?.Status.ToString() ?? "none")
+                    + " lastAwaitReleaseBlockers=" + blockers;
+            }
         }
 
         public RunRetireAnswer Retire(RunRetireRequest request, CancellationToken cancellation)
