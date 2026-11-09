@@ -12,6 +12,13 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         //◆  exclusion on the exact Commands prefix this answer bound, and the exact original host (PID and birth)
         //◆  observed positively Exited or NotPresent. Unknown or Alive is insufficient, and the exclusion is one
         //◆  transient origin observation, never a lease: no answer promises the origin can never be written again.
+        //◆ Blockers: exactly one of the named blockers travels with an unsettled answer. OriginWriterBusy is
+        //◆  the only one a caller may read as "a writer holds the exact origin NOW, after that host is gone":
+        //◆  it is a transient external condition, so a caller that re-reads at all re-reads only on it, within
+        //◆  its own existing cut, and never treats it as a handoff, a release or a promise of one.
+        //◆ Every other blocker is an answer about this execution's durable facts or an unestablished
+        //◆  observation: HandoffNotBound, TerminalNotDurable, TerminalMismatch and OriginalHostMayStillWrite
+        //◆  are never retried here, and an absent or Unavailable answer is never retried either.
         //◆ NeverActivated additionally requires no activation expectation at all, an actually observed Exited
         //◆  host and a readable source holding no activation row. NotPresent is never a death and never a
         //◆  never-activated witness, and an absent source is no proof that no activation existed.

@@ -64,6 +64,14 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Observes_LiveRelease
             //◆ The reread is given exactly the extent bound above, so the origin validates that named prefix and
             //◆  refuses a changed or truncated one instead of answering from another extent. A pure append past
             //◆  that end is unseen rather than refused, so nothing here promises a source that cannot grow.
+            //◆ Busy is named as itself: at THIS point the exact original host is positively Exited or
+            //◆  NotPresent, and the origin's own deny-writers open was refused, so SOME writer holds that exact
+            //◆  file now. It is not a handoff, not a release and not proof that one will exist: it is the one
+            //◆  blocker whose condition is a present holder rather than a wrong extent or an unreadable probe.
+            //◆ A refused, unavailable or unknown origin keeps OriginalHostMayStillWrite, because a changed
+            //◆  prefix and an unreadable probe establish nothing at all about a holder.
+            if (release.Status == ReleaseReadStatus.Busy)
+                return Blocked(SettlementStatus.Owed, SettlementBlocker.OriginWriterBusy);
             if (release.Status != ReleaseReadStatus.WriterExcluded)
                 return Blocked(release.Status == ReleaseReadStatus.Unavailable
                     ? SettlementStatus.Unavailable : SettlementStatus.Owed,
