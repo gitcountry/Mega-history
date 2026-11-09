@@ -1,4 +1,4 @@
-//◆ Order activation, one deadline, truthful terminal election, handoff and actual foreground release.
+//◆ Scope:        Orders activation, the original deadline, terminal election, handoff and observed foreground release.
 //◆ Best-known arts: explicit protocol; functional outcome rule; ownership-based cleanup.
 //◇ Minimal sufficiency: foreground cleanup and release do not wait for media or publication.
 using System;
@@ -20,22 +20,22 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
     internal sealed class ExecutionLifecycle : IRunControl, ILifecycleAdvance, ILineFactRecording
     {
-        //◆ REQ-021: frozen whole-execution default and accepted override bound (values below); the operation
-        //◆ timeout can neither replace nor extend it.
+        //◆ Invariant:    REQ-021 defines the frozen execution duration and override range. A line timeout cannot extend
+        //◆               or replace it.
         private static readonly TimeSpan DefaultExecutionDuration = TimeSpan.FromMinutes(20);
         private static readonly TimeSpan ShortestExecutionDuration = TimeSpan.FromSeconds(20);
-        //◆ REQ-020: frozen default and highest accepted override for the one continuation counter (values below).
+        //◆ Invariant:    REQ-020 defines the default and maximum override for the one continuation counter.
         private const int DefaultSoftFailureMaximum = 4;
         private const int HighestSoftFailureMaximum = 4;
-        //◆ Autonomous ending-pass budget; it never extends, restarts or replaces the caller's cut.
+        //◆ Invariant:    The autonomous ending budget cannot extend, restart or replace the caller cut.
         private static readonly TimeSpan EndingPassBudget = TimeSpan.FromSeconds(5);
-        //◆ Optional diagnostic pulls/appends must leave time for mandatory ending work within the pass.
+        //◆ Invariant:    Keep time in the pass for mandatory ending work when admitting optional diagnostic I/O.
         private static readonly TimeSpan DiagnosticsPassBudget = TimeSpan.FromSeconds(2);
-        //◆ Per-pass diagnostic-prefix limit; further prefixes remain owed. This owner's own throttle, never a
-        //◆  batch size offered to the producer.
-        //◇ Drain interleaved sessions in one pass so sealing needn't wait for a wake per session.
+        //◇ Reason:
+        //◇   Choice:     Limit the number of diagnostic prefixes per pass.
+        //◇   Because:    Drain interleaved sessions within one wake where possible while retaining a finite pass bound.
         private const int DiagnosticsBatchesPerPass = 32;
-        //◆ Unknown diagnostic-collection gaps name this execution, never an unobserved command or window.
+        //◆ Invariant:    Unknown diagnostic gaps name this execution without naming an unobserved command or window.
         private const string DiagnosticsObserverSource = "browser-diagnostics-observer";
         private const int ProbePageFacts = 256;
         private const long ProbePageBytes = 1048576L;
@@ -44,8 +44,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         private readonly ILineExecution _lines;
         private readonly IRecordControl _record;
         private readonly IRecordCommands _commands;
-        //◆ Capture facts and Commands belong to the same record course.
-        //◇ Session diagnostics use an independent append slot, so they arrive through a separate port.
+        //◆ Invariant:    Diagnostics use a separate Evidence append slot on the same record course as Commands.
         private readonly IRecordCapture _captureFacts;
         private readonly IRecordRead _read;
         private readonly IExecutionOutcomeRules _outcomes;
@@ -62,11 +61,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         private readonly ILifecycleProgress _progress;
         private readonly LifecycleStanding _state;
         private readonly TimeProvider _time;
-        //◆ Activate's stop channel, held for exactly this activation's attempt: it carries the one runner timeout
-        //◆ response and is never used to deliver an ordinary line answer.
+        //◆ Scope:
+        //◆   Owns:       Retains the stop port for this activation's timeout notice.
+        //◆   Excludes:   Ordinary line replies.
         private IScriptStop _stop;
-        //◆ One last observed catch and a count of them, both operational: neither elects an outcome, and a count
-        //◆ difference across one ending pass is what names a LifecycleFault blocker for that pass.
+        //◆ Meaning:
+        //◆   From:       A change in fault generation over an ending pass.
+        //◆   Warrants:   The pass observed a LifecycleFault blocker.
+        //◆   Excludes:   Election of an outcome.
         private LifecycleFaultObservation _lastFault;
         private int _lastEndingBlockers = int.MaxValue;
 
@@ -116,9 +118,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 return Refused(RefusalExplanation.Conflict);
             try
             {
-                //◆ This instance already holds its one original activation: a repeat of the same invocation and
-                //◆ the same canonical meaning answers Existing, and a different invocation or changed meaning
-                //◆ conflicts here too. Nothing is re-proposed, re-armed or re-resolved on either path.
+                //◆ Invariant:    A repeat uses this instance's original proposal only on the same invocation and
+                //◆               meaning. Changed input conflicts and never re-arms the course.
                 ActivationSnapshot already = _state.ReadActivation();
                 if (already != null)
                 {
@@ -128,8 +129,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                         already.Binding, PolicyKindOf(already), RefusalExplanation.None);
                 }
 
-                //◆ Predecessor settlement precedes acquisition, and an owed, unavailable or absent reply is never
-                //◆ read as a release: only an actually Settled predecessor admits this activation.
+                //◆ Precondition: Observe a Settled predecessor before acquiring a new execution. An owed, unavailable
+                //◆               or absent answer permits no acquisition.
                 RunnerPredecessor predecessor = request.Predecessor;
                 if (predecessor != null && predecessor.Standing == PredecessorStanding.Unreleased)
                 {
@@ -149,9 +150,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                         ? RunActivationStatus.Expired : RunActivationStatus.Cancelled, null, null,
                         RefusalExplanation.None);
 
-                //◆ Coordinates must be established before the activation is accepted: without the reading's own
-                //◆ persisted observation and actual clock domain there is nothing truthful to stamp, and no
-                //◆ substitute domain or origin is invented.
+                //◆ Precondition: Accept activation only from an actual clock domain and persisted observation. Do not
+                //◆               substitute coordinates.
                 if (reading.Observed == null || string.IsNullOrEmpty(reading.Observed.ClockDomain))
                     return new RunActivationAnswer(RunActivationStatus.Unavailable, null, null,
                         RefusalExplanation.None);
@@ -160,12 +160,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 RecordOpenAnswer opened = _record.Open(binding, RecordOpenPurpose.Live, request.Cut, cancellation);
                 if (opened == null || opened.Status != RecordOpenStatus.Opened)
                     return new RunActivationAnswer(OpenedStatus(opened), null, null, OpenRefusal(opened));
-                //◆ A durable activation read back here is historical evidence, not authority. This instance holds
-                //◆ no original proposal or live cut for it, so it is never turned into a live activation: no timer
-                //◆ or capture is started, normal admission stays closed, the custody already acquired is driven,
-                //◆ and recovery remains the designated consumer of that historical work.
-                //◆ The refusal states only that this activation is refused: it is not a claim that the acquired
-                //◆ Record course was released. Retire owns re-driving and reporting any still-owed close.
+                //◆ Meaning:
+                //◆   From:       An existing durable header without this instance's original proposal.
+                //◆   Warrants:   Historical evidence for recovery. Refuse live activation, start neither deadline nor
+                //◆               capture, and drive the actual custody close.
+                //◆   Excludes:   An established release merely because activation refused.
                 if (opened.Activation != null)
                 {
                     _state.CloseAdmission(reading.Observed);
@@ -174,24 +173,19 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                         PolicyKindOf(opened.Activation), RefusalExplanation.OriginalOwnerEnded);
                 }
 
-                //◆ Retain the one original proposal and its live cut before the first append, then arm the one
-                //◆ deadline and start capture exactly once. A later retry reuses both, so a delayed or lost
-                //◆ acknowledgement cannot extend the original duration.
+                //◆ Invariant:    Retain the original proposal and its live cut before append. Arm the deadline on that
+                //◆               cut and start capture only after acknowledgement. Retry cannot extend the duration.
                 ActivationSnapshot activation = ProposedActivation(request, binding, reading, cancellation);
                 MonotonicCut executionCut = new MonotonicCut(reading.Timestamp,
                     activation.Settings.ExecutionDuration);
                 if (!_state.RetainProposedActivation(activation, executionCut))
                     return Refused(RefusalExplanation.Conflict);
                 _stop = stop;
-                //◆ The deadline owns this execution's ending, so failing to arm it is an activation failure and
-                //◆  not evidence degradation: a duration this host cannot enforce was never admitted. It is
-                //◆  established here, before capture starts and before the activation is committed or
-                //◆  acknowledged, so a failure leaves only a pending proposal with no admitted work and no
-                //◆  durable Activation fact, which retirement closes promptly and no later writer can read.
-                //◆ That failure is definite, so this activation's admission closes with it, in the same words a
-                //◆  refused activation already uses above. The closure is what a later retry of this exact
-                //◆  request reads: this instance never arms a second time, because the one arming is the only
-                //◆  one its deadline owner accepts, so a course that lost it can only be refused again.
+                //◆ Duty:
+                //◆   Actor:      Lifecycle.
+                //◆   Do:         Refuse activation when the deadline cannot arm. Close admission before capture or
+                //◆               append, leaving the original proposal unacknowledged. A re-ask cannot arm again or
+                //◆               confirm that closed proposal.
                 if (!TryArmDeadline(executionCut))
                 {
                     _state.CloseAdmission(reading.Observed);
@@ -231,8 +225,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 return RefusedLine(RefusalExplanation.Conflict);
             try
             {
-                //◆ Authored work needs this instance's own acknowledged activation and its own live cut: an
-                //◆ unacknowledged or absent one admits no line rather than running on an unknown budget.
+                //◆ Precondition: Authored work needs this instance's acknowledged activation and original cut.
                 MonotonicCut? retainedCut = LiveExecutionCut();
                 if (!retainedCut.HasValue || !_state.IsActivationAcknowledged())
                     return new LineAnswer(LineStatus.Unestablished, null, ContinuationKind.Stop, null,
@@ -242,13 +235,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 if (arrival == null)
                     return new LineAnswer(LineStatus.Unestablished, null, ContinuationKind.Stop, null,
                         TerminalPersistence.NotApplicable);
-                //◆ REQ-021: once the original deadline has elapsed or admission has closed, no later normal
-                //◆ operation is admitted; the current control answers Stop with whatever terminal is accepted.
+                //◆ Invariant:    REQ-021 bars further normal admission after original lapse or closure. Return Stop
+                //◆               with the accepted terminal, when present.
                 if (executionCut.Lapsed(ElapsedTo(executionCut, arrival)) || Ending())
                     return PresentCurrentTerminal(RefusedLine(RefusalExplanation.Closed));
 
-                //◆ The exact retained write settles before this new request, and no new proposal follows an
-                //◆ unknown reply: the line keeps its original owed facts at its own source meanwhile.
+                //◆ Invariant:    Settle the exact retained write before a new request. An unknown reply keeps the
+                //◆               original facts owed at their producer.
                 SettlePendingCommandWrite(executionCut, cancellation);
                 if (_state.ReadPendingCommit() != null)
                     return PresentCurrentTerminal(new LineAnswer(LineStatus.Unestablished, null,
@@ -288,8 +281,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 if (_state.ReadPendingCommit() != null) return ObservationAnswer.Owed;
                 if (runnerLoss) return DrainRunnerLoss(cut, cancellation)
                     ? ObservationAnswer.Recorded : ObservationAnswer.Owed;
-                //◆ As for a drained loss: this owner's own original fact asks for its evidence window before the
-                //◆ command-log append, which may block or answer unknown.
+                //◆ Invariant:    Ask for this original boundary's evidence window before the fallible command-log
+                //◆               append.
                 RecordExecutionBoundaryQuietly(observed, cut, cancellation);
                 FactWriteAnswer written = CommitFact(PendingCommandKind.Lifecycle, null, observed, null, null,
                     observed, 0, cut, cancellation);
@@ -311,17 +304,18 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (activation == null || !SameBinding(activation.Binding, request.Binding))
                 return new EndAnswer(EndStatus.Refused, null, true, NoBlockers(), _lastFault);
 
-            //◆ The caller's reported supported-completion failure enters this execution's own command standing
-            //◆ before anything freezes, so the ending reads one aggregate of the failures the runtime accepted and
-            //◆ the one its caller observed. It is recorded for this activation's own binding only, and before the
-            //◆ cut is judged, because the report was made whether or not this pass goes on to run.
-            //◇ No terminal is decided here: the existing pure rule already elects Failed for a normal end whose
-            //◇ summary carries a supported failure, so this adds no outcome and invents no browser effect.
+            //◆ Duty:
+            //◆   Actor:      Lifecycle.
+            //◆   Do:         Before judging the cut or freezing the ending, latch the caller's supported-completion
+            //◆               failure for this activation only. The outcome rule receives the aggregate and elects the
+            //◆               terminal.
             if (request.SupportedCompletionFailed) _state.ObserveReportedSupportedFailure();
 
-            //◆ End receipt precedes other work: admission closes and every source stop is requested before any
-            //◆ fallible record I/O, so a lapsed cut, a withdrawn caller or a failing record port cannot postpone
-            //◆ it. Only the original elapsed-first deadline decides normal End versus timeout.
+            //◆ Duty:
+            //◆   Actor:      Lifecycle.
+            //◆   Do:         On End, close admission and request source stops before record I/O, even if the caller cut
+            //◆               lapsed or withdrew. Only the original elapsed-first deadline distinguishes normal End and
+            //◆               timeout.
             CloseAdmissionAndStopSources(activation, request.Cut, cancellation);
 
             ClockReading reading = ReadClockQuietly();
@@ -330,8 +324,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 return new EndAnswer(end == CutEnd.Expired ? EndStatus.Expired : EndStatus.Cancelled,
                     _state.ReadAcceptedTerminal(), true, NoBlockers(), _lastFault);
 
-            //◆ A caller that cannot take the slot reports the pass it could not run as owed; it names no blocker
-            //◆ it did not observe, so a concurrent pass is never reported as an owed writer.
+            //◆ Meaning:
+            //◆   From:       An End caller that could not take the attempt slot.
+            //◆   Warrants:   Its pass remains owed.
+            //◆   Excludes:   A writer or any other blocker that caller never observed.
             if (!_state.TryBeginAttempt())
             {
                 RequestProgressQuietly();
@@ -341,8 +337,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             ImmutableArray<ReleaseBlocker> blockers;
             try { blockers = DriveEndingPass(activation, request.Cut, cancellation); }
             finally { _state.EndAttempt(); }
-            //◆ Future progress is asked for only after this caller's own pass, and only while something is still
-            //◆ owed, so an immediate background pass can never race this caller's own attempt.
+            //◆ Invariant:    Request future progress only after the caller's own pass and while work remains owed.
             if (blockers.Length > 0) RequestProgressQuietly();
             TerminalSnapshot terminal = _state.ReadAcceptedTerminal();
             return new EndAnswer(terminal != null ? EndStatus.TerminalReported : EndStatus.Owed, terminal,
@@ -358,8 +353,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 return new ReleaseAnswer(ReleaseStatus.Refused, NoBlockers(), _lastFault);
             if (_state.ReadPhase() == LifecyclePhase.Released)
                 return new ReleaseAnswer(ReleaseStatus.Released, NoBlockers(), _lastFault);
-            //◆ Release answers for one exact accepted terminal identity; a named other terminal is refused rather
-            //◆ than released against this execution's own facts.
+            //◆ Precondition: Release must use this activation's exact accepted terminal identity when one is named.
             TerminalSnapshot accepted = _state.ReadAcceptedTerminal();
             if (!string.IsNullOrEmpty(request.TerminalIdentity) && accepted != null
                 && !string.Equals(accepted.Identity, request.TerminalIdentity))
@@ -380,7 +374,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         public RunRetireAnswer Retire(RunRetireRequest request, CancellationToken cancellation)
         {
             MonotonicCut cut = request != null ? request.Cut : OwnEndingCut();
-            //◆ An acting activation or ending pass retains its owners until that pass returns.
+            //◆ Invariant:    An acting activation or ending pass retains its owners until it returns.
             if (!_state.TryBeginAttempt()) return Unfinished(cut, cancellation);
             try { return RetireOwners(cut, cancellation); }
             finally { _state.EndAttempt(); }
@@ -389,20 +383,19 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         private RunRetireAnswer RetireOwners(MonotonicCut cut, CancellationToken cancellation)
         {
             ActivationSnapshot activation = _state.ReadActivation();
-            //◆ An acknowledged activation that has not released is a live execution, and this call joins owners;
-            //◆  it never ends one. Its one original cut was armed before that acknowledgement and still owns the
-            //◆  ending, so nothing is retired, stopped or closed here while that stands: disposing the deadline
-            //◆  or the progress activity would leave no owner able to reach a terminal, a release or a closure,
-            //◆  and the course would be stranded with its record open. Channel loss is recorded as the boundary
-            //◆  observation it is and elects no End.
-            //◆ The lapse or an actual End drives the existing ending, which stops the deadline itself and
-            //◆  releases the durable handoff and physical custody; the next attempt then joins the real owners.
-            //◆ A proposal this instance retained but never acknowledged admitted no authored work, so there is
-            //◆  no live course to protect and nothing to wait for: its unused resources are closed promptly, and
-            //◆  whatever its own append actually established stays the record's to state. A refused append left
-            //◆  nothing durable; an unknown one may have left the activation durable, and either way this host
-            //◆  invents no End, no runner death and no handoff for it, so the later writer's authority over that
-            //◆  durable fact is exactly what it was. Startup and no admission stay prompt for the same reason.
+        //◆ Duty:
+        //◆   Actor:      Lifecycle retirement.
+        //◆   Do:         Join owners without ending an acknowledged unreleased execution. Leave its original deadline
+        //◆               and progress activity to drive the ending. A retained unacknowledged proposal has admitted no
+        //◆               authored work, so close unused resources and leave any durable activation to the later writer.
+            //◆ Meaning:
+            //◆   From:       Channel loss.
+            //◆   Warrants:   A boundary observation.
+            //◆   Excludes:   An End or established runner death.
+            //◆ Meaning:
+            //◆   From:       A retirement request.
+            //◆   Warrants:   A request to join the execution's owners.
+            //◆   Excludes:   An End, runner death or durable handoff established by that request.
             if (_state.IsActivationAcknowledged() && _state.ReadPhase() != LifecyclePhase.Released)
                 return Unfinished(cut, cancellation);
             bool owed = false;
@@ -426,9 +419,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return Unfinished(cut, cancellation);
         }
 
-        //◆ A retirement that did not finish, read elapsed-first: a cut that already lapsed is Owed work this
-        //◆ owner still keeps, and only a withdrawal before that lapse is Cancelled. The duty is identical
-        //◆ either way, so the standing names which end the caller's own cut actually reached.
+        //◆ Meaning:
+        //◆   From:       Unfinished retirement.
+        //◆   Warrants:   Owed on lapse, or Cancelled when withdrawal came before lapse. The owner retains its duty.
         private RunRetireAnswer Unfinished(MonotonicCut cut, CancellationToken cancellation)
         {
             CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp, _time.GetTimestamp()),
@@ -437,25 +430,22 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 ? RunRetireStatus.Cancelled : RunRetireStatus.Owed);
         }
 
-        //◆ One autonomous pass, covering both of this owner's own duties.
-        //◆ The diagnostics pull runs first, outside _attemptSlot (Execute's own conflict slot): a held Evidence
-        //◆  append must never block or fail a command, so the drain has its own slot and never runs on a
-        //◆  caller's thread.
-        //◆ Released answers true only from a phase already Released, or this pass's own completed Ending work
-        //◆  reaching it (zero blockers); a pass before Ending never reports Released, however quiet the console.
+        //◆ Invariant:    Drain optional diagnostics outside the attempt slot. An Evidence append cannot block a
+        //◆               command. Only an actually observed foreground release returns Released, including on an ending
+        //◆               pass.
         public LifecycleAdvanceAnswer AdvanceLifecycle()
         {
             ActivationSnapshot activation = _state.ReadActivation();
             if (activation == null) return new LifecycleAdvanceAnswer(false, false);
-            //◆ What this pass actually made durable is read from the acknowledged state it would have moved.
-            //◆ A completed drain is NOT progress: it answers true for a healthy empty or unchanged poll, which
-            //◆ is the ordinary state of a quiet execution, so treating completeness as progress would have
-            //◆ every poll claim advancement forever and hide a permanently owed tail.
+            //◆ Meaning:
+            //◆   From:       A change in acknowledged diagnostic state.
+            //◆   Warrants:   This pass established diagnostic progress.
+            //◆   Excludes:   A healthy empty or unchanged pull.
             long cursorBefore = _state.ReadDiagnosticsCursor();
             SessionDiagnosticsCoverage coverageBefore = _state.ReadAcknowledgedCoverage();
             bool unknownBefore = _state.IsDiagnosticsUnknownDisclosed();
             bool producerUnestablished;
-            //◆ A live pass is never the final disclosure: a reading that failed now may well succeed next.
+            //◆ Invariant:    A live observer failure emits no final disclosure because a later poll may succeed.
             DrainSessionDiagnostics(activation, OwnDiagnosticsCut(), CancellationToken.None, false,
                 out producerUnestablished);
             if (_state.ReadPhase() == LifecyclePhase.Released)
@@ -464,15 +454,16 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (_state.ReadPhase() != LifecyclePhase.Ending)
                 return new LifecycleAdvanceAnswer(RecordedDiagnostics(cursorBefore, coverageBefore,
                     unknownBefore), false);
-            //◆ Nonblocking: a caller operation already acting yields no progress rather than queueing behind it,
-            //◆ so neither the deadline nor the stop callback ever waits for this activity.
+            //◆ Invariant:    An occupied attempt slot yields no progress without waiting.
             if (!_state.TryBeginAttempt())
                 return new LifecycleAdvanceAnswer(RecordedDiagnostics(cursorBefore, coverageBefore,
                     unknownBefore), false);
             try
             {
-                //◆ Progress is an actually smaller blocker set than the previous pass left, a newly durable
-                //◆ evidence row, or reached release; a completed pass that established nothing new reports none.
+                //◆ Meaning:
+                //◆   From:       A smaller blocker set, newly durable evidence or observed release.
+                //◆   Warrants:   This pass made progress.
+                //◆   Excludes:   Completion of an unchanged pass.
                 int before = _lastEndingBlockers;
                 ImmutableArray<ReleaseBlocker> blockers = DriveEndingPass(activation, OwnEndingCut(),
                     CancellationToken.None);
@@ -488,16 +479,15 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (command == null || command.Reference == null || command.Meaning == null)
                 return RefusedCommandWrite(RecordFault.Invalid);
             if (_state.ReadActivation() == null) return RefusedCommandWrite(RecordFault.Unestablished);
-            //◆ After admission closure no later command is admitted; an already-admitted command's late result
-            //◆ still settles through RecordResult.
+            //◆ Invariant:    Admission closure bars new commands while already admitted results may still settle.
             if (Ending()) return RefusedCommandWrite(RecordFault.Closed);
-            //◆ This owner's own retained write settles first, so the drain that follows never meets an occupied
-            //◆ slot and no boundary observation is proposed over a command payload still owed here.
+            //◆ Invariant:    Settle the exact retained write before the loss drain.
             SettlePendingCommandWrite(cut, cancellation);
             if (_state.ReadPendingCommit() != null) return OwedCommandWrite();
-            //◆ Drain known attributed losses before Admit; owed observations remain original and admit no new
-            //◆ command. Real fact debt gates this admission; a standing that reports only the line owner's own
-            //◆ record-reader cleanup is native close debt and does not hold back an otherwise admissible line.
+            //◆ Duty:
+            //◆   Actor:      Lifecycle.
+            //◆   Do:         Drain known attributed losses before new admission. Original fact debt gates admission.
+            //◆               Reader-close debt alone allows otherwise admissible work.
             OwedLineFacts owed = SettleKnownLossesBeforeAdmit(cut, cancellation);
             if (owed != OwedLineFacts.None && owed != OwedLineFacts.ReaderOwed) return OwedCommandWrite();
             return CommitCommand(PendingCommandKind.Admission, command, command.Reference, null, null,
@@ -513,12 +503,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (_state.ReadPendingCommit() != null) return OwedCommandWrite();
             bool established;
             OutcomeCommand pending = CompletedState(command, result, cut, cancellation, out established);
-            //◆ An admission the record actually read and did not contain is a refused prerequisite; one that
-            //◆ could not be read at all is unavailable, so the line keeps its original facts and retries.
+            //◆ Meaning:
+            //◆   From:       An exact admission probe.
+            //◆   Warrants:   A complete absence refuses the prerequisite. An unavailable read keeps the original line
+            //◆               facts owed.
             if (pending == null)
                 return established ? RefusedCommandWrite(RecordFault.PrerequisiteMissing) : OwedCommandWrite();
-            //◆ attemptId reaches the record exactly as the line supplied it, a null or empty one included: a
-            //◆ result without a stored state-changing issuance names none, and none is ever fabricated here.
+            //◆ Invariant:    Pass through the line's supplied attempt identity without fabricating issuance.
             return CommitCommand(PendingCommandKind.Result, null, command, attemptId, result,
                 UncertaintyKind.None, result.Observations, pending, cut, cancellation);
         }
@@ -537,8 +528,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 out established);
             if (pending == null)
                 return established ? RefusedCommandWrite(RecordFault.PrerequisiteMissing) : OwedCommandWrite();
-            //◆ The retained provider facts are recorded as supplied and never replayed: a lost reply cannot
-            //◆ recompute observed time, the soft count or a terminal.
+            //◆ Invariant:    Resubmit retained provider facts without replay or recomputing observations, count or
+            //◆               terminal.
             return CommitCommand(PendingCommandKind.Uncertainty, null, command, attemptId, null, uncertainty,
                 observations, pending, cut, cancellation);
         }
@@ -557,23 +548,25 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 cancellation);
         }
 
-        //◆ The declared line channel into this owner's own transient fault snapshot, classified by the same rule
-        //◆ its internal catches use. The error is read once for its category and never retained, serialised or
-        //◆ rethrown, and an absent one is Unexpected rather than a refusal, so a contained defect stays visible.
-        //◇ Explicit, because the internal catches name the already-classified private operation; one public
-        //◇ overload of that name would invite a caller to classify elsewhere.
+        //◆ Scope:
+        //◆   Owns:       Classifies the line's observed error once into a transient category, using Unexpected for an
+        //◆               absent error.
+        //◆   Excludes:   Retaining, serializing or rethrowing the error.
         void ILineFactRecording.RememberFault(Exception error, LifecycleFaultStep? step)
         {
             RememberFault(CategoryOf(error), step);
         }
 
-        //◆ Resubmit the occupied slot's exact payload and decision; a new storage wait cut never changes observed data.
-        //◆ Internal deliberately: this unit's own facts drive the settle course directly, so a retry can be
-        //◆ observed without a caller operation also proposing something new.
+        //◆ Invariant:    Retry the exact occupied payload and frozen decision. A new storage wait cut cannot change
+        //◆               observations.
         internal FactWriteStatus SettlePendingCommandWrite(MonotonicCut cut, CancellationToken cancellation)
         {
-            //◆ An empty slot answers Committed: nothing is outstanding. A slot another caller is already settling
-            //◆ answers Uncertain, because this caller established nothing about it.
+            //◆ Meaning:
+            //◆   From:       Committed with no occupied slot.
+            //◆   Warrants:   No write remains outstanding.
+            //◆ Meaning:
+            //◆   From:       Uncertain with another holder.
+            //◆   Warrants:   This caller established no write outcome.
             if (_state.ReadPendingCommit() == null) return FactWriteStatus.Committed;
             if (!_state.TryBeginCommit()) return FactWriteStatus.Uncertain;
             try
@@ -593,14 +586,15 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             finally { _state.EndCommit(); }
         }
 
-        //◆ Drain known attributed losses before Admit; owed observations remain original and admit no new command.
-        //◆ Both courses run: the browser boundary ledger this owner reads, and the line's own retained owed facts.
+        //◆ Duty:
+        //◆   Actor:      Lifecycle.
+        //◆   Do:         Drain the browser boundary ledger and the line's own owed facts before new admission.
         internal OwedLineFacts SettleKnownLossesBeforeAdmit(MonotonicCut cut, CancellationToken cancellation)
         {
             bool accounted = DrainBoundaryLosses(cut, cancellation);
             OwedLineFacts owed = SettleOwedLineFacts(cut, cancellation);
-            //◆ An owed boundary observation is real fact debt, so it outranks a standing that reports only
-            //◆ reader cleanup; an actual refusal keeps its own stronger meaning.
+            //◆ Invariant:    Real boundary debt outranks reader-only cleanup. An actual refusal retains its stronger
+            //◆               standing.
             if (!accounted && (owed == OwedLineFacts.None || owed == OwedLineFacts.ReaderOwed))
                 return OwedLineFacts.Owed;
             return owed;
@@ -616,22 +610,21 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
         }
 
-        //◆ Read this execution's browser boundary ledger after the cursor and record each observation once, with
-        //◆ its own original sequence, received and source times, exact participant birth identity, session and
-        //◆ closure context preserved. The command is asked for that exact loss sequence only, and a loss whose
-        //◆ association is not established is recorded with Command null as explicitly unknown attribution.
-        //◆ It stops at the first observation it cannot account for and never proceeds over a write already
-        //◆ retained here, so no pending command payload or earlier pending boundary is ever proposed over.
-        //◆ The cursor advances only for an observation actually accounted for, so an unknown, unavailable or
-        //◆ partial reading, an unestablished attribution, or an uncommitted boundary fact stays owed rather
-        //◆ than becoming absent.
-        //◆ False only when something read is still owed; no causality is inferred from observation order.
+        //◆ Duty:
+        //◆   Actor:      Lifecycle.
+        //◆   Do:         Read the browser ledger after the acknowledged cursor. Preserve each original sequence, times,
+        //◆               exact participant birth, session and closure context. Stop at the first unaccounted loss.
+        //◆               Retry unavailable lookups and unaccepted appends before advancing the cursor.
+        //◆ Meaning:
+        //◆   From:       A successful attribution lookup with null.
+        //◆   Warrants:   The loss can be recorded with unknown command attribution.
+        //◆   Excludes:   A causal inference from its place in the observation order.
         private bool DrainBoundaryLosses(MonotonicCut cut, CancellationToken cancellation)
         {
             ActivationSnapshot activation = _state.ReadActivation();
             if (activation == null) return true;
-            //◆ A write this owner already retains must settle on its own course first; its own acknowledgement
-            //◆ advances any boundary cursor it carries.
+            //◆ Invariant:    An occupied write settles before a new observation. Its own acknowledgement moves its
+            //◆               boundary cursor.
             if (_state.ReadPendingCommit() != null) return false;
             BrowserBoundaryReading reading = ReadBoundaryQuietly(activation, cut, cancellation);
             if (reading == null || reading.Status != BoundaryReadingStatus.Read) return false;
@@ -641,14 +634,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 BrowserLoss loss = reading.Losses[index];
                 if (loss == null) return false;
                 CommandReference attributed;
-                //◆ A throw while asking the line owner is an unavailable call, not an unowned event: the fault
-                //◆ is counted, nothing is appended and this loss stays owed for a later drain.
+                //◆ Meaning:
+                //◆   From:       An attribution lookup throw.
+                //◆   Warrants:   The call is unavailable and counted. That loss remains owed without an append.
                 if (!TryAttributedCommand(loss.Sequence, out attributed)) return false;
                 LifecycleFact observed = ObservedLossFact(activation, loss, attributed);
-                //◆ This owner's own original fact exists before anything fallible runs, so its evidence window is
-                //◆ asked for while the held protection still covers the observation and before the command-log
-                //◆ append below, which may block or answer unknown. An unknown attribution does not withhold the
-                //◆ window: the window references this exact fact's identity, not a command.
+                //◆ Invariant:    Ask for the exact loss's window while protection holds and before its append. The
+                //◆               window identifies the fact and needs no command association.
                 RecordExecutionBoundaryQuietly(observed, cut, cancellation);
                 FactWriteAnswer written = CommitFact(PendingCommandKind.Lifecycle, null, observed, null, null,
                     observed, loss.Sequence, cut, cancellation);
@@ -657,11 +649,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return true;
         }
 
-        //◆ One browser loss as a durable boundary observation. It states no effect and no own closure scope of
-        //◆ this owner's making: the loss's own closure context is carried as context, never as a cause.
-        //◆ A null attributed command means no association was established, which is unknown, not a positive
-        //◆ claim that the event had no owner; a later independently established cause is its own fact and never
-        //◆ retrofits this immutable observation.
+        //◆ Meaning:
+        //◆   From:       A browser loss fact.
+        //◆   Warrants:   The producer's observed boundary and closure context. Null command means no association was
+        //◆               established.
+        //◆   Excludes:   Effect, owner-caused closure or a later cause retrofitted into the observation.
         private static LifecycleFact ObservedLossFact(ActivationSnapshot activation, BrowserLoss loss,
             CommandReference attributed)
         {
@@ -681,9 +673,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         private static BoundaryKind BoundaryOf(BrowserLossKind kind)
         { return kind == BrowserLossKind.PageClosed ? BoundaryKind.PageLifecycle : BoundaryKind.Chrome; }
 
-        //◆ ControlDisconnected is Chrome plus Disconnected, MemberExited is Chrome plus ProcessExitObserved, and
-        //◆ PageClosed is PageLifecycle plus StopObserved. A disconnection never proves process death, so it is
-        //◆ never mapped to an exit, and the observed birth identity and context stay the producer's own facts.
+        //◆ Invariant:    Keep Chrome control disconnection, Chrome member exit and page stop distinct. Carry the
+        //◆               producer's exact birth identity and context.
         private static BoundaryObservationKind LossObservationOf(BrowserLossKind kind)
         {
             if (kind == BrowserLossKind.MemberExited) return BoundaryObservationKind.ProcessExitObserved;
@@ -708,9 +699,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         private static ObservedSession SessionOf(SessionRef session)
         { return session != null ? new ObservedSession(session.SessionId, session.Occurrence) : null; }
 
-        //◆ True only when this pass made a diagnostics row durable: the cursor advanced, the acknowledged
-        //◆ coverage changed, or the unknown gap landed -- each already this owner's own acknowledgement state,
-        //◆ so nothing uncommitted is counted as progress.
+        //◆ Meaning:
+        //◆   From:       A moved cursor, new acknowledged coverage or an accepted unknown gap.
+        //◆   Warrants:   This pass made a diagnostics row durable.
+        //◆   Excludes:   An uncommitted proposal.
         private bool RecordedDiagnostics(long cursorBefore, SessionDiagnosticsCoverage coverageBefore,
             bool unknownBefore)
         {
@@ -719,18 +711,15 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return _state.IsDiagnosticsUnknownDisclosed() != unknownBefore;
         }
 
-        //◆ Carry this execution's retained browser console and page-error callbacks into their own Evidence slot,
-        //◆ one acknowledged batch at a time: session-time observations with no command owner and no cause
-        //◆ inferred from their order. A retained batch is resubmitted with its exact identity and bytes before
-        //◆ anything new is read, and the producer's cursor is presented only from this owner's own acknowledged
-        //◆ cursor, so an event read but not made durable is never released from the producer's retention.
-        //◆ True only when the whole producer prefix is drained and its coverage is durable -- not merely because
-        //◆ one session prefix was acknowledged while later events remain, which would seal the recording over an
-        //◆ undrained producer.
-        //◆ producerUnestablished means the producer's own ledger could not be read at all: that is unknown, not
-        //◆ this owner's owed work, so it is reported separately and never folded into the close debt.
-        //◆ finalDisclosure is the ending pass, the last chance to record anything; only there does an
-        //◆ unestablished reading become a durable gap, since a live poll that failed now may still succeed next.
+        //◆ Duty:
+        //◆   Actor:      Lifecycle.
+        //◆   Do:         Carry retained browser console and page-error events into Evidence in exact acknowledged
+        //◆               batches. Settle the original row before reading anew and advance producer acknowledgement only
+        //◆               over durable events. Report whole-prefix drain only after coverage is durable.
+        //◆ Meaning:
+        //◆   From:       An unestablished observer read.
+        //◆   Warrants:   The producer's ledger was not obtained. Disclose it as a gap before final sealing.
+        //◆   Excludes:   Established absence, inferred command or cause, or a live poll treated as final.
         private bool DrainSessionDiagnostics(ActivationSnapshot activation, MonotonicCut cut,
             CancellationToken cancellation, bool finalDisclosure, out bool producerUnestablished)
         {
@@ -739,44 +728,34 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (!_state.TryBeginDiagnostics()) return false;
             try
             {
-                //◆ The retained row settles on its own course first; only its acceptance moves the cursor, and
-                //◆ nothing new is read while this owner still owes that exact write.
                 PendingSessionDiagnostics retained = _state.ReadPendingDiagnostics();
                 if (retained != null)
                 {
                     SubmitRetainedDiagnostics(retained, cut, cancellation);
                     if (_state.ReadPendingDiagnostics() != null) return false;
                 }
-                //◆ Several session prefixes are carried within one pass, so A1, B2 and A3 all become durable
-                //◆ before this pass can seal anything, instead of needing three separate wakes. The bound is
-                //◆ this owner's own finite work per pass: anything still left is reported owed for the next one.
+                //◆ Invariant:    Drain several contiguous session prefixes per pass within the fixed work bound. An
+                //◆               unprocessed suffix remains owed.
                 for (int batches = 0; batches < DiagnosticsBatchesPerPass; batches++)
                 {
                     SessionDiagnosticsReading reading = ReadSessionDiagnosticsQuietly(activation, cut,
                         cancellation);
-                    //◆ An unavailable, expired, withdrawn or defaulted reading concludes nothing about the
-                    //◆ producer's ledger. It is explicitly unestablished rather than an absence of events, and
-                    //◆ no coverage is claimed durable from a reading this owner never obtained.
+                    //◆ Meaning:
+                    //◆   From:       An unavailable, expired, withdrawn or defaulted reading.
+                    //◆   Warrants:   No producer ledger or coverage was established.
                     if (reading == null || reading.Status != SessionDiagnosticsReadingStatus.Read
                         || reading.Events.IsDefault)
                     {
                         producerUnestablished = true;
-                        //◆ This owner observed first-hand that the reading was not established. On the final
-                        //◆ pass that observation becomes one durable gap, so the record distinguishes it from
-                        //◆ a coverage that was still current at seal. Nothing is inferred about what was lost.
+                        //◆ Invariant:    A final unknown reading becomes one durable gap without inferring lost events.
                         if (finalDisclosure) return CarryUnknownCollection(activation, reading, cut, cancellation);
                         return false;
                     }
                     SessionDiagnosticsCoverage coverage = CoverageOf(reading);
                     if (reading.Events.Length == 0)
                     {
-                        //◆ The FIRST coverage this owner can report is always recorded, even when it is an
-                        //◆ exact zero with nothing dropped and nothing acting. That row is what distinguishes
-                        //◆ a positively collected zero from a span never read and from one that failed at the
-                        //◆ end; without it an execution with no console events at all leaves no row to tell
-                        //◆ those apart.
-                        //◆ After that, only an unchanged coverage is skipped, which is what stops this owned
-                        //◆ pace appending every quarter second for a whole execution.
+                        //◆ Invariant:    Record the first coverage, even exact zero with no acting callbacks.
+                        //◆               Thereafter skip only unchanged coverage.
                         if (_state.HasAcknowledgedCoverage()
                             && coverage.Matches(_state.ReadAcknowledgedCoverage()))
                             return true;
@@ -786,23 +765,18 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                     if (batch == null) return false;
                     if (!_state.RetainPendingDiagnostics(batch)) return false;
                     SubmitRetainedDiagnostics(batch, cut, cancellation);
-                    //◆ An unknown reply keeps that exact row retained; this pass stops rather than reading past
-                    //◆ a write whose acceptance it cannot yet claim.
                     if (_state.ReadPendingDiagnostics() != null) return false;
                 }
-                //◆ The bound was reached with the producer still holding events, so the drain is genuinely
-                //◆ incomplete and says so.
                 return false;
             }
             finally { _state.EndDiagnostics(); }
         }
 
-        //◆ One counter-only disclosure row: the observer's coverage with no event, and therefore no session to
-        //◆ name and no receipt reading of its own. Session is null because these totals belong to the observer
-        //◆ across every page of this execution, so naming any one session would attribute them falsely, and
-        //◆ Observed is null because no source supplied a clock for a row that reports no observation; neither is
-        //◆ replaced by a fresh clock read or a zero.
-        //◆ It acknowledges no span, so the cursor does not move.
+        //◆ Meaning:
+        //◆   From:       A coverage-only row.
+        //◆   Warrants:   Observer-wide coverage with no event or session. It carries no observation time and
+        //◆               acknowledges no span.
+        //◆   Excludes:   A synthetic clock read or cursor advance.
         private bool CarryCoverageOnly(ActivationSnapshot activation, SessionDiagnosticsCoverage coverage,
             MonotonicCut cut, CancellationToken cancellation)
         {
@@ -817,16 +791,15 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return _state.ReadPendingDiagnostics() == null;
         }
 
-        //◆ One gap disclosing that this execution's diagnostics observer could not be read. It is this owner's
-        //◆ own first-hand observation that the reading was not established, never a shortage derived from an
-        //◆ unmet obligation, and it states no lost-event count, no command and no window because none was
-        //◆ observed. The extent is explicitly unknown rather than guessed.
-        //◆ Once durable it is never proposed again, so the unknown stops blocking this execution's close.
+        //◆ Meaning:
+        //◆   From:       The lifecycle's gap for an unestablished diagnostics read.
+        //◆   Warrants:   A first-hand observation of unknown extent. Once accepted, the same unknown no longer holds
+        //◆               close.
+        //◆   Excludes:   An unmet-obligation inference, lost-event count, command or window.
         private bool CarryUnknownCollection(ActivationSnapshot activation, SessionDiagnosticsReading reading,
             MonotonicCut cut, CancellationToken cancellation)
         {
             if (_state.IsDiagnosticsUnknownDisclosed()) return true;
-            //◆ A held event row settles on its own course first; this disclosure never displaces one.
             if (_state.ReadPendingDiagnostics() != null) return false;
             long cursor = _state.ReadDiagnosticsCursor();
             string reason = reading == null
@@ -839,20 +812,15 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 null, null,
                 new MissingExtent(null, null, "no extent was established for an unread observer"),
                 DiagnosticsObligationOf(activation),
-                //◆ The instant this owner actually observed the failure, or absent when no clock could be
-                //◆ read: an unobtained reading never becomes a zero or a fabricated time.
+                //◆ Invariant:    Keep only the actual failure observation, absent when the clock did not answer.
                 observedAt != null ? observedAt.Observed : null);
             if (!_state.RetainPendingDiagnostics(new PendingSessionDiagnostics(gap))) return false;
             SubmitRetainedDiagnostics(_state.ReadPendingDiagnostics(), cut, cancellation);
             return _state.ReadPendingDiagnostics() == null;
         }
 
-        //◆ This activation's own frozen per-run BrowserDiagnostics obligation, or null when its policy declares
-        //◆ none. The requirement is read from that frozen policy and never minted here: asserting Required or
-        //◆ Optional on the producer's behalf would be this owner inventing a policy fact.
-        //◇ A null obligation keeps the raw unknown observation durable but cannot raise any completeness
-        //◇ standing, because the readiness fold only folds a gap whose obligation matches a declared one. That
-        //◇ is a disclosed limit of a policy with no diagnostics obligation, not a reason to manufacture one.
+        //◆ Precondition: Take the per-run BrowserDiagnostics requirement only from the frozen activation policy. A gap
+        //◆               with no declared matching obligation remains observable but cannot raise completeness.
         private static EvidenceObligation DiagnosticsObligationOf(ActivationSnapshot activation)
         {
             if (activation.Policy == null || activation.Policy.Terms == null) return null;
@@ -879,21 +847,18 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
         }
 
-        //◆ The observer's own coverage at this exact reading, carried verbatim. These are observer-wide running
-        //◆ totals and a live acting gauge, never this batch's or this session's own counts, and two readings are
-        //◆ never added together.
+        //◆ Invariant:    Preserve the observer's own coverage verbatim. Never add running totals across readings or
+        //◆               attribute the live gauge to one session.
         private static SessionDiagnosticsCoverage CoverageOf(SessionDiagnosticsReading reading)
         {
             return new SessionDiagnosticsCoverage(reading.Collection, reading.Received, reading.Dropped,
                 reading.DroppedBytes, reading.CountsExact, reading.CallbacksActing);
         }
 
-        //◆ The maximal prefix of the reading that shares its FIRST event's exact session, in the producer's own
-        //◆ first-observed order. The prefix stops at the first event of another session and this owner then
-        //◆ waits for its own acknowledgement before taking that one, so a batch is never A1+A3 with B2 skipped:
-        //◆ acknowledging A3 would release B2 from the producer's retention without ever having persisted it.
-        //◆ One session per batch is also what the durable value can state: UnassignedDiagnostics names one
-        //◆ ObservedSession for the whole batch, so a mixed batch could only be recorded by losing that identity.
+        //◇ Reason:
+        //◇   Choice:     Keep the maximal contiguous prefix of the first event's exact session.
+        //◇   Because:    One row can name one session. Skipping an intervening session while acknowledging a later
+        //◇               sequence would drop its event.
         private PendingSessionDiagnostics ContiguousSessionBatch(ActivationSnapshot activation,
             SessionDiagnosticsReading reading, SessionDiagnosticsCoverage coverage)
         {
@@ -904,25 +869,16 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             for (int index = 0; index < length; index++)
             {
                 SessionDiagnosticEvent each = reading.Events[index];
-                //◆ The producer's own kind, text, omission count and receipt time, unchanged. A missing reading
-                //◆ stays missing: no emission time is invented for it and no clock is read here on its behalf.
+                //◆ Invariant:    Carry original kind, text, omissions and receipt. Preserve absent receipt time.
                 carried[index] = new ResultDiagnostic(each.Kind, each.Message, each.OmittedBytes, each.Observed);
             }
             long last = reading.Events[length - 1].Sequence;
-            //◆ The covered sequence range IS this batch's identity, derived by this unit's own identity
-            //◆ computation, so the exact retry of a batch whose answer was unknown presents the same identity
-            //◆ and bytes and the record can answer Existing. It is a retry identity, not a second catalog of
-            //◆ events: no per-event identifier is minted anywhere.
+            //◆ Invariant:    Use the exact producer sequence span as the batch retry identity without a new event
+            //◆               identity.
             string identity = LifecycleFactIdentity.OfSessionDiagnosticsRange(activation.Binding.ExecutionId,
                 reading.Events[0].Sequence, last);
-            //◆ The batch's observed time is the first carried event's own receipt reading, never a fresh clock
-            //◆ read standing in for one: when the producer obtained no reading it stays absent.
-            //◆ Collection is the producer's own standing for this reading, carried unchanged, so an Interrupted
-            //◆ or NotCollected span is never recorded as a clean one, and the five coverage values travel with
-            //◆ it so a budget-refused console entry, an inexact total or a still-acting callback is disclosed
-            //◆ rather than lost. Those five are the observer's own execution-wide figures at this reading: they
-            //◆ are recorded beside this session's events, never as counts belonging to this session, and a
-            //◆ reader must not add them across rows.
+            //◆ Invariant:    The batch uses the first event's receipt. Preserve the producer's collection standing and
+            //◆               observer-wide coverage alongside the session events without adding counters across rows.
             return new PendingSessionDiagnostics(new UnassignedDiagnostics(identity,
                 SessionOf(first), ImmutableArray.Create(carried), coverage.Collection, coverage.Received,
                 coverage.Dropped, coverage.DroppedBytes, coverage.CountsExact, coverage.CallbacksActing,
@@ -937,8 +893,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 && string.Equals(held.ExecutionId, asked.ExecutionId);
         }
 
-        //◆ One append of this exact retained batch. A throw is this owner's own counted fault and leaves the
-        //◆ batch retained: an escaped native failure must not look like a durable write or clear the slot.
+        //◆ Invariant:    A throwing append leaves the exact batch retained and counts as a lifecycle fault.
         private void SubmitRetainedDiagnostics(PendingSessionDiagnostics pending, MonotonicCut cut,
             CancellationToken cancellation)
         {
@@ -954,19 +909,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 RememberFault(CategoryOf(error), LifecycleFaultStep.LateFacts);
                 return;
             }
-            //◆ The coverage this exact row states becomes the acknowledged coverage only if the row itself was
-            //◆ accepted; a failed or unknown write advances neither the cursor nor that memo, so the next pass
-            //◆ still owes the same disclosure.
+            //◆ Invariant:    Only acceptance of this exact row advances the cursor or coverage memo.
             _state.ConfirmPendingDiagnostics(pending, written, CarriedCoverageOf(pending));
         }
 
-        //◆ The coverage a retained row already states, read back from the exact payload rather than from a
-        //◆ fresh reading: what becomes durable is this row's own disclosure, not whatever the producer reports
-        //◆ by the time the acknowledgement arrives.
+        //◆ Invariant:    Take acknowledged coverage from the retained payload rather than a later observer read.
         private static SessionDiagnosticsCoverage CarriedCoverageOf(PendingSessionDiagnostics pending)
         {
             UnassignedDiagnostics payload = pending.Payload;
-            //◆ A gap row states no coverage, so it leaves the acknowledged coverage exactly as it was.
             if (payload == null) return null;
             return new SessionDiagnosticsCoverage(payload.Collection, payload.Received, payload.Dropped,
                 payload.DroppedBytes, payload.CountsExact, payload.CallbacksActing);
@@ -987,8 +937,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
         }
 
-        //◆ Rare-loss probe of one complete selected prefix: match execution, AdmissionId and sequence, never latest.
-        //◆ Unread/partial is unavailable, not absent; no per-line history scan or persistent history cache follows.
+        //◆ Invariant:    A named probe matches exact execution, AdmissionId and sequence in a complete prefix. Unread
+        //◆               or partial is unavailable, and no command history is cached.
         internal NamedCommandProbe ReadNamedCommand(CommandReference command, MonotonicCut cut,
             CancellationToken cancellation)
         {
@@ -1004,29 +954,25 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 selected);
         }
 
-        //◆ One bounded forward pass over the authenticated Commands prefix. A prefix, page or reader that cannot
-        //◆ be read whole leaves both answers unavailable, never absent and never a partially folded result.
+        //◆ Invariant:    A forward scan must establish the complete authenticated prefix. Any incomplete acquisition or
+        //◆               page leaves both answers unavailable.
         private RecordReadStatus ScanAcceptedCommands(ActivationSnapshot activation, CommandReference command,
             MonotonicCut cut, CancellationToken cancellation, out OutcomeCommand selected,
             out TerminalSnapshot latched)
         {
             selected = null;
             latched = null;
-            //◆ No reader is opened while this owner still holds one whose close was not established Retired, so a
-            //◆ read never stacks over outstanding native custody; the holder re-drives that close itself.
+            //◆ Precondition: Open no new reader while this owner holds one with an unestablished close.
             if (!_state.TryClaimReader()) return RecordReadStatus.Unavailable;
             ActivationRead header = _read.ReadActivation(_root, activation.Binding, cut, cancellation);
             if (header == null || header.Status != RecordReadStatus.Read || header.Commands == null)
             {
-                //◆ No reader was acquired, so this claim is released without touching any retained reader.
                 _state.ReleaseUnusedReaderClaim();
                 return header == null ? RecordReadStatus.Unavailable : header.Status;
             }
             ICommandFactReader reader;
             RecordReadStatus opened = _read.OpenCommands(_root, header.Commands, out reader, cut, cancellation);
-            //◆ Custody follows the reader, not the status: any non-null reader the port handed back is retained
-            //◆ before any further fallible work and its close is driven, whatever status came with it. A failed
-            //◆ acquisition that still handed back a reader therefore never frees the slot by itself.
+            //◆ Invariant:    Any returned reader is retained and closed regardless of its acquisition status.
             if (reader != null) _state.RetainOutstandingReader(reader);
             if (opened != RecordReadStatus.Read)
             {
@@ -1034,8 +980,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 else CloseOutstandingReader(cut, cancellation);
                 return opened;
             }
-            //◆ A Read status that handed back no reader established nothing: that is unavailable, never a
-            //◆ complete read and never an absent command.
+            //◆ Meaning:
+            //◆   From:       Read with no reader.
+            //◆   Warrants:   The prefix is unavailable.
+            //◆   Excludes:   A complete empty read or absent command.
             if (reader == null)
             {
                 _state.ReleaseUnusedReaderClaim();
@@ -1056,8 +1004,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                         for (int index = 0; index < page.Facts.Length; index++)
                         {
                             RecordedCommand row = page.Facts[index];
-                            //◆ The latched terminal is immutable once accepted, so every later row repeats it and
-                            //◆ the last one read is that same accepted terminal.
+                            //◆ Invariant:    After terminal acceptance, later rows repeat the immutable latched
+                            //◆               terminal.
                             if (row.Terminal != null) terminal = row.Terminal;
                             CommandFact fact = row.Command;
                             if (command != null && fact != null && fact.Admission != null
@@ -1073,9 +1021,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             finally { CloseOutstandingReader(cut, cancellation); }
         }
 
-        //◆ Close the retained reader and keep it only until its own close establishes Retired. Any other status,
-        //◆ and a throwing close, leaves this owner holding that exact reader, which keeps foreground release owed
-        //◆ and is re-driven by the owner's next ending pass.
+        //◆ Duty:
+        //◆   Actor:      Lifecycle.
+        //◆   Do:         Re-drive the exact reader's close in ending passes until its own Retired. Retain custody
+        //◆               across all other replies and throws, with foreground release still owed.
         private bool CloseOutstandingReader(MonotonicCut cut, CancellationToken cancellation)
         {
             ICommandFactReader reader = _state.ReadOutstandingReader();
@@ -1092,7 +1041,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return true;
         }
 
-        //◆ A newer accepted terminal returns Stop without changing cached semantic payload, count or line observations.
+        //◆ Invariant:    A newer accepted terminal forces returned control to Stop without changing the cached command
+        //◆               payload, count or observations.
         internal LineAnswer PresentCurrentTerminal(LineAnswer semanticAnswer)
         {
             if (semanticAnswer == null) return null;
@@ -1102,34 +1052,24 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 TerminalPersistence.Durable);
         }
 
-        //◆ The same instance retrying its own activation. An already acknowledged activation is Existing. A
-        //◆ pending one is settled by resubmitting that exact retained proposal; if the record then reports the
-        //◆ same committed activation, this confirms it. Nothing here re-resolves policy, samples a new origin,
-        //◆ starts a second timer or capture, extends the duration or proposes a fresh activation.
+        //◆ Invariant:    An acknowledged same-instance retry returns Existing. While admission is open, retry the
+        //◆               pending exact proposal without rereading policy, restarting capture or extending the deadline.
         private RunActivationStatus ConfirmRetainedActivation(ActivationSnapshot retained, MonotonicCut cut,
             CancellationToken cancellation)
         {
             if (_state.IsActivationAcknowledged()) return RunActivationStatus.Existing;
-            //◆ A proposal whose admission already closed is refused, not confirmed: the only way an
-            //◆  unacknowledged one closes is a definite startup failure, and acknowledging it afterwards would
-            //◆  admit the very execution that failure refused. The standing says so without a new flag -- the
-            //◆  closure instant is latched and the phase has left admitting -- and nothing is re-proposed,
-            //◆  re-armed or extended here, so the answer stays the same definite one the failure gave.
-            //◇ An append whose own outcome is unknown is different and still confirmable: it closed no
-            //◇ admission, so the branches below settle or reopen it exactly as before.
+            //◆ Invariant:    A pending proposal can be confirmed only while its admission remains open. Unknown
+            //◆               acknowledgement by itself does not close admission.
             if (_state.ReadPhase() != LifecyclePhase.Admitting) return RunActivationStatus.Unavailable;
             PendingCommandCommit pending = _state.ReadPendingCommit();
             bool accepted;
             if (pending != null && pending.Kind == PendingCommandKind.Activation)
                 accepted = Accepted(SettlePendingCommandWrite(cut, cancellation));
             else if (pending != null)
-                //◆ Another exact write occupies the slot: it settles on its own course, and this activation is
-                //◆ never proposed over it.
                 accepted = false;
             else
             {
-                //◆ Nothing is outstanding because the first attempt never reached the commit slot. Resubmit that
-                //◆ same retained snapshot, which is the original proposal, not a fresh one.
+                //◆ Invariant:    With no occupied write, submit the original retained proposal.
                 FactWriteAnswer written = CommitFact(PendingCommandKind.Activation, retained, null, null, null,
                     null, 0, cut, cancellation);
                 accepted = written != null && Accepted(written.Status);
@@ -1140,8 +1080,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 return RunActivationStatus.Existing;
             }
             RecordOpenAnswer reopened = _record.Open(retained.Binding, RecordOpenPurpose.Live, cut, cancellation);
-            //◆ Only that same committed activation confirms the retained original; any other durable header is
-            //◆ another owner's historical work and confirms nothing.
+            //◆ Precondition: Only the same committed activation can confirm this instance's retained original.
             if (reopened != null && reopened.Status == RecordOpenStatus.Opened && reopened.Activation != null
                 && SameActivationIdentity(retained, reopened.Activation))
             {
@@ -1151,16 +1090,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return RunActivationStatus.Uncertain;
         }
 
-        //◆ The one point where this execution becomes live: its activation is durable, so from here it owns
-        //◆ autonomous passes and asks for the first immediately.
-        //◆ The pace starts at activation rather than at ending because the browser retains console and
-        //◆ page-error callbacks against a bounded byte budget it may renew only once this owner has
-        //◆ acknowledged them. An execution that drained nothing until exit would leave that budget charged for
-        //◆ its whole duration, and the producer would then drop the overflow as a disclosed omission: the
-        //◆ evidence would be gone, not merely late. Every acknowledgement path comes through here, including a
-        //◆ later retry that confirms a retained proposal, so a late-acknowledged activation is live too.
-        //◇ The request is nonblocking and the pass it enables runs on the owned activity, never on a caller's
-        //◇ thread, so no command reply waits on an optional evidence write.
+        //◆ Duty:
+        //◆   Actor:      Lifecycle.
+        //◆   Do:         On any acknowledgement path, request the first autonomous pass without waiting for I/O. Begin
+        //◆               diagnostics in the live phase so acknowledgement can renew the producer's retention budget
+        //◆               before overflow.
         private void AcknowledgeAndBeginProgress(ActivationSnapshot activation, MonotonicCut cut,
             CancellationToken cancellation)
         {
@@ -1171,7 +1105,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             RequestProgressQuietly();
         }
 
-        //◆ A different invocation or a changed canonical activation meaning is a conflict, never an Existing.
+        //◆ Invariant:    A different invocation or changed canonical meaning conflicts.
         private bool SameProposedMeaning(ActivationSnapshot retained, RunActivationRequest request)
         {
             if (!string.Equals(retained.InvocationId, request.InvocationId)) return false;
@@ -1198,9 +1132,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             ClockReading reading, CancellationToken cancellation)
         {
             LifecycleSettings settings = ProposedSettings(request);
-            //◆ The persisted coordinate is this established reading's own ReceiptTick, in persisted 100 ns units
-            //◆ of its actual ClockDomain, with the original Duration. The raw TimeProvider timestamp of the same
-            //◆ reading stays process-local in this owner's live cut and is never written here.
+            //◆ Invariant:    Persist ReceiptTick in its actual 100 ns clock domain and the original duration. Keep the
+            //◆               raw timestamp process-local in the live cut.
             DeadlineCoordinates deadline = new DeadlineCoordinates(reading.Observed.ReceiptTick,
                 reading.Observed.ClockDomain, settings.ExecutionDuration);
             FrozenPolicyResolution policy = ResolvePolicyQuietly(request.Cut, cancellation);
@@ -1211,8 +1144,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 MeaningDigestOf(request, settings));
         }
 
-        //◆ One pure proposal per accepted append, taken inside the one commit slot so the summary it folds and the
-        //◆ payload it decides are the same accepted facts; a losing caller answers owed and keeps its own fact.
+        //◆ Invariant:    Use the one commit slot to pair each proposal with the accepted summary it folds. A losing
+        //◆               producer retains its original fact.
         private CommandWriteAnswer CommitCommand(PendingCommandKind kind, CommandAdmission admission,
             CommandReference command, string attemptId, ObjectiveResult result, UncertaintyKind uncertainty,
             CommandObservations observations, OutcomeCommand pendingCommand, MonotonicCut cut,
@@ -1221,8 +1154,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (!_state.TryBeginCommit()) return OwedCommandWrite();
             try
             {
-                //◆ An occupied slot is checked before the rule is asked: no new proposal is made for a write
-                //◆ that cannot be retained, so the retained payload, observations and frozen decision survive.
                 if (_state.ReadPendingCommit() != null) return OwedCommandWrite();
                 OutcomeFacts facts = FactsFor(pendingCommand, null, cut, cancellation);
                 if (facts == null) return OwedCommandWrite();
@@ -1236,8 +1167,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             finally { _state.EndCommit(); }
         }
 
-        //◆ Every retained write occupies the slot with one exact payload plus one decision, so each append asks
-        //◆ the rule once; only an outcome-bearing pending cause can make that decision elect a terminal.
+        //◆ Invariant:    Retain the exact payload with its one outcome decision. Only an outcome-bearing pending cause
+        //◆               can propose a terminal.
         private bool DrainRunnerLoss(MonotonicCut cut, CancellationToken cancellation)
         {
             while (_state.ReadOwedRunnerLoss() is LifecycleFact loss)
@@ -1261,13 +1192,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 return new FactWriteAnswer(FactWriteStatus.Uncertain, RecordFault.Busy, null);
             try
             {
-                //◆ An occupied slot is checked before the rule is asked, so a later write never proposes over a
-                //◆ retained payload and never replaces its original observations or frozen decision.
                 if (_state.ReadPendingCommit() != null)
                     return new FactWriteAnswer(FactWriteStatus.Uncertain, RecordFault.Busy, null);
                 if (runnerLoss && !ReferenceEquals(_state.ReadOwedRunnerLoss(), lifecycle)) return null;
-                //◆ A pending cause whose own exact attributed probe cannot be established stays owed: no decision
-                //◆ is asked for, so no terminal can be elected from an unestablished answer.
+                //◆ Invariant:    An unestablished attributed probe keeps its cause owed. Ask no outcome decision from
+                //◆               that unestablished input.
                 ExecutionDecision decision = null;
                 if (!runnerLoss || lifecycle.Kind != LifecycleFactKind.Participant)
                 {
@@ -1300,9 +1229,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 return OwedCommandWrite();
             }
             if (acknowledged == null) return OwedCommandWrite();
-            //◆ Projecting an accepted command fact into its accepted state is a pure policy question, so it is
-            //◆ asked here and handed to the standing as an immutable value; the standing latches it and owns no
-            //◆ projector of its own.
+            //◆ Invariant:    The policy projects accepted command meaning and standing only latches the immutable
+            //◆               projection.
             if (_state.ConfirmPendingCommit(pending, acknowledged,
                 _outcomes.ProjectAccepted(acknowledged.Command)))
                 _state.RememberSucceededSessionEnd(_state.ReadLastAcceptedCommand());
@@ -1351,15 +1279,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return _commands.RecordLifecycle(pending.Lifecycle, pending.Decision?.Terminal, cut, cancellation);
         }
 
-        //◆ The accepted summary, this exact command's own previous accepted state and the frozen soft maximum are
-        //◆ the rule's inputs. PriorCommand is null for a command's first accepted state, so a preceding different
-        //◆ authored command is never offered as one.
-        //◆ The ending probe follows the actual question. A pending cause that positively names a command selects
-        //◆ that EXACT command through the named probe and its own session-end context; otherwise the exact final
-        //◆ admitted command and its own succeeded end are selected. An older attributed command never globally
-        //◆ replaces the final admitted probe, and no newest-or-older substitute is ever offered.
-        //◆ Null when the pending cause's own exact probe cannot be established: the caller must then stay owed
-        //◆ rather than let a null-as-absent answer become a false success.
+        //◆ Invariant:    The outcome rule receives the accepted summary, frozen soft maximum and prior accepted state
+        //◆               for the exact command. An attributed pending cause selects its exact command and session-end
+        //◆               context. Otherwise select the final admitted command and its own succeeded end. Unestablished
+        //◆               exact cause stays owed.
         private OutcomeFacts FactsFor(OutcomeCommand pendingCommand, LifecycleFact pendingLifecycle,
             MonotonicCut cut, CancellationToken cancellation)
         {
@@ -1390,11 +1313,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                     ? activation.Settings.SoftFailureMaximum : DefaultSoftFailureMaximum);
         }
 
-        //◆ The exact command a cause positively attributes, read through the named probe. A resolved durable
-        //◆ state of that same command answers first; otherwise an established Read of that exact command counts.
-        //◆ When the durable probe cannot be established, an already accepted local state for the SAME command
-        //◆ still answers, because that is honest known data; only when neither exists does this stay null, and
-        //◆ the caller then keeps the cause owed.
+        //◆ Invariant:    Prefer the exact durable command state for an attributed cause. If unavailable, only already
+        //◆               accepted local state for that same command can stand in.
         private OutcomeCommand AttributedCauseCommand(CommandReference attributed, MonotonicCut cut,
             CancellationToken cancellation)
         {
@@ -1408,29 +1328,32 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return lastAccepted != null && SameCommand(lastAccepted.Command, attributed) ? lastAccepted : null;
         }
 
-        //◆ One live course admits commands in increasing sequence, so the last accepted command names the admitted
-        //◆ frontier, and only an unresolved local state is worth one rare exact probe of the durable prefix.
+        //◆ Invariant:    The last accepted command names the admitted sequence frontier. Only unresolved local state
+        //◆               needs an exact durable probe.
         private OutcomeCommand SelectedFinalCommand(OutcomeCommand lastAccepted, MonotonicCut cut,
             CancellationToken cancellation)
         {
             if (lastAccepted == null || lastAccepted.Stage != CommandStage.Uncertain) return lastAccepted;
             NamedCommandProbe probe = ProbeNamedCommandQuietly(lastAccepted.Command, cut, cancellation);
-            //◆ Unread or partial is unavailable, not absent: the locally accepted uncertain state then stays the
-            //◆ selected probe, and no healthier state is assumed for it.
+            //◆ Meaning:
+            //◆   From:       Unread or partial named probe.
+            //◆   Warrants:   Keep the local uncertain state.
+            //◆   Excludes:   Established absence or a healthier command.
             return probe != null && probe.Status == RecordReadStatus.Read && probe.Command != null
                 ? probe.Command : lastAccepted;
         }
 
-        //◆ Request every source stop first, then latch the closure and its cause. The latches are first-wins, so a
-        //◆ delayed or undelivered deadline wake can neither restamp the closure nor replace an elected cause.
+        //◆ Duty:
+        //◆   Actor:      Lifecycle.
+        //◆   Do:         Latch the first observed or unestablished admission cutoff, request all source stops and
+        //◆               retain the original ending cause. Later closes cannot restamp the cutoff or replace an elected
+        //◆               cause.
         private void CloseAdmissionAndStopSources(ActivationSnapshot activation, MonotonicCut cut,
             CancellationToken cancellation)
         {
             ClockReading reading = ReadClockQuietly();
             ObservationTime observed = reading != null ? reading.Observed : null;
             _state.CloseAdmission(observed);
-            //◆ The source cutoff is the latched first closure, not this caller's own reading: a later End or a
-            //◆ delayed wake must not move the instant capture was told to stop collecting from.
             ObservationTime cutoff = _state.ReadAdmissionClosure();
             MonotonicCut? retainedCut = LiveExecutionCut();
             bool lapsed = reading != null && retainedCut.HasValue
@@ -1443,10 +1366,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (lapsed) AnswerRunnerTimeout(activation, intervened, cutoff);
         }
 
-        //◆ A timer callback is a wake, not the authority for the execution deadline: the deadline owner calls this
-        //◆ only after reading elapsed time against the one original cut, and End decides the same way without it.
-        //◆ This course has no caller pass of its own, so it is the one place that asks the ending activity to
-        //◆ make future progress; a caller's own End or AwaitRelease asks only after running its own pass.
+        //◆ Invariant:    A wake follows an actual lapse of the original cut. End independently reads that same cut. The
+        //◆               deadline requests an autonomous pass because it runs no caller pass of its own.
         private void LapseDeadline()
         {
             ActivationSnapshot activation = _state.ReadActivation();
@@ -1456,8 +1377,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             RequestProgressQuietly();
         }
 
-        //◆ The runner's one timeout response carries the terminal durability actually known now; it never waits
-        //◆ for blocked dispatch or record I/O, and an unconfirmed terminal is reported as unconfirmed.
+        //◆ Duty:
+        //◆   Actor:      Lifecycle.
+        //◆   Do:         Send the runner's timeout answer without waiting on blocked dispatch or record I/O. Report
+        //◆               only terminal durability actually known at that instant.
         private void AnswerRunnerTimeout(ActivationSnapshot activation, BrowserInterveneAnswer intervened,
             ObservationTime observed)
         {
@@ -1476,10 +1399,12 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             catch (Exception error) { RememberFault(CategoryOf(error), LifecycleFaultStep.Delivery); }
         }
 
-        //◆ Settle the retained write and owed line facts before normal terminal election. Then record
-        //◆ late boundary observations, join capture, browser and owned processes, seal the recording, bind the
-        //◆ finite handoff, kick the owed durable work and close the record last. Release needs every foreground
-        //◆ join actually observed; it never waits for background encoding, finalization or publication.
+        //◆ Duty:
+        //◆   Actor:      Lifecycle ending.
+        //◆   Do:         Settle retained and owed line facts before normal terminal election. Record late boundary
+        //◆               observations and join foreground owners before sealing and binding finite handoff. Kick owed
+        //◆               work and close the record last. Never wait for background encoding, finalization or
+        //◆               publication.
         private ImmutableArray<ReleaseBlocker> DriveEndingPass(ActivationSnapshot activation, MonotonicCut cut,
             CancellationToken cancellation)
         {
@@ -1489,8 +1414,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             bool lineFactsOwed = false;
             bool lineFactRefused = false;
 
-            //◆ A reader this owner still holds is re-driven first: its close is retried on every pass, and while
-            //◆ it is unestablished the record course cannot be closed and release stays owed.
+            //◆ Invariant:    Re-drive an outstanding reader close before release. The record cannot close while that
+            //◆               reader is held.
             bool readerOwed = !CloseOutstandingReader(cut, cancellation);
 
             SettlePendingCommandWrite(cut, cancellation);
@@ -1499,8 +1424,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             OwedLineFacts owed = SettleOwedLineFacts(cut, cancellation);
             lineFactsOwed = owed == OwedLineFacts.Owed;
             lineFactRefused = owed == OwedLineFacts.Refused || owed == OwedLineFacts.RefusedParticipantOnly;
-            //◆ Reader-only debt is the line owner's own record-reader cleanup, not an unsettled fact: it is
-            //◆ reported as the record close this owner may not claim, and release waits for that actual cleanup.
+            //◆ Meaning:
+            //◆   From:       Line reader-only debt.
+            //◆   Warrants:   RecordCloseOwed without unsettled line facts.
             if (owed == OwedLineFacts.ReaderOwed) readerOwed = true;
 
             if (_state.ReadPendingCommit() != null) writersOwed = true;
@@ -1511,21 +1437,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 if (cause != null && !writersOwed
                     && (cause.Kind != LifecycleFactKind.NormalEnd || !lineFactsOwed))
                 {
-                    //◆ The retained original cause asks for its evidence window here: after the nonblocking
-                    //◆ source stop its own closure already requested, before this append that may block or
-                    //◆ answer unknown, and before the capture retirement further down this same pass.
-                    //◆ This is the only place that asks, and the same memoised cause is reused rather than
-                    //◆ invented again, but asking is not thereby limited to once. An Unestablished election
-                    //◆ (no durable write ever retained) leaves terminalOwed and this slot both open, so a later
-                    //◆ pass asks again; if that later pass has by then retired capture, the answer is a harmless
-                    //◆ truthful Refused, never late footage. An append that instead reaches the record and comes
-                    //◆ back unknown retains its pending write, which is what sets writersOwed and so is what
-                    //◆ actually withholds the next ask until that retained write settles; it is never re-proposed.
+                    //◆ Invariant:    Ask for the original cause's evidence window after nonblocking stop and before
+                    //◆               append or capture retirement. An unestablished election with no retained write may
+                    //◆               ask again. A retained unknown append must settle before another ask.
                     RecordExecutionBoundaryQuietly(cause, cut, cancellation);
                     FactWriteAnswer elected = CommitFact(PendingCommandKind.Lifecycle, null, cause, null, null,
                         cause, 0, cut, cancellation);
-                    //◆ The terminal this execution reports is the record's own latched fact, read back from the
-                    //◆ accepted row, never this protocol's proposal treated as if it had won the latch.
+                    //◆ Invariant:    Report the record's accepted terminal rather than treating the proposal as
+                    //◆               accepted.
                     if (elected != null && Accepted(elected.Status))
                         _state.RetainAcceptedTerminal(ReadLatchedTerminalQuietly(activation, cut, cancellation));
                     if (_state.ReadPendingCommit() != null) writersOwed = true;
@@ -1533,12 +1452,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 terminalOwed = _state.ReadAcceptedTerminal() == null;
             }
 
-            //◆ The two late-fact courses are reported separately, so an owed browser boundary observation is not
-            //◆ dressed up as an owed line fact.
-            //◆ The drain is attempted only while this owner's own retained write permits progress. A deferred
-            //◆ drain concludes nothing about the browser's ledger, so it is never reported as that owner's debt:
-            //◆ WritersOwed already blocks release, and the next pass drains the actual ledger once the write is
-            //◆ acknowledged, before anything is sealed or released.
+            //◆ Invariant:    Keep owed line facts, attempted boundary debt and retained writer debt separate. An
+            //◆               occupied write defers boundary drain without assigning the browser a blocker that this
+            //◆               pass did not observe.
             if (!writersOwed && !DrainRunnerLoss(cut, cancellation)) writersOwed = true;
             bool boundaryOwed = false;
             if (!writersOwed) boundaryOwed = !DrainBoundaryLosses(cut, cancellation);
@@ -1547,43 +1463,32 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             CaptureAnswer captured = RetireCaptureQuietly(terminal, cutoff, cut, cancellation);
             bool captureOwed = captured == null || captured.Standing != CaptureStanding.Retired;
             BrowserRetireAnswer browser = RetireBrowserQuietly(activation, cut, cancellation);
-            //◆ An owed browser-side observation this owner actually attempted to record keeps the browser course
-            //◆ owed, and an unestablished or non-Retired retirement always does, whatever else is owed here: an
-            //◆ unsettled write of this owner's own never substitutes for, nor conceals, that retirement debt.
+            //◆ Invariant:    An attempted but owed boundary observation or an unestablished browser retirement keeps
+            //◆               the browser course owed.
             bool browserOwed = boundaryOwed
                 || browser == null || browser.Status != BrowserRetireStatus.Retired;
             RetireOwnedResult processes = RetireProcessesQuietly(activation, cut, cancellation);
             bool cleanupNotObserved = processes == null || processes.Status != RetireOwnedStatus.Retired;
 
-            //◆ Drain once more now that browser retirement has actually been observed. Retirement clears the
-            //◆ producer's retention of nothing, so the callbacks that arrived during cleanup are still readable
-            //◆ here, and this is the last pass that can carry them before the recording closure is proposed
-            //◆ below. It is deliberately a second drain in the same pass rather than a different route: the
-            //◆ same slot, cursor, batching and acknowledgement rule apply, and a reading that still reports
-            //◆ acting callbacks or an interrupted collection is carried as that disclosure, never as a
-            //◆ complete tail. The live pulls above are what keep this final one small.
+            //◆ Duty:
+            //◆   Actor:      Lifecycle ending.
+            //◆   Do:         After attempting browser retirement, drain diagnostics again before any seal. Keep the
+            //◆               same cursor, batching and acknowledgement rules. Carry acting or interrupted coverage
+            //◆               verbatim and disclose an unestablished final reading as a gap.
             bool producerUnestablished;
-            //◆ This is the last pass that can record anything, so an unestablished reading is disclosed here as
-            //◆ one durable gap rather than vanishing.
             bool diagnosticsDrained = DrainSessionDiagnostics(activation, OwnDiagnosticsCut(), cancellation,
                 true, out producerUnestablished);
-            //◆ What blocks the close is this owner's own undrained or unacknowledged evidence work: a retained
-            //◆ row or gap it must still land, events the producer is still holding, or a coverage disclosure
-            //◆ not yet durable. Sealing over any of those would close the recording across console activity or
-            //◆ an unknown this execution observed and never persisted.
-            //◆ An unestablished reading whose gap IS durable no longer blocks: the unknown is recorded, so
-            //◆ waiting further would hold the execution open for optional evidence that may never arrive.
+            //◆ Invariant:    Retained or undrained diagnostic work blocks sealing. An unknown read whose gap is durable
+            //◆               does not. Browser retirement remains a separate seal prerequisite.
             bool diagnosticsOwed = _state.ReadPendingDiagnostics() != null
                 || (!diagnosticsDrained && !producerUnestablished);
 
             bool recordCloseOwed = true;
             bool handoffOwed = true;
-            //◆ Electing the terminal reads the record, so the reader standing is re-read here: this owner never
-            //◆ claims the record course closed while it still holds a reader over that same course.
+            //◆ Invariant:    Recheck reader custody after terminal election.
             if (_state.ReadOutstandingReader() != null) readerOwed = true;
-            //◆ The sealing facts are proposed once every foreground join is actually observed, so each is
-            //◆ appended with its final truthful payload: a handoff first written with owed cleanup and then
-            //◆ rewritten with observed cleanup would be a changed payload under one identity, which conflicts.
+            //◆ Invariant:    Propose final sealing facts only after foreground joins are observed so a retry never
+            //◆               rewrites their cleanup standing.
             bool readyToSeal = terminal != null && !writersOwed && !readerOwed && !captureOwed && !browserOwed
                 && !cleanupNotObserved && !diagnosticsOwed && !lineFactsOwed;
             if (readyToSeal && !_state.TryCloseRunnerLossAdmission()) writersOwed = true;
@@ -1603,21 +1508,20 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 }
                 if (!handoffOwed)
                 {
-                    //◆ The kick is the finite handoff attempt only: Busy admits nothing and claims no settlement,
-                    //◆ and no release waits for the owed durable work it hands over.
+                    //◆ Meaning:
+                    //◆   From:       A kick of finite durable handoff.
+                    //◆   Warrants:   An attempt to dispatch, with Busy admitting nothing.
+                    //◆   Excludes:   Settlement of the handed-off work or a wait for it before release.
                     KickOwedWorkQuietly(activation);
                     RecordCloseAnswer closed = CloseRecordQuietly(cut, cancellation);
                     recordCloseOwed = closed == null || !closed.CommandsClosed || !closed.EvidenceClosed;
                 }
             }
 
-            //◆ An outstanding reader keeps the record close owed, which is what it actually blocks.
+            //◆ Invariant:    An outstanding reader keeps the record close owed.
             if (readerOwed) recordCloseOwed = true;
-            //◆ So does a retained session-diagnostics batch: the Evidence stream of this same course has an
-            //◆ append this owner proposed and cannot yet call durable, so the course is genuinely not closed.
-            //◆ It is disclosed through this existing blocker rather than a new one, because the fact being
-            //◆ reported is exactly that close debt; it deliberately does NOT enter WritersOwed, which gates the
-            //◆ mandatory terminal election and the boundary drain above, and optional evidence may gate neither.
+            //◆ Invariant:    An outstanding optional Evidence row keeps RecordCloseOwed. It cannot become WritersOwed
+            //◆               or gate terminal election or boundary drain.
             if (diagnosticsOwed) recordCloseOwed = true;
             bool lifecycleFault = _state.ReadFaultGeneration() != faultsBefore;
             int count = Counted(captureOwed) + Counted(browserOwed) + Counted(cleanupNotObserved)
@@ -1653,8 +1557,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return _state.ReadEndingCause();
         }
 
-        //◆ Deadline expiry is its own cause and stays Failed; a normal end is NormalEnd. The pure rule, not this
-        //◆ protocol, turns either into the proposed terminal outcome.
+        //◆ Invariant:    Deadline and NormalEnd remain distinct causes. The pure outcome rule elects the terminal.
         private static LifecycleFact EndingCause(ActivationSnapshot activation, bool lapsed, ObservationTime observed)
         {
             LifecycleFactKind kind = lapsed ? LifecycleFactKind.Deadline : LifecycleFactKind.NormalEnd;
@@ -1689,8 +1592,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             string subject = SubjectOf(request.Boundary);
             ParticipantIdentity participant = request.Participant != null
                 ? new ParticipantIdentity(request.Participant.Pid, request.Participant.StartTime, subject) : null;
-            //◆ The observation names the exact observed birth identity and its own source; no command is
-            //◆ attributed and no cause is inferred from the order of two observations.
+            //◆ Invariant:    Keep the exact birth and source. The observation establishes neither command attribution
+            //◆               nor causality from order.
             return new LifecycleFact(
                 LifecycleFactIdentity.OfObservation(activation.Binding.ActivationId, "boundary", subject,
                     request.Participant != null ? request.Participant.Pid : 0, request.Observed.ReceiptTick),
@@ -1707,9 +1610,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 terminal.Basis, observed != null ? observed : terminal.Observed);
         }
 
-        //◆ The handoff carries the actual capture closure, the current Evidence prefix with its own fault and the
-        //◆ original host. Its caller proposes it only once every foreground join was observed, which is what
-        //◆ Observed foreground cleanup states here; it never claims a completed background job or publication.
+        //◆ Meaning:
+        //◆   From:       The bound handoff.
+        //◆   Warrants:   Observed foreground joins, original host, actual capture closure and current Evidence prefix
+        //◆               with its own fault.
+        //◆   Excludes:   Completed background work or publication.
         private HandoffFact BoundHandoff(ActivationSnapshot activation, TerminalSnapshot terminal,
             CaptureAnswer captured, MonotonicCut cut, CancellationToken cancellation)
         {
@@ -1754,12 +1659,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 observations != null ? observations.Observed : admitted.Observed);
         }
 
-        //◆ A result or uncertainty names an already accepted admission: its frozen intent and effective
-        //◆ classification come from that accepted state, probed exactly when this host no longer holds it, and are
-        //◆ never guessed from the authored text or from a missing issuance.
-        //◆ established distinguishes the two null answers: a probe that actually read the prefix and found no such
-        //◆ admission is established absence, while a probe that could not be read is unavailable and must leave
-        //◆ the caller owed rather than refused.
+        //◆ Invariant:    Use the exact accepted admission's frozen intent and classification. Complete absence refuses
+        //◆               the prerequisite. An unavailable probe keeps it owed. Never infer meaning from authored text
+        //◆               or missing issuance.
         private OutcomeCommand AcceptedAdmissionOf(CommandReference command, MonotonicCut cut,
             CancellationToken cancellation, out bool established)
         {
@@ -1772,10 +1674,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return null;
         }
 
-        //◆ The one live execution cut of this instance, as retained with its own original proposal. It is never
-        //◆ rebuilt from the persisted DeadlineCoordinates, from UTC or from a zero origin: those are another
-        //◆ clock domain's or another process's units, so an operation without this owner's own cut is
-        //◆ unestablished rather than operating on a fabricated budget.
+        //◆ Invariant:    Use only this instance's live cut from its original proposal. Persisted coordinates, UTC and a
+        //◆               fabricated zero cannot stand in for that process-local origin.
         private MonotonicCut? LiveExecutionCut()
         { return _state.ReadLiveExecutionCut(); }
 
@@ -1788,9 +1688,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         private MonotonicCut OwnEndingCut()
         { return new MonotonicCut(_time.GetTimestamp(), EndingPassBudget); }
 
-        //◆ A fresh own budget for one optional diagnostics pull, stamped per pass like the ending cut above. It
-        //◆ is never the live execution cut: that one still has this execution's own REQ-021 duration to run,
-        //◆ so handing it to a record append would hand over a budget this optional write has no business holding.
+        //◇ Reason:
+        //◇   Choice:     Use a fresh bounded cut for the optional diagnostic pull.
+        //◇   Because:    An optional append cannot borrow the remaining live execution duration.
         private MonotonicCut OwnDiagnosticsCut()
         { return new MonotonicCut(_time.GetTimestamp(), DiagnosticsPassBudget); }
 
@@ -1854,8 +1754,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         private static RunActivationAnswer Refused(RefusalExplanation refusal)
         { return new RunActivationAnswer(RunActivationStatus.Refused, null, null, refusal); }
 
-        //◆ The refusal reason reaches the caller as this answer's own stable message, since a line answer carries
-        //◆ no refusal field; a closed admission is the execution's terminal standing, not a bad request.
+        //◆ Invariant:    Present the refusal as a stable line message. Closed admission reports terminal standing
+        //◆               separately from invalid input.
         private static LineAnswer RefusedLine(RefusalExplanation refusal)
         {
             return new LineAnswer(refusal == RefusalExplanation.Closed ? LineStatus.Terminal : LineStatus.Refused,
@@ -1879,8 +1779,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return new CommandWriteAnswer(new FactWriteAnswer(FactWriteStatus.Refused, fault, null), null, null);
         }
 
-        //◆ A losing or unsettled writer answers owed with no fact and no terminal: the caller keeps its original
-        //◆ values at their own source and neither drops them nor queues a rewrite.
+        //◆ Meaning:
+        //◆   From:       An unsettled or losing writer.
+        //◆   Warrants:   Owed without a new fact or terminal. The original producer retains its values.
         private CommandWriteAnswer OwedCommandWrite()
         {
             return new CommandWriteAnswer(new FactWriteAnswer(FactWriteStatus.Uncertain, RecordFault.Busy, null),
@@ -1910,9 +1811,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (opened == null) return RefusalExplanation.None;
             if (opened.Status == RecordOpenStatus.Busy) return RefusalExplanation.Conflict;
             if (opened.Status != RecordOpenStatus.Refused) return RefusalExplanation.None;
-            //◆ The record's own frame format, read before the explanations that judge its bytes or its identity: a
-            //◆  stream this build cannot write live is incompatible, not damaged and not a foreign binding. Said
-            //◆  first because the record reports that refusal with the nearest fault it already has.
+            //◆ Invariant:    Prefer the record's established incompatible format over a generic corrupt or foreign
+            //◆               interpretation.
             if (opened.UnsupportedFormat) return RefusalExplanation.IncompatibleFormat;
             if (opened.Fault == RecordFault.ForeignBinding) return RefusalExplanation.Foreign;
             if (opened.Fault == RecordFault.Closed) return RefusalExplanation.Closed;
@@ -1937,8 +1837,15 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 ? activation.Policy.Kind : (FrozenPolicyKind?)null;
         }
 
-        //◆ A closed admission is a requested stop, never an observed one; nothing outstanding is the only
-        //◆ standing this protocol reads as observed, and an unestablished answer stays Unknown.
+        //◆ Meaning:
+        //◆   From:       ClosedBeforeAdmission.
+        //◆   Warrants:   Stop was requested.
+        //◆ Meaning:
+        //◆   From:       NothingOutstanding.
+        //◆   Warrants:   Stop was observed.
+        //◆ Meaning:
+        //◆   From:       An unestablished intervention answer.
+        //◆   Warrants:   Stop standing is Unknown.
         private static StopStanding StopStandingOf(BrowserInterveneAnswer intervened)
         {
             if (intervened == null) return StopStanding.Unknown;
@@ -1986,18 +1893,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return LifecycleFaultPhase.Released;
         }
 
-        //◆ Preserve the original category, the phase actually reached and the step when the vocabulary names one;
-        //◆ an unnamed step stays null rather than carrying a wrong label, and no fault elects a new outcome.
-        //◇ The catch takes its own clock reading: a failed catch clock yields unknown time, never a stale one, so
-        //◇ the clock read itself is guarded and never retried to invent a time.
+        //◆ Invariant:    Keep the actual fault category, reached phase and named step when available. Read the catch's
+        //◆               own clock once. An unavailable reading stays unknown and no fault elects an outcome.
         private void RememberFault(LifecycleFaultCategory category, LifecycleFaultStep? step)
         {
             ClockReading reading = ReadClockQuietly();
             _lastFault = new LifecycleFaultObservation(category, PhaseOf(_state.ReadPhase()), step,
                 reading != null ? reading.Observed : null);
-            //◆ The generation is bumped after the observation is published and is counted atomically: caller
-            //◆ operations, the deadline callback and the ending activity all record faults without sharing a
-            //◆ slot, and a lost increment would hide a real fault from the pass that must report it.
+            //◆ Invariant:    Publish the observation before atomically advancing the fault generation.
             _state.CountFault();
         }
 
@@ -2036,7 +1939,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 RememberFault(CategoryOf(error), null);
                 resolved = null;
             }
-            //◆ Resolution failure stays explicit and invents no default terms; it never blocks this activation.
+            //◆ Invariant:    Resolution failure stays explicit, invents no policy terms and does not block activation.
             if (resolved == null)
                 return new FrozenPolicyResolution(FrozenPolicyKind.Unavailable, null, null,
                     InvalidSettingsReason.None);
@@ -2063,12 +1966,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
         }
 
-        //◆ Attempts the one arming and reports whether it reached the deadline owner. A thrown failure is the
-        //◆  single way it can fail to take: the fault is remembered and the caller refuses the activation
-        //◆  rather than admitting an execution with no owner for its ending.
-        //◇ There is no second attempt to report. That owner takes the first arming and ignores every later one,
-        //◇ so a retry could not tell an arming apart from a silent refusal; the caller closes this activation's
-        //◇ admission instead and refuses the retry outright.
+        //◆ Duty:
+        //◆   Actor:      Lifecycle.
+        //◆   Do:         Report an arming failure and close activation admission. A second request cannot establish
+        //◆               that the original deadline was armed.
         private bool TryArmDeadline(MonotonicCut executionCut)
         {
             try { _deadline.Arm(executionCut, LapseDeadline); return true; }
@@ -2096,8 +1997,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
         }
 
-        //◆ Capture orders local frame receipts against the first locally chosen closure point.
-        //◇ The clock read defines this cutoff. Keep its UTC bracket for external provider loss.
+        //◆ Invariant:    Order local frame receipts at the first local closure point. Keep its UTC bracket for external
+        //◆               provider loss.
         private static ObservationTime CaptureCutoff(ObservationTime closure)
         {
             if (closure == null || closure.SourceKnown || string.IsNullOrEmpty(closure.ClockDomain)
@@ -2112,11 +2013,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             catch (Exception error) { RememberFault(CategoryOf(error), LifecycleFaultStep.CaptureStopRequest); }
         }
 
-        //◆ Ask the capture owner for the evidence window of an execution-level boundary this owner actually
-        //◆ observed, naming that boundary's own already-owned fact. The capture owner owns the extent, the
-        //◆ reservation and the closure membership; this owner owns only the original cause and when to ask.
-        //◆ An answer that is not a recorded window is left as the capture owner stated it: a missing or owed
-        //◆ window stays missing here and is never reported as footage this execution holds.
+        //◆ Duty:
+        //◆   Actor:      Lifecycle.
+        //◆   Do:         Ask for an observed execution-level boundary's own window using its exact fact. Let capture
+        //◆               own extent, reservation and closure membership. Keep unavailable or owed footage in that
+        //◆               standing.
         private CaptureAnswer RecordExecutionBoundaryQuietly(LifecycleFact cause, MonotonicCut cut,
             CancellationToken cancellation)
         {
@@ -2129,9 +2030,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
         }
 
-        //◆ Only an actual execution-level boundary carries footage: a recorded deadline, an observed boundary
-        //◆ loss, or an ended live ownership. A healthy normal end is no trigger, so no window is requested for
-        //◆ it and no required footage is invented for an execution that simply finished.
+        //◆ Invariant:    Footage can be requested for an observed execution deadline, boundary loss or ended live
+        //◆               ownership. A healthy normal end triggers none.
         private static bool CarriesExecutionBoundaryFootage(LifecycleFact cause)
         {
             return cause != null && (cause.Kind == LifecycleFactKind.Deadline
@@ -2177,10 +2077,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
         }
 
-        //◆ Asked for one exact loss sequence only. True means the line owner answered: a command is positive
-        //◆ attribution, and null is that owner's bounded current knowledge establishing no association, which is
-        //◆ unknown and never proof that no command ever owned the event. False means the call itself was
-        //◆ unavailable, so this owner records nothing and keeps the loss owed.
+        //◆ Meaning:
+        //◆   From:       The exact sequence lookup.
+        //◆   Warrants:   True means the line answered, with either positive attribution or null for unknown
+        //◆               association. False means the call was unavailable and the loss stays owed.
+        //◆   Excludes:   Proof from null that no command ever owned the loss.
         private bool TryAttributedCommand(long lossSequence, out CommandReference attributed)
         {
             attributed = null;
@@ -2231,13 +2132,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             catch (Exception error) { RememberFault(CategoryOf(error), LifecycleFaultStep.Kick); }
         }
 
-        //◆ The worker idle linger this activation already froze, handed over with the work so the successor
-        //◆ lingers for the terms this execution was admitted under. It is read from that frozen resolution and
-        //◆ never resolved again here, so a settings file that changed since activation cannot alter it.
-        //◆ Null when this activation froze no terms at all: only a Resolved resolution carries terms
-        //◆ (IPolicyResolutionRead), so no-coverage, invalid, incompatible and unavailable have no configured
-        //◆ value, and the launch omits the argument for the worker's documented default rather than handing
-        //◆ over a zero nobody configured.
+        //◆ Invariant:    Hand over the idle bound from this activation's frozen resolved terms. With no terms, omit the
+        //◆               argument and let the worker use its operational default.
         private static TimeSpan? FrozenWorkerIdleBound(ActivationSnapshot activation)
         {
             if (activation.Policy == null || activation.Policy.Kind != FrozenPolicyKind.Resolved

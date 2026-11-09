@@ -1,4 +1,4 @@
-//◆ Checks exact qualification from supplied JPEG framing, decoder facts and dimension bounds.
+//◆ Scope:        Checks exact qualification from supplied JPEG framing, decoder facts and dimension bounds.
 //◆ Best-known arts: decision-table tests; literal image facts.
 //◇ Minimal sufficiency: no decoder runs in these pure cases.
 using Mega.SharedPrimitives.Binds_ContentBytes;
@@ -68,8 +68,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             ImageDecodeFacts image = QualificationSpecimen.Decoded(960, 600);
             QualificationRequest other = QualificationSpecimen.Request(QualificationSpecimen.BindingOf(QualificationSpecimen.Bytes(0xFF, 0xD8, 0xFF, 0xD9)), QualificationSpecimen.Roomy);
             AssertRefused(QualificationRefusal.BindingMismatch, JpegFacts.Decide(QualificationSpecimen.Read(Framed), image, other, AdmittedFraming()));
-            //◆ A shape this request cannot carry an exception to: impossible bounds are judged before the
-            //◆  decoder's own facts, however healthy those facts are.
             ContentBinding binding = QualificationSpecimen.BindingOf(Framed);
             AssertRefused(QualificationRefusal.OverBound, JpegFacts.Decide(QualificationSpecimen.Read(Framed), image, QualificationSpecimen.Request(binding, new RepresentationBounds(1 << 20, 0, 600)), AdmittedFraming()));
         }

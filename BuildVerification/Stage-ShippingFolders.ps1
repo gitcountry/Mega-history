@@ -589,20 +589,9 @@ function Eval-Need([string]$Expression, $Vars) {
   if ($script:pos -ne $tokens.Count) { throw "unsupported condition: $Expression" }
   if ($v -eq $true) { return 'Required' } elseif ($v -eq $false) { return 'Ignored' } else { return [string]$v }
 }
-# The Entry setting rows come from the one method that reads settings (ReadDeployment; the capacities it used to
-# build are the internal profile now), in the statement shapes below and no others. Modes come from
-# the RuntimeMode enum, and the method's own bool declarators bind its condition names per mode, so a name such as
-# review keeps the meaning the method gives it. A fixed, literal set of post-read validation/derivation statements
-# (publicationRoot distinctness, the frameBytes range check, the two exclusion-folder concatenations, StorageRoot
-# construction, maxFoldEntries' own-default) is recognised and skipped verbatim: none of them reads a new setting, and a
-# changed condition or message in any of them throws for review rather than passing silently. Any other statement among
-# the reads, an unsupported shape, an unnamed, duplicate or omitted setting, or a read elsewhere in the Entry's source
-# folder throws, and the generator then fails. Two limits on what is seen: the reader helpers' own bodies and Run's flow
-# before its ReadDeployment call are not interpreted, so a changed helper body or an earlier return from Run goes
-# undetected, and only the helpers' signatures, the environment reads and the form of that call are checked; and a
-# reader call elsewhere in the folder is recognised only in the direct form Name(, and in the other files only without a
-# ref (these helpers throw instead of refusing by ref), so a spaced call, a method group or, in the other files, a
-# literal or comment holding a matching substring is not seen.
+# Derive settings only from the Entry reader's approved statements and actual mode declarations.
+# Skip only literal approved derivations. Refuse unrecognized shapes, missing or duplicate settings, and detected reads elsewhere.
+# Helper bodies, earlier Run flow, and indirect or spaced reader calls are outside this scan.
 function Get-RuntimeModes([string[]]$DeployLines) {
   $declared = @($DeployLines | Where-Object { $_ -cmatch '^\s*internal enum RuntimeMode \{ \w+(, \w+)* \}\s*$' })
   if ($declared.Count -ne 1) { throw 'RuntimeDeployment does not declare RuntimeMode in its one-line form; the settings generator needs review' }

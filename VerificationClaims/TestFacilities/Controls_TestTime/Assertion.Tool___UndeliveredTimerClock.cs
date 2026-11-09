@@ -1,4 +1,4 @@
-//◆ Calibrates the test clock and its deliberately undelivered callbacks.
+//◆ Scope:        Calibrates the test clock and its deliberately undelivered callbacks.
 //◆ Best-known arts: positive and negative calibration; controlled time.
 //◇ Minimal sufficiency: The firing control distinguishes silence from a timer that was never armed.
 using System;
@@ -35,8 +35,9 @@ namespace Mega.Tests.TestFacilities.Controls_TestTime
             Assert.Equal(utc + TimeSpan.FromMilliseconds(1500), clock.GetUtcNow());
         }
 
-        //◇ Control: the same arming on a plain FakeTimeProvider does fire once its due time is reached, so
-        //◇  the facility's silence is its own behavior, not an arming that never happened.
+        //◇ Reason:
+        //◇   Choice:     Arm the same callback on a plain FakeTimeProvider.
+        //◇   Because:    It fires at the due time, distinguishing silent delivery from an unarmed timer.
         [Fact]
         public void FakeTimeProvider_FiresTheSameArming_WhenDueTimeIsReached()
         {

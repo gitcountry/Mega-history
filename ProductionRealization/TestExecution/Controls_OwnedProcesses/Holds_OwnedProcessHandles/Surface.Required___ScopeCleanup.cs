@@ -1,4 +1,4 @@
-//◆ Requests scope cleanup and exposes its actual activity join.
+//◆ Scope:        Requests scope cleanup and exposes its actual activity join.
 //◆ Best-known arts: cooperative shutdown; explicit resource lifetime.
 //◇ Minimal sufficiency: one cleanup owner; bounded callers do not abandon native work.
 using System.Collections.Immutable;
@@ -9,24 +9,21 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
     internal interface IScopeCleanup
     {
-        //◆ A scope retirement's cleanup request: memory only, nonblocking and irrevocable whatever any
-        //◆  cut or token. The claims the retirement just took become this owner's from this call on, and the scope
-        //◆  stays requested, so every entry later retained into it, and its owned Job (OwnedJob), is claimed and
-        //◆  stopped too, until the registry reads the scope Retired. Starts the activity when none runs. Answers the
-        //◆  number of the first attempt that will include this request, for AwaitSettled. A failure to start the
-        //◆  activity is thrown with the request kept: the claims stay this owner's, owed and reported by root
-        //◆  retirement.
+        //◆ Duty:
+        //◆   Actor:      The cleanup activity
+        //◆   Do:         Take the claims irrevocably without waiting for native work. Start an activity if needed and
+        //◆               return the first attempt’s number. Keep later resources in the same scope requested until the
+        //◆               ledger is Retired. If startup throws, the claims and request remain owed here.
         long Request(OwnedScope scope, ImmutableArray<PinnedProcess> claims);
 
-        //◆ Waits until the registry reads the scope Retired, or the attempt numbered by ticket (the first
-        //◆  to include the request) finished with the scope still unsettled (the cleanup goes on), or the cut lapses or
-        //◆  the caller withdraws; wakes on each finished attempt, on the token and on a timer of the cut's
-        //◆  TimeProvider armed for the cut. It requests, stops and ends nothing: the cut bounds only this wait.
+        //◆ Invariant:    AwaitSettled stops waiting on ledger Retired, completion of the ticket’s first attempt, lapse
+        //◆               or withdrawal. Finished attempts, the token and the supplied clock’s timer can wake it. It
+        //◆               does not stop or request cleanup.
         void AwaitSettled(OwnedScope scope, long ticket, MonotonicCut cut, CancellationToken cancellation);
 
-        //◆ Root retirement of the cleanup: wakes the activity once, then Retired once no activity runs and
-        //◆  the last one was joined within the cut, with nothing held and no requested scope left; Owed otherwise. It
-        //◆  refuses no later request; a later one is covered only by a later root retirement. Repeated calls are safe.
+        //◆ Invariant:    Root retirement wakes the activity. Retired needs an actual join within the cut and no held
+        //◆               resource or requested scope. Owed otherwise. A later request needs its own later root
+        //◆               retirement.
         AcquisitionRetirementStatus Retire(MonotonicCut cut, CancellationToken cancellation);
     }
 }

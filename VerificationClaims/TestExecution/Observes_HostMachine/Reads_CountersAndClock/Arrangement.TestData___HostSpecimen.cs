@@ -1,4 +1,4 @@
-//◆ Supplies closed process identities, port rows, machine readings and clock values.
+//◆ Scope:        Supplies closed process identities, port rows, machine readings and clock values.
 using System;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Controls_OwnedProcesses;

@@ -1,4 +1,4 @@
-//◆ Observe actual browser activity and native cleanup retirement.
+//◆ Scope:        Observe actual browser activity and native cleanup retirement.
 //◆ Best-known arts: resource ownership; explicit shutdown.
 //◇ Minimal sufficiency: one retirement keeps late work owned separately from authored operations.
 using System.Threading;
@@ -8,10 +8,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 {
     public interface IBrowserRetirement
     {
-        //◆ Closes setup admission and requests retirement of all admitted browser duties, even when
-        //◆  no RetireBrowser call succeeded. The cut/token bound only this wait. Retired requires actual activity
-        //◆  join and settled profile attempts; Retained is passive disclosed residue, never established absence.
-        //◆  The process root keeps the host alive while Owed and reports settled retained leaf/reason before exit.
+        //◆ Duty:
+        //◆   Actor:      Browser
+        //◆   Do:         Close setup admission and request retirement of every admitted duty even if no RetireBrowser
+        //◆               succeeded. Apply the cut and token only to the wait.
+        //◆ Meaning:
+        //◆   From:       Retired
+        //◆   Warrants:   The activity actually joined and every profile attempt settled.
+        //◆   Excludes:   Retained describes passive residue, not absence.
+        //◆ Duty:
+        //◆   Actor:      Process root
+        //◆   Do:         Keep the host alive while cleanup is Owed. Report a settled retained leaf and its reason
+        //◆               before exit.
         BrowserRetireAnswer Retire(MonotonicCut cut, CancellationToken cancellation);
     }
 }

@@ -1,4 +1,4 @@
-//◆ Open the exact two native append files with their one in-flight operation and owned completion.
+//◆ Scope:        Open the exact two native append files with their one in-flight operation and owned completion.
 //◆ Best-known arts: single-writer exclusion; crash-consistent append; explicit native resource ownership.
 //◇ Minimal sufficiency: ordinary file handles, exact EOF and flush replace grants, database tables and catalogs.
 using System;
@@ -12,8 +12,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 {
     internal sealed class RecordFiles : IRecordFiles
     {
-        //◇ Windows reports a denied open caused by another holder's share mode as these two system error codes; they
-        //◇ are the only ones that establish a live competing holder rather than an indeterminate failure.
+        //◇ Assumption:
+        //◇   Source:     Windows sharing and lock violation errors.
+        //◇   Fact:       These identify a competing holder. Other open errors leave custody indeterminate.
         private const int SharingViolation = 32;
         private const int LockViolation = 33;
 
@@ -21,9 +22,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         internal RecordFiles(TimeProvider time) { _time = time; }
 
-        //◆ The writer denies other writers and admits readers, so a second course on the same file is Busy until this
-        //◆  handle closes. Recovery takes the same exclusion and this open still repairs and rewrites nothing; the
-        //◆  purpose decides one thing only, whether the handle handed back may later truncate a proven torn tail.
+        //◆ Invariant:    The writer excludes other writers and admits readers. A recovery open takes the same exclusion
+        //◆               and can authorize a later proven torn-tail repair.
         public FileOpenAnswer Open(ExecutionBinding binding, RecordStream stream, RecordOpenPurpose purpose,
             MonotonicCut cut, CancellationToken cancellation, out IRecordFile file)
         {
@@ -33,10 +33,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 return new FileOpenAnswer(FileIoStanding.Failed, RecordFault.Invalid, 0);
             string folder = Path.Combine(binding.Root.Identity, RecordNames.FolderName(binding.ExecutionId));
             string path = Path.Combine(folder, RecordNames.FileName(stream));
-            //◆ Three separate native submissions, so the original cut is checked before each one: creating the
-            //◆  directory, opening the handle and reading its length. Nothing further is submitted once the cut has
-            //◆  ended, and a handle this operation already acquired is released as its own cleanup before the one
-            //◆  elapsed-first answer.
+            //◆ Duty:
+            //◆   Actor:      RecordFiles.
+            //◆   Do:         Read the original cut before directory creation, native open and length observation. If
+            //◆               the cut ends, close any handle this operation acquired as owned cleanup.
             CutEnd beforeDirectory = End(cut, cancellation, _time);
             if (beforeDirectory != CutEnd.None) return new FileOpenAnswer(Standing(beforeDirectory), RecordFault.None, 0);
             try { Directory.CreateDirectory(folder); }
@@ -55,8 +55,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return Established(opened, true, purpose == RecordOpenPurpose.Recovery, cut, cancellation, out file);
         }
 
-        //◆ Writer exclusion is refused unless readRoot is the binding's own validated original location, because
-        //◆  only there can a denied writer witness the original course's release.
+        //◆ Precondition: Only the binding's validated origin can supply writer exclusion.
         public FileOpenAnswer OpenRead(StorageRoot readRoot,
             ExecutionBinding binding,
             RecordStream stream,
@@ -86,11 +85,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return Established(opened, false, false, cut, cancellation, out file);
         }
 
-        //◆ Reading the opened handle's length is itself a native submission, so the cut is checked once more first.
-        //◆  If the cut has ended, this operation releases the handle it just acquired, as its own cleanup, and then
-        //◆  gives one elapsed-first answer; a caller never receives a file it cannot use.
-        //◆ repairable says this exact handle came from an accepted recovery open, which is the only handle allowed to
-        //◆  truncate afterwards. A physical read copy is never one, whatever purpose its reader was pursuing.
+        //◆ Duty:
+        //◆   Actor:      RecordFiles.
+        //◆   Do:         Observe the cut before reading length. If ended, release the acquired handle before returning
+        //◆               the elapsed-first answer.
+        //◆ Invariant:    Only an accepted recovery write handle can be repairable. Physical read copies cannot be
+        //◆               repairable.
         private FileOpenAnswer Established(FileStream opened, bool writable, bool repairable, MonotonicCut cut,
             CancellationToken cancellation, out IRecordFile file)
         {
@@ -109,8 +109,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return new FileOpenAnswer(FileIoStanding.Completed, RecordFault.None, length);
         }
 
-        //◇ Releasing a handle this operation itself acquired is owned cleanup; a failed release leaves nothing for a
-        //◇ caller to hold, and the answer already reports that no file was established.
+        //◆ Scope:        Attempt cleanup of a handle acquired during an unsuccessful open.
         private static void Abandon(FileStream opened)
         {
             try { opened.Dispose(); }
@@ -122,8 +121,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return new FileOpenAnswer(FileIoStanding.Failed, fault, 0);
         }
 
-        //◆ Missing is established only beneath a read root that is actually there; an unreachable root stays an
-        //◆  unestablished fact and never becomes an absent record.
+        //◆ Meaning:
+        //◆   From:       Missing.
+        //◆   Warrants:   It requires a reachable read root. An unreachable root leaves record presence unestablished.
         private static FileOpenAnswer Unreachable(string readRoot)
         {
             bool rootPresent;
@@ -156,16 +156,14 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             private readonly FileStream _stream;
             private readonly TimeProvider _time;
             private readonly bool _writable;
-            //◆ True only for a handle an accepted recovery open established. It is this file's whole record of that
-            //◆  authority, so a live writer's handle simply cannot shorten the stream it is appending to.
             private readonly bool _repairable;
-            //◆ Nonzero while a native operation of this exact file is submitted and has not returned; a close request
-            //◆  stays Owed until it is zero, so a stop request is never reported as ended custody.
+            //◆ Invariant:    A submitted operation remains active until it returns. Close while active stays Owed.
             private int _acting;
             private bool _retired;
-            //◆ Positive while this file's own bytes have been submitted and not yet proved durable. Only then is a
-            //◆  flush the owned completion of an admitted submission; with nothing admitted, a flush is an ordinary
-            //◆  submission and is bound by the caller's cut like any other.
+            //◆ Meaning:
+            //◆   From:       Admitted unflushed bytes.
+            //◆   Warrants:   Their flush is owned completion. With none admitted, an ordinary flush remains under the
+            //◆               caller's cut.
             private long _submittedUnflushedEnd;
 
             internal AppendFile(FileStream stream, TimeProvider time, bool writable, bool repairable)
@@ -210,9 +208,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 finally { Interlocked.Exchange(ref _acting, 0); }
             }
 
-            //◆ Submit the whole frame at the exact current end, after one check of the original cut. A failed
-            //◆  submission leaves the stream end unknown to this caller: uncertainty, never a refusal of accepted
-            //◆  bytes.
+            //◆ Invariant:    Append submits a whole frame at the exact end. A failed submission leaves the end
+            //◆               unestablished.
             public FileWriteAnswer Append(ImmutableArray<byte> completeFrame, MonotonicCut cut,
                 CancellationToken cancellation)
             {
@@ -236,7 +233,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 finally { Interlocked.Exchange(ref _acting, 0); }
             }
 
-            //◆ The owned-completion flush does not need a later caller to finish it.
             public FileWriteAnswer FlushThrough(long observedEnd, MonotonicCut cut, CancellationToken cancellation)
             {
                 if (!_writable)
@@ -260,28 +256,23 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 finally { Interlocked.Exchange(ref _acting, 0); }
             }
 
-            //◆ Drop exactly the tail [retainedEnd, observedLength) and prove the shorter file durable before
-            //◆  answering. Three extents must agree before anything destructive is submitted: the end the caller
-            //◆  retains, the length it validated that tail against, and this file's own actual current length. A file
-            //◆  that has changed since that validation is refused untouched, so a repair can never land on bytes
-            //◆  nobody authenticated, and a complete committed frame is never dropped because it is never inside a
-            //◆  range the caller's own authenticated prefix ends before.
-            //◆ The cut is read before the destructive submission, and Completed is answered only after the SetLength
-            //◆  and the through-flush have both actually returned. A failed one leaves this extent genuinely unknown
-            //◆  and says so, so no caller can read an owed repair as one that already succeeded.
+            //◆ Precondition: Truncation requires a proven torn tail, an unchanged observed length and a live cut. It
+            //◆               cannot shorten a complete committed frame.
+            //◆ Meaning:
+            //◆   From:       Completed repair.
+            //◆   Warrants:   The exact shortening and through-flush returned. A failed operation leaves the resulting
+            //◆               extent unestablished.
             public FileWriteAnswer TruncateIncomplete(long observedLength, long retainedEnd, MonotonicCut cut,
                 CancellationToken cancellation)
             {
-                //◆ Only a writable handle from an accepted recovery open may shorten a stream at all.
                 if (!_writable || !_repairable)
                     return new FileWriteAnswer(FileIoStanding.Failed, RecordFault.Invalid, -1, false);
                 if (_retired) return new FileWriteAnswer(FileIoStanding.Failed, RecordFault.Closed, -1, false);
-                //◆ An empty or inverted range is no proven torn tail. A repair that already landed is not retried
-                //◆  here either: the next reader observes the shorter length and finds no torn tail to report.
+                //◆ Invariant:    After successful repair, a fresh walk sees the shorter length and has no torn tail to
+                //◆               submit again.
                 if (retainedEnd < 0 || observedLength <= retainedEnd)
                     return new FileWriteAnswer(FileIoStanding.Failed, RecordFault.Invalid, -1, false);
-                //◆ This handle's own submitted bytes are not yet proved durable, so its real end is not established
-                //◆  and no truncate may be judged against it.
+                //◆ Precondition: A handle with submitted unflushed bytes cannot establish the end needed for a repair.
                 if (_submittedUnflushedEnd > 0)
                     return new FileWriteAnswer(FileIoStanding.Failed, RecordFault.Unestablished, -1, false);
                 CutEnd end = End(cut, cancellation, _time);
@@ -290,13 +281,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 try
                 {
                     long actual = _stream.Length;
-                    //◆ These are not the bytes the caller authenticated, so this is not that validated tail.
                     if (actual != observedLength)
                         return new FileWriteAnswer(FileIoStanding.Failed, RecordFault.ForeignBinding, actual, false);
                     _stream.SetLength(retainedEnd);
                     _stream.Flush(true);
-                    //◆ The end reported is the length actually observed after the flush returned, never the length
-                    //◆  this operation was asked for.
                     return new FileWriteAnswer(FileIoStanding.Completed, RecordFault.None, _stream.Length, true);
                 }
                 catch (IOException)
@@ -304,8 +292,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 finally { Interlocked.Exchange(ref _acting, 0); }
             }
 
-            //◆ Retired only once this file's own native operation has returned and the handle is actually released;
-            //◆  an acting operation or a failed release stays Owed.
+            //◆ Meaning:
+            //◆   From:       Retired.
+            //◆   Warrants:   The native operation returned and the handle was actually released. An active operation or
+            //◆               failed close remains Owed.
             public ReaderCloseAnswer Close(MonotonicCut cut, CancellationToken cancellation)
             {
                 if (_retired) return new ReaderCloseAnswer(ReaderCloseStatus.Retired, RecordFault.None);

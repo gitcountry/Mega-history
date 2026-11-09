@@ -1,4 +1,4 @@
-//◆ Verifies authored browser reads, regex and table meaning, and Neutral wait expiry through the stock runner.
+//◆ Scope:        Checks stock-runner browser reads, patterns, table meaning and Neutral wait expiry.
 //◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
 //◇ Minimal sufficiency: One local page needs no external application-server dependency.
 using System;
@@ -12,7 +12,6 @@ namespace Mega.Tests.ProductGoals
 {
     public sealed class BrowserReadSelectionProductTest
     {
-        //◇ The fixture retains the status separator even when its detail message is empty.
         private const string PassedRow = "Passed: ";
         private const string Void = "/__VOID__/";
         private const string SlimException = "__EXCEPTION__:";
@@ -468,8 +467,9 @@ namespace Mega.Tests.ProductGoals
                     "EstablishSession", page),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "2", courseGroup,
                     "SetOperationTimeout", "\t300"),
-                //◆ #neverVisible is display:none for the whole page lifetime, so this Neutral wait can never
-                //◆  be satisfied; it must actually run out its 300 ms budget against the real browser.
+                //◇ Assumption:
+                //◇   Source:     The local page's permanently hidden element.
+                //◇   Fact:       The Neutral wait cannot succeed by visibility and must reach its own expiry.
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "3", courseGroup,
                     "WaitCondition", "#neverVisible\tNeutral\tvisible/v1"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "4", courseGroup,
@@ -483,11 +483,9 @@ namespace Mega.Tests.ProductGoals
 
             Assert.True(run.Launch.NormalCompletion, run.Describe());
             Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
-            //◆ make, BeginExecution, six authored rows, EndExecution, Dispose.
             Assert.Equal(10, run.Answers.Length);
             Assert.Equal(PassedRow, run.Answers[2]);
             Assert.Equal(PassedRow, run.Answers[3]);
-            //◆ Neutral never answers "Passed: "; the fixture still returned normally instead of throwing.
             Assert.StartsWith("Neutral: ", run.Answers[4]);
             Assert.Equal(PassedRow, run.Answers[5]);
             Assert.Equal(PassedRow, run.Answers[6]);
@@ -525,8 +523,9 @@ namespace Mega.Tests.ProductGoals
             AssertPublished(runnerCase, environment, executionId, activationId);
         }
 
-        //◆ Two real matches are what make Appear's own observed count genuinely 2; one persistent,
-        //◆  unrelated element is what makes Gone's own wait genuinely run out its budget.
+        //◇ Reason:
+        //◇   Choice:     Render two actual Appear matches and leave the independent Gone target in place.
+        //◇   Because:    The record must distinguish a positive observed count of two from a Gone wait that expires.
         [Fact]
         public void StockRunner_WaitsForAppearWithMultipleMatches_ThenExpiresOnGoneForAPersistentTarget_WithHealthyRelease()
         {
@@ -549,14 +548,14 @@ namespace Mega.Tests.ProductGoals
 
             Assert.True(run.Launch.NormalCompletion, run.Describe());
             Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
-            //◆ make, BeginExecution, EstablishSession, Appear, Gone, a read, EndExecution, Dispose.
             Assert.Equal(8, run.Answers.Length);
             Assert.Equal("0", run.RunnerExit);
             Assert.True(run.Drained, run.Describe());
 
             Assert.Equal(PassedRow, run.Answers[2]);
-            //◆ Both waits are void; a genuine WaitExpired on Gone still returns normally through
-            //◆  SubmitWait instead of throwing, exactly as a genuine Succeeded on Appear does.
+            //◆ Scope:
+            //◆   Owns:       Normal void returns for actual Appear success and Neutral Gone expiry.
+            //◆   Excludes:   Interpreting the two distinct observations as the same verdict.
             Assert.Equal(Void, run.Answers[3]);
             Assert.Equal(Void, run.Answers[4]);
             Assert.Equal("Ready", run.Answers[5]);
@@ -594,8 +593,10 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("Continue", goneRow.GetProperty("continuation").GetString());
             Assert.Equal(0, goneRow.GetProperty("softFailureCount").GetInt32());
 
-            //◆ The ambient budget after both waits is untouched: this read's own effective timeout is
-            //◆  still the unmodified product default, not either wait's own command-local duration.
+            //◇ Reason:
+            //◇   Choice:     Read an ordinary command after both waits.
+            //◇   Because:    It must still carry the unmodified default ambient budget, independent of either wait's
+            //◇               own duration.
             JsonElement readMeaning = readRow.GetProperty("admission").GetProperty("meaning");
             Assert.Equal("100000000", readMeaning.GetProperty("effectiveTimeoutTicks").GetString());
             Assert.Equal("product-default", readMeaning.GetProperty("timeoutSource").GetString());
@@ -611,8 +612,6 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(expected, fields.ToArray());
         }
 
-        //◆ The one settled row whose own original command is exactly this spelling; more than one is this
-        //◆  course's own failure, never an arbitrary (last-match-wins) pick among them.
         private static JsonElement SettledRowNamed(List<JsonElement> timeline, string originalCommand)
         {
             JsonElement found = default(JsonElement);
@@ -632,7 +631,6 @@ namespace Mega.Tests.ProductGoals
             return found;
         }
 
-        //◆ A compound state succeeds only when both predicates hold on the exact widget.
         [Fact]
         public void StockRunner_VerifiesBothCompanyStateConditions_AndContinuesAfterSettledMismatches()
         {
@@ -746,7 +744,6 @@ namespace Mega.Tests.ProductGoals
 
             Assert.True(run.Launch.NormalCompletion, run.Describe());
             Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
-            //◆ make, BeginExecution, four authored rows, EndExecution, Dispose.
             Assert.Equal(8, run.Answers.Length);
             Assert.Equal(PassedRow, run.Answers[2]);
             Assert.Equal(PassedRow, run.Answers[3]);
@@ -802,21 +799,12 @@ namespace Mega.Tests.ProductGoals
             AssertPublished(runnerCase, environment, executionId, activationId);
         }
 
-        //◆ The first real company-shaped text-probe course, driven as authored rows through the real runner,
-        //◆ browser and record. Its target is a company-shaped base XPath over this case's own local page --
-        //◆ several identifier attributes OR'd, with the legacy not-hidden class guard -- named explicitly with
-        //◆ the xpath= prefix of the pinned locator grammar, so this course's own success is what establishes that
-        //◆ route rather than any documented claim about it.
-        //◆ Three rows carry the slice: a passing Full probe, a passing Partial probe whose text only a
-        //◆ DESCENDANT of the base carries, and one real mismatch that must settle Failed. The replacement row
-        //◆ after them is this course's healthy-progress witness and the first real use of that intent end to end.
-        //◆ The public record is then read for what P23 added: the recorded selection names the kind and BOTH
-        //◆ probe sides, the fixed true is the compared expected value, and the failing row's own observed value
-        //◆ is "false" rather than any candidate text.
-        //◇ Expected values here are this page's own authored literals and the legacy predicate's truth over them,
-        //◇ worked out in this file. The mismatch row probes text no node on the page carries, so it cannot be
-        //◇ satisfied by a scoping or folding defect, and the Partial row's text is absent from the base element's
-        //◇ own first child, so a self-only implementation fails it.
+        //◆ Scope:        The real runner, browser and record for Full and Partial text probes, one mismatch and
+        //◆               replacement after the failure.
+        //◇ Reason:
+        //◇   Choice:     Use authored company-shaped XPath and a descendant-only value twin.
+        //◇   Because:    The live path must read both recorded probe sides. A self-only implementation fails the
+        //◇               Partial case and a text nobody carries makes the mismatch independent of the fixture's reply.
         [Fact]
         public void StockRunner_ProbesACompanyShapedTargetThroughRealRows_ThenSettlesOneMismatchAndGoesOn()
         {
@@ -824,8 +812,10 @@ namespace Mega.Tests.ProductGoals
             string page = WriteCompanyPage(runnerCase);
             const string coursePage = "TextProbe";
             const string courseGroup = "Session";
-            //◆ The company base shape: testId/data-testid/data-automation-id/id, any one of which may match,
-            //◆  with the not-hidden guard, exactly as the source locator builder composes it.
+            //◇ Assumption:
+            //◇   Source:     The company locator builder's base shape.
+            //◇   Fact:       Any one of testId, data-testid, data-automation-id or id can match, with the not-hidden
+            //◇               guard.
             const string baseTarget = "xpath=//*[@testId='payCode' or @data-testid='payCode'"
                 + " or @data-automation-id='payCode' or @id='payCode']"
                 + "[not(contains(@class,'hidden'))]";
@@ -838,17 +828,13 @@ namespace Mega.Tests.ProductGoals
                     "EstablishSession", page),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "2", courseGroup,
                     "SetOperationTimeout", "\t4000"),
-                //◆ Full, against the base element's own normalized text.
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "3", courseGroup,
                     "VerifyProperty", baseTarget + "\tselfOrChildValueOrTextFull/v1\tREGULAR hours\tREGULAR hours"),
-                //◆ Partial, against a descendant's own @value, which the base element's text does not contain.
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "4", courseGroup,
                     "VerifyProperty", baseTarget + "\tselfOrChildValueOrTextPartial/v1\tOT-2\tOT-2"),
-                //◆ The one real mismatch: no node under this base carries that text on either side.
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "5", courseGroup,
                     "VerifyProperty", baseTarget + "\tselfOrChildValueOrTextFull/v1\tnot on this page"
                         + "\tnot on this page"),
-                //◆ Healthy progress after a settled failure, and the replacement intent's first real use.
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "6", courseGroup,
                     "ReplaceText", "#entry\tOT-3"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "7", courseGroup,
@@ -860,26 +846,19 @@ namespace Mega.Tests.ProductGoals
 
             Assert.True(run.Launch.NormalCompletion, run.Describe());
             Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
-            //◆ make, BeginExecution, eight authored rows, EndExecution, Dispose.
             Assert.Equal(12, run.Answers.Length);
             Assert.Equal(PassedRow, run.Answers[2]);
             Assert.Equal(PassedRow, run.Answers[3]);
             Assert.Equal(PassedRow, run.Answers[4]);
             Assert.Equal(PassedRow, run.Answers[5]);
-            //◆ The mismatch row actually failed, and it failed as a continued failure rather than stopping the
-            //◆  page: the rows after it ran and passed, which is this course's healthy-progress witness.
-            //◆ A supported failure is reported by this fixture as a thrown ArgumentException carrying the row's
-            //◆  own message, so the stock Slim answer for it is an exception cell rather than a status cell. The
-            //◆  assertion is on that message EXACTLY -- the mapped status name, then ": " and the runtime's own
-            //◆  (here empty) message -- so a different status, or a failure arriving as anything but this
-            //◆  fixture's own supported throw, fails here.
+            //◇ Reason:
+            //◇   Choice:     Assert the exact ArgumentException cell and then observe later successful rows.
+            //◇   Because:    A continuing runtime failure must keep its own status and message through Slim without
+            //◇               stopping the remaining steps.
             Assert.Equal("FailedContinue: ", Thrown(run.Answers[6]));
             Assert.Equal(PassedRow, run.Answers[7]);
             Assert.Equal(PassedRow, run.Answers[8]);
             Assert.Equal(PassedRow, run.Answers[9]);
-            //◆ One row of this course really failed, so its execution's own release outcome is Failed. That is
-            //◆  this course's terminal, not a degradation: the release itself answered, and the rows after the
-            //◆  failure passed.
             Assert.Equal("Released: Failed", run.Answers[10]);
             Assert.Equal(Void, run.Answers[11]);
             Assert.Equal("0", run.RunnerExit);
@@ -893,8 +872,6 @@ namespace Mega.Tests.ProductGoals
 
             List<JsonElement> timeline = ReadTimeline(runnerCase, environment, executionId, activationId);
 
-            //◆ The passing Full row: the recorded selection names the kind and BOTH probe sides, the comparison
-            //◆  was against the fixed true, and the observed value is the predicate's own boolean.
             JsonElement full = FindCommand(timeline, coursePage, courseGroup, "3");
             JsonElement fullSelection = full.GetProperty("admission").GetProperty("meaning")
                 .GetProperty("readSelection");
@@ -904,8 +881,6 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(JsonValueKind.Null, fullSelection.GetProperty("attributeName").ValueKind);
             Assert.Equal("ContinuationPermitted",
                 full.GetProperty("admission").GetProperty("classification").GetString());
-            //◆ The three comparison inputs this step also made public: a probe asks for no single observation
-            //◆  and attaches no rule or polarity.
             JsonElement fullMeaning = full.GetProperty("admission").GetProperty("meaning");
             Assert.False(fullMeaning.GetProperty("singleObservation").GetBoolean());
             Assert.Equal("OrdinalEquals", fullMeaning.GetProperty("match").GetString());
@@ -917,7 +892,6 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("true", passedCell.GetProperty("protectedExpected").GetString());
             Assert.True(passedCell.GetProperty("matched").GetBoolean());
 
-            //◆ The passing Partial row, satisfied by a descendant's own @value.
             JsonElement partial = FindCommand(timeline, coursePage, courseGroup, "4");
             Assert.Equal("TextProbePartial", partial.GetProperty("admission").GetProperty("meaning")
                 .GetProperty("readSelection").GetProperty("kind").GetString());
@@ -925,8 +899,10 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("selfOrChildValueOrTextPartial", Cell(partial).GetProperty("column").GetString());
             Assert.Equal("true", Cell(partial).GetProperty("protectedObserved").GetString());
 
-            //◆ The mismatch row: a settled Failed with NO uncertainty, whose observed value is the predicate's
-            //◆  own false and not any candidate text the page happened to hold.
+            //◆ Meaning:
+            //◆   From:       The mismatch row's observed false.
+            //◆   Warrants:   The typed probe predicate was false and the failure settled without uncertainty.
+            //◆   Excludes:   Returning either candidate text as the observation.
             JsonElement mismatch = FindCommand(timeline, coursePage, courseGroup, "5");
             Assert.Equal("Failed", mismatch.GetProperty("result").GetProperty("kind").GetString());
             Assert.Equal("None", mismatch.GetProperty("uncertainty").GetString());
@@ -938,8 +914,6 @@ namespace Mega.Tests.ProductGoals
             Assert.False(failedCell.GetProperty("matched").GetBoolean());
             Assert.Equal("Observed", failedCell.GetProperty("observation").GetString());
 
-            //◆ The replacement row: its own intent, a Blocking classification like every act, and no read
-            //◆  selection -- and it really did replace, which the row after it verifies through the browser.
             JsonElement replaced = FindCommand(timeline, coursePage, courseGroup, "6");
             JsonElement replacedMeaning = replaced.GetProperty("admission").GetProperty("meaning");
             Assert.Equal("ReplaceText", replacedMeaning.GetProperty("intent").GetString());
@@ -949,18 +923,13 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("Succeeded", FindCommand(timeline, coursePage, courseGroup, "7")
                 .GetProperty("result").GetProperty("kind").GetString());
 
-            //◆ Published and verified like any other course, with this one's own Failed terminal: the failed row
-            //◆  is a recorded verdict, and publication, the final wait and cleanup are unaffected by it.
             AssertPublished(runnerCase, environment, executionId, activationId, "Failed");
         }
 
-        //◆ The whole message of the ArgumentException a Slim exception answer carries, or null for any other
-        //◆  answer. FitSharp reports a thrown row as "__EXCEPTION__:" then the exception's own text, and the
-        //◆  fixture member is reached by reflection, so the supported throw arrives wrapped and its own type and
-        //◆  message appear inside that text; the message ends at the first line break before the stack.
-        //◇ The same accessor shape Assertion.Product___FixtureEntry.cs already uses for this exact
-        //◇ representation, kept local to this file rather than shared: it reads one known answer format and is
-        //◇ not a parser for anything else.
+        //◇ Assumption:
+        //◇   Source:     Pinned Slim reflection exception rendering.
+        //◇   Fact:       The wrapped ArgumentException's type and message are present after the exception marker,
+        //◇               ending before the stack's first line break.
         private static string Thrown(string answer)
         {
             const string Marker = "System.ArgumentException: ";
@@ -972,7 +941,6 @@ namespace Mega.Tests.ProductGoals
             return end < 0 ? text : text.Substring(0, end);
         }
 
-        //◆ The one compared cell of one observation detail of a recorded command row.
         private static JsonElement Cell(JsonElement command)
         {
             JsonElement details = command.GetProperty("result").GetProperty("observations")
@@ -983,14 +951,11 @@ namespace Mega.Tests.ProductGoals
             return cells[0];
         }
 
-        //◆ One owned local page shaped like a company field: the base element carries the company identifier
-        //◆  attribute and the not-hidden class, its own text is "REGULAR   hours" with an interior whitespace run
-        //◆  normalize-space collapses, and it holds a descendant input whose @value is "OT-2" -- a value NOT in
-        //◆  the base element's text, so a probe satisfied by it was satisfied over descendant-or-self. The decoy
-        //◆  carries the same identifier and IS hidden, so the base's own not-hidden guard is what keeps the target
-        //◆  unambiguous. #entry is a separate plain control for the replacement row.
-        //◇ Every expected value this course asserts is one of these authored literals or the legacy predicate's
-        //◇ truth over them; none is read back from the subject to form its own expectation.
+        //◇ Assumption:
+        //◇   Source:     The independent local company-shaped page.
+        //◇   Fact:       The base has whitespace-rich REGULAR hours text and a descendant input with value OT-2 absent
+        //◇               from the base's text. A hidden same-ID decoy checks the visibility guard. The replacement uses
+        //◇               a separate field.
         private static string WriteCompanyPage(StockRunnerCase runnerCase)
         {
             string path = runnerCase.NewFile("browser-text-probe.html");
@@ -1006,10 +971,10 @@ namespace Mega.Tests.ProductGoals
             return new Uri(path).AbsoluteUri;
         }
 
-        //◆ One owned local page for both cases: #status is a plain-text field, #neverVisible is permanently
-        //◆  display:none, and #roster is a real HTML table whose header row names id/name/score and whose three
-        //◆  data rows hold r1/r2/r3's own stable literal cell text — the independently authored expected values
-        //◆  this file's assertions compare against, never computed by the subject under test.
+        //◇ Assumption:
+        //◇   Source:     The authored local roster page.
+        //◇   Fact:       The three stable row values and permanently hidden target are literal expectations independent
+        //◇               of the browser read.
         private static string WritePage(StockRunnerCase runnerCase)
         {
             string path = runnerCase.NewFile("browser-read-selection.html");
@@ -1028,8 +993,6 @@ namespace Mega.Tests.ProductGoals
             return new Uri(path).AbsoluteUri;
         }
 
-        //◆ "Roster-Row-present" carries two real matches (id= and data-testid=), both present from
-        //◆  page load; "Roster-Row-persistent" is a third, unrelated element this page never removes.
         private static string WriteWaitPage(StockRunnerCase runnerCase)
         {
             string path = runnerCase.NewFile("widget-wait.html");
@@ -1045,7 +1008,6 @@ namespace Mega.Tests.ProductGoals
         }
 
 
-        //◆ The one binding this run/test/attempt triple actually recorded.
         private static void Locate(StockRunnerCase runnerCase, Dictionary<string, string> environment,
             string runId, string scriptId, string attemptId, out string executionId, out string activationId)
         {
@@ -1071,8 +1033,8 @@ namespace Mega.Tests.ProductGoals
             activationId = foundActivation;
         }
 
-        //◆ The real public final-wait over this exact binding, proving accepted source and verified local
-        //◆  final review (COMMAND-LINE.md exit 0) before any review read below.
+        //◆ Scope:        Final-wait exit 0 over the exact binding before review, establishing accepted source and
+        //◆               verified local review.
         private static void FinalWait(StockRunnerCase runnerCase, Dictionary<string, string> environment,
             string label, string executionId, string activationId)
         {
@@ -1084,7 +1046,8 @@ namespace Mega.Tests.ProductGoals
             Assert.True(File.Exists(report), "the final-wait report was never written");
         }
 
-        //◆ Follow After over one fixed source; Partial/None may contain known rows beside unknown groups.
+        //◆ Scope:        Follow the actual cursor over one fixed source. Partial/None can return established rows
+        //◆               beside unknown groups.
         private static List<JsonElement> ReadTimeline(StockRunnerCase runnerCase,
             Dictionary<string, string> environment, string executionId, string activationId)
         {
@@ -1121,12 +1084,13 @@ namespace Mega.Tests.ProductGoals
                     after = afterElement.ValueKind == JsonValueKind.Null ? null : afterElement.GetString();
                 }
             } while (after != null);
-            //◇ Actual continuation supplements the callers' literal command oracles; it is not a row-count proof.
             Assert.True(page > 1, "pagination was never exercised: the whole timeline fit in one page");
             return timeline;
         }
 
-        //◇ The bound source is fixed; operationalCommands is a separate, advancing tail.
+        //◆ Scope:
+        //◆   Owns:       One fixed bound source.
+        //◆   Excludes:   The independently advancing operationalCommands tail.
         private static string BoundSourceKey(JsonElement source, string executionId, string activationId)
         {
             JsonElement commands = source.GetProperty("commands");
@@ -1145,8 +1109,9 @@ namespace Mega.Tests.ProductGoals
                 + prefix.GetProperty("chainDigest").GetString();
         }
 
-        //◆ The one settled CommandFact (a non-null Result) whose own authored Page/Group/AuthoredId match;
-        //◆  AuthoredId is the row number this test itself passed to ExecuteAuthoredRow, never a generated identity.
+        //◇ Reason:
+        //◇   Choice:     Match a settled Result by the exact authored page, group and row-derived AuthoredId.
+        //◇   Because:    A generated identity or earlier admission is not that observation.
         private static JsonElement FindCommand(List<JsonElement> timeline, string page, string group,
             string authoredId)
         {
@@ -1168,12 +1133,10 @@ namespace Mega.Tests.ProductGoals
             return default(JsonElement);
         }
 
-        //◆ No FailureVideo/VerificationStills obligation is declared for this case's settings, so a completed
-        //◆  publication never claims an MP4 here; readiness alone names the selected profile's actual expected
-        //◆  output as ready, and Verified binds this exact execution/activation, not merely a path.
-        //◆ outcome is the execution's own terminal outcome, which a course containing a real failed row reports
-        //◆  as Failed rather than Succeeded. Readiness and the verified local publication are the same either
-        //◆  way: a failed row is a recorded verdict, not a publication fault.
+        //◆ Scope:
+        //◆   Owns:       Readiness and verified local publication for this binding under the selected profile,
+        //◆               independent of the real failed command's terminal verdict.
+        //◆   Excludes:   Any expected MP4 or still under a policy with no such obligations.
         private static void AssertPublished(StockRunnerCase runnerCase, Dictionary<string, string> environment,
             string executionId, string activationId, string outcome = "Succeeded")
         {

@@ -1,4 +1,4 @@
-//◆ Observe selected execution readiness under one original final-wait cut.
+//◆ Scope:        Observe selected execution readiness under one original final-wait cut.
 //◆ Best-known arts: bounded polling; explicit result classification.
 //◇ Minimal sufficiency: reads never initiate encoding, recovery or publication.
 using System;
@@ -21,17 +21,12 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
             this.review = review;
             this.pause = pause;
             this.time = time;
-            //◆ The owed wait needs all three, so a missing port is refused at construction rather than discovered
-            //◆ by one operation.
             if (this.review == null) throw new ArgumentNullException("review");
             if (this.pause == null) throw new ArgumentNullException("pause");
             if (this.time == null) throw new ArgumentNullException("time");
         }
-        //◆ One original cut from this unit's own clock and the caller's own budget, held unchanged across every
-        //◆ selected execution and every paced round. The review establishes Ready; a missed or undelivered
-        //◆ pause callback and a withdrawn caller can only end the wait, never manufacture it.
-        //◇ An execution already settled is never re-read: only a still-pending selection is asked again, so a
-        //◇ long selection costs one further real read per still-open item per round, not the whole set again.
+        //◆ Invariant:    Every selected execution and paced round shares one original cut. Review alone establishes
+        //◆               Ready. Only still-pending selections are read in a later round.
         public FinalWaitAnswer Wait(FinalWaitRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Selection.IsDefault)
@@ -76,10 +71,12 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
             return new FinalWaitAnswer(exit, ImmutableArray.Create(latest));
         }
 
-        //◆ A read cut short by this same original cut stays Pending: the outer loop's own elapsed-time check,
-        //◆ not this classification, decides whether that becomes the deadline-unresolved exit. Every other
-        //◆ unestablished reading -- a missing review answer, a missing Readiness, or an identified read
-        //◆ failure -- is this selection's own invalid/discovery outcome, never a borrowed pending state.
+        //◆ Meaning:
+        //◆   From:       Expired or Cancelled from the review read.
+        //◆   Warrants:   The selection stays pending under the original cut.
+        //◆ Meaning:
+        //◆   From:       Another unestablished or failed review.
+        //◆   Warrants:   This is a candidate for invalid selection. Settled applies the live-cut rule.
         private static SelectedStanding Classify(ReviewAnswer answer)
         {
             if (answer == null) return SelectedStanding.Invalid;
@@ -95,7 +92,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
                 return SelectedStanding.Pending;
             return SelectedStanding.Invalid;
         }
-        //◆ Verified local review can stand while producer handoff or cleanup remains owed.
+        //◆ Meaning:
+        //◆   From:       Verified final local review with only handoff or cleanup owed.
+        //◆   Warrants:   Readiness for waiting can stand while those producer duties remain owed.
         private static bool VerifiedLocalReview(ReviewAnswer answer)
         {
             if (answer.Status != ReviewStatus.Found || !answer.Final || answer.Overview == null
@@ -111,13 +110,12 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
             return true;
         }
 
-        //◆ A reading that established nothing is this selection's own structural invalidity only while the
-        //◆ original budget was still live. The same reading returning after that one budget already ended is
-        //◆ this wait's own deadline arriving mid-read -- an admitted read that ended late, not a defective
-        //◆ execution -- so it stays Pending and the loop's own elapsed-first check, not this classification,
-        //◆ answers deadline-unresolved. An actually established Ready or Failed verdict stands whenever it
-        //◆ arrives, and a selection already settled Invalid under a live budget is never revisited, so a mixed
-        //◆ selection still answers by the stated 2 > 1 > 3 > 0 precedence.
+        //◆ Meaning:
+        //◆   From:       An unestablished reading.
+        //◆   Warrants:   A live cut yields invalid selection. An ended cut leaves that selection pending, and the outer
+        //◆               loop reports deadline-unresolved.
+        //◆ Invariant:    An established Ready or Failed answer stands when it arrives. A selection already settled
+        //◆               invalid is never revisited.
         private SelectedStanding Settled(SelectedStanding read, MonotonicCut cut, CancellationToken cancellation)
         {
             if (read != SelectedStanding.Invalid) return read;
@@ -125,8 +123,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
             return cut.End(elapsed, cancellation.IsCancellationRequested) == CutEnd.None
                 ? SelectedStanding.Invalid : SelectedStanding.Pending;
         }
-        //◆ This owner's own custody is the pause activity it owns, so retirement is that owner's answer and nothing
-        //◆ is reported Retired on its behalf.
+        //◆ Scope:        Delegate retirement of the owned pause to its actual owner.
         public ReaderCloseAnswer Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             return this.pause.Retire(cut, cancellation);

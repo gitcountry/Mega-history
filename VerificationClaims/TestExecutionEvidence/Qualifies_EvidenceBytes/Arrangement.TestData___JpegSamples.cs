@@ -1,4 +1,4 @@
-//◆ Supplies synthetic gradient JPEG(quality 55)/PNG bytes; drawing resources close before return.
+//◆ Scope:        Supplies synthetic gradient JPEG and PNG bytes with drawing resources closed before return.
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;

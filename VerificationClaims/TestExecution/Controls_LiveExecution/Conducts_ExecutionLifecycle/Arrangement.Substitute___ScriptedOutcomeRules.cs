@@ -1,4 +1,4 @@
-//◆ Scripts independent literal outcome proposals and retains the exact facts each proposal received.
+//◆ Scope:        Scripts literal outcome proposals and records the exact facts submitted.
 //◆ Best-known arts: scripted collaborator protocol; independent expected values.
 //◇ Minimal sufficiency: it proves the commit protocol's inputs and reuse only, never the real decision rule.
 using System;
@@ -7,18 +7,14 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    //◆ The real rule lives in Keeps_ExecutionFacts/Decides_ExecutionOutcome and has its own unit facts. Nothing
-    //◆ here restates its DECISION, and the lifecycle must reach that only through Propose: the two folding
-    //◆ members refuse, so a lifecycle that recomputed a summary or a supported failure itself would fail rather
-    //◆ than pass. ProjectAccepted is the one member this double maps instead of refusing, because this owner
-    //◆ now genuinely asks the port for it; see that member for why mapping is a substitute, not a second policy.
+    //◆ Scope:
+    //◆   Owns:       Literal Propose answers and a passive accepted-state projection.
+    //◆   Excludes:   Policy folding. Folding members throw if reached.
     internal sealed class ScriptedOutcomeRules : IExecutionOutcomeRules
     {
         private readonly Queue<ExecutionDecision> _decisions = new Queue<ExecutionDecision>();
 
         internal List<ProposalCall> Proposals { get; } = new List<ProposalCall>();
-        //◆ Every fact this unit asked to have projected, in call order, so a case can show the owner asked the
-        //◆ policy port rather than computing an accepted state itself.
         internal List<CommandFact> Projections { get; } = new List<CommandFact>();
         internal ExecutionDecision StandingDecision { get; set; }
 
@@ -40,18 +36,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             return _decisions.Count > 0 ? _decisions.Dequeue() : StandingDecision;
         }
 
-        //◆ A faithful passive mapping of the accepted fact's OWN fields, so these cases can observe what this
-        //◆ unit does with a projection without this double inventing one. It reads only what the fact already
-        //◆ carries: no classification is decided, no stage or result is chosen, no session or observation time
-        //◆ is substituted, and an absent observation falls back to the admission's own Started instant rather
-        //◆ than to a manufactured zero. Null when the fact names no accepted admission reference or authored
-        //◆ meaning, which is the only case in which there is no accepted state to project.
-        //◇ Deliberately a mechanical substitute, not the shared policy: this own-unit home cannot reach the real
-        //◇ rule at all (MEGA002 forbids referencing a sibling box's unit or its Composition, MEGA003 forbids
-        //◇ ExecutionFactsBox outside an entry, box or cooperation test), so no case below may be read as proving
-        //◇ the real shared-policy join. That join is the policy owner's own unit facts plus a public
-        //◇ Cooperation claim, both separate from here. Every assertion in these cases states its expected
-        //◇ stage, result and observation independently instead of asking this mapping what to expect.
+        //◆ Meaning:
+        //◆   From:       ProjectAccepted on this fake.
+        //◆   Warrants:   Accepted fields are mapped without choosing a classification, stage or result. An absent
+        //◆               observation uses the admission's own start. Absent admission reference or meaning yields null.
+        //◆   Excludes:   Real policy or cooperation evidence. Those belong to the separate policy and public
+        //◆               cooperation cases.
         public OutcomeCommand ProjectAccepted(CommandFact fact)
         {
             Projections.Add(fact);

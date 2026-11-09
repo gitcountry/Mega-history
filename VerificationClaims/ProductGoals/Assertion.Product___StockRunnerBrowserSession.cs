@@ -1,4 +1,4 @@
-//◆ Verifies stock-runner browser work, foreground release, exact host exit and public readiness.
+//◆ Scope:        Verifies stock-runner browser work, foreground release, exact host exit and public readiness.
 //◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
 //◇ Minimal sufficiency: One stock runner and local page avoid a custom runner implementation.
 using System;
@@ -17,9 +17,6 @@ namespace Mega.Tests.ProductGoals
         private const string CoursePage = "StockRunnerBrowserSession";
         private const string CourseGroup = "Session";
         private const string Void = "/__VOID__/";
-        //◆ A successful EstablishSession/VerifyProperty/EndSession carries no detail text (Message is null
-        //◆  on an established, non-degraded, non-Unobservable outcome), so its status-plus-message wire answer is
-        //◆  exactly "Passed: ".
         private const string PassedRow = "Passed: ";
         private const string SlimException = "__EXCEPTION__:";
         private const string NotStarted = "Mega runtime did not start: ";
@@ -73,7 +70,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(Void, run.Answers[run.Answers.Length - 1]);
         }
 
-        //◆ A verification before any session has no observed predicate to return to Slim.
+        //◆ Scope:        Visible refusal before a session supplies a predicate result.
         [Fact]
         public void StockRunnerScript_ThrowsForAnAttributeCheckBeforeSession_AndReleasesTheFailedExecution()
         {
@@ -95,7 +92,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(Void, run.Answers[3]);
         }
 
-        //◆ A settled negative may return false while the script continues. The stopping negative must throw.
+        //◆ Scope:        A settled continuing predicate returns false while a stopping negative throws.
         [Fact]
         public void StockRunnerScript_ReturnsContinuingNegatives_AndThrowsOnTheFailureThatStopsTheScript()
         {
@@ -123,7 +120,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(Void, run.Answers[9]);
         }
 
-        //◆ Normal release must end the same observed host and publish the located execution's own review.
+        //◆ Scope:        Normal foreground release, exact observed host exit and public review for the located binding.
         [Fact]
         public void StockRunnerScript_DrivesAnOwnedChromeSessionToASucceededEnd_ThenReleasesAndPublishes()
         {
@@ -132,8 +129,9 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("make"),
                 StockRunnerCase.Step("call", "BeginExecution", "sb-attempt-1", "", "sb-invocation-1",
                     "sb-runner-1", "sb-script-1", "", "", ""),
-                //◆ Pinned while the course is still active: a short bound so "running" is the actual
-                //◆  observed standing, not an accidental race against the host's own shutdown.
+                //◇ Reason:
+                //◇   Choice:     Pin the host while the course is active under a short wait.
+                //◇   Because:    Running must be observed on its live handle rather than inferred from setup.
                 StockRunnerCase.Step("await-host-exit", runnerCase.RuntimeImage, "200"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
                     "EstablishSession", runnerCase.Page),
@@ -144,8 +142,6 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "4", CourseGroup, "EndSession", ""),
                 StockRunnerCase.Step("call", "EndExecution"),
                 StockRunnerCase.Step("call", "Dispose"),
-                //◆ Bounded wait for the same host's own real OS exit after release; this is the explicit
-                //◆  successful-path observation this case closes.
                 StockRunnerCase.Step("await-host-exit", runnerCase.RuntimeImage, "20000"));
 
             Assert.True(run.Launch.NormalCompletion, run.Describe());
@@ -154,9 +150,6 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("0", run.RunnerExit);
             Assert.True(run.Drained, run.Describe());
 
-            //◆ Each authored row (EstablishSession, two independent property checks over this case's own
-            //◆  fixed local page, EndSession) actually passed; a failed or refused row would have latched the
-            //◆  fixture and never reached EndExecution.
             Assert.Equal(PassedRow, run.Answers[2]);
             Assert.Equal(PassedRow, run.Answers[3]);
             Assert.Equal(PassedRow, run.Answers[4]);
@@ -169,8 +162,10 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("running", hostExits[0].Standing);
             Assert.NotNull(hostExits[0].Pid);
             Assert.NotNull(hostExits[0].Created);
-            //◆ The same pinned identity (pid and creation time), observed exited with code 0 after the
-            //◆  normal release — never a different host and never inferred from the runner's own clean exit.
+            //◆ Meaning:
+            //◆   From:       Exit 0 on the same previously live PID and creation-time pin.
+            //◆   Warrants:   This course's host exited after release.
+            //◆   Excludes:   A different same-image host or the runner's own exit as a substitute.
             Assert.Equal("exited", hostExits[1].Standing);
             Assert.Equal("0", hostExits[1].ExitCode);
             Assert.Equal(hostExits[0].Pid, hostExits[1].Pid);
@@ -196,11 +191,10 @@ namespace Mega.Tests.ProductGoals
             Assert.False(string.IsNullOrEmpty(executionId));
             Assert.False(string.IsNullOrEmpty(activationId));
 
-            //◆ The real public final-wait, proving accepted source and verified local final review
-            //◆  (COMMAND-LINE.md exit 0) over this exact binding, not a GIGA-style external claim.
-            //◆ Final wait selects one execution as a single "--execution EXECUTION ACTIVATION" pair and accepts
-            //◆  no "--activation" flag of its own (COMMAND-LINE.md, Final wait); the Review views below are the
-            //◆  grammar that takes the two separate flags.
+            //◇ Assumption:
+            //◇   Source:     The shipping final-wait and review grammar.
+            //◇   Fact:       Exit 0 over one --execution EXECUTION ACTIVATION pair binds accepted source and verified
+            //◇               local review. Review uses separate flags.
             string report = runnerCase.NewFile("final-wait-report.txt");
             CommandRun finalWait = runnerCase.Command(environment, "--mega-final-wait", "--report-file", report,
                 "--execution", executionId, activationId,
@@ -209,9 +203,9 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(0, finalWait.Launch.ExitCode);
             Assert.True(File.Exists(report), "the final-wait report was never written");
 
-            //◆ No FailureVideo/VerificationStills obligation is declared for this case's settings, so a
-            //◆  completed publication never claims an MP4 here; readiness alone names the selected profile's
-            //◆  actual expected output as ready, and Verified binds this exact execution/activation, not just a path.
+            //◆ Scope:
+            //◆   Owns:       Verified publication and readiness for this exact binding and profile.
+            //◆   Excludes:   A required MP4 or still under a policy with no such obligations.
             CommandRun overview = runnerCase.Command(environment, "--mega-review", "overview", "--execution",
                 executionId, "--activation", activationId, "--format", "json");
             Assert.True(overview.Launch.NormalCompletion && overview.Launch.SingleProcess, overview.Describe());
@@ -280,21 +274,16 @@ namespace Mega.Tests.ProductGoals
         }
 
 
-        //◆ The PFBN read member is reached the way a company script reaches it: the stock runner's own binder
-        //◆ calls it by name on this same fixture object, inside one real session over this case's own local page,
-        //◆ and its return value is what the runner receives. An authored verification row after the reads still
-        //◆ passes, the session ends, release is confirmed and the same host is observed exited, so the reads leave
-        //◆ the script healthy and own no cleanup of their own.
-        //◆ The four reads are the four meanings the Property field selects: a DOM attribute, the raw text, the
-        //◆ native control value -- which is the empty string here, not an absence -- and the immediate
-        //◆ element-children count of an element that has none.
-        //◆ The four are sequential calls on the same fixture object, and each answers its own value, so none is a
-        //◆ replay of an earlier one: a route that reused one command for repeated calls would answer the first
-        //◆ read's value four times.
-        //◇ Each expected value comes from this case's own fixed page, not from a second read of the browser:
-        //◇ #greeting is an h1 whose id is "greeting" and whose only child is text, and #field is an empty input.
-        //◇ This course deliberately asks for no unset attribute: the stock runner's own rendering of a null
-        //◇ string return is not established here, and that case is held by the unit and join scopes instead.
+        //◆ Scope:
+        //◆   Owns:       The stock binder calls four PFBN reads on the same fixture and real local browser. Subsequent
+        //◆               healthy rows, release and exact host exit follow. The reads distinguish attribute, raw text,
+        //◆               empty native value and child-element count.
+        //◆   Excludes:   A stock rendering of a null unset attribute or compatibility with the external company front
+        //◆               end.
+        //◇ Reason:
+        //◇   Choice:     Use independent fixed page values and four sequential calls.
+        //◇   Because:    Reusing the first command's observation would repeat the first value instead of returning the
+        //◇               other three meanings.
         [Fact]
         public void StockRunnerScript_ReadsNamedValuesThroughThePfbnMember_ThenKeepsTheScriptHealthyToRelease()
         {
@@ -303,7 +292,6 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("make"),
                 StockRunnerCase.Step("call", "BeginExecution", "pf-attempt-1", "", "pf-invocation-1",
                     "pf-runner-1", "pf-script-1", "", "", ""),
-                //◆ This step is a SlimSteps report line, not a Slim answer, so it moves no answer index below.
                 StockRunnerCase.Step("await-host-exit", runnerCase.RuntimeImage, "200"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
                     "EstablishSession", runnerCase.Page),
@@ -330,15 +318,11 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("Hello Mega", run.Answers[4]);
             Assert.Equal("", run.Answers[5]);
             Assert.Equal("0", run.Answers[6]);
-            //◆ The row after the reads is this course's healthy-progress witness: a latched fixture would refuse
-            //◆ it with nothing sent, and a read that stopped the script would never reach release below.
             Assert.Equal(PassedRow, run.Answers[7]);
             Assert.Equal(PassedRow, run.Answers[8]);
             Assert.Contains(run.Answers[9], new[] { "Released: Succeeded", "Released: outcome unknown" });
             Assert.Equal(Void, run.Answers[10]);
 
-            //◆ The same observed host, running when it was pinned and exited with code 0 after Dispose: an
-            //◆ unavailable late reading is never accepted as an exit, and no image-wide kill or watcher is used.
             List<HostExit> hostExits = ReadHostExits(run);
             Assert.Equal(2, hostExits.Count);
             Assert.Equal("running", hostExits[0].Standing);
@@ -350,25 +334,16 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(hostExits[0].Created, hostExits[1].Created);
         }
 
-        //◆ The PFBN verifying members are Mega's own assertions, reached the way a company script reaches them:
-        //◆ the stock runner's own binder calls them by name on this fixture object, inside one real session over
-        //◆ this case's own local page. All six comparisons answer from a real browser read; the one that does not
-        //◆ hold is a settled mismatch, which is Mega's OWN failure fact rather than a framework comparison after
-        //◆ the fact, and the record carries the failure-footage trigger that fact elects.
-        //◆ The mismatch is continuation-permitted, so the authored row after it still passes, the session ends and
-        //◆ release is confirmed: one failing assertion neither stops the script nor holds back its release.
-        //◇ Every expected value comes from this case's own fixed page: #greeting is an h1 whose text is exactly
-        //◇ "Hello Mega" and whose id is "greeting". The negated pair is checked against text that IS there, so a
-        //◇ negation applied to the verdict instead of to the read value would pass them for the wrong reason.
-        //◆ This case alone declares an ACTIVE Required FailureVideo for that ContinuedFailure, on its OWN stage,
-        //◆ so the mismatch must really produce one formed job and one finished MP4 this case then verifies from
-        //◆ the artifact's own bytes. That is the first PFBN failure-artifact join: no job, an owed-only progress,
-        //◆ an empty frame set or an unreadable output FAILS this case rather than reading as "not required".
-        //◇ Every other case here keeps the cheap default with no video obligation; this one needs its own stage
-        //◇ because a case that edits policy may not share the immutable one.
-        //◇ A declared local first-slice length, measured off this one short course: it is not the product's
-        //◇ 20-minute profile and makes no showcase or cost claim.
-        //◇ A real refresh changes the visible page before the mismatch. The readiness row observes its end.
+        //◆ Scope:
+        //◆   Owns:       All six PFBN verifications through stock binding and a real page. The continuing mismatch
+        //◆               elects its own trigger, formed job and completed qualified MP4 under an owned required-video
+        //◆               policy.
+        //◆   Excludes:   An after-return framework comparison, a terminal verdict claim for this test, or 20-minute
+        //◆               profile and cost proof.
+        //◇ Reason:
+        //◇   Choice:     Use independent page literals and positively observe refresh readiness before mismatch.
+        //◇   Because:    The negated checks and mismatch must reach the intended browser values. Required footage needs
+        //◇               an actual completed job, nonempty frames and readable output.
         [Fact]
         public void StockRunnerScript_VerifiesExpectedValuesThroughThePfbnMembers_AndSettlesOneRealMismatch()
         {
@@ -421,21 +396,15 @@ namespace Mega.Tests.ProductGoals
             Assert.True(run.Drained, run.Describe());
 
             Assert.Equal(PassedRow, run.Answers[2]);
-            //◇ The stock runner's own casing for a returned boolean is not pinned by this case; which answer is
-            //◇ true and which is false is.
             for (int at = 3; at <= 8; at++) Assert.Equal("true", run.Answers[at], ignoreCase: true);
             Assert.Equal(PassedRow, run.Answers[9]);
             Assert.Equal(PassedRow, run.Answers[10]);
             Assert.Equal("false", run.Answers[11], ignoreCase: true);
-            //◆ The row after the settled mismatch is this course's healthy-progress witness.
             Assert.Equal(PassedRow, run.Answers[12]);
             Assert.Equal(PassedRow, run.Answers[13]);
-            //◆ Release is confirmed even though one assertion failed; a failing row never holds it back. The
-            //◆ execution's own terminal outcome is a separate claim this case does not make.
             Assert.StartsWith("Released: ", run.Answers[14]);
             Assert.Equal(Void, run.Answers[15]);
 
-            //◆ The same observed host, running when it was pinned and exited with code 0 after Dispose.
             List<HostExit> hostExits = ReadHostExits(run);
             Assert.Equal(2, hostExits.Count);
             Assert.Equal("running", hostExits[0].Standing);
@@ -446,8 +415,9 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(hostExits[0].Pid, hostExits[1].Pid);
             Assert.Equal(hostExits[0].Created, hostExits[1].Created);
 
-            //◆ Mega's own record of that mismatch: the failing command's own failure-footage trigger, in this
-            //◆ execution's own reviewed rows. A framework-side comparison would leave no such fact at all.
+            //◇ Reason:
+            //◇   Choice:     Match the public trigger to the exact failed PFBN command.
+            //◇   Because:    A framework comparison after a successful read would not create this Mega failure fact.
             Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
             CommandRun locate = runnerCase.Command(environment, "--mega-review", "locate", "--run", "pv-runner-1",
                 "--test", "pv-script-1", "--attempt", "pv-attempt-1", "--format", "json");
@@ -465,8 +435,9 @@ namespace Mega.Tests.ProductGoals
                     activationId = binding.GetProperty("activationId").GetString();
                 }
             }
-            //◆ The existing bounded public shipping wait is what establishes readiness here: no busy retry and
-            //◆ no fixed pause stands in for it, so an unfinished job fails this course rather than passing late.
+            //◇ Reason:
+            //◇   Choice:     Use the bounded shipping final wait.
+            //◇   Because:    A fixed pause cannot establish accepted source and verified readiness.
             string report = runnerCase.NewFile("verification-final-wait-report.txt");
             CommandRun finalWait = runnerCase.Command(environment, "--mega-final-wait", "--report-file", report,
                 "--execution", executionId, activationId, "--timeout-seconds", "120", "--poll-ms", "500");
@@ -475,9 +446,6 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(0, finalWait.Launch.ExitCode);
             Assert.True(File.Exists(report), "the final-wait report was never written");
 
-            //◆ The promised footage was actually produced, read from this execution's own public overview: the
-            //◆ obligation this case declared is Complete for the class the failing row elected, never a weakened
-            //◆ accept-zero-video expectation.
             CommandRun overview = runnerCase.Command(environment, "--mega-review", "overview", "--execution",
                 executionId, "--activation", activationId, "--format", "json");
             Assert.True(overview.Launch.NormalCompletion && overview.Launch.SingleProcess, overview.Describe());
@@ -502,8 +470,9 @@ namespace Mega.Tests.ProductGoals
                 JsonElement answer = document.RootElement.GetProperty("answer");
                 Assert.Equal("Found", answer.GetProperty("status").GetString());
                 Assert.Equal("None", answer.GetProperty("fault").GetString());
-                //◆ This short course's whole record fits one page, so every group below is complete: a
-                //◆ continuation cursor would mean the sets read here are partial and is this course's failure.
+                //◇ Reason:
+                //◇   Choice:     Require the short course's single page to be complete.
+                //◇   Because:    A non-null cursor would leave the counted sets partial.
                 Assert.Equal(JsonValueKind.Null, answer.GetProperty("after").ValueKind);
                 JsonElement triggers = answer.GetProperty("triggers");
                 Assert.NotEqual(JsonValueKind.Null, triggers.ValueKind);
@@ -513,10 +482,9 @@ namespace Mega.Tests.ProductGoals
                 {
                     if (trigger.GetProperty("class").GetString() != "ContinuedFailure") continue;
                     continued++;
-                    //◆ The trigger names the command whose own failure elected it, by the same public identity
-                    //◆ the indexed rows below are attributed with. That attribution is this course's link to the
-                    //◆ footage: a command row records no job of its own, so its job relation stays unestablished
-                    //◆ here rather than naming a job formed afterwards.
+                    //◆ Scope:
+                    //◆   Owns:       Bind the trigger to the command through public attribution.
+                    //◆   Excludes:   A job relationship on the original command row itself.
                     JsonElement command = trigger.GetProperty("command");
                     Assert.NotEqual(JsonValueKind.Null, command.ValueKind);
                     Assert.Equal(executionId, command.GetProperty("executionId").GetString());
@@ -527,8 +495,6 @@ namespace Mega.Tests.ProductGoals
                 Assert.False(string.IsNullOrEmpty(failingAdmissionId));
                 Assert.False(string.IsNullOrEmpty(failingSequence));
 
-                //◆ Exactly one job, really completed, with its own output: an owed or acting progress is this
-                //◆ course's failure, never an acceptable end state.
                 JsonElement jobs = answer.GetProperty("jobs");
                 Assert.Equal(1, jobs.GetArrayLength());
                 JsonElement entry = jobs[0];
@@ -541,10 +507,9 @@ namespace Mega.Tests.ProductGoals
                 Assert.NotEqual(JsonValueKind.Null, output.ValueKind);
                 Assert.Equal(jobId, output.GetProperty("jobId").GetString());
 
-                //◆ The job names the frame windows it was actually formed from, and every indexed source frame
-                //◆ carries that failing command's own identity and sits in one of those windows. This is what
-                //◆ binds the footage to the mismatch: an input set that is empty, unattributed or windowed
-                //◆ elsewhere fails here instead of passing as some other job's material.
+                //◇ Reason:
+                //◇   Choice:     Match each source frame to a formed window and the failing command.
+                //◇   Because:    An empty or foreign input set cannot establish this mismatch's footage.
                 JsonElement jobWindows = job.GetProperty("windowIds");
                 Assert.NotEqual(JsonValueKind.Null, jobWindows.ValueKind);
                 var ownedWindows = new List<string>();
@@ -583,7 +548,6 @@ namespace Mega.Tests.ProductGoals
                     Assert.Contains(windowIds[0].GetString(), ownedWindows);
                 }
 
-                //◆ One indexed video artifact, qualified by the one MP4 layout rule and bound to that output.
                 List<JsonElement> outputs = Roles(answer, "VideoOutput");
                 Assert.Single(outputs);
                 JsonElement artifact = outputs[0].GetProperty("artifact");
@@ -593,9 +557,9 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(output.GetProperty("artifactId").GetString(),
                     artifact.GetProperty("artifactId").GetString());
 
-                //◆ The finished file itself: its recorded length is the file's own length and its first box is a
-                //◆ real container header, read from this execution's own relative path. Nothing is fabricated and
-                //◆ no length is inferred from the record alone.
+                //◆ Scope:
+                //◆   Owns:       On-disk size and container header from the artifact's own recorded path and binding.
+                //◆   Excludes:   Independent decode or playback proof.
                 string relativePath = artifact.GetProperty("relativePath").GetString();
                 Assert.False(string.IsNullOrEmpty(relativePath));
                 Assert.False(Path.IsPathRooted(relativePath), "an artifact path is relative: " + relativePath);
@@ -608,17 +572,14 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(bytes.Length > 12, "the encoded output is too small to carry a container");
                 Assert.Equal("ftyp", Encoding.ASCII.GetString(bytes, 4, 4));
 
-                //◆ No stills were obliged here, so none may be presented.
                 Assert.Empty(Roles(answer, "AdmittedStill"));
 
-                //◆ Owned cleanup after that verified completion: the temporary frames this job consumed are gone.
                 string frames = Path.Combine(runnerCase.DataRoot, executionId.ToLowerInvariant(), "frames");
                 Assert.Empty(Directory.Exists(frames)
                     ? Directory.GetFiles(frames, "frame-*.jpg") : new string[0]);
             }
         }
 
-        //◆ A seeded field reads back empty after the real fixture clear, and the next row still passes.
         [Fact]
         public void StockRunnerScript_ClearsASeededFieldThroughThePfbnMember_AndReadsItBackEmpty()
         {
@@ -667,7 +628,6 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(hostExits[0].Pid, hostExits[1].Pid);
             Assert.Equal(hostExits[0].Created, hostExits[1].Created);
 
-            //◆ A complete record of this execution has exactly one settled seed row and one settled clear row.
             Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
             CommandRun locate = runnerCase.Command(environment, "--mega-review", "locate", "--test", "ct-script-1",
                 "--format", "json");
@@ -764,17 +724,14 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("Succeeded", command.GetProperty("result").GetProperty("kind").GetString());
         }
 
-        //◆ Two real stock Slim constructions on the same owned data/deployment route, sharing one testName, run
-        //◆  one after the other: the runtime's own Activate refuses a second execution while an earlier one on
-        //◆  the same runner scope is not yet settled (PredecessorUnsettled, confirmed by a real run), so this
-        //◆  proof fully ends and retires the first before the second is made, which is also what "normal
-        //◆  End/cleanup both" actually asks for; it is not a claim that two Mega executions may be open at once.
-        //◆  BindInvocation derives ExecutionIdentity from the invocation token alone, never from testName, so the
-        //◆  fresh per-construction token this entry's two-arg constructor draws keeps the two bindings distinct
-        //◆  although their label is identical. The existing Test-only public lookup (locate by --test alone, no
-        //◆  --run/--attempt) returns both occurrences under that one exact label, with no invented run or
-        //◆  attempt id anywhere in either binding. The second "make" reuses the one instance name, the same
-        //◆  stock Slim rebind every other case here already relies on.
+        //◆ Scope:
+        //◆   Owns:       Two serial stock constructions with one exact testName. End and retire the first before the
+        //◆               second. Locate both distinct bindings by Test alone with Run and Attempt absent.
+        //◆   Excludes:   Concurrent activation of two fixtures or deriving invocation identity from the shared label.
+        //◇ Reason:
+        //◇   Choice:     Reuse the instance name for the second make and keep one literal testName.
+        //◇   Because:    Separate invocations must derive distinct bindings under ordinary stock rebind while remaining
+        //◇               findable by the same external reference.
         [Fact]
         public void StockRunnerScript_TwoConstructionsSharingOneTestName_BindDistinctExecutionsBothLocatedByThatLabel()
         {
@@ -828,9 +785,9 @@ namespace Mega.Tests.ProductGoals
             Assert.Contains(secondExecutionId, locatedExecutionIds, StringComparer.OrdinalIgnoreCase);
         }
 
-        //◆ browser and testName are checked before Execution ever sees a call, so an unsupported browser or an
-        //◆  empty testName both refuse with nothing sent: the runner's own Job never gains a second member, since
-        //◆  no native start is attempted for either construction.
+        //◆ Scope:
+        //◆   Owns:       Unsupported browser and empty test-name refusal with no runtime or browser child observed.
+        //◆   Excludes:   Direct observation of private root-acquisition order.
         [Fact]
         public void StockRunnerScript_RefusesConstructionBeforeAnyNativeStart_ForAnUnsupportedBrowserAndAnEmptyTestName()
         {
@@ -852,18 +809,11 @@ namespace Mega.Tests.ProductGoals
                 m => string.Equals(m.Image, PinnedBrowserImage.Image, StringComparison.OrdinalIgnoreCase));
         }
 
-        //◆ A real controlled failure after a native start was actually sent (the deployment's own derived host
-        //◆  image is genuinely absent, WithoutHostPackage), reusing the same controlled route the no-arg
-        //◆  constructor's own begin-failure case already establishes. What this proves: the primary
-        //◆  StartOwnedRuntime refusal reaches the caller unchanged, no host or browser process is ever observed,
-        //◆  and the failed attempt leaves nothing located.
-        //◆ What this does NOT prove, traced not assumed: StartOwnedRuntime's own failure branch
-        //◆  (Component.Protocol___FixtureEndpoint.cs) already calls _channel.Close/_launch.Retire itself and
-        //◆  discards their result before returning Failed, so the constructor's later Execution.Retire call
-        //◆  closes/retires an already-closed channel and an already-retired launch, which answer Retired again
-        //◆  by idempotence either way. The thrown message carries no owed suffix identically whether the
-        //◆  constructor's own Retire-once branch ran at all or were deleted outright; this case cannot
-        //◆  discriminate that branch or a genuine Owed outcome, and does not claim to.
+        //◆ Scope:
+        //◆   Owns:       The absent sibling image produces the primary StartOwnedRuntime refusal, no host or browser is
+        //◆               observed, and the failed attempt is absent from public lookup.
+        //◆   Excludes:   Constructor-specific Retire or a genuine Owed answer. The endpoint's failed Start already
+        //◆               closes/retires; a later idempotent Retire can leave the same observable outcome.
         [Fact]
         public void StockRunnerScript_FailedConstructionAfterANativeStart_PreservesThePrimaryStartRefusalWithNoHostLaunchedAndNothingLocated()
         {
@@ -884,9 +834,9 @@ namespace Mega.Tests.ProductGoals
             Assert.DoesNotContain(observed.Members,
                 m => string.Equals(m.Image, PinnedBrowserImage.Image, StringComparison.OrdinalIgnoreCase));
 
-            //◆ WithoutHostPackage deploys no review/runtime EXE of its own, so this reads the one this test
-            //◆  assembly's own build output always carries (ShippingRuntimeCommand.ExecutablePath), pointed at
-            //◆  the failed case's own MEGA_DATA_ROOT through its unchanged environment.
+            //◇ Reason:
+            //◇   Choice:     Run the build output's review executable over the absent-host case's exact data root.
+            //◇   Because:    WithoutHostPackage stages no review executable of its own.
             CommandRun locate = RunReviewTool(environment, "--mega-review", "locate", "--test", TestName,
                 "--max-items", "10", "--max-bytes", "1048576", "--format", "json");
             Assert.True(locate.Launch.NormalCompletion && locate.Launch.SingleProcess, locate.Describe());
@@ -895,8 +845,6 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(0, document.RootElement.GetProperty("answer").GetProperty("items").GetArrayLength());
         }
 
-        //◆ Runs the one always-present review EXE this test assembly's own build output carries, against the
-        //◆  given environment, independent of any StockRunnerCase deployment (WithoutHostPackage has none).
         private static CommandRun RunReviewTool(IDictionary<string, string> environment, params string[] arguments)
         {
             string root = Path.GetTempPath().TrimEnd('\\');
@@ -908,8 +856,10 @@ namespace Mega.Tests.ProductGoals
             return new CommandRun(result, File.ReadAllText(stdout), File.ReadAllText(stderr));
         }
 
-        //◆ The whole message of the ArgumentException a Slim exception answer carries (FitSharp prints
-        //◆  "<type>: <message>" then the stack on the next line); null for any other answer.
+        //◇ Assumption:
+        //◇   Source:     Pinned FitSharp exception rendering.
+        //◇   Fact:       The ArgumentException message precedes the stack. Other answers are not classified as its
+        //◇               throw.
         private static string Thrown(string answer)
         {
             const string Marker = "System.ArgumentException: ";
@@ -920,9 +870,9 @@ namespace Mega.Tests.ProductGoals
             return end < 0 ? text : text.Substring(0, end);
         }
 
-        //◆ This own-stage profile plus a Required FailureVideo for the class a failing verification elects:
-        //◆  ContinuationPermitted, whose trigger class is ContinuedFailure, so a BlockingFailure obligation
-        //◆  would match nothing and request no footage.
+        //◇ Reason:
+        //◇   Choice:     Declare Required FailureVideo for ContinuedFailure in this owned stage.
+        //◇   Because:    The verification mismatch is continuation-permitted and would not match BlockingFailure.
         private static string RequiredFailureVideoSettings(StockRunnerCase runnerCase)
         {
             var lines = new List<string>(StockRunnerCase.EvidenceSettings);
@@ -932,7 +882,6 @@ namespace Mega.Tests.ProductGoals
             return path;
         }
 
-        //◆ One named completeness item of a readiness answer, or a failure naming the source it was absent from.
         private static JsonElement CompletenessItem(JsonElement completeness, string source)
         {
             foreach (JsonElement item in completeness.GetProperty("items").EnumerateArray())
@@ -941,9 +890,6 @@ namespace Mega.Tests.ProductGoals
             return default(JsonElement);
         }
 
-        //◆ Whether an indexed row's own command attribution contains that exact public identity. Unread
-        //◆  attribution is null and carries nothing, so it never satisfies a link the caller requires, and a
-        //◆  partially written reference is compared on all three fields rather than on the admission alone.
         private static bool Attributed(JsonElement commands, string executionId, string admissionId,
             string sequence)
         {
@@ -958,8 +904,6 @@ namespace Mega.Tests.ProductGoals
             return false;
         }
 
-        //◆ Every indexed row of a rows answer carrying that role, in the answer's own order. An answer with no
-        //◆  index at all throws here rather than reading as an empty set, so a missing index cannot pass.
         private static List<JsonElement> Roles(JsonElement answer, string role)
         {
             var found = new List<JsonElement>();
@@ -968,8 +912,6 @@ namespace Mega.Tests.ProductGoals
             return found;
         }
 
-        //◆ One parsed "host-exit <pid> <created> <waited> <standing> <exitCode> <reason>" SlimSteps report
-        //◆  line; SlimRun's own constructor does not parse this kind. A "~" field decodes to null like any other.
         private sealed class HostExit
         {
             internal string Pid;

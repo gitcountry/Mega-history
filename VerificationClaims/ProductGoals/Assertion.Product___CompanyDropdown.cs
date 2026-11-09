@@ -1,4 +1,4 @@
-//◆ Proves company option selection, strict duplicate stop, and clean progress in a fresh execution.
+//◆ Scope:        Proves company option selection, strict duplicate stop, and clean progress in a fresh execution.
 //◆ Best-known arts: real producer-consumer testing; independent application success and failure oracles.
 //◇ Minimal sufficiency: one local listbox page and the existing owned stock-runner mechanics.
 using System;
@@ -16,8 +16,11 @@ namespace Mega.Tests.ProductGoals
         private const string Void = "/__VOID__/";
         private const string PassedRow = "Passed: ";
 
-        //◆ Each actual click handler records its own option text in #chosen, independently of the locator.
-        //◆ A duplicate stops the current execution; progress is proved through a separately owned runner.
+        //◇ Reason:
+        //◇   Choice:     Record actual clicked option text in the page, then finish a separate runner after a duplicate
+        //◇               stop.
+        //◇   Because:    The page is an oracle independent of locator construction. A clean owned runner checks healthy
+        //◇               progress after the stopped course.
         [Fact]
         public void CompanyDropdown_ClicksFullPartialAndNoPauseValues_StopsOnDuplicate_AndLetsANewExecutionProceed()
         {
@@ -28,27 +31,27 @@ namespace Mega.Tests.ProductGoals
             SlimRun run = fixture.Run(
                 StockRunnerCase.Step("make", "chromenogui", testName),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", "Dropdown", "1", "Session", "EstablishSession", page),
-                //◆ Full value: mixed case, and the DOM side carries extra/edge whitespace normalize-space
-                //◆  must collapse; the authored value itself carries none, so this also proves the fold is
-                //◆  symmetric rather than one side being pre-normalized by this unit.
+                //◇ Reason:
+                //◇   Choice:     Use mixed case and extra DOM whitespace with a simple authored value.
+                //◇   Because:    The live match must handle DOM normalization and folding while preserving the authored
+                //◇               input.
                 StockRunnerCase.Step("call", "HDropDownClickOnValue", "ReGULar HOurs"),
                 StockRunnerCase.Step("call", "HGetElementAttributeAndAttributeName", "#chosen", "textContent"),
-                //◆ Partial value: a case-insensitive substring of a longer DOM text.
                 StockRunnerCase.Step("call", "HDropDownClickOnPartialValue", "overtime-9"),
                 StockRunnerCase.Step("call", "HGetElementAttributeAndAttributeName", "#chosen", "textContent"),
-                //◆ A real apostrophe in the authored value, reaching the live DOM unescaped and unstripped.
                 StockRunnerCase.Step("call", "HDropDownClickOnValue", "o'brien rate"),
                 StockRunnerCase.Step("call", "HGetElementAttributeAndAttributeName", "#chosen", "textContent"),
-                //◆ Both quote characters in one value require the literal-concatenation path.
+                //◇ Reason:
+                //◇   Choice:     Put both quote characters in one option value.
+                //◇   Because:    It exercises the literal-concatenation path with real DOM text.
                 StockRunnerCase.Step("call", "HDropDownClickOnValue", "say \"hi\" o'brien rate"),
                 StockRunnerCase.Step("call", "HGetElementAttributeAndAttributeName", "#chosen", "textContent"),
-                //◆ NoBuiltInPause shares the exact full-value mapping.
                 StockRunnerCase.Step("call", "HDropDownClickOnValueNoBuiltInPause", "totally unique option"),
                 StockRunnerCase.Step("call", "HGetElementAttributeAndAttributeName", "#chosen", "textContent"),
-                //◆ The genuine duplicate: two real li's fold to the same text under one widget. Strict live
-                //◆  uniqueness must refuse BEFORE any click, never silently take the first of the two.
+                //◇ Reason:
+                //◇   Choice:     Render two actual options that fold to the same text.
+                //◇   Because:    A strict locator must refuse before either click rather than selecting the first.
                 StockRunnerCase.Step("call", "HDropDownClickOnValue", "duplicate option"),
-                //◆ After a blocking failure neither a read nor a further effect is admitted.
                 StockRunnerCase.Step("call", "HGetElementAttributeAndAttributeName", "#chosen", "textContent"),
                 StockRunnerCase.Step("call", "HDropDownClickOnValue", "final unique choice"),
                 StockRunnerCase.Step("call", "EndExecution"),
@@ -104,7 +107,9 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("Released: Succeeded", fresh.Answers[5]);
         }
 
-        //◆ Exact and partial check the open menu. The negative checks observe once; the final read detects a click.
+        //◇ Reason:
+        //◇   Choice:     Read the page after exact, partial and one-observation negative checks.
+        //◇   Because:    An accidental click would change the independent chosen display.
         [Fact]
         public void CompanyDropdownPresence_DistinguishesExactFromPartialAndRealZero_WithNoClickEffectAndNormalDrain()
         {
@@ -143,7 +148,6 @@ namespace Mega.Tests.ProductGoals
             AssertPresenceRow(commands, "HDropDownElementIsDisplayingByPartialValue", "nonexistent-xyz", false, singleObservation: true);
         }
 
-        //◆ The one settled row naming this exact command and value (its own second raw cell).
         private static void AssertPresenceRow(List<JsonElement> commands, string command, string value, bool matched,
             bool singleObservation)
         {

@@ -1,4 +1,4 @@
-//◆ One exact unconfirmed Commands payload and pure decision, plus the result of a rare exact command lookup.
+//◆ Scope:        Carries an exact pending Commands payload and decision, diagnostic row and exact lookup result.
 using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
@@ -36,9 +36,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             Handoff = handoff;
             Decision = decision;
         }
-        //◆ The original browser loss sequence this retained write observes, or 0 when it observes no loss. It
-        //◆ travels with the payload so the acknowledgement that finally accepts this exact write is what moves
-        //◆ that loss's cursor, however many unknown replies came first.
+        //◆ Meaning:
+        //◆   From:       A nonzero BoundarySequence.
+        //◆   Warrants:   This retained write observes that original loss. Its eventual acceptance advances only that
+        //◆               loss's cursor.
         internal long BoundarySequence { get; }
         internal PendingCommandKind Kind { get; }
         internal ActivationSnapshot Activation { get; }
@@ -54,12 +55,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         internal ExecutionDecision Decision { get; }
     }
 
-    //◆ One exact unacknowledged Evidence row of this owner's optional diagnostics course: either a session
-    //◆ diagnostics batch (Payload) or the one gap disclosing an unestablished observer reading (Gap); exactly
-    //◆ one of the two is set. It carries no command attribution and must never occupy the mandatory Commands
-    //◆ commit slot nor borrow its BoundarySequence acknowledgement.
-    //◇ Deliberately beside PendingCommandCommit in its own slot: these events are optional Evidence-stream
-    //◇  activity, and both forms settle through the one acknowledgement rule without a second queue or course.
+    //◆ Scope:
+    //◆   Owns:       One exact unacknowledged optional Evidence row, either a diagnostics payload or the
+    //◆               unknown-collection gap. Both settle by the same acknowledgement rule.
+    //◆   Excludes:   Command attribution, the mandatory Commands slot and its BoundarySequence acknowledgement.
     internal sealed class PendingSessionDiagnostics
     {
         internal PendingSessionDiagnostics(UnassignedDiagnostics payload, long lastSequence)
@@ -68,18 +67,21 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         { Gap = gap; }
         internal UnassignedDiagnostics Payload { get; }
         internal GapFact Gap { get; }
-        //◆ The highest producer sequence inside Payload, or 0 when this row carries no event at all and so
-        //◆ acknowledges no span: a counter-only coverage disclosure and a gap must never move the cursor.
+        //◆ Meaning:
+        //◆   From:       The highest sequence in Payload or zero.
+        //◆   Warrants:   A positive value acknowledges that producer span. Counter-only coverage and a gap do not
+        //◆               advance the cursor.
         internal long LastSequence { get; }
     }
 
-    //◆ The browser observer's own collection coverage at one reading: its running totals, whether those totals
-    //◆ are exact, how many callbacks were still acting then, and the collection standing of the span.
-    //◆ These are observer-wide cumulative values, never counts owned by any one session, and CallbacksActing is
-    //◆  a live gauge rather than a total. Two readings are never added together.
-    //◇ Deliberately only these six values. It is retained as the last acknowledged coverage so an unchanged
-    //◇  reading writes nothing, and retaining the batch's events for that purpose would hold a megabyte of
-    //◇  console text alive to answer a question about five numbers.
+    //◆ Meaning:
+    //◆   From:       One browser diagnostics coverage reading.
+    //◆   Warrants:   Observer-wide totals with their exactness and collection standing. CallbacksActing is a live
+    //◆               gauge.
+    //◆   Excludes:   Per-session totals or adding readings together.
+    //◇ Reason:
+    //◇   Choice:     Keep six values from the last acknowledged coverage.
+    //◇   Because:    They detect unchanged coverage without retaining diagnostic event text.
     internal sealed class SessionDiagnosticsCoverage
     {
         internal SessionDiagnosticsCoverage(DiagnosticsCollection collection, long received, long dropped,

@@ -1,4 +1,4 @@
-//◆ Own paced shutdown observations and the join of the process root's actual activities.
+//◆ Scope:        Paces shutdown observations and joins the process root's actual activities.
 //◆ Best-known arts: structured resource lifetime; supplied time.
 //◇ Minimal sufficiency: a fixed concrete owner list has no per-resource wrapper, registry or background watcher.
 using System;
@@ -18,7 +18,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     internal sealed class ProcessExit : IProcessExit
     {
-        //◆ Fixed retirement-poll pace; not a configured setting, only this Lifetime's own anti-spin choice.
+        //◇ Reason:
+        //◇   Choice:     Fixed retirement polling pace.
+        //◇   Because:    It prevents spinning between observations and is separate from each configured attempt budget.
         private const int PaceMilliseconds = 20;
 
         private readonly IScriptServer _server;
@@ -28,15 +30,14 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private readonly IVideoRetirement _video;
         private readonly IQualificationRetirement _qualification;
         private readonly IKickRetirement _kick;
-        //◆ Not a registry, one named field: the dispatcher's own Run/Waiter exclusion handles, given back only
-        //◆  through this call. A root that reaches the dispatcher but never this leaves that place held for
-        //◆  its whole process lifetime, queuing or Coalescing every other worker behind it.
+        //◆ Scope:        Observes retirement of the dispatcher's own Run and Waiter exclusion handles. Those places
+        //◆               stay held until the dispatcher gives them back.
         private readonly IWorkDispatchRetirement _dispatchRetirement;
         private readonly IRecovery _recovery;
         private readonly IOwnedProcessesRetirement _processes;
-        //◆ Three direct parameters, not ImmutableArray<IReviewRetirement>: MEGA016's received-capability check is
-        //◆  type-level and does not unwrap a generic collection's element type, so a wrapped array parameter
-        //◆  never covers its element interface (verified by a guard-rejected build).
+        //◇ Reason:
+        //◇   Choice:     Three direct review retirement parameters.
+        //◇   Because:    MEGA016 checks received capability types without unwrapping generic collections.
         private readonly IReviewRetirement _reviewRetirement;
         private readonly IReviewRetirement _locateRetirement;
         private readonly IReviewRetirement _waitRetirement;
@@ -75,20 +76,13 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             _observationBudget = observationBudget;
         }
 
-        //◆ Only the owners this root actually constructed (non-null) are polled; a missing owner needs no
-        //◆  retirement. Each pass gives every still-owed owner one fresh bounded attempt of the same configured
-        //◆  budget, paced by a fixed sleep, and never returns while any remains Owed.
-        //◆ Each owner's attempt is stamped immediately before its own call, as its own distinct operation with
-        //◆  its own configured bound -- never an extension of another owner's spent cut. So a qualifier, record
-        //◆  course or process ledger that consumes its whole budget and still answers Owed cannot steal budget
-        //◆  from a later owner, which closes on its own pass however stuck an earlier one is.
-        //◆ Order: while a constructed server is still Owed, ONLY the server is observed. Its siblings are the
-        //◆  ones the execution it is serving still uses, so retiring them first would tear down a live
-        //◆  execution. A served server answers Owed without closing anything and retires its own Run and
-        //◆  connection itself once its admission is actually closed (RuntimeChannelServer.Retire), so sibling
-        //◆  cleanup is correct only after the server itself reports Retired. An unused or refused admission
-        //◆  closes atomically on the first attempt, so a startup refusal still joins its setup resources in
-        //◆  that same pass rather than waiting for a peer that will never arrive.
+        //◆ Duty:
+        //◆   Actor:      Process exit.
+        //◆   Do:         Poll each constructed owner until joined. While the server owes retirement, observe only the
+        //◆               server so the execution retains its siblings. After its admission closes the server joins its
+        //◆               connection and run control.
+        //◆ Invariant:    Retirement answers depend on observed joins, including when startup refused or no peer was
+        //◆               admitted.
         public void AwaitRetired() => AwaitRetirement(false);
 
         public bool AwaitWorkerRetirementFailure() => AwaitRetirement(true);
@@ -171,9 +165,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     if (_kick.Retire(Attempt(), none).Status == KickRetireStatus.Retired) kickDone = true;
                     else allDone = false;
                 }
-                //◆ Before Recovery, because the dispatcher is the caller that drives it: giving its exclusion
-                //◆  back first means no pass can be taken while the courses Recovery still holds are closing.
-                //◆  Owed here is unfinished native custody and keeps this loop asking, never a handed-back place.
+                //◆ Duty:
+                //◆   Actor:      Process exit.
+                //◆   Do:         Attempt dispatcher retirement before Recovery to close its pass route. Keep polling
+                //◆               when the dispatcher still owes native custody.
                 if (!dispatchDone)
                 {
                     if (_dispatchRetirement.Retire(Attempt(), none).Status == ReaderCloseStatus.Retired) dispatchDone = true;
@@ -232,9 +227,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             }
         }
 
-        //◆ One owner's own attempt: the configured retirement budget, stamped where that operation actually
-        //◆ begins. It is read once per call site per pass, so no owner inherits time another owner spent, and
-        //◆ no owner's own cut is recomputed or extended while its attempt is still acting.
+        //◆ Invariant:    Each attempt starts immediately before its owner's call with the full configured retirement
+        //◆               budget. A prior owner's elapsed time cannot spend it, and no acting attempt is restamped.
         private MonotonicCut Attempt()
         {
             return new MonotonicCut(_time.GetTimestamp(), _observationBudget);

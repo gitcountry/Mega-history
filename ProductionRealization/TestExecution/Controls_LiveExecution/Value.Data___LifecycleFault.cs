@@ -1,4 +1,4 @@
-//◆ Keep the last observed lifecycle fault category, step and time without inferring process death.
+//◆ Scope:        Carries the last observed lifecycle fault category, step and time without inferring process death.
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 
 namespace Mega.TestExecution.Controls_LiveExecution

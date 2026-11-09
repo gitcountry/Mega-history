@@ -1,4 +1,4 @@
-//◆ Returns one settings snapshot, records its cut/token and stimulates after the read returns.
+//◆ Scope:        Returns one settings snapshot, records its cut/token and stimulates after the read returns.
 //◆ Best-known arts: coherent file-port substitute; post-return fault injection.
 //◇ Minimal sufficiency: no file I/O or deployment simulation.
 using System;
@@ -8,8 +8,7 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_DeployedSet
 
 namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_DeployedSettingsFile
 {
-    //◆ the stimulus only moves logical time or cancels after the read returned; it never chooses the
-    //◆  read's answer, so a case places a lapse or a withdrawal exactly between the read and the classification.
+    //◆ Invariant:    The stimulus advances time or cancels after the selected read result without changing that result.
     internal sealed class ScriptedSettingsFile : ISettingsFile
     {
         private readonly SettingsSnapshot _snapshot;

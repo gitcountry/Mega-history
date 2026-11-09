@@ -1,4 +1,4 @@
-//◆ Maps the PFBN-spelled fixture calls this slice supports onto the same runner-scoped row boundary.
+//◆ Scope:        Maps the PFBN-spelled fixture calls this slice supports onto the same runner-scoped row boundary.
 //◆ Best-known arts: anti-corruption layer at the pinned external surface; one typed route per outward call.
 //◇ Minimal sufficiency: existing rows on the existing port; no second fixture, bootstrap or vocabulary owner.
 using System;
@@ -9,38 +9,36 @@ using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
 
 namespace Mega.Automation.RunnerIntegration
 {
-    //◆ The company's own PFBN member spellings, on the one fixture object FitNesse already binds. Each runs the
-    //◆  same IScriptExecution row port, under the same budgets, bootstrap, session and host identity as the
-    //◆  packed row member. Actions require Passed. Predicates may return false for a settled continuing failure.
-    //◆ These are development spellings of the measured calls, not a commissioned PFBN compatibility claim: no
-    //◆  other company member, overload or argument form is offered, and none is inferred from one of these.
+    //◆ Scope:
+    //◆   Owns:       The measured company spellings on the same fixture, row port, budgets, bootstrap, session and host
+    //◆               as packed rows.
+    //◆   Excludes:   Commissioned PFBN compatibility or any unlisted member, overload or argument form.
     public sealed partial class Mega
     {
         private const string PfbnRefused = "Mega PFBN row refused: ";
-        //◆ The index of the one row a single PFBN call translates to, which is call-local and always 0: a direct
-        //◆  method call receives no page line number, so this is NOT the caller's FitNesse page coordinate and no
-        //◆  consumer may read it as one. The page and the group stay absent for the same reason, rather than being
-        //◆  invented.
-        //◆ It is no part of any identity: each call's request id is the one the channel mints for it and each
-        //◆  admitted command takes its own reserved sequence, so repeated calls are distinct commands with distinct
-        //◆  results and an exact re-ask of one request id stays the idempotent re-ask it already is. No row
-        //◆  counter, call ordinal or other locator is kept here.
+        //◆ Meaning:
+        //◆   From:       The zero row index supplied by a direct PFBN call.
+        //◆   Warrants:   This is the index within that one call. Page and group are absent. Each channel request and
+        //◆               admitted sequence has its own identity.
+        //◆   Excludes:   A FitNesse page coordinate, call ordinal or execution identity. An exact request-ID re-ask
+        //◆               retains its existing idempotency.
         private const int UnnumberedRow = 0;
         private const string SupportedConstructionBrowser = "chromenogui";
         private const string UnsupportedConstructionBrowser = "Mega construction refused: only " + SupportedConstructionBrowser + " is supported, not ";
         private const string EmptyConstructionTestName = "Mega construction refused: testName is empty.";
 
-        //◆ A second, eager-activation constructor on the same partial class. browser must be exactly
-        //◆  "chromenogui"; testName must be nonempty and crosses unchanged as scriptIdentity, which Terms
-        //◆  carries into ExternalReferences.Test (Run/Attempt stay absent) -- the caller's own exact label, never
-        //◆  coerced or normalized. Both are checked by Validated, before the shared bootstrap constructor touches
-        //◆  Root.Value, so a bad call never acquires or freezes the runner deployment. Begin then runs eagerly,
-        //◆  before any script row, reusing the existing Began/Terms with a fresh IFixtureRandomness.NewInvocationId
-        //◆  as scriptInvocationIdentity. A refusal before any native start (Validated's checks, or a Terms
-        //◆  refusal) throws that refusal alone. Once a native start was sent (_started true) and the begin still
-        //◆  failed, the existing Retire runs once, DoTable's own pattern: the primary failure is preserved and an
-        //◆  owed or failed retirement is appended, never replacing it, because no caller receives this object to
-        //◆  retire it itself.
+        //◆ Precondition:
+        //◆   Requires:   browser is exactly chromenogui and testName is nonempty.
+        //◆   By:         Validated before the shared bootstrap reads Root.Value.
+        //◆ Duty:
+        //◆   Actor:      PFBN constructor.
+        //◆   Do:         Begin eagerly before any script row. Draw a fresh invocation identity and carry testName
+        //◆               unchanged as scriptIdentity and ExternalReferences.Test, with Run and Attempt absent.
+        //◆ Duty:
+        //◆   When:       Construction fails after sending Start.
+        //◆   Actor:      PFBN constructor.
+        //◆   Do:         Retire once because no caller receives the object. Keep the primary failure and append a
+        //◆               non-Retired answer. A refusal before Start throws its original reason.
         public Mega(string browser, string testName) : this(Validated(browser, testName))
         {
             string invocationId = _randomness.NewInvocationId();
@@ -55,9 +53,6 @@ namespace Mega.Automation.RunnerIntegration
             throw new ArgumentException(owed == null ? refusal : refusal + "; " + owed);
         }
 
-        //◆ browser/testName checked here, strictly before Root.Value is read: a bad call throws with nothing
-        //◆  acquired, so it never triggers or freezes the runner's first deployment acquisition. Returns the
-        //◆  same Root.Value the no-arg constructor reads, for the one shared bootstrap constructor to use.
         private static RootOrRefusal Validated(string browser, string testName)
         {
             if (browser != SupportedConstructionBrowser) throw new ArgumentException(UnsupportedConstructionBrowser + browser);
@@ -65,8 +60,10 @@ namespace Mega.Automation.RunnerIntegration
             return Root.Value;
         }
 
-        //◆ These company calls cross as their exact spelling and raw arguments. The fixture-serving
-        //◆ vocabulary owns their validation, locator mapping, and the bounded login course.
+        //◆ Duty:
+        //◆   Actor:      PFBN entry.
+        //◆   Do:         Forward company calls under their exact spellings with their raw arguments. The vocabulary
+        //◆               owns company validation, target mapping and the bounded login course.
         public void LoginWithWebAddressClientNameUserNamePassword(string webAddress, string clientName,
             string userName, string password)
         {
@@ -84,8 +81,6 @@ namespace Mega.Automation.RunnerIntegration
             SubmitCompany(ImmutableArray.Create("HWidgetElementIdentifiedBySetText", pageName, type, identifier, text));
         }
 
-        //◆ Same company target forwarding as HWidgetElementIdentifiedBySetText, with no text cell: the
-        //◆  fixture-serving vocabulary routes this to the already-owned strict ReplaceText with an empty value.
         public void HWidgetElementIdentifiedByClearText(string pageName, string type, string identifier)
         {
             SubmitCompany(ImmutableArray.Create("HWidgetElementIdentifiedByClearText", pageName, type, identifier));
@@ -101,16 +96,20 @@ namespace Mega.Automation.RunnerIntegration
             SubmitWait(ImmutableArray.Create("HWaitForWidgetElementIdentifiedByGoneWithTimeout", pageName, type, identifier, seconds));
         }
 
-        //◆ Close ends the active UI session. EndExecution remains the explicit execution boundary.
-        //◇ The legacy elapsed-time return is replaced by the recorded command timings.
+        //◆ Scope:
+        //◆   Owns:       Ending the active UI session.
+        //◆   Excludes:   Ending the execution, which is explicit through EndExecution.
+        //◇ Reason:
+        //◇   Choice:     Report command timings through the record.
+        //◇   Because:    The PFBN Close method carries no legacy elapsed-time return.
         public void Close()
         {
             SubmitCompany(ImmutableArray.Create("Close"));
         }
 
-        //◆ These three cross as their exact spelling and one raw value. The fixture-serving vocabulary owns
-        //◆  arity/validation and the dropdown locator mapping; NoBuiltInPause shares ClickOnValue's own
-        //◆  mapping there. Index, multi-value and double-click spellings are not offered by this entry.
+        //◆ Scope:
+        //◆   Owns:       The three exact dropdown click spellings, each with one raw value.
+        //◆   Excludes:   Index, multi-value and double-click forms. The vocabulary owns target mapping and validation.
         public void HDropDownClickOnValue(string value)
         {
             SubmitCompany(ImmutableArray.Create("HDropDownClickOnValue", value));
@@ -203,8 +202,10 @@ namespace Mega.Automation.RunnerIntegration
             if (answer.Status != ScriptRowStatus.Passed) throw new ArgumentException(answer.Message);
         }
 
-        //◆ A genuine Neutral is this wait's own legitimate outcome, not a failure; every other
-        //◆  status still throws, and the existing stop latch in SubmitRawRow still applies.
+        //◆ Meaning:
+        //◆   From:       A typed Passed or Neutral wait answer.
+        //◆   Warrants:   The wait returns normally. Every other status throws. The shared fixture row latch still
+        //◆               governs subsequent dispatch.
         private void SubmitWait(ImmutableArray<string> cells)
         {
             ScriptRowAnswer answer = SubmitRawRow(cells);
@@ -219,19 +220,21 @@ namespace Mega.Automation.RunnerIntegration
                 CancellationToken.None);
         }
 
-        //◆ Reads one named property of the one element the CSS selector resolves, and returns that read's own
-        //◆  value from its accepted fact: the exact observed text, the empty string when that is what was there,
-        //◆  or null for a DOM attribute the element does not set. "textContent", "value" and "childElementCount"
-        //◆  name their own reads; every other spelling is the DOM attribute of exactly that name.
-        //◆ A read the runtime did not establish -- an element that is not there, an ambiguous selector, an
-        //◆  unsupported target or an unreadable page -- throws with that row's message and returns no value, so a
-        //◆  null is never an unestablished read. The script stops only where the runtime's own continuation says
-        //◆  Stop, through the existing row latch; this member raises no stop of its own.
-        //◆ Caller duty, not a guarantee: this value is not a Mega assertion. A native Slim check compares the
-        //◆  returned cell after this call has already succeeded, so a mismatch there is the framework's own red
-        //◆  while this read truthfully succeeded, and Mega's promised failure capture does not fire for it. Use
-        //◆  Mega's own expected-value verification where that capture is required, and this member for reading a
-        //◆  symbol or datum. Nothing here parses, caches or revisits the framework's later comparison.
+        //◆ Meaning:
+        //◆   From:       A Passed property read for one element selected by CSS.
+        //◆   Warrants:   Return the exact observed value, including empty text, or null for an unset DOM attribute.
+        //◆               textContent, value and childElementCount select their named reads. Other spellings select
+        //◆               exact DOM attribute names.
+        //◆   Excludes:   A verdict on Slim's later comparison or a value for an unestablished read.
+        //◆ Duty:
+        //◆   Actor:      PFBN entry.
+        //◆   Do:         Throw the row's message for an unsuccessful read. Apply the shared endpoint's continuation and
+        //◆               the entry's own invalid-argument refusal.
+        //◆ Duty:
+        //◆   When:       A value mismatch must drive Mega's failure evidence.
+        //◆   Actor:      Caller.
+        //◆   Do:         Use Mega's expected-value verification. A native Slim check compares this read's returned cell
+        //◆               after Mega has answered.
         public string HGetElementAttributeAndAttributeName(string cssSelector, string attributeName)
         {
             if (_rowsRefused) throw new ArgumentException(RowsStopped);
@@ -243,11 +246,14 @@ namespace Mega.Automation.RunnerIntegration
             return answer.ObservedValue;
         }
 
-        //◆ Zero sets the execution's verification point, which leaves the operation budget and its winning source
-        //◆  exactly as they stand; any other whole number of seconds is that operation timeout. The raw seconds
-        //◆  cell crosses unconverted (REQ-022); the vocabulary alone picks the typed intent and converts the
-        //◆  timeout, and the runtime alone judges its range, so a value outside the supported bounds is its
-        //◆  visible failure and never a silently clamped setting here.
+        //◆ Precondition:
+        //◆   Requires:   A nonempty ASCII decimal cell for nonnegative whole seconds within Int32.
+        //◆   By:         PFBN entry before dispatch.
+        //◆ Duty:
+        //◆   Actor:      PFBN entry and vocabulary.
+        //◆   Do:         Forward the original cell unchanged (REQ-022). Map zero to the verification point without
+        //◆               changing the budget or its source. Map another representable value to an operation timeout for
+        //◆               runtime range admission.
         public string HSetPollingTimeout(string seconds)
         {
             if (_rowsRefused) throw new ArgumentException(RowsStopped);
@@ -258,7 +264,7 @@ namespace Mega.Automation.RunnerIntegration
             return answer.Message;
         }
 
-        //◆ Restores the product's own default operation timeout and clears the verification point with it.
+        //◆ Invariant:    Reset restores the default operation timeout and clears the verification point.
         public string HResetPollingTimeout()
         {
             if (_rowsRefused) throw new ArgumentException(RowsStopped);
@@ -267,20 +273,17 @@ namespace Mega.Automation.RunnerIntegration
             return answer.Message;
         }
 
-        //◆ Verifies one named property of the one element the CSS selector resolves against one expected value.
-        //◆  The six spellings are the only comparisons offered: Equals, Contains, StartsWith and EqualsIgnoreCase
-        //◆  assert their comparison holds; NotEquals and NotContains assert the same comparison does not hold.
-        //◆  The expected value is literal text, so a caller supplies the text itself and this fixture reads no
-        //◆  pattern syntax; a runtime symbol the runner has already substituted arrives as that text.
-        //◆ Each returns true for Passed and false for a settled continuing failure.
-        //◆  A stopped, Refused, Expired or unestablished row throws with its own message.
-        //◆  EqualsIgnoreCase folds A-Z against a-z only.
-        //◆ Unlike the raw read above, these are Mega's own assertions: the mismatch is Mega's own settled failure
-        //◆  fact, which is what its failure-footage obligation is attached to. Use one of these where that capture
-        //◆  is required, and the raw read for reading a symbol or datum.
-        //◆ The property observed is the same closed alias set the raw read uses, and an attribute the element does
-        //◆  not set is observed as absent: it satisfies NEITHER polarity, so a negative check never passes on a
-        //◆  missing value. Comparing against the empty string is the one deliberate empty-value assertion.
+        //◆ Scope:
+        //◆   Owns:       One named property of the CSS-selected element and a literal expected value. Equals, Contains,
+        //◆               StartsWith and ASCII EqualsIgnoreCase assert their comparisons. NotEquals and NotContains
+        //◆               assert the corresponding inverse.
+        //◆   Excludes:   Pattern syntax. A substituted runtime symbol arrives as literal text.
+        //◆ Meaning:
+        //◆   From:       A typed verification row answer.
+        //◆   Warrants:   Passed returns true and a settled continuing failure returns false. A stopped, refused,
+        //◆               expired or unestablished row throws its own message.
+        //◆ Invariant:    A missing attribute satisfies neither polarity. An empty string is a supplied expected value.
+        //◆               Mega's own settled mismatch drives its failure-evidence obligation.
         public bool HVerifyElementAttributeEquals(string cssSelector, string attributeName, string expected)
         {
             return Verified("HVerifyElementAttributeEquals", cssSelector, attributeName, expected);
@@ -312,11 +315,9 @@ namespace Mega.Automation.RunnerIntegration
             return Verified("HVerifyElementAttributeNotContains", cssSelector, attributeName, expected);
         }
 
-        //◆ The one submission every verifying spelling above runs: the six differ only in which exact command
-        //◆  name crosses, so there is one argument check, one row form and one answer rule for all of them
-        //◆  rather than six; the vocabulary alone picks the comparator and polarity that name implies.
-        //◆ An absent expected value is refused here: a comparison needs its own value, and the empty string is
-        //◆  supplied as the empty string rather than as nothing.
+        //◆ Precondition:
+        //◆   Requires:   A supplied expected value. Empty text is a value.
+        //◆   By:         Verified refuses an absent expected value before sending.
         private bool Verified(string command, string cssSelector, string attributeName, string expected)
         {
             if (_rowsRefused) throw new ArgumentException(RowsStopped);
@@ -334,8 +335,10 @@ namespace Mega.Automation.RunnerIntegration
             throw new ArgumentException(answer.Message);
         }
 
-        //◆ Acts: this call's own arguments are wrong, so nothing is sent and every later row of this fixture is
-        //◆  refused locally, exactly as the packed row member's refusal stops the script.
+        //◆ Duty:
+        //◆   When:       Local PFBN argument refusal.
+        //◆   Actor:      PFBN entry.
+        //◆   Do:         Send nothing and refuse all later rows on this fixture before dispatch.
         private ArgumentException StopRowsAndRefuse(string cause)
         {
             _rowsRefused = true;

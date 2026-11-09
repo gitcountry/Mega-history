@@ -1,4 +1,4 @@
-//◆ The pure framing refusal and any dimensions actually declared by the bounded JPEG header.
+//◆ Scope:        The pure framing refusal and any dimensions actually declared by the bounded JPEG header.
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
 {
     public sealed class JpegFrameCheck

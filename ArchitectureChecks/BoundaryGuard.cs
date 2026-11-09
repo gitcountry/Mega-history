@@ -1,4 +1,4 @@
-//◆ Checks assembly ownership, received contracts and project boundaries.
+//◆ Scope:        Checks assembly ownership, received contracts and project boundaries.
 //◆ Best-known arts: information hiding; capability boundaries.
 //◇ Minimal sufficiency: compiler visibility handles ordinary access; this guard adds cross-assembly fences.
 using System;
@@ -13,13 +13,8 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace Mega.ArchitectureChecks
 {
-    //◆ Test roles, one per test arrangement: TestUnit is a unit's test assembly (Assertion.Unit), TestBox a box's
-    //◆ (Assertion.Box and Assertion.Pair); each other test role is one reserved arrangement (TestFacility:
-    //◆ TestFacilities).
     internal enum Role { SharedPrimitives, Api, Composition, Unit, Entry, TestBox, TestUnit, TestSharedPrimitives, TestCooperationGuarantees, TestProductGoals, TestProviderAssumptions, TestFacility, External, Unknown }
 
-    //◆ One assembly's place in the two governed levels: Box is "<Domain>/<Box>" for box, unit and test roles; Unit
-    //◆ names the unit.
     internal sealed class Place
     {
         internal Place(Role role, string box, string unit) { Role = role; Box = box; Unit = unit; }
@@ -31,22 +26,21 @@ namespace Mega.ArchitectureChecks
         public override string ToString() { return Role + (Box == null ? "" : " " + Box) + (Unit == null ? "" : "/" + Unit); }
     }
 
-    //◆ Every fact it uses is derived, never listed: a compilation's identity from its own source paths under the
-    //◆ skeleton source root, a referenced assembly's identity from its name (which this guard verified when that
-    //◆ assembly was compiled), and the dependency itself from the references the compiler actually received. It holds
-    //◆ no box, unit or edge list.
-    //◆ It covers only what C# visibility cannot express; privacy, cycles and missing references stay with the compiler.
+    //◆ Scope:
+    //◆   Owns:       Derived identities and references beyond ordinary C# visibility.
+    //◆   Excludes:   A registry of boxes, units or edges. Privacy and missing references stay with the compiler.
     [DiagnosticAnalyzer(LanguageNames.CSharp)]
     public sealed class BoundaryGuard : DiagnosticAnalyzer
     {
-        //◆ The one naming exception: FitNesse loads the fixture by this pinned assembly name.
+        //◇ Assumption:
+        //◇   Source:     FitNesse fixture loader.
+        //◇   Fact:       The fixture assembly must use the pinned exception name.
         private const string PinnedFixtureAssembly = "Mega.Automation.RunnerIntegration";
         private const string GuardAssembly = "Mega.ArchitectureChecks";
         private const string PinnedFixtureFolder = "TestRunnerIntegration/Exposes_FitSharpFixture";
 
-        //◆ Every rule is a hard boundary: NotConfigurable keeps NoWarn, rule sets, editorconfig severities, pragmas and
-        //◆ suppression attributes from turning it off. Disabling the guard altogether is refused by
-        //◆ Mega.Skeleton.targets.
+        //◆ Invariant:    Boundary diagnostics are NotConfigurable. The shared build refuses removal or suppression of
+        //◆               the guard.
         private static DiagnosticDescriptor Rule(string id, string title, string format)
         {
             return new DiagnosticDescriptor(id, title, format, "Mega.Boundary", DiagnosticSeverity.Error, isEnabledByDefault: true, customTags: WellKnownDiagnosticTags.NotConfigurable);
@@ -64,9 +58,10 @@ namespace Mega.ArchitectureChecks
         internal static readonly DiagnosticDescriptor AssertionReuse = Rule("MEGA010", "Another assertion class used as a helper", "{0} uses {1} from {2}, another assertion class (it declares test methods); a class may use its own helpers, otherwise use Setup, Substitute or TestData");
         internal static readonly DiagnosticDescriptor CommentForm = Rule("MEGA017", "Comment or header outside the shared grammar", "{0} breaks the whole-line comment or role-dependent header grammar");
 
-        //◆ Derived facts, not boundaries: Info results in the compiler's error log, collected by build.ps1. Their ids
-        //◆ do not start with MEGA, so the suppression checks (which look for MEGA and AD0001 results) keep treating
-        //◆ every MEGA result as a failure.
+        //◆ Meaning:
+        //◆   From:       Derived Info diagnostics.
+        //◆   Warrants:   Compiler-log facts harvested by build.ps1.
+        //◆   Excludes:   A MEGA boundary violation.
         private static DiagnosticDescriptor Fact(string id, string title)
         {
             return new DiagnosticDescriptor(id, title, "{0}", "Mega.Facts", DiagnosticSeverity.Info, isEnabledByDefault: true, customTags: WellKnownDiagnosticTags.NotConfigurable);
@@ -115,10 +110,8 @@ namespace Mega.ArchitectureChecks
                 return;
             }
 
-            //◆ MEGA017 reads every tree under the two roots, an authored assembly-attribute file included. Only a tree
-            //◆ outside them is skipped: Identify admits there only the attribute shape, and build.ps1 admits only the
-            //◆ build's own generated fragments, at their exact paths. build.ps1 also refuses a project whose analyzer
-            //◆ configs give the compiler other roots; a project-added Target stays with project-file review.
+            //◆ Invariant:    MEGA017 covers all authored trees under both roots. The build separately verifies approved
+            //◆               generated fragments and roots.
             context.RegisterSyntaxTreeAction(tree => { if (IsUnder(tree.Tree, root) || IsUnder(tree.Tree, testRoot)) CheckCommentForm(tree, HeaderFor(tree.Tree)); });
 
             var places = new Dictionary<IAssemblySymbol, Place>();
@@ -157,8 +150,6 @@ namespace Mega.ArchitectureChecks
             }
         }
 
-        //◆ Test arrangements: a test file is <Marker>___<Concept>.<ext>; which markers an arrangement may hold is fixed
-        //◆ per role. Assertion markers carry a scope; helper markers only a contribution.
         private static readonly string[] AssertionMarkers = { "Assertion.Unit", "Assertion.Box", "Assertion.Pair", "Assertion.Cooperation", "Assertion.Product", "Assertion.Assumption", "Assertion.Tool" };
         private static readonly string[] HelperMarkers = { "Arrangement.Setup", "Arrangement.Substitute", "Arrangement.TestData" };
 
@@ -204,8 +195,7 @@ namespace Mega.ArchitectureChecks
             }
         }
 
-        //◆ A test method is [Fact], [Theory] or any Xunit.FactAttribute subclass. Internal: ComponentGuard's OWED001
-        //◆ test-scope sentinel reuses this exact resolved identity rather than a second copy (CHECKS.md OWED001).
+        //◆ Invariant:    OWED001 uses the same resolved xUnit test-method identity as this guard.
         internal static bool IsTestMethod(IMethodSymbol method)
         {
             foreach (AttributeData attribute in method.GetAttributes())
@@ -230,8 +220,7 @@ namespace Mega.ArchitectureChecks
             return false;
         }
 
-        //◆ Assertion classes exist for the test framework, never as another class's helper API, even in one
-        //◆ compilation.
+        //◆ Invariant:    An assertion type supplies no helper API to another owner.
         private static void CheckAssertionReuse(SyntaxNodeAnalysisContext context, Dictionary<IAssemblySymbol, Place> places)
         {
             ISymbol symbol = context.SemanticModel.GetSymbolInfo(context.Node, context.CancellationToken).Symbol;
@@ -241,7 +230,6 @@ namespace Mega.ArchitectureChecks
             bool sameAssembly = SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, context.SemanticModel.Compilation.Assembly);
             if (sameAssembly)
             {
-                //◆ Non-test lexical helpers belong to the nearest assertion owner; a nested assertion starts another.
                 INamedTypeSymbol assertion = context.ContainingSymbol as INamedTypeSymbol ?? context.ContainingSymbol?.ContainingType;
                 while (assertion != null && !DeclaresTestMethods(assertion.OriginalDefinition)) assertion = assertion.ContainingType;
                 if (SymbolEqualityComparer.Default.Equals(assertion?.OriginalDefinition, type.OriginalDefinition)) return;
@@ -251,10 +239,8 @@ namespace Mega.ArchitectureChecks
                 context.ReportDiagnostic(Diagnostic.Create(AssertionReuse, context.Node.GetLocation(), context.SemanticModel.Compilation.AssemblyName, type.ToDisplayString(), type.ContainingAssembly.Name));
         }
 
-        //◆ A unit test may export Setup/Substitute/TestData helpers to its own box's tests. Their public signatures are
-        //◆ checked recursively: no unit type, no object, Type, reflection, expression, delegate or dynamic, and no type
-        //◆ parameter (a generic export lets its caller pick object and carry a private instance out). Assertion classes
-        //◆ are not exports (MEGA010).
+        //◆ Invariant:    Only declared unit arrangements may export to their own box tests. Public signatures must
+        //◆               recursively hide unit authority.
         private static void CheckExport(SymbolAnalysisContext context, Dictionary<IAssemblySymbol, Place> places)
         {
             ISymbol symbol = context.Symbol;
@@ -267,7 +253,6 @@ namespace Mega.ArchitectureChecks
             if (method != null && method.TypeParameters.Length > 0) { Leak(context, symbol, "type parameters"); return; }
             foreach (ITypeSymbol exposed in SignatureTypes(symbol))
             {
-                //◆ A class's implicit object base is not an exposed object.
                 if (type != null && exposed.SpecialType == SpecialType.System_Object) continue;
                 string why = LeakOf(exposed, places);
                 if (why != null) { Leak(context, symbol, why); return; }
@@ -314,10 +299,10 @@ namespace Mega.ArchitectureChecks
             context.ReportDiagnostic(Diagnostic.Create(ExportLeak, symbol.Locations.FirstOrDefault() ?? Location.None, symbol.ToDisplayString(), context.Compilation.AssemblyName, why));
         }
 
-        //◆ Derived link facts. For each test method in an assertion file: every production symbol its body names. A
-        //◆ nameof operand is a declared subject; any other resolved use is a static use. Neither is execution. A method
-        //◆ naming no production symbol is reported unbound (provider, facility and tool checks have external or
-        //◆ test-owned subjects).
+        //◆ Meaning:
+        //◆   From:       Derived test link.
+        //◆   Warrants:   A declared subject or a resolved static symbol use.
+        //◆   Excludes:   Runtime reach or an executed assertion.
         private static void ReportLinks(SyntaxNodeAnalysisContext context, Place self, Dictionary<IAssemblySymbol, Place> places, string testRoot)
         {
             var declaration = (MethodDeclarationSyntax)context.Node;
@@ -350,14 +335,12 @@ namespace Mega.ArchitectureChecks
                 }
                 foreach (TypeOfExpressionSyntax typeOf in body.DescendantNodes().OfType<TypeOfExpressionSyntax>())
                 {
-                    //◆ typeof names a declared subject type too: an open generic has no nameof form.
                     nameofArguments.Add(typeOf.Type);
                     Link(context, head, "declared", context.SemanticModel.GetSymbolInfo(typeOf.Type, context.CancellationToken).Symbol, places, seen);
                 }
                 foreach (SyntaxNode node in body.DescendantNodes().Where(n => n is IdentifierNameSyntax || n is GenericNameSyntax))
                 {
                     if (node.AncestorsAndSelf().Any(nameofArguments.Contains)) continue;
-                    //◆ A member access counts its member, not its qualifier.
                     if (node.Parent is MemberAccessExpressionSyntax && ((MemberAccessExpressionSyntax)node.Parent).Expression == node) continue;
                     SymbolInfo info = context.SemanticModel.GetSymbolInfo(node, context.CancellationToken);
                     Link(context, head, "static-use", info.Symbol, places, seen);
@@ -402,9 +385,10 @@ namespace Mega.ArchitectureChecks
             return (normalized != null && full.StartsWith(normalized, StringComparison.OrdinalIgnoreCase) ? full.Substring(normalized.Length) : Path.GetFileName(full)).Replace('\\', '/');
         }
 
-        //◆ Derived edge facts. A unit's UnitFactory signatures declare what it receives (parameters) and offers (out
-        //◆ parameters and results). A received interface from another box's API is a designed collaboration with that
-        //◆ box (a Pair candidate); it is not an executed call. A Data-only reference produces no edge.
+        //◆ Meaning:
+        //◆   From:       Cross-box UnitFactory input.
+        //◆   Warrants:   A designed collaboration with the offered contract’s owner.
+        //◆   Excludes:   An exercised call or an edge from a data-only reference.
         private static void ReportEdges(CompilationAnalysisContext context, Place self, Dictionary<IAssemblySymbol, Place> places)
         {
             var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -436,12 +420,8 @@ namespace Mega.ArchitectureChecks
             }
         }
 
-        //◆ The Contracts a unit may use originate only in its deliberate public declarations: the interface types of
-        //◆ its UnitFactory signatures (what it receives and what it offers) and the Contracts it offers (public
-        //◆ interfaces in its Surface.Offered___ files), closed over base interfaces and the interface types in those
-        //◆ Contracts' member signatures (operation-supplied callbacks). Private code grants nothing: an internal or
-        //◆ nested interface, or an interface an implementation type adds to its base list, is not an input or an offer;
-        //◆ such a base-list name is itself checked like any other use.
+        //◆ Invariant:    Only deliberate UnitFactory and public offered contract declarations grant typed authority,
+        //◆               including declared callback types.
         private static HashSet<INamedTypeSymbol> ReceivedContracts(Compilation compilation)
         {
             var seeds = new List<ITypeSymbol>();
@@ -478,9 +458,8 @@ namespace Mega.ArchitectureChecks
             return allowed;
         }
 
-        //◆ Typed authority: in every production file, a unit names a Mega Contract (box API or sibling unit interface)
-        //◆ only if it receives or offers it. Resolved symbols, so casts, is/as, aliases, generic arguments and
-        //◆ object-mediated casts are all seen.
+        //◆ Invariant:    Resolve contract use through casts, aliases, tests and generic uses. Naming one requires a
+        //◆               declared offer or receipt.
         private static void CheckReceivedContract(SyntaxNodeAnalysisContext context, Place self, Dictionary<IAssemblySymbol, Place> places, HashSet<INamedTypeSymbol> received)
         {
             ISymbol symbol = context.SemanticModel.GetSymbolInfo(context.Node, context.CancellationToken).Symbol;
@@ -503,10 +482,8 @@ namespace Mega.ArchitectureChecks
         private static bool InCompositionFile(ISymbol symbol) { return InRoleFile(symbol, "Wiring.Composition"); }
         private static bool InRoleFile(ISymbol symbol, string role) { return symbol.Locations.Length > 0 && symbol.Locations.All(l => l.IsInSource && Path.GetFileName(l.SourceTree?.FilePath ?? "").StartsWith(role + "___", StringComparison.Ordinal)); }
 
-        //◆ Identity of the compilation being built. Production: every authored source lies in one skeleton node and the
-        //◆ assembly name is that node's name. Tests: every authored source lies in one arrangement folder under the
-        //◆ test root (never in a subfolder, never under TestData, never in the production tree) and the assembly name
-        //◆ is that folder's identity. Anything else fails.
+        //◆ Invariant:    A compilation derives exactly one owner from its authored source paths and matches that
+        //◆               owner’s assembly name.
         private static Place Identify(Compilation compilation, string root, string testRoot, out string problem)
         {
             problem = null;
@@ -581,20 +558,20 @@ namespace Mega.ArchitectureChecks
             return place;
         }
 
-        //◆ The only production source allowed outside the tree: the build's own fragments (the target-framework
-        //◆ attribute and the unit friend), which declare assembly attributes and nothing else. A comment does not
-        //◆ qualify a file; its content does. Their attributes are still checked (MEGA006 for friendship).
+        //◆ Scope:
+        //◆   Owns:       Assembly-attribute syntax for outside-root fragments.
+        //◆   Excludes:   Exact fragment provenance, which the verified build checks.
         private static bool IsAttributeFragment(SyntaxTree tree)
         {
             var unit = tree.GetRoot() as CompilationUnitSyntax;
             return unit != null && unit.Members.Count == 0 && unit.AttributeLists.Count > 0 && unit.AttributeLists.All(list => list.Target != null && list.Target.Identifier.IsKind(SyntaxKind.AssemblyKeyword));
         }
 
-        //◆ The guard's self-check compilation of its own sources, which build.ps1 runs. It compiles as the guard's own
-        //◆ assembly, carries neither skeleton root, and holds only sources under the tooling root plus the compiler's
-        //◆ one generated target-framework fragment at its exact path. Anything else fails as an unplaced compilation.
-        //◆ This placement cannot tell a skeleton project that claims it: build.ps1 refuses that project from the
-        //◆ identity of its output and the roots its compiler received.
+        //◆ Invariant:    The guard self-check uses its own assembly and tooling sources plus the one generated
+        //◆               framework fragment.
+        //◆ Duty:
+        //◆   Actor:      Verified build.
+        //◆   Do:         Refuse a skeleton project that claims the self-check identity.
         private static string ToolingProblem(Compilation compilation, string toolingRoot, string fragment)
         {
             string name = compilation.AssemblyName ?? "";
@@ -631,8 +608,7 @@ namespace Mega.ArchitectureChecks
                 context.ReportDiagnostic(Diagnostic.Create(CommentForm, context.Tree.GetLocation(violation.Key), violation.Value));
         }
 
-        //◆ A specimen is read here, never compiled: its code is test input, and its comments follow the grammar. A
-        //◆ specimen's own diagnostics stay outside the compilation, so each violation names its file by path.
+        //◆ Invariant:    TestData specimens supply grammar evidence and never join a product or test compilation.
         private static void CheckSpecimenComments(CompilationAnalysisContext context)
         {
             foreach (AdditionalText specimen in context.Options.AdditionalFiles)
@@ -669,7 +645,6 @@ namespace Mega.ArchitectureChecks
             return "Mega." + node.Replace('/', '.');
         }
 
-        //◆ Each test arrangement folder (relative to the test root) has exactly one identity.
         private static readonly string[] ReservedTestRoots = { "SharedPrimitives", "CooperationGuarantees", "ProductGoals", "ProviderAssumptions", "TestFacilities" };
 
         private static string TestIdentityOf(string folder)
@@ -697,8 +672,10 @@ namespace Mega.ArchitectureChecks
                 && segment.All(c => char.IsLetterOrDigit(c) || c == '_');
         }
 
-        //◆ Classification is by name alone.
-        //◇ A skeleton assembly's name can be trusted: Identify verified it when that assembly was compiled.
+        //◇ Reason:
+        //◇   Choice:     Classify a reference from its assembly name.
+        //◇   Because:    Identify checked its owner during its own compilation. The build binds the exact reference
+        //◇               output.
         internal static Place Classify(string name)
         {
             if (name == "Mega.SharedPrimitives") return new Place(Role.SharedPrimitives, null, null);
@@ -725,9 +702,7 @@ namespace Mega.ArchitectureChecks
             return new Place(Role.Unknown, null, null);
         }
 
-        //◆ The allowed reference shapes. Which boxes a project uses is declared by its project references; this checks
-        //◆ only that no reference crosses a governed boundary: units stay inside their box, tests never feed
-        //◆ production, test code stays per box.
+        //◆ Invariant:    Units stay inside their box, tests never feed production, and test code stays per box.
         internal static string Forbidden(Place self, Place target)
         {
             if (target.Role == Role.External) return null;
@@ -772,17 +747,14 @@ namespace Mega.ArchitectureChecks
             return "unclassified compilation";
         }
 
-        //◆ Construction surfaces are public static classes. A unit's (MEGA005 keeps it in the Wiring.Composition___
-        //◆ file) may be used only by its own box's composition, or by that unit's own unit test. A box's (the <Box>Box
-        //◆ factory in its composition) may be used by entries and public-box arrangements in box, cooperation
-        //◆ or product tests: production boxes are composed at entry roots, never by another box.
+        //◆ Invariant:    Only own box wiring and own unit tests reach UnitFactory. Only entries and permitted public
+        //◆               test scopes reach a box factory.
         private static void CheckConstructionUse(SyntaxNodeAnalysisContext context, Place self, Dictionary<IAssemblySymbol, Place> places)
         {
             ISymbol symbol = context.SemanticModel.GetSymbolInfo(context.Node, context.CancellationToken).Symbol;
             INamedTypeSymbol type = symbol as INamedTypeSymbol ?? symbol?.ContainingType;
             if (type == null || !type.IsStatic || type.DeclaredAccessibility != Accessibility.Public) return;
             string name = context.SemanticModel.Compilation.AssemblyName;
-            //◆ A unit's own construction surface, in the same compilation: only the surface's own type may use it.
             if (self.Role == Role.Unit && SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, context.SemanticModel.Compilation.Assembly))
             {
                 if (InCompositionFile(type) && !Within(context.ContainingSymbol, type))
@@ -841,7 +813,6 @@ namespace Mega.ArchitectureChecks
                 if (type.BaseType != null) yield return type.BaseType;
                 foreach (INamedTypeSymbol i in type.Interfaces) yield return i;
                 foreach (ITypeParameterSymbol t in type.TypeParameters) foreach (ITypeSymbol c in t.ConstraintTypes) yield return c;
-                //◆ A delegate's signature is its implicit Invoke.
                 IMethodSymbol invoke = type.DelegateInvokeMethod;
                 if (invoke != null) { yield return invoke.ReturnType; foreach (IParameterSymbol p in invoke.Parameters) yield return p.Type; }
                 yield break;
@@ -849,7 +820,6 @@ namespace Mega.ArchitectureChecks
             var method = symbol as IMethodSymbol;
             if (method != null)
             {
-                //◆ Accessors are covered by their property or event.
                 if (method.AssociatedSymbol != null) yield break;
                 yield return method.ReturnType;
                 foreach (IParameterSymbol p in method.Parameters) yield return p.Type;
@@ -874,10 +844,8 @@ namespace Mega.ArchitectureChecks
             foreach (ITypeSymbol argument in named.TypeArguments) foreach (INamedTypeSymbol p in Parts(argument)) yield return p;
         }
 
-        //◆ A box API compiles only Surface.Offered and Value.Data files, a box composition only Wiring.Composition
-        //◆ files. Consumers derive a metadata type's kind from its producer's role (ComponentGuard.Kind); this keeps
-        //◆ that premise true whatever the project's Compile items say. Files outside the source root (the generated
-        //◆ attribute fragments) are membership's concern (build.ps1).
+        //◆ Invariant:    API assemblies compile only offers and values. Composition assemblies compile only wiring.
+        //◆               Consumers rely on that role.
         private static void CheckFileRole(SyntaxTreeAnalysisContext context, Place self, string root)
         {
             string path = context.Tree.FilePath;
@@ -889,10 +857,8 @@ namespace Mega.ArchitectureChecks
             if (!allowed) context.ReportDiagnostic(Diagnostic.Create(SurfacePlacement, Location.Create(context.Tree, default(Microsoft.CodeAnalysis.Text.TextSpan)), file + " (" + marker + ") is compiled into " + self + "; a box API compiles only Surface.Offered___ and Value.Data___ files and a box composition only Wiring.Composition___ files"));
         }
 
-        //◆ A unit's public surface comes only from its offered roles: Contracts and values from Surface.Offered___ and
-        //◆ Value.Data___ files, its one construction surface (a static class) from its Wiring.Composition___ file.
-        //◆ Every Component.* type and every Surface.Required port stay internal however the split is wired; no type is
-        //◆ exempt.
+        //◆ Invariant:    A unit exports only offers, values and its static factory. Required ports and components
+        //◆               remain internal.
         private static void CheckSurfacePlacement(SymbolAnalysisContext context)
         {
             var type = (INamedTypeSymbol)context.Symbol;
@@ -907,8 +873,7 @@ namespace Mega.ArchitectureChecks
             }
         }
 
-        //◆ Friendship: only a unit grants it, exactly once, to its own unit test assembly
-        //◆ Mega.Tests.<Domain>.<Box>.<Unit>.
+        //◆ Invariant:    Only a unit grants friendship once to its own unit test assembly.
         private static void CheckFriendship(CompilationAnalysisContext context, Place self)
         {
             string name = context.Compilation.AssemblyName;

@@ -1,4 +1,4 @@
-//◆ Reads one bounded, replacement-safe snapshot of deployed settings.
+//◆ Scope:        Reads one bounded, replacement-safe snapshot of deployed settings.
 //◆ Best-known arts: snapshot isolation; bounded streaming; owned handles.
 //◇ Minimal sufficiency: one handle holds a version; no settings cache.
 using System;
@@ -10,9 +10,6 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
 {
     internal sealed class SettingsFile : ISettingsFile
     {
-        //◆ the v1 read support limit for one settings snapshot (64 KiB). It bounds the reader's allocation,
-        //◆  not any evidence bound.
-        //◇ A complete file is a few kilobytes.
         internal const int CeilingBytes = 64 * 1024;
         internal const int StepBytes = 16 * 1024;
 
@@ -25,11 +22,11 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
             _time = time;
         }
 
-        //◆ Require an absolute path. Read-only sharing holds one version; conflicting holders mean Unavailable.
-        //◆ Admit open, each read and EOF against the original cut/token; final expiry precedes withdrawal.
-        //◆ After every owned native call and the handle's own close, one centralized final answer is taken
-        //◆  against the SAME cut/token: a native call that finishes late never hands back bytes, Absent or
-        //◆  any other outcome the cut's own final word overrides. Close the handle on every path.
+        //◆ Precondition: Use an absolute settings path.
+        //◆ Duty:
+        //◆   Actor:      SettingsFile.
+        //◆   Do:         Hold one read-only version. Check the original cut and token before open, each read and EOF.
+        //◆               Close every handle.
         public SettingsSnapshot Read(MonotonicCut cut, CancellationToken cancellation)
         {
             if (!Qualified(_location)) return Answer(SettingsReadStatus.Unavailable);
@@ -64,18 +61,16 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
             return FinalAnswer(outcome, cut, cancellation);
         }
 
-        //◆ The one centralized final answer, taken after every owned native call and the handle's own close,
-        //◆  against the SAME cut/token Admit already used: Expired outranks everything decided earlier, so a
-        //◆  native call that finished late never hands back bytes, Absent or any other outcome this cut's own
-        //◆  final word overrides. No further native work happens here: only the clock and the token are read.
+        //◆ Invariant:    The final elapsed-first check follows native completion and handle close, and can override any
+        //◆               earlier read status.
         private SettingsSnapshot FinalAnswer(SettingsSnapshot outcome, MonotonicCut cut, CancellationToken cancellation)
         {
             SettingsSnapshot last = Admit(cut, cancellation);
             return last ?? outcome;
         }
 
-        //◆ Check open-handle length before allocation; over CeilingBytes is Unavailable without reading.
-        //◆ Short or excess bytes mean TornReplacement; bytes must belong to the one held version.
+        //◆ Invariant:    Check held length before allocation. Refuse over-ceiling without reading. Short or excess
+        //◆               bytes give TornReplacement.
         private SettingsSnapshot Whole(FileStream stream, MonotonicCut cut, CancellationToken cancellation)
         {
             long length = stream.Length;

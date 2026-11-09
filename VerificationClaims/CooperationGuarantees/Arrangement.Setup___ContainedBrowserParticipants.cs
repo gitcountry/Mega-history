@@ -1,4 +1,4 @@
-//◆ Owns real Browser/Processes/Host participants and exact held handles for native cooperation.
+//◆ Scope:        Owns real Browser/Processes/Host participants and exact held handles for native cooperation.
 //◆ Best-known arts: public-root composition; birth-checked resource ownership.
 //◇ Minimal sufficiency: Scripted issuance avoids unrelated durable Record setup.
 using System;
@@ -20,8 +20,7 @@ using Xunit;
 
 namespace Mega.Tests.CooperationGuarantees
 {
-    //◆ the one pinned local proof image: Chrome for Testing 149.0.7827.55 at this path, verified by its
-    //◆  SHA-256 before every arrangement; never a system Chrome, a substitute or a download.
+    //◆ Precondition: Verify the pinned local Chrome for Testing image by SHA-256 before composition.
     internal static class PinnedChromeImage
     {
         internal const string Image = @"C:\MegaTools\ms-playwright\chromium-1228\chrome-win64\chrome.exe";
@@ -40,10 +39,15 @@ namespace Mega.Tests.CooperationGuarantees
         }
     }
 
-    //◆ Public Browser/Processes/Host roots are real; Record issuance alone is scripted.
-    //◆ HoldRoot validates birth on its own exact handle; failed open/identity is an arrangement failure.
-    //◇ The pin keeps an exited process object observable, never keeps the process alive.
-    //◆ Attempt every owner retirement/pin close, preserving primary failure and unresolved cleanup.
+    //◆ Scope:
+    //◆   Owns:       Uses real public Browser, Processes and Host roots.
+    //◆   Excludes:   Record issuance is scripted.
+    //◇ Reason:
+    //◇   Choice:     Hold the exact root handle.
+    //◇   Because:    It preserves the exited process object for observation without keeping the process alive.
+    //◆ Duty:
+    //◆   Actor:      The fixture
+    //◆   Do:         Attempt every retirement and pin close. Retain the primary failure and unresolved cleanup.
     internal sealed class ContainedBrowserParticipants : IDisposable
     {
         internal static readonly TimeSpan Budget = TimeSpan.FromSeconds(60);
@@ -83,8 +87,7 @@ namespace Mega.Tests.CooperationGuarantees
         internal bool AcquisitionsRetired { get; private set; }
         internal int HeldPins { get { lock (_gate) return _held.Count; } }
 
-        //◆ the local cleanup checkpoint exercises a teardown failure without replacing an owner.
-        //◆  Every actual retirement and held pin is still attempted afterward.
+        //◆ Scope:        Injects a local teardown failure without replacing an owner.
         internal void Run(Action<ContainedBrowserParticipants> assertion, Action cleanupCheckpoint = null)
         {
             Exception primary = null;
@@ -125,8 +128,9 @@ namespace Mega.Tests.CooperationGuarantees
             }
         }
 
-        //◆ re-drives RetireBrowser, each call under its own short cut, as the execution lifecycle does,
-        //◆  until it answers Retired or the watchdog passes; the last answer either way.
+        //◆ Duty:
+        //◆   Actor:      The fixture
+        //◆   Do:         Redrive RetireBrowser with a fresh short caller cut until the outer bound.
         internal BrowserRetireAnswer RetireUntilSettled()
         {
             DateTime deadline = DateTime.UtcNow + Watchdog;
@@ -139,8 +143,9 @@ namespace Mega.Tests.CooperationGuarantees
             return answer;
         }
 
-        //◆ the real host observation of one exact process, re-read until it reports Exited or the
-        //◆  watchdog passes; true only for an observed exit (Unknown is never taken as one).
+        //◆ Meaning:
+        //◆   From:       Repeated exact host observations.
+        //◆   Warrants:   Exit is confirmed only by Exited before the watchdog.
         internal bool ObservedExit(ProcessRef process)
         {
             DateTime deadline = DateTime.UtcNow + Watchdog;
@@ -152,8 +157,9 @@ namespace Mega.Tests.CooperationGuarantees
             }
         }
 
-        //◆ one real host observation of one exact process, with no re-read: true only when that reading
-        //◆  reports it Exited.
+        //◆ Meaning:
+        //◆   From:       A single exact host observation.
+        //◆   Warrants:   Only an Exited reading confirms exit.
         internal bool ExitedAtFirstReading(ProcessRef process)
         {
             ObserveProcessesResult observed = Host.ObserveProcesses(new ObserveProcessesRequest(ImmutableArray.Create(process), Cut(TimeSpan.FromSeconds(5))), CancellationToken.None);
@@ -240,9 +246,9 @@ namespace Mega.Tests.CooperationGuarantees
         private static string BrowserCleanupFacts(BrowserRetireAnswer answer)
         {
             if (answer == null) return "browser retirement answer is unestablished";
-            //◆ the first unmet prerequisite and the last recorded fault are what name the cause: counts
-            //◆  that are all zero say only that those particular completions were not the obstacle, so without
-            //◆  the owner's own readiness answer a receipt cannot tell which one actually blocked it.
+            //◆ Meaning:
+            //◆   From:       First unmet prerequisite and last recorded fault.
+            //◆   Warrants:   Identify the failure branch independently of attempt count.
             var facts = new StringBuilder("browser retirement answered ").Append(answer.Status)
                 .Append("; firstUnmet=").Append(answer.CurrentPrerequisite == null ? "unestablished" : answer.CurrentPrerequisite.FirstUnmet.ToString())
                 .Append("; lastFault=").Append(answer.LastFault == null ? "none" : answer.LastFault.Step.ToString() + "/" + answer.LastFault.Category.ToString())
@@ -259,12 +265,10 @@ namespace Mega.Tests.CooperationGuarantees
                 }
                 facts.Append(']');
             }
-            //◆ the Provider prerequisite is the one that carries the SDK driver's duty, and the provider's
-            //◆  own driver disclosure is the only thing that names which branch of it was unmet. That disclosure
-            //◆  is internal to the browser unit and this composition holds no provider reference, so a receipt
-            //◆  from here can name the prerequisite but never read the branch; it says so rather than leaving a
-            //◆  reader to guess, and names the Unit course that does read it. No handshake secret is involved:
-            //◆  the provider's disclosure carries the adopted identity and its release, never the adoption secret.
+            //◆ Meaning:
+            //◆   From:       Provider is the first unmet prerequisite.
+            //◆   Warrants:   Names the SDK driver duty. The exact failing branch needs the provider’s internal
+            //◆               disclosure.
             if (answer.CurrentPrerequisite != null && answer.CurrentPrerequisite.FirstUnmet == BrowserRetirementPrerequisite.Provider)
                 facts.Append("; providerPrerequisite=the SDK driver duty (setup, SDK objects, callbacks, disposal,")
                     .Append(" and the exact registered driver's exit by its own released pin or by a relayed Retired")
@@ -285,8 +289,8 @@ namespace Mega.Tests.CooperationGuarantees
         [DllImport("kernel32.dll", SetLastError = true)] private static extern bool CloseHandle(IntPtr handle);
     }
 
-    //◆ Names an in-host xUnit test collection; real Chrome providers mutate process-global SDK startup ENV.
-    //◇ No fixture: nothing shared, only sequential ordering within this one testhost.
+    //◆ Precondition: Keep real Chrome provider startup sequential within one testhost because its SDK mutates
+    //◆               process-global environment.
     [CollectionDefinition("Mega real Chrome provider")]
     public sealed class RealChromeProviderCollection
     {

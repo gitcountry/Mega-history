@@ -1,4 +1,4 @@
-//◆ Owns a Windows oplock until close releases its held file open.
+//◆ Scope:        Owns a Windows oplock until close releases its held file open.
 //◆ Best-known arts: resource ownership; OS-level fault injection.
 //◇ Minimal sufficiency: One file-open break exposes native blocking without simulating Mega.
 using System;
@@ -9,11 +9,8 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Mega.Tests.TestFacilities.Controls_FileOplocks
 {
-    //◆ A read-write-handle oplock (FSCTL_REQUEST_OPLOCK) on an existing file this fixture alone has open. This fixture
-    //◆  never acknowledges a break, so another open stays held until Close closes the oplock handle. WaitBreak observes
-    //◆  the break notification, the positive sign that a real open has arrived and is held.
-    //◇ Another open of that file breaks the oplock, and Windows holds that open inside CreateFile until the break is
-    //◇  acknowledged.
+    //◆ Precondition: Request a read-write-handle oplock on an existing file held only by this fixture.
+    //◆ Invariant:    A competing CreateFile breaks the oplock and remains held until the fixture completes the break.
     public sealed class FileOpenOplock : IDisposable
     {
         private const uint GenericRead = 0x80000000;
@@ -39,8 +36,7 @@ namespace Mega.Tests.TestFacilities.Controls_FileOplocks
             _memory = memory;
         }
 
-        //◇ A grant can be refused while another handle (a scanner, say) briefly has the file open.
-        //◆ Acquisition is retried for at most 2 s before the subject runs; a refusal that persists fails the setup.
+        //◆ Invariant:    Acquisition retries for up to 2 s before the subject starts. Persistent refusal fails setup.
         public static FileOpenOplock Open(string path)
         {
             Exception last = null;
@@ -53,15 +49,18 @@ namespace Mega.Tests.TestFacilities.Controls_FileOplocks
             throw new InvalidOperationException("no read-write-handle oplock was granted on " + path, last);
         }
 
-        //◆ Before Close only: true once another open has broken the oplock, false when none arrived
-        //◆  within the timeout.
+        //◆ Meaning:
+        //◆   From:       A break signal before close.
+        //◆   Warrants:   Another open reached the oplock.
         public bool WaitBreak(TimeSpan timeout)
         {
             return _broken.WaitOne(timeout);
         }
 
-        //◆ Closing the oplock handle completes the break, releasing the held open; the request's memory is
-        //◆  freed only once Windows has completed it (its event is set), and is otherwise left allocated.
+        //◆ Duty:
+        //◆   Actor:      The fixture
+        //◆   Do:         Close the oplock handle to release the held open. Free request storage only after Windows
+        //◆               signals completion. If the wait ends first, leave the storage allocated.
         public void Close()
         {
             if (_closed) return;

@@ -1,4 +1,4 @@
-//◆ Checks that a failed child setup ends the child it already started.
+//◆ Scope:        Checks that a failed child setup ends the child it already started.
 //◆ Best-known arts: failure-path cleanup calibration.
 //◇ Minimal sufficiency: one owned child; no product process claim.
 using System;
@@ -9,8 +9,9 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 {
     public sealed class ExactChildProcessToolTest
     {
-        //◇ Oracle: the owned Job confirms cleanup with no live member, and the reported PID, read once the failure has
-        //◇  returned, names no running process started before then.
+        //◇ Reason:
+        //◇   Choice:     Check both the owned Job and reported identity.
+        //◇   Because:    Cleanup must account for the specific started process and leave no live Job member.
         [Fact]
         public void Construction_EndsTheStartedChild_WhenItsReadinessIsMalformed()
         {

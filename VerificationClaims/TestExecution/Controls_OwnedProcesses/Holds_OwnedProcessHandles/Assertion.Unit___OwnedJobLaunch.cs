@@ -1,4 +1,4 @@
-//◆ Checks one Job per scope, observed membership and retirement of actual or scripted launches.
+//◆ Scope:        Checks one Job per scope, observed membership and retirement of actual or scripted launches.
 //◆ Best-known arts: lifecycle integration tests; failure-path containment.
 //◇ Minimal sufficiency: real trees prove native effects; scripted courses prove protocol order.
 using System;
@@ -16,9 +16,9 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◆ The scripted cases' Jobs and pins are inert (ScriptedProcessHost): they prove ownership order and
-    //◆  honest answers, not OS behaviour; the real cases run the actual NativeProcessHost under the composed unit.
-    //◆  A held native call is released by its case under this test's real-time watchdog.
+    //◆ Scope:        The scripted cases' Jobs and pins are inert (ScriptedProcessHost): they prove ownership order and
+    //◆               honest answers, not OS behaviour; the real cases run the actual NativeProcessHost under the
+    //◆               composed unit. A held native call is released by its case under this test's real-time watchdog.
     public sealed class OwnedJobLaunchUnitTest : IDisposable
     {
         private const int KillExitCode = 137;
@@ -48,8 +48,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.True(ControlledOwnedProcesses.Same(launched.Process, observed.Members.Single()));
         }
 
-        //◇ The second OwnedJob launch is tried both while the first is still being created (never AcquisitionBusy) and
-        //◇  after it is owned; an ordinary None launch into the same scope is the control.
+        //◇ Reason:
+        //◇   Choice:     Try the duplicate while the first Job is pending and again after it is owned.
+        //◇   Because:    The second OwnedJob launch is tried both while the first is still being created (never
+        //◇               AcquisitionBusy) and after it is owned; an ordinary None launch into the same scope is the
+        //◇               control.
         [Fact]
         public void Launch_ASecondOwnedJob_IsRefusedInvalid_BeforeAnyCreation_WhetherTheFirstIsPendingOrOwned()
         {
@@ -449,8 +452,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Single(o.Host.ReleasedJobs);
             Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
         }
-        //◇ An ordinary None worker of the same scope is the control that never becomes a Job member; each of the three
-        //◇  shows exit 137, the kill's code.
+        //◇ Reason:
+        //◇   Choice:     Keep an ordinary uncontained process in the same scope as the Job tree.
+        //◇   Because:    An ordinary None worker of the same scope is the control that never becomes a Job member; each
+        //◇               of the three shows exit 137, the kill's code.
         [Fact]
         public void OwnedJob_RealTree_ObservesTheGrandchildExactly_ANoneWorkerIsNeverAMember_AndRetireEndsAll()
         {
@@ -489,7 +494,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(AcquisitionRetirementStatus.Retired, composed.Quiesce());
         }
 
-        //◇ Healthy twin: released, the tree ends by itself (exit 29), and Retire leaves either exit unchanged.
+        //◇ Reason:
+        //◇   Choice:     Release the real tree and read its exit codes before and after retirement.
+        //◇   Because:    The root and descendant each end naturally with exit 29. The assertion verifies those
+        //◇               unchanged exits and one Job release; it does not count stop requests on an empty Job.
         [Fact]
         public void OwnedJob_RealTreeThatEndsByItself_IsRetiredWithoutAKill()
         {
@@ -517,9 +525,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(AcquisitionRetirementStatus.Retired, composed.Quiesce());
         }
 
-        //◆ Whatever a failed case left: every release file is written, every scope retired (which kills
-        //◆  and releases through the unit itself) and every composition joined, then each root removed; refusals are
-        //◆  reported, never ignored.
+        //◆ Duty:
+        //◆   Actor:      The test arrangement
+        //◆   Do:         Whatever a failed case left: every release file is written, every scope retired (which kills
+        //◆               and releases through the unit itself) and every composition joined, then each root removed;
+        //◆               refusals are reported, never ignored.
         public void Dispose()
         {
             var problems = new List<string>();
@@ -559,7 +569,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return new LaunchRequest(scope, spec.Image, spec.Arguments, spec.Environment, spec.Stdio, containment, Live());
         }
 
-        //◆ Rounds until one lists the pid as a member, at most this test's watchdog.
+        //◆ Duty:
+        //◆   Actor:      The test arrangement
+        //◆   Do:         Rounds until one lists the pid as a member, at most this test's watchdog.
         private static ContainedMembersResult AwaitMember(ComposedOwnedProcesses composed, OwnedScope scope, int pid)
         {
             var waited = Stopwatch.StartNew();
@@ -573,7 +585,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return observed;
         }
 
-        //◆ Handles that only wait and read the exit code (never terminate), opened while each is alive.
+        //◆ Scope:        Handles that only wait and read the exit code (never terminate), opened while each is alive.
         private SafeWaitHandle[] Watch(params int[] pids)
         {
             var handles = new SafeWaitHandle[pids.Length];

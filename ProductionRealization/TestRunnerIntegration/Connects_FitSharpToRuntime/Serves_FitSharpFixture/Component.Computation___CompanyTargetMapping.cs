@@ -1,11 +1,11 @@
-//◆ Maps company widget identities, text checks, option text and grid coordinates to literal-safe browser targets.
+//◆ Scope:        Maps company widget IDs, option and widget text, and grid coordinates to literal-safe targets.
 //◆ Best-known arts: anti-corruption boundary; literal-safe query construction.
 //◇ Minimal sufficiency: fixed company predicates; Browser owns strict effect selection.
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpFixture
 {
-    //◆ Company IDs compose page, type and identifier. A leading * selects its literal suffix.
-    //◆ A Grid with no identifier uses pageName alone. EVR aliases are refused before mapping.
-    //◆ The existing NotHidden guard applies to all supported ID forms, including literal IDs.
+    //◆ Invariant:    Company IDs compose page, type and identifier. Leading * chooses its literal suffix. A Grid with
+    //◆               no identifier uses page alone. Refuse EVR aliases before mapping. Keep NotHidden for all admitted
+    //◆               ID forms.
     internal static class CompanyTargetMapping
     {
         private const string NotHidden =
@@ -14,7 +14,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             "contains(substring-before(@class, 'scrollbar-hidden'), 'idden') or " +
             "contains(substring-after(@class, 'scrollbar-hidden'), 'idden')))])";
 
-        //◆ Precondition: pageName is non-empty, and identifier non-empty implies type non-empty (Refusal).
+        //◆ Precondition:
+        //◆   Requires:   Nonempty pageName. A nonempty identifier requires a nonempty type.
+        //◆   By:         Refusal before mapping.
         internal static string BuildTestIdTarget(string pageName, string type, string identifier)
         {
             string id = pageName;
@@ -34,20 +36,23 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 + " or @id=" + literal + ") and " + NotHidden + "]";
         }
 
-        //◆ Precondition: pageName/type/identifier satisfy BuildTestIdTarget's own precondition, and states
-        //◆  already resolves through StatePredicate (Refusal, the same resolver). Mirrors the company's
-        //◆  own self::*[...] state portion over the existing TestId relation.
+        //◆ Precondition:
+        //◆   Requires:   An admitted company ID and a state cell resolved by StatePredicate.
+        //◆   By:         Refusal uses the same state resolver.
+        //◇ Assumption:
+        //◇   Source:     The company state selector.
+        //◇   Fact:       Its self::*[...] state portion applies over the existing test-ID relation.
         internal static string BuildWidgetStateTarget(string pageName, string type, string identifier, string states)
         {
             return BuildTestIdTarget(pageName, type, identifier) + "/self::*[" + StatePredicate(states) + "]";
         }
 
-        //◆ The closed state alias set, by exact raw cell: the four single tokens, plus the one retained
-        //◆  compound Enabled::Unchecked; null for anything else -- a repeated, reordered or otherwise
-        //◆  unevidenced compound included -- which is what makes it a refusal (FitSharpVocabulary) rather
-        //◆  than a second parsed/composed path. Checked is not offered: retained evidence defines it only
-        //◆  as the absence of an explicit Unchecked marker, which this will not certify as a positive
-        //◆  checked relation.
+        //◆ Invariant:    Accept the four exact single-state tokens and Enabled::Unchecked. Unknown, reordered or
+        //◆               repeated compounds return null for refusal.
+        //◇ Reason:
+        //◇   Choice:     Keep Checked outside the supported aliases.
+        //◇   Because:    Retained evidence defines it by absence of an explicit Unchecked marker, which cannot
+        //◇               establish a positive checked relation.
         internal static string StatePredicate(string states)
         {
             const string enabled = "not(descendant-or-self::*[@*[name()='disabled'] or contains(@aria-disabled, 'true') or contains(@class,'disabled')])";
@@ -64,19 +69,25 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private const string AsciiLower = "abcdefghijklmnopqrstuvwxyz";
         private const string DropDownScope = "//*[@role='menu' or @role='listbox']//li[descendant-or-self::*[";
 
-        //◆ Precondition: value is non-null and not XML-whitespace-only (Refusal). Reconstructs the company
-        //◆  dropdown predicate (CommonLocators.cs: role=menu|listbox, descendant-or-self text, ASCII fold)
-        //◆  minus its legacy outer [1]: strict live uniqueness decides this target, never a first match.
-        //◆  Both sides of the comparison are folded by the browser's own XPath translate(), not a host
-        //◆  lowercase step, so the authored value crosses unchanged except for safe XPathLiteral quoting --
-        //◆  a real quote or NBSP in it is preserved as data, never stripped or case-folded in C#.
-        //◆  No NotHidden guard here: the real PFBN locator carries none, and this slice does not add one.
+        //◆ Precondition:
+        //◆   Requires:   A non-null value with more than XML whitespace.
+        //◆   By:         Refusal before mapping.
+        //◇ Assumption:
+        //◇   Source:     CommonLocators.cs.
+        //◇   Fact:       The company predicate uses menu/listbox role, descendant-or-self text and ASCII folding
+        //◇               without NotHidden.
+        //◇ Reason:
+        //◇   Choice:     Use XPath translate on both sides, preserve authored literal data, and omit the legacy outer
+        //◇               [1].
+        //◇   Because:    XPath keeps the comparison's ASCII behavior and the browser must establish strict live
+        //◇               uniqueness.
         internal static string BuildDropDownValueTarget(string value, bool partial)
         {
             return DropDownScope + TextMatch(".", value, partial) + "]]";
         }
 
-        //◆ Eligible bases keep the ID visibility guard. Their own text/value or a descendant can match.
+        //◆ Invariant:    A widget text match keeps the base ID visibility guard and may use the base's own value or
+        //◆               text or a descendant match.
         internal static string BuildWidgetTextTarget(string pageName, string type, string identifier,
             string expectedValue, string expectedText, bool partial)
         {
@@ -100,17 +111,16 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             "contains(.,'LinkButton') or contains(.,'input') or " +
             "contains(.,'checkbox-base-module__evrCheckbox')] or self::button or @type='button']";
 
-        //◆ Precondition: pageName, gridName, row and column are already Refusal-validated (non-empty
-        //◆  pageName/gridName; strict positive one-based row/column). One supported table relation: the
-        //◆  matched grid itself (self::table) or its one direct table child, positively unique -- an
-        //◆  unsupported/ambiguous shape never silently resolves into or past it. Direct tbody/tr/td axes
-        //◆  (not descendant) resolve the coordinate past any nested table's own rows/cells. A cell that
-        //◆  carries ANY nested table (not(.//table)) never dispatches a click and never falls back to the
-        //◆  bare cell -- a physical click on the containing cell could still land on nested content -- so
-        //◆  it reaches the strict core's own zero-target refusal instead, same as a genuine tie among the
-        //◆  cell's own non-nested candidates (count(clickable)=1 decides that directly, no second/ownership
-        //◆  count). The legacy plain-cell fallback applies only when the cell has no nested table and no
-        //◆  qualifying clickable descendant.
+        //◆ Precondition:
+        //◆   Requires:   Nonempty page and grid names and strict positive one-based row and column.
+        //◆   By:         Refusal before mapping.
+        //◆ Invariant:    Select exactly one supported table relation, the grid itself or its direct table child, then
+        //◆               direct tbody/tr/td coordinates. A nested table in the cell or a tie among clickable
+        //◆               descendants leaves no target. Fall back to the bare cell only with no nested table and no
+        //◆               qualifying clickable descendant.
+        //◇ Reason:
+        //◇   Choice:     Reject a containing cell with any nested table.
+        //◇   Because:    A physical click on the containing cell could land on its nested content.
         internal static string BuildGridCellClickTarget(string pageName, string gridName, string row, string column)
         {
             string grid = BuildTestIdTarget(pageName, "Grid", gridName);
@@ -121,8 +131,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return "(" + clickable + "[count(" + clickable + ")=1]) | (" + cell + "[count(" + clickable + ")=0])";
         }
 
-        //◆ Selects the unique ready table only when its own direct non-placeholder rows meet the requested count.
-        //◇ A missing, loading or ambiguous grid has no qualifying table, even for an expected count of zero.
+        //◆ Invariant:    Only a unique ready table can match the count of its own direct non-placeholder rows. A
+        //◆               missing, loading or ambiguous grid has no qualifying table, including for expected zero.
         internal static string BuildGridRowCountTarget(string pageName, string gridName, string expectedCount)
         {
             string grid = BuildTestIdTarget(pageName, "Grid", gridName);
@@ -140,8 +150,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return "[count(" + grid + ")=1][count(" + table + ")=1][not(" + grid + LoadingMarker + ")]";
         }
 
-        //◆ One XPath 1.0 string literal for any text, including text that carries both quote characters: an
-        //◆  authored id is never assumed free of either one, so this never reproduces the original's bug.
+        //◆ Invariant:    Quote the complete text as one XPath 1.0 string literal even when it contains both delimiter
+        //◆               characters.
         private static string XPathLiteral(string text)
         {
             bool single = false;

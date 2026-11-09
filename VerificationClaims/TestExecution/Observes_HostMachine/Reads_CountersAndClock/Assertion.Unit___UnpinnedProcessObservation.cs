@@ -1,4 +1,4 @@
-//◆ Checks what remains observable after an owned child exits and all held handles are released.
+//◆ Scope:        Checks what remains observable after an owned child exits and all held handles are released.
 //◆ Best-known arts: real-OS lifecycle characterization.
 //◇ Minimal sufficiency: a later observer uses the same exact identity; no retained-pin shortcut.
 using System;
@@ -29,10 +29,9 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             _domain = "mega-clock-" + _context.ToString("N");
         }
 
-        //◇ The pinned Exited reading is the control. Dispose then releases the case's process handle, the launcher's
-        //◇  retained root handle and the owned Job handle. Exited in the last reading would mean a handle still kept
-        //◇  the process object, so the unpinned condition was not established; Alive would mean the identifier now
-        //◇  names another running process. No handle is kept anywhere to preserve the second reading's answer.
+        //◇ Reason:
+        //◇   Choice:     Read Exited while pinned, then release all owned handles.
+        //◇   Because:    A retained handle would make the final read another pinned observation.
         [Fact]
         public void ObserveProcesses_LosesTheEstablishedExit_WhenEveryHandleToTheOwnedChildIsReleased()
         {
@@ -82,8 +81,6 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             finally { if (!released) child.Dispose(); }
         }
 
-        //◆ a later observer as this unit's own composition builds one, holding nothing from the reading
-        //◆  before it; its findings share this case's clock domain, so their receipt ticks are comparable.
         private ProcessStanding ReadAgain(ProcessRef exact)
         {
             IHostObservation observer = UnitFactory.Create(TimeProvider.System, _context);
@@ -107,9 +104,10 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
                 + "; finding " + standing.Observed.UtcBefore.ToString("o") + " tick " + standing.Observed.ReceiptTick;
         }
 
-        //◆ a recorded diagnostic of this case's own child identifier, never an oracle: an identifier an
-        //◆  enumeration does not list is not a death, and a listed one does not establish that an exited object is
-        //◆  still held. It names no other process.
+        //◆ Meaning:
+        //◆   From:       PID enumeration.
+        //◆   Warrants:   Diagnostic listing for the owned identifier.
+        //◆   Excludes:   Exit or a retained process object.
         private static string Listing(int pid)
         {
             try

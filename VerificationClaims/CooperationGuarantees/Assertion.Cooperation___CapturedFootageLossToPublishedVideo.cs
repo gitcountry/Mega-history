@@ -1,4 +1,4 @@
-//◆ Declares the real join from a browser-captured frame loss to a published video and the public assessment.
+//◆ Scope:        Checks the real browser-loss join through native video publication and public assessment.
 //◆ Best-known arts: real-owner integration; interposed fault at a documented bound; positive producer witnesses.
 //◇ Minimal sufficiency: one held delivery and one blocking boundary drive the whole slice without a runner child.
 using System;
@@ -21,40 +21,32 @@ using Xunit;
 
 namespace Mega.Tests.CooperationGuarantees
 {
-    //◆ Everything on this path is the real owner: the pinned Chrome and its screencast delivery, the frame
-    //◆  ingress queue, Capture and its temporary pool, the durable v4 Record, the native encode, its
-    //◆  qualification, the later-writer recovery with its no-replace publication and input reclamation, and the
-    //◆  public review. Two things are test-side: WHEN one real delivery is forwarded, and the ENCODER'S OWN
-    //◆  CAPACITY reading, which this case's arrangement declares rather than measures, for the reason stated
-    //◆  there. The native encode itself is real; nothing here claims real resource admission was proved.
-    //◆ The fault is backpressure the ingress queue already documents: its two JPEG slots fill while one real
-    //◆  delivery is held and the page keeps repainting, so the frames it then refuses are refused by that real
-    //◆  queue at its own bound and reported in its own final summaries. No bound is widened, no frame is
-    //◆  injected, no gap is authored and the failing participant is never replaced.
+    //◆ Scope:
+    //◆   Owns:       Exercises real Chrome, ingress, Capture, V7 Record, native encode and qualification, later-writer
+    //◆               publication and Review.
+    //◆   Excludes:   The fixture interposes one delivery, declares encoder capacity, and scripts issuance without a
+    //◆               durable authorization write.
     [Collection("Mega real Chrome provider")]
     public sealed class CapturedFootageLossToPublishedVideoCooperationTest
     {
         private static readonly TimeSpan Budget = TimeSpan.FromSeconds(60);
-        //◆ Long enough for the 200 ms cadence to overrun two slots several times over, and bounded so a held
-        //◆  delivery can never outlive the case.
+        //◇ Reason:
+        //◇   Choice:     Hold delivery across several 200 ms cadence points.
+        //◇   Because:    The repainting page supplies real traffic throughout a bounded fault.
         private static readonly TimeSpan Hold = TimeSpan.FromSeconds(3);
-        //◆ Real footage is let through inside the protected extent before the fault, so accepted frames come
-        //◆  from the active span by construction rather than from whatever the lead-in happened to retain.
+        //◇ Reason:
+        //◇   Choice:     Pass real frames before inducing loss.
+        //◇   Because:    The protected extent can then hold accepted frames from the active span.
         private static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(800);
-        //◆ The pacing between retirement attempts on the one original cut; the owner joins nothing itself.
         private static readonly TimeSpan RetireStep = TimeSpan.FromMilliseconds(50);
-        //◆ One reconcile invocation's own admission, well under the overall Budget so the continuation is
-        //◆  actually driven; it bounds a call, never this execution's own lifetime.
         private static readonly TimeSpan ReconcileAttempt = TimeSpan.FromSeconds(2);
 
-        //◆ The one owed native claim of this slice, driven end to end over one execution identity.
-        //◇ Root's QUIET GO owns execution: this case launches a real browser and a real encoder.
+        //◆ Precondition: Obtain the root run owner’s QUIET GO before launching real Chrome and the native encoder.
         [Fact]
         public void AHeldDeliveryThatCostsRealFrames_StillPublishesAVerifiedVideoAndLeavesThePublicAssessmentShort()
         {
             var course = new ReadSelectionRecordCourse("captured-footage-loss");
-            //◆ The produced artifact and the whole evidence root are kept for the run owner to inspect the
-            //◆  rendered footage; nothing here reads the MP4's pixels.
+            //◆ Scope:        Keeps the owned artifact and record root for run-owner inspection.
             course.RetainOwnedInputs();
             course.Run(c => CapturedFootageParticipants.Run(c, participants =>
             {
@@ -63,7 +55,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(FactWriteStatus.Committed, participants.Records.Commands
                     .Activate(activation, c.Cut(), CancellationToken.None).Status);
 
-                //◇ Capture starts first because page establishment consumes its active frame binding.
+                //◆ Precondition: Start Capture before the page consumes its frame binding.
                 CaptureClosure closure;
                 SessionAnswer session;
                 ObservationTime cutoff = null;
@@ -87,13 +79,9 @@ namespace Mega.Tests.CooperationGuarantees
                             TimeSpan.FromSeconds(3), participants.Now(), participants.Cut(Budget),
                             CancellationToken.None).Standing);
 
-                    //◆ Armed only after real footage has been let through inside the protected extent, so the
-                    //◆  accepted frames and the refused ones both belong to this window by construction. Every
-                    //◆  offer before this point was forwarded at once.
                     Thread.Sleep(Settle);
                     participants.Stream.ArmHold();
-                    //◆ The fault, positively witnessed: a real delivery is actually being held before the hold
-                    //◆  is timed at all, so the case never assumes its own intervention landed.
+                    //◆ Precondition: Observe the held delivery before starting the timed fault interval.
                     Assert.True(participants.Stream.AwaitHeldDelivery(Budget),
                         "no real frame delivery was ever held, so no ingress backpressure was exercised");
                     Assert.NotNull(participants.Stream.HeldAt);
@@ -104,8 +92,7 @@ namespace Mega.Tests.CooperationGuarantees
                         .RecordCommandBoundary(failure, BoundaryPhase.EndFailed, TriggerClass.BlockingFailure,
                             false, TimeSpan.FromSeconds(3), participants.Now(), participants.Cut(Budget),
                             CancellationToken.None).Standing);
-                    //◆ One observed cutoff and one frozen ending serve the stop, the whole retirement
-                    //◆  continuation and any cleanup attempt, so the losses the record holds are final.
+                    //◆ Invariant:    Stop, boundary and retirement use one observed cutoff and frozen ending.
                     cutoff = participants.Now();
                     ending = Ending(cutoff);
                     Assert.Equal(CaptureStanding.StopRequested,
@@ -115,8 +102,9 @@ namespace Mega.Tests.CooperationGuarantees
                 }
                 finally
                 {
-                    //◆ Capture starts before the session, so a failed session leaves this lifecycle holding.
-                    //◆  Release the held delivery first, then stop and retire on every path, on the same ending.
+                    //◆ Duty:
+                    //◆   Actor:      The fixture
+                    //◆   Do:         Attempt Capture retirement even when browser establishment fails.
                     participants.Stream.Release();
                     if (!captureRetired)
                     {
@@ -131,29 +119,25 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.True(closed.CommandsClosed && closed.EvidenceClosed,
                     "the live course did not close both streams: " + closed.Fault);
 
-                //◆ Read back from the closed v4 streams; nothing below is kept from the live owners.
+                //◆ Scope:        Reads the accepted window and losses from the closed Commands/Evidence pair.
                 WindowFact window;
                 ImmutableArray<GapFact> frameGaps;
                 ReadCaptured(c, participants.Records, out window, out frameGaps);
 
-                //◆ Real accepted footage: the window holds frames the real pool actually retained from the real
-                //◆  provider.
                 Assert.NotEmpty(window.Frames);
                 Assert.Equal(EvidenceRequirement.Required, window.Obligation.Requirement);
                 Assert.Contains(window.WindowId, closure.WindowIds);
 
-                //◆ The real stream's own published answer, retained by the forwarder exactly as returned, so
-                //◆  the loss this case reasons about is the one the producer actually summarised.
                 FrameRetireAnswer retirement = participants.Stream.Retirement;
                 Assert.NotNull(retirement);
                 Assert.Equal(FrameRetireStatus.Retired, retirement.Status);
                 Assert.False(retirement.Losses.IsDefault, "the retired stream published no loss summaries");
 
-                //◆ The loss this case's own hold caused, typed from the producer's summary and never from its
-                //◆  reason text: the ingress tally's ordinary group, refusing for want of room while both slots
-                //◆  were full. Its represented envelope is a KNOWN loss of represented sample points -- the
-                //◆  ingress queue turns each offer's receipt point into a known represented sample in the same
-                //◆  domain before tallying it -- which is not knowledge of browser generation time.
+                //◆ Meaning:
+                //◆   From:       The producer’s ordinary ingress Full summary.
+                //◆   Warrants:   A complete positive count of witnessed missed cadence points, with a comparable
+                //◆               receipt envelope.
+                //◆   Excludes:   No count of surplus offers, exact slot occupancy or browser generation time.
                 FrameLoss held = Assert.Single(retirement.Losses.Where(each =>
                     each.Stage == FrameLossStage.Ingress && each.Group == FrameLossGroup.Ordinary));
                 Assert.Equal(FrameLossReason.Full, held.Reasons & FrameLossReason.Full);
@@ -162,29 +146,26 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.True(held.SourceComplete, "the ordinary ingress loss established no comparable envelope");
                 Assert.NotNull(held.FirstSource);
                 Assert.NotNull(held.LastSource);
-                //◆ One comparable envelope: both endpoints in the window's own clock domain and ordered.
                 Assert.Equal(window.From.ClockDomain, held.FirstSource.ClockDomain);
                 Assert.Equal(window.From.ClockDomain, held.LastSource.ClockDomain);
                 Assert.True(held.LastSource.ReceiptTick >= held.FirstSource.ReceiptTick,
                     "the ordinary ingress envelope ends before it begins");
-                //◆ The envelope REACHES this window: its start falls inside the protected extent, which is what
-                //◆  arming the hold after the boundary secured. Its end deliberately is not required to, because
-                //◆  this tally covers the whole source cause until retirement while the window is the lead-in
-                //◆  plus this operation's own bound; the recovery passes whole-prefix losses with no window
-                //◆  filter and leaves the interval judgment to the frame disclosure. Clipping the producer's
-                //◆  envelope to the window here would assert a contract that does not exist.
+                //◆ Meaning:
+                //◆   From:       The ordered producer envelope in the window’s clock domain.
+                //◆   Warrants:   Its start falls inside the protected extent. The summary can extend through retirement
+                //◆               without clipping to a window.
                 Assert.InRange(held.FirstSource.ReceiptTick, window.From.ReceiptTick, window.To.ReceiptTick);
 
-                //◆ Every summary the stream published has its own durable row, correlated by that summary's own
-                //◆  recorded observation, and no two rows are the same: the ordinary cause and the cutoff cause
-                //◆  are both preserved with their own identities rather than one being taken as "the" gap.
+                //◆ Invariant:    Each producer summary must correlate to a distinct durable row through its own
+                //◆               observation.
                 GapFact[] correlated = retirement.Losses
                     .Select(each => Assert.Single(frameGaps.Where(gap => Observes(gap, each)))).ToArray();
                 Assert.Equal(retirement.Losses.Length,
                     correlated.Select(gap => gap.Identity).Distinct(StringComparer.Ordinal).Count());
 
-                //◆ The held cause's own durable row: no member association invented, the producer's own
-                //◆  represented envelope carried through, and a KNOWN loss of this window's footage.
+                //◆ Meaning:
+                //◆   From:       The correlated BrowserFrames row.
+                //◆   Warrants:   Carries the producer’s known extent without inventing a command or window association.
                 GapFact loss = Assert.Single(frameGaps.Where(gap => Observes(gap, held)));
                 Assert.Equal(EvidenceSourceKind.BrowserFrames, loss.Origin);
                 Assert.Null(loss.Command);
@@ -199,22 +180,17 @@ namespace Mega.Tests.CooperationGuarantees
                 foreach (string input in inputs)
                     Assert.True(File.Exists(input), "a recorded input frame is not at its own path: " + input);
 
-                //◆ The encoder's attempt-scratch scope is this record's own root, so a locator WorkFiles names
-                //◆  under <root>/<execution> is in scope. A disjoint scope makes every recovery-named attempt
-                //◆  unencodable and is reported only as a repeated media status, never as the mismatch it is.
                 Assert.Equal(c.RootPath, participants.EncoderScratchRoot);
                 Assert.StartsWith(participants.EncoderScratchRoot, participants.ExecutionPath("x"),
                     StringComparison.OrdinalIgnoreCase);
 
-                //◆ The real later writer, over this same closed record: it folds the evidence, defines the job
-                //◆  its own shared union derives, runs the REAL native encode, qualifies the candidate,
-                //◆  publishes no-replace and commits Completed before any input is reclaimed.
+                //◆ Scope:        The real later writer folds the same closed pair, derives a job, encodes and qualifies
+                //◆               it, and publishes without replacement.
                 ReconcileAnswer settled = Reconciled(participants, c);
-                //◆ Settled is the business result -- reconciled, finalized and published -- and nothing more.
-                //◆  Custody is owed from the moment this execution's course is retained until a Close has
-                //◆  actually observed both streams closed, which only Retire asks for, so it is still owed here
-                //◆  and demanding otherwise would reject an ordinary correct answer. The cleanup proof is taken
-                //◆  at its own moment, below, once every witness that reads this record has been taken.
+                //◆ Meaning:
+                //◆   From:       Settled reconciliation.
+                //◆   Warrants:   Business work is done. Native custody remains owed until Retire confirms both streams
+                //◆               closed.
                 Assert.True(settled.NativeCustodyOwed, "a settled pass that already cleared its own custody "
                     + "would mean a course closed outside Retire: " + settled.Reason);
 
@@ -226,23 +202,19 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.NotNull(published.Content);
                 Assert.False(string.IsNullOrEmpty(published.Content.Sha256));
 
-                //◆ The actual published file, at the path and length the record holds for it: an MF-completed,
-                //◆  qualified, no-replace publication, not a seeded artifact row.
-                //◆ RelativePath is EXECUTION-relative: PublishNoReplace composes its destination under
-                //◆  <record root>/<execution>/ and returns only the leaf namespace and name, so it resolves the
-                //◆  same way a recorded frame path does. It is not relative to the staged publication
-                //◆  destination, which is a different operation's namespace.
+                //◆ Invariant:    The qualified artifact path is relative to the execution root, separate from the
+                //◆               staged record-publication destination.
                 string file = participants.ExecutionPath(published.RelativePath);
                 Assert.True(File.Exists(file), "the published video is not at its own recorded path: " + file);
                 Assert.Equal(published.Content.Length, new FileInfo(file).Length);
 
-                //◆ Input frames are reclaimed only after that accepted completion, which the order above is the
-                //◆  whole point of: they stood before the reconcile and are gone after it.
+                //◆ Meaning:
+                //◆   From:       Input files before and after reconciliation.
+                //◆   Warrants:   The accepted completion and later absence stand. The test does not observe each
+                //◆               removal operation.
                 foreach (string input in inputs)
                     Assert.False(File.Exists(input), "an input frame outlived the accepted completion: " + input);
 
-                //◆ The public answer: a published video does not make this execution complete, because the
-                //◆  footage it was built from is short by the real loss above.
                 ReviewReadsOffer review = c.Reviews(participants.Records.Read);
                 ReviewAnswer answer = review.Review.OpenReview(new OpenReviewRequest(c.Binding, c.Cut()),
                     CancellationToken.None);
@@ -250,35 +222,28 @@ namespace Mega.Tests.CooperationGuarantees
                     + "/" + answer.Fault + ": " + answer.Reason);
                 CoverageItem video = answer.Overview.Completeness.Items
                     .SingleOrDefault(item => item.Source == EvidenceSourceKind.FailureVideo);
-                //◆ A known loss of represented samples inside this window's own extent, so the required video
-                //◆  is Missing, not merely unestablished -- the honest consequence of the producer actually
-                //◆  establishing that envelope.
+                //◆ Meaning:
+                //◆   From:       Established producer loss inside a required window.
+                //◆   Warrants:   The public video item is Missing even though that job produced an artifact.
                 Assert.NotNull(video);
                 Assert.Equal(CoverageStanding.Missing, video.Standing);
                 Assert.NotEqual(EvidenceCompleteness.Complete, answer.Overview.Completeness.Completeness);
 
-                //◆ Linked to that exact file and that exact source, through the record's own rows: the published
-                //◆  artifact names the completed job, that job covers this window, the loss overlaps this
-                //◆  window's own bounds (above), and the item the review reports short is the obligation this
-                //◆  window was accepted for. No step of that chain is inferred from the file's existence.
+                //◆ Invariant:    Persisted IDs link the actual file and completion to the accepted window and the
+                //◆               reported blocking-failure obligation.
                 Assert.Equal(TriggerClass.BlockingFailure, video.TriggerClass);
                 Assert.Equal(completed.JobId, published.JobId);
                 Assert.Equal(completed.JobId, job.JobId);
                 Assert.Contains(window.WindowId, job.WindowIds);
 
-                //◆ Healthy progress, not a stalled or replayed run: the one session ended by no loss, the
-                //◆  stream forwarded more frames than the one it held, and the browser's own boundary reports no
-                //◆  page closure of its own.
                 Assert.Equal(0, session.EndedByLoss);
                 Assert.True(participants.Stream.Forwarded > 1,
                     "only the held delivery was ever forwarded, so no healthy progression was observed");
 
-                //◆ The cleanup proof, at the one moment that means it and after every witness that reads this
-                //◆  record: Retire asks the global encoder and qualifier retirements first and answers Settled
-                //◆  only when both answered Retired and no record course, owed read cursor or held media
-                //◆  attempt remains. Admission closes here, so nothing below may open a course or a cursor.
-                //◇ The arrangement's own disposal still asks every owner again; a settled retirement answers
-                //◇ Settled again, so that check stays honest rather than becoming a second chance.
+                //◆ Duty:
+                //◆   Actor:      The fixture
+                //◆   Do:         After all read witnesses, retire recovery and require settled custody before further
+                //◆               cleanup. No new read or course opens after retirement.
                 ReconcileAnswer retired = participants.Recovery.Retire(participants.Cut(Budget),
                     CancellationToken.None);
                 Assert.NotNull(retired);
@@ -286,28 +251,18 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.False(retired.NativeCustodyOwed, "the later writer's own retirement left native custody "
                     + "owed: " + retired.Reason);
             }));
-            //◇ The owned root is deliberately retained for inspection, so its absence is NOT asserted here;
-            //◇ the course's own confirmed cleanup still reports any owner it could not retire.
         }
 
-        //◆ This execution's own terminal proposal at an observed ending.
         private static TerminalSnapshot Ending(ObservationTime observed)
         {
             return new TerminalSnapshot("captured-footage-terminal", TerminalOutcome.Failed, 1L, 1L, observed,
                 new TerminalBasis(BasisKind.Lifecycle, "captured-footage-close"));
         }
 
-        //◆ The retirement pass this capture's own contract requires: "Retry on the existing pass with the same
-        //◆ terminal", and it retires the BROWSER in that same pass. The frame delivery cannot end while the
-        //◆ provider's own screencast reservation stands -- RetireFrames closes the queue, finds it unsealed and
-        //◆ answers Owed at the Callbacks stage, so JoinSources reports that delivery has not ended and this
-        //◆ capture stays Owed permanently, not transiently. Its contract names the resolving actor: a stream
-        //◆ whose provider RetireBrowser already ended reaches Retired from that actual end. ExecutionLifecycle's
-        //◆ own pass does exactly this -- capture, then browser, then re-drive.
-        //◆ ONE original cut bounds the whole pass and is never renewed, so an attempt made after it has ended
-        //◆ reports that end rather than buying more time. Only Owed may precede Retired.
-        //◇ The first and last Owed answers and the browser's own last status are retained for the failure
-        //◇ message, because an Expired answer carries none of the preceding reasons.
+        //◆ Duty:
+        //◆   Actor:      The retirement pass
+        //◆   Do:         Attempt Capture retirement, retire Browser when Capture answers Owed, and retry under the same
+        //◆               terminal and original cut.
         private static CaptureClosure Retired(CapturedFootageParticipants participants, ExecutionBinding binding,
             TerminalSnapshot ending, ObservationTime cutoff)
         {
@@ -347,8 +302,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Thread.Sleep(RetireStep);
             }
             Assert.NotNull(answer.Closure);
-            //◆ A settled retirement is reported, not redone: the same cut answers Retired again with the same
-            //◆ frozen closure, so the continuation above re-joined and re-appended nothing.
+            //◆ Invariant:    Retrying the settled retirement on the original cut returns the same closure identity.
             CaptureAnswer repeated = participants.Capture.Control.RetireCapture(ending, cutoff, retirement,
                 CancellationToken.None);
             Assert.Equal(CaptureStanding.Retired, repeated.Standing);
@@ -356,8 +310,6 @@ namespace Mega.Tests.CooperationGuarantees
             return answer.Closure;
         }
 
-        //◆ The one window and EVERY browser-frame loss this execution durably recorded -- the ingress queue
-        //◆  keeps a separate tally per stage and group, so more than one legitimate cause row is normal.
         private static void ReadCaptured(ReadSelectionRecordCourse course, ExecutionFactsOffer facts,
             out WindowFact window, out ImmutableArray<GapFact> frameGaps)
         {
@@ -368,8 +320,6 @@ namespace Mega.Tests.CooperationGuarantees
             Assert.NotEmpty(frameGaps);
         }
 
-        //◆ Whether this durable row is the one that carries that loss summary, by the observation the summary
-        //◆  itself recorded. Typed coordinates only: no reason text is read and no row is taken by position.
         private static bool Observes(GapFact gap, FrameLoss loss)
         {
             ObservationTime observed = loss.LastReceipt ?? loss.FirstReceipt;
@@ -378,8 +328,6 @@ namespace Mega.Tests.CooperationGuarantees
                 && gap.Observed.ReceiptTick == observed.ReceiptTick;
         }
 
-        //◆ The accepted job, its own completion and the artifact that completion published, read back the same
-        //◆ way, so the published file is reached only through the rows the record itself holds.
         private static void ReadPublished(ReadSelectionRecordCourse course,
             CapturedFootageParticipants participants, out JobProgress completed, out QualifiedArtifact published,
             out VideoJob job)
@@ -420,17 +368,13 @@ namespace Mega.Tests.CooperationGuarantees
             return rows.ToImmutable();
         }
 
-        //◆ Re-drives the real reconcile until it settles or this case's own overall bound passes, exactly as a
-        //◆  worker root does; the last answer either way is what the case states.
-        //◆ SCHEDULING, not budget: the overall deadline is unchanged, measured on one monotonic stopwatch, and
-        //◆  each invocation is admitted for the lesser of ReconcileAttempt and what actually remains of it.
-        //◆  Giving every attempt the whole overall budget let the first one consume the loop, so the
-        //◆  continuation this method exists to drive was never exercised at all. ReconcileExecution's cut is
-        //◆  its own admission budget -- an ended cut takes no course and opens nothing, and each pass is
-        //◆  reserved and released around itself -- so a shorter invocation defers work instead of damaging it.
-        //◆  No product lifetime is reset or extended, and no oracle changes.
-        //◇ Each distinct status/reason answer is kept once, in order, beside the attempt count: one final
-        //◇ answer cannot tell a repeated tail from a transition into one.
+        //◆ Duty:
+        //◆   Actor:      The case driver
+        //◆   Do:         Redrive reconcile within one monotonic bound. Give each invocation the smaller of its attempt
+        //◆               budget and the time remaining.
+        //◇ Reason:
+        //◇   Choice:     Keep distinct statuses and reasons in order.
+        //◇   Because:    A final answer alone cannot distinguish repeated work from a change of obligation.
         private static ReconcileAnswer Reconciled(CapturedFootageParticipants participants,
             ReadSelectionRecordCourse course)
         {

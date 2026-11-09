@@ -1,15 +1,15 @@
-//◆ Supplies literal duration tables observed from this host's actual Media Foundation sink.
+//◆ Scope:        Supplies literal duration tables observed from this host's actual Media Foundation sink.
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    //◇ Actual software-H.264/MPEG-4 sink durations (100ns inputs): Tiny distinguishes rounding; Quarter/Jitter expose
-    //◇ drift.
-    //◇ Recorded source evidence: sink-observation/probe-dev16.txt; values are host observations, not algorithm outputs.
+    //◇ Assumption:
+    //◇   Source:     sink-observation/probe-dev16.txt, the recorded software H.264/MPEG-4 sink probe.
+    //◇   Fact:       Literal host observations from 100 ns inputs. Tiny distinguishes rounding. Quarter and Jitter
+    //◇               expose drift.
     internal static class SinkObservationsTestData
     {
         internal static readonly long[] Tiny = { 2500000, 3750, 3750, 3750, 2500000, 6250, 6250, 6250, 2500000 };
         internal static readonly long[] Quarter = { 2500000, 625, 625, 625, 625, 2500000, 625, 625, 625, 625, 625, 2500000 };
 
-        //◆ 300 durations of 0.25 s +/- 0.1 ms (100 ns units): 2500000 + (i * 7919 mod 2001) - 1000.
         internal static long[] Jitter()
         {
             var durations = new long[300];
@@ -89,10 +89,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             250, 250, 250, 250, 250, 250
         };
 
-        //◇ At 960x600/4 fps/timescale4000, independent re-encodes preserved 44-frame series with uncorrected final
-        //◇ drift.
-        //◇ Source: encoding-attempt/qj2-sink/probe-1-out.txt(k15), probe-2-out.txt(k115); Lag 1063/Ahead 751 remain
-        //◇ literal.
+        //◇ Assumption:
+        //◇   Source:     encoding-attempt/qj2-sink/probe-1-out.txt(k15) and probe-2-out.txt(k115).
+        //◇   Fact:       Independent 960x600, 4 fps, timescale 4000 runs preserve the 44-frame sequences and
+        //◇               uncorrected final durations. The Lag and Ahead values remain literal 1063 and 751.
         internal static readonly long[] ShapedLag =
         {
             1171353, 2825434, 2547769, 2746240, 2615492, 2746712, 2545261, 2541932, 2593589, 2686400, 2802814, 2700653,

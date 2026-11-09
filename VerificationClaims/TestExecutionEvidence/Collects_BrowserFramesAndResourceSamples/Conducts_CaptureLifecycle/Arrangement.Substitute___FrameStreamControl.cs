@@ -1,4 +1,4 @@
-//◆ Controls the browser frame stream's start, admitted mark and nonblocking retirement for one binding.
+//◆ Scope:        Controls frame-stream start, admitted mark and retirement for one binding.
 //◆ Best-known arts: one-collaborator protocol substitute; recorded interaction; owed-stage fault injection.
 //◇ Minimal sufficiency: recorded requests, scripted answers and one thrown failure; no provider or delivery.
 using System.Collections.Generic;
@@ -11,11 +11,10 @@ using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Conducts_CaptureLifecycle
 {
-    //◆ Retains the exact start request, the sink instance it was handed and every retirement cutoff, which is
-    //◆  how a case states that the frozen bounds, the pool's own sink and the FIRST latched cutoff are what
-    //◆  reached this source. The admitted mark is a scripted finite number, never a count of real frames.
-    //◆ This substitute establishes only what capture asked of the stream. Real ingress, delivery, cutoff
-    //◆  ordering and loss summaries are the stream owner's own claims.
+    //◆ Meaning:
+    //◆   From:       Retained stream requests and the scripted admitted mark.
+    //◆   Warrants:   Which bounds, sink and cutoff capture submitted.
+    //◆   Excludes:   Real frame counts, ingress, delivery, cutoff ordering or loss summaries.
     internal sealed class FrameStreamControl : IFrameStreamControl
     {
         private readonly CaptureLifecycleArrangement.Calls _journal;
@@ -44,8 +43,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         internal void AnswerAdmitted(long mark) { _admitted = mark; }
 
-        //◆ Retirement that has not ended, with the stage the contract names; a later scripted Retired is what
-        //◆  lets a case prove capture joined the source instead of reading a final snapshot through an owed one.
+        //◆ Meaning:
+        //◆   From:       Scripted Owed followed by Retired.
+        //◆   Warrants:   Capture waits for the established retirement answer before reading the final snapshot.
+        //◆   Excludes:   A real browser-stream join.
         internal void AnswerOwedRetirement(FrameOwedStage stage)
         {
             _retire = FrameRetireStatus.Owed;
@@ -76,9 +77,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return _admitted;
         }
 
-        //◆ Throws ONE known operational storage failure from the retirement request, AFTER retaining the
-        //◆  cutoff it was actually asked with, so a case can state both that this source was asked and that
-        //◆  the request failed. The next call behaves normally.
+        //◆ Invariant:    The one-shot retirement failure retains the requested cutoff before throwing.
         internal void ThrowOnceOnRetire() { _throwOnRetire = true; }
 
         public FrameRetireAnswer RetireFrames(RetireFramesRequest request)

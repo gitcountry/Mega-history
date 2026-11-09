@@ -1,4 +1,4 @@
-//◆ Inspect the bounded JPEG frame markers and declared dimensions without I/O or native allocation.
+//◆ Scope:        Inspect the bounded JPEG frame markers and declared dimensions without I/O or native allocation.
 //◆ Best-known arts: functional core; validation before allocation; bounded parsing.
 //◇ Minimal sufficiency: one framing rule serves capture and encoding; still decoding remains separately qualified.
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_JpegFraming
@@ -29,12 +29,16 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_JpegFraming
             while (pos < bytes.Length)
             {
                 if (bytes[pos] != MarkerPrefix) return Refuse(QualificationRefusal.Malformed);
-                //◇ T.81 B.1.1.3: a run of 0xFF fill bytes may precede the marker code that follows them.
+                //◇ Assumption:
+                //◇   Source:     T.81 B.1.1.3.
+                //◇   Fact:       A run of 0xFF fill bytes may precede the following marker code.
                 while (pos < bytes.Length && bytes[pos] == MarkerPrefix) pos++;
                 if (pos >= bytes.Length) return Refuse(QualificationRefusal.Truncated);
                 byte code = bytes[pos];
                 pos++;
-                //◇ TEM and the restart markers carry no length field and no payload (T.81 B.1.1.3).
+                //◇ Assumption:
+                //◇   Source:     T.81 B.1.1.3.
+                //◇   Fact:       TEM and restart markers carry no length field or payload.
                 if (code == Tem || (code >= Rst0 && code <= Rst7)) continue;
                 if (code == Eoi) break;
                 if (pos + 1 >= bytes.Length) return Refuse(QualificationRefusal.Truncated);

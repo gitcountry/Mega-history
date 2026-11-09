@@ -1,6 +1,6 @@
-//◆ Owns a real child whose DACL grants exactly the requested access mask.
+//◆ Scope:        Owns a real child whose DACL grants exactly the requested access mask.
 //◆ Best-known arts: least-privilege calibration; exact owned cleanup.
-//◇ Minimal sufficiency: only the creating handle ends this child; failed cooperation is reported.
+//◇ Minimal sufficiency: use the creating handle for emergency cleanup only. Failed cooperation fails the case.
 using System;
 using System.Globalization;
 using System.Runtime.InteropServices;
@@ -9,9 +9,12 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◆ A protected single Everyone ACE grants the mask; only this arrangement's full-access creating handle ends it.
-    //◆ Release-file shutdown precedes emergency TerminateProcess, which fails the case.
-    //◆ QueryOnly is SYNCHRONIZE|QUERY_LIMITED_INFORMATION; ControlOnly adds only PROCESS_TERMINATE.
+    //◆ Scope:        A protected single Everyone ACE grants exactly the supplied access mask. QueryOnly grants
+    //◆               SYNCHRONIZE and QUERY_LIMITED_INFORMATION. ControlOnly also grants PROCESS_TERMINATE.
+    //◆ Duty:
+    //◆   Actor:      The arrangement
+    //◆   Do:         Ask for normal release-file shutdown first. Use the full-access creating handle for emergency
+    //◆               termination only, and fail the case when that is needed.
     internal sealed class RestrictedChildSetup : IDisposable
     {
         internal const uint QueryOnly = 0x00101000;
@@ -50,8 +53,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         internal int Pid { get; }
         internal string Root { get { return _root.Path; } }
 
-        //◇ The control: the same pid opens for SYNCHRONIZE and PROCESS_QUERY_LIMITED_INFORMATION, so a
-        //◇  refusal of an open that adds PROCESS_TERMINATE is about that right, not a missing or unreachable process.
+        //◇ Reason:
+        //◇   Choice:     Open the same PID with the query-only rights as the control.
+        //◇   Because:    The control: the same pid opens for SYNCHRONIZE and PROCESS_QUERY_LIMITED_INFORMATION, so a
+        //◇               refusal of an open that adds PROCESS_TERMINATE is about that right, not a missing or
+        //◇               unreachable process.
         internal bool OpensWithoutTerminate()
         {
             IntPtr opened = OpenProcess(Synchronize | QueryLimited, false, Pid);

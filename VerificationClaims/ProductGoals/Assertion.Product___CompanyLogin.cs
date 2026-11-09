@@ -1,4 +1,4 @@
-//◆ Proves the company Login facade through stock Slim, real Chrome, and the public command record.
+//◆ Scope:        Proves the company Login facade through stock Slim, real Chrome, and the public command record.
 //◆ Best-known arts: real producer-consumer testing; independent application success and failure oracles.
 //◇ Minimal sufficiency: one local three-stage page and the existing owned stock-runner mechanics.
 using System;
@@ -78,14 +78,16 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(5, run.Answers.Length);
             Assert.StartsWith("__EXCEPTION__:", run.Answers[1], StringComparison.Ordinal);
             Assert.Contains("WaitCondition(feature toolbar visible): FailedContinue", run.Answers[1]);
-            //◆ Close is the discriminating sent-vs-refused action: it ran unrefused (as Void) before this fix.
+            //◇ Reason:
+            //◇   Choice:     Attempt Close immediately after the failed login course.
+            //◇   Because:    Its refusal distinguishes the shared stop latch from a course that allows another
+            //◇               operation.
             Assert.StartsWith(SlimException, run.Answers[2], StringComparison.Ordinal);
             Assert.Contains("an earlier row stopped the script; nothing was sent", run.Answers[2]);
             Assert.Equal("Released: Failed", run.Answers[3]);
             Assert.Equal(Void, run.Answers[4]);
 
             List<JsonElement> commands = Commands(fixture, testName);
-            //◆ The refused Close leaves no row of its own: exactly the eight Login substeps are recorded.
             Assert.Equal(8, commands.Count);
             Assert.All(commands, command => Assert.Equal(Login, Meaning(command).GetProperty("originalCommand").GetString()));
             AssertLogin(commands.ToArray(), page, wrong);

@@ -1,4 +1,4 @@
-//◆ Rejects JPEG inspection in the loss-only Capture arrangement.
+//◆ Scope:        Rejects JPEG inspection in the loss-only Capture arrangement.
 //◆ Best-known arts: fail-fast test double.
 //◇ Minimal sufficiency: Any JPEG inspection invalidates the loss-only setup.
 using System;

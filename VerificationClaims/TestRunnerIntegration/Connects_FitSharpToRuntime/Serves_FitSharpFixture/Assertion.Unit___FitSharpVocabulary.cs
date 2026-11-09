@@ -1,4 +1,4 @@
-//◆ Checks authored row/trace mapping and independently written malformed/missing/extra twins.
+//◆ Scope:        Checks authored row/trace mapping and independently written malformed/missing/extra twins.
 //◆ Best-known arts: table-driven grammar tests; independent outward examples.
 //◇ Minimal sufficiency: no channel or product execution required.
 using System;
@@ -37,9 +37,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             return line;
         }
 
-        //◆ Same raw-cell/coordinate preservation as Crosses, for a row whose own Target is computed from
-        //◆  several raw cells rather than copied from cells[1] (the company id aliases): the caller checks
-        //◆  Target against its own expected mapping instead.
+        //◇ Reason:
+        //◇   Choice:     Let the caller assert an independent mapped target.
+        //◇   Because:    This helper verifies raw fields and coordinates where the typed target is computed from
+        //◇               several cells.
         private static AuthoredLine CrossesMapped(params string[] cells)
         {
             ScriptRowRequest row = Row(cells);
@@ -115,9 +116,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Refused("ConfigureViewport", "");
             Refused("ConfigureViewport", "#unused", "1280x720");
             Refused("ConfigureViewport", "", "1280x720", "extra");
-            //◆ A replacement is its own intent on the same three cells, and it does NOT change what EnterText
-            //◆ means: the two spellings cross as two different intents over identical authored input, which is
-            //◆ exactly the distinction the browser box then acts on.
+            //◇ Reason:
+            //◇   Choice:     Compare EnterText and ReplaceText over identical fields.
+            //◇   Because:    The intended discriminator is the distinct typed intent, not authored text or arity.
             AuthoredLine replaced = Crosses("ReplaceText", "#name", "Ada");
             Assert.Equal(CommandIntent.ReplaceText, replaced.Intent);
             Assert.Equal("Ada", replaced.ProtectedValue);
@@ -126,7 +127,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Null(replaced.CollectionRowKey);
             Assert.Null(replaced.OperationTimeout);
             Assert.False(replaced.SingleObservationRequested);
-            //◆ An empty replacement value is legitimate: it means an emptied field, not a missing cell.
             Assert.Equal("", Crosses("ReplaceText", "#name", "").ProtectedValue);
             Refused("ReplaceText", "#name");
             Refused("ReplaceText", "", "Ada");
@@ -213,9 +213,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(TimeSpan.FromTicks(922337203685477L * TimeSpan.TicksPerMillisecond), Crosses("SetOperationTimeout", "", "922337203685477").OperationTimeout);
         }
 
-        //◆ RequireVisibleWithin crosses to the existing WaitCondition/Verification/visible/v1 shape, but with
-        //◆ this line's own OperationTimeout from its own Milliseconds cell -- reusing SetOperationTimeout's
-        //◆ parser, never a new one -- and carries no ExpectedValues (visible/v1 admits none).
+        //◇ Reason:
+        //◇   Choice:     Give RequireVisibleWithin its own milliseconds cell.
+        //◇   Because:    It keeps the existing verification visibility shape with a per-line timeout and absent
+        //◇               expected values.
         [Fact]
         public void RequireVisibleWithin_CrossesToWaitConditionVerificationVisible_WithItsOwnTimeout_AndRefusesMalformedOrWrongArity()
         {
@@ -237,12 +238,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Refused("RequireVisibleWithin", "#toolbar", "99999999999999999999");
         }
 
-        //◆ The pure read's Property field is a closed alias set: three named spellings select their own read kind
-        //◆ and carry no attribute name, and every other spelling is the DOM attribute of exactly that name. The
-        //◆ row consumes its Property as the protected value and no expected value at all.
-        //◇ "textContent" and "value" are the two the measured rows use most, and they must NOT become attribute
-        //◇ reads of those names; "childElementCount" must not become one either. The hostile spelling shows the
-        //◇ fallback is a name, not an expression, and no spelling is trimmed, folded or defaulted.
+        //◇ Reason:
+        //◇   Choice:     Use three named reads and an independently chosen hostile attribute name.
+        //◇   Because:    The aliases must avoid fallback. Fallback must preserve exact literal names and avoid
+        //◇               consuming an expected value.
         [Fact]
         public void ObserveValue_SelectsItsReadKindFromAClosedPropertyAliasSet_AndCarriesNoExpectedValue()
         {
@@ -279,8 +278,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Refused("ObserveValue", "#cell", "textContent", "extra");
         }
 
-        //◆ The row answer carries the runtime's own observed value, present only with Passed: the outcome stays in
-        //◆ Status, so a null value is never a result of its own.
+        //◇ Reason:
+        //◇   Choice:     Compare Passed answers with empty and absent observed values, then vary status.
+        //◇   Because:    Status alone governs the result, and the read's null and empty shapes stay distinct.
         [Fact]
         public void Answer_CarriesTheObservedValueOnlyWithPassed_KeepingEmptyAndAbsentApart()
         {
@@ -298,13 +298,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Null(FitSharpVocabulary.Answer(null).ObservedValue);
         }
 
-        //◆ The five-cell property verification selects its read from the same closed Property alias set the pure
-        //◆ read uses, names its comparison from the closed Rule set, consumes exactly one expected value, and asks
-        //◆ to be decided on one observation. The six Rule spellings are the only comparisons that cross.
-        //◆ The existing four-cell text|value shape is untouched and keeps its own defaults, so the two shapes are
-        //◆ told apart by their cell count alone and neither is trimmed or padded into the other.
-        //◇ These are the exact migrated shapes the measured check rows need: a plain equals, an anchored
-        //◇ case-insensitive equals, a substring, a prefix and the two negated calls.
+        //◇ Reason:
+        //◇   Choice:     Compare the five-cell closed property and rule mapping against four-cell text/value.
+        //◇   Because:    Separate by arity. The five-cell form requests one observation with the chosen polarity, while
+        //◇               the four-cell form keeps its original defaults.
         [Fact]
         public void VerifyProperty_TakesItsPropertyAndRuleFromClosedSets_AndLeavesTheFourCellShapeAlone()
         {
@@ -341,7 +338,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                 Assert.True(line.SingleObservationRequested);
             }
 
-            //◆ An empty expected value is a legitimate value this shape carries.
             Assert.Equal("", Assert.Single(Crosses("VerifyProperty", "#f", "value", "Equals", "")
                 .ExpectedValues));
 
@@ -352,8 +348,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Refused("VerifyProperty", "", "textContent", "Equals", "x");
             Refused("VerifyProperty", "#cell", "textContent", "Equals", "x", "extra");
 
-            //◆ The four-cell shape is exactly what it was: its own two property spellings, its ordinary
-            //◆ comparison, no requested single observation and no polarity.
             AuthoredLine existing = Crosses("VerifyProperty", "#field", "text", "actual value");
             Assert.Equal(BrowserReadKind.TextContent, existing.ReadSelection.Kind);
             Assert.False(existing.SingleObservationRequested);
@@ -365,12 +359,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Refused("VerifyProperty", "#field", "text");
         }
 
-        //◆ Matches/NotMatches ask for a pattern decision over the same closed Property set and OrdinalEquals
-        //◆ rule as Equals/NotEquals, flagged by ExpectedPatternFlags=[true] rather than a new MatchRule or Rule
-        //◆ grammar; the pattern text itself is the untouched Expected cell. A text wait's own Condition has the
-        //◆ same bare-pattern positive-only alias, text_matches/v1. VerifyCollectionMatches admits the legacy
-        //◆ REGEX(p) spelling per Expected cell on the identical VerifyCollection shape; plain VerifyCollection
-        //◆ never reads that spelling. An empty actual pattern is refused on every one of the three paths.
+        //◇ Reason:
+        //◇   Choice:     Compare literal and pattern controls across property, wait and collection forms.
+        //◇   Because:    Pattern meaning is carried as flags without a new comparator. Collection REGEX(p) stays
+        //◇               literal outside VerifyCollectionMatches. Empty patterns fail each pattern route.
         [Fact]
         public void PatternPaths_CrossWithTheirOwnFlagsOnTheExistingShapes_AndRefuseEmptyOrIncompatiblePatterns()
         {
@@ -387,7 +379,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.True(notMatches.Negated);
             Assert.Equal(new[] { true }, notMatches.ExpectedPatternFlags.ToArray());
 
-            //◆ Every literal Rule, and the existing four-cell shape, still carry no pattern flags at all.
             Assert.True(Crosses("VerifyProperty", "#cell", "textContent", "Equals", "x").ExpectedPatternFlags.IsDefault);
             Assert.True(Crosses("VerifyProperty", "#field", "text", "actual value").ExpectedPatternFlags.IsDefault);
 
@@ -415,11 +406,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(new[] { "Ada", "", "a.c" }, mixed.ExpectedValues.ToArray());
             Assert.Equal(new[] { false, false, true }, mixed.ExpectedPatternFlags.ToArray());
 
-            //◆ No REGEX cell at all: the flags vector stays absent, same as plain VerifyCollection.
             Assert.True(Crosses("VerifyCollectionMatches", "#grid", "Id", "row-3", "Name", "Ada")
                 .ExpectedPatternFlags.IsDefault);
 
-            //◆ Plain VerifyCollection never reads the REGEX(...) spelling: it crosses as the literal text.
             Assert.Equal(new[] { "REGEX(a.c)" },
                 Crosses("VerifyCollection", "#grid", "Id", "row-3", "Code", "REGEX(a.c)").ExpectedValues.ToArray());
 
@@ -428,12 +417,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Refused("VerifyCollectionMatches", "#grid", "Id", "row-3", "Name", "a", "orphan");
         }
 
-        //◆ The text-probe shape: also five cells, told from the comparing shape by its Property cell alone, with
-        //◆ the last two cells the predicate's two sides rather than a Rule and an Expected value. Each side is
-        //◆ carried verbatim, the row consumes no expected value, states no comparison and asks for no single
-        //◆ observation, and the two aliases are the only spellings that select it.
-        //◇ The /v1 suffix is what keeps these from being read as attribute names: the same two words without it
-        //◇ must still reach the attribute fallback, which is checked here rather than assumed.
+        //◇ Reason:
+        //◇   Choice:     Use the two suffixed probe aliases and their bare attribute twins.
+        //◇   Because:    Only the /v1 aliases select the five-cell probe with two distinct sides. The bare names still
+        //◇               use attribute fallback, and the probe supplies no expected value, comparison or single-read
+        //◇               request.
         [Fact]
         public void TextProbe_SelectsItsKindFromTwoClosedAliases_CarriesBothSidesVerbatim_AndCompareNothing()
         {
@@ -450,27 +438,24 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(MatchRule.OrdinalEquals, full.Match);
             Assert.False(full.Negated);
             Assert.Null(full.CollectionRowKey);
-            //◆ The row's own authored cells are retained whole, so the company row keeps its original identity.
             Assert.Equal(new[] { "VerifyProperty", "xpath=//*[@id='t']", "selfOrChildValueOrTextFull/v1",
                 "Submit", "Submit" }, full.OriginalFields);
 
-            //◆ The two sides are independent and verbatim: A::B's halves do not become one another, and nothing
-            //◆ here trims, folds, quotes or normalizes either.
             AuthoredLine partial = Crosses("VerifyProperty", "#t", "selfOrChildValueOrTextPartial/v1",
                 " It's  A ", "b");
             Assert.Equal(BrowserReadKind.TextProbePartial, partial.ReadSelection.Kind);
             Assert.Equal(" It's  A ", partial.ReadSelection.ProbeValue);
             Assert.Equal("b", partial.ReadSelection.ProbeText);
 
-            //◆ Only these two spellings select the shape; without the suffix they are attribute names, which is
-            //◆ what keeps the existing closed Property set and its fallback intact.
             AuthoredLine named = Crosses("VerifyProperty", "#t", "selfOrChildValueOrTextFull", "Equals", "x");
             Assert.Equal(BrowserReadKind.Attribute, named.ReadSelection.Kind);
             Assert.Equal("selfOrChildValueOrTextFull", named.ReadSelection.AttributeName);
             Assert.Null(named.ReadSelection.ProbeValue);
 
-            //◆ A side with nothing the predicate can ask for is refused, and XML whitespace is what counts as
-            //◆ nothing: a non-breaking space is real text and crosses.
+            //◇ Reason:
+            //◇   Choice:     Pair XML whitespace-only input with NBSP.
+            //◇   Because:    Only XML whitespace normalizes away. The nonbreaking space remains a literal predicate
+            //◇               side.
             foreach (string blank in new[] { "", " ", "\t", "\r\n", "  \t  " })
             {
                 Refused("VerifyProperty", "#t", "selfOrChildValueOrTextFull/v1", blank, "b");
@@ -479,8 +464,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(" ", Crosses("VerifyProperty", "#t", "selfOrChildValueOrTextFull/v1", " ",
                 " ").ReadSelection.ProbeValue);
 
-            //◆ Neither alias is a Rule, a case-variant spelling or a shape of another arity, and no other
-            //◆ command admits it: nothing is trimmed or padded into this shape.
             Refused("VerifyProperty", "#t", "selfOrChildValueOrTextFull/v1", "a");
             Refused("VerifyProperty", "#t", "selfOrChildValueOrTextFull/v1", "a", "b", "c");
             Refused("VerifyProperty", "#t", "selfOrChildValueOrTextFull/V1", "a", "b");
@@ -490,8 +473,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Refused("WaitCondition", "#t", "Verification", "selfOrChildValueOrTextFull/v1", "a");
         }
 
-        //◆ The verification point is a two-cell setting row with no target and no value of its own, and it carries
-        //◆ no read selection: it is an authored setting, not a read.
         [Fact]
         public void SetVerificationPoint_CrossesAsATwoCellSettingWithNoTargetValueOrRead()
         {
@@ -700,8 +681,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(new[] { command, "Roster", "Row", "save", "5" }, line.OriginalFields.ToArray());
             Assert.Equal(CrossesMapped("HWidgetClickOnElementIdentifiedBy", "Roster", "Row", "save").Target,
                 line.Target);
-            //◆ 0 and a representable over-90 value are not malformed here; the existing OperationTimeout
-            //◆  admission refuses them later (root-disposition), same as SetOperationTimeout's own bound.
+            //◇ Reason:
+            //◇   Choice:     Use representable zero and above-90 wait values.
+            //◇   Because:    Their syntax crosses, leaving refusal of their duration to runtime admission.
             Assert.Equal(TimeSpan.Zero, CrossesMapped(command, "Roster", "Row", "save", "0").OperationTimeout);
             Assert.Equal(TimeSpan.FromSeconds(91), CrossesMapped(command, "Roster", "Row", "save", "91").OperationTimeout);
             Assert.Equal(TimeSpan.FromSeconds(int.MaxValue),
@@ -727,7 +709,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(WaitIntent.NotAWait, single.WaitIntent);
             Assert.Equal(BrowserReadKind.SelectorMatchCount, single.ReadSelection.Kind);
             Assert.Equal(MatchRule.OrdinalEquals, single.Match);
-            //◆ CompanyTargetCheck's expectMatch:true, same as presence: a qualifying (nonzero) match passes.
             Assert.True(single.Negated);
             Assert.False(single.SingleObservationRequested);
             Assert.Equal(new[] { "0" }, single.ExpectedValues.ToArray());
@@ -736,8 +717,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                 + "/self::*[not(descendant-or-self::*[@*[name()='disabled'] or contains(@aria-disabled, 'true') or contains(@class,'disabled')])]",
                 single.Target);
 
-            //◆ Only this one compound is evidenced in the retained plain rows; it is its own closed key,
-            //◆  never a parsed-and-composed "::" join.
+            //◇ Assumption:
+            //◇   Source:     Retained plain company rows.
+            //◇   Fact:       Enabled::Unchecked is the one evidenced compound, matched as an exact key.
             AuthoredLine compound = CrossesMapped(command, "Roster", "Row", "save", "Enabled::Unchecked");
             Assert.Equal(CrossesMapped("HWidgetClickOnElementIdentifiedBy", "Roster", "Row", "save").Target
                 + "/self::*[not(descendant-or-self::*[@*[name()='disabled'] or contains(@aria-disabled, 'true') or contains(@class,'disabled')])"
@@ -749,16 +731,15 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Contains("descendant-or-self::*[@*[contains(.,'read-only')]]",
                 CrossesMapped(command, "Roster", "Row", "save", "Readonly").Target);
 
-            //◆ Checked is not an offered token: retained evidence defines it only as the absence of an
-            //◆  explicit Unchecked marker, so it is refused here rather than certifying an unmarked widget.
+            //◇ Reason:
+            //◇   Choice:     Include Checked as a refused twin.
+            //◇   Because:    Absence of an Unchecked marker cannot certify positive checked state.
             Refused(command, "Roster", "Row", "save", "Checked");
             Refused(command, "Roster", "Row", "save", "Enabled::Checked");
             Refused(command, "Roster", "Row", "save", "Hidden");
             Refused(command, "Roster", "Row", "save", "enabled");
             Refused(command, "Roster", "Row", "save", "");
             Refused(command, "Roster", "Row", "save", "Enabled::");
-            //◆ Repeated, reordered or otherwise unevidenced compounds: receiving census needed before any
-            //◆  of these become their own closed key.
             Refused(command, "Roster", "Row", "save", "Enabled::Enabled");
             Refused(command, "Roster", "Row", "save", "Unchecked::Enabled");
             Refused(command, "Roster", "Row", "save", "Enabled::Readonly");
@@ -768,10 +749,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Refused(command, "Roster", "Row", "save", "Enabled", "extra");
         }
 
-        //◆ The nine PFBN spellings PfbnCalls used to replace with an internal command name (ObserveValue,
-        //◆  VerifyProperty, SetVerificationPoint, SetOperationTimeout, ResetOperationTimeout) before the
-        //◆  vocabulary ever saw the authored row (REQ-022). Each now crosses as its own exact raw spelling and
-        //◆  cells, and resolves here to the same typed meaning that internal name already carried.
+        //◆ Scope:
+        //◆   Owns:       The nine exact PFBN row spellings and fields at the vocabulary input, plus their typed
+        //◆               equivalents (REQ-022).
+        //◆   Excludes:   What the stock binder or entry actually forwards.
         [Fact]
         public void NinePfbnRawSpellings_CrossAsTheirOwnExactCommand_AndResolveToTheirPriorTypedMeaning()
         {
@@ -790,7 +771,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             AssertVerifyAttribute("HVerifyElementAttributeNotEquals", MatchRule.OrdinalEquals, negated: true);
             AssertVerifyAttribute("HVerifyElementAttributeNotContains", MatchRule.Contains, negated: true);
 
-            //◆ Leading zero identity: "007" and "7" convert to the exact same effective duration.
+            //◇ Reason:
+            //◇   Choice:     Compare 007 with 7.
+            //◇   Because:    The authored cells differ while the converted durations are equal.
             AuthoredLine point = CrossesMapped("HSetPollingTimeout", "0");
             Assert.Equal(CommandIntent.SetVerificationPoint, point.Intent);
             Assert.Equal("", point.Target);
@@ -846,9 +829,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                 "contains(substring-before(@class, 'scrollbar-hidden'), 'idden') or contains(substring-after(@class, 'scrollbar-hidden'), 'idden')))])]",
                 setText.Target);
             Assert.Equal("Ada", setText.ProtectedValue);
-            //◆ Same company target mapping as HWidgetElementIdentifiedBySetText, routed to the same
-            //◆  CommandIntent.ReplaceText, but with an empty ProtectedValue: the owned clear, never a
-            //◆  synthetic SetText row.
             AuthoredLine clearText = CrossesMapped("HWidgetElementIdentifiedByClearText", "ListPage", "", "");
             Assert.Equal(CommandIntent.ReplaceText, clearText.Intent);
             Assert.Equal(setText.Target, clearText.Target);
@@ -873,18 +853,17 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                 "not(ancestor-or-self::*[@hidden or (contains(@class, 'idden') and (not(contains(@class, 'scrollbar-hidden')) or " +
                 "contains(substring-before(@class, 'scrollbar-hidden'), 'idden') or contains(substring-after(@class, 'scrollbar-hidden'), 'idden')))])]",
                 CompanyTargetMapping.BuildTestIdTarget("Pay", "", ""));
-            //◆ One quote character alone switches to the other XPath delimiter -- still one plain literal.
             string singleQuoted = CompanyTargetMapping.BuildTestIdTarget("O'Brien", "", "");
             Assert.Contains("@id=\"O'Brien\"", singleQuoted);
             Assert.DoesNotContain("'O'Brien'", singleQuoted);
-            //◆ Both quote characters present forces the concat() split, never a literal with an unescaped delimiter.
             string both = CompanyTargetMapping.BuildTestIdTarget("O'Br\"ien", "", "");
             Assert.Contains("concat('O', \"'\", 'Br\"ien')", both);
         }
 
-        //◆ Independent expected XPath, typed out here rather than produced by calling the function under
-        //◆  test: the real CommonLocators.cs shape (role=menu|listbox, descendant-or-self, ASCII translate
-        //◆  on both sides) minus its legacy outer [1], which strict live uniqueness replaces.
+        //◇ Assumption:
+        //◇   Source:     Independently copied CommonLocators.cs shape.
+        //◇   Fact:       The expected dropdown XPath uses menu/listbox, descendant-or-self text and ASCII translate
+        //◇               without the outer [1]. Browser owns strict uniqueness.
         [Fact]
         public void CompanyTargetMapping_BuildsTheDropDownPredicate_FoldingBothSidesInXPath_WithNoFirstMatch()
         {
@@ -895,10 +874,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(scope + "contains(" + fold + ", translate('overtime-9', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'))]]",
                 CompanyTargetMapping.BuildDropDownValueTarget("overtime-9", partial: true));
             Assert.DoesNotContain("[1]", CompanyTargetMapping.BuildDropDownValueTarget("anything", partial: false));
-            //◆ No NotHidden guard in this slice: the real PFBN locator carries none, and this is frozen here.
             Assert.DoesNotContain("hidden", CompanyTargetMapping.BuildDropDownValueTarget("anything", partial: false));
-            //◆ Quote-safety reuses the existing XPathLiteral: a value carrying one quote switches delimiter,
-            //◆  preserved as real data, never stripped or separately case-folded in C#.
             string quoted = CompanyTargetMapping.BuildDropDownValueTarget("O'Brien Rate", partial: false);
             Assert.Contains("translate(\"O'Brien Rate\", ", quoted);
             Assert.DoesNotContain("'O'Brien Rate'", quoted);
@@ -915,7 +891,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
 
             AuthoredLine noPause = CrossesMapped("HDropDownClickOnValueNoBuiltInPause", "ReGULar HOurs");
             Assert.Equal(CommandIntent.ActivateTarget, noPause.Intent);
-            //◆ Shares the exact same mapping as the plain full-value command for the same raw value.
             Assert.Equal(full.Target, noPause.Target);
 
             AuthoredLine partial = CrossesMapped("HDropDownClickOnPartialValue", "overtime-9");
@@ -923,7 +898,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(CompanyTargetMapping.BuildDropDownValueTarget("overtime-9", partial: true), partial.Target);
             Assert.NotEqual(full.Target, partial.Target);
 
-            //◆ NBSP (U+00A0) is real text, not XML whitespace: it crosses rather than being refused as blank.
             AuthoredLine nbsp = CrossesMapped("HDropDownClickOnValue", " ");
             Assert.Equal(CompanyTargetMapping.BuildDropDownValueTarget(" ", partial: false), nbsp.Target);
 
@@ -950,7 +924,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.False(full.SingleObservationRequested);
             Assert.Equal(new[] { "0" }, full.ExpectedValues.ToArray());
             Assert.Equal(new[] { "HDropDownElementIsDisplayingByValue", "ReGULar HOurs" }, full.OriginalFields.ToArray());
-            //◆ Exact same predicate the click command maps, never a second locator for the same value.
             Assert.Equal(CrossesMapped("HDropDownClickOnValue", "ReGULar HOurs").Target, full.Target);
 
             AuthoredLine partial = CrossesMapped("HDropDownElementIsDisplayingByPartialValue", "overtime-9");
@@ -1012,11 +985,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             AuthoredLine password = steps[5].Line;
             Assert.Equal(CommandIntent.ReplaceText, password.Intent);
             Assert.Equal("#txtNewUserPass", password.Target);
-            //◆ Approved fake-data scope keeps this verbatim: no null slot.
+            //◇ Assumption:
+            //◇   Source:     The case's approved fake-data scope.
+            //◇   Fact:       The password cell may remain verbatim in the original fields.
             Assert.Equal("s3cr3t", password.ProtectedValue);
             Assert.Equal(CommandIntent.ActivateTarget, steps[6].Line.Intent);
-            //◆ No SetOperationTimeout/ResetOperationTimeout step at all -- only the wait itself carries a
-            //◆  timeout, and no other step in this course does.
             Assert.DoesNotContain(steps, step => step.Line.Intent == CommandIntent.SetOperationTimeout);
             Assert.DoesNotContain(steps, step => step.Line.Intent == CommandIntent.ResetOperationTimeout);
             for (int at = 0; at < steps.Length - 1; at++) Assert.Null(steps[at].Line.OperationTimeout);
@@ -1025,8 +998,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(WaitIntent.Verification, wait.WaitIntent);
             Assert.Equal(TimeSpan.FromSeconds(60), wait.OperationTimeout);
             Assert.Equal(BrowserReadKind.Visibility, wait.ReadSelection.Kind);
-            //◆ The pinned Playwright CSS :visible union, chained to its own first match: a positive
-            //◆  first-visible witness for this read only, never reused to hide a duplicate action target.
+            //◇ Reason:
+            //◇   Choice:     Pin the positive first-visible toolbar witness.
+            //◇   Because:    The read narrowing cannot license duplicate action targets.
             Assert.Equal("css=[id*='Client_FeatureToolbar_0']:visible, #DAYFORCE_GLOBAL_HEADER:visible >> nth=0", wait.Target);
             Assert.Empty(wait.ExpectedValues);
         }
@@ -1045,13 +1019,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Refused("Close", "");
         }
 
-        //◆ Independent expected value: the full composed target, re-typed from CommonLocators.cs' own
-        //◆  Grid.row/Grid.column/Waits["LoadingCell"]/Grid.cellGetClickable literals (minus cellGetClickable's
-        //◆  trailing [1]) rather than produced by calling the function under test. Root's final ruling: one
-        //◆  supported table relation (self::table | table, positively unique), direct (not descendant)
-        //◆  tbody/tr/td coordinates, and a whole-cell [not(.//table)] gate -- a cell carrying any nested
-        //◆  table dispatches no click and offers no bare-cell fallback, rather than a per-candidate
-        //◆  nearest-ancestor ownership count.
+        //◇ Assumption:
+        //◇   Source:     Independent CommonLocators.cs literals and the accepted grid restriction.
+        //◇   Fact:       Expected XPath uses one unique self/direct table relation, direct tbody/tr/td, and a
+        //◇               whole-cell nested-table guard. It leaves a nested cell or genuine tie with zero targets and no
+        //◇               guessed first match.
         [Fact]
         public void CompanyTargetMapping_BuildsTheGridCellClickTarget_AsTheUnionOfOneClickableOrTheBareCell()
         {
@@ -1075,7 +1047,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             const string expected = "(" + clickable + "[count(" + clickable + ")=1]) | (" +
                 cell + "[count(" + clickable + ")=0])";
             Assert.Equal(expected, CompanyTargetMapping.BuildGridCellClickTarget("Page", "Grid1", "2", "3"));
-            //◆ No trailing [1] anywhere: a genuine tie must be able to resolve to zero, never a guessed first.
             Assert.DoesNotContain("'][1]", CompanyTargetMapping.BuildGridCellClickTarget("Page", "Grid1", "2", "3"));
         }
 

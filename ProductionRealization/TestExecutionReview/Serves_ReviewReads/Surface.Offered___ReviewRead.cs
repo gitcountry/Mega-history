@@ -1,4 +1,4 @@
-//◆ Read fixed source-bound review pages and qualified artifact bytes without mutating execution state.
+//◆ Scope:        Read fixed source-bound review pages and qualified artifact bytes without mutating execution state.
 //◆ Best-known arts: bounded streaming; immutable selection; least authority.
 //◇ Minimal sufficiency: direct fact projection replaces bundle, inventory, pin and generic item-use stores.
 using System.Threading;
@@ -7,28 +7,39 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
 {
     public interface IReviewRead
     {
-        //◆ Count only retained per-entity metadata against the visible fold-entry budget; aggregate categories stay
-        //◆ constant-space.
-        //◆ Capacity exhaustion is Unavailable/Capacity with no usable partial rows, never truncated success or test
-        //◆ failure.
-        //◆ Overview includes the first bounded failure page from the same fold; its total/After never
-        //◆ imply 20 is complete.
+        //◆ Invariant:    Overview counts retained per-entity metadata against the fold-entry budget and keeps aggregate
+        //◆               categories in constant space.
+        //◆ Meaning:
+        //◆   From:       Unavailable with Capacity.
+        //◆   Warrants:   The answer establishes no usable partial rows.
+        //◆   Excludes:   A truncated success or an automation failure.
+        //◆ Meaning:
+        //◆   From:       The first bounded failure page in Overview.
+        //◆   Warrants:   The same fold supplies its items. Total and After disclose what the fold established about
+        //◆               remaining failures. A short fold cannot establish a whole-source total.
+        //◆   Excludes:   A complete case inferred from twenty rows or no continuation alone.
         ReviewAnswer OpenReview(OpenReviewRequest request, CancellationToken cancellation);
-        //◆ After binds exact source prefixes, filter and position; changed or unavailable originals never float to
-        //◆ newer data.
-        //◆ Each page retains all five related semantic groups. A filter dimension constrains only the groups whose
-        //◆ rows carry that member: roles, availability and represented time the index; triggerIds the index and
-        //◆ triggers; windowIds those two and a gap's own recorded WindowId; sessionIds the index and a timeline
-        //◆ row's own recorded session, by row kind, borrowed from no other row. Within an applicable group an
-        //◆ unknown member is excluded and counted, a known nonmatch excluded uncounted; an inapplicable dimension
-        //◆ leaves a group untouched as related context. The sequence range applies to every group, and gapsOnly is
-        //◆ the only group selector.
-        //◆ Gaps projects recorded source-loss observations only. Derived unmet coverage belongs to the overview and
-        //◆ failure items, so an empty Gaps group alone establishes no complete evidence.
+        //◆ Invariant:    After binds the exact source prefixes, filter and position. Changed or unavailable originals
+        //◆               cannot move to newer data.
+        //◆ Invariant:    Each page retains the five semantic groups. Roles, availability and represented time constrain
+        //◆               Index. Trigger IDs constrain Index and Triggers. Window IDs constrain those two groups and a
+        //◆               Gap's own recorded window. Session IDs constrain Index and the Timeline row's own session by
+        //◆               row kind.
+        //◆ Invariant:    An applicable unknown field is excluded and counted. A known nonmatch is excluded without a
+        //◆               count. An inapplicable field leaves the group as context. Sequence range applies to all
+        //◆               groups. GapsOnly alone selects groups.
+        //◆ Meaning:
+        //◆   From:       The Gaps group.
+        //◆   Warrants:   Its rows are recorded source-loss observations. Derived unmet coverage belongs in the overview
+        //◆               and failure items.
+        //◆   Excludes:   Evidence completeness inferred from an empty Gaps group.
         ReviewSlice ReadReview(ReadReviewRequest request, CancellationToken cancellation);
         ReviewFailureItemsPage ReadFailureItems(ReadReviewFailureItemsRequest request, CancellationToken cancellation);
         SeriesAnswer ReadSeries(ReadSeriesRequest request, CancellationToken cancellation);
-        //◆ Only accepted still/MP4 bindings yield bytes; raw frame metadata is visibly unqualified, never a fallback.
+        //◆ Meaning:
+        //◆   From:       An accepted qualified still or MP4 binding.
+        //◆   Warrants:   Its exact content is eligible for bounded byte retrieval.
+        //◆   Excludes:   Raw frame metadata carries no fallback authority.
         ReviewEvidenceAnswer ReadEvidence(ReviewEvidenceRequest request, CancellationToken cancellation);
     }
 }
