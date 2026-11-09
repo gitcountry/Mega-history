@@ -37,8 +37,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Observes_LiveRelease
             if (activation == null) return Answer(SettlementStatus.Unavailable);
             if (activation.Status == RecordReadStatus.Expired) return Answer(SettlementStatus.Expired);
             if (activation.Status == RecordReadStatus.Cancelled) return Answer(SettlementStatus.Cancelled);
-            if (activation.Status == RecordReadStatus.NoActivation)
-                return Blocked(SettlementStatus.Owed, SettlementBlocker.HandoffNotBound);
             if (activation.Status != RecordReadStatus.Read || activation.Commands == null)
                 return Answer(SettlementStatus.Unavailable);
 
