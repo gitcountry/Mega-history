@@ -1,4 +1,4 @@
 Withheld from the public mirror: every version of this file held company-specific test-fixture names.
 Path: VerificationClaims/ProductGoals/Assertion.Product___CompanyLogin.cs
-Original blob: 7b6fb0a2c01cf96670815d0ece96e8cb1117ede3 (21964 bytes)
+Original blob: 195f702702e46071fff35ce2f2da80a796ff491a (23756 bytes)
 The unedited version is in the private full-history bundle.

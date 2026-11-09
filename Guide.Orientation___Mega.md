@@ -47,6 +47,8 @@ login-step-timeout-ms=30000
 end
 ```
 
+Review output shows the effective timeout on each reached line. For the configured Login steps, `timeoutSource` is the normalized line's authored ID. The staged settings file holds the configured value.
+
 ## Develop Mega
 
 The current task supplies authorization and the exact workspace and starting freeze. Saved instructions and passing checks do not authorize implementation.
