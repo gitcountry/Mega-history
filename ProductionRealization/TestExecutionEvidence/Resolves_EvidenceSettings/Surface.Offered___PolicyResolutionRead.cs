@@ -17,8 +17,11 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings
         //◆   From:       Resolved, Invalid or Incompatible.
         //◆   Warrants:   SHA-256 of the exact whole-file bytes. Only Resolved carries complete validated terms.
         //◆ Meaning:
-        //◆   From:       Invalid or Incompatible.
-        //◆   Warrants:   Malformed or retired text layout, or valid terms for a different RequiredSchema respectively.
+        //◆   From:       Invalid.
+        //◆   Warrants:   Malformed settings or the retired layout reported as OldFormat.
+        //◆ Meaning:
+        //◆   From:       Incompatible.
+        //◆   Warrants:   Valid terms for a schema other than RequiredSchema.
         //◆ Meaning:
         //◆   From:       Unavailable.
         //◆   Warrants:   No whole snapshot of at most 64 KiB was established.
