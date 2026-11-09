@@ -20,6 +20,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private const long DefaultMaximumBytes = 23592960;
         private const long DefaultWaitTimeoutSeconds = 600;
         private const long DefaultWaitPollMs = 1000;
+        private const long MaximumRunnerStartUtcTicks = 3155378975999999999L;
 
         //◆ Invariant:    One mode per invocation. Refuse unknown reserved flags and undeclared positional shapes before
         //◆               root construction.
@@ -56,7 +57,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             if (endpoint.Length == 0) throw new ArgumentException("the live endpoint is empty");
             long pid = Decimal(arguments[LaunchBootstrap.ArgumentRunnerPid], int.MaxValue);
             if (pid <= 0) throw new ArgumentException("the runner PID is not a positive invariant decimal");
-            long ticks = Decimal(arguments[LaunchBootstrap.ArgumentRunnerStartUtcTicks], DateTimeOffset.MaxValue.Ticks);
+            long ticks = Decimal(arguments[LaunchBootstrap.ArgumentRunnerStartUtcTicks], MaximumRunnerStartUtcTicks);
             if (ticks < 0) throw new ArgumentException("the runner start UTC ticks is not an invariant decimal");
             string digest = arguments[LaunchBootstrap.ArgumentAuthenticationDigest];
             if (!IsLowerHex64(digest)) throw new ArgumentException("the authentication digest is not 64 lowercase hex characters");
