@@ -109,11 +109,12 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 {
                     AcquisitionHandoff lost = AbandonIfLost(course, last);
                     if (lost != null) return lost;
+                    AcquisitionHandoff delivered = new AcquisitionHandoff(HandoffStatus.Delivered, course.Created, course.Pinned, course.Contained, course.Membership, course.Fault);
                     course.Owner = CourseOwner.Delivered;
                     _course = null;
                     _wakes++;
                     Monitor.PulseAll(_gate);
-                    return new AcquisitionHandoff(HandoffStatus.Delivered, course.Created, course.Pinned, course.Contained, course.Membership, course.Fault);
+                    return delivered;
                 }
             }
             catch (Exception)
