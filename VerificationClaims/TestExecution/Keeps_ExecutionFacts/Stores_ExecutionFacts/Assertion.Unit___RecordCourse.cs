@@ -26,10 +26,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         {
             using (var arrangement = new RecordCourseArrangement("roundtrip"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
                 RecordOpenAnswer opened = control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordOpenStatus.Opened, opened.Status);
@@ -86,9 +83,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Null(sources.Finalized);
                 Assert.Null(sources.FinalizedCommands);
 
-                ICommandFactReader reader;
-                Assert.Equal(RecordReadStatus.Read, read.OpenCommands(arrangement.Root, sources.Commands, out reader,
-                    arrangement.Cut(), CancellationToken.None));
+                Assert.Equal(RecordReadStatus.Read, read.OpenCommands(arrangement.Root, sources.Commands,
+                    out ICommandFactReader reader, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
                 CommandPage page = reader.ReadNext(20, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
                     CancellationToken.None);
@@ -139,27 +135,21 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A second real course reaching the same file is refused while the first holds it, and acquires it after the
-        //◆ first actually released, recovering the accepted activation without reopening it.
         //◇ Both participants are real courses on real handles: a scripted Busy answer would not establish exclusion.
         [Fact]
         public void Open_IsBusyForARealCompetingCourseAndRecoversForAHealthySuccessorAfterRelease()
         {
             using (var arrangement = new RecordCourseArrangement("contender"))
             {
-                IRecordControl first;
-                IRecordCommands firstCommands;
-                IRecordRead firstRead;
-                arrangement.Course(out first, out firstCommands, out firstRead);
+                arrangement.Course(out IRecordControl first, out IRecordCommands firstCommands,
+                    out IRecordRead firstRead);
                 Assert.Equal(RecordOpenStatus.Opened, first.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 Assert.Equal(FactWriteStatus.Committed, firstCommands.Activate(arrangement.Activation("meaning-B"),
                     arrangement.Cut(), CancellationToken.None).Status);
 
-                IRecordControl second;
-                IRecordCommands secondCommands;
-                IRecordRead secondRead;
-                arrangement.Course(out second, out secondCommands, out secondRead);
+                arrangement.Course(out IRecordControl second, out IRecordCommands secondCommands,
+                    out IRecordRead secondRead);
                 RecordOpenAnswer contended = second.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordOpenStatus.Busy, contended.Status);
@@ -183,18 +173,13 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ An exact retry of a frozen activation converges, and any changed frozen field conflicts without replacing
-        //◆ the accepted fact.
         //◇ The retry is a value-equal but distinct snapshot instance, so convergence cannot rest on reference identity.
         [Fact]
         public void Activate_ConvergesForAValueEqualRetryAndConflictsForAChangedFrozenField()
         {
             using (var arrangement = new RecordCourseArrangement("converge"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
                 control.Open(arrangement.Binding, RecordOpenPurpose.Live, arrangement.Cut(), CancellationToken.None);
                 ActivationSnapshot first = arrangement.Activation("meaning-C");
                 ActivationSnapshot retry = arrangement.Activation("meaning-C");
@@ -223,17 +208,12 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ Dispatch permission is granted once for an admitted command and never again, whether the retry arrives
-        //◆ before or after its result.
         [Fact]
         public void Issue_PermitsDispatchOnceAndAnswersExistingForEveryLaterRequest()
         {
             using (var arrangement = new RecordCourseArrangement("issue-once"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
                 control.Open(arrangement.Binding, RecordOpenPurpose.Live, arrangement.Cut(), CancellationToken.None);
                 commands.Activate(arrangement.Activation("meaning-D"), arrangement.Cut(), CancellationToken.None);
                 CommandAdmission admission = arrangement.Admission("adm-3", 1L, "#user");
@@ -335,17 +315,12 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A bounded page returns a prefix of the accepted facts and the next page continues from exactly the
-        //◆ boundary row, neither skipping nor repeating it.
         [Fact]
         public void ReadNext_BoundsThePrefixAndContinuesFromTheExactBoundaryRow()
         {
             using (var arrangement = new RecordCourseArrangement("bounded-read"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
                 control.Open(arrangement.Binding, RecordOpenPurpose.Live, arrangement.Cut(), CancellationToken.None);
                 commands.Activate(arrangement.Activation("meaning-E"), arrangement.Cut(), CancellationToken.None);
                 for (int i = 1; i <= 4; i++)
@@ -355,8 +330,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 SourceRead sources = read.ReadSources(arrangement.Root, arrangement.Binding, arrangement.Cut(),
                     CancellationToken.None);
                 Assert.Equal(5L, sources.Commands.LastSequence);
-                ICommandFactReader reader;
-                read.OpenCommands(arrangement.Root, sources.Commands, out reader, arrangement.Cut(),
+                read.OpenCommands(arrangement.Root, sources.Commands, out ICommandFactReader reader, arrangement.Cut(),
                     CancellationToken.None);
                 arrangement.Retain(reader);
 
@@ -383,8 +357,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     arrangement.Cut(), CancellationToken.None).Status);
                 reader.Close(arrangement.Cut(), CancellationToken.None);
 
-                ICommandFactReader tight;
-                read.OpenCommands(arrangement.Root, sources.Commands, out tight, arrangement.Cut(),
+                read.OpenCommands(arrangement.Root, sources.Commands, out ICommandFactReader tight, arrangement.Cut(),
                     CancellationToken.None);
                 arrangement.Retain(tight);
                 CommandPage refused = tight.ReadNext(10, 8L, arrangement.Cut(), CancellationToken.None);
@@ -395,8 +368,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A torn unacknowledged tail and complete committed damage are different refusals, and neither repairs,
-        //◆ truncates or blesses the bytes on disk.
         //◇ The stimuli are faithful byte-level injections at boundaries this test computes itself from the frame
         //◇ format. They establish the parser's distinctions; they are not an operating-system mid-flush event, whose
         //◇ proof is a separate actual-effects obligation.
@@ -405,10 +376,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         {
             using (var arrangement = new RecordCourseArrangement("damage"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
                 control.Open(arrangement.Binding, RecordOpenPurpose.Live, arrangement.Cut(), CancellationToken.None);
                 commands.Activate(arrangement.Activation("meaning-F"), arrangement.Cut(), CancellationToken.None);
                 commands.Admit(arrangement.Admission("adm-4", 1L, "#user"), arrangement.Cut(),
@@ -423,10 +391,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 byte[] cut = new byte[torn];
                 Array.Copy(healthy, cut, torn);
                 File.WriteAllBytes(arrangement.CommandsPath, cut);
-                IRecordControl afterTear;
-                IRecordCommands tearCommands;
-                IRecordRead tearRead;
-                arrangement.Course(out afterTear, out tearCommands, out tearRead);
+                arrangement.Course(out IRecordControl afterTear, out IRecordCommands tearCommands,
+                    out IRecordRead tearRead);
                 RecordOpenAnswer tornOpen = afterTear.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordOpenStatus.Refused, tornOpen.Status);
@@ -438,10 +404,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 int inside = starts[1] + 20;
                 damaged[inside] = (byte)(damaged[inside] ^ 0x5A);
                 File.WriteAllBytes(arrangement.CommandsPath, damaged);
-                IRecordControl afterDamage;
-                IRecordCommands damageCommands;
-                IRecordRead damageRead;
-                arrangement.Course(out afterDamage, out damageCommands, out damageRead);
+                arrangement.Course(out IRecordControl afterDamage, out IRecordCommands damageCommands,
+                    out IRecordRead damageRead);
                 RecordOpenAnswer corruptOpen = afterDamage.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordOpenStatus.Refused, corruptOpen.Status);
@@ -449,10 +413,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(healthy.Length, new FileInfo(arrangement.CommandsPath).Length);
 
                 File.WriteAllBytes(arrangement.CommandsPath, healthy);
-                IRecordControl restored;
-                IRecordCommands restoredCommands;
-                IRecordRead restoredRead;
-                arrangement.Course(out restored, out restoredCommands, out restoredRead);
+                arrangement.Course(out IRecordControl restored, out IRecordCommands restoredCommands,
+                    out IRecordRead restoredRead);
                 RecordOpenAnswer reopened = restored.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordOpenStatus.Opened, reopened.Status);
@@ -460,10 +422,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ Open tells a refused source from an unavailable one. A stream whose own head frame names a different
-        //◆ activation than the binding asked for is a rejection of what the caller named, so it is Refused with the
-        //◆ fault saying which rejection it was. A folder that cannot be created is a genuine I/O failure: nothing the
-        //◆ caller named is wrong, so it stays Unavailable and is never reported as a refusal.
         //◇ This is the shared mapping's negative control. Without it, a fallback that answered Unavailable for every
         //◇ failure, or one that answered Refused for every failure, would both look correct at this surface.
         [Fact]
@@ -471,19 +429,14 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         {
             using (var arrangement = new RecordCourseArrangement("open-status"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
                 control.Open(arrangement.Binding, RecordOpenPurpose.Live, arrangement.Cut(), CancellationToken.None);
                 commands.Activate(arrangement.Activation("meaning-L"), arrangement.Cut(), CancellationToken.None);
                 RecordCloseAnswer released = control.Close(arrangement.Cut(), CancellationToken.None);
                 Assert.True(released.CommandsClosed && released.EvidenceClosed);
 
-                IRecordControl foreign;
-                IRecordCommands foreignCommands;
-                IRecordRead foreignRead;
-                arrangement.Course(out foreign, out foreignCommands, out foreignRead);
+                arrangement.Course(out IRecordControl foreign, out IRecordCommands foreignCommands,
+                    out IRecordRead foreignRead);
                 RecordOpenAnswer disagreeing = foreign.Open(arrangement.ForeignActivationBinding(),
                     RecordOpenPurpose.Live, arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordOpenStatus.Refused, disagreeing.Status);
@@ -491,10 +444,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Null(disagreeing.Commands);
                 Assert.Null(disagreeing.Activation);
 
-                IRecordControl blocked;
-                IRecordCommands blockedCommands;
-                IRecordRead blockedRead;
-                arrangement.Course(out blocked, out blockedCommands, out blockedRead);
+                arrangement.Course(out IRecordControl blocked, out IRecordCommands blockedCommands,
+                    out IRecordRead blockedRead);
                 RecordOpenAnswer unreachable = blocked.Open(arrangement.BlockedFolderBinding("open"),
                     RecordOpenPurpose.Live, arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordOpenStatus.Unavailable, unreachable.Status);
@@ -502,10 +453,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Null(unreachable.Commands);
 
                 //◆ The original record is untouched by either refusal and still opens with its accepted activation.
-                IRecordControl healthy;
-                IRecordCommands healthyCommands;
-                IRecordRead healthyRead;
-                arrangement.Course(out healthy, out healthyCommands, out healthyRead);
+                arrangement.Course(out IRecordControl healthy, out IRecordCommands healthyCommands,
+                    out IRecordRead healthyRead);
                 RecordOpenAnswer reopened = healthy.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordOpenStatus.Opened, reopened.Status);
@@ -513,18 +462,13 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A lapsed original cut stops the next submission before any byte is written, while the owned close of this
-        //◆ course's files still completes after that cut.
         //◇ The cut is lapsed by construction, so the boundary is established positively and never by a sleep.
         [Fact]
         public void Write_RefusesANewSubmissionAfterTheOriginalCutWhileOwnedCloseStillCompletes()
         {
             using (var arrangement = new RecordCourseArrangement("elapsed"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
                 control.Open(arrangement.Binding, RecordOpenPurpose.Live, arrangement.Cut(), CancellationToken.None);
                 commands.Activate(arrangement.Activation("meaning-G"), arrangement.Cut(), CancellationToken.None);
                 CommandAdmission admission = arrangement.Admission("adm-5", 1L, "#user");
@@ -562,9 +506,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A submitted append whose flush did not prove durable gives no durable acknowledgement and hands back no
-        //◆ fact, while its row and prefix are accepted at the place the bytes occupy. The exact retry therefore
-        //◆ re-flushes that same prefix instead of appending a second copy, and only then answers Existing.
         //◇ The flush is refused at this unit's own file port, which is controlled evidence about this course's
         //◇ ordering. It is not proof that an operating-system flush stalled or failed in the field; a genuinely held
         //◇ native return stays a separate obligation.
@@ -574,10 +515,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             using (var arrangement = new RecordCourseArrangement("uncertain-reflush"))
             {
                 var ports = new RecordFilePorts(arrangement.Clock);
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordRead read;
-                arrangement.InstrumentedCourse(ports, out control, out commands, out read);
+                arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
+                    out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-H"), arrangement.Cut(), CancellationToken.None);
@@ -618,10 +557,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(appendsBefore + 1, ports.Appends);
 
                 control.Close(arrangement.Cut(), CancellationToken.None);
-                IRecordControl reopened;
-                IRecordCommands reopenedCommands;
-                IRecordRead reopenedRead;
-                arrangement.Course(out reopened, out reopenedCommands, out reopenedRead);
+                arrangement.Course(out IRecordControl reopened, out IRecordCommands reopenedCommands,
+                    out IRecordRead reopenedRead);
                 RecordOpenAnswer again = reopened.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordOpenStatus.Opened, again.Status);
@@ -631,10 +568,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ No operation may claim a durable Existing while this tenure holds an unproved flush, including the answers
-        //◆ Issue gives from an already accepted issuance or result row. The exact retry settles that original prefix
-        //◆ before claiming anything, never re-appends and never issues a second FreshIssued; a flush that fails again
-        //◆ stays Uncertain, and a healthy flush converges.
         //◇ The flush is refused at this unit's own file port, which is controlled evidence about this course's
         //◇ ordering, not proof that an operating-system flush stalled or failed.
         [Fact]
@@ -643,10 +576,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             using (var arrangement = new RecordCourseArrangement("issue-settle"))
             {
                 var ports = new RecordFilePorts(arrangement.Clock);
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordRead read;
-                arrangement.InstrumentedCourse(ports, out control, out commands, out read);
+                arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
+                    out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-K"), arrangement.Cut(), CancellationToken.None);
@@ -714,8 +645,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A close requested while this course's own Commands operation is in flight is refused Busy and releases
-        //◆ nothing; the in-flight append still completes, and an ordinary close afterwards retires both streams.
         //◇ The close is made from inside the course's own append through its file port, so the operation really is in
         //◇ flight and the refusal is observed rather than argued from the Interlocked gate. It is single-threaded
         //◇ controlled evidence about this Protocol: a true concurrent race and a native in-flight refusal inside the
@@ -726,10 +655,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             using (var arrangement = new RecordCourseArrangement("close-in-flight"))
             {
                 var ports = new RecordFilePorts(arrangement.Clock);
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordRead read;
-                arrangement.InstrumentedCourse(ports, out control, out commands, out read);
+                arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
+                    out IRecordRead read);
                 control.Open(arrangement.Binding, RecordOpenPurpose.Live, arrangement.Cut(), CancellationToken.None);
                 commands.Activate(arrangement.Activation("meaning-I"), arrangement.Cut(), CancellationToken.None);
 
@@ -750,9 +677,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ Keep a valid Commands prefix when Evidence is absent and when it is damaged, and tell those two apart:
-        //◆ absence is Read with Missing, damage is Incomplete or Unavailable with a damage fault. Neither answer is
-        //◆ an empty healthy Evidence source, and neither is decided by Evidence being null alone.
         //◇ The sources are fresh isolated physical copies of the closed origin, so omitting or damaging one stream
         //◇ never touches the origin bytes. A copy establishes nothing about the original host's release.
         [Fact]
@@ -760,11 +684,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         {
             using (var arrangement = new RecordCourseArrangement("evidence-tuple"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordCapture capture;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out capture, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
+                    out IRecordRead read);
                 control.Open(arrangement.Binding, RecordOpenPurpose.Live, arrangement.Cut(), CancellationToken.None);
                 commands.Activate(arrangement.Activation("meaning-J"), arrangement.Cut(), CancellationToken.None);
                 commands.Admit(arrangement.Admission("adm-8", 1L, "#user"), arrangement.Cut(),
@@ -843,24 +764,13 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A completed command is recorded against its admission, with an effect issuance only when one was
-        //◆ recorded. A result with no issuance commits, latches its terminal in the same frame, converges on an exact
-        //◆ retry and conflicts on a changed one, survives reopen, and still authorizes no late effect. The command's
-        //◆ admission stays required, the supplied reference must name that exact command, and an attempt identifier
-        //◆ is accepted only when it names the issuance actually recorded.
-        //◇ A null issuance records that no state-changing effect issuance exists. It does not say nothing was
-        //◇ performed: the read-only leg supplies real provider reads and polls with no attempt, exactly as
-        //◇ Surface.Offered___BrowserEffects.cs and PageLifecycle.Valid permit, and Record stores them unchanged.
         //◆ This is own-Unit contract handling. It is not a real Browser or Line join.
         [Fact]
         public void RecordResult_RecordsResultsWithAndWithoutAnEffectIssuanceAgainstTheirAdmission()
         {
             using (var arrangement = new RecordCourseArrangement("no-issuance"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-M"), arrangement.Cut(), CancellationToken.None);
@@ -949,10 +859,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
                 //◆ Reopen decodes the no-issuance result rows as facts, not as damage, and a late Issue can never
                 //◆ authorize an effect from one.
-                IRecordControl reopened;
-                IRecordCommands reopenedCommands;
-                IRecordRead reopenedRead;
-                arrangement.Course(out reopened, out reopenedCommands, out reopenedRead);
+                arrangement.Course(out IRecordControl reopened, out IRecordCommands reopenedCommands,
+                    out IRecordRead reopenedRead);
                 RecordOpenAnswer again = reopened.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordOpenStatus.Opened, again.Status);
@@ -967,9 +875,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 SourceRead sources = reopenedRead.ReadSources(arrangement.Root, arrangement.Binding,
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, sources.Status);
-                ICommandFactReader reader;
                 Assert.Equal(RecordReadStatus.Read, reopenedRead.OpenCommands(arrangement.Root, sources.Commands,
-                    out reader, arrangement.Cut(), CancellationToken.None));
+                    out ICommandFactReader reader, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
                 CommandPage page = reader.ReadNext(20, arrangement.MaximumRowBytes * 16, arrangement.Cut(),
                     CancellationToken.None);
@@ -993,20 +900,12 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A retained unknown and a later observed result are two accepted facts, each in its own slot. The unknown
-        //◆ converges on its exact retry and conflicts on a changed meaning, a reply lost after the result landed
-        //◆ still converges rather than conflicting, a new unknown after an accepted result is refused, and no retry
-        //◆ of either ever yields a second FreshIssued. A read-only loss keeps no issuance and still denies a fresh
-        //◆ effect, because the command may in fact have completed.
         [Fact]
         public void RecordUncertainty_RetainsTheUnknownBesideALaterObservedResult()
         {
             using (var arrangement = new RecordCourseArrangement("uncertainty"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-N"), arrangement.Cut(), CancellationToken.None);
@@ -1071,17 +970,14 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     ContinuationKind.Stop, 0, null, arrangement.Cut(), CancellationToken.None).Write.Status);
 
                 control.Close(arrangement.Cut(), CancellationToken.None);
-                IRecordControl reopened;
-                IRecordCommands reopenedCommands;
-                IRecordRead reopenedRead;
-                arrangement.Course(out reopened, out reopenedCommands, out reopenedRead);
+                arrangement.Course(out IRecordControl reopened, out IRecordCommands reopenedCommands,
+                    out IRecordRead reopenedRead);
                 Assert.Equal(RecordOpenStatus.Opened, reopened.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 SourceRead sources = reopenedRead.ReadSources(arrangement.Root, arrangement.Binding,
                     arrangement.Cut(), CancellationToken.None);
-                ICommandFactReader reader;
-                reopenedRead.OpenCommands(arrangement.Root, sources.Commands, out reader, arrangement.Cut(),
-                    CancellationToken.None);
+                reopenedRead.OpenCommands(arrangement.Root, sources.Commands, out ICommandFactReader reader,
+                    arrangement.Cut(), CancellationToken.None);
                 arrangement.Retain(reader);
                 CommandPage page = reader.ReadNext(30, arrangement.MaximumRowBytes * 16, arrangement.Cut(),
                     CancellationToken.None);
@@ -1097,23 +993,15 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A lifecycle fact and unassigned diagnostics are accepted on their own identities, a handoff binds the
-        //◆ Evidence prefix this course accepted and answers with the Commands prefix as it stands after its own row,
-        //◆ and only a real deny-writer probe at the original location witnesses release: it is Busy while the writer
-        //◆ holds the file, WriterExcluded with the bound handoff once it has actually released, and refused for a
-        //◆ copied root because the stream's own head frame names the original.
-        //◇ Accepting a handoff is not release. The witness here is an ordinary file open that Windows refuses while
-        //◇ any writer holds the file; it is not an operating-system stall claim and no machine object is used.
+        //◇ The witness is an ordinary file open that Windows refuses while any writer holds the file; it is not an
+        //◇  operating-system stall claim and no machine object is used.
         [Fact]
         public void BindHandoff_BindsAcceptedEvidenceAndOnlyAnOriginProbeWitnessesRelease()
         {
             using (var arrangement = new RecordCourseArrangement("handoff"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordCapture capture;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out capture, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
+                    out IRecordRead read);
                 RecordOpenAnswer opened = control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordOpenStatus.Opened, opened.Status);
@@ -1223,10 +1111,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A close request is not an ended custody. When a handle this course asked to close answers Owed, the course
-        //◆ keeps that exact handle, acquires no new native custody, and refuses to report itself retired or release
-        //◆ Commands exclusion until its own cleanup observes the end. Once the end is observed, the same close
-        //◆ retires both streams, so the owed handle has a real owner and a real join point rather than being dropped.
         //◇ The port answer is faulted while the real close still forwards, so this establishes what the Protocol does
         //◇ with an Owed answer and in what order. It establishes nothing about operating-system custody: no handle is
         //◇ actually stuck, and a scripted close is not an operating-system proof.
@@ -1236,10 +1120,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             using (var arrangement = new RecordCourseArrangement("owed-custody"))
             {
                 var ports = new RecordFilePorts(arrangement.Clock);
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordRead read;
-                arrangement.InstrumentedCourse(ports, out control, out commands, out read);
+                arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
+                    out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-P"), arrangement.Cut(), CancellationToken.None);
@@ -1286,10 +1168,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(RecordFault.None, retired.Fault);
 
                 //◆ A reopened course reads the accepted facts, so nothing was lost by the retained handle.
-                IRecordControl reopened;
-                IRecordCommands reopenedCommands;
-                IRecordRead reopenedRead;
-                arrangement.Course(out reopened, out reopenedCommands, out reopenedRead);
+                arrangement.Course(out IRecordControl reopened, out IRecordCommands reopenedCommands,
+                    out IRecordRead reopenedRead);
                 RecordOpenAnswer again = reopened.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordOpenStatus.Opened, again.Status);
@@ -1298,10 +1178,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ Evidence is created by the first fact that actually needs it, never by Open, and from then on it is a real
-        //◆ second append course: its own head, its own sequence space, its own source identity, convergence and
-        //◆ conflict on its own keys, survival across close and reopen, and a bounded authenticated typed read that
-        //◆ returns every observed quantity exactly as the sampler supplied it.
         //◇ Real files under this case's own root throughout: the absence before the first sample is the file genuinely
         //◇ not existing, and the roundtrip is bytes actually written, closed, reopened and authenticated.
         [Fact]
@@ -1309,11 +1185,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         {
             using (var arrangement = new RecordCourseArrangement("evidence-lazy"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordCapture capture;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out capture, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
+                    out IRecordRead read);
                 RecordOpenAnswer opened = control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordOpenStatus.Opened, opened.Status);
@@ -1396,11 +1269,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
                 //◆ Reopen is still lazy even though the Evidence file now exists, and the replay on first use
                 //◆ restores the accepted Evidence rows: the exact retry converges and a new tick appends.
-                IRecordControl reopened;
-                IRecordCommands reopenedCommands;
-                IRecordCapture reopenedCapture;
-                IRecordRead reopenedRead;
-                arrangement.Course(out reopened, out reopenedCommands, out reopenedCapture, out reopenedRead);
+                arrangement.Course(out IRecordControl reopened, out IRecordCommands reopenedCommands,
+                    out IRecordCapture reopenedCapture, out IRecordRead reopenedRead);
                 RecordOpenAnswer again = reopened.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordOpenStatus.Opened, again.Status);
@@ -1424,9 +1294,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(4L, sources.Evidence.LastSequence);
                 Assert.Equal(new FileInfo(arrangement.EvidencePath).Length, sources.Evidence.End);
 
-                IEvidenceFactReader reader;
                 Assert.Equal(RecordReadStatus.Read, reopenedRead.OpenEvidence(arrangement.Root, sources.Evidence,
-                    out reader, out _, out _, arrangement.Cut(), CancellationToken.None));
+                    out IEvidenceFactReader reader, out _, out _, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
                 EvidencePage page = reader.ReadNext(1, arrangement.MaximumRowBytes, arrangement.Cut(),
                     CancellationToken.None);
@@ -1511,9 +1380,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     reader.Close(arrangement.Cut(), CancellationToken.None).Status);
 
                 //◆ A byte bound too small for the first frame refuses rather than returning a short healthy page.
-                IEvidenceFactReader tight;
                 Assert.Equal(RecordReadStatus.Read, reopenedRead.OpenEvidence(arrangement.Root, sources.Evidence,
-                    out tight, out _, out _, arrangement.Cut(), CancellationToken.None));
+                    out IEvidenceFactReader tight, out _, out _, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(tight);
                 EvidencePage refused = tight.ReadNext(10, 8L, arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Refused, refused.Status);
@@ -1523,10 +1391,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ An Evidence fault belongs to the Evidence operation that met it. A real obstruction at this execution's own
-        //◆ Evidence file path refuses Evidence writes and nothing else: the course's Commands stream keeps committing,
-        //◆ another execution in this same process records its Evidence normally, the obstruction is never rewritten,
-        //◆ and a close still truthfully retires a course whose Evidence was never acquired.
         //◇ The stimulus is a real directory occupying the Evidence file's exact path, not a controlled port answer.
         //◇ Only that path is taken; the Commands file beside it in the same shared execution folder is untouched,
         //◇ which is what makes this about one stream rather than about the whole execution.
@@ -1535,11 +1399,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         {
             using (var arrangement = new RecordCourseArrangement("evidence-fault"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordCapture capture;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out capture, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
+                    out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-R"), arrangement.Cut(), CancellationToken.None);
@@ -1574,11 +1435,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
                 //◆ A different execution of this same process, beneath this same root, records its Evidence normally.
                 ExecutionBinding sibling = arrangement.SiblingBinding();
-                IRecordControl other;
-                IRecordCommands otherCommands;
-                IRecordCapture otherCapture;
-                IRecordRead otherRead;
-                arrangement.Course(out other, out otherCommands, out otherCapture, out otherRead);
+                arrangement.Course(out IRecordControl other, out IRecordCommands otherCommands,
+                    out IRecordCapture otherCapture, out IRecordRead otherRead);
                 Assert.Equal(RecordOpenStatus.Opened, other.Open(sibling, RecordOpenPurpose.Live, arrangement.Cut(),
                     CancellationToken.None).Status);
                 FactWriteAnswer healthy = otherCapture.RecordSample(arrangement.Sample("tick-S", 33.0),
@@ -1604,10 +1462,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A close is not allowed to report retirement while any of this course's own native custody is unsettled:
-        //◆ not while an Evidence operation of its own is in flight, not while a handle it asked to close is still
-        //◆ owed, and not while another cleanup of its own owed handles is still acting. Once each actually ends, the
-        //◆ same close retires both streams and healthy progress resumes.
         //◇ Every overlap is reached deterministically through this unit's own file port, reentrantly on one thread:
         //◇ no sleep, no clock ordinal and no hoped-for scheduling order. It is controlled evidence about this
         //◇ Protocol's ordering and join points, and establishes nothing about operating-system custody — no handle is
@@ -1618,11 +1472,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             using (var arrangement = new RecordCourseArrangement("evidence-custody"))
             {
                 var ports = new RecordFilePorts(arrangement.Clock);
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordCapture capture;
-                IRecordRead read;
-                arrangement.InstrumentedCourse(ports, out control, out commands, out capture, out read);
+                arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
+                    out IRecordCapture capture, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-T"), arrangement.Cut(), CancellationToken.None);
@@ -1654,12 +1505,9 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 //◆ A fresh course opens normally: Commands does not read Evidence, so damaged Evidence cannot refuse
                 //◆ an open at all.
                 var second = new RecordFilePorts(arrangement.Clock);
-                IRecordControl reopened;
-                IRecordCommands reopenedCommands;
-                IRecordCapture reopenedCapture;
-                IRecordRead reopenedRead;
-                arrangement.InstrumentedCourse(second, out reopened, out reopenedCommands, out reopenedCapture,
-                    out reopenedRead);
+                arrangement.InstrumentedCourse(second, out IRecordControl reopened,
+                    out IRecordCommands reopenedCommands, out IRecordCapture reopenedCapture,
+                    out IRecordRead reopenedRead);
                 Assert.Equal(RecordOpenStatus.Opened, reopened.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
 
@@ -1710,10 +1558,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.True(ended.EvidenceClosed);
                 Assert.Equal(RecordFault.None, ended.Fault);
 
-                IRecordControl successor;
-                IRecordCommands successorCommands;
-                IRecordRead successorRead;
-                arrangement.Course(out successor, out successorCommands, out successorRead);
+                arrangement.Course(out IRecordControl successor, out IRecordCommands successorCommands,
+                    out IRecordRead successorRead);
                 RecordOpenAnswer again = successor.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordOpenStatus.Opened, again.Status);
@@ -1722,24 +1568,13 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A window and a still are preserved whole: every promised frame field, both observed times, the content
-        //◆ binding, the alternating representation, the clamped span, the mark, the profile digest, the trigger class,
-        //◆ the obligation and the declared missing extents all come back exactly as the producer supplied them, in
-        //◆ the producer's own frame order. The canonical retry converges and any changed field conflicts, and a
-        //◆ command of another execution is refused rather than recorded.
-        //◇ Record promises these facts; it forms no frame union, no second catalogue and no path registry, and it
-        //◇ never opens or decodes the media behind a declared relative path. Those bytes are the caller's own flushed
-        //◇ promise, so nothing here asserts anything about them.
         [Fact]
         public void RecordWindow_RoundTripsEveryPromisedFrameFieldAndConvergesOnItsOwnKey()
         {
             using (var arrangement = new RecordCourseArrangement("window-roundtrip"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordCapture capture;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out capture, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
+                    out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-W"), arrangement.Cut(), CancellationToken.None);
@@ -1783,11 +1618,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
                 control.Close(arrangement.Cut(), CancellationToken.None);
 
-                IRecordControl reopened;
-                IRecordCommands reopenedCommands;
-                IRecordCapture reopenedCapture;
-                IRecordRead reopenedRead;
-                arrangement.Course(out reopened, out reopenedCommands, out reopenedCapture, out reopenedRead);
+                arrangement.Course(out IRecordControl reopened, out IRecordCommands reopenedCommands,
+                    out IRecordCapture reopenedCapture, out IRecordRead reopenedRead);
                 Assert.Equal(RecordOpenStatus.Opened, reopened.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 //◆ The replay on first Evidence use restored both keys, so the exact retries still converge.
@@ -1803,9 +1635,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, sources.Status);
                 Assert.Equal(2L, sources.Evidence.LastSequence);
-                IEvidenceFactReader reader;
                 Assert.Equal(RecordReadStatus.Read, reopenedRead.OpenEvidence(arrangement.Root, sources.Evidence,
-                    out reader, out _, out _, arrangement.Cut(), CancellationToken.None));
+                    out IEvidenceFactReader reader, out _, out _, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
                 EvidencePage page = reader.ReadNext(10, arrangement.MaximumRowBytes * 4, arrangement.Cut(),
                     CancellationToken.None);
@@ -1874,26 +1705,13 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A capture closure binds exactly the window, still and gap identities its producer supplied, refuses to
-        //◆ seal over a name this course never recorded, and once accepted is an immutable snapshot: new window and
-        //◆ still promises and a second differing closure are refused Closed, while an exact retry of an already
-        //◆ accepted key still converges. The seal is derived from the accepted row, so it survives close and reopen.
-        //◆ It seals neither the resource series nor the generic gap family: both keep recording while this writer is
-        //◆ live, and a later gap does not amend the closure's own GapIds snapshot. Ordinary Commands is untouched.
-        //◇ The scope is read from the contract, not assumed. A GapFact is generic — its source is a plain string and
-        //◇ its command and window are nullable — so it also carries a missing resource sample, which REQ-016/O75
-        //◇ requires to stay an explicit gap; and CaptureClosure's fields name no sample at all. Record infers no
-        //◇ global evidence completeness from a closure marker, and tells no gap apart by its source name.
         [Fact]
         public void CloseCapture_BindsTheSuppliedSetsAndSealsNewWindowAndStillPromisesOnly()
         {
             using (var arrangement = new RecordCourseArrangement("capture-seal"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordCapture capture;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out capture, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
+                    out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-X"), arrangement.Cut(), CancellationToken.None);
@@ -1969,11 +1787,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
                 //◆ The seal is derived from the accepted CaptureClosed row, so a replay restores it: a fresh course
                 //◆ still refuses a new capture fact and still accepts a sample.
-                IRecordControl reopened;
-                IRecordCommands reopenedCommands;
-                IRecordCapture reopenedCapture;
-                IRecordRead reopenedRead;
-                arrangement.Course(out reopened, out reopenedCommands, out reopenedCapture, out reopenedRead);
+                arrangement.Course(out IRecordControl reopened, out IRecordCommands reopenedCommands,
+                    out IRecordCapture reopenedCapture, out IRecordRead reopenedRead);
                 Assert.Equal(RecordOpenStatus.Opened, reopened.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 Assert.Equal(RecordFault.Closed, reopenedCapture.RecordWindow(
@@ -1990,9 +1805,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 //◆ original closure and the later gap beside it, as two separate facts.
                 SourceRead sources = reopenedRead.ReadSources(arrangement.Root, arrangement.Binding,
                     arrangement.Cut(), CancellationToken.None);
-                IEvidenceFactReader reader;
                 Assert.Equal(RecordReadStatus.Read, reopenedRead.OpenEvidence(arrangement.Root, sources.Evidence,
-                    out reader, out _, out _, arrangement.Cut(), CancellationToken.None));
+                    out IEvidenceFactReader reader, out _, out _, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
                 EvidencePage page = reader.ReadNext(20, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
                     CancellationToken.None);
@@ -2025,10 +1839,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ One row holds one window, so a frame set beyond the declared row bound is answered Capacity explicitly and
-        //◆ nothing is appended. A window at the capture policy's own per-window frame maximum fits that bound and
-        //◆ roundtrips whole, which is the measurement that makes the refusal a real boundary rather than an
-        //◆ arbitrary one. Splitting or re-cadencing an oversized window is the capture owner's decision.
+        //◆ A window at the capture policy's own per-window frame maximum roundtrips whole, which is the measurement
+        //◆  that makes the Capacity refusal a real boundary rather than an arbitrary one.
         //◇ The bound is enforced while the payload is being written, so the refused window is never serialized past
         //◇ the row bound in order to discover that it does not fit.
         [Fact]
@@ -2036,11 +1848,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         {
             using (var arrangement = new RecordCourseArrangement("window-capacity"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordCapture capture;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out capture, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
+                    out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-Y"), arrangement.Cut(), CancellationToken.None);
@@ -2089,9 +1898,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 control.Close(arrangement.Cut(), CancellationToken.None);
                 SourceRead sources = read.ReadSources(arrangement.Root, arrangement.Binding, arrangement.Cut(),
                     CancellationToken.None);
-                IEvidenceFactReader tight;
-                Assert.Equal(RecordReadStatus.Read, read.OpenEvidence(arrangement.Root, sources.Evidence, out tight, out _, out _,
-                    arrangement.Cut(), CancellationToken.None));
+                Assert.Equal(RecordReadStatus.Read, read.OpenEvidence(arrangement.Root, sources.Evidence,
+                    out IEvidenceFactReader tight, out _, out _, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(tight);
                 EvidencePage refused = tight.ReadNext(10, 4096L, arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Refused, refused.Status);
@@ -2099,9 +1907,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Empty(refused.Facts);
                 tight.Close(arrangement.Cut(), CancellationToken.None);
 
-                IEvidenceFactReader whole;
-                Assert.Equal(RecordReadStatus.Read, read.OpenEvidence(arrangement.Root, sources.Evidence, out whole, out _, out _,
-                    arrangement.Cut(), CancellationToken.None));
+                Assert.Equal(RecordReadStatus.Read, read.OpenEvidence(arrangement.Root, sources.Evidence,
+                    out IEvidenceFactReader whole, out _, out _, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(whole);
                 EvidencePage page = whole.ReadNext(10, arrangement.MaximumRowBytes * 4, arrangement.Cut(),
                     CancellationToken.None);
@@ -2124,24 +1931,13 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 arrangement.Cut(), CancellationToken.None).Status);
         }
 
-        //◆ A job definition persists after the capture it unions has closed, keeps all six of its supplied fields
-        //◆ verbatim through close and reopen, converges on its own key for an exact retry without adding a row, and
-        //◆ conflicts on a changed payload. The persisted definition is the whole record of owed background video:
-        //◆ no pending marker accompanies it.
-        //◇ Every field is authored by this case, including the canonical identity and window set, because the pure
-        //◇ window-union rule owns those and Record only preserves them. Nothing here expects Record to have
-        //◇ regrouped the windows, recomputed the extent or formed an identity.
         [Fact]
         public void DefineRecoveredJob_PersistsTheCanonicalJobAfterClosureAndConvergesOnItsOwnKey()
         {
             using (var arrangement = new RecordCourseArrangement("define-job"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordCapture capture;
-                IRecordWork work;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out capture, out work, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
+                    out IRecordWork work, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-Z"), arrangement.Cut(), CancellationToken.None);
@@ -2190,12 +1986,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
                 //◆ The replay on first Evidence use restores the job key, so the exact retry still converges after
                 //◆ reopen and still adds no row.
-                IRecordControl reopened;
-                IRecordCommands reopenedCommands;
-                IRecordCapture reopenedCapture;
-                IRecordWork reopenedWork;
-                IRecordRead reopenedRead;
-                arrangement.Course(out reopened, out reopenedCommands, out reopenedCapture, out reopenedWork, out reopenedRead);
+                arrangement.Course(out IRecordControl reopened, out IRecordCommands reopenedCommands,
+                    out IRecordCapture reopenedCapture, out IRecordWork reopenedWork, out IRecordRead reopenedRead);
                 Assert.Equal(RecordOpenStatus.Opened, reopened.Open(arrangement.Binding, RecordOpenPurpose.Recovery,
                     arrangement.Cut(), CancellationToken.None).Status);
                 FactWriteAnswer afterReopen = reopenedWork.DefineRecoveredJob(arrangement.Job("job-1", windowIds,
@@ -2210,9 +2002,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(RecordReadStatus.Read, sources.Status);
                 Assert.Equal(RecordFault.None, sources.Fault);
                 Assert.Equal(5L, sources.Evidence.LastSequence);
-                IEvidenceFactReader reader;
                 Assert.Equal(RecordReadStatus.Read, reopenedRead.OpenEvidence(arrangement.Root, sources.Evidence,
-                    out reader, out _, out _, arrangement.Cut(), CancellationToken.None));
+                    out IEvidenceFactReader reader, out _, out _, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
                 EvidencePage page = reader.ReadNext(20, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
                     CancellationToken.None);
@@ -2243,23 +2034,13 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A job definition is refused before the capture it unions has closed, and refused when a canonical window
-        //◆ it names is not a window this record accepted — including one accepted by a different execution, which is
-        //◆ how a foreign scope is refused. A missing identity and a window set that names nothing are refused on
-        //◆ shape. Every refusal appends nothing and leaves the course healthy.
-        //◇ A default window set and an empty one are both authored here, so neither can be silently read as the
-        //◇ other, and neither becomes an empty healthy definition.
         [Fact]
         public void DefineRecoveredJob_RefusesABeforeClosureUnrecordedOrShapelessDefinition()
         {
             using (var arrangement = new RecordCourseArrangement("define-job-refusals"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordCapture capture;
-                IRecordWork work;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out capture, out work, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
+                    out IRecordWork work, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-AA"), arrangement.Cut(), CancellationToken.None);
@@ -2292,11 +2073,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
                 //◆ A window identity accepted by a different execution in this same process is equally absent here.
                 ExecutionBinding sibling = arrangement.SiblingBinding();
-                IRecordControl other;
-                IRecordCommands otherCommands;
-                IRecordCapture otherCapture;
-                IRecordRead otherRead;
-                arrangement.Course(out other, out otherCommands, out otherCapture, out otherRead);
+                arrangement.Course(out IRecordControl other, out IRecordCommands otherCommands,
+                    out IRecordCapture otherCapture, out IRecordRead otherRead);
                 Assert.Equal(RecordOpenStatus.Opened, other.Open(sibling, RecordOpenPurpose.Live, arrangement.Cut(),
                     CancellationToken.None).Status);
                 Assert.Equal(FactWriteStatus.Committed, otherCapture.RecordWindow(
@@ -2338,9 +2116,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, sources.Status);
                 Assert.Equal(3L, sources.Evidence.LastSequence);
-                IEvidenceFactReader reader;
-                Assert.Equal(RecordReadStatus.Read, read.OpenEvidence(arrangement.Root, sources.Evidence, out reader, out _, out _,
-                    arrangement.Cut(), CancellationToken.None));
+                Assert.Equal(RecordReadStatus.Read, read.OpenEvidence(arrangement.Root, sources.Evidence,
+                    out IEvidenceFactReader reader, out _, out _, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
                 EvidencePage page = reader.ReadNext(20, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
                     CancellationToken.None);
@@ -2354,10 +2131,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ The actual ending order: close the recording first, then bind the handoff the closed recording exists to
-        //◆ hand over, then close the course. The handoff must be appendable after the closure, both facts must read
-        //◆ back typed, an exact retry of each must converge after reopen without a new row, and a new live recording
-        //◆ fact must still be refused Closed. The release witness must then reach WriterExcluded with that handoff.
         //◇ This is the order the live ending pass writes in. Covering a closure and a handoff separately does not
         //◇ cover it: only their order establishes that the gate admits the fact the closure hands over.
         [Fact]
@@ -2365,11 +2138,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         {
             using (var arrangement = new RecordCourseArrangement("closed-handoff"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordCapture capture;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out capture, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
+                    out IRecordRead read);
                 RecordOpenAnswer opened = control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordOpenStatus.Opened, opened.Status);
@@ -2448,10 +2218,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
                 //◆ A reopened course replays the closure and the handoff that follows it: both exact retries still
                 //◆ converge, and a new live recording fact is still refused after the replayed closure.
-                IRecordControl reopened;
-                IRecordCommands reopenedCommands;
-                IRecordRead reopenedRead;
-                arrangement.Course(out reopened, out reopenedCommands, out reopenedRead);
+                arrangement.Course(out IRecordControl reopened, out IRecordCommands reopenedCommands,
+                    out IRecordRead reopenedRead);
                 RecordOpenAnswer again = reopened.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordOpenStatus.Opened, again.Status);
@@ -2468,9 +2236,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, sources.Status);
                 Assert.Equal(4L, sources.Commands.LastSequence);
-                ICommandFactReader reader;
                 Assert.Equal(RecordReadStatus.Read, reopenedRead.OpenCommands(arrangement.Root, sources.Commands,
-                    out reader, arrangement.Cut(), CancellationToken.None));
+                    out ICommandFactReader reader, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
                 CommandPage page = reader.ReadNext(20, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
                     CancellationToken.None);
@@ -2487,11 +2254,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ Every genuine observation of a job's work is kept, while exactly one terminal is accepted per job: two
-        //◆ Processing facts sharing one observation clock both store, an exact retry adds no row, a differing
-        //◆ terminal conflicts even from another attempt, and an earlier attempt's observation reads back verbatim
-        //◆ after a later attempt progresses and after the job settles. The keys survive close and reopen, and the
-        //◆ job identity carries punctuation and non-ASCII through write, reopen and key decode untouched.
         //◇ The arrangement gives every observation one fixed observation time, so nothing here can pass by
         //◇ accidental timestamp uniqueness.
         [Fact]
@@ -2499,12 +2261,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         {
             using (var arrangement = new RecordCourseArrangement("job-progress"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordCapture capture;
-                IRecordWork work;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out capture, out work, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
+                    out IRecordWork work, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-AC"), arrangement.Cut(), CancellationToken.None);
@@ -2574,13 +2332,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
                 //◆ Reopen: the replay reproduces both key classes from the frame identity and digest alone, so the
                 //◆ very first lookups after reopen converge and conflict exactly as before.
-                IRecordControl reopened;
-                IRecordCommands reopenedCommands;
-                IRecordCapture reopenedCapture;
-                IRecordWork reopenedWork;
-                IRecordRead reopenedRead;
-                arrangement.Course(out reopened, out reopenedCommands, out reopenedCapture, out reopenedWork,
-                    out reopenedRead);
+                arrangement.Course(out IRecordControl reopened, out IRecordCommands reopenedCommands,
+                    out IRecordCapture reopenedCapture, out IRecordWork reopenedWork, out IRecordRead reopenedRead);
                 Assert.Equal(RecordOpenStatus.Opened, reopened.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 Assert.Equal(FactWriteStatus.Existing, reopenedWork.RecordProgress(arrangement.Progress(JobId,
@@ -2601,9 +2354,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, sources.Status);
                 Assert.Equal(8L, sources.Evidence.LastSequence);
-                IEvidenceFactReader reader;
                 Assert.Equal(RecordReadStatus.Read, reopenedRead.OpenEvidence(arrangement.Root, sources.Evidence,
-                    out reader, out _, out _, arrangement.Cut(), CancellationToken.None));
+                    out IEvidenceFactReader reader, out _, out _, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
                 EvidencePage page = reader.ReadNext(20, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
                     CancellationToken.None);
@@ -2651,23 +2403,13 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ An artifact is retained under its own identity with its reported provenance, needing a job only when it
-        //◆ names one, so a still keeps a lawful absent job without one being invented. An absence needs the job it
-        //◆ names to hold an accepted terminal of Completed: before any terminal, and for an irrecoverable job,
-        //◆ there is no completed output to stand in for the frame. Unknown reported parts stay unknown, no refusal
-        //◆ appends a byte, and the course stays healthy afterwards.
-        //◇ Accepting either fact is a report kept, not a claim that Record verified media or permitted a deletion.
         [Fact]
         public void RecordArtifactAndAbsence_RequireOnlyTheirActualWithinRecordPrerequisites()
         {
             using (var arrangement = new RecordCourseArrangement("work-prerequisites"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordCapture capture;
-                IRecordWork work;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out capture, out work, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
+                    out IRecordWork work, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-AD"), arrangement.Cut(), CancellationToken.None);
@@ -2752,9 +2494,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 SourceRead sources = read.ReadSources(arrangement.Root, arrangement.Binding, arrangement.Cut(),
                     CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, sources.Status);
-                IEvidenceFactReader reader;
                 Assert.Equal(RecordReadStatus.Read, read.OpenEvidence(arrangement.Root, sources.Evidence,
-                    out reader, out _, out _, arrangement.Cut(), CancellationToken.None));
+                    out IEvidenceFactReader reader, out _, out _, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
                 EvidencePage page = reader.ReadNext(30, arrangement.MaximumRowBytes * 16, arrangement.Cut(),
                     CancellationToken.None);
@@ -2799,11 +2540,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         {
             using (var arrangement = new RecordCourseArrangement("window-cause"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordCapture capture;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out capture, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
+                    out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-AE"), arrangement.Cut(), CancellationToken.None);
@@ -2860,11 +2598,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
                 //◆ After reopen the replayed keys still converge, so the reference survived the round trip into the
                 //◆ canonical payload the retry is judged against.
-                IRecordControl reopened;
-                IRecordCommands reopenedCommands;
-                IRecordCapture reopenedCapture;
-                IRecordRead reopenedRead;
-                arrangement.Course(out reopened, out reopenedCommands, out reopenedCapture, out reopenedRead);
+                arrangement.Course(out IRecordControl reopened, out IRecordCommands reopenedCommands,
+                    out IRecordCapture reopenedCapture, out IRecordRead reopenedRead);
                 Assert.Equal(RecordOpenStatus.Opened, reopened.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 Assert.Equal(FactWriteStatus.Existing, reopenedCapture.RecordWindow(
@@ -2876,9 +2611,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, sources.Status);
                 Assert.Equal(5L, sources.Evidence.LastSequence);
-                IEvidenceFactReader reader;
                 Assert.Equal(RecordReadStatus.Read, reopenedRead.OpenEvidence(arrangement.Root, sources.Evidence,
-                    out reader, out _, out _, arrangement.Cut(), CancellationToken.None));
+                    out IEvidenceFactReader reader, out _, out _, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
                 EvidencePage page = reader.ReadNext(10, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
                     CancellationToken.None);
@@ -2935,11 +2669,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             using (var arrangement = new RecordCourseArrangement("window-cause-uncertain"))
             {
                 var ports = new RecordFilePorts(arrangement.Clock);
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordCapture capture;
-                IRecordRead read;
-                arrangement.InstrumentedCourse(ports, out control, out commands, out capture, out read);
+                arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
+                    out IRecordCapture capture, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-AF"), arrangement.Cut(), CancellationToken.None);
@@ -2976,9 +2707,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 SourceRead sources = read.ReadSources(arrangement.Root, arrangement.Binding, arrangement.Cut(),
                     CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, sources.Status);
-                IEvidenceFactReader reader;
                 Assert.Equal(RecordReadStatus.Read, read.OpenEvidence(arrangement.Root, sources.Evidence,
-                    out reader, out _, out _, arrangement.Cut(), CancellationToken.None));
+                    out IEvidenceFactReader reader, out _, out _, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
                 EvidencePage page = reader.ReadNext(10, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
                     CancellationToken.None);
@@ -2991,11 +2721,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A VALID retained stream is a different answer from an unestablished one. A live course records onto the
-        //◆ stream it opens, so it requires the format this cut writes and refuses a retained v3 Commands head --
-        //◆ but that stream is intact, so the refusal touches none of its bytes, releases the exclusion the attempt
-        //◆ took, and a recovery open of the SAME stream then succeeds and reads the activation those v3 rows hold.
-        //◆ A version this cut establishes at all is what separates the two: a v2 head is refused for recovery too.
         //◇ The stream is built as an older build wrote one: its head states v3 and its row is an activation, whose
         //◇ own payload no format changes, so this is authentic retained content and not a current head relabelled
         //◇ over current rows. The chain is rebuilt from genesis for the same reason, because every later frame's
@@ -3013,8 +2738,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 File.WriteAllBytes(arrangement.CommandsPath, retained);
 
                 //◆ Live refuses it for its stated format, naming that fact rather than damage, and appends nothing.
-                IRecordControl live;
-                arrangement.Course(out live, out _, out _);
+                arrangement.Course(out IRecordControl live, out _, out _);
                 RecordOpenAnswer refused = live.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordOpenStatus.Refused, refused.Status);
@@ -3028,8 +2752,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 //◆ answer Busy or Unavailable here, and one that could not read v3 rows would answer no activation.
                 //◇ An acquiring course holds the stream ReadWrite while it is open, which an ordinary whole-file
                 //◇ read may not share, so this course's own bytes are compared only after its close is observed.
-                IRecordControl recovery;
-                arrangement.Course(out recovery, out _, out _);
+                arrangement.Course(out IRecordControl recovery, out _, out _);
                 RecordOpenAnswer opened = recovery.Open(arrangement.Binding, RecordOpenPurpose.Recovery,
                     arrangement.Cut(), CancellationToken.None);
                 RecordCloseAnswer released;
@@ -3054,8 +2777,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 byte[] unknown = RetainedCommandsStream(arrangement, activation, (byte)'2');
                 Assert.Equal(retained.Length, unknown.Length);
                 File.WriteAllBytes(arrangement.CommandsPath, unknown);
-                IRecordControl unreadable;
-                arrangement.Course(out unreadable, out _, out _);
+                arrangement.Course(out IRecordControl unreadable, out _, out _);
                 RecordOpenAnswer refusedRecovery = unreadable.Open(arrangement.Binding,
                     RecordOpenPurpose.Recovery, arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordOpenStatus.Refused, refusedRecovery.Status);
@@ -3080,10 +2802,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             {
                 CommandAdmission observing = arrangement.ObservingAdmission("adm-obs", 1L, "#cell", "data-testid");
                 ActivationSnapshot activation = arrangement.Activation("meaning-OBS");
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(activation, arrangement.Cut(), CancellationToken.None);
@@ -3091,14 +2810,12 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     commands.Admit(observing, arrangement.Cut(), CancellationToken.None).Write.Status);
                 control.Close(arrangement.Cut(), CancellationToken.None);
 
-                IRecordRead reopened;
-                arrangement.Course(out _, out _, out reopened);
+                arrangement.Course(out _, out _, out IRecordRead reopened);
                 SourceRead sources = reopened.ReadSources(arrangement.Root, arrangement.Binding,
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, sources.Status);
-                ICommandFactReader reader;
                 Assert.Equal(RecordReadStatus.Read, reopened.OpenCommands(arrangement.Root, sources.Commands,
-                    out reader, arrangement.Cut(), CancellationToken.None));
+                    out ICommandFactReader reader, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
                 CommandPage page = reader.ReadNext(8, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
                     CancellationToken.None);
@@ -3118,8 +2835,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
                 byte[] relabelled = RelabelledCommandsStream(arrangement, activation, observing, (byte)'4');
                 File.WriteAllBytes(arrangement.CommandsPath, relabelled);
-                IRecordRead retainedRead;
-                arrangement.Course(out _, out _, out retainedRead);
+                arrangement.Course(out _, out _, out IRecordRead retainedRead);
                 SourceRead retainedSources = retainedRead.ReadSources(arrangement.Root, arrangement.Binding,
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, retainedSources.Status);
@@ -3450,14 +3166,12 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Directory.CreateDirectory(Path.GetDirectoryName(arrangement.CommandsPath));
                 File.WriteAllBytes(arrangement.CommandsPath, retained);
 
-                IRecordRead read;
-                arrangement.Course(out _, out _, out read);
+                arrangement.Course(out _, out _, out IRecordRead read);
                 SourceRead sources = read.ReadSources(arrangement.Root, arrangement.Binding, arrangement.Cut(),
                     CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, sources.Status);
-                ICommandFactReader reader;
                 Assert.Equal(RecordReadStatus.Read, read.OpenCommands(arrangement.Root, sources.Commands,
-                    out reader, arrangement.Cut(), CancellationToken.None));
+                    out ICommandFactReader reader, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
                 CommandPage page = reader.ReadNext(8, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
                     CancellationToken.None);
@@ -3495,14 +3209,12 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Directory.CreateDirectory(Path.GetDirectoryName(arrangement.CommandsPath));
                 File.WriteAllBytes(arrangement.CommandsPath, retained);
 
-                IRecordRead read;
-                arrangement.Course(out _, out _, out read);
+                arrangement.Course(out _, out _, out IRecordRead read);
                 SourceRead sources = read.ReadSources(arrangement.Root, arrangement.Binding, arrangement.Cut(),
                     CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, sources.Status);
-                ICommandFactReader reader;
                 Assert.Equal(RecordReadStatus.Read, read.OpenCommands(arrangement.Root, sources.Commands,
-                    out reader, arrangement.Cut(), CancellationToken.None));
+                    out ICommandFactReader reader, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
                 CommandPage page = reader.ReadNext(8, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
                     CancellationToken.None);
@@ -3644,10 +3356,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             {
                 CommandAdmission verifying = arrangement.VerifyingAdmission("adm-cmp", 1L, "#combo", "value",
                     MatchRule.Contains, true);
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-CMP"), arrangement.Cut(),
@@ -3656,13 +3365,11 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     commands.Admit(verifying, arrangement.Cut(), CancellationToken.None).Write.Status);
                 control.Close(arrangement.Cut(), CancellationToken.None);
 
-                IRecordRead reopened;
-                arrangement.Course(out _, out _, out reopened);
+                arrangement.Course(out _, out _, out IRecordRead reopened);
                 SourceRead sources = reopened.ReadSources(arrangement.Root, arrangement.Binding,
                     arrangement.Cut(), CancellationToken.None);
-                ICommandFactReader reader;
                 Assert.Equal(RecordReadStatus.Read, reopened.OpenCommands(arrangement.Root, sources.Commands,
-                    out reader, arrangement.Cut(), CancellationToken.None));
+                    out ICommandFactReader reader, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
                 CommandPage page = reader.ReadNext(8, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
                     CancellationToken.None);
@@ -3689,10 +3396,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     "data-value", "^OT-[0-9]+$");
                 Assert.Equal(5, patterning.Meaning.OriginalFields.Length);
                 Assert.Equal(1, patterning.Meaning.ExpectedPatternFlags.Length);
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-PAT"), arrangement.Cut(),
@@ -3701,13 +3405,11 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     commands.Admit(patterning, arrangement.Cut(), CancellationToken.None).Write.Status);
                 control.Close(arrangement.Cut(), CancellationToken.None);
 
-                IRecordRead reopened;
-                arrangement.Course(out _, out _, out reopened);
+                arrangement.Course(out _, out _, out IRecordRead reopened);
                 SourceRead sources = reopened.ReadSources(arrangement.Root, arrangement.Binding,
                     arrangement.Cut(), CancellationToken.None);
-                ICommandFactReader reader;
                 Assert.Equal(RecordReadStatus.Read, reopened.OpenCommands(arrangement.Root, sources.Commands,
-                    out reader, arrangement.Cut(), CancellationToken.None));
+                    out ICommandFactReader reader, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
                 CommandPage page = reader.ReadNext(8, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
                     CancellationToken.None);
@@ -3799,10 +3501,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 {
                     CommandAdmission probing = arrangement.ProbingAdmission("adm-prb", 1L, "xpath=//*[@id='t']",
                         kind, "it's", "a b ");
-                    IRecordControl control;
-                    IRecordCommands commands;
-                    IRecordRead read;
-                    arrangement.Course(out control, out commands, out read);
+                    arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
                     Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                         arrangement.Cut(), CancellationToken.None).Status);
                     commands.Activate(arrangement.Activation("meaning-PRB"), arrangement.Cut(),
@@ -3811,13 +3510,11 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                         commands.Admit(probing, arrangement.Cut(), CancellationToken.None).Write.Status);
                     control.Close(arrangement.Cut(), CancellationToken.None);
 
-                    IRecordRead reopened;
-                    arrangement.Course(out _, out _, out reopened);
+                    arrangement.Course(out _, out _, out IRecordRead reopened);
                     SourceRead sources = reopened.ReadSources(arrangement.Root, arrangement.Binding,
                         arrangement.Cut(), CancellationToken.None);
-                    ICommandFactReader reader;
                     Assert.Equal(RecordReadStatus.Read, reopened.OpenCommands(arrangement.Root, sources.Commands,
-                        out reader, arrangement.Cut(), CancellationToken.None));
+                        out ICommandFactReader reader, arrangement.Cut(), CancellationToken.None));
                     arrangement.Retain(reader);
                     CommandPage page = reader.ReadNext(8, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
                         CancellationToken.None);
@@ -3907,9 +3604,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
                 GapFact appended = arrangement.Gap("gap-appended", GapKind.Unknown, "the source was not read",
                     null, EvidenceSourceKind.BrowserFrames);
-                IRecordControl control;
-                IRecordCapture capture;
-                arrangement.Course(out control, out _, out capture, out _);
+                arrangement.Course(out IRecordControl control, out _, out IRecordCapture capture, out _);
                 RecordCloseAnswer closed;
                 try
                 {
@@ -3929,8 +3624,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
                 //◆ A fresh course reopens it and walks from genesis, so the appended frame's own digest had to
                 //◆ continue the retained chain for this read to reach End at all.
-                IRecordRead reopened;
-                arrangement.Course(out _, out _, out _, out reopened);
+                arrangement.Course(out _, out _, out _, out IRecordRead reopened);
                 ImmutableArray<RecordedEvidence> rows = EvidenceRows(arrangement, reopened, arrangement.Binding);
                 Assert.Equal(2, rows.Length);
                 GapFact first = rows[0].Gap;
@@ -3958,9 +3652,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 {
                     GapFact onFresh = fresh.Gap("gap-fresh", GapKind.Unknown, "the source was not read", null,
                         EvidenceSourceKind.BrowserFrames);
-                    IRecordControl freshControl;
-                    IRecordCapture freshCapture;
-                    fresh.Course(out freshControl, out _, out freshCapture, out _);
+                    fresh.Course(out IRecordControl freshControl, out _, out IRecordCapture freshCapture, out _);
                     RecordCloseAnswer freshClosed;
                     try
                     {
@@ -3971,8 +3663,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     }
                     finally { freshClosed = freshControl.Close(fresh.Cut(), CancellationToken.None); }
                     Assert.True(freshClosed.EvidenceClosed, "the fresh Evidence stream was not released");
-                    IRecordRead freshReopened;
-                    fresh.Course(out _, out _, out _, out freshReopened);
+                    fresh.Course(out _, out _, out _, out IRecordRead freshReopened);
                     ImmutableArray<RecordedEvidence> freshRows = EvidenceRows(fresh, freshReopened, fresh.Binding);
                     Assert.Equal(EvidenceSourceKind.BrowserFrames, Assert.Single(freshRows).Gap.Origin);
                 }
@@ -3987,9 +3678,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             SourceRead sources = source.ReadSources(arrangement.Root, binding, arrangement.Cut(),
                 CancellationToken.None);
             Assert.Equal(RecordReadStatus.Read, sources.Status);
-            IEvidenceFactReader reader;
             Assert.Equal(RecordReadStatus.Read, source.OpenEvidence(arrangement.Root, sources.Evidence,
-                out reader, out _, out _, arrangement.Cut(), CancellationToken.None));
+                out IEvidenceFactReader reader, out _, out _, arrangement.Cut(), CancellationToken.None));
             arrangement.Retain(reader);
             var rows = new List<RecordedEvidence>();
             bool ended = false;
@@ -4114,10 +3804,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 older[lastCharAt] = (byte)'2';
 
                 //◆ At the public port the same substitution refuses the whole course and touches no byte.
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-AG"), arrangement.Cut(), CancellationToken.None);
@@ -4129,10 +3816,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 framed.Bytes.CopyTo(onDisk);
                 File.WriteAllBytes(arrangement.CommandsPath, onDisk);
 
-                IRecordControl stale;
-                IRecordCommands olderCommands;
-                IRecordRead olderRead;
-                arrangement.Course(out stale, out olderCommands, out olderRead);
+                arrangement.Course(out IRecordControl stale, out IRecordCommands olderCommands,
+                    out IRecordRead olderRead);
                 RecordOpenAnswer refused = stale.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordOpenStatus.Refused, refused.Status);
@@ -4153,11 +3838,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 //◆ A fresh execution under the same root records and reads normally, so the refusal is scoped to
                 //◆ the source it names.
                 ExecutionBinding fresh = arrangement.SiblingBinding();
-                IRecordControl healthy;
-                IRecordCommands healthyCommands;
-                IRecordCapture healthyCapture;
-                IRecordRead healthyRead;
-                arrangement.Course(out healthy, out healthyCommands, out healthyCapture, out healthyRead);
+                arrangement.Course(out IRecordControl healthy, out IRecordCommands healthyCommands,
+                    out IRecordCapture healthyCapture, out IRecordRead healthyRead);
                 Assert.Equal(RecordOpenStatus.Opened, healthy.Open(fresh, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 Assert.Equal(FactWriteStatus.Committed, healthyCommands.Activate(arrangement.Activation(
@@ -4171,23 +3853,14 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A staged copy is byte-identical over exactly the accepted prefix, proved from the copy itself: the answer
-        //◆ carries the original Binding, SourceId, End, LastSequence and ChainDigest while the read root is the
-        //◆ stage, a newer origin tail is not copied, the staged bytes equal the origin's own first End bytes, the
-        //◆ copy reads back through the ordinary public reader, and copying the same prefix again changes nothing.
-        //◇ Real files under this case's own owned root throughout. This proves the raw pair only; it certifies no
-        //◇ configured publication and copies no retained payload.
+        //◇ Real files under this case's own owned root throughout.
         [Fact]
         public void CopyStablePrefixes_WritesTheExactPrefixPairAndProvesItFromTheCopy()
         {
             using (var arrangement = new RecordCourseArrangement("source-copy"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordCapture capture;
-                IRecordWork work;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out capture, out work, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
+                    out IRecordWork work, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-AJ"), arrangement.Cut(), CancellationToken.None);
@@ -4208,11 +3881,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
                 //◆ The origin then grows past the accepted prefix. A legitimately older accepted prefix must still
                 //◆ copy, and the newer tail must not be copied.
-                IRecordControl grown;
-                IRecordCommands grownCommands;
-                IRecordCapture grownCapture;
-                IRecordRead grownRead;
-                arrangement.Course(out grown, out grownCommands, out grownCapture, out grownRead);
+                arrangement.Course(out IRecordControl grown, out IRecordCommands grownCommands,
+                    out IRecordCapture grownCapture, out IRecordRead grownRead);
                 Assert.Equal(RecordOpenStatus.Opened, grown.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 Assert.Equal(FactWriteStatus.Committed, grownCommands.Admit(arrangement.Admission("adm-121", 2L,
@@ -4257,9 +3927,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     Assert.Equal(originEvidence[i], stagedEvidence[i]);
 
                 //◆ The copy is an ordinary readable source at its own root, through the existing public reader.
-                ICommandFactReader reader;
-                Assert.Equal(RecordReadStatus.Read, read.OpenCommands(stage, copied.Commands, out reader,
-                    arrangement.Cut(), CancellationToken.None));
+                Assert.Equal(RecordReadStatus.Read, read.OpenCommands(stage, copied.Commands,
+                    out ICommandFactReader reader, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
                 CommandPage page = reader.ReadNext(20, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
                     CancellationToken.None);
@@ -4283,21 +3952,13 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ Absent Evidence stays absent: no empty stream file is staged for an execution that never had one. A
-        //◆ prefix this origin cannot prove, a changed chain, a stage already holding different bytes, and a lapsed
-        //◆ cut are each refused truthfully, none of them adopts or replaces anything, and a healthy copy still
-        //◆ succeeds afterwards.
         [Fact]
         public void CopyStablePrefixes_KeepsAbsentEvidenceAbsentAndRefusesWhatItCannotProve()
         {
             using (var arrangement = new RecordCourseArrangement("source-copy-refusals"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordCapture capture;
-                IRecordWork work;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out capture, out work, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
+                    out IRecordWork work, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-AL"), arrangement.Cut(), CancellationToken.None);
@@ -4381,9 +4042,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A copy is this course's own acting native work: a close asked while it runs is refused and releases
-        //◆ nothing, the copy still completes, another execution's course is untouched throughout, and an ordinary
-        //◆ close afterwards retires both streams.
         //◇ The close is made from inside the copy's own append through this unit's file port, so the work really is
         //◇ in flight. It is controlled evidence about this Protocol's ordering, not a genuine operating-system
         //◇ stall: no handle is actually stuck.
@@ -4393,12 +4051,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             using (var arrangement = new RecordCourseArrangement("source-copy-custody"))
             {
                 var ports = new RecordFilePorts(arrangement.Clock);
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordCapture capture;
-                IRecordWork work;
-                IRecordRead read;
-                arrangement.InstrumentedCourse(ports, out control, out commands, out capture, out work, out read);
+                arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
+                    out IRecordCapture capture, out IRecordWork work, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-AM"), arrangement.Cut(), CancellationToken.None);
@@ -4411,10 +4065,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
                 //◆ Another execution in this same process, open and recording across the copy below.
                 ExecutionBinding sibling = arrangement.SiblingBinding();
-                IRecordControl other;
-                IRecordCommands otherCommands;
-                IRecordRead otherRead;
-                arrangement.Course(out other, out otherCommands, out otherRead);
+                arrangement.Course(out IRecordControl other, out IRecordCommands otherCommands,
+                    out IRecordRead otherRead);
                 Assert.Equal(RecordOpenStatus.Opened, other.Open(sibling, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
 
@@ -4460,12 +4112,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             using (var arrangement = new RecordCourseArrangement("source-copy-midlapse"))
             {
                 var ports = new RecordFilePorts(arrangement.Clock);
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordCapture capture;
-                IRecordWork work;
-                IRecordRead read;
-                arrangement.InstrumentedCourse(ports, out control, out commands, out capture, out work, out read);
+                arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
+                    out IRecordCapture capture, out IRecordWork work, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-AO"), arrangement.Cut(), CancellationToken.None);
@@ -4549,10 +4197,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         {
             using (var arrangement = new RecordCourseArrangement("tail-repair"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-AP"), arrangement.Cut(), CancellationToken.None);
@@ -4572,10 +4217,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 File.WriteAllBytes(arrangement.CommandsPath, tornBytes);
 
                 //◆ The production parser, not this test's arithmetic, is what establishes that the tail is torn.
-                IRecordControl afterTear;
-                IRecordCommands tearCommands;
-                IRecordRead tearRead;
-                arrangement.Course(out afterTear, out tearCommands, out tearRead);
+                arrangement.Course(out IRecordControl afterTear, out IRecordCommands tearCommands,
+                    out IRecordRead tearRead);
                 RecordOpenAnswer tornOpen = afterTear.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordOpenStatus.Refused, tornOpen.Status);
@@ -4585,9 +4228,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 //◆ A live writer's own handle is refused the repair, which is the whole point of the purpose it was
                 //◆ opened under: an ordinary writer may never shorten the stream it appends to.
                 var files = new RecordFiles(arrangement.Clock);
-                IRecordFile live;
                 FileOpenAnswer liveOpen = files.Open(arrangement.Binding, RecordStream.Commands,
-                    RecordOpenPurpose.Live, arrangement.Cut(), CancellationToken.None, out live);
+                    RecordOpenPurpose.Live, arrangement.Cut(), CancellationToken.None, out IRecordFile live);
                 Assert.Equal(FileIoStanding.Completed, liveOpen.Standing);
                 Assert.Equal((long)torn, liveOpen.Length);
                 FileWriteAnswer refusedLive = live.TruncateIncomplete(torn, retainedEnd, arrangement.Cut(),
@@ -4599,18 +4241,15 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     live.Close(arrangement.Cut(), CancellationToken.None).Status);
                 Assert.Equal((long)torn, new FileInfo(arrangement.CommandsPath).Length);
 
-                IRecordFile repairing;
                 FileOpenAnswer recoveryOpen = files.Open(arrangement.Binding, RecordStream.Commands,
-                    RecordOpenPurpose.Recovery, arrangement.Cut(), CancellationToken.None, out repairing);
+                    RecordOpenPurpose.Recovery, arrangement.Cut(), CancellationToken.None, out IRecordFile repairing);
                 Assert.Equal(FileIoStanding.Completed, recoveryOpen.Standing);
 
                 //◆ A different execution of this same process records normally while this one's torn file is held for
                 //◆ repair: the repair handle gates no other execution's I/O.
                 ExecutionBinding sibling = arrangement.SiblingBinding();
-                IRecordControl other;
-                IRecordCommands otherCommands;
-                IRecordRead otherRead;
-                arrangement.Course(out other, out otherCommands, out otherRead);
+                arrangement.Course(out IRecordControl other, out IRecordCommands otherCommands,
+                    out IRecordRead otherRead);
                 Assert.Equal(RecordOpenStatus.Opened, other.Open(sibling, RecordOpenPurpose.Live, arrangement.Cut(),
                     CancellationToken.None).Status);
                 Assert.Equal(FactWriteStatus.Committed, otherCommands.Activate(
@@ -4662,10 +4301,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
                 //◆ An ordinary live course now reopens the repaired record, replays the activation it kept, and
                 //◆ commits new facts on it.
-                IRecordControl resumed;
-                IRecordCommands resumedCommands;
-                IRecordRead resumedRead;
-                arrangement.Course(out resumed, out resumedCommands, out resumedRead);
+                arrangement.Course(out IRecordControl resumed, out IRecordCommands resumedCommands,
+                    out IRecordRead resumedRead);
                 RecordOpenAnswer reopened = resumed.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordOpenStatus.Opened, reopened.Status);
@@ -4684,9 +4321,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, sources.Status);
                 Assert.Equal(2L, sources.Commands.LastSequence);
-                ICommandFactReader reader;
                 Assert.Equal(RecordReadStatus.Read, resumedRead.OpenCommands(arrangement.Root, sources.Commands,
-                    out reader, arrangement.Cut(), CancellationToken.None));
+                    out ICommandFactReader reader, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
                 CommandPage page = reader.ReadNext(20, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
                     CancellationToken.None);
@@ -4716,12 +4352,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         {
             using (var arrangement = new RecordCourseArrangement("recovered-writes"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordCapture capture;
-                IRecordWork work;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out capture, out work, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
+                    out IRecordWork work, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-AQ"), arrangement.Cut(), CancellationToken.None);
@@ -4777,13 +4409,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
                 //◆ The recovery open is granted only because that writer actually released the file, and it replays
                 //◆ the whole accepted course before anything new is judged.
-                IRecordControl recovery;
-                IRecordCommands recoveryCommands;
-                IRecordCapture recoveryCapture;
-                IRecordWork recoveryWork;
-                IRecordRead recoveryRead;
-                arrangement.Course(out recovery, out recoveryCommands, out recoveryCapture, out recoveryWork,
-                    out recoveryRead);
+                arrangement.Course(out IRecordControl recovery, out IRecordCommands recoveryCommands,
+                    out IRecordCapture recoveryCapture, out IRecordWork recoveryWork, out IRecordRead recoveryRead);
                 RecordOpenAnswer opened = recovery.Open(arrangement.Binding, RecordOpenPurpose.Recovery,
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordOpenStatus.Opened, opened.Status);
@@ -4852,9 +4479,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(RecordReadStatus.Read, sources.Status);
                 Assert.Equal(6L, sources.Commands.LastSequence);
                 Assert.Equal(3L, sources.Evidence.LastSequence);
-                ICommandFactReader reader;
                 Assert.Equal(RecordReadStatus.Read, recoveryRead.OpenCommands(arrangement.Root, sources.Commands,
-                    out reader, arrangement.Cut(), CancellationToken.None));
+                    out ICommandFactReader reader, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
                 CommandPage page = reader.ReadNext(20, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
                     CancellationToken.None);
@@ -4875,9 +4501,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(ReaderCloseStatus.Retired,
                     reader.Close(arrangement.Cut(), CancellationToken.None).Status);
 
-                IEvidenceFactReader evidenceReader;
                 Assert.Equal(RecordReadStatus.Read, recoveryRead.OpenEvidence(arrangement.Root, sources.Evidence,
-                    out evidenceReader, out _, out _, arrangement.Cut(), CancellationToken.None));
+                    out IEvidenceFactReader evidenceReader, out _, out _, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(evidenceReader);
                 EvidencePage evidence = evidenceReader.ReadNext(10, arrangement.MaximumRowBytes * 8,
                     arrangement.Cut(), CancellationToken.None);
@@ -4897,10 +4522,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
                 //◆ A later ordinary course converges on that same lifecycle row under the same key: the recovered
                 //◆ fact is an ordinary fact of its family, written under a different authority and nothing more.
-                IRecordControl later;
-                IRecordCommands laterCommands;
-                IRecordRead laterRead;
-                arrangement.Course(out later, out laterCommands, out laterRead);
+                arrangement.Course(out IRecordControl later, out IRecordCommands laterCommands,
+                    out IRecordRead laterRead);
                 Assert.Equal(RecordOpenStatus.Opened, later.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 Assert.Equal(FactWriteStatus.Existing, laterCommands.RecordLifecycle(ended, proposed,
@@ -4932,12 +4555,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 //◆ The original tenure runs its whole live course, closes the recording, binds the handoff the
                 //◆ closure hands over and actually releases both files: this is the state a later operational
                 //◆ observation really arrives in.
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordCapture capture;
-                IRecordWork work;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out capture, out work, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
+                    out IRecordWork work, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-OP"), arrangement.Cut(), CancellationToken.None);
@@ -4971,13 +4590,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
                 //◆ The recovery course's authority is the real one: its open is granted only because that writer
                 //◆ released the files, and it replays the accepted closure and handoff before anything new is judged.
-                IRecordControl recovery;
-                IRecordCommands recoveryCommands;
-                IRecordCapture recoveryCapture;
-                IRecordWork recoveryWork;
-                IRecordRead recoveryRead;
-                arrangement.Course(out recovery, out recoveryCommands, out recoveryCapture, out recoveryWork,
-                    out recoveryRead);
+                arrangement.Course(out IRecordControl recovery, out IRecordCommands recoveryCommands,
+                    out IRecordCapture recoveryCapture, out IRecordWork recoveryWork, out IRecordRead recoveryRead);
                 RecordOpenAnswer opened = recovery.Open(arrangement.Binding, RecordOpenPurpose.Recovery,
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordOpenStatus.Opened, opened.Status);
@@ -5195,9 +4809,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(RecordReadStatus.Read, sources.Status);
                 Assert.Equal(9L, sources.Commands.LastSequence);
                 Assert.Equal(settled.Prefix.End, sources.FinalizedCommands.End);
-                ICommandFactReader reader;
                 Assert.Equal(RecordReadStatus.Read, recoveryRead.OpenCommands(arrangement.Root, sources.Commands,
-                    out reader, arrangement.Cut(), CancellationToken.None));
+                    out ICommandFactReader reader, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
                 CommandPage page = reader.ReadNext(20, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
                     CancellationToken.None);
@@ -5265,23 +4878,13 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             Assert.Equal(commandsBytes, new FileInfo(arrangement.CommandsPath).Length);
         }
 
-        //◆ Finalization binds the exact Evidence prefix this course accepted and returns its own post-append Commands
-        //◆ prefix, which no field of the row it just wrote could have carried. A boundary that is not the accepted
-        //◆ one conflicts, a basis that is not the accepted terminal's is refused, and neither appends a byte. Once
-        //◆ accepted, no new Evidence row of any family may land, while an exact retry of an already accepted Evidence
-        //◆ key still converges. The accepted automation terminal is untouched by a Degraded completeness, and a
-        //◆ reader bound to the finalized boundary reads exactly the rows up to it.
         [Fact]
         public void Finalize_BindsTheAcceptedEvidencePrefixAndSealsEveryLaterEvidenceAppend()
         {
             using (var arrangement = new RecordCourseArrangement("finalize"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordCapture capture;
-                IRecordWork work;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out capture, out work, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
+                    out IRecordWork work, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-AR"), arrangement.Cut(), CancellationToken.None);
@@ -5390,9 +4993,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
                 //◆ That boundary is a real bindable prefix: a reader opened on it reads exactly the rows up to and
                 //◆ including the finalized one, then ends.
-                ICommandFactReader reader;
                 Assert.Equal(RecordReadStatus.Read, read.OpenCommands(arrangement.Root, sources.FinalizedCommands,
-                    out reader, arrangement.Cut(), CancellationToken.None));
+                    out ICommandFactReader reader, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
                 CommandPage page = reader.ReadNext(20, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
                     CancellationToken.None);
@@ -5422,12 +5024,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         {
             using (var arrangement = new RecordCourseArrangement("publication"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordCapture capture;
-                IRecordWork work;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out capture, out work, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
+                    out IRecordWork work, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-AS"), arrangement.Cut(), CancellationToken.None);
@@ -5505,9 +5103,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(EvidenceCompleteness.Complete, sources.Finalized.Completeness);
 
                 //◆ Both reports read back typed, each keeping its own scope, standing, destination and reason.
-                ICommandFactReader reader;
-                Assert.Equal(RecordReadStatus.Read, read.OpenCommands(arrangement.Root, sources.Commands, out reader,
-                    arrangement.Cut(), CancellationToken.None));
+                Assert.Equal(RecordReadStatus.Read, read.OpenCommands(arrangement.Root, sources.Commands,
+                    out ICommandFactReader reader, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
                 CommandPage page = reader.ReadNext(20, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
                     CancellationToken.None);
@@ -5530,24 +5127,13 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ Finalization is refused for everything this record cannot actually prove: before the recording closes,
-        //◆ with no accepted terminal at all, and — the control that matters most — a Complete claim over an
-        //◆ execution that has no Evidence source and no sealed capture. An execution that genuinely recorded no
-        //◆ Evidence still finalizes honestly, binding no Evidence boundary and saying its evidence is Owed, and the
-        //◆ publication that follows names no Evidence prefix either.
-        //◇ This is not the completeness rule: which obligations a policy required is decided by its own pure owner.
-        //◇ What is refused here is only the claim this record's own bytes contradict.
         [Fact]
         public void Finalize_RefusesACompleteClaimOverAnEmptySourceAndStillFinalizesItHonestly()
         {
             using (var arrangement = new RecordCourseArrangement("finalize-empty"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordCapture capture;
-                IRecordWork work;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out capture, out work, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
+                    out IRecordWork work, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-AT"), arrangement.Cut(), CancellationToken.None);
@@ -5634,10 +5220,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         {
             using (var arrangement = new RecordCourseArrangement("recovery-open"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-AU"), arrangement.Cut(), CancellationToken.None);
@@ -5659,10 +5242,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 File.WriteAllBytes(arrangement.CommandsPath, tornBytes);
 
                 //◆ The live course refuses and repairs nothing, exactly as it always has.
-                IRecordControl live;
-                IRecordCommands liveCommands;
-                IRecordRead liveRead;
-                arrangement.Course(out live, out liveCommands, out liveRead);
+                arrangement.Course(out IRecordControl live, out IRecordCommands liveCommands, out IRecordRead liveRead);
                 RecordOpenAnswer refused = live.Open(arrangement.Binding, RecordOpenPurpose.Live, arrangement.Cut(),
                     CancellationToken.None);
                 Assert.Equal(RecordOpenStatus.Refused, refused.Status);
@@ -5671,10 +5251,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
                 //◆ The exclusive recovery open drops exactly that tail and accepts the extent its own walk proved,
                 //◆ with the activation and the rows it retained already replayed.
-                IRecordControl recovery;
-                IRecordCommands recoveryCommands;
-                IRecordRead recoveryRead;
-                arrangement.Course(out recovery, out recoveryCommands, out recoveryRead);
+                arrangement.Course(out IRecordControl recovery, out IRecordCommands recoveryCommands,
+                    out IRecordRead recoveryRead);
                 RecordOpenAnswer repaired = recovery.Open(arrangement.Binding, RecordOpenPurpose.Recovery,
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordOpenStatus.Opened, repaired.Status);
@@ -5704,9 +5282,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, sources.Status);
                 Assert.Equal(3L, sources.Commands.LastSequence);
-                ICommandFactReader reader;
                 Assert.Equal(RecordReadStatus.Read, recoveryRead.OpenCommands(arrangement.Root, sources.Commands,
-                    out reader, arrangement.Cut(), CancellationToken.None));
+                    out ICommandFactReader reader, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
                 CommandPage page = reader.ReadNext(20, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
                     CancellationToken.None);
@@ -5723,10 +5300,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 int inside = starts[1] + 20;
                 damaged[inside] = (byte)(damaged[inside] ^ 0x5A);
                 File.WriteAllBytes(arrangement.CommandsPath, damaged);
-                IRecordControl overDamage;
-                IRecordCommands damageCommands;
-                IRecordRead damageRead;
-                arrangement.Course(out overDamage, out damageCommands, out damageRead);
+                arrangement.Course(out IRecordControl overDamage, out IRecordCommands damageCommands,
+                    out IRecordRead damageRead);
                 RecordOpenAnswer corrupt = overDamage.Open(arrangement.Binding, RecordOpenPurpose.Recovery,
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordOpenStatus.Refused, corrupt.Status);
@@ -5736,10 +5311,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 //◆ A torn tail under a head frame naming another activation is refused on that identity, before any
                 //◆ repair is considered, and nothing is dropped.
                 File.WriteAllBytes(arrangement.CommandsPath, tornBytes);
-                IRecordControl foreign;
-                IRecordCommands foreignCommands;
-                IRecordRead foreignRead;
-                arrangement.Course(out foreign, out foreignCommands, out foreignRead);
+                arrangement.Course(out IRecordControl foreign, out IRecordCommands foreignCommands,
+                    out IRecordRead foreignRead);
                 RecordOpenAnswer mismatched = foreign.Open(arrangement.ForeignActivationBinding(),
                     RecordOpenPurpose.Recovery, arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordOpenStatus.Refused, mismatched.Status);
@@ -5757,11 +5330,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         {
             using (var arrangement = new RecordCourseArrangement("recovery-evidence"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordCapture capture;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out capture, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
+                    out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-AV"), arrangement.Cut(), CancellationToken.None);
@@ -5782,11 +5352,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
                 //◆ The live course opens on its healthy Commands stream, is refused by the torn Evidence stream with
                 //◆ that stream's own fault, and keeps committing Commands facts regardless.
-                IRecordControl live;
-                IRecordCommands liveCommands;
-                IRecordCapture liveCapture;
-                IRecordRead liveRead;
-                arrangement.Course(out live, out liveCommands, out liveCapture, out liveRead);
+                arrangement.Course(out IRecordControl live, out IRecordCommands liveCommands,
+                    out IRecordCapture liveCapture, out IRecordRead liveRead);
                 Assert.Equal(RecordOpenStatus.Opened, live.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 FactWriteAnswer refused = liveCapture.RecordSample(arrangement.Sample("tick-AV3", 33.0),
@@ -5800,11 +5367,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
                 //◆ The recovery course's first Evidence operation drops exactly that tail and appends the next row
                 //◆ on the extent its own walk proved.
-                IRecordControl recovery;
-                IRecordCommands recoveryCommands;
-                IRecordCapture recoveryCapture;
-                IRecordRead recoveryRead;
-                arrangement.Course(out recovery, out recoveryCommands, out recoveryCapture, out recoveryRead);
+                arrangement.Course(out IRecordControl recovery, out IRecordCommands recoveryCommands,
+                    out IRecordCapture recoveryCapture, out IRecordRead recoveryRead);
                 Assert.Equal(RecordOpenStatus.Opened, recovery.Open(arrangement.Binding, RecordOpenPurpose.Recovery,
                     arrangement.Cut(), CancellationToken.None).Status);
                 FactWriteAnswer appended = recoveryCapture.RecordSample(arrangement.Sample("tick-AV3", 33.0),
@@ -5823,9 +5387,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, sources.Status);
                 Assert.Equal(2L, sources.Evidence.LastSequence);
-                IEvidenceFactReader evidenceReader;
                 Assert.Equal(RecordReadStatus.Read, recoveryRead.OpenEvidence(arrangement.Root, sources.Evidence,
-                    out evidenceReader, out _, out _, arrangement.Cut(), CancellationToken.None));
+                    out IEvidenceFactReader evidenceReader, out _, out _, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(evidenceReader);
                 EvidencePage page = evidenceReader.ReadNext(10, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
                     CancellationToken.None);
@@ -5848,11 +5411,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         {
             using (var arrangement = new RecordCourseArrangement("session-diagnostics"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordCapture capture;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out capture, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
+                    out IRecordRead read);
                 RecordOpenAnswer opened = control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordOpenStatus.Opened, opened.Status);
@@ -5894,9 +5454,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, sources.Status);
                 Assert.Equal(1L, sources.Evidence.LastSequence);
-                IEvidenceFactReader reader;
                 Assert.Equal(RecordReadStatus.Read, read.OpenEvidence(arrangement.Root, sources.Evidence,
-                    out reader, out _, out _, arrangement.Cut(), CancellationToken.None));
+                    out IEvidenceFactReader reader, out _, out _, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
                 EvidencePage page = reader.ReadNext(10, arrangement.MaximumRowBytes, arrangement.Cut(),
                     CancellationToken.None);
@@ -5933,11 +5492,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             using (var arrangement = new RecordCourseArrangement("capture-gap-uncertain"))
             {
                 var ports = new RecordFilePorts(arrangement.Clock);
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordCapture capture;
-                IRecordRead read;
-                arrangement.InstrumentedCourse(ports, out control, out commands, out capture, out read);
+                arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
+                    out IRecordCapture capture, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 try
@@ -5980,11 +5536,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             using (var arrangement = new RecordCourseArrangement("session-diagnostics-uncertain"))
             {
                 var ports = new RecordFilePorts(arrangement.Clock);
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordCapture capture;
-                IRecordRead read;
-                arrangement.InstrumentedCourse(ports, out control, out commands, out capture, out read);
+                arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
+                    out IRecordCapture capture, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-AX"), arrangement.Cut(), CancellationToken.None);
@@ -6018,9 +5571,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 SourceRead sources = read.ReadSources(arrangement.Root, arrangement.Binding, arrangement.Cut(),
                     CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, sources.Status);
-                IEvidenceFactReader reader;
                 Assert.Equal(RecordReadStatus.Read, read.OpenEvidence(arrangement.Root, sources.Evidence,
-                    out reader, out _, out _, arrangement.Cut(), CancellationToken.None));
+                    out IEvidenceFactReader reader, out _, out _, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
                 EvidencePage page = reader.ReadNext(10, arrangement.MaximumRowBytes * 4, arrangement.Cut(),
                     CancellationToken.None);
@@ -6049,12 +5601,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         {
             using (var arrangement = new RecordCourseArrangement("session-diagnostics-boundaries"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordCapture capture;
-                IRecordWork work;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out capture, out work, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
+                    out IRecordWork work, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-AY"), arrangement.Cut(), CancellationToken.None);
@@ -6114,12 +5662,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         {
             using (var arrangement = new RecordCourseArrangement("finalize-retry-after-publication"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordCapture capture;
-                IRecordWork work;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out capture, out work, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
+                    out IRecordWork work, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-AZ"), arrangement.Cut(), CancellationToken.None);
@@ -6180,11 +5724,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         {
             using (var arrangement = new RecordCourseArrangement("session-diagnostics-coverage-only"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordCapture capture;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out capture, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
+                    out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-BA"), arrangement.Cut(), CancellationToken.None);
@@ -6213,9 +5754,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 SourceRead sources = read.ReadSources(arrangement.Root, arrangement.Binding, arrangement.Cut(),
                     CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, sources.Status);
-                IEvidenceFactReader reader;
                 Assert.Equal(RecordReadStatus.Read, read.OpenEvidence(arrangement.Root, sources.Evidence,
-                    out reader, out _, out _, arrangement.Cut(), CancellationToken.None));
+                    out IEvidenceFactReader reader, out _, out _, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
                 EvidencePage page = reader.ReadNext(10, arrangement.MaximumRowBytes, arrangement.Cut(),
                     CancellationToken.None);
@@ -6247,11 +5787,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         {
             using (var arrangement = new RecordCourseArrangement("session-diagnostics-negative"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordCapture capture;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out capture, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
+                    out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-BB"), arrangement.Cut(), CancellationToken.None);
@@ -6280,9 +5817,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 SourceRead sources = read.ReadSources(arrangement.Root, arrangement.Binding, arrangement.Cut(),
                     CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, sources.Status);
-                IEvidenceFactReader reader;
                 Assert.Equal(RecordReadStatus.Read, read.OpenEvidence(arrangement.Root, sources.Evidence,
-                    out reader, out _, out _, arrangement.Cut(), CancellationToken.None));
+                    out IEvidenceFactReader reader, out _, out _, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
                 EvidencePage page = reader.ReadNext(10, arrangement.MaximumRowBytes, arrangement.Cut(),
                     CancellationToken.None);
@@ -6392,12 +5928,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         private static RecordPrefix StagedOriginal(RecordCourseArrangement arrangement, string mark,
             bool closeCapture, out TerminalBasis basis)
         {
-            IRecordControl control;
-            IRecordCommands commands;
-            IRecordCapture capture;
-            IRecordWork work;
-            IRecordRead read;
-            arrangement.Course(out control, out commands, out capture, out work, out read);
+            arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
+                out IRecordWork work, out IRecordRead read);
             Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                 arrangement.Cut(), CancellationToken.None).Status);
             commands.Activate(arrangement.Activation("meaning-" + mark), arrangement.Cut(), CancellationToken.None);
@@ -6428,11 +5960,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return evidence;
         }
 
-        //◆ The real join this exists for: the previous owner recorded every Evidence fact, sealed its capture and
-        //◆ released, so a fresh course has no reason to append any Evidence of its own. It must still be able to
-        //◆ finalize over that existing stream, and it does so by READING the supplied boundary: not one Evidence byte
-        //◆ is written, the stream is never acquired for writing, and Complete is admitted only because the capture
-        //◆ closure the scan actually read is there.
         //◇ That the course still holds no Evidence write handle is observed through its own law rather than asserted
         //◇ about a field: a finalized record with no acquired Evidence stream refuses to acquire one, which is also
         //◇ what proves the folded locators cannot be dereferenced through an absent handle.
@@ -6446,12 +5973,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 long evidenceBytes = new FileInfo(arrangement.EvidencePath).Length;
                 Assert.Equal(evidenceBytes, evidence.End);
 
-                IRecordControl fresh;
-                IRecordCommands freshCommands;
-                IRecordCapture freshCapture;
-                IRecordWork freshWork;
-                IRecordRead freshRead;
-                arrangement.Course(out fresh, out freshCommands, out freshCapture, out freshWork, out freshRead);
+                arrangement.Course(out IRecordControl fresh, out IRecordCommands freshCommands,
+                    out IRecordCapture freshCapture, out IRecordWork freshWork, out IRecordRead freshRead);
                 Assert.Equal(RecordOpenStatus.Opened, fresh.Open(arrangement.Binding, RecordOpenPurpose.Recovery,
                     arrangement.Cut(), CancellationToken.None).Status);
                 Assert.Equal(FactWriteStatus.Committed, freshWork.CloseRecoveredRecording(
@@ -6483,9 +6006,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ Complete is the one completeness claim this record's own bytes can contradict, and the capture closure
-        //◆ that admits it must come from the existing stream the seal actually read. The same fresh course over the
-        //◆ same unsealed capture is refused Complete and accepts Degraded, so the claim is never what carries it.
         [Fact]
         public void Finalize_RefusesCompleteOverAnExistingEvidenceStreamWhoseCaptureWasNeverSealed()
         {
@@ -6495,12 +6015,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 RecordPrefix evidence = StagedOriginal(arrangement, "BB", false, out basis);
                 long evidenceBytes = new FileInfo(arrangement.EvidencePath).Length;
 
-                IRecordControl fresh;
-                IRecordCommands freshCommands;
-                IRecordCapture freshCapture;
-                IRecordWork freshWork;
-                IRecordRead freshRead;
-                arrangement.Course(out fresh, out freshCommands, out freshCapture, out freshWork, out freshRead);
+                arrangement.Course(out IRecordControl fresh, out IRecordCommands freshCommands,
+                    out IRecordCapture freshCapture, out IRecordWork freshWork, out IRecordRead freshRead);
                 Assert.Equal(RecordOpenStatus.Opened, fresh.Open(arrangement.Binding, RecordOpenPurpose.Recovery,
                     arrangement.Cut(), CancellationToken.None).Status);
                 Assert.Equal(FactWriteStatus.Committed, freshWork.CloseRecoveredRecording(
@@ -6533,12 +6049,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         {
             using (var arrangement = new RecordCourseArrangement("finalize-existing-extent"))
             {
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordCapture capture;
-                IRecordWork work;
-                IRecordRead read;
-                arrangement.Course(out control, out commands, out capture, out work, out read);
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
+                    out IRecordWork work, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 commands.Activate(arrangement.Activation("meaning-BC"), arrangement.Cut(), CancellationToken.None);
@@ -6561,13 +6073,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 long evidenceBytes = new FileInfo(arrangement.EvidencePath).Length;
 
                 var ports = new RecordFilePorts(arrangement.Clock);
-                IRecordControl fresh;
-                IRecordCommands freshCommands;
-                IRecordCapture freshCapture;
-                IRecordWork freshWork;
-                IRecordRead freshRead;
-                arrangement.InstrumentedCourse(ports, out fresh, out freshCommands, out freshCapture, out freshWork,
-                    out freshRead);
+                arrangement.InstrumentedCourse(ports, out IRecordControl fresh, out IRecordCommands freshCommands,
+                    out IRecordCapture freshCapture, out IRecordWork freshWork, out IRecordRead freshRead);
                 Assert.Equal(RecordOpenStatus.Opened, fresh.Open(arrangement.Binding, RecordOpenPurpose.Recovery,
                     arrangement.Cut(), CancellationToken.None).Status);
                 Assert.Equal(FactWriteStatus.Committed, freshWork.CloseRecoveredRecording(
@@ -6602,9 +6109,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ An absent origin Evidence stream is this answer's own refusal, never an invented empty source and never a
-        //◆ created file: a supplied boundary names bytes that must already be there. An ended cut reads nothing at
-        //◆ all, which is measured as zero actual Evidence crossings rather than inferred from the answer.
         [Fact]
         public void Finalize_CreatesNothingForAnAbsentOriginEvidenceOrAnEndedCut()
         {
@@ -6614,13 +6118,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 RecordPrefix evidence = StagedOriginal(arrangement, "BD", true, out basis);
 
                 var ports = new RecordFilePorts(arrangement.Clock);
-                IRecordControl fresh;
-                IRecordCommands freshCommands;
-                IRecordCapture freshCapture;
-                IRecordWork freshWork;
-                IRecordRead freshRead;
-                arrangement.InstrumentedCourse(ports, out fresh, out freshCommands, out freshCapture, out freshWork,
-                    out freshRead);
+                arrangement.InstrumentedCourse(ports, out IRecordControl fresh, out IRecordCommands freshCommands,
+                    out IRecordCapture freshCapture, out IRecordWork freshWork, out IRecordRead freshRead);
                 Assert.Equal(RecordOpenStatus.Opened, fresh.Open(arrangement.Binding, RecordOpenPurpose.Recovery,
                     arrangement.Cut(), CancellationToken.None).Status);
                 Assert.Equal(FactWriteStatus.Committed, freshWork.CloseRecoveredRecording(
@@ -6648,9 +6147,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ A lost reply to an accepted finalization is answered from its own accepted row, before any prerequisite is
-        //◆ judged again, so the exact retry converges even though the origin Evidence stream it once read is gone. A
-        //◆ seal that re-read its prerequisites here would answer missing instead and never converge.
         [Fact]
         public void Finalize_ConvergesOnItsAcceptedRowWhenTheOriginEvidenceIsGoneBeforeTheRetry()
         {
@@ -6659,12 +6155,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 TerminalBasis basis;
                 RecordPrefix evidence = StagedOriginal(arrangement, "BE", true, out basis);
 
-                IRecordControl fresh;
-                IRecordCommands freshCommands;
-                IRecordCapture freshCapture;
-                IRecordWork freshWork;
-                IRecordRead freshRead;
-                arrangement.Course(out fresh, out freshCommands, out freshCapture, out freshWork, out freshRead);
+                arrangement.Course(out IRecordControl fresh, out IRecordCommands freshCommands,
+                    out IRecordCapture freshCapture, out IRecordWork freshWork, out IRecordRead freshRead);
                 Assert.Equal(RecordOpenStatus.Opened, fresh.Open(arrangement.Binding, RecordOpenPurpose.Recovery,
                     arrangement.Cut(), CancellationToken.None).Status);
                 Assert.Equal(FactWriteStatus.Committed, freshWork.CloseRecoveredRecording(
@@ -6722,12 +6214,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 File.WriteAllBytes(arrangement.EvidencePath, torn);
                 Assert.Equal(evidence.End, new FileInfo(arrangement.EvidencePath).Length);
 
-                IRecordControl fresh;
-                IRecordCommands freshCommands;
-                IRecordCapture freshCapture;
-                IRecordWork freshWork;
-                IRecordRead freshRead;
-                arrangement.Course(out fresh, out freshCommands, out freshCapture, out freshWork, out freshRead);
+                arrangement.Course(out IRecordControl fresh, out IRecordCommands freshCommands,
+                    out IRecordCapture freshCapture, out IRecordWork freshWork, out IRecordRead freshRead);
                 Assert.Equal(RecordOpenStatus.Opened, fresh.Open(arrangement.Binding, RecordOpenPurpose.Recovery,
                     arrangement.Cut(), CancellationToken.None).Status);
                 Assert.Equal(FactWriteStatus.Committed, freshWork.CloseRecoveredRecording(
@@ -6750,9 +6238,10 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         //◆ The post-seal state is new: this course holds an accepted Evidence prefix while holding no Evidence write
-        //◆ handle at all. Two EXISTING consumers read that prefix and were authored when a fresh course's was always
-        //◆ null — the handoff's own prefix law and the publication's Evidence prerequisite. Both must now bind the
-        //◆ real sealed extent rather than conflict against null, and neither may assume a writable file.
+        //◆ handle at all. Two EXISTING consumers were authored when a fresh course's was always null — the handoff's
+        //◆ own prefix law, which reads that prefix, and the finalized row's own Evidence latch, which this course
+        //◆ fills from it and the publication then compares against. Both must now bind the real sealed extent rather
+        //◆ than conflict against null, and neither may assume a writable file.
         //◇ Discriminating rather than vacuous: the same handoff, with the same supplied prefix, conflicts BEFORE the
         //◇ seal on this very course, so what changes the answer is the sealed prefix and nothing else.
         [Fact]
@@ -6763,12 +6252,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 TerminalBasis basis;
                 RecordPrefix evidence = StagedOriginal(arrangement, "BG", true, out basis);
 
-                IRecordControl fresh;
-                IRecordCommands freshCommands;
-                IRecordCapture freshCapture;
-                IRecordWork freshWork;
-                IRecordRead freshRead;
-                arrangement.Course(out fresh, out freshCommands, out freshCapture, out freshWork, out freshRead);
+                arrangement.Course(out IRecordControl fresh, out IRecordCommands freshCommands,
+                    out IRecordCapture freshCapture, out IRecordWork freshWork, out IRecordRead freshRead);
                 Assert.Equal(RecordOpenStatus.Opened, fresh.Open(arrangement.Binding, RecordOpenPurpose.Recovery,
                     arrangement.Cut(), CancellationToken.None).Status);
                 Assert.Equal(FactWriteStatus.Committed, freshWork.CloseRecoveredRecording(
@@ -6813,9 +6298,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, sources.Status);
                 Assert.Equal(settled.Prefix.End, sources.FinalizedCommands.End);
-                ICommandFactReader reader;
                 Assert.Equal(RecordReadStatus.Read, freshRead.OpenCommands(arrangement.Root, sources.Commands,
-                    out reader, arrangement.Cut(), CancellationToken.None));
+                    out ICommandFactReader reader, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
                 CommandPage page = reader.ReadNext(20, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
                     CancellationToken.None);
@@ -6832,6 +6316,252 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
+        //◆ The one member of that same family nobody wrote: the producer finalized its own record and then departed
+        //◆ before its first publication row, so a fresh course reopens an ALREADY finalized record. Open establishes
+        //◆ Commands only, so that course holds no Evidence prefix of its own, and the only Evidence extent its
+        //◆ publication may name is the one the accepted finalized row itself bound. Every other extent -- foreign,
+        //◆ grown, re-chained or absent -- still conflicts, and the exact direct retry still converges on its row.
+        //◇ Each refusing arm carries a FRESH publication identity, so it is judged by the Evidence law rather than
+        //◇ converging on the accepted row first. Those arms discriminate only once the acceptance above passes: on a
+        //◇ build where the reopened course compares against its own absent prefix, every one of them conflicts.
+        [Fact]
+        public void Publication_BindsTheFinalizedRowsOwnEvidenceExtentAndRefusesEveryOther_OnAReopenedFinalizedRecord()
+        {
+            using (var arrangement = new RecordCourseArrangement("publication-reopened-finalized"))
+            {
+                TerminalBasis basis;
+                RecordPrefix evidence = StagedOriginal(arrangement, "BH", true, out basis);
+                long evidenceBytes = new FileInfo(arrangement.EvidencePath).Length;
+
+                //◆ The finalizing tenure: it closes the recovered recording, binds that Evidence extent into its own
+                //◆ finalized row, publishes NOTHING, and departs with both streams observed closed.
+                arrangement.Course(out IRecordControl finalizing, out IRecordCommands finalizingCommands,
+                    out IRecordCapture finalizingCapture, out IRecordWork finalizingWork,
+                    out IRecordRead finalizingRead);
+                Assert.Equal(RecordOpenStatus.Opened, finalizing.Open(arrangement.Binding,
+                    RecordOpenPurpose.Recovery, arrangement.Cut(), CancellationToken.None).Status);
+                Assert.Equal(FactWriteStatus.Committed, finalizingWork.CloseRecoveredRecording(
+                    new RecordingClosure("closure-BH", basis, arrangement.Observed(312345690L)), arrangement.Cut(),
+                    CancellationToken.None).Status);
+                Assert.Equal(FactWriteStatus.Committed, finalizingWork.Finalize(arrangement.Finalized("final-BH",
+                    basis, evidence, EvidenceCompleteness.Complete), arrangement.Cut(),
+                    CancellationToken.None).Status);
+                RecordCloseAnswer departed = finalizing.Close(arrangement.Cut(), CancellationToken.None);
+                Assert.True(departed.CommandsClosed);
+                Assert.True(departed.EvidenceClosed);
+
+                //◆ The course under test: the crash state's own reopen, which is answered with no Evidence prefix.
+                arrangement.Course(out IRecordControl fresh, out IRecordCommands freshCommands,
+                    out IRecordCapture freshCapture, out IRecordWork freshWork, out IRecordRead freshRead);
+                RecordOpenAnswer reopened = fresh.Open(arrangement.Binding, RecordOpenPurpose.Recovery,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordOpenStatus.Opened, reopened.Status);
+                Assert.Null(reopened.Evidence);
+
+                //◆ All this arm observes: the reopened finalized course refuses a late sample as Refused/Closed and
+                //◆ writes no Evidence byte to reach that answer. It does not by itself show WHICH gate refused --
+                //◆ EvidenceReady's finalized-with-no-handle check and WriteEvidenceRow's own seal each refuse before
+                //◆ any append. That this course holds no Evidence prefix of its own rests on the source instead:
+                //◆ AcceptPrefix stores a prefix per stream, and Acquire establishes Commands only.
+                FactWriteAnswer late = freshCapture.RecordSample(arrangement.Sample("tick-BH-late", 19.5),
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Refused, late.Status);
+                Assert.Equal(RecordFault.Closed, late.Fault);
+                Assert.Equal(evidenceBytes, new FileInfo(arrangement.EvidencePath).Length);
+
+                //◆ Independently read: the finalized row stands and bound exactly the staged Evidence extent, and no
+                //◆ row of any kind follows it, so this record holds no publication of either scope yet.
+                SourceRead before = freshRead.ReadSources(arrangement.Root, arrangement.Binding, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, before.Status);
+                Assert.Equal("final-BH", before.Finalized.Identity);
+                Assert.Equal(evidence.End, before.Finalized.Evidence.End);
+                Assert.Equal(evidence.LastSequence, before.Finalized.Evidence.LastSequence);
+                Assert.Equal(evidence.ChainDigest, before.Finalized.Evidence.ChainDigest);
+                Assert.Equal(5L, before.FinalizedCommands.LastSequence);
+                Assert.Equal(before.FinalizedCommands.End, before.Commands.End);
+                Assert.Equal(before.FinalizedCommands.LastSequence, before.Commands.LastSequence);
+
+                //◆ The decisive step: the publication names the pair the finalized row itself bound, and is accepted
+                //◆ without establishing an Evidence stream or writing one Evidence byte to reach that answer.
+                PublicationFact local = arrangement.Publication("pub-BH", before.FinalizedCommands, evidence,
+                    PublicationScope.Local, PublicationStanding.Verified, null);
+                FactWriteAnswer published = freshWork.RecordPublication(local, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, published.Status);
+                Assert.Equal(evidenceBytes, new FileInfo(arrangement.EvidencePath).Length);
+
+                //◆ The exact direct retry converges on its own accepted row and appends nothing.
+                long afterLocal = new FileInfo(arrangement.CommandsPath).Length;
+                Assert.Equal(FactWriteStatus.Existing, freshWork.RecordPublication(local, arrangement.Cut(),
+                    CancellationToken.None).Status);
+                Assert.Equal(afterLocal, new FileInfo(arrangement.CommandsPath).Length);
+
+                FactWriteAnswer grown = freshWork.RecordPublication(arrangement.Publication("pub-BH-grown",
+                    before.FinalizedCommands, new RecordPrefix(arrangement.Binding, RecordStream.Evidence,
+                        evidence.SourceId, evidence.End + 1L, evidence.LastSequence, evidence.ChainDigest),
+                    PublicationScope.Local, PublicationStanding.Verified, null), arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Conflict, grown.Status);
+                Assert.Equal(RecordFault.ForeignBinding, grown.Fault);
+
+                FactWriteAnswer foreign = freshWork.RecordPublication(arrangement.Publication("pub-BH-foreign",
+                    before.FinalizedCommands, new RecordPrefix(arrangement.Binding, RecordStream.Evidence,
+                        "another-executions-source", evidence.End, evidence.LastSequence, evidence.ChainDigest),
+                    PublicationScope.Local, PublicationStanding.Verified, null), arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Conflict, foreign.Status);
+                Assert.Equal(RecordFault.ForeignBinding, foreign.Fault);
+
+                FactWriteAnswer rechained = freshWork.RecordPublication(arrangement.Publication("pub-BH-rechained",
+                    before.FinalizedCommands, new RecordPrefix(arrangement.Binding, RecordStream.Evidence,
+                        evidence.SourceId, evidence.End, evidence.LastSequence, "a-different-chain-digest"),
+                    PublicationScope.Local, PublicationStanding.Verified, null), arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Conflict, rechained.Status);
+                Assert.Equal(RecordFault.ForeignBinding, rechained.Fault);
+
+                //◆ And absence, where the accepted row bound a real extent, conflicts rather than reading as a
+                //◆ weaker but admissible claim about the same execution.
+                FactWriteAnswer absent = freshWork.RecordPublication(arrangement.Publication("pub-BH-absent",
+                    before.FinalizedCommands, null, PublicationScope.Local, PublicationStanding.Verified, null),
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Conflict, absent.Status);
+                Assert.Equal(RecordFault.ForeignBinding, absent.Fault);
+
+                //◆ The Commands side's own law is untouched: a wrong Commands extent beside the right Evidence one
+                //◆ still conflicts. No refusing arm above appended a byte.
+                FactWriteAnswer wrongCommands = freshWork.RecordPublication(arrangement.Publication(
+                    "pub-BH-commands", new RecordPrefix(arrangement.Binding, RecordStream.Commands,
+                        before.FinalizedCommands.SourceId, before.FinalizedCommands.End + 1L,
+                        before.FinalizedCommands.LastSequence, before.FinalizedCommands.ChainDigest), evidence,
+                    PublicationScope.Local, PublicationStanding.Verified, null), arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Conflict, wrongCommands.Status);
+                Assert.Equal(RecordFault.ForeignBinding, wrongCommands.Fault);
+                Assert.Equal(afterLocal, new FileInfo(arrangement.CommandsPath).Length);
+
+                //◆ The configured copy's own report is a second accepted row over that same pair.
+                Assert.Equal(FactWriteStatus.Committed, freshWork.RecordPublication(arrangement.Publication(
+                    "pub-BH-configured", before.FinalizedCommands, evidence, PublicationScope.Configured,
+                    PublicationStanding.Verified, null), arrangement.Cut(), CancellationToken.None).Status);
+                Assert.Equal(evidenceBytes, new FileInfo(arrangement.EvidencePath).Length);
+
+                RecordCloseAnswer closed = fresh.Close(arrangement.Cut(), CancellationToken.None);
+                Assert.True(closed.CommandsClosed);
+                Assert.True(closed.EvidenceClosed);
+
+                //◆ Both rows really persisted, each naming the finalized row's own pair and nothing else: the five
+                //◆ rows before them are this record's own course, so exactly two publications stand.
+                SourceRead after = freshRead.ReadSources(arrangement.Root, arrangement.Binding, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, after.Status);
+                Assert.Equal(before.FinalizedCommands.End, after.FinalizedCommands.End);
+                Assert.Equal(7L, after.Commands.LastSequence);
+                Assert.Equal(RecordReadStatus.Read, freshRead.OpenCommands(arrangement.Root, after.Commands,
+                    out ICommandFactReader reader, arrangement.Cut(), CancellationToken.None));
+                arrangement.Retain(reader);
+                CommandPage page = reader.ReadNext(20, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, page.Status);
+                Assert.Equal(7, page.Facts.Length);
+                Assert.Equal(CommandFactKind.Finalized, page.Facts[4].Kind);
+                Assert.Equal(CommandFactKind.Publication, page.Facts[5].Kind);
+                PublicationFact readLocal = page.Facts[5].Publication;
+                Assert.Equal("pub-BH", readLocal.Identity);
+                Assert.Equal(PublicationScope.Local, readLocal.Scope);
+                Assert.Equal(local.Destination, readLocal.Destination);
+                Assert.Equal(PublicationStanding.Verified, readLocal.Standing);
+                Assert.Equal(before.FinalizedCommands.End, readLocal.Commands.End);
+                Assert.Equal(evidence.End, readLocal.Evidence.End);
+                Assert.Equal(evidence.LastSequence, readLocal.Evidence.LastSequence);
+                Assert.Equal(evidence.ChainDigest, readLocal.Evidence.ChainDigest);
+                Assert.Equal(CommandFactKind.Publication, page.Facts[6].Kind);
+                PublicationFact readConfigured = page.Facts[6].Publication;
+                Assert.Equal("pub-BH-configured", readConfigured.Identity);
+                Assert.Equal(PublicationScope.Configured, readConfigured.Scope);
+                Assert.Equal(PublicationStanding.Verified, readConfigured.Standing);
+                Assert.Equal(before.FinalizedCommands.End, readConfigured.Commands.End);
+                Assert.Equal(evidence.End, readConfigured.Evidence.End);
+                Assert.Equal(evidence.ChainDigest, readConfigured.Evidence.ChainDigest);
+                Assert.Equal(ReaderCloseStatus.Retired,
+                    reader.Close(arrangement.Cut(), CancellationToken.None).Status);
+            }
+        }
+
+        //◆ The reopened row that bound NO Evidence at all: the only admitted publication prefix is still an absent
+        //◆ one, and a claimed extent is still a conflict. That absence is the truthful absence of a source this
+        //◆ execution never had, and it is the accepted row's own, never a reading this course failed to take.
+        //◇ The control for the case above: a correction that let a reopened course accept any extent would have to
+        //◇ pass this Fact too.
+        [Fact]
+        public void Publication_StillAdmitsOnlyAnAbsentEvidencePrefix_WhenTheReopenedFinalizedRowBoundNone()
+        {
+            using (var arrangement = new RecordCourseArrangement("publication-reopened-no-evidence"))
+            {
+                arrangement.Course(out IRecordControl original, out IRecordCommands originalCommands,
+                    out IRecordCapture originalCapture, out IRecordWork originalWork, out IRecordRead originalRead);
+                Assert.Equal(RecordOpenStatus.Opened, original.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                originalCommands.Activate(arrangement.Activation("meaning-BI"), arrangement.Cut(),
+                    CancellationToken.None);
+                CommandAdmission admission = arrangement.Admission("adm-BI", 1L, "#user");
+                Assert.Equal(FactWriteStatus.Committed, originalCommands.Admit(admission, arrangement.Cut(),
+                    CancellationToken.None).Write.Status);
+                var basis = new TerminalBasis(BasisKind.Command, "adm-BI");
+                Assert.Equal(FactWriteStatus.Committed, originalCommands.RecordResult(admission.Reference, null,
+                    arrangement.Succeeded("provider-ok"), ContinuationKind.Continue, 0,
+                    new TerminalProposal(TerminalOutcome.Succeeded, 1L, arrangement.Observed(322345670L), basis),
+                    arrangement.Cut(), CancellationToken.None).Write.Status);
+                Assert.Equal(FactWriteStatus.Committed, originalCommands.CloseRecording(
+                    new RecordingClosure("closure-BI", basis, arrangement.Observed(322345680L)), arrangement.Cut(),
+                    CancellationToken.None).Status);
+                //◇ No Evidence operation of any kind happens on this record, so Owed over a null prefix is what its
+                //◇ finalized row truthfully binds and no Evidence file is ever brought into being.
+                Assert.Equal(FactWriteStatus.Committed, originalWork.Finalize(arrangement.Finalized("final-BI",
+                    basis, null, EvidenceCompleteness.Owed), arrangement.Cut(), CancellationToken.None).Status);
+                Assert.False(File.Exists(arrangement.EvidencePath));
+                RecordCloseAnswer departed = original.Close(arrangement.Cut(), CancellationToken.None);
+                Assert.True(departed.CommandsClosed);
+                Assert.True(departed.EvidenceClosed);
+
+                arrangement.Course(out IRecordControl fresh, out IRecordCommands freshCommands,
+                    out IRecordCapture freshCapture, out IRecordWork freshWork, out IRecordRead freshRead);
+                Assert.Equal(RecordOpenStatus.Opened, fresh.Open(arrangement.Binding, RecordOpenPurpose.Recovery,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                SourceRead before = freshRead.ReadSources(arrangement.Root, arrangement.Binding, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, before.Status);
+                Assert.Equal(RecordFault.Missing, before.Fault);
+                Assert.Null(before.Evidence);
+                Assert.Equal("final-BI", before.Finalized.Identity);
+                Assert.Null(before.Finalized.Evidence);
+
+                //◆ The absent prefix is the one this record's publication may name, on the reopened course exactly
+                //◆ as on the course that finalized it.
+                Assert.Equal(FactWriteStatus.Committed, freshWork.RecordPublication(arrangement.Publication(
+                    "pub-BI", before.FinalizedCommands, null, PublicationScope.Local, PublicationStanding.Verified,
+                    null), arrangement.Cut(), CancellationToken.None).Status);
+                Assert.False(File.Exists(arrangement.EvidencePath));
+
+                //◆ An invented extent under a fresh identity still conflicts, appends nothing, and creates no
+                //◆ Evidence stream for the extent it claimed.
+                long afterLocal = new FileInfo(arrangement.CommandsPath).Length;
+                FactWriteAnswer invented = freshWork.RecordPublication(arrangement.Publication("pub-BI-invented",
+                    before.FinalizedCommands, new RecordPrefix(arrangement.Binding, RecordStream.Evidence,
+                        "invented", 48L, 0L, before.FinalizedCommands.ChainDigest), PublicationScope.Local,
+                    PublicationStanding.Verified, null), arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Conflict, invented.Status);
+                Assert.Equal(RecordFault.ForeignBinding, invented.Fault);
+                Assert.Equal(afterLocal, new FileInfo(arrangement.CommandsPath).Length);
+                Assert.False(File.Exists(arrangement.EvidencePath));
+
+                RecordCloseAnswer closed = fresh.Close(arrangement.Cut(), CancellationToken.None);
+                Assert.True(closed.CommandsClosed);
+                Assert.True(closed.EvidenceClosed);
+            }
+        }
+
         //◆ A refusal at the next frame's offset retains authenticated Commands and the exact resume position.
         //◇ Port standings are controlled; the prior native bytes and caller's unchanged cut are real.
         [Fact]
@@ -6840,10 +6570,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             using (var arrangement = new RecordCourseArrangement("read-fault-commands"))
             {
                 var ports = new RecordFilePorts(arrangement.Clock);
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordRead read;
-                arrangement.InstrumentedCourse(ports, out control, out commands, out read);
+                arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
+                    out IRecordRead read);
                 MonotonicCut cut = arrangement.Cut();
                 Assert.Equal(RecordOpenStatus.Opened,
                     control.Open(arrangement.Binding, RecordOpenPurpose.Live, cut, CancellationToken.None).Status);
@@ -6861,9 +6589,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     CancellationToken.None);
                 Assert.Equal(4L, accepted.Commands.LastSequence);
 
-                ICommandFactReader expiring;
                 Assert.Equal(RecordReadStatus.Read, read.OpenCommands(arrangement.Root, accepted.Commands,
-                    out expiring, cut, CancellationToken.None));
+                    out ICommandFactReader expiring, cut, CancellationToken.None));
                 arrangement.Retain(expiring);
                 ports.ExpireReadAt(RecordStream.Commands, firstAccepted.End);
                 CommandPage lapsed = expiring.ReadNext(10, arrangement.MaximumRowBytes * 8, cut,
@@ -6891,9 +6618,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     expiring.ReadNext(10, arrangement.MaximumRowBytes * 8, cut, CancellationToken.None).Status);
                 expiring.Close(cut, CancellationToken.None);
 
-                ICommandFactReader cancelling;
                 Assert.Equal(RecordReadStatus.Read, read.OpenCommands(arrangement.Root, accepted.Commands,
-                    out cancelling, cut, CancellationToken.None));
+                    out ICommandFactReader cancelling, cut, CancellationToken.None));
                 arrangement.Retain(cancelling);
                 ports.CancelReadAt(RecordStream.Commands, firstAccepted.End);
                 CommandPage cancelled = cancelling.ReadNext(10, arrangement.MaximumRowBytes * 8, cut,
@@ -6922,11 +6648,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             using (var arrangement = new RecordCourseArrangement("read-fault-evidence"))
             {
                 var ports = new RecordFilePorts(arrangement.Clock);
-                IRecordControl control;
-                IRecordCommands commands;
-                IRecordCapture capture;
-                IRecordRead read;
-                arrangement.InstrumentedCourse(ports, out control, out commands, out capture, out read);
+                arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
+                    out IRecordCapture capture, out IRecordRead read);
                 MonotonicCut cut = arrangement.Cut();
                 Assert.Equal(RecordOpenStatus.Opened,
                     control.Open(arrangement.Binding, RecordOpenPurpose.Live, cut, CancellationToken.None).Status);
@@ -6948,9 +6671,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     CancellationToken.None);
                 Assert.Equal(3L, accepted.Evidence.LastSequence);
 
-                IEvidenceFactReader expiring;
                 Assert.Equal(RecordReadStatus.Read, read.OpenEvidence(arrangement.Root, accepted.Evidence,
-                    out expiring, out _, out _, cut, CancellationToken.None));
+                    out IEvidenceFactReader expiring, out _, out _, cut, CancellationToken.None));
                 arrangement.Retain(expiring);
                 ports.ExpireReadAt(RecordStream.Evidence, firstAccepted.End);
                 EvidencePage lapsed = expiring.ReadNext(10, arrangement.MaximumRowBytes * 8, cut,
@@ -6976,9 +6698,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     expiring.ReadNext(10, arrangement.MaximumRowBytes * 8, cut, CancellationToken.None).Status);
                 expiring.Close(cut, CancellationToken.None);
 
-                IEvidenceFactReader cancelling;
                 Assert.Equal(RecordReadStatus.Read, read.OpenEvidence(arrangement.Root, accepted.Evidence,
-                    out cancelling, out _, out _, cut, CancellationToken.None));
+                    out IEvidenceFactReader cancelling, out _, out _, cut, CancellationToken.None));
                 arrangement.Retain(cancelling);
                 ports.CancelReadAt(RecordStream.Evidence, firstAccepted.End);
                 EvidencePage cancelled = cancelling.ReadNext(10, arrangement.MaximumRowBytes * 8, cut,

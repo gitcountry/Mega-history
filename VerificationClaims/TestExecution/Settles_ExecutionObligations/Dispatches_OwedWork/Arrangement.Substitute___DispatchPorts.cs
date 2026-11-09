@@ -174,7 +174,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
     //◆ Scripts the two own-unit ports a dispatch pass receives, so a case can establish an exact page profile
     //◆ and an exact exclusion standing. It performs no file operation: the real native exclusion and the real
     //◆ folder enumeration are proved against real files in this unit's DispatchFiles cases.
-    internal sealed class ScriptedDispatchFiles : IExecutionFolders, IWorkerExclusion
+    internal sealed class ScriptedDispatchFiles : IDispatchFolders, IWorkerExclusion
     {
         private readonly object _gate = new object();
         private readonly Queue<ExecutionFolderPage> _pages = new Queue<ExecutionFolderPage>();

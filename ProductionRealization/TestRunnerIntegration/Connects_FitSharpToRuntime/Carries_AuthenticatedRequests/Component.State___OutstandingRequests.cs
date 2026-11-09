@@ -1,7 +1,6 @@
 //◆ Owns one open request, its first answer and a bounded send queue.
 //◆ Best-known arts: first-writer wins; bounded state machine.
 //◇ Minimal sufficiency: no I/O under the state lock; no multi-request dispatcher.
-using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 

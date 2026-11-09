@@ -43,7 +43,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             ActivationSnapshot activation = new ActivationSnapshot(binding, "invocation-01", null,
                 new LifecycleSettings(TimeSpan.FromMinutes(5), false, 3, false), null, null, null, null,
                 Observed(0), 0, "meaning-01");
-            return new RecordedCommand(0, CommandFactKind.Activation, activation, null, null, null, null, null, null, null, null, null);
+            return new RecordedCommand(0, CommandFactKind.Activation, activation, null, null, null, null, null, null, null, null);
         }
         private static RecordedCommand SucceededResult(string executionId, long sequence, string admissionId)
         {
@@ -52,7 +52,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             CommandFact command = new CommandFact(admission, CommandStage.Completed, null,
                 new ObjectiveResult(ObjectiveResultKind.Succeeded, null), UncertaintyKind.None, null,
                 ContinuationKind.Continue, 0, sequence);
-            return new RecordedCommand(sequence, CommandFactKind.Result, null, command, null, null, null, null, null, null, null, null);
+            return new RecordedCommand(sequence, CommandFactKind.Result, null, command, null, null, null, null, null, null, null);
         }
 
         //◆ Accept an exact copied pair at a separate physical read root with the origin unavailable.
@@ -88,7 +88,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                     GapKind.Unknown, "no original source loss established",
                     null, null, new MissingExtent(Observed(0), Observed(1), "no samples"), evidenceObligation, Observed(0));
                 record.SetEvidenceRows(evidence,
-                    new RecordedEvidence(0, EvidenceFactKind.Gap, null, null, null, null, evidenceGap, null, null, null, null, null));
+                    new RecordedEvidence(0, EvidenceFactKind.Gap, null, null, null, null, evidenceGap, null, null, null, null));
                 ReviewReadLimits limits = new ReviewReadLimits(2, 64, 50, 8 * 65536, 2, 65536);
 
                 ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, limits, TimeProvider.System);
@@ -142,13 +142,13 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                     new CommandFact(failedAdmission, CommandStage.Completed, null,
                         new ObjectiveResult(ObjectiveResultKind.Failed, null), UncertaintyKind.None, null,
                         ContinuationKind.Stop, 0, 2),
-                    null, null, null, null, null, null, null, null);
+                    null, null, null, null, null, null, null);
 
                 LifecycleFact lifecycle = new LifecycleFact("life-1", LifecycleFactKind.BoundaryObservation, BoundaryKind.Chrome,
                     BoundaryObservationKind.Disconnected, ObservedEffect.Observed, TerminalDeliveryStanding.None, null, null, null,
                     Observed(203), Observed(3), null, OwnClosureScope.None, null, null, 3);
                 RecordedCommand lifecycleRow = new RecordedCommand(3, CommandFactKind.Lifecycle, null, null, lifecycle,
-                    null, null, null, null, null, null, null);
+                    null, null, null, null, null, null);
 
                 record.SetCommandRows(commands, ActivationRow(binding), succeeded, failed, lifecycleRow);
 
@@ -156,31 +156,31 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 GapFact gap = new GapFact("gap-1", "capture", EvidenceSourceKind.FailureVideo, GapKind.Missing,
                     "frames were not observed", null, "window-01",
                     new MissingExtent(Observed(0), Observed(2), "no frames"), gapObligation, Observed(0));
-                RecordedEvidence gapRow = new RecordedEvidence(0, EvidenceFactKind.Gap, null, null, null, null, gap, null, null, null, null, null);
+                RecordedEvidence gapRow = new RecordedEvidence(0, EvidenceFactKind.Gap, null, null, null, null, gap, null, null, null, null);
 
                 QualifiedArtifact videoArtifact = new QualifiedArtifact("art-1", "job-1", null, "video/mp4", "mp4-baseline-v1",
                     "evidence/art-1.mp4", new ContentBinding(1024, "sha-art-1"), "source-art-1", Observed(1));
                 RecordedEvidence artifactRow = new RecordedEvidence(1, EvidenceFactKind.QualifiedArtifact, null, null, null, null, null,
-                    null, null, videoArtifact, null, null);
+                    null, null, videoArtifact, null);
 
                 FrameReference stillFrame = new FrameReference("still-1-frame", "stills/still-1.jpg", new ContentBinding(512, "sha-still-1"),
                     null, Observed(2), Observed(2), FrameRepresentation.Observed, 2);
                 StillFact still = new StillFact("still-1", null, null, stillFrame);
-                RecordedEvidence stillRow = new RecordedEvidence(2, EvidenceFactKind.Still, null, null, still, null, null, null, null, null, null, null);
+                RecordedEvidence stillRow = new RecordedEvidence(2, EvidenceFactKind.Still, null, null, still, null, null, null, null, null, null);
 
                 FrameReference windowFrame = new FrameReference("window-01-f0", "frames/window-01-f0.jpg", new ContentBinding(2048, "sha-window-01-f0"),
                     null, Observed(3), Observed(3), FrameRepresentation.Observed, 0);
                 WindowFact window = new WindowFact("window-01", null, TriggerClass.BlockingFailure, null, "profile-01",
                     Observed(3), Observed(13), false, Observed(8), ImmutableArray.Create(windowFrame), ImmutableArray.Create<MissingExtent>());
-                RecordedEvidence windowRow = new RecordedEvidence(3, EvidenceFactKind.Window, null, window, null, null, null, null, null, null, null, null);
+                RecordedEvidence windowRow = new RecordedEvidence(3, EvidenceFactKind.Window, null, window, null, null, null, null, null, null, null);
 
                 VideoJob job = new VideoJob("job-1", "profile-01", "host-monotonic", 0, 100, ImmutableArray.Create("window-01"));
-                RecordedEvidence jobRow = new RecordedEvidence(4, EvidenceFactKind.Job, null, null, null, null, null, job, null, null, null, null);
+                RecordedEvidence jobRow = new RecordedEvidence(4, EvidenceFactKind.Job, null, null, null, null, null, job, null, null, null);
 
                 JobProgress progress = new JobProgress("job-2", "attempt-01", JobStanding.Irrecoverable, null, null,
                     "recorded standing", null, Observed(105));
                 RecordedEvidence progressRow = new RecordedEvidence(5, EvidenceFactKind.JobProgress, null, null, null, null, null,
-                    null, progress, null, null, null);
+                    null, progress, null, null);
 
                 record.SetEvidenceRows(evidence, gapRow, artifactRow, stillRow, windowRow, jobRow, progressRow);
 
@@ -329,13 +329,13 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                     BoundaryObservationKind.None, ObservedEffect.Observed, TerminalDeliveryStanding.None, null, null, null,
                     Observed(201), Observed(1), null, OwnClosureScope.None, null, new ObservedSession("sess-match", 1), 1);
                 RecordedCommand matchRow = new RecordedCommand(1, CommandFactKind.Lifecycle, null, null, matchLifecycle,
-                    null, null, null, null, null, null, null);
+                    null, null, null, null, null, null);
 
                 LifecycleFact otherLifecycle = new LifecycleFact("life-other", LifecycleFactKind.Cleanup, BoundaryKind.None,
                     BoundaryObservationKind.None, ObservedEffect.Observed, TerminalDeliveryStanding.None, null, null, null,
                     Observed(202), Observed(2), null, OwnClosureScope.None, null, new ObservedSession("sess-other", 1), 2);
                 RecordedCommand otherRow = new RecordedCommand(2, CommandFactKind.Lifecycle, null, null, otherLifecycle,
-                    null, null, null, null, null, null, null);
+                    null, null, null, null, null, null);
 
                 CommandReference unsessionedRef = new CommandReference(binding.ExecutionId, "adm-3", 3);
                 CommandAdmission unsessionedAdmission = new CommandAdmission(unsessionedRef, null, EffectiveClassification.Neutral, Observed(3), 3);
@@ -343,7 +343,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                     new CommandFact(unsessionedAdmission, CommandStage.Completed, null,
                         new ObjectiveResult(ObjectiveResultKind.Succeeded, null), UncertaintyKind.None, null,
                         ContinuationKind.Continue, 0, 3),
-                    null, null, null, null, null, null, null, null);
+                    null, null, null, null, null, null, null);
 
                 record.SetCommandRows(commands, ActivationRow(binding), matchRow, otherRow, unsessionedRow);
 
@@ -352,27 +352,27 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 FrameReference unsessionedFrame = new FrameReference("still-1-frame", "stills/still-1.jpg",
                     new ContentBinding(512, "sha-still-1"), null, Observed(0), Observed(0), FrameRepresentation.Observed, 0);
                 StillFact still = new StillFact("still-1", null, null, unsessionedFrame);
-                RecordedEvidence stillRow = new RecordedEvidence(0, EvidenceFactKind.Still, null, null, still, null, null, null, null, null, null, null);
+                RecordedEvidence stillRow = new RecordedEvidence(0, EvidenceFactKind.Still, null, null, still, null, null, null, null, null, null);
 
                 FrameReference matchFrame = new FrameReference("win-match-f0", "frames/win-match-f0.jpg",
                     new ContentBinding(2048, "sha-win-match-f0"), new ObservedSession("sess-match", 1), Observed(1), Observed(1),
                     FrameRepresentation.Observed, 0);
                 WindowFact matchWindow = new WindowFact("win-match", null, TriggerClass.BlockingFailure, null, "profile-01",
                     Observed(1), Observed(11), false, Observed(5), ImmutableArray.Create(matchFrame), ImmutableArray.Create<MissingExtent>());
-                RecordedEvidence matchWindowRow = new RecordedEvidence(1, EvidenceFactKind.Window, null, matchWindow, null, null, null, null, null, null, null, null);
+                RecordedEvidence matchWindowRow = new RecordedEvidence(1, EvidenceFactKind.Window, null, matchWindow, null, null, null, null, null, null, null);
 
                 FrameReference otherFrame = new FrameReference("win-other-f0", "frames/win-other-f0.jpg",
                     new ContentBinding(2048, "sha-win-other-f0"), new ObservedSession("sess-other", 1), Observed(2), Observed(2),
                     FrameRepresentation.Observed, 0);
                 WindowFact otherWindow = new WindowFact("win-other", null, TriggerClass.BlockingFailure, null, "profile-01",
                     Observed(2), Observed(12), false, Observed(6), ImmutableArray.Create(otherFrame), ImmutableArray.Create<MissingExtent>());
-                RecordedEvidence otherWindowRow = new RecordedEvidence(2, EvidenceFactKind.Window, null, otherWindow, null, null, null, null, null, null, null, null);
+                RecordedEvidence otherWindowRow = new RecordedEvidence(2, EvidenceFactKind.Window, null, otherWindow, null, null, null, null, null, null, null);
 
                 EvidenceObligation gapObligation = new EvidenceObligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null);
                 GapFact gap = new GapFact("gap-ctx", "resource", EvidenceSourceKind.ResourceSeries, GapKind.Missing,
                     "no interval was sampled", null, null,
                     new MissingExtent(Observed(3), Observed(5), "no samples"), gapObligation, Observed(3));
-                RecordedEvidence gapRow = new RecordedEvidence(3, EvidenceFactKind.Gap, null, null, null, null, gap, null, null, null, null, null);
+                RecordedEvidence gapRow = new RecordedEvidence(3, EvidenceFactKind.Gap, null, null, null, null, gap, null, null, null, null);
 
                 record.SetEvidenceRows(evidence, stillRow, matchWindowRow, otherWindowRow, gapRow);
 
@@ -431,14 +431,14 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                     BoundaryObservationKind.Disconnected, ObservedEffect.Observed, TerminalDeliveryStanding.None, "browser-slot-1",
                     firstProcess, null, Observed(201), Observed(1), null, OwnClosureScope.None, null, null, 1);
                 RecordedCommand firstRow = new RecordedCommand(1, CommandFactKind.Lifecycle, null, null, firstBoundary,
-                    null, null, null, null, null, null, null);
+                    null, null, null, null, null, null);
 
                 ParticipantIdentity secondProcess = new ParticipantIdentity(reusedPid, secondBirth, "Chrome");
                 LifecycleFact secondBoundary = new LifecycleFact("boundary-2", LifecycleFactKind.BoundaryObservation, BoundaryKind.Chrome,
                     BoundaryObservationKind.Disconnected, ObservedEffect.Observed, TerminalDeliveryStanding.None, "browser-slot-2",
                     secondProcess, null, Observed(202), Observed(2), null, OwnClosureScope.None, null, null, 2);
                 RecordedCommand secondRow = new RecordedCommand(2, CommandFactKind.Lifecycle, null, null, secondBoundary,
-                    null, null, null, null, null, null, null);
+                    null, null, null, null, null, null);
 
                 record.SetCommandRows(commands, ActivationRow(binding), firstRow, secondRow);
 
@@ -446,7 +446,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 UnassignedDiagnostics diagnostics = new UnassignedDiagnostics("diag-1", null, default(ImmutableArray<ResultDiagnostic>),
                     DiagnosticsCollection.Observed, 41L, 6L, 2048L, true, 1, Observed(0));
                 RecordedEvidence diagnosticsRow = new RecordedEvidence(0, EvidenceFactKind.SessionDiagnostics, null, null, null, null,
-                    null, null, null, null, null, null, diagnostics);
+                    null, null, null, null, null, diagnostics);
 
                 //◆ A recorded resource-series loss: real provenance (source/kind/reason), not a measured zero.
                 EvidenceObligation resourceObligation = new EvidenceObligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null);
@@ -454,7 +454,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                     GapKind.Missing, "no interval was sampled", null, null,
                     new MissingExtent(Observed(1), Observed(3), "no samples"), resourceObligation, Observed(1));
                 RecordedEvidence resourceGapRow = new RecordedEvidence(1, EvidenceFactKind.Gap, null, null, null, null, resourceGap,
-                    null, null, null, null, null);
+                    null, null, null, null);
 
                 record.SetEvidenceRows(evidence, diagnosticsRow, resourceGapRow);
 
@@ -523,14 +523,14 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                     new Measured<long>(Disposition.Unavailable, 0L),
                     ImmutableArray<ProcessResources>.Empty, Observed(0));
                 RecordedEvidence sampleRow = new RecordedEvidence(0, EvidenceFactKind.ResourceSample, null, null, null,
-                    sample, null, null, null, null, null, null);
+                    sample, null, null, null, null, null);
 
                 EvidenceObligation obligation = new EvidenceObligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null);
                 GapFact gap = new GapFact("gap-series-1", "resource", EvidenceSourceKind.ResourceSeries,
                     GapKind.Missing, "no interval was sampled", null, null,
                     new MissingExtent(Observed(1), Observed(2), "no samples"), obligation, Observed(1));
                 RecordedEvidence gapRow = new RecordedEvidence(1, EvidenceFactKind.Gap, null, null, null, null, gap,
-                    null, null, null, null, null);
+                    null, null, null, null);
 
                 record.SetEvidenceRows(evidence, sampleRow, gapRow);
 
@@ -595,14 +595,14 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 QualifiedArtifact stillArtifact = new QualifiedArtifact("still-1", null, null, "image/jpeg",
                     "still-baseline-v1", "stills/still-1.jpg", stillContent, "source-still-1", Observed(0));
                 RecordedEvidence stillRow = new RecordedEvidence(0, EvidenceFactKind.QualifiedArtifact, null, null, null,
-                    null, null, null, null, stillArtifact, null, null);
+                    null, null, null, null, stillArtifact, null);
 
                 //◆ Accepted, but carrying no admitted qualification rule: a failed qualification, never served as
                 //◆  if it were raw bytes.
                 QualifiedArtifact unqualifiedArtifact = new QualifiedArtifact("unqualified-1", null, null, "image/jpeg",
                     null, null, null, "source-unqualified-1", Observed(1));
                 RecordedEvidence unqualifiedRow = new RecordedEvidence(1, EvidenceFactKind.QualifiedArtifact, null, null,
-                    null, null, null, null, null, unqualifiedArtifact, null, null);
+                    null, null, null, null, null, unqualifiedArtifact, null);
 
                 record.SetEvidenceRows(evidence, stillRow, unqualifiedRow);
 
@@ -657,7 +657,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 QualifiedArtifact rangeArtifact = new QualifiedArtifact("range-1", "job-1", null, "video/mp4",
                     "mp4-baseline-v1", "evidence/range-source.mp4", rangeContent, "source-range-1", Observed(0));
                 RecordedEvidence rangeRow = new RecordedEvidence(0, EvidenceFactKind.QualifiedArtifact, null, null, null,
-                    null, null, null, null, rangeArtifact, null, null);
+                    null, null, null, null, rangeArtifact, null);
 
                 //◆ Declared 10 bytes, actually only 4 on disk: a real truncation, not a fabricated one.
                 byte[] truncatedBytes = Encoding.ASCII.GetBytes("abcd");
@@ -666,14 +666,14 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 QualifiedArtifact truncatedArtifact = new QualifiedArtifact("range-truncated", "job-2", null, "video/mp4",
                     "mp4-baseline-v1", "evidence/range-truncated.mp4", truncatedDeclared, "source-range-truncated", Observed(1));
                 RecordedEvidence truncatedRow = new RecordedEvidence(1, EvidenceFactKind.QualifiedArtifact, null, null,
-                    null, null, null, null, null, truncatedArtifact, null, null);
+                    null, null, null, null, null, truncatedArtifact, null);
 
                 //◆ Accepted and qualified, but no file was ever written at its own relative path.
                 ContentBinding missingDeclared = new ContentBinding(5, new string('b', 64));
                 QualifiedArtifact missingArtifact = new QualifiedArtifact("range-missing", "job-3", null, "video/mp4",
                     "mp4-baseline-v1", "evidence/range-missing.mp4", missingDeclared, "source-range-missing", Observed(2));
                 RecordedEvidence missingRow = new RecordedEvidence(2, EvidenceFactKind.QualifiedArtifact, null, null,
-                    null, null, null, null, null, missingArtifact, null, null);
+                    null, null, null, null, null, missingArtifact, null);
 
                 record.SetEvidenceRows(evidence, rangeRow, truncatedRow, missingRow);
 
@@ -784,7 +784,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             GapFact gap = new GapFact("gap-0", "resource", null, GapKind.Unknown,
                 "no original source loss established", null, null,
                 new MissingExtent(Observed(0), Observed(1), "no samples"), obligation, Observed(0));
-            return new RecordedEvidence(0, EvidenceFactKind.Gap, null, null, null, null, gap, null, null, null, null, null);
+            return new RecordedEvidence(0, EvidenceFactKind.Gap, null, null, null, null, gap, null, null, null, null);
         }
 
         //◆ The fold is charged BEFORE the availability filter decides visibility: ProjectArtifact's own
@@ -888,7 +888,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             QualifiedArtifact artifact = new QualifiedArtifact(id, null, null, "image/jpeg", "jpeg-baseline-v1",
                 "stills/" + id + ".jpg", new ContentBinding(512, "sha-" + id), "source-" + id, Observed(sequence));
             return new RecordedEvidence(sequence, EvidenceFactKind.QualifiedArtifact, null, null, null, null,
-                null, null, null, artifact, null, null);
+                null, null, null, artifact, null);
         }
 
         //◆ A green overview must not hide supported command failures or irrecoverable/missing required evidence.
@@ -909,7 +909,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                     new CommandFact(failedAdmission, CommandStage.Completed, null,
                         new ObjectiveResult(ObjectiveResultKind.Failed, null), UncertaintyKind.None, null,
                         ContinuationKind.Stop, 0, 1),
-                    null, null, null, null, null, null, null, null);
+                    null, null, null, null, null, null, null);
                 //◆ A healthy conclusion: a negative control that must never itself read as a failure item.
                 RecordedCommand succeededRow = SucceededResult(binding.ExecutionId, 2, "adm-2");
 
@@ -918,14 +918,14 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 JobProgress progress = new JobProgress("job-1", "attempt-01", JobStanding.Irrecoverable, null, null,
                     "recorded standing", null, Observed(100));
                 RecordedEvidence progressRow = new RecordedEvidence(0, EvidenceFactKind.JobProgress, null, null, null,
-                    null, null, null, progress, null, null, null);
+                    null, null, null, progress, null, null);
 
                 EvidenceObligation requiredObligation = new EvidenceObligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null);
                 GapFact requiredGap = new GapFact("gap-required", "resource", EvidenceSourceKind.ResourceSeries,
                     GapKind.Missing, "no interval was sampled",
                     null, null, new MissingExtent(Observed(1), Observed(2), "no samples"), requiredObligation, Observed(1));
                 RecordedEvidence requiredGapRow = new RecordedEvidence(1, EvidenceFactKind.Gap, null, null, null, null,
-                    requiredGap, null, null, null, null, null);
+                    requiredGap, null, null, null, null);
 
                 //◆ Optional, not required: a negative control that must never itself read as a failure item.
                 EvidenceObligation optionalObligation = new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Optional, TriggerClass.BlockingFailure);
@@ -933,7 +933,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                     GapKind.Missing, "optional footage not observed",
                     null, null, new MissingExtent(Observed(2), Observed(3), "no frames"), optionalObligation, Observed(2));
                 RecordedEvidence optionalGapRow = new RecordedEvidence(2, EvidenceFactKind.Gap, null, null, null, null,
-                    optionalGap, null, null, null, null, null);
+                    optionalGap, null, null, null, null);
 
                 record.SetEvidenceRows(evidence, progressRow, requiredGapRow, optionalGapRow);
 

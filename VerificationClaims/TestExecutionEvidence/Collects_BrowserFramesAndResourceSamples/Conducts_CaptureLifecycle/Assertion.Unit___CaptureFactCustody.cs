@@ -183,7 +183,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ No replacement sample/time/identity or batch sequence is invented after an unconfirmed append.
         [Fact]
         public void RecordSample_RetainsOneOriginalUncertainValueAndReflushesOnRetry()
         {
@@ -1213,7 +1212,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ A refused still preserves the owed original and releases only its own acquired optional claim.
         //◇ Window cases cover the shared admission guard; still custody has a separate typed release path.
         [Fact]
         public void StillPromise_SubmitsNothingItCannotOwnAndKeepsTheOwnedOriginal()
@@ -2325,8 +2323,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ A definitive Busy refusal settles the boundary submission immediately and releases its extent.
-        //◆ Nothing retries that original, and its loss is recorded once.
         [Fact]
         public void RecordExecutionBoundary_SettlesItsWindowAtOnceAndRecordsItsLossWhenTheRecordAnswersBusy()
         {

@@ -7,7 +7,6 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
-using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 
@@ -318,7 +317,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         {
             _sequence++;
             _rows.Add(new RecordedCommand(_sequence, kind, activation, command, lifecycle, terminal, closure,
-                handoff, null, null, null, null));
+                handoff, null, null, null));
         }
 
         private long NextRevision()

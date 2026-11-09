@@ -119,8 +119,8 @@ namespace Mega.Tests.ProductGoals
                     File.WriteAllLines(stepsPath, script.Steps);
                     string slimOut = Path.Combine(caseRoot, "slim.out");
                     string slimErr = Path.Combine(caseRoot, "slim.err");
-                    string slimLine = Quoted(FixtureEntryCase.ExecutablePath) + " slim " + Quoted(runnerImage) + " " +
-                        Quoted(fixtureAssembly) + " " + Quoted(stepsPath) + " " + Quoted(reportPath);
+                    string slimLine = JobLaunch.Quote(FixtureEntryCase.ExecutablePath) + " slim " + JobLaunch.Quote(runnerImage) + " " +
+                        JobLaunch.Quote(fixtureAssembly) + " " + JobLaunch.Quote(stepsPath) + " " + JobLaunch.Quote(reportPath);
                     JobLaunchResult launch = JobLaunch.RunWithEnvironment(slimLine, caseRoot, environment, slimOut, slimErr, slimRunBoundMs);
                     string[] reported = File.Exists(reportPath)
                         ? Shared(reportPath).Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries)
@@ -242,9 +242,9 @@ namespace Mega.Tests.ProductGoals
             activationId = null;
             string locateOut = Path.Combine(caseRoot, "review-locate.out");
             string locateErr = Path.Combine(caseRoot, "review-locate.err");
-            string locateLine = Quoted(ShippingRuntimeCommand.ExecutablePath) + " --mega-review locate --run " +
-                Quoted("giga-runner-" + runIdentity) + " --test " + Quoted("giga-script-" + runIdentity) +
-                " --attempt " + Quoted("giga-attempt-" + runIdentity) + " --format json";
+            string locateLine = JobLaunch.Quote(ShippingRuntimeCommand.ExecutablePath) + " --mega-review locate --run " +
+                JobLaunch.Quote("giga-runner-" + runIdentity) + " --test " + JobLaunch.Quote("giga-script-" + runIdentity) +
+                " --attempt " + JobLaunch.Quote("giga-attempt-" + runIdentity) + " --format json";
             JobLaunchResult locateLaunch = JobLaunch.RunWithEnvironment(locateLine, caseRoot, environment, locateOut, locateErr, ReviewBoundMs);
             string locateOutput = File.Exists(locateOut) ? Shared(locateOut) : "";
             File.WriteAllText(Path.Combine(caseRoot, LocateRead), locateOutput, new UTF8Encoding(false));
@@ -276,10 +276,10 @@ namespace Mega.Tests.ProductGoals
             {
                 string rowsOut = Path.Combine(caseRoot, "review-rows-" + page + ".out");
                 string rowsErr = Path.Combine(caseRoot, "review-rows-" + page + ".err");
-                string rowsLine = Quoted(ShippingRuntimeCommand.ExecutablePath) + " --mega-review rows --execution " +
-                    Quoted(executionId) + " --activation " + Quoted(activationId) +
+                string rowsLine = JobLaunch.Quote(ShippingRuntimeCommand.ExecutablePath) + " --mega-review rows --execution " +
+                    JobLaunch.Quote(executionId) + " --activation " + JobLaunch.Quote(activationId) +
                     " --format json --max-items 200 --max-bytes 1048576" +
-                    (after == null ? "" : " --after " + Quoted(after));
+                    (after == null ? "" : " --after " + JobLaunch.Quote(after));
                 JobLaunchResult rowsLaunch = JobLaunch.RunWithEnvironment(rowsLine, caseRoot, environment, rowsOut, rowsErr, RowsPageBoundMs);
                 string pageOutput = File.Exists(rowsOut) ? Shared(rowsOut) : "";
                 rowsPages.Append(pageOutput.TrimEnd('\r', '\n')).Append('\n');
@@ -307,10 +307,10 @@ namespace Mega.Tests.ProductGoals
             {
                 string seriesOut = Path.Combine(caseRoot, "review-series-" + page + ".out");
                 string seriesErr = Path.Combine(caseRoot, "review-series-" + page + ".err");
-                string seriesLine = Quoted(ShippingRuntimeCommand.ExecutablePath) + " --mega-review series --execution " +
-                    Quoted(executionId) + " --activation " + Quoted(activationId) +
+                string seriesLine = JobLaunch.Quote(ShippingRuntimeCommand.ExecutablePath) + " --mega-review series --execution " +
+                    JobLaunch.Quote(executionId) + " --activation " + JobLaunch.Quote(activationId) +
                     " --format json --max-items 200 --max-bytes 1048576" +
-                    (after == null ? "" : " --after " + Quoted(after));
+                    (after == null ? "" : " --after " + JobLaunch.Quote(after));
                 JobLaunchResult seriesLaunch = JobLaunch.RunWithEnvironment(seriesLine, caseRoot, environment, seriesOut, seriesErr, RowsPageBoundMs);
                 string seriesPageOutput = File.Exists(seriesOut) ? Shared(seriesOut) : "";
                 seriesPages.Append(seriesPageOutput.TrimEnd('\r', '\n')).Append('\n');
@@ -333,37 +333,21 @@ namespace Mega.Tests.ProductGoals
 
             string overviewOut = Path.Combine(caseRoot, "review-overview.out");
             string overviewErr = Path.Combine(caseRoot, "review-overview.err");
-            string overviewLine = Quoted(ShippingRuntimeCommand.ExecutablePath) + " --mega-review overview --execution " +
-                Quoted(executionId) + " --activation " + Quoted(activationId) + " --format json";
+            string overviewLine = JobLaunch.Quote(ShippingRuntimeCommand.ExecutablePath) + " --mega-review overview --execution " +
+                JobLaunch.Quote(executionId) + " --activation " + JobLaunch.Quote(activationId) + " --format json";
             JobLaunch.RunWithEnvironment(overviewLine, caseRoot, environment, overviewOut, overviewErr, ReviewBoundMs);
             File.WriteAllText(Path.Combine(caseRoot, OverviewRead), File.Exists(overviewOut) ? Shared(overviewOut) : "", new UTF8Encoding(false));
 
             string finalOut = Path.Combine(caseRoot, "review-final.out");
             string finalErr = Path.Combine(caseRoot, "review-final.err");
             string finalReport = Path.Combine(caseRoot, "review-final-report.json");
-            string finalLine = Quoted(ShippingRuntimeCommand.ExecutablePath) + " --mega-final-wait --report-file " +
-                Quoted(finalReport) + " --execution " + Quoted(executionId) + " " + Quoted(activationId) +
+            string finalLine = JobLaunch.Quote(ShippingRuntimeCommand.ExecutablePath) + " --mega-final-wait --report-file " +
+                JobLaunch.Quote(finalReport) + " --execution " + JobLaunch.Quote(executionId) + " " + JobLaunch.Quote(activationId) +
                 " --timeout-seconds " + Number(FinalWaitTimeoutSeconds) + " --poll-ms 500";
             JobLaunchResult finalLaunch = JobLaunch.RunWithEnvironment(finalLine, caseRoot, environment, finalOut, finalErr, FinalWaitBoundMs);
             File.WriteAllText(Path.Combine(caseRoot, FinalWaitRead), File.Exists(finalReport) ? Shared(finalReport) : "", new UTF8Encoding(false));
             record.Add("final-wait-complete " + Said(finalLaunch.NormalCompletion));
             record.Add("final-wait-exit " + (finalLaunch.NormalCompletion ? Number(finalLaunch.ExitCode) : "none"));
-        }
-
-        //◆ The standard Windows argument quoting that CommandLineToArgvW and the CLR invert exactly.
-        private static string Quoted(string argument)
-        {
-            if (argument.Length > 0 && argument.IndexOfAny(new[] { ' ', '\t', '"' }) < 0) return argument;
-            var text = new StringBuilder("\"");
-            int slashes = 0;
-            foreach (char c in argument)
-            {
-                if (c == '\\') { slashes++; continue; }
-                text.Append('\\', c == '"' ? slashes * 2 + 1 : slashes);
-                slashes = 0;
-                text.Append(c);
-            }
-            return text.Append('\\', slashes * 2).Append('"').ToString();
         }
 
         //◆ A child's output file read while a contained descendant may still hold an inherited handle to

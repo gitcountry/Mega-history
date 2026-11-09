@@ -2,7 +2,6 @@
 //◆ Best-known arts: owner-local contract cases; independent observations; real held boundaries.
 //◇ Minimal sufficiency: one neutral file-oplock facility and this unit's own arrangements; no new mechanics.
 using System;
-using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Drawing;
 using System.IO;
@@ -597,9 +596,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     }
 
                     //◇ One real encode of exactly those fifteen intervals, then its own verification.
-                    IEncodeSession session;
                     EncodeOutcome opened = encoder.Begin(job, Cut(time, 240), CancellationToken.None,
-                        out session);
+                        out IEncodeSession session);
                     Assert.True(opened.Status == EncodeStatus.Started, "the disclosure course did not open: "
                         + opened.Status + "; Failure=" + (opened.Failure ?? "(none)"));
                     EncodeSlice written = session.EncodeFor(TimeSpan.FromSeconds(120), Cut(time, 240),
@@ -1361,11 +1359,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
                     //◇ A second job is opened and left LIVE: its own sink holds its own file.
                     string live = roots.ScratchLocator("attempt-live.mp4");
-                    IEncodeSession session;
                     Assert.Equal(EncodeStatus.Started, encoder.Begin(
                         EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-2", "attempt-2",
                             live, video, capture, window),
-                        Cut(time, 120), CancellationToken.None, out session).Status);
+                        Cut(time, 120), CancellationToken.None, out IEncodeSession session).Status);
                     Assert.True(OwnedEncoderRootsSetup.FilePresent(live));
 
                     //◇ The file that live session is writing may be read back by it alone: a verification of
@@ -1527,9 +1524,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     //◇ The physical owner end, once: every native call, callback and context teardown plus the
                     //◇  actual owner-thread join. Full retirement is permanent closing, not a per-job reset.
                     Assert.Equal(EncoderRetirementStatus.Retired, encoder.Retire(Cut(time, 120), CancellationToken.None).Status);
-                    IEncodeSession afterRetirement;
-                    Assert.Equal(EncodeStatus.Busy,
-                        encoder.Begin(other, Cut(time, 120), CancellationToken.None, out afterRetirement).Status);
+                    Assert.Equal(EncodeStatus.Busy, encoder.Begin(other, Cut(time, 120), CancellationToken.None,
+                        out IEncodeSession afterRetirement).Status);
                     Assert.Null(afterRetirement);
                 }
                 catch (Exception thrown) { primary = thrown; }
@@ -1552,9 +1548,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     MediaFoundationEncoder encoder = roots.OwnedEncoder(clock, jpeg);
                     string framePath;
                     EncodeJob job = HeldFrameJob(roots, "job-1", "attempt-1", out framePath);
-                    IEncodeSession session;
                     Assert.Equal(EncodeStatus.Started,
-                        encoder.Begin(job, Cut(clock, 30), CancellationToken.None, out session).Status);
+                        encoder.Begin(job, Cut(clock, 30), CancellationToken.None, out IEncodeSession session).Status);
 
                     //◇ The hold is taken before any slice is submitted, so this owner's own first frame read
                     //◇  is the open that enters it.
@@ -1650,11 +1645,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         EncodeTimeline.Represented(ImmutableArray.Create(exactWindow));
                     Assert.Equal(1, represented.Length);
                     string exactScratch = roots.ScratchLocator("attempt-1.mp4");
-                    IEncodeSession session;
                     Assert.Equal(EncodeStatus.Started, encoder.Begin(
                         EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-1", "attempt-1",
                             exactScratch, video, capture, exactWindow),
-                        Cut(time, 120), CancellationToken.None, out session).Status);
+                        Cut(time, 120), CancellationToken.None, out IEncodeSession session).Status);
                     EncodeSlice written = session.EncodeFor(TimeSpan.FromSeconds(90), Cut(time, 120),
                         CancellationToken.None);
                     Assert.Equal(EncodeStatus.Started, written.Status);
@@ -1678,11 +1672,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         EncodeJobsTestData.Frame(0L, OverName, over.Length, OwnedEncoderRootsSetup.Digest(over)));
                     Assert.Equal(1, EncodeTimeline.Represented(ImmutableArray.Create(overWindow)).Length);
                     string overScratch = roots.ScratchLocator("attempt-2.mp4");
-                    IEncodeSession refusedSession;
                     Assert.Equal(EncodeStatus.Started, encoder.Begin(
                         EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-2", "attempt-2",
                             overScratch, video, capture, overWindow),
-                        Cut(time, 120), CancellationToken.None, out refusedSession).Status);
+                        Cut(time, 120), CancellationToken.None, out IEncodeSession refusedSession).Status);
                     Assert.True(OwnedEncoderRootsSetup.FilePresent(overScratch));
                     EncodeSlice stopped = refusedSession.EncodeFor(TimeSpan.FromSeconds(90), Cut(time, 120),
                         CancellationToken.None);
@@ -1784,9 +1777,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     };
                     foreach (EncodeJob refusedJob in refusedJobs)
                     {
-                        IEncodeSession none;
                         EncodeOutcome answer = encoder.Begin(refusedJob, Cut(time, 120), CancellationToken.None,
-                            out none);
+                            out IEncodeSession none);
                         Assert.True(answer.Status == EncodeStatus.Failed,
                             "expected the declared pre-native refusal for scratch " + refusedJob.ScratchLocator
                             + " and frame " + refusedJob.Windows[0].Frames[0].RelativePath + ", observed "
@@ -1809,10 +1801,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     //◇ The same owner, the same scratch locator and this execution's own frame then progress
                     //◇  to a real finalized output, so every refusal above is attributable to the name it
                     //◇  carried rather than to a spent owner or an unreadable frame.
-                    IEncodeSession session;
                     EncodeOutcome opened = encoder.Begin(EncodeJobsTestData.Job(roots.SourceRoot, "exec-a",
                         "act-1", "job-1", "attempt-1", scratch, video, capture, ownWindow),
-                        Cut(time, 120), CancellationToken.None, out session);
+                        Cut(time, 120), CancellationToken.None, out IEncodeSession session);
                     Assert.Equal(EncodeStatus.Started, opened.Status);
                     Assert.NotNull(session);
                     Assert.True(session.EncodeFor(TimeSpan.FromSeconds(90), Cut(time, 120),
@@ -1916,11 +1907,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     WindowFact exact = EncodeJobsTestData.Window("w1", "exec-a", 0L, 2500000L,
                         EncodeJobsTestData.Frame(0L, FrameName, frameBytes.Length, frameDigest));
                     string deferred = roots.ScratchLocator("attempt-deferred.mp4");
-                    IEncodeSession session;
                     Assert.Equal(EncodeStatus.Started, encoder.Begin(
                         EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-exact", "attempt-1",
                             deferred, video, capture, exact),
-                        Cut(time, 120), CancellationToken.None, out session).Status);
+                        Cut(time, 120), CancellationToken.None, out IEncodeSession session).Status);
                     using (File.Open(framePath, FileMode.Open, FileAccess.Read, FileShare.None))
                     {
                         EncodeSlice held = session.EncodeFor(TimeSpan.FromSeconds(90), Cut(time, 120),
@@ -1935,10 +1925,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         //◇ And this is where a deferral differs from a failure: the session was NOT ended, so
                         //◇  it still holds this owner and another job is refused. The three arms above each
                         //◇  released the owner, which is how their next job was admitted at all.
-                        IEncodeSession none;
                         EncodeOutcome refused = encoder.Begin(EncodeJobsTestData.Job(roots.SourceRoot, "exec-a",
                             "act-1", "job-other", "attempt-1", roots.ScratchLocator("attempt-other.mp4"),
-                            video, capture, exact), Cut(time, 120), CancellationToken.None, out none);
+                            video, capture, exact), Cut(time, 120), CancellationToken.None, out IEncodeSession none);
                         Assert.Equal(EncodeStatus.Busy, refused.Status);
                         Assert.Null(none);
                         Assert.False(OwnedEncoderRootsSetup.FilePresent(
@@ -1970,7 +1959,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
         //◆ No invented decoding cause; actual teardown and subsequent different-job progress are both observed.
         [Fact]
-        public void OpaqueImageDecodeFailureStaysUnavailableUntilActualCleanupAllowsHealthyWork()
+        public void OpaqueImageDecodeLeavesItsSessionUnresumableUntilActualCleanupAllowsHealthyWork()
         {
             using (var roots = new OwnedEncoderRootsSetup())
             {
@@ -2002,16 +1991,15 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(1, EncodeTimeline.Represented(ImmutableArray.Create(opaqueWindow)).Length);
 
                     string scratch = roots.ScratchLocator("attempt-opaque.mp4");
-                    IEncodeSession session;
                     Assert.Equal(EncodeStatus.Started, encoder.Begin(
                         EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-1", "attempt-1",
                             scratch, video, capture, opaqueWindow),
-                        Cut(time, 120), CancellationToken.None, out session).Status);
+                        Cut(time, 120), CancellationToken.None, out IEncodeSession session).Status);
                     EncodeSlice stopped = session.EncodeFor(TimeSpan.FromSeconds(90), Cut(time, 120),
                         CancellationToken.None);
-                    Assert.True(stopped.Status == EncodeStatus.Unavailable, "an opaque image refusal must stay "
-                        + "unavailability of the attempt, observed " + stopped.Status + " with "
-                        + stopped.FramesWritten + " written");
+                    Assert.True(stopped.Status == EncodeStatus.Unresumable, "an opaque image refusal must leave "
+                        + "this session unresumable and the attempt uncontradicted, observed " + stopped.Status
+                        + " with " + stopped.FramesWritten + " written");
                     Assert.Equal(0, stopped.FramesWritten);
                     Assert.False(stopped.AllFramesWritten);
 
@@ -2024,10 +2012,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(0xD8, inspected[0].Second);
 
                     //◇ Finalizing does not convert that retained uncertainty into a completion: the same
-                    //◇  unavailability comes back with the provider's own reason and NO native fact, because a
-                    //◇  managed image decode is neither a Media Foundation call nor an HRESULT this owner saw.
+                    //◇  established fault comes back with the provider's own reason and NO native fact, because
+                    //◇  a managed image decode is neither a Media Foundation call nor an HRESULT this owner saw.
                     EncodeOutcome notFinalized = session.Finalize(Cut(time, 120), CancellationToken.None);
-                    Assert.Equal(EncodeStatus.Unavailable, notFinalized.Status);
+                    Assert.Equal(EncodeStatus.Unresumable, notFinalized.Status);
                     Assert.NotNull(notFinalized.Failure);
                     Assert.Null(notFinalized.NativeCall);
                     Assert.False(notFinalized.NativeHResult.HasValue);
@@ -2035,11 +2023,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     //◇ Nor is the attempt over: until an ACTUAL terminal releases it, this session still holds
                     //◇  this owner and another job acquires nothing.
                     string blocked = roots.ScratchLocator("attempt-blocked.mp4");
-                    IEncodeSession none;
                     Assert.Equal(EncodeStatus.Busy, encoder.Begin(
                         EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-2", "attempt-2",
                             blocked, video, capture, opaqueWindow),
-                        Cut(time, 120), CancellationToken.None, out none).Status);
+                        Cut(time, 120), CancellationToken.None, out IEncodeSession none).Status);
                     Assert.Null(none);
                     Assert.False(OwnedEncoderRootsSetup.FilePresent(blocked));
 
@@ -2321,17 +2308,15 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     for (int i = 0; i < garbageBytes.Length; i++) garbageBytes[i] = 0xFF;
                     string garbage = roots.WriteOwnedFile(roots.ScratchLocator("garbage.mp4"), garbageBytes);
 
-                    IEncodeSession session;
                     Assert.Equal(EncodeStatus.Started,
-                        encoder.Begin(job, Cut(clock, 30), CancellationToken.None, out session).Status);
+                        encoder.Begin(job, Cut(clock, 30), CancellationToken.None, out IEncodeSession session).Status);
                     hold = FileOpenOplock.Open(framePath);
                     EncodeSlice unfinished = HeldSliceAtFileEntry(roots, clock, session, Cut(clock, 30), hold,
                         "the held slice's caller", () =>
                         {
                             //◇ WHILE that call is acting at the file: another job acquires nothing at all.
-                            IEncodeSession none;
                             EncodeOutcome busy = encoder.Begin(foreign, Cut(clock, 30), CancellationToken.None,
-                                out none);
+                                out IEncodeSession none);
                             Assert.Equal(EncodeStatus.Busy, busy.Status);
                             Assert.Null(none);
                             Assert.False(OwnedEncoderRootsSetup.FilePresent(foreign.ScratchLocator));
@@ -2342,9 +2327,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     //◆  that one operation: whether its tail is acting or its reply is retained, another job is
                     //◆  refused and an unrelated verification is refused with it. The ack is what releases them.
                     hold.Close();
-                    IEncodeSession stillNone;
                     EncodeOutcome stillBusy = encoder.Begin(foreign, Cut(clock, 30), CancellationToken.None,
-                        out stillNone);
+                        out IEncodeSession stillNone);
                     Assert.Equal(EncodeStatus.Busy, stillBusy.Status);
                     Assert.Null(stillNone);
                     DecodeBackOutcome reserved = encoder.DecodeBack(ScratchTarget(roots, "exec-a", garbage), 1,
@@ -2371,9 +2355,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(1, roots.OwnedDecoder().Decode(job.ScratchLocator, 3).Frames.Count);
 
                     //◇ Only now is the other job admitted, and it progresses to a real output of its own.
-                    IEncodeSession second;
-                    Assert.Equal(EncodeStatus.Started,
-                        encoder.Begin(foreign, Cut(clock, 30), CancellationToken.None, out second).Status);
+                    Assert.Equal(EncodeStatus.Started, encoder.Begin(foreign, Cut(clock, 30), CancellationToken.None,
+                        out IEncodeSession second).Status);
                     Assert.NotNull(second);
                     Assert.NotSame(session, second);
                     Assert.True(second.EncodeFor(TimeSpan.FromSeconds(120), Cut(clock, 30),
@@ -2408,9 +2391,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     string framePath;
                     EncodeJob job = HeldFrameJob(roots, "job-1", "attempt-1", out framePath);
                     EncodeJob foreign = HeldFrameJob(roots, "job-2", "attempt-2", out framePath);
-                    IEncodeSession session;
                     Assert.Equal(EncodeStatus.Started,
-                        encoder.Begin(job, Cut(clock, 30), CancellationToken.None, out session).Status);
+                        encoder.Begin(job, Cut(clock, 30), CancellationToken.None, out IEncodeSession session).Status);
 
                     //◇ Both callers' cuts are stamped here, before anything is advanced, so ending them is this
                     //◇  case's own act and never a race with either caller's own start.
@@ -2441,9 +2423,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Same(job, owed[0].Acting);
 
                     //◇ That request did close admission, so nothing new enters while the owner is owed.
-                    IEncodeSession none;
                     Assert.Equal(EncodeStatus.Busy,
-                        encoder.Begin(foreign, Cut(clock, 30), CancellationToken.None, out none).Status);
+                        encoder.Begin(foreign, Cut(clock, 30), CancellationToken.None, out IEncodeSession none).Status);
                     Assert.Null(none);
                     Assert.False(OwnedEncoderRootsSetup.FilePresent(foreign.ScratchLocator));
 
@@ -2571,11 +2552,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(sentinel, Path.GetFullPath(escaping));
 
                     string scratch = roots.ScratchLocator("attempt-1.mp4");
-                    IEncodeSession session;
                     Assert.Equal(EncodeStatus.Started, encoder.Begin(
                         EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-1", "attempt-1",
                             scratch, video, capture, window),
-                        Cut(time, 120), CancellationToken.None, out session).Status);
+                        Cut(time, 120), CancellationToken.None, out IEncodeSession session).Status);
                     Assert.True(OwnedEncoderRootsSetup.FilePresent(scratch));
 
                     //◇ While that session is live its own file is NOT removable, and it stays on disk: the
@@ -2618,11 +2598,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
                         //◇ The next job must finalize while removal of the first scratch is still denied.
                         string second = roots.ScratchLocator("attempt-2.mp4");
-                        IEncodeSession next;
                         Assert.Equal(EncodeStatus.Started, encoder.Begin(
                             EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-2", "attempt-2",
                                 second, video, capture, window),
-                            Cut(time, 120), CancellationToken.None, out next).Status);
+                            Cut(time, 120), CancellationToken.None, out IEncodeSession next).Status);
                         Assert.True(next.EncodeFor(TimeSpan.FromSeconds(90), Cut(time, 120),
                             CancellationToken.None).AllFramesWritten);
                         Assert.Equal(EncodeStatus.Finalized,
@@ -2911,11 +2890,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
                     string scratch = roots.ScratchLocator("attempt-1.mp4");
                     MediaFoundationEncoder producer = roots.OwnedEncoder(time, jpeg);
-                    IEncodeSession session;
                     Assert.Equal(EncodeStatus.Started, producer.Begin(
                         EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-1", "attempt-1",
                             scratch, video, capture, window),
-                        Cut(time, 120), CancellationToken.None, out session).Status);
+                        Cut(time, 120), CancellationToken.None, out IEncodeSession session).Status);
                     Assert.True(session.EncodeFor(TimeSpan.FromSeconds(90), Cut(time, 120), CancellationToken.None).AllFramesWritten);
                     Assert.Equal(EncodeStatus.Finalized, session.Finalize(Cut(time, 120), CancellationToken.None).Status);
                     Assert.Equal(EncoderRetirementStatus.Retired, producer.Retire(Cut(time, 120), CancellationToken.None).Status);
@@ -3168,11 +3146,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     //◇ One real produced output, by an owner that is then retired.
                     string scratch = roots.ScratchLocator("attempt-1.mp4");
                     MediaFoundationEncoder producer = roots.OwnedEncoder(time, new FramingRulesSubstitute());
-                    IEncodeSession session;
                     Assert.Equal(EncodeStatus.Started, producer.Begin(
                         EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-1", "attempt-1",
                             scratch, video, capture, window),
-                        Cut(time, 120), CancellationToken.None, out session).Status);
+                        Cut(time, 120), CancellationToken.None, out IEncodeSession session).Status);
                     Assert.True(session.EncodeFor(TimeSpan.FromSeconds(90), Cut(time, 120), CancellationToken.None).AllFramesWritten);
                     Assert.Equal(EncodeStatus.Finalized, session.Finalize(Cut(time, 120), CancellationToken.None).Status);
                     Assert.Equal(EncoderRetirementStatus.Retired, producer.Retire(Cut(time, 120), CancellationToken.None).Status);
@@ -3720,10 +3697,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     + " hundred-nanosecond units instead of the row's own " + durations[i]);
             double budget = durations.Length + 120;
             string scratch = roots.ScratchLocator(jobId + ".mp4");
-            IEncodeSession session;
             EncodeOutcome opened = encoder.Begin(EncodeJobsTestData.Job(roots.SourceRoot, execution, "act-1",
                 jobId, "attempt-1", scratch, video, capture, window), Cut(time, budget),
-                CancellationToken.None, out session);
+                CancellationToken.None, out IEncodeSession session);
             Assert.True(opened.Status == EncodeStatus.Started, "the arranged series did not open: "
                 + opened.Status + "; Failure=" + (opened.Failure ?? "(none)"));
             EncodeSlice written = session.EncodeFor(TimeSpan.FromSeconds(durations.Length),

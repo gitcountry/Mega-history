@@ -1033,6 +1033,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         private readonly List<VideoVerificationRequest> _verifications =
             new List<VideoVerificationRequest>();
         private readonly List<ProcessVideoRequest> _encodes = new List<ProcessVideoRequest>();
+        //◆ The per-job encode answers, by JobId: an execution with two jobs needs one answer for one of them
+        //◆  and a different answer for its sibling, which a single scripted answer cannot state.
+        private readonly Dictionary<string, VideoProcessingAnswer> _jobEncodes =
+            new Dictionary<string, VideoProcessingAnswer>(StringComparer.Ordinal);
         private VideoProcessingAnswer _verifyAnswer =
             new VideoProcessingAnswer(VideoProcessingStatus.Pending, null, VideoPendingReason.EncoderBusy, null,
                 null);
@@ -1046,6 +1050,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         internal void ScriptAnswer(VideoProcessingAnswer answer) { _verifyAnswer = answer; }
 
         internal void ScriptEncode(VideoProcessingAnswer answer) { _encodeAnswer = answer; }
+
+        //◆ One answer for exactly that JobId, on every encode of it, ahead of the answer every other job gets.
+        //◆  A case naming no job keeps the single scripted answer for all of them.
+        internal void ScriptEncodeFor(string jobId, VideoProcessingAnswer answer) { _jobEncodes[jobId] = answer; }
 
         //◆ The producer's own shape: the bytes it actually read, bound by their length and digest.
         internal static VideoProcessingAnswer Verified(string locator, ContentBinding content)
@@ -1068,6 +1076,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         public VideoProcessingAnswer ProcessVideo(ProcessVideoRequest request, CancellationToken cancellation)
         {
             _encodes.Add(request);
+            VideoProcessingAnswer scripted;
+            if (request != null && request.Job != null
+                && _jobEncodes.TryGetValue(request.Job.JobId, out scripted))
+                return scripted;
             return _encodeAnswer;
         }
 
@@ -1115,12 +1127,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
     //◆  script an unestablished Self, which is the honest absence recovery must not replace with a guess.
     internal sealed class ScriptedProcessRead : IOwnedProcessRead
     {
-        private readonly List<string> _scopes = new List<string>();
         private ProcessRef _self = new ProcessRef(4242,
             new DateTimeOffset(2026, 11, 1, 12, 0, 0, TimeSpan.Zero),
             new OwnedScope("exec-01", OwnedScopeKind.Execution));
-
-        internal IList<string> Scopes { get { return _scopes; } }
 
         internal void ScriptNoSelf() { _self = null; }
 
@@ -1132,7 +1141,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         public OwnedMembers ReadMembers(OwnedScope scope)
         {
-            _scopes.Add(scope == null ? null : scope.ScopeId);
             return new OwnedMembers(_self, ImmutableArray<ProcessRef>.Empty);
         }
     }

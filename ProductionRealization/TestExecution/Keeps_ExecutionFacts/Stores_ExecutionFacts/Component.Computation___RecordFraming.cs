@@ -6,6 +6,7 @@ using System.Collections.Immutable;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using Mega.SharedPrimitives.Computes_ValueDigests;
 
 namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 {
@@ -51,7 +52,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             for (int i = 0; i < head.Length; i++) frame[i] = head[i];
             for (int i = 0; i < payloadBytes.Length; i++) frame[head.Length + i] = payloadBytes[i];
             for (int i = 0; i < chain.Length; i++) frame[head.Length + payloadBytes.Length + i] = chain[i];
-            return new BuiltFrame(ImmutableArray.Create(frame), Hex(chain), PayloadDigest(payload));
+            return new BuiltFrame(ImmutableArray.Create(frame), HexText.Of(chain), PayloadDigest(payload));
         }
 
         //◆ The identity of a canonical payload alone, independent of its position in the chain: an exact retry of the
@@ -62,7 +63,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             for (int i = 0; i < payload.Length; i++) payloadBytes[i] = payload[i];
             byte[] hash;
             using (var sha = new SHA256Managed()) { hash = sha.ComputeHash(payloadBytes); }
-            return Hex(hash);
+            return HexText.Of(hash);
         }
 
         //◆ Judge the fixed head alone: no bytes is End, fewer than HeadBytes is a torn tail, and a wrong magic,
@@ -99,7 +100,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             for (int i = 0; i < DigestBytes; i++)
                 if (chain[i] != tail[payloadLength + i]) return Scanned(FrameScanOutcome.Corrupt);
             var payload = ImmutableArray.Create(payloadBytes);
-            return new FrameScan(FrameScanOutcome.Frame, Int64At(head, 8), Hex(chain), PayloadDigest(payload),
+            return new FrameScan(FrameScanOutcome.Frame, Int64At(head, 8), HexText.Of(chain), PayloadDigest(payload),
                 payload);
         }
 
@@ -140,25 +141,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return low | high << 32;
         }
 
-        private static string Hex(byte[] bytes)
-        {
-            char[] text = new char[bytes.Length * 2];
-            for (int i = 0; i < bytes.Length; i++)
-            {
-                int value = bytes[i];
-                text[2 * i] = HexDigit(value >> 4);
-                text[2 * i + 1] = HexDigit(value & 0xF);
-            }
-            return new string(text);
-        }
-
-        private static char HexDigit(int nibble)
-        {
-            return nibble < 10 ? (char)('0' + nibble) : (char)('a' + (nibble - 10));
-        }
-
         //◆ Precondition: a chain digest is exactly 64 lowercase hex characters; anything else is a caller defect, not
-        //◆  a decoding outcome, because every value here is this unit's own Hex output.
+        //◆  a decoding outcome, because every value here comes from this unit's own HexText.Of call.
         private static byte[] DigestOf(string chainDigest)
         {
             if (chainDigest == null || chainDigest.Length != DigestBytes * 2)

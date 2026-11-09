@@ -666,7 +666,6 @@ Exact deployment values still require measurement; the O23 start/resume and paus
 | **Memory and disk-I/O thresholds** | Resource observations exist, but I did **not** verify additional numerical memory or disk-I/O admission thresholds in the inspected encoder admission decision. Do not invent them. |
 | **Pausing** | Cooperative between encoding samples. Already-running native work and finalization are not guaranteed to be instantly suspended. |
 | **Configuration validation** | Percentages are integers from 1 through 100, with start strictly lower than pause. Invalid values are refused rather than silently clamped. |
-| **Idle shutdown** | The current background worker exits after **60 seconds of inactivity** by default. Pending or CPU-paused work keeps it active. This is not a pending-job expiry. |
 
 While a job waits:
 
@@ -695,33 +694,18 @@ H applies to the obligation to make bounds explicit and keep them fixed for an e
 
 | Item | Inspected profile or recorded requirement |
 |---|---|
-| Visual sampling | **4 frames/second**, nominal **250 ms** cadence; not a guarantee of four independently fresh browser images per second |
-| JPEG dimensions and quality | **960 × 600**, quality **55** |
-| Maximum individual JPEG payload | **196,608 bytes — 192 KiB** |
-| Rolling lead-in | **10 seconds** |
-| Failure window | Operation start minus 10 seconds through observed failure/interruption; **zero trailing capture** |
-| Maximum frames per protected window | **404** |
-| Maximum windows | **8** |
-| Maximum execution frames | **4,096** |
-| Configured execution evidence-byte bound | **805,306,368 bytes — 768 MiB** |
-| Required-evidence reserve | **2 MiB**, with optional capture stopped before consuming that reserve |
 | Encoding queue profile | **60 frames / 11,796,480 bytes — 11.25 MiB** |
-| Video | H.264 MP4, **960 × 600**, **4 fps**, target **700,000 bits/second** |
-| Maximum video bytes | **100,663,296 bytes — 96 MiB** |
 | Bounded evidence extraction | Up to **120 frames or 23,592,960 bytes — 22.5 MiB**, with continuation |
 | Browser diagnostic timeline | **4,096 entries**, **2 MiB** total, with individual-entry and text limits |
 | Individual browser diagnostics | Profile limits: **8,192 bytes per entry**, **4,096 message bytes**, **16 arguments**, **2,048 bytes per argument preview**, and **8,192 stack bytes**; all applicable total/entry bounds still apply |
 | Individual evidence-capture attempt | **5-second** bound in the inspected capture path; not the video-job lifetime |
 | Supported-command record count | **10,000 commands per execution** |
 | Durable execution-fact count | **10,000 facts per execution**; this is a separate count, not permission for each command to add 10,000 facts |
-| Private-runtime message | **64 KiB** current message limit |
 | Durable record size | **256 KiB** base record limit; current framed records permit **524,800 bytes**. The older guide's blanket 256-KiB description is incomplete; neither is a whole-execution storage limit |
-| Investigation lookup page | At most **20 items**; ordinary listed payload lengths consume the selected byte budget. Oversized items may still appear as metadata explicitly marked over-bound, without fetching their payload; continuation is explicit |
-| Operator final wait | Default **600 seconds**, polling every **1,000 ms**; accepted timeout **0–86,400 seconds**, polling **50–10,000 ms**. This bounds the observer's wait, not the accepted background job |
+| Investigation lookup page | Ordinary listed payload lengths consume the selected byte budget in [COMMAND-LINE.md](ProductionRealization/TestExecution/Runs_RuntimeCommands/COMMAND-LINE.md#review-selection); oversized items may still appear as metadata explicitly marked over-bound, without fetching their payload, and continuation is explicit |
 | Operation timeout | Default **10 seconds**, configurable **100 ms–90 seconds** |
 | Whole-execution deadline | Default **20 minutes**, permitted override **20 seconds–20 minutes** |
 | Soft-failure continuation | Default **4**; override **0–4**; failure **N + 1** terminates |
-| Parallel deployment target | Approximately **five isolated runners on one Windows VM** |
 
 Additional operational rules:
 

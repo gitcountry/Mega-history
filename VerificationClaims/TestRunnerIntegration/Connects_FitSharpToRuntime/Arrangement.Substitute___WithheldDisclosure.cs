@@ -4,7 +4,6 @@
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
-using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime

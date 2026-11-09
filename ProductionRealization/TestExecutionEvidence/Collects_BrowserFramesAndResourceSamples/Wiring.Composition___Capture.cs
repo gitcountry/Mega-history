@@ -2,14 +2,8 @@
 //◆ Best-known arts: composition root; least authority; independent resource lifetimes.
 //◇ Minimal sufficiency: four demonstrated responsibilities; no producer or batch platform.
 using System;
-using System.Collections.Immutable;
-using System.Threading;
-using Mega.SharedPrimitives.Calculates_MonotonicCuts;
-using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
-using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.TestExecution.Keeps_ExecutionFacts;
-using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecution.Controls_OwnedProcesses;

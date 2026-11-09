@@ -1,4 +1,4 @@
-//◆ Scripts the shared pure bounds and union answers and records whether each rule was invoked at all.
+//◆ Scripts the shared pure bounds answers and records whether each rule was invoked at all.
 //◆ Best-known arts: one-collaborator protocol substitute; recorded interaction; independent expected values.
 //◇ Minimal sufficiency: supplies decisions and one test rendezvous; arithmetic and union stay in the rule unit.
 using System;
@@ -11,7 +11,7 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Conducts_CaptureLifecycle
 {
-    //◆ The window rules are a received port, so a case states the extents and jobs it expects independently
+    //◆ The window rules are a received port, so a case states the extents it expects independently
     //◆  and this substitute answers exactly those. Counting the calls is what lets a case assert that a
     //◆  boundary asking for no footage never invoked the bounds rule, and that the closed-window union is the
     //◆  ONLY source of this capture's jobs.
@@ -24,7 +24,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private WindowDecision _onEnd;
         private WindowDecision _onExecutionBoundary;
         private Action _beforeExecutionBoundaryAnswer;
-        private ImmutableArray<VideoJob> _jobs = ImmutableArray<VideoJob>.Empty;
+        private readonly ImmutableArray<VideoJob> _jobs = ImmutableArray<VideoJob>.Empty;
 
         internal WindowRuleCalls(CaptureLifecycleArrangement.Calls journal)
         {
@@ -49,7 +49,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal List<ImmutableArray<ProtectionSpec>> HeldAtBoundary { get; }
         internal List<ObservationTime> BoundaryObservations { get; }
         internal List<ImmutableArray<WindowFact>> Merged { get; }
-        internal int OnStartCalls { get { return OperationStarts.Count; } }
         internal int OnEndCalls { get { return Ends.Count; } }
         internal int OnExecutionBoundaryCalls { get { return BoundaryObservations.Count; } }
 
@@ -63,11 +62,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         {
             _beforeExecutionBoundaryAnswer = other;
         }
-
-        internal void AnswerJobs(ImmutableArray<VideoJob> jobs) { _jobs = jobs; }
-
-        //◆ The union's unestablished answer: a default array, which is not a healthy empty job set.
-        internal void AnswerNoJobSet() { _jobs = default(ImmutableArray<VideoJob>); }
 
         public ProtectionSpec OnStart(CaptureTerms terms, TimeSpan lineTimeout, ObservationTime operationStart)
         {

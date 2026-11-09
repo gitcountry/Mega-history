@@ -1,10 +1,6 @@
 //◆ Propose automation outcome from accepted command and lifecycle facts without I/O.
 //◆ Best-known arts: functional core; one policy owner for live and recovered outcome.
 //◇ Minimal sufficiency: one pure live/recovery policy; Record only latches its first terminal.
-using System.Threading;
-using Mega.SharedPrimitives.Calculates_MonotonicCuts;
-using Mega.SharedPrimitives.Derives_ObservationTiming;
-using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.TestExecution.Keeps_ExecutionFacts
 {

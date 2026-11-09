@@ -1,14 +1,7 @@
 //◆ Own one live execution from original activation through actual foreground release.
 //◆ Best-known arts: single lifecycle owner; one original deadline; exact-request idempotency.
 //◇ Minimal sufficiency: two append courses replace write grants; no next-test wait for background media.
-using System;
-using System.Collections.Immutable;
 using System.Threading;
-using Mega.SharedPrimitives.Calculates_MonotonicCuts;
-using Mega.SharedPrimitives.Derives_ObservationTiming;
-using Mega.SharedPrimitives.Identifies_ExecutionSources;
-using Mega.SharedPrimitives.Binds_ContentBytes;
-using Mega.TestExecution.Keeps_ExecutionFacts;
 
 
 namespace Mega.TestExecution.Controls_LiveExecution

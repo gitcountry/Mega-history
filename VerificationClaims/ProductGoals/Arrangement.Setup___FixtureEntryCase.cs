@@ -70,26 +70,10 @@ namespace Mega.Tests.ProductGoals
             File.WriteAllLines(stepsPath, steps);
             string stdout = Path.Combine(_root, "child-" + run + ".out");
             string stderr = Path.Combine(_root, "child-" + run + ".err");
-            string line = Quote(ExecutablePath) + " fixture " + Quote(stepsPath) + " " + Quote(report);
+            string line = JobLaunch.Quote(ExecutablePath) + " fixture " + JobLaunch.Quote(stepsPath) + " " + JobLaunch.Quote(report);
             JobLaunchResult launch = JobLaunch.RunWithEnvironment(line, _root, environment, stdout, stderr, ChildBoundMs);
             string[] reported = File.Exists(report) ? File.ReadAllLines(report) : new string[0];
             return new FixtureRun(launch, reported, File.Exists(stderr) ? File.ReadAllText(stderr) : "");
-        }
-
-        //◆ The standard Windows argument quoting that CommandLineToArgvW and the CLR invert exactly.
-        private static string Quote(string argument)
-        {
-            if (argument.Length > 0 && argument.IndexOfAny(new[] { ' ', '\t', '"' }) < 0) return argument;
-            var text = new StringBuilder("\"");
-            int slashes = 0;
-            foreach (char c in argument)
-            {
-                if (c == '\\') { slashes++; continue; }
-                text.Append('\\', c == '"' ? slashes * 2 + 1 : slashes);
-                slashes = 0;
-                text.Append(c);
-            }
-            return text.Append('\\', slashes * 2).Append('"').ToString();
         }
 
         public void Dispose()

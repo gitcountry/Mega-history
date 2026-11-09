@@ -395,34 +395,34 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                         if (progress != null && !string.Equals(stated, ProgressIdentity(progress)))
                             return new RecordedEvidenceDecode(false, null);
                         return DecodedEvidence(new RecordedEvidence(sequence, kind, null, null, null, null, null,
-                            null, progress, null, null, null));
+                            null, progress, null, null));
                     }
                     if (kind == EvidenceFactKind.QualifiedArtifact)
                         return DecodedEvidence(new RecordedEvidence(sequence, kind, null, null, null, null, null,
-                            null, null, TakeArtifact(reader, cap), null, null));
+                            null, null, TakeArtifact(reader, cap), null));
                     if (kind == EvidenceFactKind.InputAbsence)
                         return DecodedEvidence(new RecordedEvidence(sequence, kind, null, null, null, null, null,
-                            null, null, null, TakeAbsence(reader, cap), null));
+                            null, null, null, TakeAbsence(reader, cap)));
                     if (kind == EvidenceFactKind.ResourceSample)
                         return DecodedEvidence(new RecordedEvidence(sequence, kind, null, null, null,
-                            TakeSample(reader, cap), null, null, null, null, null, null));
+                            TakeSample(reader, cap), null, null, null, null, null));
                     if (kind == EvidenceFactKind.Window)
                         return DecodedEvidence(new RecordedEvidence(sequence, kind, null,
-                            TakeWindow(reader, cap), null, null, null, null, null, null, null, null));
+                            TakeWindow(reader, cap), null, null, null, null, null, null, null));
                     if (kind == EvidenceFactKind.Still)
                         return DecodedEvidence(new RecordedEvidence(sequence, kind, null, null,
-                            TakeStill(reader, cap), null, null, null, null, null, null, null));
+                            TakeStill(reader, cap), null, null, null, null, null, null));
                     if (kind == EvidenceFactKind.CaptureClosed)
                         return DecodedEvidence(new RecordedEvidence(sequence, kind,
-                            TakeCaptureClosure(reader, cap), null, null, null, null, null, null, null, null, null));
+                            TakeCaptureClosure(reader, cap), null, null, null, null, null, null, null, null));
                     if (kind == EvidenceFactKind.Job)
                         return DecodedEvidence(new RecordedEvidence(sequence, kind, null, null, null, null, null,
-                            TakeJob(reader, cap), null, null, null, null));
+                            TakeJob(reader, cap), null, null, null));
                     if (kind == EvidenceFactKind.SessionDiagnostics)
                         return DecodedEvidence(new RecordedEvidence(sequence, kind, null, null, null, null, null,
-                            null, null, null, null, null, TakeUnassigned(reader, cap)));
+                            null, null, null, null, TakeUnassigned(reader, cap)));
                     return DecodedEvidence(new RecordedEvidence(sequence, kind, null, null, null, null,
-                        TakeGap(reader, cap, format), null, null, null, null, null));
+                        TakeGap(reader, cap, format), null, null, null, null));
                 }
             }
             catch (InvalidDataException) { return new RecordedEvidenceDecode(false, null); }
@@ -555,24 +555,24 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     var kind = (CommandFactKind)(code - 1);
                     if (kind == CommandFactKind.Activation)
                         return Decoded(new RecordedCommand(sequence, kind, TakeActivation(reader, cap), null, null,
-                            terminal, null, null, null, null, null, null));
+                            terminal, null, null, null, null, null));
                     if (kind == CommandFactKind.RecordingClosed)
                         return Decoded(new RecordedCommand(sequence, kind, null, null, null, terminal,
-                            TakeClosure(reader, cap), null, null, null, null, null));
+                            TakeClosure(reader, cap), null, null, null, null));
                     if (kind == CommandFactKind.Lifecycle)
                         return Decoded(new RecordedCommand(sequence, kind, null, null, TakeLifecycle(reader, cap),
-                            terminal, null, null, null, null, null, null));
+                            terminal, null, null, null, null, null));
                     if (kind == CommandFactKind.Handoff)
                         return Decoded(new RecordedCommand(sequence, kind, null, null, null, terminal, null,
-                            TakeHandoff(reader, cap), null, null, null, null));
+                            TakeHandoff(reader, cap), null, null, null));
                     if (kind == CommandFactKind.Finalized)
                         return Decoded(new RecordedCommand(sequence, kind, null, null, null, terminal, null,
-                            null, null, TakeFinalized(reader, cap), null, null));
+                            null, TakeFinalized(reader, cap), null, null));
                     if (kind == CommandFactKind.Publication)
                         return Decoded(new RecordedCommand(sequence, kind, null, null, null, terminal, null,
-                            null, null, null, TakePublication(reader, cap), null));
+                            null, null, TakePublication(reader, cap), null));
                     return Decoded(new RecordedCommand(sequence, kind, null, TakeFact(reader, cap, format), null, terminal,
-                        null, null, null, null, null, null));
+                        null, null, null, null, null));
                 }
             }
             catch (InvalidDataException) { return new RecordedCommandDecode(false, null); }

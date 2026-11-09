@@ -459,7 +459,6 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ FinalWait ignores the Review-only read budget even when conversion would overflow.
         [Fact]
         public void FinalWait_RunsToItsReport_WhenTheReviewOnlyBudgetIsMissingMalformedOrOverflowing()
         {
@@ -481,7 +480,6 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ Review does not consume a worker dispatch limit, even when the inherited value exceeds Int32.
         [Fact]
         public void Review_ReadsWithAnOverflowingWorkerOnlyDispatchLimit()
         {

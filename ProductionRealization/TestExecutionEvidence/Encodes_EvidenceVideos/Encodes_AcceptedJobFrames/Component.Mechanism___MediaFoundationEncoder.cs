@@ -14,6 +14,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Computes_ValueDigests;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.SharedPrimitives.Binds_ContentBytes;
@@ -945,7 +946,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     _decodeHash.TransformBlock(chunk, 0, read, null, 0);
                 }
                 _decodeHash.TransformFinalBlock(chunk, 0, 0);
-                _decodeBinding = new ContentBinding(_decodeLength, Hex(_decodeHash.Hash));
+                _decodeBinding = new ContentBinding(_decodeLength, HexText.Of(_decodeHash.Hash));
             }
             //◆ Every sample occupies at least one byte, so the held file's own length bounds the
             //◆  expansion as tightly as the requested count plus the one sample that would already be excess.
@@ -1116,14 +1117,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             try { Marshal.ReleaseComObject(reference); reference = null; }
             catch (Exception failure) { _decodeCleanup.Add(failure); }
         }
-        private static string Hex(byte[] digest)
-        {
-            const string Digits = "0123456789abcdef";
-            var text = new StringBuilder(digest.Length * 2);
-            for (int i = 0; i < digest.Length; i++) text.Append(Digits[digest[i] >> 4]).Append(Digits[digest[i] & 0xF]);
-            return text.ToString();
-        }
-
         private enum NativeStep { Opening, Slice, Finalize, Abandon, Decode, Retire }
 
         //◆ A completed reply is retained for its exact operation - key, step, argument and session - and is
@@ -1377,7 +1370,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     _ended = _finalizeObserved;
                     return new EncodeSlice(_ended.Status, _written, true);
                 }
-                if (_operationFault != null) return new EncodeSlice(_operationFault.Status, _written, false);
+                if (_operationFault != null) return new EncodeSlice(Latched(), _written, false);
                 long began = _owner._time.GetTimestamp();
                 VideoSpecification video = Job.Specification;
                 while (_written < _timeline.Length && _owner._time.GetElapsedTime(began) < slice && _owner.Admitted(cut, cancellation))
@@ -1387,7 +1380,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     Composed composed = Compose(interval, _pixels, cut, cancellation, out failure);
                     if (composed == Composed.Transient) break;
                     if (composed == Composed.Failed) return Fail(failure);
-                    if (composed == Composed.Unavailable) return new EncodeSlice(EncodeStatus.Unavailable, _written, false);
+                    //◆ The unlatched refusal of this one frame read stays Unavailable, because this session
+                    //◆  may still get past it; a refusal it latched says it cannot.
+                    if (composed == Composed.Unavailable)
+                        return new EncodeSlice(_operationFault == null ? EncodeStatus.Unavailable : Latched(),
+                            _written, false);
                     if (!_owner.Admitted(cut, cancellation)) break;
                     bool written;
                     try
@@ -1402,7 +1399,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     {
                         if (_operationFault == null) ObserveUnavailable(thrown);
                         ThrowCleanup(thrown);
-                        return new EncodeSlice(EncodeStatus.Unavailable, _written, false);
+                        return new EncodeSlice(Latched(), _written, false);
                     }
                     //◆ An interval the writer did not take is not written: this slice stops with its
                     //◆  exact cumulative progress and a later cut writes that interval.
@@ -1434,6 +1431,24 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     native == null ? null : native.Call, native == null ? (int?)null : native.ErrorCode);
             }
 
+            //◆ What an ALREADY established session fault reports to a later caller, and nothing more. A
+            //◆  positive contradiction of the accepted frames stays the exact Failed it established; every
+            //◆  other cause says only that THIS session cannot resume, which Slice and Close make true of it
+            //◆  for good. No media verdict, no ending and no terminal is claimed here.
+            private EncodeStatus Latched()
+            {
+                return _operationFault.Status == EncodeStatus.Failed
+                    ? EncodeStatus.Failed : EncodeStatus.Unresumable;
+            }
+
+            //◆ That same established fault as this session's answer to an ending it cannot perform, carrying
+            //◆  the cause the session itself established and inventing none.
+            private EncodeOutcome LatchedEnding()
+            {
+                return new EncodeOutcome(Latched(), Path, _operationFault.Failure, _operationFault.NativeCall,
+                    _operationFault.NativeHResult);
+            }
+
             //◆ A fault or completed Finalize observation is not a clean ending. Release must positively
             //◆  return before Failed/Finalized/Abandoned is cached. Effects and ambiguous releases are never replayed.
             private object Close(bool finalize)
@@ -1457,7 +1472,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                         _operationFault == null ? null : _operationFault.NativeCall,
                         _operationFault == null ? (int?)null : _operationFault.NativeHResult);
                 }
-                if (_operationFault != null) return _operationFault;
+                if (_operationFault != null) return LatchedEnding();
                 if (_written < _timeline.Length)
                 {
                     _operationFault = new EncodeOutcome(EncodeStatus.Failed, Path, "finalize before every interval was written", null, null);
@@ -1472,7 +1487,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 catch (Exception failure)
                 {
                     ObserveUnavailable(failure);
-                    return _operationFault;
+                    return LatchedEnding();
                 }
                 Release();
                 return _ended = _finalizeObserved;
@@ -1942,7 +1957,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     return Composed.Unavailable;
                 }
                 string digest;
-                using (var hash = new SHA256Managed()) digest = Hex(hash.ComputeHash(buffer));
+                using (var hash = new SHA256Managed()) digest = HexText.Of(hash.ComputeHash(buffer));
                 if (!string.Equals(digest, content.Sha256, StringComparison.OrdinalIgnoreCase))
                 {
                     failure = "the frame file's own bytes are not its accepted content binding";

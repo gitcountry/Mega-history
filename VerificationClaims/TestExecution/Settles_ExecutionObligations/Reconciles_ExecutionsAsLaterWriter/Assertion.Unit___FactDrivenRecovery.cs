@@ -99,8 +99,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal("the published output's own bytes are invalid", written.Reason);
         }
 
-        //◆ Count actual source read-port work; no per-frame genesis scan or whole-history payload
-        //◆ materialization.
         [Fact]
         public void ReconcileExecution_UsesOneFactFoldAndBoundedSelectedPayloadReads()
         {
@@ -609,8 +607,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(new[] { "publication:Configured/Verified" }, offers.Created[0].Appends);
         }
 
-        //◆ Release removes genuine holdings; discovered history or finished jobs cannot grow a retained-work
-        //◆ registry.
         [Fact]
         public void ReadRetainedBindings_ListsOnlyActualUnclosedNativeCourses()
         {
@@ -629,8 +625,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Empty(recovery.ReadRetainedBindings());
         }
 
-        //◆ Retire observes each actual course Close; a lapsed wait or cancellation cannot clear held native custody.
-        //◆ The returned ReconcileAnswer discloses unfinished ownership while an independently healthy course can close.
         [Fact]
         public void Retire_DisclosesEveryUnclosedCourseWithoutClearingTimedOutNativeCustody()
         {
@@ -724,8 +718,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(1, course.Closes);
         }
 
-        //◆ The course's own refusal to open is this operation's answer of the same name, and the course it
-        //◆  already retained stays retained and disclosed so Retire still closes it.
         [Fact]
         public void ReconcileExecution_ReportsTheCoursesOwnOpenStanding_AndKeepsTheRetainedCustody()
         {
@@ -754,7 +746,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             }
         }
 
-        //◆ A request this component refuses takes no course at all, so nothing is retained and nothing opened.
         [Fact]
         public void ReconcileExecution_RefusesAForeignOrIncompleteRequest_AndTakesNoCourse()
         {
@@ -816,9 +807,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(new[] { "exec-01", "exec-02" }, Executions(recovery.ReadRetainedBindings()));
         }
 
-        //◆ The canonical course is read back from custody after Retain, because Retain is void and the first
-        //◆  caller for an execution wins. An exact retry reuses that one course; a foreign activation of the
-        //◆  same execution takes none and is told the execution is Busy.
         [Fact]
         public void ReconcileExecution_ReusesTheCanonicalCourse_AndRefusesAForeignActivationOfTheSameExecution()
         {
@@ -842,7 +830,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(new[] { "exec-01" }, Executions(recovery.ReadRetainedBindings()));
         }
 
-        //◆ A factory that hands back no usable course leaves nothing retained and is reported Unavailable.
         [Fact]
         public void ReconcileExecution_AnswersUnavailable_WhenNoUsableCourseIsConstructed()
         {
@@ -857,9 +844,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Empty(recovery.ReadRetainedBindings());
         }
 
-        //◆ One forward fold over the accepted evidence prefix forms exactly the closed capture's jobs through
-        //◆  the received union and appends each once, before the remaining recovery stages stay owed.
-        //◆ This proves rebuilt durable jobs only, and the course stays retained.
         [Fact]
         public void ReconcileExecution_RebuildsEachClosedCaptureJobOnce_FromOneForwardEvidenceFold()
         {
@@ -887,8 +871,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(ReconcileStatus.Settled, recovery.Retire(Healthy(), CancellationToken.None).Status);
         }
 
-        //◇ An exact retry must converge on the same durable jobs: a job the accepted prefix already holds is
-        //◇ never appended a second time, and the record's own Existing answer counts as committed.
         [Fact]
         public void ReconcileExecution_AppendsOnlyTheJobsItsAcceptedPrefixDoesNotAlreadyHold()
         {
@@ -910,8 +892,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(new[] { "job-2", "job-2" }, offers.Created[0].DefinedJobs);
         }
 
-        //◆ Zero windows, an unclosed capture, a capture naming a window this fold never read, and an
-        //◆  unestablished union each form no job at all. None of them is an empty healthy completed job set.
         [Fact]
         public void ReconcileExecution_FormsNoJob_ForZeroUnclosedPartialOrUnestablishedCapture()
         {
@@ -971,8 +951,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(new[] { ReconcilePending.CleanupOwed }, retirement.Pending);
         }
 
-        //◆ A cursor whose own close is not observed Retired keeps its course retained however the streams
-        //◆  answered, refuses a competing read of that same course, and clears only on an actual later Retired.
         //◇ A scripted Owed close is a controlled cursor, not an operating-system stall: this discriminates what
         //◇ this custody does with an unobserved close, never that a native close can hang.
         [Fact]
@@ -1039,8 +1017,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(ReconcileStatus.Settled, recovery.Retire(Healthy(), CancellationToken.None).Status);
         }
 
-        //◆ Retirement admits no further recovery pass, so a later pass of a still-retained course opens nothing
-        //◆  native at all: no second course open, no source read and no cursor.
         //◇ Admission is checked before the native open, not merely before the cursor, because the course open
         //◇ is itself native work that retirement must already have shut out.
         [Fact]
@@ -1074,8 +1050,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(0, course.DefinedJobs.Count);
         }
 
-        //◆ The record refuses a second open of a course it already opened, so a repeated pass of the same
-        //◆  course resumes the open it accepted once instead of asking for another.
         //◇ This is the real-box rule: ExecutionFactRecord.Acquire answers Refused/Invalid while its own state
         //◇ says Opened, so a per-pass open would make every retry fail against a real record.
         [Fact]
@@ -1102,9 +1076,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(ReconcileStatus.Settled, recovery.Retire(Healthy(), CancellationToken.None).Status);
         }
 
-        //◆ The real open always answers a null evidence prefix, so the pair is discovered from the record's own
-        //◆  source read. An established read with no evidence prefix is lazy absence and forms no job; a source
-        //◆  read that is not Read is answered as itself.
         [Fact]
         public void ReconcileExecution_DiscoversThePrefixPairFromTheSourceRead_NotFromTheOpenAnswer()
         {
@@ -1138,8 +1109,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(ReconcileStatus.Settled, recovery.Retire(Healthy(), CancellationToken.None).Status);
         }
 
-        //◆ A cursor this course still owes a close for refuses the next pass before any native work, so no second
-        //◆  cursor is ever opened on it and the owed one stays the only one.
         //◇ The earlier guard read the pass flag alone, so a later pass passed admission, opened a second real
         //◇ cursor, could not be given it, and answered Unavailable after orphan-closing it. The refusal has to
         //◇ come before that open, which is what this case discriminates.
@@ -1175,10 +1144,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Empty(recovery.ReadRetainedBindings());
         }
 
-        //◆ Retirement closed admission, so a never-seen execution gains no custody at all: the course its pass
-        //◆  constructed is not retained and never appears as unclosed native work.
-        //◇ Retain itself refuses inside the same gate as the add, so a retirement running beside a late caller
-        //◇ cannot leave one newly held course behind it.
         [Fact]
         public void ReconcileExecution_RetainsNoNewCourse_ForAnUnseenExecutionAfterRetirement()
         {
@@ -1532,6 +1497,107 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Contains("native tail", again.Reason);
         }
 
+        //◆ One attempt of this execution whose own session ENDED with nothing of it retained frees this course's
+        //◆  one attempt slot, so the next job of the SAME execution is encoded and published on that very pass
+        //◆  instead of waiting for a slot that is never given back. Nothing terminal is recorded for the ended
+        //◆  attempt's job: it has no completion, no artifact and no absence, and stays Pending.
+        //◆ A later pass asks that job again under the SAME attempt key and the SAME scratch locator, because
+        //◆  both are pure derivations of this binding, this job and this worker process rather than values the
+        //◆  released slot was holding. Dropping the slot is a reservation given back, never an observation lost.
+        //◇ The retention control is ReusesItsOwnAttemptAndScratch_WhileThatAttemptMayStillBeActing above: it
+        //◇ answers NativeTail on the same arrangement and the sibling job is never asked at all, so this pair
+        //◇ discriminates the one released reason from every reason that keeps the slot.
+        //◇ This home's record read is a static script, so the sibling's own accepted completion is not folded
+        //◇ back on the later pass and it is asked again there. That convergence is the real record's claim, in
+        //◇ Assertion.Box___RecordedWorkRecovery; nothing here states it.
+        [Fact]
+        public void ReconcileExecution_AdmitsTheSiblingJobInTheSamePass_WhenTheFirstAttemptsSessionEndedWithNothingRetained()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var video = new ScriptedVideo();
+            var files = new ScriptedWorkFiles();
+            var union = new ScriptedWindowUnion();
+            union.ScriptJobs(Jobs("job-1", "job-2"));
+            //◆ The shape the real producer answers only where it ended its own native session, established its
+            //◆  scratch absence, handed its exclusion hold back and freed its own slot: Pending, no verified
+            //◆  output, no irrecoverable cause, and an established removal of that attempt's own scratch.
+            video.ScriptEncodeFor("job-1", new VideoProcessingAnswer(VideoProcessingStatus.Pending, null,
+                VideoPendingReason.AttemptEnded, null, CleanupOutcome.Removed));
+            video.ScriptEncode(ScriptedVideo.Verified("C:\\data\\exec-01\\.video-scratch\\job-2-a.mp4",
+                new ContentBinding(2048, "sha-256-of-the-sibling-output")));
+            Settling(read);
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, union,
+                new ScriptedOutcomePolicy(), Assessed(), video, files);
+            ExecutionBinding binding = Binding("exec-01", "activation-01");
+            ReconcileAnswer owed = recovery.ReconcileExecution(Request(binding), CancellationToken.None);
+
+            //◆ Both jobs of this ONE execution reached the media surface on that one pass, in their own order.
+            Assert.True(video.Encodes.Count == 2, "the sibling job of this same execution was not asked on the"
+                + " pass that ended the first attempt: " + video.Encodes.Count + " encode(s), the pass answered "
+                + owed.Status + " with \"" + owed.Reason + "\"");
+            Assert.Equal("job-1", video.Encodes[0].Job.JobId);
+            Assert.Equal("job-2", video.Encodes[1].Job.JobId);
+            //◆ Exactly the sibling's two facts were appended, artifact before completion, and NOTHING of the
+            //◆  ended attempt's own job: no completion, no artifact and no absence name it anywhere.
+            Assert.Equal(new[] { "artifact:videos/job-2-" + video.Encodes[1].AttemptId + ".mp4",
+                "progress:job-2/Completed" }, offers.Created[0].Appends);
+            JobProgress completed = Assert.Single(offers.Created[0].Progress);
+            Assert.Equal("job-2", completed.JobId);
+            Assert.Equal(JobStanding.Completed, completed.Standing);
+            //◆ The job whose attempt ended is still Pending: this pass proposed no standing for it at all.
+            Assert.Equal(ReconcileStatus.Pending, owed.Status);
+            Assert.True(owed.NativeCustodyOwed);
+
+            //◆ The later pass asks that same job again under the same rederived key and locator.
+            recovery.ReconcileExecution(Request(binding), CancellationToken.None);
+            Assert.Equal("job-1", video.Encodes[2].Job.JobId);
+            Assert.Equal(video.Encodes[0].AttemptId, video.Encodes[2].AttemptId);
+            Assert.Equal(video.Encodes[0].ScratchLocator, video.Encodes[2].ScratchLocator);
+        }
+
+        //◆ An attempt whose own session ended but whose scratch removal was NOT confirmed still holds this
+        //◆  course's one attempt slot: a file may still stand under that attempt's own locator, so the next job
+        //◆  of this SAME execution is not started beside it on this pass and nothing is appended for either.
+        //◇ R6 as a witnessed limit rather than a promise in prose: this is the shape the real producer answers
+        //◇ where Disposed downgrades an unconfirmed removal of that attempt's own scratch to Unknown, and it is
+        //◇ the one reachable same-execution sibling stall.
+        //◇ The released reason is the Fact above, on this same arrangement with only this one answer changed,
+        //◇ so the pair discriminates the single reason that gives the slot back from the ones that keep it.
+        [Fact]
+        public void ReconcileExecution_KeepsTheAttemptSlotAndTheSiblingWaits_WhenItsScratchRemovalIsUnconfirmed()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var video = new ScriptedVideo();
+            var files = new ScriptedWorkFiles();
+            var union = new ScriptedWindowUnion();
+            union.ScriptJobs(Jobs("job-1", "job-2"));
+            //◆ The shape the real producer answers where it ended its own native session but could not establish
+            //◆  that its scratch is gone: Pending, no verified output, no irrecoverable cause, and an UNCONFIRMED
+            //◆  removal, which is exactly why its reason is Unknown here instead of the ended one.
+            video.ScriptEncodeFor("job-1", new VideoProcessingAnswer(VideoProcessingStatus.Pending, null,
+                VideoPendingReason.Unknown, null, CleanupOutcome.RemovalUnconfirmed));
+            video.ScriptEncode(ScriptedVideo.Verified("C:\\data\\exec-01\\.video-scratch\\job-2-a.mp4",
+                new ContentBinding(2048, "sha-256-of-the-sibling-output")));
+            Settling(read);
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, union,
+                new ScriptedOutcomePolicy(), Assessed(), video, files);
+            ExecutionBinding binding = Binding("exec-01", "activation-01");
+            ReconcileAnswer kept = recovery.ReconcileExecution(Request(binding), CancellationToken.None);
+
+            //◆ Only the job whose attempt holds the slot reached the media surface. Its sibling, scripted to
+            //◆  encode and publish successfully, was never asked at all on this pass.
+            Assert.True(video.Encodes.Count == 1, "the unconfirmed scratch removal did not keep this course's"
+                + " attempt slot: " + video.Encodes.Count + " encode(s), the pass answered " + kept.Status
+                + " with \"" + kept.Reason + "\"");
+            Assert.Equal("job-1", video.Encodes[0].Job.JobId);
+            //◆ Nothing was appended for either job: no completion, no artifact and no absence.
+            Assert.Empty(offers.Created[0].Appends);
+            Assert.Empty(offers.Created[0].Progress);
+            Assert.Empty(offers.Created[0].Artifacts);
+        }
+
         //◆ Without this worker's own established process identity no attempt is named or started: no identity is
         //◆  guessed, matched by name, or inherited from the dead owner whose job this record holds.
         [Fact]
@@ -1789,11 +1855,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Empty(offers.Created[0].Appends);
         }
 
-        //◆ Whole-execution frame cleanup happens in retirement only, and only once both dependent native owners
-        //◆  have actually retired. An owed encoder retirement sweeps nothing at all.
-        //◆ With both retired, ONE forward walk of this execution's own accepted evidence builds the exact
-        //◆  promised membership — every accepted window's frames plus every retained still's frame, each once —
-        //◆  and that is what the pool is told to retain.
         [Fact]
         public void Retire_SweepsNothingWithoutItsPrerequisites_ThenTheExactPromisedMembership()
         {
@@ -2193,9 +2254,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Single(video.Encodes);
 
             var artifactRow = new RecordedEvidence(5, EvidenceFactKind.QualifiedArtifact, null, null, null,
-                null, null, null, null, artifact, null, null);
+                null, null, null, null, artifact, null);
             var completionRow = new RecordedEvidence(6, EvidenceFactKind.JobProgress, null, null, null,
-                null, null, null, completed, null, null, null);
+                null, null, null, completed, null, null);
             Settling(read, JobRow(4, next), artifactRow, completionRow);
             recovery.ReconcileExecution(request, CancellationToken.None);
 
@@ -2768,7 +2829,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 ObservedEffect.None, TerminalDeliveryStanding.None, participant.Role, participant, null,
                 Finding(8000000L), null, null, OwnClosureScope.None, null, null, 1L);
             return new RecordedCommand(sequence, CommandFactKind.Lifecycle, null, null, fact, null, null, null,
-                null, null, null, null);
+                null, null, null);
         }
 
         //◆ One Commands row carrying an actual authored fact verbatim, so a convergence case folds back exactly
@@ -2776,7 +2837,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         private static RecordedCommand LifecycleRow(long sequence, LifecycleFact fact)
         {
             return new RecordedCommand(sequence, CommandFactKind.Lifecycle, null, null, fact, null, null, null,
-                null, null, null, null);
+                null, null, null);
         }
 
         //◆ One reading in the HOST reader's own clock domain, deliberately not this worker's, so a case can
@@ -3016,7 +3077,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 "profile-digest", null, null, false, null, ImmutableArray<FrameReference>.Empty,
                 ImmutableArray<MissingExtent>.Empty);
             return new RecordedEvidence(sequence, EvidenceFactKind.Window, null, window, null, null, null, null,
-                null, null, null, null);
+                null, null, null);
         }
 
         //◆ One accepted window with its own promised frames, which is what makes a reclamation decidable: an
@@ -3029,7 +3090,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 null, null, false, null, ImmutableArray.Create(frames),
                 ImmutableArray<MissingExtent>.Empty);
             return new RecordedEvidence(sequence, EvidenceFactKind.Window, null, window, null, null, null, null,
-                null, null, null, null);
+                null, null, null);
         }
 
         private static RecordedEvidence CaptureClosedRow(long sequence, ImmutableArray<string> windowIds)
@@ -3037,13 +3098,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var closed = new CaptureClosure("capture-01", 1, null, CaptureClosureReason.Ended, windowIds,
                 ImmutableArray<string>.Empty, ImmutableArray<string>.Empty);
             return new RecordedEvidence(sequence, EvidenceFactKind.CaptureClosed, closed, null, null, null, null,
-                null, null, null, null, null);
+                null, null, null, null);
         }
 
         private static RecordedEvidence GapRow(long sequence, GapFact gap)
         {
             return new RecordedEvidence(sequence, EvidenceFactKind.Gap, null, null, null, null, gap, null,
-                null, null, null, null);
+                null, null, null);
         }
 
         //◆ One real gap row of its own named shape, independent of any encoder selection: no field this case
@@ -3072,7 +3133,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         private static RecordedEvidence JobRow(long sequence, VideoJob job)
         {
             return new RecordedEvidence(sequence, EvidenceFactKind.Job, null, null, null, null, null, job,
-                null, null, null, null);
+                null, null, null);
         }
 
         private static VideoJob Job(string jobId)
@@ -3199,7 +3260,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var progress = new JobProgress(jobId, attemptId, standing, null, null, "its own original reason",
                 output, null);
             return new RecordedEvidence(sequence, EvidenceFactKind.JobProgress, null, null, null, null, null, null,
-                progress, null, null, null);
+                progress, null, null);
         }
 
         //◆ One session-diagnostics row of this execution's own Evidence prefix, carrying that observer's own
@@ -3211,7 +3272,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var seen = new UnassignedDiagnostics(identity, Session("session-1", 1),
                 ImmutableArray.Create(held), DiagnosticsCollection.Observed, diagnostics, 0, 0, true, 1, null);
             return new RecordedEvidence(sequence, EvidenceFactKind.SessionDiagnostics, null, null, null, null,
-                null, null, null, null, null, null, seen);
+                null, null, null, null, null, seen);
         }
 
         //◆ One observed input absence this execution's prefix already records, so a frame it names is no longer
@@ -3221,7 +3282,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var absence = new InputAbsence(frameId, "frames/" + frameId + ".jpg", jobId, Disposition.Absent,
                 "removed after its own accepted completion", null);
             return new RecordedEvidence(sequence, EvidenceFactKind.InputAbsence, null, null, null, null, null,
-                null, null, null, absence, null);
+                null, null, null, absence);
         }
 
         //◆ One qualified artifact row of this execution's own Evidence prefix, under its own admitted rule and
@@ -3232,7 +3293,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var artifact = new QualifiedArtifact(artifactId, jobId, null, representation, ruleId, relativePath,
                 PublishedBytes(), "source-digest", null);
             return new RecordedEvidence(sequence, EvidenceFactKind.QualifiedArtifact, null, null, null, null, null,
-                null, null, artifact, null, null);
+                null, null, artifact, null);
         }
 
         //◆ One recorded recording closure of this execution's own Commands prefix, as its own producer or an
@@ -3241,7 +3302,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         {
             var closure = new RecordingClosure(identity, new TerminalBasis(BasisKind.Lifecycle, "cause-1"), null);
             return new RecordedCommand(sequence, CommandFactKind.RecordingClosed, null, null, null, null, closure,
-                null, null, null, null, null);
+                null, null, null, null);
         }
 
         //◆ The ONE coherent prior world a lost configured-rename reply actually leaves behind, stated across
@@ -3298,7 +3359,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         {
             var still = new StillFact(stillId, null, null, Frame(frameId));
             return new RecordedEvidence(sequence, EvidenceFactKind.Still, null, null, still, null, null, null,
-                null, null, null, null);
+                null, null, null);
         }
 
         private static RecordedCommand FinalizedRow(long sequence, string identity)
@@ -3306,7 +3367,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var finalized = new FinalizedFact(identity, new TerminalBasis(BasisKind.Lifecycle, "cause-1"), null,
                 EvidenceCompleteness.Complete, ObservedEffect.Unknown, null);
             return new RecordedCommand(sequence, CommandFactKind.Finalized, null, null, null, null, null, null,
-                null, finalized, null, null);
+                finalized, null, null);
         }
 
         private static RecordedCommand PublicationRow(long sequence, PublicationScope scope,
@@ -3315,7 +3376,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var publication = new PublicationFact("recovered-published-exec-01", null, null, scope, Destination,
                 standing, "its own recorded standing", null);
             return new RecordedCommand(sequence, CommandFactKind.Publication, null, null, null, null, null, null,
-                null, null, publication, null);
+                null, publication, null);
         }
 
         private static FrameReference Frame(string frameId)
@@ -3345,7 +3406,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         {
             CommandFactKind kind = fact.Stage == CommandStage.Uncertain ? CommandFactKind.Uncertainty
                 : fact.Result != null ? CommandFactKind.Result : CommandFactKind.Admission;
-            return new RecordedCommand(sequence, kind, null, fact, null, null, null, null, null, null, null, null);
+            return new RecordedCommand(sequence, kind, null, fact, null, null, null, null, null, null, null);
         }
 
         //◆ One recorded lifecycle row, naming a command or naming none, with the terminal latched on it where
@@ -3357,7 +3418,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 BoundaryObservationKind.None, ObservedEffect.None, TerminalDeliveryStanding.None, null, null,
                 named, null, null, null, OwnClosureScope.None, null, null, 1L);
             return new RecordedCommand(sequence, CommandFactKind.Lifecycle, null, null, fact, terminal, null, null,
-                null, null, null, null);
+                null, null, null);
         }
 
         //◆ One accepted terminal of this execution, elected FROM the cause it names. A real terminal's basis

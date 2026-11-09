@@ -76,9 +76,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
                     var files = new RecordFiles(arrangement.Clock);
                     MonotonicCut cut = arrangement.Cut();
-                    IRecordFile file;
                     FileOpenAnswer opened = files.OpenRead(arrangement.Root, arrangement.Binding,
-                        RecordStream.Commands, excludeWriters, cut, CancellationToken.None, out file);
+                        RecordStream.Commands, excludeWriters, cut, CancellationToken.None, out IRecordFile file);
                     Assert.Equal(FileIoStanding.Completed, opened.Standing);
                     ReaderCloseAnswer concurrent = null;
                     ReaderCloseAnswer retired;

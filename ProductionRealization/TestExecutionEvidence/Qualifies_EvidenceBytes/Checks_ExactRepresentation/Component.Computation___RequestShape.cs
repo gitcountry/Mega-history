@@ -1,7 +1,6 @@
 //◆ Checks byte ceiling, dimensions and binding before reading.
 //◆ Best-known arts: validate at boundary; bounded resource admission.
 //◇ Minimal sufficiency: rejects unsupported shapes early; no configurable validation engine.
-using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 using Mega.SharedPrimitives.Binds_ContentBytes;
 
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation

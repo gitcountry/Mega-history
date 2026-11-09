@@ -6,7 +6,6 @@ using System.Collections.Immutable;
 using System.IO;
 using System.Threading;
 using Mega.SharedPrimitives.Binds_ContentBytes;
-using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
@@ -1002,9 +1001,8 @@ namespace Mega.Tests.CooperationGuarantees
             Assert.True(sources.Status == RecordReadStatus.Read,
                 "the record's own source read answered " + sources.Status + "/" + sources.Fault);
             if (sources.Evidence == null) return new VideoJob[0];
-            IEvidenceFactReader reader;
-            RecordReadStatus opened = facts.Read.OpenEvidence(course.Root, sources.Evidence, out reader, out _, out _,
-                course.Cut(), CancellationToken.None);
+            RecordReadStatus opened = facts.Read.OpenEvidence(course.Root, sources.Evidence,
+                out IEvidenceFactReader reader, out _, out _, course.Cut(), CancellationToken.None);
             Assert.True(opened == RecordReadStatus.Read, "the record's evidence reader answered " + opened);
             var found = new VideoJob[sources.Evidence.LastSequence + 1];
             int held = 0;
@@ -1069,9 +1067,8 @@ namespace Mega.Tests.CooperationGuarantees
                 CancellationToken.None);
             Assert.True(sources.Status == RecordReadStatus.Read,
                 "the record's own source read answered " + sources.Status + "/" + sources.Fault);
-            ICommandFactReader reader;
-            RecordReadStatus opened = facts.Read.OpenCommands(course.Root, sources.Commands, out reader,
-                course.Cut(), CancellationToken.None);
+            RecordReadStatus opened = facts.Read.OpenCommands(course.Root, sources.Commands,
+                out ICommandFactReader reader, course.Cut(), CancellationToken.None);
             Assert.True(opened == RecordReadStatus.Read, "the record's commands reader answered " + opened);
             try
             {
@@ -1105,9 +1102,8 @@ namespace Mega.Tests.CooperationGuarantees
             Assert.True(sources.Status == RecordReadStatus.Read,
                 "the record's own source read answered " + sources.Status + "/" + sources.Fault);
             if (sources.Evidence == null) return rows;
-            IEvidenceFactReader reader;
-            RecordReadStatus opened = facts.Read.OpenEvidence(course.Root, sources.Evidence, out reader, out _, out _,
-                course.Cut(), CancellationToken.None);
+            RecordReadStatus opened = facts.Read.OpenEvidence(course.Root, sources.Evidence,
+                out IEvidenceFactReader reader, out _, out _, course.Cut(), CancellationToken.None);
             Assert.True(opened == RecordReadStatus.Read, "the record's evidence reader answered " + opened);
             try
             {

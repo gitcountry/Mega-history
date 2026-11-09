@@ -65,12 +65,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             lock (_gate) return _retires.ToArray();
         }
 
-        //◆ per Retire call: its cut not lapsed and its caller not withdrawn when it arrived.
-        internal bool[] LiveAtRetire()
-        {
-            lock (_gate) return _live.ToArray();
-        }
-
         public RetireOwnedResult Retire(RetireOwnedRequest request, CancellationToken cancellation)
         {
             bool live = request.Cut.End(_clock.GetElapsedTime(request.Cut.EntryTimestamp), cancellation.IsCancellationRequested) == CutEnd.None;
