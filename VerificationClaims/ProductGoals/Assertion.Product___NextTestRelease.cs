@@ -258,9 +258,10 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       Owed Product proof of channel loss while the real native ending store call holds the lifecycle
-        //◆               slot. Requires exact runner alive, strict loss/ending observation, honest Undeliverable and
-        //◆               unknown facts, then a healthy same-runner successor after release.
+        //◆   Owns:       Owed Product proof of channel loss while the real native ending store call holds the
+        //◆               lifecycle slot and the exact runner remains alive. It requires strict post-break and
+        //◆               pre-release UTC brackets, honest Undeliverable and unknown facts, then a healthy
+        //◆               same-runner successor after release.
         //◆   Excludes:   The adjacent native loss tests or the controlled lifecycle-held append alone. The existing
         //◆               conflicting-open oplock cannot hold an append through the writer handle retained from
         //◆               activation.

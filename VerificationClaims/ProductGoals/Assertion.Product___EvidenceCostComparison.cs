@@ -198,9 +198,9 @@ namespace Mega.Tests.ProductGoals
             Assert.Contains(run.Answers[6], new[] { "Released: Failed", "Released: outcome unknown" });
             Assert.Equal("0", run.RunnerExit);
             //◆ Meaning:
-            //◆   From:       The actual release kick drains.
-            //◆   Warrants:   Its owned worker finished and exited on its own. No separate exit wait supplies this
-            //◆               witness.
+            //◆   From:       The release runner exits and the driver reports its Job drained.
+            //◆   Warrants:   The Job reached the driver alone without a separate worker-exit wait.
+            //◆   Excludes:   An independent worker identity or cause of its exit.
             Assert.True(run.Drained, run.Describe());
 
             Dictionary<string, string> read = runnerCase.CompleteEnvironment();
@@ -320,10 +320,9 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(run.Drained, run.Describe());
 
                 //◆ Meaning:
-                //◆   From:       The same host PID and birth are pinned alive before Dispose and positively observed
-                //◆               exited after it.
-                //◆   Warrants:   The observed exit belongs to Dispose's retire frame. Missing presence alone is
-                //◆               insufficient, and the deadline is not the exit cause.
+                //◆   From:       The live post-deadline sample and later pinned exit share the same PID and birth.
+                //◆   Warrants:   That same host was observed alive before Dispose and exited after it.
+                //◆   Excludes:   Cause of exit or an exit inferred from absence.
                 SlimMember hostSeen = OnlyHost(run, runnerCase.RuntimeImage);
                 string[] hostExit = HostExit(run);
                 Assert.Equal("exited", hostExit[3]);
