@@ -13,8 +13,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
         public CompletenessAssessment Assess(CompletenessFacts facts)
         {
             bool captureClosed = facts.CaptureClosed == true;
-            //◆ Invariant:    Only NoConfiguredCoverage establishes an empty optional obligation set. Resolved without
-            //◆               terms, Invalid, Incompatible and Unavailable leave policy coverage unknown.
+            //◆ Invariant:    NoConfiguredCoverage establishes absence without configured terms. Resolved terms
+            //◆               determine the optional obligation set, which may be empty. Missing or failed resolution
+            //◆               leaves policy coverage unknown.
             bool policyKnown = facts.Policy != null && (facts.Policy.Kind == FrozenPolicyKind.NoConfiguredCoverage
                 || (facts.Policy.Kind == FrozenPolicyKind.Resolved && facts.Policy.Terms != null));
             ImmutableArray<EvidenceObligation> obligations = policyKnown && facts.Policy.Terms != null
