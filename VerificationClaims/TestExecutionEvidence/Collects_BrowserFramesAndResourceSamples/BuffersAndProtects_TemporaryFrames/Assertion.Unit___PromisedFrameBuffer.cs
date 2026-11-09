@@ -559,8 +559,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ Scope:        Selection clipped by a standing extent before retirement and stable final membership after
-        //◆               retirement.
+        //◆ Scope:        A promise preserves a frame across protection release. A new window still borrows only its
+        //◆               covered frames until retirement.
         [Fact]
         public void Select_BorrowsOnlyProtectedCoverageThenStabilisesAfterActualRetirement()
         {
@@ -576,6 +576,17 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 for (long sequence = 1L; sequence <= 5L; sequence++)
                     Assert.Equal(SinkAnswer.Accepted,
                         sink.Offer(arrangement.Frame(sequence, sequence, sequence * 1000L, 40)));
+                CommandReference earlier = arrangement.Command("adm-earlier");
+                Assert.Equal(ProtectionStanding.Protected,
+                    protection.Protect(earlier, arrangement.Protection(1000L, 500L)).Standing);
+                WindowFrames first = windows.Select(arrangement.Window(1000L, 1000L), 5L, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(ProtectionStanding.Selected, first.Standing);
+                Assert.Equal(1L, Assert.Single(first.Frames).Sequence);
+                Assert.Equal(ProtectionStanding.Protected, protection.MarkPromised(first.Frames).Standing);
+                Assert.Equal(ProtectionStanding.Selected,
+                    protection.EndProtection(earlier, ProtectionStanding.Selected).Standing);
+
                 Assert.Equal(ProtectionStanding.Protected,
                     protection.Protect(arrangement.Command("adm-1"), arrangement.Protection(2000L, 1000L))
                         .Standing);
