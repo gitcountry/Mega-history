@@ -373,10 +373,10 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◇ Reason:
-        //◇   Choice:     Use multiple quiet pages and a positive idle bound.
-        //◇   Because:    Restarting inactivity at every incomplete page would prevent the bounded exit. Missing
-        //◇               Commands on these folders is healthy absence, not owed work.
+        //◆ Scope:
+        //◆   Owns:       Normal single-process exit 0 with four quiet folders and a positive 500 ms idle argument.
+        //◆   Excludes:   Multiple traversal pages or measured inactivity. The retired one-item override is ignored.
+        //◆               The fixed 64-item dispatch window can hold all four folders.
         [Fact]
         public void SharedWorker_IdlesOutAfterAPositiveInactivityBound_WhenItsQuietRootNeedsSeveralTraversalPages()
         {
