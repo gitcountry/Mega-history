@@ -44,6 +44,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         FactWriteAnswer RecordPublication(PublicationFact publication,
             MonotonicCut cut,
             CancellationToken cancellation);
+        //◆ Precondition: Commands and optional Evidence belong to one accepted original binding, including the same
+        //◆               origin root.
         //◆ Invariant:    Copy exactly the accepted [0, End) pair under the caller-owned stage and validate the result
         //◆               there. Preserve original Binding, SourceId, End, LastSequence and ChainDigest. A newer tail is
         //◆               excluded and a valid older accepted prefix remains eligible. Absent Evidence creates no file.

@@ -11,6 +11,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         //◆ Invariant:    Only flushed bytes are acknowledged. Exact canonical retries converge, changed payloads
         //◆               conflict and admitted I/O may answer Uncertain.
         FactWriteAnswer Activate(ActivationSnapshot activation, MonotonicCut cut, CancellationToken cancellation);
+        //◆ Precondition: An authored admission requires a live course whose Commands stream uses the current write
+        //◆               format.
         CommandWriteAnswer Admit(CommandAdmission command, MonotonicCut cut, CancellationToken cancellation);
         //◆ Invariant:    A result and its first terminal latch commit together. The terminal's Command basis names this
         //◆               admission identity.
