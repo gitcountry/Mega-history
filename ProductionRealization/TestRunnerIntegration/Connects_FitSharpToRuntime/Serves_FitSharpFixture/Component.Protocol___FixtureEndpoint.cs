@@ -109,10 +109,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         }
 
         //◆ Duty:
-        //◆   When:       A decoded activation answer is Uncertain, Unavailable or Expired.
+        //◆   When:       A decoded activation answer is Uncertain, Unavailable, Expired or
+        //◆               PredecessorWriterBusy.
         //◆   Actor:      Fixture endpoint.
         //◆   Do:         Pause and re-ask the same activation only while the original cut and token allow it. Lost,
-        //◆               malformed, Undelivered and refused replies are never retried.
+        //◆               malformed, Undelivered and refused replies are never retried, and PredecessorUnsettled
+        //◆               refuses at once.
         //◆ Duty:
         //◆   When:       With an older predecessor held, the last exchange of a sent Activate is unknown and names no
         //◆               binding.
@@ -138,6 +140,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             bool olderHeld = predecessor.Standing != PredecessorStanding.None && !string.Equals(predecessor.InvocationId, request.InvocationId, StringComparison.Ordinal);
             bool asked = false;
             bool decided = false;
+            //◆ Invariant:    True while the last valid answer of this exchange was the predecessor's held
+            //◆               origin writer.
+            bool writerBusy = false;
             var activation = new RunActivationRequest(request.InvocationId, request.ExternalReferences, seconds >= 0,
                 seconds >= 0 ? new TimeSpan(seconds * TimeSpan.TicksPerSecond) : TimeSpan.Zero, soft >= 0, soft >= 0 ? (int)soft : 0,
                 _runner, predecessor, cut);
@@ -151,6 +156,16 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 CutEnd ended = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
                 if (ended == CutEnd.Expired)
                 {
+                    //◆ Meaning:
+                    //◆   From:       An expired cut whose last valid answer was the held origin writer.
+                    //◆   Warrants:   The runner receives the unsettled-predecessor refusal in the exact words
+                    //◆               the one-shot arm uses.
+                    if (writerBusy)
+                    {
+                        named = null;
+                        return new ScriptActivateAnswer(ScriptActivateStatus.PredecessorUnsettled, null,
+                            "the runner's earlier execution is not settled");
+                    }
                     outcome = ScriptActivateStatus.Expired;
                     message = "the activation budget ended";
                     break;
@@ -187,6 +202,32 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                         named = null;
                         return new ScriptActivateAnswer(ScriptActivateStatus.PredecessorUnsettled, null, "the runner's earlier execution is not settled");
                     }
+                    //◆ Precondition: Decide this reply before any supplied binding reaches the gate. The shape
+                    //◆               permits no binding, policy or refusal, and one that carries any of them
+                    //◆               fails closed rather than being read as a wait.
+                    //◆ Duty:
+                    //◆   Actor:      Fixture endpoint.
+                    //◆   Do:         Leave the older gate exactly as it stands, then pause on the original
+                    //◆               activation cut and send the same invocation and payload again under a new
+                    //◆               correlation id.
+                    //◇ Reason:
+                    //◇   Choice:     Mark this exchange decided.
+                    //◇   Because:    A known busy reply is then never counted as a lost activation, while a
+                    //◇               later transport loss keeps its own uncertainty handling.
+                    if (answer.Status == RunActivationStatus.PredecessorWriterBusy)
+                    {
+                        if (answer.Binding != null || answer.Policy.HasValue
+                            || answer.Refusal != RefusalExplanation.None)
+                        {
+                            outcome = ScriptActivateStatus.Failed;
+                            message = "malformed predecessor-writer answer; the activation is unknown";
+                            break;
+                        }
+                        writerBusy = true;
+                        decided = true;
+                        _pause.Pause(cut, cancellation);
+                        continue;
+                    }
                     if (answer.Binding != null)
                     {
                         named = answer.Binding;
@@ -206,6 +247,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                     }
                     if (answer.Status == RunActivationStatus.Uncertain || answer.Status == RunActivationStatus.Unavailable || answer.Status == RunActivationStatus.Expired)
                     {
+                        //◆ Invariant:    A later valid answer of another shape clears the held-writer latch.
+                        writerBusy = false;
                         decided = true;
                         _pause.Pause(cut, cancellation);
                         continue;
