@@ -254,8 +254,17 @@ namespace Mega.Tests.ProductGoals
                 string length = new FileInfo(videoPath).Length.ToString(CultureInfo.InvariantCulture);
                 string requestedPath = Path.GetFullPath(videoPath);
 
-                JsonObject evidenceItemForIndex = EvidenceItem(sha256, length, executionId);
-                JsonObject evidenceItemForRequest = EvidenceItem(sha256, length, executionId);
+                const string role = "VideoOutput";
+                const string artifactId = "artifact-mp4";
+                const string representation = "Mp4";
+                const string qualificationRule = "mp4-mega-encoder-layout-v1";
+                var binding = new JsonObject
+                {
+                    ["root"] = new JsonObject { ["identity"] = work },
+                    ["executionId"] = executionId,
+                    ["activationId"] = activationId
+                };
+                var content = new JsonObject { ["length"] = length, ["sha256"] = sha256 };
 
                 JsonObject rowsWithIndex = new JsonObject
                 {
@@ -264,14 +273,26 @@ namespace Mega.Tests.ProductGoals
                     ["view"] = "rows",
                     ["request"] = new JsonObject
                     {
-                        ["binding"] = new JsonObject { ["executionId"] = executionId, ["activationId"] = activationId }
+                        ["binding"] = binding.DeepClone()
                     },
                     ["entryExit"] = 0,
                     ["answer"] = new JsonObject
                     {
+                        ["status"] = "Found",
                         ["timeline"] = new JsonArray(),
                         ["gaps"] = null,
-                        ["index"] = new JsonArray(new JsonObject { ["item"] = evidenceItemForIndex })
+                        ["index"] = new JsonArray(new JsonObject
+                        {
+                            ["role"] = role,
+                            ["identity"] = artifactId,
+                            ["artifact"] = new JsonObject
+                            {
+                                ["artifactId"] = artifactId,
+                                ["representation"] = representation,
+                                ["qualificationRule"] = qualificationRule,
+                                ["content"] = content.DeepClone()
+                            }
+                        })
                     }
                 };
                 JsonObject bytesExport = new JsonObject
@@ -281,23 +302,29 @@ namespace Mega.Tests.ProductGoals
                     ["view"] = "evidence",
                     ["request"] = new JsonObject
                     {
-                        ["binding"] = new JsonObject { ["executionId"] = executionId, ["activationId"] = activationId },
-                        ["item"] = evidenceItemForRequest,
-                        ["offset"] = "0"
+                        ["artifact"] = new JsonObject
+                        {
+                            ["binding"] = binding,
+                            ["role"] = role,
+                            ["identity"] = artifactId,
+                            ["representation"] = representation,
+                            ["qualificationRule"] = qualificationRule,
+                            ["content"] = content.DeepClone()
+                        },
+                        ["offset"] = "0",
+                        ["maximumBytes"] = length
                     },
                     ["entryExit"] = 0,
                     ["answer"] = new JsonObject
                     {
-                        ["status"] = "Bytes",
-                        ["sha256"] = sha256,
-                        ["bytes"] = new JsonObject { ["length"] = length, ["file"] = requestedPath }
-                    },
-                    ["output"] = new JsonObject
-                    {
-                        ["write"] = "Written",
-                        ["referenceMatched"] = true,
-                        ["wholeItemDigestMatched"] = true,
-                        ["requestedPath"] = requestedPath
+                        ["status"] = "Read",
+                        ["fault"] = "None",
+                        ["reason"] = null,
+                        ["content"] = content,
+                        ["offset"] = "0",
+                        ["byteCount"] = length,
+                        ["wholeDigestMatched"] = true,
+                        ["output"] = new JsonObject { ["requestedPath"] = requestedPath, ["writeStatus"] = "Written" }
                     }
                 };
 
@@ -308,7 +335,7 @@ namespace Mega.Tests.ProductGoals
                     executionId, activationId, new JsonArray(readRowsIndex, readBytes));
                 occurrence["evidence"] = new JsonArray(new JsonObject
                 {
-                    ["role"] = "video",
+                    ["role"] = role,
                     ["status"] = "Available",
                     ["readIndex"] = 1,
                     ["path"] = "video-evidence.mp4",
@@ -332,10 +359,6 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        private static JsonObject EvidenceItem(string sha256, string length, string executionId)
-        {
-            return new JsonObject { ["sha256"] = sha256, ["length"] = length, ["executionId"] = executionId };
-        }
 
         //◇ CiteReliedOnFact:
         //◇   Source:     ReviewRetrieval.Series.
@@ -584,18 +607,20 @@ namespace Mega.Tests.ProductGoals
                             ["binding"] = new JsonObject { ["executionId"] = "exec-ca2", ["activationId"] = "act-ca2" },
                             ["externalReferences"] = new JsonObject
                             {
-                                ["run"] = "ext-run-1", ["test"] = "Alpha", ["attempt"] = "ext-attempt-1"
+                                ["run"] = null, ["test"] = "Alpha", ["attempt"] = null
                             }
                         },
                         ["completeness"] = new JsonObject { ["completeness"] = "Unknown", ["items"] = new JsonArray() }
                     }
                 };
                 JsonObject overviewRead = WriteExportAndRead(work, "overview-ca2.json", overview);
+                JsonObject withoutExternalRunOrAttempt = Occurrence("c-alpha-v2", "Alpha", "profile-v2",
+                    "Passed", "1", "exec-ca2", "act-ca2", new JsonArray(overviewRead));
+                withoutExternalRunOrAttempt["externalRun"] = null;
+                withoutExternalRunOrAttempt["externalAttempt"] = null;
                 JsonObject currentManifest = Manifest(FullContext("run-current1", "2", "job-current"),
                     Occurrence("c-alpha-v1", "Alpha", "profile-v1", "Passed", "1", "exec-ca1", "act-ca1",
-                        new JsonArray()),
-                    Occurrence("c-alpha-v2", "Alpha", "profile-v2", "Passed", "1", "exec-ca2", "act-ca2",
-                        new JsonArray(overviewRead)));
+                        new JsonArray()), withoutExternalRunOrAttempt);
 
                 string priorManifestPath = Path.Combine(work, "prior-manifest.json");
                 string currentManifestPath = Path.Combine(work, "current-manifest.json");
@@ -637,6 +662,11 @@ namespace Mega.Tests.ProductGoals
                 }
 
                 JsonNode tampered = JsonNode.Parse(File.ReadAllText(currentFacts));
+                JsonObject withoutReferences = tampered["occurrences"][1].AsObject();
+                Assert.True(withoutReferences.ContainsKey("externalRun"));
+                Assert.Null(withoutReferences["externalRun"]);
+                Assert.True(withoutReferences.ContainsKey("externalAttempt"));
+                Assert.Null(withoutReferences["externalAttempt"]);
                 Assert.Null(tampered["occurrences"][0]["overview"]);
                 tampered["occurrences"][0]["overview"] = new JsonObject { ["final"] = true };
                 string tamperedPath = Path.Combine(work, "tampered-facts.json");
