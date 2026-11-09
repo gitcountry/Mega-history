@@ -1,14 +1,17 @@
-//◆ Keep a process alive until every native or running owner it constructed has actually retired.
+//◆ Scope:        Keeps the process alive until its constructed native and running owners retire.
 //◆ Best-known arts: structured resource lifetime; explicit shutdown.
 //◇ Minimal sufficiency: the process root joins concrete owners, not a generic retirement service.
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     internal interface IProcessExit
     {
-        //◆ No normal return while any owner is Owed; each bounded observation retains the original acting resource.
+        //◆ Invariant:    Each bounded observation retains the original acting resource. There is no normal return while
+        //◆               any owner remains Owed.
         void AwaitRetired();
 
-        //◆ True after independent owners finish when worker retirement established a failure.
+        //◇ Meaning:
+        //◇   From:       True after independent owners finish.
+        //◇   Warrants:   Worker retirement established a failure.
         bool AwaitWorkerRetirementFailure();
     }
 }
