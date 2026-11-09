@@ -2417,62 +2417,74 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         //◆ Scope:
         //◆   Covers:     Settle the exact prefix a worker leaves when it is lost between its accepted video artifact
-        //◆               and its own completion row: one durable Mp4 artifact for the job and no progress row for it
-        //◆               at all. A successor with its own process identity and no retained custody settles that job.
-        //◆   Excludes:   Native process loss, real encoding and a no-replace rename. The lost worker's pass is
-        //◆               arranged as the prefix it actually left behind, not executed here.
+        //◆               and its own completion row. A successor with its own process identity and no retained
+        //◆               custody must re-authenticate that same output and complete the job on it once.
+        //◆   Excludes:   Native process loss, real encoding, a real decode and a no-replace rename. The lost
+        //◆               attempt's pass is driven through the ordinary arm here, not interrupted.
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Script a successful encode and publication for the successor.
-        //◇   Because:    A deferred or refused media answer would hide the duplicate under an unrelated stop. The
-        //◇               prohibited second payload has to be able to happen for its absence to mean anything.
+        //◇   Choice:     Script a successful encode and publication for the successor as well.
+        //◇   Because:    The prohibited second payload has to be able to happen for its absence to mean anything. A
+        //◇               deferred or refused media answer would hide a re-encode under an unrelated stop.
         [Fact]
-        public void ReconcileExecution_RequestsNoSecondEncodeOrPublication_WhenTheLostArtifactStandsAlone()
+        public void ReconcileExecution_VerifiesAndCompletesTheStandingOutputOnce_WhenNoProgressStandsForItsJob()
         {
+            string lost;
+            QualifiedArtifact standing = PublishedByALostAttempt(4242, "a", out lost);
             var offers = new RecordCourseOffers();
             var read = new ScriptedRecordRead();
             var video = new ScriptedVideo();
             var files = new ScriptedWorkFiles();
             var host = new ScriptedHostObservation();
-            var successor = new ScriptedProcessRead();
             host.ScriptAdvancing();
-            successor.ScriptSelf(5151, new DateTimeOffset(2026, 11, 1, 13, 30, 0, TimeSpan.Zero));
+            //◆ Precondition: The successor must be able to publish if it wrongly chose to encode.
             video.ScriptEncode(ScriptedVideo.Verified(@"C:\data\exec-01\.video-scratch\job-1-b.mp4",
-                new ContentBinding(2048, "sha-256-of-the-encoded-output")));
-            Settling(read, ArtifactRow(4, StandingVideoArtifact, "job-1", "Mp4", VideoRules.Mp4V1RuleId,
-                "videos/job-1-attempt-of-the-lost-worker.mp4"));
+                new ContentBinding(4096, "sha-256-of-a-second-encode")));
+            video.ScriptAnswer(ScriptedVideo.Verified(@"C:\data\exec-01\videos\stands.mp4", standing.Content));
+            Settling(read, ArtifactRow(4, standing));
             IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
-                new ScriptedOutcomePolicy(), Assessed(), video, files, new ScriptedQualifier(), successor, host);
+                new ScriptedOutcomePolicy(), Assessed(), video, files, new ScriptedQualifier(), Successor(), host);
 
             Reached(recovery, Request(Binding("exec-01", "activation-01")));
 
-            //◆ BoundInference:
-            //◆   From:       A media request of this pass naming this job.
-            //◆   Warrants:   The successor positively reached this job's own media decision, so the observations
-            //◆               below are that boundary's outcome and not an earlier refusal or an unreached arm.
-            Assert.True(video.Encodes.Count + video.Verifications.Count > 0,
-                "this pass never reached its own job's media decision");
-            //◆ Invariant:    One accepted recording keeps one authoritative payload. A durable artifact of this job
-            //◆               and binding is the output to re-authenticate, never an input to encode again.
+            //◆ Invariant:    The pass re-authenticates the exact output that stands, at its own accepted path, under
+            //◆               this successor's own attempt. It never verifies under the lost attempt's key.
+            VideoVerificationRequest asked = Assert.Single(video.Verifications);
+            Assert.Equal("job-1", asked.Job.JobId);
+            Assert.Equal(standing.RelativePath, asked.OutputRelativePath);
+            Assert.False(string.IsNullOrEmpty(asked.AttemptId));
+            Assert.NotEqual(lost, asked.AttemptId);
+            //◆ Invariant:    One accepted recording keeps one authoritative payload: no second encode, no second
+            //◆               scratch and no second publication.
             Assert.Empty(video.Encodes);
-            Assert.Empty(files.PublishedOutputs);
             Assert.Empty(files.Scratches);
-            //◆ Invariant:    A resumed terminal names the payload that already stands. Minting a second artifact key
-            //◆               for the same recording is the same duplicate under another name.
-            for (int i = 0; i < offers.Created[0].Artifacts.Count; i++)
-                Assert.Equal(StandingVideoArtifact, offers.Created[0].Artifacts[i].ArtifactId);
-            for (int i = 0; i < offers.Created[0].Progress.Count; i++)
-            {
-                JobProgress appended = offers.Created[0].Progress[i];
-                if (appended.Standing != JobStanding.Completed) continue;
-                Assert.NotNull(appended.Output);
-                Assert.Equal(StandingVideoArtifact, appended.Output.ArtifactId);
-            }
+            Assert.Empty(files.PublishedOutputs);
+            //◆ Invariant:    The artifact is retried verbatim, keeping its own key, metadata and original observation.
+            QualifiedArtifact retried = Assert.Single(offers.Created[0].Artifacts);
+            Assert.Same(standing, retried);
+            Assert.Equal(standing.ArtifactId, retried.ArtifactId);
+            Assert.Same(standing.Observed, retried.Observed);
+            //◆ Invariant:    Exactly one terminal stands, naming the attempt that established completion. It claims
+            //◆               no producer identity, carries this pass's own observation, and discloses the recovery in
+            //◆               the reason an ordinary completion leaves unset.
+            JobProgress terminal = Assert.Single(offers.Created[0].Progress);
+            Assert.Equal("job-1", terminal.JobId);
+            Assert.Equal(JobStanding.Completed, terminal.Standing);
+            Assert.Equal(asked.AttemptId, terminal.AttemptId);
+            Assert.NotEqual(lost, terminal.AttemptId);
+            Assert.Same(standing, terminal.Output);
+            Assert.Null(terminal.Worker);
+            Assert.Null(terminal.Encoder);
+            Assert.NotNull(terminal.Reason);
+            Assert.NotSame(standing.Observed, terminal.Observed);
+            Assert.Equal(Ending("artifact:" + standing.RelativePath, "progress:job-1/Completed"),
+                offers.Created[0].Appends);
         }
 
         //◆ Scope:
         //◆   Covers:     The same successor arrangement with the one distinguishing fact removed, so no artifact of
         //◆               its own job stands. Calibrates the encode, scratch and publication probes the case above
-        //◆               reads as absences, and keeps a lost worker's successor able to finish unstarted media.
+        //◆               reads as absences, keeps a successor able to finish unstarted media, and establishes that an
+        //◆               ordinary completion carries no reason, which is the recovered terminal's discriminator.
         //◆   Excludes:   The exact request contents, which
         //◆               ReconcileExecution_EncodesAndPublishesAJobWithNoOutputOfItsOwn already owns.
         [Fact]
@@ -2483,14 +2495,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var video = new ScriptedVideo();
             var files = new ScriptedWorkFiles();
             var host = new ScriptedHostObservation();
-            var successor = new ScriptedProcessRead();
             host.ScriptAdvancing();
-            successor.ScriptSelf(5151, new DateTimeOffset(2026, 11, 1, 13, 30, 0, TimeSpan.Zero));
             video.ScriptEncode(ScriptedVideo.Verified(@"C:\data\exec-01\.video-scratch\job-1-b.mp4",
                 new ContentBinding(2048, "sha-256-of-the-encoded-output")));
             Settling(read);
             IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
-                new ScriptedOutcomePolicy(), Assessed(), video, files, new ScriptedQualifier(), successor, host);
+                new ScriptedOutcomePolicy(), Assessed(), video, files, new ScriptedQualifier(), Successor(), host);
 
             Reached(recovery, Request(Binding("exec-01", "activation-01")));
 
@@ -2498,15 +2508,222 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal("job-1", asked.Job.JobId);
             Assert.Equal(new[] { "job-1/" + asked.AttemptId }, files.PublishedOutputs);
             Assert.Equal(asked.AttemptId, Assert.Single(files.Scratches));
-            QualifiedArtifact recorded = Assert.Single(offers.Created[0].Artifacts);
-            Assert.NotEqual(StandingVideoArtifact, recorded.ArtifactId);
+            Assert.Single(offers.Created[0].Artifacts);
+            JobProgress terminal = Assert.Single(offers.Created[0].Progress);
+            Assert.Equal(JobStanding.Completed, terminal.Standing);
+            Assert.Null(terminal.Reason);
         }
 
+        //◆ Scope:
+        //◆   Covers:     The pre-fix history this repair cannot rewrite: two accepted artifacts of one job and no
+        //◆               progress. Both are produced by real attempts, so they differ exactly as two live attempts
+        //◆               would. The pass must elect neither and encode nothing beside them.
+        //◆   Excludes:   Removing, rewriting or re-binding either row, which this owner never does.
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Name the lost worker's accepted artifact key once.
-        //◇   Because:    The red above and its twin both compare appended keys against this exact standing one, and
-        //◇               the pair's meaning depends on it being the same literal in both.
-        private const string StandingVideoArtifact = "artifact-of-the-lost-worker-attempt";
+        //◇   Choice:     Require no verification at all, not merely no completion.
+        //◇   Because:    Verifying candidates would itself be a way of choosing one, and a decode of each is part of
+        //◇               the cost this refusal exists to avoid.
+        [Fact]
+        public void ReconcileExecution_ElectsNeitherOutputAndEncodesNothing_WhenTwoArtifactsStandForOneJob()
+        {
+            string first;
+            string second;
+            QualifiedArtifact earlier = PublishedByALostAttempt(4242, "a", out first);
+            QualifiedArtifact later = PublishedByALostAttempt(5252, "b", out second);
+            Assert.NotEqual(first, second);
+            Assert.NotEqual(earlier.ArtifactId, later.ArtifactId);
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var video = new ScriptedVideo();
+            var files = new ScriptedWorkFiles();
+            var host = new ScriptedHostObservation();
+            host.ScriptAdvancing();
+            video.ScriptEncode(ScriptedVideo.Verified(@"C:\data\exec-01\.video-scratch\job-1-c.mp4",
+                new ContentBinding(4096, "sha-256-of-a-third-encode")));
+            video.ScriptAnswer(ScriptedVideo.Verified(@"C:\data\exec-01\videos\stands.mp4", earlier.Content));
+            Settling(read, ArtifactRow(4, earlier), ArtifactRow(5, later));
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
+                new ScriptedOutcomePolicy(), Assessed(), video, files, new ScriptedQualifier(), Successor(), host);
+
+            ReconcileAnswer answer = recovery.ReconcileExecution(Request(Binding("exec-01", "activation-01")),
+                CancellationToken.None);
+
+            Assert.Equal(ReconcileStatus.Pending, answer.Status);
+            Assert.Empty(video.Verifications);
+            Assert.Empty(video.Encodes);
+            Assert.Empty(files.Scratches);
+            Assert.Empty(files.PublishedOutputs);
+            //◆ Invariant:    Nothing of this job was appended. The ending this arrangement always authors is the only
+            //◆               thing this pass wrote.
+            Assert.Empty(offers.Created[0].Artifacts);
+            Assert.Empty(offers.Created[0].Progress);
+            Assert.Equal(Ending(), offers.Created[0].Appends);
+        }
+
+        //◆ Scope:
+        //◆   Covers:     One artifact of this job whose every other field is a produced one's, but whose source
+        //◆               digest names other frames than the job now selects. The pass must complete nothing on it
+        //◆               and encode nothing beside it.
+        //◆   Excludes:   Any judgement of which binding is correct, or repair of either.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Change only the source digest on a really produced artifact.
+        //◇   Because:    Key, path, bytes, rule and observation stay exactly as a producer wrote them, so the source
+        //◇               binding is the only fact that can carry this refusal.
+        [Fact]
+        public void ReconcileExecution_CompletesNothingAndEncodesNothing_WhenTheStandingArtifactNamesForeignInputs()
+        {
+            string lost;
+            QualifiedArtifact produced = PublishedByALostAttempt(4242, "a", out lost);
+            var foreign = new QualifiedArtifact(produced.ArtifactId, produced.JobId, null,
+                produced.Representation, produced.QualificationRule, produced.RelativePath, produced.Content,
+                "source-digest-of-frames-this-job-does-not-select", produced.Observed);
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var video = new ScriptedVideo();
+            var files = new ScriptedWorkFiles();
+            var host = new ScriptedHostObservation();
+            host.ScriptAdvancing();
+            video.ScriptEncode(ScriptedVideo.Verified(@"C:\data\exec-01\.video-scratch\job-1-b.mp4",
+                new ContentBinding(4096, "sha-256-of-a-second-encode")));
+            video.ScriptAnswer(ScriptedVideo.Verified(@"C:\data\exec-01\videos\stands.mp4", foreign.Content));
+            Settling(read, ArtifactRow(4, foreign));
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
+                new ScriptedOutcomePolicy(), Assessed(), video, files, new ScriptedQualifier(), Successor(), host);
+
+            ReconcileAnswer answer = recovery.ReconcileExecution(Request(Binding("exec-01", "activation-01")),
+                CancellationToken.None);
+
+            Assert.Equal(ReconcileStatus.Pending, answer.Status);
+            Assert.Empty(video.Verifications);
+            Assert.Empty(video.Encodes);
+            Assert.Empty(files.Scratches);
+            Assert.Empty(files.PublishedOutputs);
+            Assert.Empty(offers.Created[0].Artifacts);
+            Assert.Empty(offers.Created[0].Progress);
+            Assert.Equal(Ending(), offers.Created[0].Appends);
+        }
+
+        //◆ Scope:
+        //◆   Covers:     The standing output's bytes no longer match the artifact that names them. The recovered arm
+        //◆               must inherit the existing mismatch law: no completion, no rebinding and no re-encode.
+        //◆   Excludes:   The output-bearing progress variant, which
+        //◆               ReconcileExecution_RecordsNoCompletion_WhenThePublishedBytesNoLongerMatchTheAcceptedBinding
+        //◆               already owns on its own arrangement.
+        [Fact]
+        public void ReconcileExecution_RecordsNoCompletionAndReencodesNothing_WhenTheStandingOutputsBytesChanged()
+        {
+            string lost;
+            QualifiedArtifact standing = PublishedByALostAttempt(4242, "a", out lost);
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var video = new ScriptedVideo();
+            var files = new ScriptedWorkFiles();
+            var host = new ScriptedHostObservation();
+            host.ScriptAdvancing();
+            video.ScriptEncode(ScriptedVideo.Verified(@"C:\data\exec-01\.video-scratch\job-1-b.mp4",
+                new ContentBinding(4096, "sha-256-of-a-second-encode")));
+            video.ScriptAnswer(ScriptedVideo.Verified(@"C:\data\exec-01\videos\stands.mp4",
+                new ContentBinding(standing.Content.Length, "sha-256-of-other-bytes-now-at-that-name")));
+            Settling(read, ArtifactRow(4, standing));
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
+                new ScriptedOutcomePolicy(), Assessed(), video, files, new ScriptedQualifier(), Successor(), host);
+
+            Reached(recovery, Request(Binding("exec-01", "activation-01")));
+
+            //◆ Invariant:    The mismatch is established by an actual verification of that exact path, then refused.
+            Assert.Equal(standing.RelativePath, Assert.Single(video.Verifications).OutputRelativePath);
+            Assert.Empty(video.Encodes);
+            Assert.Empty(files.Scratches);
+            Assert.Empty(files.PublishedOutputs);
+            Assert.Empty(offers.Created[0].Artifacts);
+            Assert.Empty(offers.Created[0].Progress);
+            Assert.Equal(Ending(), offers.Created[0].Appends);
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Earlier-worker safety when a predecessor is slow but alive. This owner's pass exclusion is
+        //◆               process-local custody, so it cannot see another process's pass; the record's one terminal
+        //◆               slot per job is the actual backstop. A predecessor's differing terminal must refuse this
+        //◆               pass rather than be overwritten, while the verbatim artifact still converges.
+        //◆   Excludes:   Two real processes, real file locking and the record's own key law, which
+        //◆               ExecutionFactRecord owns. The scripted Conflict stands for that answer only.
+        [Fact]
+        public void ReconcileExecution_RefusesAndOverwritesNothing_WhenAnotherWritersTerminalHoldsTheSlot()
+        {
+            string lost;
+            QualifiedArtifact standing = PublishedByALostAttempt(4242, "a", out lost);
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var video = new ScriptedVideo();
+            var files = new ScriptedWorkFiles();
+            var host = new ScriptedHostObservation();
+            host.ScriptAdvancing();
+            video.ScriptAnswer(ScriptedVideo.Verified(@"C:\data\exec-01\videos\stands.mp4", standing.Content));
+            //◆ BoundInference:
+            //◆   From:       Conflict on this job's own terminal slot.
+            //◆   Warrants:   A differing terminal of this job already stands, so this pass established no completion
+            //◆               and replaced nothing. It does not establish which writer wrote the other one.
+            offers.ScriptProgressAnswers(new FactWriteAnswer(FactWriteStatus.Conflict, RecordFault.Invalid, null));
+            Settling(read, ArtifactRow(4, standing));
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
+                new ScriptedOutcomePolicy(), Assessed(), video, files, new ScriptedQualifier(), Successor(), host);
+
+            ReconcileAnswer answer = recovery.ReconcileExecution(Request(Binding("exec-01", "activation-01")),
+                CancellationToken.None);
+
+            Assert.Equal(ReconcileStatus.Refused, answer.Status);
+            Assert.Same(standing, Assert.Single(offers.Created[0].Artifacts));
+            Assert.Equal(JobStanding.Completed, Assert.Single(offers.Created[0].Progress).Standing);
+            Assert.Empty(video.Encodes);
+            Assert.Empty(files.Scratches);
+            Assert.Empty(files.PublishedOutputs);
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Drive one real attempt through the ordinary encode and publish arm and return the exact
+        //◆               artifact row it accepted, with the attempt key it used.
+        //◆   Excludes:   The successor's own pass, which each case arranges, and any interruption, which this seat
+        //◆               cannot perform.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Produce the standing artifact instead of authoring its fields.
+        //◇   Because:    Its key, published name, source digest and original observation all come from the
+        //◇               producer's own derivations. Hand-written fields would let a case pass against an artifact
+        //◇               no attempt could have accepted, and the source binding is one of the facts under test.
+        private static QualifiedArtifact PublishedByALostAttempt(int pid, string mark, out string attemptId)
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var video = new ScriptedVideo();
+            var files = new ScriptedWorkFiles();
+            var host = new ScriptedHostObservation();
+            var producer = new ScriptedProcessRead();
+            host.ScriptAdvancing();
+            producer.ScriptSelf(pid, new DateTimeOffset(2026, 11, 1, 12, 0, 0, TimeSpan.Zero));
+            video.ScriptEncode(ScriptedVideo.Verified(
+                @"C:\data\exec-01\.video-scratch\job-1-" + mark + ".mp4",
+                new ContentBinding(2048, "sha-256-of-the-output-of-attempt-" + mark)));
+            Settling(read);
+            IRecovery producing = Recovery(offers, new RecoveryCustody(), read, Union(),
+                new ScriptedOutcomePolicy(), Assessed(), video, files, new ScriptedQualifier(), producer, host);
+            Reached(producing, Request(Binding("exec-01", "activation-01")));
+            //◆ Precondition: This arrangement must really have produced one accepted artifact and its completion, or
+            //◆               the cases built on it would assert against nothing.
+            QualifiedArtifact accepted = Assert.Single(offers.Created[0].Artifacts);
+            Assert.Equal("job-1", accepted.JobId);
+            Assert.Equal(JobStanding.Completed, Assert.Single(offers.Created[0].Progress).Standing);
+            attemptId = Assert.Single(video.Encodes).AttemptId;
+            Assert.Contains(attemptId, accepted.RelativePath);
+            return accepted;
+        }
+
+        //◆ Scope:        One successor process identity, distinct from every producer identity above, so a recovered
+        //◆               attempt key can never coincide with the one that published the bytes.
+        private static ScriptedProcessRead Successor()
+        {
+            var successor = new ScriptedProcessRead();
+            successor.ScriptSelf(5151, new DateTimeOffset(2026, 11, 1, 13, 30, 0, TimeSpan.Zero));
+            return successor;
+        }
 
         [Fact]
         public void ReconcileExecution_AdvancesTheNextJob_WhenTheHeldCompletionIsReadBack()
@@ -3472,6 +3689,14 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         {
             var artifact = new QualifiedArtifact(artifactId, jobId, null, representation, ruleId, relativePath,
                 PublishedBytes(), "source-digest", null);
+            return new RecordedEvidence(sequence, EvidenceFactKind.QualifiedArtifact, null, null, null, null, null,
+                null, null, artifact, null);
+        }
+
+        //◆ Scope:        Place an exact already-accepted artifact in a read prefix, so a case can re-present one a
+        //◆               producer really wrote rather than author its fields.
+        private static RecordedEvidence ArtifactRow(long sequence, QualifiedArtifact artifact)
+        {
             return new RecordedEvidence(sequence, EvidenceFactKind.QualifiedArtifact, null, null, null, null, null,
                 null, null, artifact, null);
         }
