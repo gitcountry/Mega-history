@@ -31,10 +31,14 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
         //◆   Warrants:   The decode owner joined and an unsuccessful release left native custody held.
 
         //◆ Duty:
-        //◆   When:       A caller repeats retirement.
+        //◆   When:       A caller repeats retirement after Failed.
         //◆   Actor:      The qualification owner.
-        //◆   Do:         Recheck the fresh cut and token before reporting the established standing. Report Retired
-        //◆               after the held decode returns and teardown completes.
+        //◆   Do:         Check the fresh cut and token before reporting Failed again.
+
+        //◆ Duty:
+        //◆   When:       A caller repeats retirement after Owed.
+        //◆   Actor:      The qualification owner.
+        //◆   Do:         Report Retired once the held decode returns and teardown completes.
 
         //◆ Meaning:
         //◆   From:       Observed retirement outcomes.
