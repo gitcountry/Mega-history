@@ -485,6 +485,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
 
             Assert.NotNull(ended);
             Assert.Equal(VideoProcessingStatus.Pending, ended.Status);
+            //◇ The VALUE a caller releases its own attempt slot on, observed here over the real provider: this
+            //◇ case is the only one that produces it from a real GDI+ refusal rather than from a substitute.
+            Assert.Equal(VideoPendingReason.AttemptEnded, ended.Pending);
             Assert.Null(ended.VerifiedOutput);
             Assert.Null(ended.IrrecoverableReason);
             //◇ This attempt's own session really wrote its own file, and that file is really gone.
