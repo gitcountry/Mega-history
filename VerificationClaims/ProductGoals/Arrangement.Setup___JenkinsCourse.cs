@@ -1,4 +1,4 @@
-//◆ Owns Jenkins-only mechanics: real context, the owned HTTP probe, step accounting, review/report calls.
+//◆ Scope:        Owns Jenkins-only mechanics: real context, the owned HTTP probe, step accounting, review/report calls.
 //◆ Best-known arts: owned external-process adapters; explicit case-local resource ownership.
 //◇ Minimal sufficiency: needed only inside a real Jenkins build; the Fact keeps every oracle, not this file.
 using System;
@@ -14,8 +14,9 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.ProductGoals
 {
-    //◆ Reads exactly the MEGA_JENKINS_*/MEGA_TEST_* context Invoke-JenkinsCampaign.ps1 freezes, plus the
-    //◆  real Jenkins BUILD_NUMBER/JOB_NAME/BUILD_URL; a missing value is a precondition failure, never a default.
+    //◆ Precondition:
+    //◆   Requires:   All required campaign context and real Jenkins BUILD_NUMBER, JOB_NAME and BUILD_URL are supplied.
+    //◆   By:         Refuse a missing value instead of defaulting.
     internal sealed class JenkinsCourseEnvironment
     {
         internal string Stimulus { get; }
@@ -61,9 +62,9 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    //◆ Resolves the three real StockRunnerCase deployment-profile paths from the declared, hash-verified
-    //◆  stage (Stage-ShippingFolders.ps1's stage-manifest.json), never the developer build/NuGet-cache
-    //◆  defaults the parameterless StockRunnerCase() constructor uses.
+    //◇ Reason:
+    //◇   Choice:     Resolve all three deployment profiles from the declared hash-verified stage.
+    //◇   Because:    Developer build or package-cache defaults would not exercise the actual Jenkins stage.
     internal sealed class JenkinsCourseStage
     {
         private const string RuntimeAssembly = "Mega.TestExecution.Runs_RuntimeCommands.Entry";
@@ -112,9 +113,9 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    //◆ One owned loopback HTTP server for T10's real navigation target. Green answers 200, red answers
-    //◆  500; both pages carry an unrelated literal "500" console message as the console-vs-HTTP control.
-    //◆  Finite case-local mechanic: one fixed path, no routing, no second listener thread pool.
+    //◆ Scope:
+    //◆   Owns:       One loopback target for T10 with actual 200/500 and the same unrelated console 500 control.
+    //◆   Excludes:   Routing or a shared listener pool.
     internal sealed class JenkinsCourseHttpProbe : IDisposable
     {
         private HttpListener _listener;
@@ -173,10 +174,9 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    //◆ Appends one script's make/BeginExecution/ExecuteAuthoredRow/EndExecution/Dispose steps to a
-    //◆  runner's shared step list (one stock-runner process per runner, reused across its whole assigned
-    //◆  script set per ROOT_JENKINS_COURSE_RULING66), and retains each step's own answer index so the Fact
-    //◆  reads SlimRun.Answers by position rather than recomputing offsets.
+    //◇ Reason:
+    //◇   Choice:     Append one occurrence's lifecycle and rows to its assigned runner and retain every answer index.
+    //◇   Because:    The Fact observes the declared per-runner sequence without recomputing offsets.
     internal sealed class JenkinsCourseScript
     {
         private readonly List<string> _steps;
@@ -196,8 +196,6 @@ namespace Mega.Tests.ProductGoals
             ExecutionIdentityAnswerIndex = Add(StockRunnerCase.Step("call-as", instance, "ExecutionIdentity"));
         }
 
-        //◆ One authored row's ExecuteAuthoredRow call: originalFields is target then the command's own
-        //◆  remaining cells, TAB-joined exactly as FitSharpVocabulary.Refusal/Translate requires.
         internal int Row(string page, string group, string command, params string[] fields)
         {
             int row = RowAnswerIndices.Count + 1;
@@ -207,7 +205,6 @@ namespace Mega.Tests.ProductGoals
             return index;
         }
 
-        //◆ The startup override ends immediately after EstablishSession; ordinary operations use their own budget.
         internal void EstablishSessionWithColdStartTimeout(string page, string runnerId)
         {
             Row(page, runnerId, "SetOperationTimeout", "", "45000");
@@ -228,7 +225,6 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    //◆ One real paginated rows export page, retained for the occurrence's own canonical reads[] entry.
     internal sealed class JenkinsCourseRead
     {
         internal JenkinsCourseRead(string fileName, string sha256, JobLaunchResult completion)
@@ -243,25 +239,23 @@ namespace Mega.Tests.ProductGoals
         internal JobLaunchResult Completion { get; }
     }
 
-    //◆ Retains public review pages as the occurrence's canonical source exports.
     internal static class JenkinsCourseReview
     {
 
 
-        //◆ A real exit 2 (RuntimeCommandEntry.Run's own silent refusal catch) writes no text at all; checked
-        //◆  explicitly before JsonDocument.Parse so a refusal is reported as exactly that, never disguised as
-        //◆  a JSON-syntax error. Describe() already carries the raw stdout/stderr and the Job receipt.
+        //◇ Reason:
+        //◇   Choice:     Check exit 2 and silent output before decoding JSON.
+        //◇   Because:    An entry refusal must retain its own classification, raw output and Job receipt.
         private static void RequireReviewSuccess(CommandRun run, string what)
         {
             if (!run.Launch.NormalCompletion) throw new InvalidOperationException(what + " did not complete normally: " + run.Describe());
             if (!run.Launch.RootExitEstablished || run.Launch.ExitCode != 0) throw new InvalidOperationException(what + " refused: " + run.Describe());
         }
 
-        //◆ --mega-review locate --execution EXECUTION discovers the one real activation id the fixture layer
-        //◆  never exposes (Mega.ExecutionIdentity() answers only the execution id). Paginates by the real
-        //◆  After token until traversal is actually complete: status Page can still carry a non-null After
-        //◆  (the item cap was hit before the whole listing was seen), so a match is trusted only once every
-        //◆  page has been read, and a second match anywhere in that traversal is an ambiguity, not a pick.
+        //◇ Reason:
+        //◇   Choice:     Find the activation by execution and follow all Locate cursors.
+        //◇   Because:    ExecutionIdentity omits activation. Status Page can have more results and a second exact match
+        //◇               must fail as ambiguity.
         internal static string LocateActivationId(StockRunnerCase runnerCase, string executionId)
         {
             string after = null;
@@ -296,7 +290,8 @@ namespace Mega.Tests.ProductGoals
             return activationId;
         }
 
-        //◆ Follow After over a fixed source; Partial/None may contain known rows beside unknown groups.
+        //◆ Scope:        Read Rows on one bound source, allowing established groups alongside unknown groups in
+        //◆               Partial/None.
         internal static List<JsonElement> RowsWithReads(StockRunnerCase runnerCase, string executionId, string activationId, string readsFolder, List<JenkinsCourseRead> reads, string copiedRoot = null)
         {
             Directory.CreateDirectory(readsFolder);
@@ -343,10 +338,10 @@ namespace Mega.Tests.ProductGoals
             return timeline;
         }
 
-        //◆ The one real public overview export (ReviewRetrieval.Overview's own single bounded fold over the
-        //◆  whole fixed pair): no continuation exists, so this binds execution+activation once and returns the
-        //◆  real answer exactly as read. A real Pending/Partial readiness/completeness is not forced toward
-        //◆  Published; the course Fact discloses it, never substitutes it for process exit0.
+        //◆ Scope:
+        //◆   Owns:       Read the one exact public Overview for this binding.
+        //◆   Excludes:   Promoting a real pending or partial observation to Published or equating it with process
+        //◆               success.
         internal static JsonElement Overview(StockRunnerCase runnerCase, string executionId, string activationId, string readsFolder, List<JenkinsCourseRead> reads)
         {
             Directory.CreateDirectory(readsFolder);
@@ -362,8 +357,8 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ Partial/Capacity is traversable only with a new continuation on the same source.
-        //◆ A complete traversal ends at Found/None without a continuation.
+        //◆ Invariant:    Follow Partial/Capacity only with a new cursor and the same source. Require terminal
+        //◆               Found/None with no cursor.
         internal static List<JsonElement> Series(StockRunnerCase runnerCase, string executionId, string activationId, string readsFolder, List<JenkinsCourseRead> reads)
         {
             Directory.CreateDirectory(readsFolder);
@@ -406,7 +401,6 @@ namespace Mega.Tests.ProductGoals
             return samples;
         }
 
-        //◇ Bind frozen prefixes, excluding the independently advancing operational tail.
         private static string SourcePin(JsonElement source)
         {
             JsonElement commands = source.GetProperty("commands");
@@ -423,8 +417,9 @@ namespace Mega.Tests.ProductGoals
                 binding.GetProperty("executionId").GetString(), binding.GetProperty("activationId").GetString());
         }
 
-        //◆ The public export's plain string or {encoding:"utf16le-base64",data} tag, decoded to the exact
-        //◆  original UTF-16 text (matches JENKINS-EVIDENCE.md's Text() rule and ChildText's own scheme).
+        //◇ Assumption:
+        //◇   Source:     The public Jenkins evidence text representation.
+        //◇   Fact:       Decode a plain string or a utf16le-base64 tagged value to the exact original text.
         internal static string DecodeText(JsonElement value)
         {
             if (value.ValueKind == JsonValueKind.Null) return null;
@@ -448,7 +443,6 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    //◆ Runs the pinned artifact reporter in an owned, bounded PowerShell child.
     internal static class JenkinsCourseReport
     {
         internal static CommandRun Run(string toolPath, string inputFile, string outputDirectory, string jsonLibraryDirectory, string jsonCompatibilityFile, string root, IDictionary<string, string> environment, int timeoutMs)
@@ -463,8 +457,6 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    //◆ The manifest completion object every occurrence's own fitSharp/process field needs, built once per
-    //◆  JobLaunchResult (Check-Completion in JENKINS-EVIDENCE.md's companion tool).
     internal static class JenkinsCourseCompletion
     {
         internal static System.Text.Json.Nodes.JsonObject Of(JobLaunchResult launch)

@@ -1,20 +1,27 @@
-//◆ Drain this process's owed background work under its own frozen idle terms, then stop.
+//◆ Scope:        Drains this process's owed background work under its frozen idle terms.
 //◆ Best-known arts: caller-owned pacing; explicit idle decision.
 //◇ Minimal sufficiency: one bounded loop over the existing dispatcher replaces a resident worker service.
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     internal interface IWorkerCourse
     {
-        //◆ Drain [REQ-017, REQ-028]: repeated bounded RunDispatch passes, each under one fresh cut of this
-        //◆  root's configured pass budget, paced by this owner between passes. It returns only on one of the
-        //◆  WorkerDrain standings; it never waits inside a pass, never idles out while anything it reached is
-        //◆  still pending, while an observation was untrusted or while it holds the queued place, and never
-        //◆  retires the dispatcher, whose Run place this loop deliberately keeps across its own passes.
-        //◆ Unavailable also answers a complete trustworthy traversal whose unsettled work is ALL durably
-        //◆  blocked: no pass of this launch advances it, so this attempt ends honestly instead of idling out
-        //◆  as Drained over work still owed. It abandons and reclassifies nothing.
-        //◆ Precondition on the caller: this is the only paced caller of that dispatcher in this process, and
-        //◆  the idle bound it was given is this launch's own frozen value, never a configured setting.
+        //◆ Drain [REQ-017, REQ-028]
+        //◆ Precondition:
+        //◆   Requires:   This course is the only paced caller of the dispatcher in this process. The idle bound is the
+        //◆               launch's frozen value and comes from no setting.
+        //◆   By:         The caller.
+        //◆ Duty:
+        //◆   Actor:      Worker course.
+        //◆   Do:         Run repeated bounded RunDispatch passes on fresh cuts of the root's configured pass budget.
+        //◆               Pace between passes, with no wait inside a pass. Retain the Run place across passes and leave
+        //◆               dispatcher retirement to its owner.
+        //◆ Invariant:    No idle exit over reached pending work, an untrusted observation or this worker's queued
+        //◆               place.
+        //◆ Meaning:
+        //◆   From:       Unavailable after a complete trustworthy traversal whose unsettled work is all durably
+        //◆               blocked.
+        //◆   Warrants:   No pass of this launch advances that work.
+        //◆   Excludes:   Drained, abandoned or reclassified work.
         WorkerDrain Drain();
     }
 }

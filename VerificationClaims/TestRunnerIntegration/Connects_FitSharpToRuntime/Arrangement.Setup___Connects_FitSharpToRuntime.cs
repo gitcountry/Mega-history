@@ -1,4 +1,4 @@
-//◆ Pairs the public fixture/server in-process over a fresh pipe with this process as both identities.
+//◆ Scope:        Pairs the public fixture/server in-process over a fresh pipe with this process as both identities.
 //◆ Best-known arts: public composition; per-case endpoint/credential isolation.
 //◇ Minimal sufficiency: the live host entry is not composed; real launch is substituted.
 using System;
@@ -17,8 +17,10 @@ using Xunit;
 
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 {
-    //◆ One case owns every pairing it creates before Start can allocate native work. All pairings are
-    //◆  retired after the assertion body, even when it throws; cleanup errors are combined with its primary failure.
+    //◆ Duty:
+    //◆   Actor:      Pairing case.
+    //◆   Do:         Own each pairing before Start can allocate. Retire them after the assertion body, including
+    //◆               failure, and combine cleanup errors with the primary failure.
     internal sealed class ChannelPairings
     {
         private readonly List<ChannelPairing> _owned = new List<ChannelPairing>();
@@ -28,8 +30,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             return Create(runner, null);
         }
 
-        //◆ The same pairing with an explicit run controller behind its server: a case needing the real
-        //◆  IRunControl supplies it, and every case that supplies none keeps the default scripted one.
         internal ChannelPairing Create(RunnerScope runner, IRunControl run, IHostObservation observation = null)
         {
             var pairing = new ChannelPairing(runner, run, observation);
@@ -58,18 +58,16 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         }
     }
 
-    //◆ CreateServer serves in-process; real PrivateHostLaunch uses a process substitute reporting this host as the
-    //◆ child.
-    //◆ Both peer checks use this exact PID/start time; each Pair owns a fresh endpoint and 128-bit credential.
-    //◆ This is public box integration, not the live host entry or an actual launched private host.
+    //◆ Scope:
+    //◆   Owns:       Real in-process pipe, public server and fixture, and this process's exact PID/start time on both
+    //◆               sides. Each pair owns an independent endpoint and 128-bit credential.
+    //◆   Excludes:   Shipping host entry or native launch. The launch neighbor names this process as the child.
     internal sealed class ChannelPairing
     {
         internal static readonly TimeSpan Budget = TimeSpan.FromSeconds(20);
         internal const int MaxFrameBytes = 65536;
         internal readonly ProcessRef Self;
         internal readonly LaunchBootstrap Bootstrap;
-        //◆ Run is the default scripted controller; Served is the one the server was actually given, which is Run
-        //◆  unless the case supplied its own.
         internal readonly ScriptedRunControl Run = new ScriptedRunControl();
         internal readonly IRunControl Served;
         internal readonly OwnProcessHost Processes;
@@ -96,8 +94,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             Fixture = FitSharpToRuntimeBox.CreateFixture(new FixtureOptions("C:\\not-launched\\host.exe", MaxFrameBytes, TimeProvider.System), Processes, Processes, runner);
         }
 
-        //◆ Serving starts on its own thread (Accept waits for the fixture's Connect); Start then connects
-        //◆  the fixture and waits for serving to answer.
+        //◇ Reason:
+        //◇   Choice:     Start serving on its own thread before connecting the fixture.
+        //◇   Because:    Accept waits for Connect. Observe the serving answer after connection.
         internal StartRuntimeAnswer Start()
         {
             _serving = new Thread(() =>
@@ -120,9 +119,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             return started;
         }
 
-        //◆ Cleanup disconnects the fixture before asking the healthy-peer-preserving server to retire.
-        //◆  A pending Start is cancelled and its exact thread joined; a timeout/error is recorded, never called clean.
-        //◆  Each pairing has one cleanup budget, shared by all these steps, separate from the product operation cut.
+        //◆ Duty:
+        //◆   Actor:      Pairing cleanup.
+        //◆   Do:         Disconnect the fixture, cancel and join any pending Start, then retire the server under one
+        //◆               cleanup budget. Retain any timeout or cleanup error.
         internal void Cleanup(List<Exception> errors)
         {
             var bound = System.Diagnostics.Stopwatch.StartNew();
@@ -168,8 +168,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             return remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;
         }
 
-        //◆ Each Retire ask gets a new cut/watchdog from the case's remaining budget; stop on Retired or case expiry.
-        //◇ Peer-end reporting precedes admission closure, so an intervening Owed requires a fresh bounded operation.
+        //◇ Reason:
+        //◇   Choice:     Retry server retirement with a fresh cut/watchdog from the remaining case budget.
+        //◇   Because:    Peer-end reporting may precede admission closure, so the first Owed is not a final result.
         internal ServeRetireAnswer RetireServer()
         {
             return RetireServer(Budget);
@@ -199,8 +200,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             return Convert.ToBase64String(random);
         }
 
-        //◆ this process's PID and creation time as UTC ticks, read through GetProcessTimes as the
-        //◆  transport reads a peer.
+        //◇ Assumption:
+        //◇   Source:     GetProcessTimes for this process.
+        //◇   Fact:       The case uses its own PID and creation time in UTC ticks as the transport's expected peer.
         internal static ProcessRef SelfIdentity()
         {
             long created, exited, kernel, user;

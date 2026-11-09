@@ -1,4 +1,4 @@
-//◆ Retain only the actual record courses whose native custody has not retired.
+//◆ Scope:        Retain only the actual record courses whose native custody has not retired.
 //◆ Best-known arts: linear resource ownership; explicit state transitions; independent consistency boundaries.
 //◇ Minimal sufficiency: unfinished owners only, with no discovered job history or scheduler registry.
 using System;
@@ -10,16 +10,13 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsAsLaterWriter
 {
-    //◆ State: one private gate guards the held list; every member answers at once and performs no IO, Clock or
-    //◆  Close call of its own. Lifetime/protocol owns asking Open or Close; this type only keeps what Retain was
-    //◆  given and validates the already observed RecordCloseAnswer.
+    //◆ Scope:
+    //◆   Owns:       Exact retained offers and their observed custody under one gate.
+    //◆   Excludes:   Native calls, time reads and decisions to open or close.
     internal sealed class RecoveryCustody
     {
         private readonly object _gate = new object();
         private readonly List<Held> _held = new List<Held>();
-        //◆ Set once at retirement so no further recovery pass is admitted, which stops a native open and a
-        //◆  cursor alike. It exists only for that actual lifetime fact; a pass or cursor already held keeps its
-        //◆  custody across it.
         private bool _admissionClosed;
         private bool _cleanupWithheld;
 
@@ -28,13 +25,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             get { lock (_gate) { return _cleanupWithheld; } }
         }
 
-        //◆ Keep these actual offers before opening; a bounded return never abandons or rebinds their native holdings.
-        //◆ The first Retain for an execution wins: an exact retry leaves the original offers unreplaced, and a
-        //◆  foreign activation for the same execution cannot rebind the slot it already holds.
-        //◆ False only once retirement closed admission: no execution gains custody here after that, so a course
-        //◆  constructed by a caller that arrived too late is never retained and never appears as unclosed work.
-        //◇ The admission decision is taken inside this same gate as the add, so a retirement running beside a
-        //◇ late caller cannot leave one newly held course behind it. No IO happens under the gate.
+        //◆ Invariant:    Retain before opening. Under the same gate, first offers per execution win and closed
+        //◆               admission refuses new custody. A foreign activation cannot rebind a held entry.
         internal bool Retain(ExecutionBinding binding, IRecordControl control, IRecordCommands commands,
             IRecordWork work)
         {
@@ -52,8 +44,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return true;
         }
 
-        //◆ The offers held for this exact binding only; a foreign activation of the same execution id never
-        //◆  reads another owner's held control, commands or work.
+        //◆ Invariant:    Read only the exact activation's offers. Sharing the execution slot does not confer access.
         internal bool TryRead(ExecutionBinding binding, out IRecordControl control, out IRecordCommands commands,
             out IRecordWork work)
         {
@@ -75,8 +66,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return false;
         }
 
-        //◆ The immutable bindings of every actually unclosed native course; no discovered job or finished
-        //◆  execution ever widens this list beyond what Retain actually holds.
         internal ImmutableArray<ExecutionBinding> ReadBindings()
         {
             lock (_gate)
@@ -87,11 +76,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             }
         }
 
-        //◆ Claim this exact held course's one recovery pass, before any native open or cursor on it, so nothing
-        //◆  native can be started that this custody has not already reserved a place for.
-        //◆ Refuses when the course is not held, when a pass of it is already in flight, or once retirement
-        //◆  closed admission. A refusal is the honest answer to a competing pass of the same course; it never
-        //◆  displaces the pass already running.
+        //◆ Precondition: Claim the exact held course before opening native work. An in-flight pass or an owed cursor
+        //◆               precludes another pass.
         internal bool TryReservePass(ExecutionBinding binding, IRecordControl control)
         {
             if (binding == null) throw new ArgumentNullException(nameof(binding));
@@ -102,9 +88,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 for (int i = 0; i < _held.Count; i++)
                 {
                     if (!Same(_held[i].Binding, binding) || !ReferenceEquals(_held[i].Control, control)) continue;
-                    //◆ A cursor this course still owes a close for blocks the next pass just as an in-flight one
-                    //◆  does. Refusing here, before any native work, is what keeps that owed cursor the only one:
-                    //◆  a pass admitted past it would open a second cursor it could not then be given.
                     if (_held[i].PassReserved || _held[i].Cursor != null
                         || _held[i].CommandCursor != null) return false;
                     _held[i] = _held[i].Reserving(true);
@@ -114,13 +97,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return false;
         }
 
-        //◆ Claim this held course's own pass slot for retirement's own work, on the same terms as a pass except
-        //◆  that closed admission does not refuse it: closing admission stops a NEW pass from starting and does
-        //◆  not end one already running, so retirement must still claim this slot rather than assume it.
-        //◆ Refuses while a pass is in flight or either cursor still owes a close.
-        //◆ After both media owners retire, clears only this course's attempt and reserves its pass.
-        //◇ It performs no IO and decides nothing about what retirement then does; it only establishes that no
-        //◇ other work of this exact course is acting while that work runs.
+        //◆ Precondition: Before reserving retirement cleanup, observe both media owners retired. Require neither
+        //◆               another pass nor an owed cursor.
+        //◆ Invariant:    Closed admission does not prevent reserving cleanup of an existing course.
         internal bool TryReserveCleanup(ExecutionBinding binding, IRecordControl control)
         {
             if (binding == null) throw new ArgumentNullException(nameof(binding));
@@ -170,8 +149,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return null;
         }
 
-        //◆ End this course's pass. An owed cursor is tracked separately and keeps its own custody, so releasing
-        //◆  the pass never releases a cursor whose close was not observed.
+        //◆ Invariant:    Release the pass independently of each owed cursor.
         internal void ReleasePass(ExecutionBinding binding, IRecordControl control)
         {
             if (binding == null) throw new ArgumentNullException(nameof(binding));
@@ -187,9 +165,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             }
         }
 
-        //◆ Keep the standing of the one native open this course actually accepted, so a later pass resumes that
-        //◆  same open instead of asking the record to open an already opened course again.
-        //◆ The first accepted open wins: a repeat never replaces the activation and prefix already established.
+        //◆ Invariant:    Preserve the first accepted open and its activation and prefix so later passes use the same
+        //◆               native open.
         internal void AcceptOpen(ExecutionBinding binding, IRecordControl control, RecordOpenAnswer opened)
         {
             if (binding == null) throw new ArgumentNullException(nameof(binding));
@@ -207,7 +184,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             }
         }
 
-        //◆ The open standing this course already accepted, or false when it has never been opened.
         internal bool TryReadAcceptedOpen(ExecutionBinding binding, IRecordControl control,
             out RecordOpenAnswer opened)
         {
@@ -227,9 +203,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return false;
         }
 
-        //◆ Attach the actual cursor the reserving caller opened. It is admitted only into that caller's own
-        //◆  reserved and still cursorless slot, so no real cursor can ever replace or discard another.
-        //◆ A false answer means this custody did not take the cursor and its opener still owns closing it.
+        //◆ Invariant:    Hold an opened Evidence cursor only in the reserving caller's own empty slot. If refused, its
+        //◆               opener still owes its close.
         internal bool TryHoldCursor(ExecutionBinding binding, IRecordControl control, IEvidenceFactReader cursor)
         {
             if (binding == null) throw new ArgumentNullException(nameof(binding));
@@ -248,7 +223,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return false;
         }
 
-        //◆ The cursor this course still owes a close for, with its own control, so retirement can ask it again.
         internal bool TryReadOwedCursor(ExecutionBinding binding, out IRecordControl control,
             out IEvidenceFactReader cursor)
         {
@@ -268,9 +242,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return false;
         }
 
-        //◆ Drop the cursor reference only on an actually observed Retired close of that exact cursor. Any other
-        //◆  answer, including a failed or unreturned close, keeps that reference, so a stream that happened to
-        //◆  close never discards an owned cursor.
+        //◆ Invariant:    Clear the exact Evidence cursor only after its own close answers Retired.
         internal bool ReleaseCursor(ExecutionBinding binding, IRecordControl control, IEvidenceFactReader cursor,
             ReaderCloseAnswer observed)
         {
@@ -290,8 +262,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return false;
         }
 
-        //◆ Attach the actual commands cursor the reserving caller opened, into its own slot of that caller's own
-        //◆  reserved entry, on exactly the terms the evidence cursor is held on.
+        //◆ Invariant:    Hold an opened Commands cursor only in the reserving caller's own empty slot. If refused, its
+        //◆               opener still owes its close.
         internal bool TryHoldCommandCursor(ExecutionBinding binding, IRecordControl control,
             ICommandFactReader cursor)
         {
@@ -311,8 +283,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return false;
         }
 
-        //◆ The commands cursor this course still owes a close for, with its own control, so retirement can ask
-        //◆  it again.
         internal bool TryReadOwedCommandCursor(ExecutionBinding binding, out IRecordControl control,
             out ICommandFactReader cursor)
         {
@@ -332,8 +302,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return false;
         }
 
-        //◆ Drop the commands cursor reference only on an actually observed Retired close of that exact cursor,
-        //◆  on the same terms as the evidence one: any other answer keeps the reference.
+        //◆ Invariant:    Clear the exact Commands cursor only after its own close answers Retired.
         internal bool ReleaseCommandCursor(ExecutionBinding binding, IRecordControl control,
             ICommandFactReader cursor, ReaderCloseAnswer observed)
         {
@@ -353,16 +322,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return false;
         }
 
-        //◆ Claim this course's one media attempt slot for that exact job, keeping the attempt key and the scratch
-        //◆  destination this worker chose. A later pass of the same job is given back the SAME key and scratch, so
-        //◆  the encoder resumes that one attempt on its own retained inputs instead of starting a second.
-        //◆ False while the slot is held for a DIFFERENT job: one attempt acts at a time, and a job whose earlier
-        //◆  attempt is still acting is never regrouped or re-encoded under a new key by this pass.
-        //◇ One slot per held course, not an attempt history: it holds the one key a pass may still need and is
-        //◇ dropped as soon as that job reaches a terminal observation, or as soon as that ATTEMPT's own native
-        //◇ custody has ended with nothing of it retained.
-        //◇ A pass given back no key derives the same one again: it is a function of this binding, this job and
-        //◇ this worker process (MediaIdentity.Attempt), so a slot dropped between passes costs no identity.
+        //◆ Invariant:    Keep one media attempt per course. The same job reuses its exact key and scratch while the
+        //◆               slot is held; a different job cannot take it.
         internal bool TryHoldAttempt(ExecutionBinding binding, IRecordControl control, string jobId,
             string attemptId, string scratch)
         {
@@ -387,8 +348,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return false;
         }
 
-        //◆ The attempt key and scratch this course already holds for that exact job, or false where it holds none
-        //◆  for it. A caller given false names a fresh attempt; a caller given true must reuse exactly these.
         internal bool TryReadAttempt(ExecutionBinding binding, string jobId, out string attemptId,
             out string scratch)
         {
@@ -409,15 +368,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return false;
         }
 
-        //◆ Keep the EXACT facts this attempt authored but has not had acknowledged: its qualified artifact and
-        //◆  its terminal completion, as the immutable values they were first authored as.
-        //◆ Why they are kept: the record keys an artifact by its own content identity and keeps one terminal
-        //◆  slot per job, converging on an identical payload and CONFLICTING on any difference. A new
-        //◆  observation is read once when the fact is first authored; a retry of that same fact must therefore
-        //◆  submit the same payload, including its own Observed, rather than a newer instant under the same
-        //◆  identity. Holding the two values is what makes that retry possible.
-        //◇ This is the attempt slot this course already holds, carrying two more immutable values. It is no
-        //◇ outbox, store, catalog or identity: one attempt's own pending pair, dropped with the slot.
+        //◇ Reason:
+        //◇   Choice:     Retain the exact unacknowledged artifact and terminal on the attempt.
+        //◇   Because:    The record converges on identical payloads. Reauthoring their observation time under the same
+        //◇               identity would conflict.
         internal void RememberPending(ExecutionBinding binding, IRecordControl control, string jobId,
             QualifiedArtifact artifact, JobProgress completion)
         {
@@ -437,7 +391,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             }
         }
 
-        //◆ The exact terminal write and any artifact it needs. The caller retries them without reauthoring.
         internal bool TryReadPending(ExecutionBinding binding, string jobId, out QualifiedArtifact artifact,
             out JobProgress completion)
         {
@@ -458,13 +411,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return false;
         }
 
-        //◆ Hold the observation this course's own recording closure was first authored with. That closure's
-        //◆  identity is fixed, and the record serialises its payload under it, so a retry carrying a newer
-        //◆  instant would be a different payload for the same key and conflict for ever. Holding the first
-        //◆  reading is what lets an unacknowledged closure be submitted again unchanged.
-        //◇ One immutable value on the entry this course already has. It is no outbox, store or identity of its
-        //◇ own: it is dropped with the entry, and a restart instead reads the accepted closure back from the
-        //◇ record's own Commands prefix.
+        //◇ Reason:
+        //◇   Choice:     Keep the first closure observation for the pending write.
+        //◇   Because:    A newer observation would conflict under the same closure key. After restart, read the
+        //◇               accepted closure from Commands.
         internal void RememberClosure(ExecutionBinding binding, IRecordControl control, ObservationTime observed)
         {
             if (binding == null) throw new ArgumentNullException(nameof(binding));
@@ -481,8 +431,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             }
         }
 
-        //◆ The observation this course already authored its own recording closure with, or none where it has
-        //◆  authored no closure in this tenure. A caller given one submits precisely that again.
         internal ObservationTime TryReadClosure(ExecutionBinding binding)
         {
             if (binding == null) throw new ArgumentNullException(nameof(binding));
@@ -497,8 +445,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return null;
         }
 
-        //◆ Drop that held observation once the record has actually accepted the closure, so the slot never
-        //◆  outlives the uncertainty it exists for.
+        //◆ Invariant:    Clear the held closure observation only after record acceptance.
         internal void ReleaseClosure(ExecutionBinding binding, IRecordControl control)
         {
             if (binding == null) throw new ArgumentNullException(nameof(binding));
@@ -515,15 +462,14 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             }
         }
 
-        //◆ Drop the slot only for that exact job, and only on one of the two facts that actually end what it
-        //◆  reserves: a terminal observation of that job recorded by this course, or an established end of that
-        //◆  ATTEMPT's own native custody with nothing of it retained - no session, no turn, no unremoved
-        //◆  scratch. Both mean the same thing about this slot: nothing of that attempt is acting.
-        //◆ A deferral, a busy encoder, an unconfirmed scratch removal and an unfinished native tail keep it, so
-        //◆  the next pass resumes the same attempt rather than opening a second one.
-        //◇ Dropping it loses no identity: the key and the scratch are pure derivations of this binding, this
-        //◇ job and this worker process (MediaIdentity.Attempt, WorkFiles.VideoScratch), so a later pass of the
-        //◇ same job reproduces both exactly. It is a reservation, never an observation.
+        //◆ Duty:
+        //◆   Actor:      The recovery caller.
+        //◆   Do:         Release this job's reservation only after accepted terminal or observed end of its own
+        //◆               session, turn and scratch. Retain it for deferral, busy, owed removal or unfinished native
+        //◆               work.
+        //◇ Reason:
+        //◇   Choice:     Derive the key and scratch from binding, job and worker.
+        //◇   Because:    Releasing the reservation loses no identity and proves no outcome.
         internal bool ReleaseAttempt(ExecutionBinding binding, IRecordControl control, string jobId)
         {
             if (binding == null) throw new ArgumentNullException(nameof(binding));
@@ -542,17 +488,14 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return false;
         }
 
-        //◆ Retirement admits no further recovery pass, so nothing native is opened or read after it. It stops
-        //◆  new work only; it neither closes nor forgets a pass or cursor already held.
+        //◆ Invariant:    Closed admission bars new passes. An already held pass or cursor retains custody.
         internal void CloseAdmission()
         {
             lock (_gate) { _admissionClosed = true; }
         }
 
-        //◆ Remove only after this exact owner's Close observed both streams closed; a cut or timeout never clears
-        //◆ custody.
-        //◆ A course whose pass is still in flight, or whose cursor's own close was never observed Retired,
-        //◆  stays held whatever its streams answered.
+        //◆ Invariant:    Remove only the exact course whose own Close established both streams closed, with no pass or
+        //◆               owed cursor. A timeout cannot clear custody.
         internal bool ConfirmRetired(ExecutionBinding binding, IRecordControl control, RecordCloseAnswer observed)
         {
             if (binding == null) throw new ArgumentNullException(nameof(binding));
@@ -573,15 +516,14 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return false;
         }
 
-        //◆ Root identity, ExecutionId and exact ActivationId: the one binding this offer is actually held for.
         private static bool Same(ExecutionBinding held, ExecutionBinding other)
         {
             return SameExecution(held, other)
                 && string.Equals(held.ActivationId, other.ActivationId, StringComparison.Ordinal);
         }
 
-        //◆ Root identity and ExecutionId alone, ASCII letter case aliasing one execution: the slot a retry or a
-        //◆  foreign activation would contend for, independent of which activation holds it.
+        //◆ Invariant:    Root and execution identity compare without case. Activation identity is exact and determines
+        //◆               access to that shared slot.
         private static bool SameExecution(ExecutionBinding held, ExecutionBinding other)
         {
             string heldRoot = held.Root == null ? null : held.Root.Identity;
@@ -590,8 +532,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 && string.Equals(held.ExecutionId, other.ExecutionId, StringComparison.OrdinalIgnoreCase);
         }
 
-        //◆ One media attempt's own key and the scratch destination the worker that opened it chose. It is a key,
-        //◆  not an observation: holding it claims nothing about what the encoder has produced.
         private sealed class MediaAttempt
         {
             internal MediaAttempt(string jobId, string attemptId, string scratch)
@@ -644,24 +584,15 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             internal IRecordControl Control { get; }
             internal IRecordCommands Commands { get; }
             internal IRecordWork Work { get; }
-            //◆ One recovery pass of this course at a time, reserved from before anything native is started.
             internal bool PassReserved { get; }
-            //◆ The cursor whose own close this course still owes, independent of the pass that opened it.
-            //◇ Held opaquely and never called here: this State asks no read and closes no cursor.
             internal IEvidenceFactReader Cursor { get; }
-            //◆ The commands cursor whose own close this course still owes. It is its own slot because the two
-            //◆  streams are two separate native readers: one owed close never stands for the other's.
-            //◇ Held opaquely and never called here, exactly as the evidence cursor is.
             internal ICommandFactReader CommandCursor { get; }
             internal RecordOpenAnswer Opened { get; }
-            //◆ The one media attempt key this course still holds, or none.
             internal MediaAttempt Attempt { get; }
             internal ObservationTime Closure { get; }
             internal RecordPrefix CleanupPrefix { get; }
             internal bool Withheld { get; }
 
-            //◆ The same held offers with one slot replaced, so a slot moves only by replacing the whole entry
-            //◆  and the offers or accepted open it holds can never be rebound.
             internal Held Reserving(bool passReserved)
             {
                 return new Held(Binding, Control, Commands, Work, passReserved, Cursor, CommandCursor, Opened,

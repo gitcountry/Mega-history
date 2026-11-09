@@ -1,4 +1,4 @@
-//◆ Checks real JPEG/PNG decoding, held-slot custody and retirement after native return.
+//◆ Scope:        Checks real JPEG and PNG decoding, held-slot custody and decoder retirement.
 //◆ Best-known arts: native integration tests; calibrated timing with explicit limits.
 //◇ Minimal sufficiency: Unfinished/Busy/Owed are observed; native in-flight timing is not inferred.
 using System;
@@ -10,17 +10,14 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
 {
-    //◆ Real decode/system time: calibrate warm stall duration, use a quarter as cut and grow only to the named ceiling.
-    //◆ Failure to reach MinimumCut fails setup; Unfinished/Busy/Owed do not prove a native call was in flight at
-    //◆ expiry.
-    //◆ Not asserted anywhere below, for want of a seam rather than by choice: the window in which a work waits
-    //◆ queued before its owner first runs, and a native release that answers failure on a healthy host.
+    //◆ Meaning:
+    //◆   From:       A calibrated native timing exercise on the current host.
+    //◆   Warrants:   The timing cases observe outcomes through the decoder's answers.
+    //◆   Excludes:   A native call in flight at expiry, a queued-before-start expiry or an unsuccessful native release.
     public sealed class DecodedImageUnitTest
     {
         private static readonly TimeSpan Ample = TimeSpan.FromSeconds(30);
 
-        //◆ the smallest cut the arrangement accepts: well above the scheduling delay between stamping a
-        //◆  cut and the decoder's admission reading.
         private static readonly TimeSpan MinimumCut = TimeSpan.FromMilliseconds(15);
 
         [Fact]
@@ -77,8 +74,10 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        //◇ the platform limit DecodedImage states: with SOI and EOI intact, a JPEG whose second half of entropy
-        //◇  data is zeroed still answers Decoded with its dimensions.
+        //◆ Meaning:
+        //◆   From:       A JPEG with its start and end markers intact and the latter part of its scan zeroed.
+        //◆   Warrants:   GDI+ can report Decoded with dimensions despite damaged scan data.
+        //◆   Excludes:   Scan integrity.
         [Fact]
         public void Decode_AnswersDecoded_ForCorruptScanDataInsideAnIntactFrame()
         {
@@ -110,7 +109,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(Ample), CancellationToken.None));
         }
 
-        //◇ Twin: a later retirement with time waits for the teardown and answers Retired.
         [Fact]
         public void Retire_AnswersExpired_ForAStartedDecoder_WhenItsCutHasLapsed()
         {
@@ -120,10 +118,10 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(Ample), CancellationToken.None));
         }
 
-        //◆ Every retirement of a started decoder answers its own budget, elapsed first - withdrawn is
-        //◆  Owed and still closes admission, spent is Expired, live is Retired - and that holds just the same
-        //◆  after the owner thread has actually joined. The join is kept, so the repeats cost no second
-        //◆  release, but it is never a terminal that outranks the budget of the call asking.
+        //◆ Meaning:
+        //◆   From:       Repeated retirement requests to the same healthy started decoder, before and after an observed
+        //◆               join.
+        //◆   Warrants:   Each request answers from its own cut and token even when the previous join is established.
         [Fact]
         public void Retire_AnswersEveryCallFromItsOwnBudget_IncludingAfterTheOwnerJoined()
         {
@@ -138,10 +136,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 }
                 Assert.Equal(ImageDecodeStatus.Unavailable, decoder.Decode(ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
 
-                //◇ a budget that can wait observes the real join and the established cleanup.
                 Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(Ample), CancellationToken.None));
 
-                //◇ and the join being established changes neither of these answers.
                 Assert.Equal(DecodeRetirement.Expired, decoder.Retire(Cut(TimeSpan.Zero), CancellationToken.None));
                 using (var later = new CancellationTokenSource())
                 {
@@ -151,7 +147,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
             finally
             {
-                //◇ a fresh live budget still answers Retired, with nothing released a second time.
                 Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(Ample), CancellationToken.None));
             }
         }
@@ -183,9 +178,10 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.True(answered < measured, "Unfinished came after " + answered.TotalMilliseconds + " ms, not before the " + measured.TotalMilliseconds + " ms decode");
             Assert.Equal(ImageDecodeStatus.Busy, decoder.Decode(ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
 
-            //◇ Busy proves this decode is unfinished, so the owner is still owned and Owed below is that
-            //◇  fact. The same Owed through a merely lapsed cut needs a native call still in flight, which no
-            //◇  work is extended into past its own budget, so that route is not asserted here.
+            //◆ Meaning:
+            //◆   From:       A retirement request with a cancelled token.
+            //◆   Warrants:   Caller withdrawal can produce Owed.
+            //◆   Excludes:   Whether the earlier decode still held the slot when retirement returned.
             using (var withdrawn = new CancellationTokenSource())
             {
                 withdrawn.Cancel();
@@ -213,9 +209,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                     Thread.Sleep(20);
                     next = decoder.Decode(small, Cut(Ample), CancellationToken.None);
                 }
-                //◇ Also the healthy following case for a work abandoned past its own budget: what that
-                //◇  decode had acquired came back on a real platform, so this one measures the whole truth on
-                //◇  the same owner thread and the Retired below leaves no release unanswered.
                 Assert.Equal(ImageDecodeStatus.Decoded, next.Status);
                 Assert.Equal(64, next.Width);
                 Assert.Equal(40, next.Height);
@@ -250,9 +243,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        //◆ the stall image grows with the host: 40, 64 and then 92 megapixels, the last being the stated
-        //◆  ceiling (about 370 MB of decoded pixels). The first size whose quarter decode time reaches MinimumCut is
-        //◆  used; a host that decodes even the ceiling faster fails loudly instead of passing vacuously.
+        //◇ Reason:
+        //◇   Choice:     Try larger images up to the declared ceiling and use the first adequate warm decode.
+        //◇   Because:    The timing cases need a measured margin within a fixed stimulus size limit.
         private static readonly int[][] StallSizes = { new[] { 8000, 5000 }, new[] { 10000, 6400 }, new[] { 12000, 7680 } };
 
         private static TimeSpan Calibrated(out byte[] stall, out TimeSpan measured)
@@ -270,8 +263,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             return TimeSpan.Zero;
         }
 
-        //◆ the stopwatch time of one warm decode of the stall image on a separate decoder (its first
-        //◆  decode starts the platform decoder and is not measured); that decoder is retired before returning.
+        //◇ Reason:
+        //◇   Choice:     Time one warm decode on a separate decoder.
+        //◇   Because:    The measured decode excludes the first call's platform startup.
         private static TimeSpan Calibrate(byte[] stall)
         {
             var probe = new DecodedImage(TimeProvider.System);

@@ -1,4 +1,4 @@
-//◆ Checks concurrent stock-runner isolation and healthy peer progress after one host loss.
+//◆ Scope:        Checks concurrent stock-runner isolation and healthy peer progress after one host loss.
 //◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
 //◇ Minimal sufficiency: One shared-root campaign needs no distributed execution orchestrator.
 using System;
@@ -16,7 +16,8 @@ namespace Mega.Tests.ProductGoals
 {
     public sealed class ConcurrentRunnerIsolationProductTest
     {
-        //◆ One operator kick settles and publishes five exact orphaned executions on the shared root.
+        //◆ Scope:        One operator kick settling and publishing five exact orphaned executions under the shared
+        //◆               root.
         [Fact]
         public void ConcurrentStockRunners_ReachFiveOwnIsolatedExecutionsPublishedByUniformOperatorRecovery_WhenOneDataRootIsShared()
         {
@@ -51,7 +52,9 @@ namespace Mega.Tests.ProductGoals
                 }
             }
 
-            //◇ The operator names one exact execution. That kick's bounded sweep reaches the other four.
+            //◇ Reason:
+            //◇   Choice:     Name one exact execution in the kick.
+            //◇   Because:    The bounded sweep has to reach four other orphaned executions itself.
             WatchedRecovery recovery = cohort.Recover(0, results[0].Run.Answers[2], activations[0]);
             Assert.True(recovery.Launch.LauncherConsoleAttached && recovery.Launch.NormalCompletion,
                 recovery.Describe());
@@ -75,7 +78,8 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ After one host dies, the four peers and a later runner finish on the same root.
+        //◆ Scope:        Four healthy peers and a later stock runner completing on the shared root after one native
+        //◆               host loss.
         [Fact]
         public void ConcurrentStockRunners_KeepSurvivingPeersAndTheNextTestHealthy_WhenOnePeerLosesItsOwnHost()
         {

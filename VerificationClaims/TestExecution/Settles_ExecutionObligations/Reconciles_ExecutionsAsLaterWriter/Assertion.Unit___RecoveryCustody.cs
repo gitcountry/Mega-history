@@ -1,4 +1,4 @@
-//◆ Checks the in-memory custody state alone: held offers, retry/foreign-activation exclusion and close.
+//◆ Scope:        Checks the in-memory custody state alone: held offers, retry/foreign-activation exclusion and close.
 //◆ Best-known arts: linear resource ownership proof; never-called collaborator stubs for a pure state owner.
 //◇ Minimal sufficiency: the 9 FactDrivenRecoveryTest cases already own the whole Reconcile/Retire protocol.
 using System;
@@ -11,11 +11,12 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsAsLaterWriter
 {
-    //◆ This file keeps only RecoveryCustody's own held-offer state facts; it never mixes that proof into the
-    //◆  FactDrivenRecoveryTest cases that already name the whole Reconcile/Retire protocol.
-    //◇ Every passed-in control/commands/work is a stub that throws on every member, so a passing case also
-    //◇  establishes that RecoveryCustody itself never calls Open, Close or any Commands/Work method: it only
-    //◇  ever stores or compares references.
+    //◆ Scope:
+    //◆   Owns:       Check only the in-memory RecoveryCustody state and returned offer references.
+    //◆   Excludes:   The Reconcile/Retire protocol and real native calls.
+    //◇ Reason:
+    //◇   Choice:     Pass controls, Commands and Work offers whose members all throw.
+    //◇   Because:    A passing case therefore exercises storage and comparison of references without invoking an offer.
     public sealed class RecoveryCustodyUnitTest
     {
         [Fact]
@@ -27,8 +28,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var commands = new NeverCalledCommands();
             var work = new NeverCalledWork();
             custody.Retain(binding, control, commands, work);
-            //◆ An exact retry of the same binding offers fresh resource objects; the originally held ones must
-            //◆  not be abandoned or replaced.
             custody.Retain(binding, new NeverCalledControl(), new NeverCalledCommands(), new NeverCalledWork());
             Assert.True(custody.TryRead(binding, out IRecordControl readControl, out IRecordCommands readCommands,
                 out IRecordWork readWork));
@@ -50,8 +49,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             custody.Retain(foreign, new NeverCalledControl(), new NeverCalledCommands(), new NeverCalledWork());
             Assert.True(custody.TryRead(original, out IRecordControl readControl, out _, out _));
             Assert.Same(control, readControl);
-            //◆ The foreign activation never held this execution's offers, so reading under it is refused rather
-            //◆  than returning another owner's custody.
             Assert.False(custody.TryRead(foreign, out _, out _, out _));
             var bindings = custody.ReadBindings();
             Assert.Equal(1, bindings.Length);
@@ -70,7 +67,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.False(custody.ConfirmRetired(binding, control, null));
             Assert.False(custody.ConfirmRetired(binding, control, new RecordCloseAnswer(true, false, RecordFault.None)));
             Assert.False(custody.ConfirmRetired(binding, control, new RecordCloseAnswer(false, true, RecordFault.None)));
-            //◆ Both streams closed, but observed through a control this custody never held for that binding.
+            //◇ Reason:
+            //◇   Choice:     Present closed streams through a different control reference.
+            //◇   Because:    A close observation from a control the custody never held cannot discharge the retained
+            //◇               course.
             Assert.False(custody.ConfirmRetired(binding, new NeverCalledControl(),
                 new RecordCloseAnswer(true, true, RecordFault.None)));
             Assert.True(custody.TryRead(binding, out IRecordControl readControl, out _, out _));
@@ -103,8 +103,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             return new ExecutionBinding(new StorageRoot("C:\\unreached-custody-root"), executionId, activationId);
         }
 
-        //◆ Throws on every member: a passing case never reached a native Open/Close or any Commands/Work write,
-        //◆  because RecoveryCustody itself performs none.
         private sealed class NeverCalledControl : IRecordControl
         {
             public RecordOpenAnswer Open(ExecutionBinding binding, RecordOpenPurpose purpose, MonotonicCut cut,

@@ -1,4 +1,4 @@
-//◆ Bounded source-bound review selection and the five semantic row groups.
+//◆ Scope:        Bounded source-bound review selection and the five semantic row groups.
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -15,13 +15,14 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
 
     public sealed class ReviewSource
     {
-        //◆ Commands and Evidence are the stable selection every returned claim, every continuation and every
-        //◆  source check binds; they never move once chosen. OperationalCommands is the same record's own CURRENT
-        //◆  Commands prefix as read in that same answer, carried beside the stable pair rather than replacing it.
-        //◆  It is wider than Commands exactly when a finalized record already carries an operational tail, since
-        //◆  Handoff, Finalized and Publication are the only rows a closed recording still admits. Null means this
-        //◆  selection has no separate operational bound -- a nonfinal view already binds the current prefix -- and
-        //◆  is read as Commands by its one consumer. Null is rendered, never suppressed by comparing the two.
+        //◆ Meaning:
+        //◆   From:       Commands and Evidence.
+        //◆   Warrants:   The immutable selection bounds returned content, continuations and source checks.
+        //◆ Meaning:
+        //◆   From:       OperationalCommands.
+        //◆   Warrants:   For a final selection, this is the current Commands prefix, which may extend past the stable
+        //◆               boundary for operational facts. For a nonfinal selection, Commands already binds the current
+        //◆               prefix and there is no separate bound.
         public ReviewSource(
             RecordPrefix commands,
             RecordPrefix evidence,
@@ -188,13 +189,12 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         public string After { get; }
         public MonotonicCut Cut { get; }
     }
-    //◆ One timeline row's own recorded position, in the exact stream that position is counted in: Commands for
-    //◆  an admission/issuance/result/uncertainty/lifecycle row, Evidence for a session diagnostics row. Position
-    //◆  alone is never a cross-stream address — each stream keeps its own independent sequence space starting
-    //◆  from the same zero, so an Evidence diagnostics row and a Commands row can share one Position value while
-    //◆  naming two different frames. Stream is the one field that keeps that pair honest.
-    //◇ FORMAT-JSON-V2 and this row's own human-label/source-field rendering belong to the separate RuntimeOutput
-    //◇ owner (05); this field only carries the typed (stream, position) coordinate, never its rendering.
+    //◆ Meaning:
+    //◆   From:       TimelineEntry.Stream and Position.
+    //◆   Warrants:   Together they address one original row. Commands holds admission, issuance, result, uncertainty
+    //◆               and lifecycle rows. Evidence holds session diagnostics. The streams can share the same numeric
+    //◆               position.
+    //◆   Excludes:   A cross-stream address from Position alone.
     public sealed class TimelineEntry
     {
         public TimelineEntry(

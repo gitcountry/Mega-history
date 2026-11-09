@@ -1,4 +1,4 @@
-//◆ Publish complete operator bytes without replacement and retain scratch until native cleanup.
+//◆ Scope:        Publishes complete operator output without replacement and retains scratch through native cleanup.
 //◆ Best-known arts: resource ownership; no-replace publication.
 //◇ Minimal sufficiency: one admitted file write and its tail replace ad hoc output copying.
 using System;
@@ -11,8 +11,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     internal sealed class FileSystemOperatorOutput : IOperatorOutputFile
     {
-        //◇ Windows refuses CreateNew onto an existing name with these two system error codes; they are the
-        //◇ only ones that establish a competing destination rather than an indeterminate failure.
+        //◆ Meaning:
+        //◆   From:       These two Windows CreateNew error codes.
+        //◆   Warrants:   A competing destination is established.
+        //◆   Excludes:   Other write failures are indeterminate.
         private const int ErrorFileExists = 80;
         private const int ErrorAlreadyExists = 183;
 
@@ -49,7 +51,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 cut, cancellation);
         }
 
-        //◆ The caller's directory must admit the destination and its same-directory create-new scratch name.
+        //◆ Precondition: The caller's directory must admit the destination and its same-directory create-new scratch.
         private OutputWriteStatus CreateCore(string directory, string fileName, long length, int bufferBytes,
             Func<byte[], int, int> fill, MonotonicCut cut, CancellationToken cancellation)
         {
@@ -58,8 +60,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             string path;
             try { path = Path.Combine(directory, fileName); }
             catch (ArgumentException) { return OutputWriteStatus.Invalid; }
-            //◆ fileName is never allowed to escape directory (a rooted override or a ".." segment);
-            //◆ this is the one containment check, before any native call.
+            //◆ Invariant:    Check containment before any native call. Refuse a file name that escapes the directory.
             if (!Within(directory, path)) return OutputWriteStatus.Invalid;
             CutEnd before = End(cut, cancellation);
             if (before != CutEnd.None) return Ended(before);
@@ -72,17 +73,16 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             finally { lock (_gate) { if (_acting > 0) _acting = _acting - 1; } }
         }
 
-        //◆ Path.IsPathRooted("C:foo") is true but names a path relative to drive C's current directory,
-        //◆ not that drive's actual root; a bare "\foo" is rooted but relative to the current drive. Only an
-        //◆ exact "X:\" (or "X:/") drive root or a "\\server\share" UNC root counts as fully qualified.
+        //◇ Reason:
+        //◇   Choice:     Require a drive-rooted path or a UNC server/share root.
+        //◇   Because:    A path can be rooted while still relative to a drive's current directory.
         private static bool FullyQualified(string path)
         {
             if (string.IsNullOrEmpty(path)) return false;
             if (path.Length >= 2 && char.IsLetter(path[0]) && path[1] == ':')
                 return path.Length >= 3 && (path[2] == '\\' || path[2] == '/');
             if (!(path.Length >= 2 && IsSeparator(path[0]) && IsSeparator(path[1]))) return false;
-            //◆ A UNC root needs an actual nonempty server AND an actual nonempty share; two leading
-            //◆ separators alone (or a server with no share) is not yet that root.
+            //◆ Precondition: A UNC root names a nonempty server and share.
             int serverEnd = 2;
             while (serverEnd < path.Length && !IsSeparator(path[serverEnd])) serverEnd++;
             if (serverEnd == 2 || serverEnd >= path.Length) return false;
@@ -92,8 +92,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         }
         private static bool IsSeparator(char c) { return c == '\\' || c == '/'; }
 
-        //◇ The resolved candidate lies strictly inside the resolved container; an unresolvable path is not
-        //◇ contained. Mirrors the existing QualifiedPayloadFiles.Within idiom for the same check.
+        //◆ Invariant:    An unresolvable candidate fails containment. A resolved candidate must lie strictly inside the
+        //◆               resolved container.
         private static bool Within(string container, string candidate)
         {
             if (string.IsNullOrEmpty(container) || string.IsNullOrEmpty(candidate)
@@ -112,7 +112,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             catch (System.Security.SecurityException) { return false; }
         }
 
-        //◇ One ordinary bounded step, not a stored buffer or reused allocation across calls.
         private const int CopyStepBytes = 64 * 1024;
 
         private OutputWriteStatus Create(string path, long remaining, int bufferBytes, Func<byte[], int, int> fill,
@@ -125,7 +124,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             try
             {
                 string directory = Path.GetDirectoryName(Path.GetFullPath(path));
-                //◇ The private name preserves scratch identity after close against accidental collisions.
+                //◇ Reason:
+                //◇   Choice:     Use a private create-new scratch name.
+                //◇   Because:    It preserves the scratch identity after close.
                 string leaf = "." + Guid.NewGuid().ToString("N").Substring(0, 16) + ".mega-partial";
                 owned = new Scratch(Path.Combine(directory, leaf));
                 owned.Stream = new FileStream(owned.Path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
@@ -167,7 +168,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return PublishScratch(owned, path, cut, cancellation);
         }
 
-        //◆ Admit the move before retirement closes admission. An admitted move remains owned until it returns.
+        //◆ Invariant:    Admit the move before retirement closes admission and retain the admitted operation until it
+        //◆               returns.
         private OutputWriteStatus PublishScratch(Scratch owned, string path, MonotonicCut cut,
             CancellationToken cancellation)
         {
@@ -194,7 +196,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             catch (NotSupportedException) { RemoveScratch(owned); return OutputWriteStatus.Invalid; }
 
             lock (_gate) { _retained.Remove(owned); }
-            //◆ A confirmed publication stays complete even if the final observation was late.
+            //◆ Invariant:    Preserve a complete publication observed after the cut.
             CutEnd afterMove = End(cut, cancellation);
             return afterMove == CutEnd.None ? OutputWriteStatus.Written : Ended(afterMove);
         }
@@ -209,7 +211,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return true;
         }
 
-        //◇ This is the private create-new name, never the operator's destination.
+            //◆ Invariant:    Delete only this attempt's private scratch name.
         private void RemoveScratch(Scratch owned)
         {
             if (!CloseScratch(owned)) return;
@@ -220,7 +222,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             lock (_gate) { _retained.Remove(owned); }
         }
 
-        //◆ A failed scratch close or delete remains owned. Active operations drain their own native calls first.
+        //◆ Invariant:    Failed scratch close or delete remains owned. Active operations drain their own native calls
+        //◆               first.
         public OutputRetirement Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             lock (_gate)

@@ -1,4 +1,4 @@
-//◆ Owns one private-host side of a Pair: a real Record course, the real LiveExecutionBox and passive witnesses.
+//◆ Scope:        Composes one in-process lifecycle and Record course with passive witnesses.
 //◆ Best-known arts: public-factory-only composition; passive pass-through observation; owner-driven cleanup.
 //◇ Minimal sufficiency: neighbours answer only what they actually hold, and no run controller is simulated.
 using System;
@@ -20,13 +20,11 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 {
-    //◆ One of these stands behind one ChannelPairing's server, as one launched private host would: its own
-    //◆  storage root, its own real Record course from ExecutionFactsBox, and the real IRunControl from
-    //◆  LiveExecutionBox. Successive fixtures of one runner get successive hosts, so a predecessor's release is
-    //◆  read from the predecessor's own root, never from this one's.
-    //◆ The two witnesses are pass-through only: each forwards every call to the real offer it wraps and
-    //◆  records what crossed it. Neither answers anything of its own, so an assertion about dispatch or about
-    //◆  Record.Open is an assertion about the real box, not about a simulation of it.
+    //◆ Scope:
+    //◆   Owns:       One in-process lifecycle and Record course per fixture with its own storage root. Passive
+    //◆               witnesses forward Record and run-control calls and retain the observed crossings.
+    //◆   Excludes:   Native host launch, a simulated controller or reading a predecessor's release from the successor's
+    //◆               root.
     internal sealed class LivePairHost : IDisposable
     {
         private const long MaximumRowBytes = 256 * 1024;
@@ -36,9 +34,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         private readonly List<ICommandFactReader> _readers = new List<ICommandFactReader>();
         private readonly TimeProvider _time;
 
-        //◆ arrangeClock wraps the REAL host observation this host built, exactly as arrangeCapture wraps the real
-        //◆  Record capture: a case that needs an actual external outage states it on the real reading rather than
-        //◆  replacing the clock owner. The lifecycle receives the wrapper; Clock stays the real one it wraps.
+        //◆ Invariant:    The outage wrapper forwards the real clock or capture owner except for the case's declared
+        //◆               fault. Clock retains the real owner behind the lifecycle's wrapper.
         internal LivePairHost(string caseName, ProcessRef self, TimeProvider time,
             IFrameStreamControl frameLossSource = null,
             Func<IRecordCapture, IRecordCapture> arrangeCapture = null,
@@ -56,8 +53,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             Opens = new ObservedRecordControl(_facts.Control);
             Handoff = new PairHandoff(_facts.Read);
             Neighbours = new PairNeighbours();
-            //◆ The real clock owner, on the same TimeProvider as every cut and the record course, with one fresh
-            //◆  context of its own: an activation is refused without an actual reading and its own clock domain.
+            //◆ Precondition: A real clock reading from this host's own context and clock domain before activation. Cuts
+            //◆               and the record course use the same TimeProvider.
             Clock = HostMachineBox.Create(new HostMachineOptions(time,
                 HostMachineBox.CreateClockContextSource().Acquire()));
             ICaptureControl captureControl = Neighbours;
@@ -79,23 +76,26 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         internal StorageRoot Root { get; }
         internal IHostObservation Clock { get; }
         internal IRecordCapture CaptureFacts { get { return _facts.Capture; } }
-        //◆ the run controller the pairing's server is given: the real one, behind the passive witness.
         internal ObservedRunControl Served { get; }
         internal ObservedRecordControl Opens { get; }
         internal PairHandoff Handoff { get; }
         internal PairNeighbours Neighbours { get; }
         internal OwnProcessHost Processes { get; }
 
-        //◆ the binding the real lifecycle derives for an invocation, so a case reads the same execution the
-        //◆  real activation opened instead of an arrangement-invented identity.
+        //◇ Reason:
+        //◇   Choice:     Use the real lifecycle's binding for this invocation.
+        //◇   Because:    A case must read the execution opened by real activation rather than introduce its own
+        //◇               identity.
         internal ExecutionBinding Binding(string invocationId)
         { return ExecutionIdentity.BindInvocation(Root, invocationId); }
 
         internal MonotonicCut Cut()
         { return new MonotonicCut(_time.GetTimestamp(), TimeSpan.FromMinutes(2)); }
 
-        //◆ This execution's actual durable Commands facts, read through the public typed reader. Reading says
-        //◆  what is durable; it never says the writer was acknowledged.
+        //◆ Meaning:
+        //◆   From:       Commands returned by the public typed reader.
+        //◆   Warrants:   The facts are durable in this execution's record.
+        //◆   Excludes:   Writer acknowledgement.
         internal ImmutableArray<RecordedCommand> ReadCommandFacts(string invocationId, bool requireComplete = false)
         {
             MonotonicCut cut = Cut();
@@ -155,9 +155,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             }
         }
 
-        //◆ Retire the run, which drives this host's own Record close, then remove the owned directory only once
-        //◆  retirement was actually confirmed. An owed retirement leaves the directory in place rather than
-        //◆  deleting custody this arrangement cannot say ended.
+        //◆ Duty:
+        //◆   Actor:      Pair host cleanup.
+        //◆   Do:         Retire the run to close Record and remove its directory only after confirmed retirement. Leave
+        //◆               it in place while custody is owed.
         public void Dispose()
         {
             var failures = new List<string>();
@@ -190,9 +191,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         }
     }
 
-    //◆ Passive witness over the real IRecordControl: every call is forwarded unchanged and only the opens this
-    //◆  host actually performed are recorded. It decides nothing, so "no Open happened" is a fact about the real
-    //◆  record course rather than a refusal this witness invented.
+    //◆ Scope:
+    //◆   Owns:       Recording real Record.Open crossings while forwarding all calls unchanged.
+    //◆   Excludes:   Inventing a Record response or refusal.
     internal sealed class ObservedRecordControl : IRecordControl
     {
         private readonly IRecordControl _real;
@@ -214,9 +215,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         { return _real.Close(cut, cancellation); }
     }
 
-    //◆ Passive witness over the real IRunControl: every call is forwarded to the real box and the requests that
-    //◆  crossed are kept. It supplies no answer of its own, so the predecessor a fixture actually carried and the
-    //◆  answer the real lifecycle actually gave are both read from the same crossing.
+    //◆ Scope:
+    //◆   Owns:       Recording the real run-control requests and answers across the same pass-through.
+    //◆   Excludes:   Supplying a simulated controller answer.
     internal sealed class ObservedRunControl : IRunControl
     {
         private readonly IRunControl _real;
@@ -235,8 +236,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         internal List<RunActivationAnswer> ActivationAnswers { get; } = new List<RunActivationAnswer>();
         internal List<EndRequest> Ends { get; } = new List<EndRequest>();
         internal List<AwaitReleaseRequest> Releases { get; } = new List<AwaitReleaseRequest>();
-        //◆ Every authored line that actually reached the real run control, so a case can show that an operation
-        //◆  whose completion was never established was asked for exactly once and never replayed.
+        //◇ Reason:
+        //◇   Choice:     Record every authored line that reaches run control.
+        //◇   Because:    Count dispatch even when completion is unestablished, including detection of replay.
         internal List<ExecuteRequest> Executes { get; } = new List<ExecuteRequest>();
         internal int ActivateCalls { get { lock (_gate) return Activations.Count; } }
 
@@ -277,13 +279,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         { return _real.Retire(request, cancellation); }
     }
 
-    //◆ The real host observation, with its clock reading withheld for the span a case declares. Every member
-    //◆  forwards to the real owner; only ReadClock can answer nothing, and only while Withholding is set, which
-    //◆  is the shape the real reading already has when its context cannot be read (IHostObservation.ReadClock).
-    //◆ Withholding is a declared WINDOW, not a count: it answers nothing for every read inside the span the case
-    //◆  opened and the real reading outside it, so no case depends on which ordinal read it lands on.
-    //◇ WithheldReads is the positive witness that the outage actually reached a reading; a case asserting an
-    //◇ outage effect without it would pass even if the window never covered one.
+    //◆ Invariant:    Forward real host observation except for ReadClock during the declared withholding window.
+    //◆               WithheldReads counts reads that actually reached that window.
+    //◇ Reason:
+    //◇   Choice:     Use a window and require a positive WithheldReads witness.
+    //◇   Because:    The outage must reach a real reading without relying on a particular call ordinal.
     internal sealed class HeldClockHost : IHostObservation
     {
         private readonly IHostObservation _real;
@@ -308,7 +308,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         }
     }
 
-    //◆ Controls when the test calls the real lifecycle writer; all writes and answers belong to Record.
+    //◆ Scope:
+    //◆   Owns:       Control when the test enters the real writer.
+    //◆   Excludes:   Owning the write or its answer.
     internal sealed class HeldLifecycleWrite : IRecordCommands
     {
         private readonly IRecordCommands _real;
@@ -358,13 +360,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
     }
 
 
-    //◆ The predecessor-settlement neighbour, answering only from state it actually read. It asks the real
-    //◆  public record read about the predecessor's own root and reports Owed with the real blockers whenever that
-    //◆  read does not establish a released handoff, and Unavailable when it cannot read at all.
-    //◆ It never answers Settled. In this Pair the predecessor's original host is this very process, which is
-    //◆  observably alive, and ReadSettlement requires that host observed Exited or NotPresent; inventing a
-    //◆  settlement to admit a successor is exactly the false claim this neighbour exists to refuse. A legitimate
-    //◆  release therefore has to be established by the predecessor's own End and AwaitRelease course.
+    //◆ Scope:
+    //◆   Owns:       Read actual settlement facts from the predecessor's origin root. Return Owed with observed
+    //◆               blockers, or Unavailable when unreadable.
+    //◆   Excludes:   Settled from the in-process predecessor, whose original process is still alive. The original
+    //◆               End/AwaitRelease course owns its release here.
     internal sealed class PairHandoff : ILiveHandoff
     {
         private readonly IRecordRead _read;
@@ -387,23 +387,22 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             var blockers = new List<SettlementBlocker>();
             if (released == null || released.Status != ReleaseReadStatus.WriterExcluded || released.Handoff == null)
                 blockers.Add(SettlementBlocker.HandoffNotBound);
-            //◆ Recorded unconditionally and last: this process is the predecessor's original host and has not
-            //◆  exited, so no read of the origin can discharge it here.
+            //◇ Reason:
+            //◇   Choice:     Always include the live-origin blocker.
+            //◇   Because:    This process is the predecessor's original host and cannot be observed exited during the
+            //◇               case.
             blockers.Add(SettlementBlocker.OriginalHostMayStillWrite);
             return new SettlementAnswer(SettlementStatus.Owed, SettlementBasis.None,
                 ImmutableArray.Create(blockers.ToArray()));
         }
     }
 
-    //◆ The remaining neighbours of one host. Reads report what this fixture holds: no session was established and
-    //◆  no settings file is deployed, so boundary and diagnostics reads are empty and policy is
-    //◆  NoConfiguredCoverage.
-    //◆ The stop and retire answers are this double's own word, not native proof: StopCaptureSources,
-    //◆  RetireCapture and RetireBrowser answer settled although nothing was ever captured or launched, and the
-    //◆  ending pass clears CaptureOwed, BrowserOwed and CleanupNotObserved from exactly these local successes.
-    //◆  A release this Pair observes is therefore a record-side release, never evidence of native cleanup.
-    //◆ The line-effect operations are refused loudly instead: this Pair authors no line, so their call sites
-    //◆  are structurally absent and a call arriving is a wrong caller, not a default to answer.
+    //◆ Scope:
+    //◆   Owns:       Local neighbor answers for a case with no established session or settings. Boundary and
+    //◆               diagnostics are empty, policy is NoConfiguredCoverage, and cleanup neighbors return settled for
+    //◆               their empty custody.
+    //◆   Excludes:   Native capture, browser cleanup or effect proof. An unexpected line effect fails the case. Release
+    //◆               proves record-side release within this arrangement.
     internal sealed class PairNeighbours : ICaptureControl, IBrowserSessions, IBrowserEffects, IWorkKick,
         IPolicyResolutionRead
     {
@@ -464,7 +463,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         public BrowserInterveneAnswer Intervene(BrowserInterveneRequest request, CancellationToken cancellation)
         { throw new InvalidOperationException("this Pair never intervenes on a browser"); }
 
-        //◆ Closed: this arrangement owns no dispatcher, so it opens no launch admission and admits no kick.
+        //◆ Invariant:    This arrangement has no dispatcher and returns Closed without admitting a kick.
         public KickAnswer Kick(KickRequest request)
         {
             Kicks++;

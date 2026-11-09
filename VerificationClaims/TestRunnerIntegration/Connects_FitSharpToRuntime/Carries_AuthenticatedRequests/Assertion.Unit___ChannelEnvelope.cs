@@ -1,4 +1,4 @@
-//◆ Checks channel-envelope bytes against independently written literal vectors.
+//◆ Scope:        Checks channel-envelope bytes against independently written literal vectors.
 //◆ Best-known arts: golden-vector framing tests.
 //◇ Minimal sufficiency: payloads stay opaque; no payload-codec duplication.
 using System.Collections.Immutable;
@@ -90,11 +90,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Null(ChannelEnvelope.DecodeReply(new byte[] { 0x00, 0x01, 0x00, 0x00, 0x00, 0x78, 0x00, 0x01, 0x00, 0x00, 0x00 }));
         }
 
-        //◆ The published whole-frame bound at its exact value, with this envelope's arithmetic written out
-        //◆  here independently of the product's own: 9 head bytes, then 2 bytes for every UTF-16 code unit of the
-        //◆  request id, then the payload's bytes unchanged. The id is one ASCII, one non-ASCII BMP and one astral
-        //◆  character, so its 4 code units are 3 characters and 7 UTF-8 bytes: the frame is counted in none of
-        //◆  those three. The id costs units and the payload costs bytes, and the bound is over their sum.
+        //◇ Reason:
+        //◇   Choice:     Calculate the bound independently with a mixed-width request ID.
+        //◇   Because:    A 9-byte head, two bytes per UTF-16 unit and unchanged payload bytes distinguish 4 UTF-16
+        //◇               units from 3 characters or 7 UTF-8 bytes.
         [Fact]
         public void EncodeRequest_FillsThePublishedFrameBoundExactly_CountingTheIdInUtf16UnitsAndThePayloadInBytes()
         {
@@ -117,7 +116,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.True(payload.SequenceEqual(decoded.Payload));
         }
 
-        //◆ Undelivered (5), id "r1", missing payload (-1), written by hand from the declared envelope.
+        //◇ Assumption:
+        //◇   Source:     Hand-written envelope.
+        //◇   Fact:       Undelivered (5), ID r1, with absent payload (-1).
         [Fact]
         public void Undelivered_IsAHostTag_EncodedAndDecodedWithItsIdAndNoPayload()
         {
@@ -134,8 +135,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Null(ChannelEnvelope.DecodeReply(new byte[] { 0x05, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x31, 0x00, 0x01, 0x00, 0x00, 0x00, 0x7E }));
         }
 
-        //◆ Disconnected (1), Expired (3) and Cancelled (4) tags, id "x", payload 01, written by hand: these
-        //◆  are the client's local outcomes, so a host reply carrying one is malformed.
+        //◇ Reason:
+        //◇   Choice:     Place each local-only status on the host wire.
+        //◇   Because:    Disconnected (1), Expired (3) and Cancelled (4) must be refused as malformed host replies.
         [Fact]
         public void DecodeReply_RefusesTheClientsLocalOutcomeTags_FromTheWire()
         {

@@ -1,4 +1,4 @@
-//◆ Owns isolated real runners over explicitly shared roots and bounded concurrent joins.
+//◆ Scope:        Owns isolated real runners over explicitly shared roots and bounded concurrent joins.
 //◆ Best-known arts: resource isolation; structured concurrency.
 //◇ Minimal sufficiency: One finite campaign avoids global environment mutation.
 using System;
@@ -10,19 +10,22 @@ using System.Threading.Tasks;
 
 namespace Mega.Tests.ProductGoals
 {
-    //◆ Each runner keeps its own settings/TEMP/Job; only explicitly chosen data/publication roots are shared.
-    //◆ Provision only the root/.frames; fixed runtime children remain product-owned, never test-repaired.
-    //◆ Retain diagnostic roots on every outcome; join every owned runner thread before return or failure.
+    //◆ Duty:
+    //◆   Actor:      Concurrent runner arrangement.
+    //◆   Do:         Give each runner its own settings, TEMP and Job. Share only explicitly chosen data/publication
+    //◆               roots. Provision the root and .frames, leaving runtime children product-owned. Retain diagnostic
+    //◆               roots and join every runner thread before leaving.
     internal sealed class ConcurrentRunnerIsolationCase
     {
-        //◆ Each runner's Slim child is bounded by StockRunnerCase's own Job bound, so a runner that has not
-        //◆  returned within JoinBoundMs breached that bound; the further SecondJoinBoundMs only establishes whether the
-        //◆  thread was joined at all. Either way the breach is reported, never absorbed.
+        //◇ Reason:
+        //◇   Choice:     Use the second join only to establish whether the runner thread eventually joined.
+        //◇   Because:    The initial Slim containment breach still fails the case.
         internal const int JoinBoundMs = 540000;
         internal const int SecondJoinBoundMs = 120000;
 
-        //◇ The operator recovery watch's bound: one exact recovery kicks the shared worker, which
-        //◇  reconciles, seals and publishes one short execution of this shared root.
+        //◆ Scope:
+        //◆   Owns:       One case-owned recovery watch bound for the operator kick and shared worker.
+        //◆   Excludes:   A product recovery deadline.
         internal const int RecoveryBoundMs = 300000;
 
 
@@ -33,18 +36,12 @@ namespace Mega.Tests.ProductGoals
         private readonly StockRunnerCase[] _runners;
         private readonly bool[] _run;
 
-        //◆ Builds exactly runners live cases, each a full StockRunnerCase deployment with its own pinned
-        //◆  image verification, and points all of them at one fresh shared data root. A case that throws while being
-        //◆  built leaves the cases already built as retained evidence and starts no process.
         internal ConcurrentRunnerIsolationCase(int runners) : this(runners, false)
         {
         }
 
-        //◆ sharedPublicationRoot true additionally provisions one further short-named root directly
-        //◆  under the platform temp path (never under the shared data root or any runner's own case root) and
-        //◆  replaces every included runner's own MEGA_PUBLICATION_ROOT with it, so every runner's own automatic
-        //◆  worker and every runner's own read reach the one common destination. Explicit and opt-in: constructed
-        //◆  only by a case that names its own topology choice.
+        //◆ Invariant:    Shared publication is opt-in. Provision a separate short TEMP root and give it to every
+        //◆               participating runner's reads and worker. It is outside shared data and individual case roots.
         internal ConcurrentRunnerIsolationCase(int runners, bool sharedPublicationRoot)
         {
             if (runners < 2) throw new ArgumentOutOfRangeException(nameof(runners), "a shared-resource campaign needs at least two runners");
@@ -66,10 +63,8 @@ namespace Mega.Tests.ProductGoals
 
         internal string SharedDataRoot { get { return _shared; } }
 
-        //◆ Null unless the two-argument constructor was used.
         internal string SharedPublicationRoot { get { return _sharedPublication; } }
 
-        //◆ The shared root's own browser-profile parent, whose per-session children the live hosts create.
         internal string SharedBrowserProfiles { get { return Path.Combine(_shared, ".browser-profiles"); } }
 
         internal StockRunnerCase Runner(int index)
@@ -77,9 +72,8 @@ namespace Mega.Tests.ProductGoals
             return _runners[index];
         }
 
-        //◆ This runner's complete child environment with the shared data root, and (when provisioned)
-        //◆  the shared publication root, in place of its own. A fresh dictionary every call, so no runner and no
-        //◆  later read shares one.
+        //◆ Invariant:    Copy each selected child environment and replace only the explicitly shared roots. Each call
+        //◆               returns a fresh dictionary.
         private Dictionary<string, string> SharedEnvironment(int index)
         {
             Dictionary<string, string> environment = _runners[index].CompleteEnvironment();
@@ -88,10 +82,10 @@ namespace Mega.Tests.ProductGoals
             return environment;
         }
 
-        //◆ Starts the first concurrent runners' Slim children at once, each on its own dedicated thread
-        //◆  with its own already built environment and script, and joins them all. A runner's own failure is carried
-        //◆  in its outcome, so the join always completes and the assertion reads the primary error; an unjoined runner
-        //◆  throws naming it. Each runner starts once: a second start would reuse roots a finished run owns.
+        //◆ Duty:
+        //◆   Actor:      Concurrent runner arrangement.
+        //◆   Do:         Start each built runner once on its own thread with its selected script and environment. Keep
+        //◆               its own primary outcome and report any unjoined thread.
         internal ConcurrentRun[] RunAll(int concurrent, Func<int, string[]> steps, Action<int, string> reportReady = null)
         {
             if (concurrent < 2 || concurrent > _runners.Length) throw new ArgumentOutOfRangeException(nameof(concurrent), "the concurrent group is two or more of this case's runners");
@@ -119,9 +113,6 @@ namespace Mega.Tests.ProductGoals
             return outcomes;
         }
 
-        //◆ One further runner of this same case on this same shared root, started after an earlier group
-        //◆  returned: the next test's own start on a root the campaign already used. It carries its own failure the
-        //◆  same way.
         internal ConcurrentRun RunLater(int index, string[] steps)
         {
             Claim(index);
@@ -147,17 +138,14 @@ namespace Mega.Tests.ProductGoals
                 : "runners " + string.Join(",", left) + " had not returned " + Number(JoinBoundMs + SecondJoinBoundMs) + " ms after the start";
         }
 
-        //◆ One shipping read or wait over the shared root, run from this runner's own case in that
-        //◆  case's own owned Job, under this runner's own environment: its own publication root unless the
-        //◆  two-argument constructor replaced it with the one shared publication root for every included runner.
         internal CommandRun Read(int index, params string[] arguments)
         {
             return _runners[index].Command(SharedEnvironment(index), arguments);
         }
 
-        //◆ The operator's exact recovery of one execution of the shared root, as a child of the
-        //◆  recovery-watch Job root, so the kicked shared worker is a member of that one Job and is observed to its
-        //◆  end. Nothing is ended here.
+        //◆ Scope:
+        //◆   Owns:       Observe the exact recovery child and kicked shared worker through their owned watch Job.
+        //◆   Excludes:   Ending a process as part of observation.
         internal WatchedRecovery Recover(int index, string executionId, string activationId)
         {
             return RecoveryWatchLaunch.Run(_runners[index].NewFile(""), SharedEnvironment(index), RecoveryBoundMs, "--mega-recover", executionId, activationId);
@@ -169,8 +157,6 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    //◆ One concurrently started runner as observed: its index and either the Slim run it returned or the
-    //◆  failure it threw, never both and never neither.
     internal sealed class ConcurrentRun
     {
         internal ConcurrentRun(int index, SlimRun run, Exception failure) { Index = index; Run = run; Failure = failure; }

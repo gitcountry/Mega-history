@@ -1,4 +1,4 @@
-//◆ Assess completeness and readiness from passive accepted metadata.
+//◆ Scope:        Assess completeness and readiness from passive accepted metadata.
 //◆ Best-known arts: functional core; single policy owner.
 //◇ Minimal sufficiency: no source reader, finalization prerequisite or duplicate lifecycle policy.
 using System;
@@ -13,8 +13,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
         public CompletenessAssessment Assess(CompletenessFacts facts)
         {
             bool captureClosed = facts.CaptureClosed == true;
-            //◆ Resolved with no terms and Invalid/Incompatible/Unavailable are both unknown coverage, never an
-            //◆ invented empty obligation set; only NoConfiguredCoverage legitimately carries none.
+            //◆ Invariant:    NoConfiguredCoverage establishes absence without configured terms. Resolved terms
+            //◆               determine the optional obligation set, which may be empty. Missing or failed resolution
+            //◆               leaves policy coverage unknown.
             bool policyKnown = facts.Policy != null && (facts.Policy.Kind == FrozenPolicyKind.NoConfiguredCoverage
                 || (facts.Policy.Kind == FrozenPolicyKind.Resolved && facts.Policy.Terms != null));
             ImmutableArray<EvidenceObligation> obligations = policyKnown && facts.Policy.Terms != null
@@ -23,8 +24,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             EvidenceObligation diagnosticsObligation = FindPerRunObligation(obligations, EvidenceSourceKind.BrowserDiagnostics);
             EvidenceObligation lifecycleObligation = FindPerRunObligation(obligations, EvidenceSourceKind.LifecycleObservations);
             int? frozenMaximum = facts.FrozenSoftFailureMaximum;
-            //◆ A ContinuationPermitted failure whose soft count or whose frozen maximum is unestablished names
-            //◆ neither ContinuedFailure nor ContinuationThreshold: it is disclosed, never defaulted into one.
+            //◆ Invariant:    A continuation-permitted failure with unknown soft count or frozen maximum belongs to
+            //◆               neither known class and is disclosed.
             long unclassifiedSoftFailures = CountUnclassifiedSoftFailures(facts.Commands, frozenMaximum);
             ImmutableArray<TriggerClass> classes = DistinctClasses(facts, frozenMaximum, unclassifiedSoftFailures > 0);
 
@@ -33,7 +34,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 if (FindObligation(facts.Policy, EvidenceSourceKind.FailureVideo, classes[at]) != null)
                     videoCount++;
 
-            //◆ O75: resource series is Required every run whatever the policy obligations say.
+            //◆ Invariant:    Resource series is required for every run, independent of configured obligations.
             CoverageItem[] items = new CoverageItem[1 + (stillsObligation != null ? 1 : 0)
                 + (diagnosticsObligation != null ? 1 : 0) + (lifecycleObligation != null ? 1 : 0) + videoCount];
             int next = 0;
@@ -75,9 +76,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 return new Readiness(ReadinessKind.Running, ImmutableArray<PendingWorkReason>.Empty,
                     ImmutableArray<PendingJob>.Empty, ReadinessUnavailable.None, null, facts.Completeness);
 
-            //◆ Only a typed local Failed publication is finalization failure; a missing/damaged source is
-            //◆ read-level unavailability (handled above), and a configured-copy fault is never inspected
-            //◆ here, so it cannot erase a verified local result.
+            //◆ Meaning:
+            //◆   From:       Typed Failed local publication.
+            //◆   Warrants:   Only this can establish finalization failure once source standing is usable.
+            //◆   Excludes:   Source damage or configured-copy failure.
             if (facts.LocalPublication != null && facts.LocalPublication.Scope == PublicationScope.Local
                 && facts.LocalPublication.Standing == PublicationStanding.Failed)
                 return new Readiness(ReadinessKind.FinalizationFailed, ImmutableArray<PendingWorkReason>.Empty,
@@ -92,13 +94,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             bool finalizeOwed = facts.Finalized == null;
             bool publishOwed = !finalizeOwed && (facts.LocalPublication == null
                 || facts.LocalPublication.Standing != PublicationStanding.Verified);
-            //◆ A finalized pair read at a physical root that is not the one its own binding was persisted for is
-            //◆  a portable copy being read without its origin. The origin appends its publication reports after
-            //◆  the finalized boundary, so a copy taken at that boundary simply cannot carry them: their ABSENCE
-            //◆  here states nothing about whether the origin has acknowledged publication. That is unestablished
-            //◆  acceptance, not this copy's own outstanding work, and it is answered below only when no other
-            //◆  duty is owed. A publication fact that IS recorded stays evidence at either location, so only a
-            //◆  genuine absence qualifies; at the origin's own root an absence remains truthfully owed.
+            //◆ Meaning:
+            //◆   From:       A finalized source read away from its origin with no recorded local publication.
+            //◆   Warrants:   The origin's acknowledgement is unestablished. A recorded report remains evidence at
+            //◆               either location. An absent report at the origin remains owed.
             bool acceptanceUnestablished = publishOwed && facts.LocalPublication == null && ReadAwayFromOrigin(facts);
             if (acceptanceUnestablished) publishOwed = false;
 
@@ -116,10 +115,11 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 return new Readiness(ReadinessKind.TerminalPendingWork, ImmutableArray.Create(pending),
                     outstandingJobs, ReadinessUnavailable.None, null, facts.Completeness);
 
-            //◆ Every other duty is satisfied and the only thing missing is the origin's own publication
-            //◆  acknowledgement, which this copy cannot hold. Unknown, not Published: nothing here witnessed a
-            //◆  verified publication, so none is claimed. The data this copy does carry stays fully readable --
-            //◆  this answers only what is known about that acknowledgement.
+            //◆ Meaning:
+            //◆   From:       AcceptanceUnknown.
+            //◆   Warrants:   The copy leaves local publication unestablished after other duties settle. The available
+            //◆               facts stay readable.
+            //◆   Excludes:   Verified publication.
             if (acceptanceUnestablished)
                 return new Readiness(ReadinessKind.Unavailable, ImmutableArray<PendingWorkReason>.Empty,
                     ImmutableArray<PendingJob>.Empty, ReadinessUnavailable.AcceptanceUnknown, null,
@@ -129,15 +129,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 ImmutableArray<PendingJob>.Empty, ReadinessUnavailable.None, null, facts.Completeness);
         }
 
-        //◆ Whether this read was served from a physical root other than the one its own binding was persisted
-        //◆  for. Both sides are canonical: the read root reaches this unit as the startup path port's own
-        //◆  CanonicalPath, and a copied prefix keeps the original Binding because each stream's head frame still
-        //◆  states the origin it was written for -- which the record authenticates on exactly that root before
-        //◆  any of these facts exist. So this compares two established identities, never a folder name, a
-        //◆  request field or a caller's claim. Case is folded as the filesystem folds it, matching the same
-        //◆  root-distinctness comparison startup already applies to these configured roots.
-        //◇ Unknown either way is not away from the origin: an unsupplied read root or an unbound activation
-        //◇ leaves every existing answer exactly as it was.
+        //◆ Meaning:
+        //◆   From:       Physical read root and authenticated binding root.
+        //◆   Warrants:   Compare established canonical identities. An unsupplied root or unbound activation does not
+        //◆               establish a copy read.
         private static bool ReadAwayFromOrigin(ReadinessFacts facts)
         {
             if (facts.ReadRoot == null || string.IsNullOrEmpty(facts.ReadRoot.Identity)) return false;
@@ -147,7 +142,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             return !SameOrigin(facts.ReadRoot.Identity, facts.Activation.Binding.Root.Identity);
         }
 
-        //◆ Canonical roots compare ordinally without case, ignoring trailing directory separators.
+        //◆ Invariant:    Origin comparison is ordinal case-insensitive and ignores trailing directory separators.
         private static bool SameOrigin(string a, string b)
         {
             int aEnd = EndIgnoringTrailingSeparators(a);
@@ -172,12 +167,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 return ReadinessUnavailable.Incomplete;
             if (facts.CommandsFault == RecordFault.Corrupt || facts.EvidenceFault == RecordFault.Corrupt)
                 return ReadinessUnavailable.Corrupt;
-            //◆ Evidence missing beside a positively Absent Commands is not a located execution's own missing
-            //◆  prefix: it is the SAME one producer fact (ReviewRetrieval.Standing mirrors sources.Status/Fault
-            //◆  into both streams when no fold ran) restating that the whole execution was never found. That
-            //◆  case is Derive's own CommandsStatus == Absent -> NotLocated, reached only when this branch does
-            //◆  not intercept it first. A genuinely located Commands prefix (any other CommandsStatus) with its
-            //◆  own missing or absent Evidence prefix is unaffected and still answers ExpectedRecordMissing.
+            //◆ Invariant:    A positively Absent Commands source keeps mirrored Evidence absence from masquerading as a
+            //◆               missing required prefix of a located execution.
             if (facts.CommandsStatus != RecordReadStatus.Absent
                 && (facts.EvidenceStatus == RecordReadStatus.Absent || facts.EvidenceFault == RecordFault.Missing))
                 return ReadinessUnavailable.ExpectedRecordMissing;
@@ -237,9 +228,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 facts.Gaps, captureClosed, StillsReach(facts.Gaps, facts.Stills, facts.Commands));
         }
 
-        //◆ A per-run obligation's expected collection spans every command row and, as at most one further
-        //◆ execution-wide observer contribution, the unassigned diagnostic series; empty Commands can never
-        //◆ erase a required global collection loss.
+        //◆ Invariant:    A per-run diagnostics obligation spans command rows and at most one execution-wide unassigned
+        //◆               contribution. Empty Commands cannot erase that contribution.
         private static CoverageItem DiagnosticsItem(CompletenessFacts facts, EvidenceObligation obligation,
             bool captureClosed)
         {
@@ -262,13 +252,13 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 facts.Gaps, captureClosed);
         }
 
-        //◆ One execution-wide observer contribution, not one per persisted batch: null is no applicable row at
-        //◆ all (no contribution); false is applicable but not clean; true is applicable and clean. A
-        //◆ NotApplicable row never participates and never erases an applicable row's own loss. Historical
-        //◆ Interrupted/NotCollected is a permanent deficit despite later reattachment; the cumulative counters
-        //◆ and the current acting gauge both come only from the actually latest applicable row by its own
-        //◆ EvidenceSequence, never summed. A non-positive sequence, a negative counter or a tied latest
-        //◆ sequence is an unsupported, contradictory input, disclosed conservatively as not clean.
+        //◆ Meaning:
+        //◆   From:       Execution-wide observer contribution.
+        //◆   Warrants:   Null means no applicable row. False means applicable and not clean. True means applicable and
+        //◆               clean.
+        //◆ Invariant:    Take cumulative counters and the acting gauge from the latest applicable Evidence sequence.
+        //◆               Historical Interrupted or NotCollected stays a deficit. Nonpositive sequence, negative
+        //◆               counters and a tied latest sequence cannot establish clean.
         private static bool? UnassignedObserverContribution(ImmutableArray<UnassignedDiagnosticCoverage> rows)
         {
             bool applicable = false;
@@ -309,12 +299,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 obligation.Requirement, standing, null);
         }
 
-        //◆ Expected comes from this class's actual qualifying commands, lifecycle facts and original
-        //◆ evidence-loss Gaps, each matched to a recorded window only through a reference that window actually
-        //◆ records -- a CommandReference or a LifecycleFact.Identity, compared only against its own kind. A
-        //◆ window with no qualifying cause (an undiscovered input shape) still counts on its own, exactly as
-        //◆ before. One event's own recorded window never satisfies a distinct event's own absent one, and no
-        //◆ cause is ever invented or guessed into a window it was not actually matched to.
+        //◆ Invariant:    Derive expected video from qualifying commands, lifecycle facts and original gaps. Match a
+        //◆               window only by a recorded reference in its own namespace. An unclaimed window counts on its
+        //◆               own.
         private static CoverageItem FailureVideoItem(CompletenessFacts facts, EvidenceObligation obligation,
             TriggerClass triggerClass, bool captureClosed, int? frozenMaximum, long unclassifiedSoftFailures)
         {
@@ -324,13 +311,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             bool[] claimed = new bool[pool.Length];
             long expected = 0, present = 0, missing = 0, pendingCount = 0, unknownCount = 0;
 
-            //◆ Each matched window's own standing is folded into exactly one of the four counters below; the
-            //◆ match sites share this same four-way split rather than a mutable accumulator helper.
             CoverageStanding[] matched = new CoverageStanding[commandCauses.Length + lifecycleCauses.Length + pool.Length];
             int outcomes = 0;
-            //◆ A command or Gap cause names its own actual CommandReference, matched only against a window's own
-            //◆ Command. This namespace is never compared against a lifecycle identity, so two different events
-            //◆ that happen to share a literal id string can never satisfy each other.
+            //◆ Invariant:    A command or Gap cause matches only a window's own CommandReference, never a lifecycle
+            //◆               identity.
             for (int c = 0; c < commandCauses.Length; c++)
             {
                 if (commandCauses[c] == null) continue;
@@ -340,19 +324,13 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 claimed[at] = true;
                 matched[outcomes++] = WindowTally(pool[at], facts.Gaps, facts.JobProgress, facts.Finalized);
             }
-            //◆ A lifecycle cause is matched first by its own already-owned LifecycleFact.Identity against a
-            //◆ window's recorded LifecycleFactIdentity -- the one established link for footage belonging to no
-            //◆ command. Each comparison stays inside its own namespace.
-            //◆ When that cause also carries a command association, a window recording that same actual
-            //◆ CommandReference still matches, but only while recording no cause of its own: a window that
-            //◆ positively names another event has already said whose footage it is, and a shared command is not
-            //◆ grounds to take it. So the command route serves the window shape that predates the reference and
-            //◆ cannot contradict, never a referenced window of a different event.
-            //◆ A cause whose own reference no window carries is this run's own absent footage: after closure it
-            //◆ is Missing rather than borrowed by class, time or coarse command association.
-            //◆ A still-unclaimed window that records no reference at all is the one genuinely unestablished
-            //◆ relation left: it is claimed so the leftover pass cannot double-count it, and reported Unknown
-            //◆ rather than lending its own standing, which is the existing unattributed safety unchanged.
+            //◆ Invariant:    A lifecycle cause matches its recorded identity first. A matching command can substitute
+            //◆               only when the window records no cause of its own. A different recorded cause precludes a
+            //◆               match.
+            //◆ Meaning:
+            //◆   From:       A cause without a matching window.
+            //◆   Warrants:   After closure it is Missing. If a still-unclaimed window lacks any cause reference, claim
+            //◆               it once and report Unknown without borrowing its standing.
             for (int c = 0; c < lifecycleCauses.Length; c++)
             {
                 string identity = Established(lifecycleCauses[c].Identity);
@@ -372,10 +350,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 claimed[unreferenced] = true;
                 matched[outcomes++] = CoverageStanding.Unknown;
             }
-            //◆ A cause that established no reference of either kind claims any still-unclaimed window of this
-            //◆ class so it is not double-counted below, but same class is not a causal link: whether that window
-            //◆ is this cause's own footage is unestablished, so Unknown is the one honest answer and it never
-            //◆ lends that window's own Complete/Missing/Pending standing.
+            //◆ Meaning:
+            //◆   From:       A cause without any reference.
+            //◆   Warrants:   A same-class unclaimed window may be counted once, but it establishes only Unknown for the
+            //◆               relationship.
             long unattributed = UnattributedCauseCount(commandCauses, lifecycleCauses);
             for (long c = 0; c < unattributed; c++)
             {
@@ -413,14 +391,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 pendingCount, unknownCount, obligation.Requirement, standing, null);
         }
 
-        //◆ A window's own unresolved selected-frame count or unestablished bounds never count as satisfied
-        //◆ coverage, whatever a later merged job claims. Both bounds present is what establishment means here:
-        //◆ SourceKnown on a derived bound says how it was obtained, not whether it was established, so a normal
-        //◆ derived extent is not demoted. Whether a present extent is usable for a comparison is a separate
-        //◆ judgment, made by the reach rule for its own comparison only.
-        //◆ An observed source loss that reaches this window can only ever lower the answer its own job gives,
-        //◆ and only to a standing this item's counters understand: the requirement scaling of a lost member
-        //◆ stays with the item, as it already is for a counted shortfall.
+        //◆ Invariant:    An established window needs a selected count and both bounds. SourceKnown says how a bound was
+        //◆               obtained. Comparison validity is decided separately.
+        //◆ Invariant:    A reached loss only lowers the job standing, scaled by the item's requirement.
         private static CoverageStanding WindowTally(WindowCoverage window, ImmutableArray<GapFact> gaps,
             ImmutableArray<JobProgress> progress, bool finalized)
         {
@@ -431,11 +404,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             return Severity(reached) > Severity(own) ? reached : own;
         }
 
-        //◆ What the actually observed evidence losses establish about one frame consumer whose own extent is
-        //◆ [from, to]; Complete means none of them bears on it, so it never lowers that member's own answer.
-        //◆ Reach IS the whole scope of a browser-frame loss: it names no member, and the obligation its
-        //◆ producer happened to name first is an association, never a scope -- which is why such a loss is
-        //◆ excluded from the obligation fold and answered only here, from its extent.
+        //◆ Meaning:
+        //◆   From:       A browser-frame loss.
+        //◆   Warrants:   Its recorded extent determines reach for each consumer. The named obligation is only an
+        //◆               association and is excluded from the direct obligation fold.
         private static CoverageStanding FrameLossReach(ImmutableArray<GapFact> gaps, ObservationTime from,
             ObservationTime to)
         {
@@ -446,8 +418,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 CoverageStanding fromGap;
                 if (UnestablishedFrameLoss(gap)) fromGap = CoverageStanding.Unknown;
                 else if (gap.Origin != EvidenceSourceKind.BrowserFrames) continue;
-                //◆ An Unknown-kind loss's extent is its reports' receipt bracket, not an observed source
-                //◆ envelope, so it places the loss nowhere and bears on every frame consumer.
+                //◆ Meaning:
+                //◆   From:       An Unknown-kind loss extent.
+                //◆   Warrants:   This is its receipt bracket. Its source loss cannot be placed and remains relevant to
+                //◆               every frame consumer.
                 else if (gap.Kind == GapKind.Unknown) fromGap = CoverageStanding.Unknown;
                 else fromGap = PlacedAgainst(gap.Extent, from, to, false);
                 if (Severity(fromGap) > Severity(standing)) standing = fromGap;
@@ -455,21 +429,16 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             return standing;
         }
 
-        //◆ Where one known loss's observed envelope falls against a member's own span, bounded below by from
-        //◆ (excluded when fromExcluded, which is a still's own selected frame) and above by to (always
-        //◆ included). An endpoint inside that span is a sample this member really lost: Missing. An envelope
-        //◆ that only surrounds it overlaps without placing any lost sample inside, and one whose coordinates
-        //◆ cannot be compared is no better: both leave the relation unestablished, which is Unknown and never a
-        //◆ known Missing. An envelope wholly outside the span does not bear on this member at all: Complete.
-        //◆ Receipt ticks are compared, in the one producing clock domain all the readings share, and neither
-        //◆ the span nor the envelope may end before it begins -- the same validity and domain rules the frame
-        //◆ pool's own selection applies to these coordinates. A source tick is meaningful only where
-        //◆ SourceKnown holds, so the two are never mixed, and no source time is invented for either side.
-        //◆ An envelope wholly below the lower bound is outside the span whatever the upper bound turns out to
-        //◆ be, so that one answer is established before any upper bound is required -- which is why an
-        //◆ unestablished ending still cannot make an early loss look like a possible one.
-        //◇ The envelope is the bracket of a cause's lost frames, never an exact missing interval, so no lost
-        //◇ sample is ever derived from the span between its endpoints.
+        //◆ Invariant:    Known loss uses observed envelope endpoints. An endpoint inside the member span establishes
+        //◆               Missing. Surrounding endpoints or incomparable coordinates leave Unknown. A wholly outside
+        //◆               envelope leaves coverage unchanged.
+        //◆ Invariant:    Compare receipt ticks in one domain and require ordered spans. Stills exclude their selected
+        //◆               point. All upper bounds and window lower bounds are inclusive.
+        //◆ Invariant:    A loss wholly below the lower bound is outside the span even if the upper bound is unknown.
+        //◆ Meaning:
+        //◆   From:       A recorded envelope.
+        //◆   Warrants:   It brackets lost frames.
+        //◆   Excludes:   Any exact missing sample inferred between the endpoints.
         private static CoverageStanding PlacedAgainst(MissingExtent extent, ObservationTime from, ObservationTime to,
             bool fromExcluded)
         {
@@ -494,10 +463,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 && point.ReceiptTick <= to.ReceiptTick;
         }
 
-        //◆ What those same losses establish about the verification stills. A still's span is its own selected
-        //◆ frame point, EXCLUDED, to its own command's recorded ending, included: the still was chosen from the
-        //◆ frames of that span, so a sample lost inside it is a sample this still's own evidence came from,
-        //◆ while the selected frame itself is the one it kept.
+        //◆ Invariant:    A still's span starts after its selected frame and includes its command's recorded ending.
         private static CoverageStanding StillsReach(ImmutableArray<GapFact> gaps, ImmutableArray<StillFact> stills,
             ImmutableArray<CommandCoverage> commands)
         {
@@ -515,8 +481,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             return standing;
         }
 
-        //◆ The worst this one known envelope establishes over the stills it could have been selected from. No
-        //◆ still at all leaves it Complete: there is no member for it to bear on.
+        //◆ Meaning:
+        //◆   From:       No verification stills.
+        //◆   Warrants:   There is no retained member for the known envelope to affect.
         private static CoverageStanding WorstOverStills(MissingExtent extent, ImmutableArray<StillFact> stills,
             ImmutableArray<CommandCoverage> commands)
         {
@@ -530,10 +497,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             return standing;
         }
 
-        //◆ The ending that closes this still's own span: the observation its OWN command actually recorded once
-        //◆ it reached a Completed or Uncertain stage. An earlier stage, an unmatched command and an absent
-        //◆ observation each establish no ending at all, which stays unestablished rather than becoming a
-        //◆ guessed boundary -- an admission or a start is not an ending.
+        //◆ Meaning:
+        //◆   From:       A still's ending.
+        //◆   Warrants:   It comes from that exact command's observed Completed or Uncertain stage. Earlier stages,
+        //◆               unmatched commands and absent observations leave it unknown.
         private static ObservationTime StillEnding(StillFact still, ImmutableArray<CommandCoverage> commands)
         {
             string identity = Established(CommandIdentity(still.Command));
@@ -545,14 +512,13 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             return null;
         }
 
-        //◆ A loss whose origin was never established and which is bound to no member of its own: a row read
-        //◆ from a stream that recorded no origin, or the normalized disclosure of a refused one. Nothing can
-        //◆ place it -- not its extent, because which source it was observed at is unknown, and not a member,
-        //◆ because it names none -- so it leaves every frame consumer unestablished rather than any of them
-        //◆ known Missing or certainly intact. A declared source that no frame consumer reads excludes it.
-        //◇ The accepted cost is a false Unknown for some old unassigned rows, including a diagnostics row whose
-        //◇ policy declared no obligation to carry. That is preferred to a false Complete, and the only
-        //◇ alternative is classifying on the opaque Source text.
+        //◆ Meaning:
+        //◆   From:       An observed loss with no established origin or member.
+        //◆   Warrants:   Every frame consumer remains unestablished. A declared unrelated source excludes that loss.
+        //◇ Reason:
+        //◇   Choice:     Keep an unscoped unassigned loss conservative.
+        //◇   Because:    Some retained unassigned rows may yield Unknown. Opaque Source text cannot safely supply their
+        //◇               origin.
         private static bool UnestablishedFrameLoss(GapFact gap)
         {
             return gap.Origin == null && gap.Command == null && Established(gap.WindowId) == null
@@ -576,10 +542,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             return -1;
         }
 
-        //◆ A window naming this actual command that records no cause of its own, so it cannot be contradicting
-        //◆ the caller: the shape produced before a window could carry its cause. One that does name an event is
-        //◆ never offered, and no window already naming the caller's own cause can reach here, because the exact
-        //◆ identity match runs first and would have taken it.
+        //◆ Invariant:    Command fallback applies only to a window without its own cause. An exact identity match is
+        //◆               tried first.
         private static int UnclaimedByCommandWithoutOwnCause(WindowCoverage[] pool, bool[] claimed, string identity)
         {
             for (int w = 0; w < pool.Length; w++)
@@ -589,8 +553,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             return -1;
         }
 
-        //◆ A window that records no cause reference at all, so whether it is any particular cause's own footage
-        //◆ is unestablished. One that does record another event's reference is never offered here.
+        //◆ Invariant:    A window naming another lifecycle reference cannot satisfy an unestablished relationship.
         private static int UnclaimedWithoutLifecycleReference(WindowCoverage[] pool, bool[] claimed)
         {
             for (int w = 0; w < pool.Length; w++)
@@ -607,7 +570,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             return -1;
         }
 
-        //◆ An empty reference string establishes nothing, exactly as an absent one does.
+        //◆ Meaning:
+        //◆   From:       An empty reference.
+        //◆   Warrants:   It establishes no identity.
         private static string Established(string reference)
         {
             return string.IsNullOrEmpty(reference) ? null : reference;
@@ -624,11 +589,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             return count;
         }
 
-        //◆ One CommandReference-namespace entry per actual qualifying cause of this class that is owned by a
-        //◆ command: a command's own classification result, or an original Missing/Unavailable/Truncated
-        //◆ evidence-loss Gap naming the command it was observed against -- each mirroring ReviewRetrieval's own
-        //◆ established classification over the same shared fact types, never a second guessed rule. Null means
-        //◆ this row established no command association at all.
+        //◆ Invariant:    The command-side cause list carries one CommandReference per actual qualifying command result
+        //◆               or original Missing, Unavailable or Truncated gap. Null preserves unestablished attribution.
         private static string[] VideoCommandCauseIdentities(CompletenessFacts facts, TriggerClass triggerClass,
             int? frozenMaximum)
         {
@@ -651,9 +613,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             return identities;
         }
 
-        //◆ The actual qualifying lifecycle facts of this class, kept as the facts they already are so the match
-        //◆ reads their own Identity and their own Command directly: no key is minted, serialized or shared
-        //◆ between the two namespaces.
+        //◆ Invariant:    Lifecycle candidates keep their own typed fact and references without sharing a command key
+        //◆               space.
         private static LifecycleFact[] VideoLifecycleCauses(CompletenessFacts facts, TriggerClass triggerClass)
         {
             if (facts.Lifecycle.IsDefault) return new LifecycleFact[0];
@@ -686,12 +647,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             return reference?.AdmissionId;
         }
 
-        //◆ Mirrors ReviewRetrieval's ResultTriggerClass over the same qualifying fields: only an actual Failed
-        //◆ or WaitExpired result with an established effective classification qualifies; Blocking blocks
-        //◆ outright, ContinuationPermitted compares the actual soft count against the actual frozen maximum,
-        //◆ and Neutral or an unrecorded classification is never guessed into a failure. A missing frozen
-        //◆ maximum or soft count yields no default threshold: null here, disclosed separately by
-        //◆ IsUnclassifiedSoftFailure, never silently assigned to either class.
+        //◆ Invariant:    Qualify only actual Failed or WaitExpired results with established effective classification.
+        //◆               Blocking qualifies directly. ContinuationPermitted uses the actual soft count and frozen
+        //◆               maximum. Missing inputs remain unclassified and are disclosed separately.
         private static TriggerClass? CommandCause(CommandCoverage command, int? frozenMaximum)
         {
             if (command.Result == null) return null;
@@ -704,8 +662,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 ? TriggerClass.ContinuationThreshold : TriggerClass.ContinuedFailure;
         }
 
-        //◆ True exactly where CommandCause would otherwise name ContinuedFailure or ContinuationThreshold but
-        //◆ the actual frozen maximum or actual soft count is unestablished, so neither class can be named.
         private static bool IsUnclassifiedSoftFailure(CommandCoverage command, int? frozenMaximum)
         {
             if (command.Result == null) return false;
@@ -723,11 +679,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             return count;
         }
 
-        //◆ Mirrors ReviewRetrieval's LifecycleTriggerClass over the same shared LifecycleFact: a recorded
-        //◆ deadline is the execution timeout; an original Runner/RuntimeHost/PageLifecycle/Chrome loss
-        //◆ qualifies only when its own closure scope is None and its boundary/observation both confirm a real
-        //◆ disconnection or process exit. Own closure, unknown/ambiguous/identity-only observations and an
-        //◆ encoder or shared-worker exit never qualify, and nothing is inferred from timestamp order.
+        //◆ Invariant:    A recorded deadline establishes execution timeout. Original boundary loss requires a confirmed
+        //◆               disconnect or exit at a qualifying boundary without own closure. Ambiguous observations and
+        //◆               encoder or shared-worker exit alone do not qualify.
         private static TriggerClass? LifecycleCause(LifecycleFact lifecycle)
         {
             if (lifecycle == null) return null;
@@ -743,11 +697,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             return TriggerClass.InterruptionOrBoundaryLoss;
         }
 
-        //◆ Mirrors ReviewRetrieval's GapTriggerClass over the same shared GapFact: an original observed
-        //◆ Missing, Unavailable or Truncated evidence loss qualifies EvidenceDegradation; Unknown and
-        //◆ Withdrawn establish no original degradation. Only facts.Gaps -- actual appended observations -- is
-        //◆ ever read here; a window's own derived Missing extent is never recursively treated as a second
-        //◆ source gap.
+        //◆ Invariant:    Only an original Missing, Unavailable or Truncated Gap qualifies EvidenceDegradation. Window
+        //◆               shortage, Unknown and Withdrawn establish no original degradation.
         private static TriggerClass? GapCause(GapFact gap)
         {
             if (gap.Kind != GapKind.Missing && gap.Kind != GapKind.Unavailable && gap.Kind != GapKind.Truncated)
@@ -773,8 +724,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             }
             if (anyCompleted)
                 return window.SelectedFrames == 0 ? CoverageStanding.Missing : CoverageStanding.Complete;
-            //◆ Irrecoverable is a definitive loss the instant it is recorded, not a shortfall waiting on
-            //◆ capture to close.
+            //◆ Meaning:
+            //◆   From:       An irrecoverable job.
+            //◆   Warrants:   It is a definitive loss when recorded, even before capture closes.
             if (anyIrrecoverable)
                 return CoverageStanding.Missing;
             return finalized ? CoverageStanding.Missing : CoverageStanding.Pending;
@@ -788,10 +740,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             return null;
         }
 
-        //◆ reached is what the source-loss reach rule separately established about this item's own members,
-        //◆ which only ever lowers the counted answer; Complete is the ordinary "no loss bears on this item"
-        //◆ input. A reached loss is a lost member, so it is scaled by this item's own Requirement exactly as
-        //◆ its counted shortfall is: an optional promise degrades where a required one blocks.
+        //◆ Invariant:    A reached loss only demotes the item's counted standing. The requirement scales the shortfall
+        //◆               as missing or degraded.
         private static CoverageItem CountedItem(EvidenceSourceKind source, TriggerClass? triggerClass, long expected,
             long present, EvidenceRequirement requirement, ImmutableArray<GapFact> gaps, bool captureClosed,
             CoverageStanding reached = CoverageStanding.Complete)
@@ -808,15 +758,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 null, null, requirement, standing, null);
         }
 
-        //◆ One shared rule folds a typed Obligation-matched Gap into any already-computed standing for every
-        //◆ counted/resource/lifecycle item alike; the raw opaque GapFact.Source string is never parsed or
-        //◆ classified here. A known loss (Missing/Truncated/Unavailable) only ever demotes, scaled by this item's
-        //◆ own Requirement; an Unknown-kind loss carries unknown metadata, never a known Missing/Degraded; a
-        //◆ Withdrawn gap is no longer a loss and leaves standing untouched.
-        //◆ A loss the reach rule owns is excluded here before anything else: a browser-frame loss and an
-        //◆ unplaceable unassigned one are scoped by extent and member across every frame consumer, so folding
-        //◆ either into the one obligation it happens to name would both overstate that item and silently
-        //◆ exempt the others.
+        //◆ Invariant:    Fold a typed obligation-matched gap without parsing Source. Known loss demotes by requirement.
+        //◆               Unknown remains unknown and Withdrawn leaves the standing unchanged.
+        //◆ Invariant:    Exclude browser-frame and unplaceable unassigned losses from obligation folding. Their reach
+        //◆               is assessed separately across consumers.
         private static CoverageStanding FoldGaps(ImmutableArray<GapFact> gaps, EvidenceSourceKind source,
             TriggerClass? triggerClass, EvidenceRequirement requirement, CoverageStanding standing)
         {
@@ -868,11 +813,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             return false;
         }
 
-        //◆ A fixed slot per known TriggerClass value avoids a mutable set/list for this Computation marker.
-        //◆ Discovery includes every actual qualifying cause, not only an existing recorded window: a required
-        //◆ class with a qualifying failure and no appended window must still be discovered, or it is silently
-        //◆ never assessed at all. An unestablished soft-failure classification force-discovers BOTH candidate
-        //◆ classes, because which one it belongs to is exactly what is unknown.
+        //◆ Invariant:    Discover classes from actual qualifying causes as well as recorded windows. An unclassified
+        //◆               soft failure discovers both possible classes without assigning either.
         private static ImmutableArray<TriggerClass> DistinctClasses(CompletenessFacts facts, int? frozenMaximum,
             bool forceSoftFailureClasses)
         {
@@ -947,8 +889,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             }
             if (anyDegraded)
                 return EvidenceCompleteness.Degraded;
-            //◆ An unresolved policy means true coverage is unknown, not that nothing was owed: it reports Owed,
-            //◆ never an invented Complete, whatever the individually-computed items happen to show.
+            //◆ Invariant:    Unresolved policy keeps the overall assessment Owed regardless of individually established
+            //◆               items.
             if (anyPending || sourcesComplete != true || !policyKnown)
                 return EvidenceCompleteness.Owed;
             return EvidenceCompleteness.Complete;

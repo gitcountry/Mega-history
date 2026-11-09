@@ -1,4 +1,4 @@
-//◆ Compose native encoding with its admission and exact one-attempt custody.
+//◆ Scope:        Compose native encoding with its admission and exact one-attempt custody.
 //◆ Best-known arts: composition root; least authority; explicit resource lifetime.
 //◇ Minimal sufficiency: no read catalogs, record writes, grant objects or speculative memory profile enter the encoder.
 using System;
@@ -9,11 +9,10 @@ using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    //◆ Each call builds new instances and forwards no operation.
     public static class UnitFactory
     {
-        //◆ One attempt owner serves both offers, so the work contract and its retirement act on the exact
-        //◆  same native encoder and slot: a separately constructed retirement could never join this encoder.
+        //◆ Invariant:    One attempt owner serves processing and retirement so both act on the exact same native
+        //◆               encoder and slot.
         public static void Create(StorageRoot sourceRoot, IEncodingAdmission admission, IHostObservation observation,
             string scratchRoot, IJpegFramingRules jpeg, TimeProvider time, out IVideoProcessing processing,
             out IVideoRetirement retirement)

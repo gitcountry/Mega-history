@@ -1,4 +1,4 @@
-//◆ Supplies one case-local clock and its timers so wakes are delivered deliberately, never by host speed.
+//◆ Scope:        Provides case-local time and deliberate timer delivery independent of host speed.
 //◆ Best-known arts: injected time; deterministic callback delivery; explicit resource lifetime.
 //◇ Minimal sufficiency: the pinned TimeProvider abstraction already models this; no scheduler library is added.
 using System;
@@ -8,14 +8,12 @@ using System.Threading.Tasks;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    //◆ Neutral mechanics only: it holds no product knowledge and each case owns its own instance.
-    //◆ Its raw timestamp unit is deliberately NOT the persisted 100 ns unit, so a body that confuses a raw
-    //◆ TimeProvider timestamp with a persisted monotonic coordinate cannot pass by coincidence.
-    //◇ Its own state is locked because one case deliberately records faults from overlapping threads; without
-    //◇ that, the substitute itself would be the race rather than the subject.
+    //◇ Reason:
+    //◇   Choice:     Keep a locked case-local clock with raw units distinct from stored units.
+    //◇   Because:    Concurrent cases use independent instances and timestamp conversions cannot pass by coincidence.
     internal sealed class ControlledTime : TimeProvider
     {
-        //◆ One raw tick is one millisecond, so raw ticks and persisted 100 ns units differ by 10 000.
+        //◆ Invariant:    One raw tick is one millisecond. The persisted unit is 100 ns.
         internal const long RawTicksPerSecond = 1000L;
         private readonly object _custody = new object();
         private readonly List<ControlledTimer> _timers = new List<ControlledTimer>();
@@ -30,7 +28,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         public override DateTimeOffset GetUtcNow()
         { lock (_custody) { return _utc; } }
 
-        //◆ Start from a nonzero origin so a body that stamps zero or default cannot match a real reading.
         internal void StartAt(long rawTimestamp)
         {
             lock (_custody)
@@ -49,7 +46,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ A host that cannot hand out a timer at all: the platform's own refusal, with no product meaning here.
+        //◆ Meaning:
+        //◆   From:       Scripted timer creation refusal.
+        //◆   Warrants:   The arranged host could not provide a timer.
+        //◆   Excludes:   A product outcome.
         internal bool CreateTimerThrows { get; set; }
 
         public override ITimer CreateTimer(TimerCallback callback, object state, TimeSpan dueTime, TimeSpan period)
@@ -66,8 +66,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal ControlledTimer TimerAt(int index)
         { lock (_custody) { return _timers[index]; } }
 
-        //◆ Deliver one wake to every enabled timer created so far, on the calling thread: an undelivered wake is
-        //◆ simply not fired, which is how a timer that never arrives is arranged.
+        //◆ Invariant:    Deliver one wake per enabled timer on the calling thread. Withhold a wake by leaving it
+        //◆               unfired.
         internal int FireEnabledTimers()
         {
             ControlledTimer[] snapshot = Snapshot();
@@ -96,8 +96,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         private ControlledTimer[] Snapshot()
         { lock (_custody) { return _timers.ToArray(); } }
 
-        //◆ Retains exactly what its owner asked for, so an owner that rearms at a hot interval, far past its cut
-        //◆ or not at all is visible instead of being hidden behind an eventual fire.
+        //◆ Meaning:
+        //◆   From:       Recorded re-arm values.
+        //◆   Warrants:   Exactly what the owner requested, including an excessive or missing re-arm.
         internal sealed class ControlledTimer : ITimer
         {
             private readonly TimerCallback _callback;
@@ -126,8 +127,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 return true;
             }
 
-            //◆ A disabled or disposed timer delivers nothing; a one-shot stays enabled until its owner changes it,
-            //◆ so a rearming owner keeps receiving wakes exactly as it asked.
+            //◆ Invariant:    A disabled or disposed timer delivers nothing. A one-shot remains enabled in this fake
+            //◆               until changed.
             internal bool Fire()
             {
                 if (Disposed || !_enabled) return false;

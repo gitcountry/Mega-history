@@ -1,4 +1,4 @@
-//◆ Composes the public process box and ends every waitfor process a case starts.
+//◆ Scope:        Composes the public process box and ends every waitfor process a case starts.
 //◆ Best-known arts: public composition; owner-driven process cleanup.
 //◇ Minimal sufficiency: real system clock and one waiting image; no custom process model.
 using System;
@@ -14,9 +14,14 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses
 {
-    //◇ waitfor /t 60 waits without children/input, providing one bounded owned process.
-    //◆ Watches require an exact start-time match; a disposal kill uses that handle and fails the case.
-    //◆ Acquisition/retirement calls run on watched threads; other calls use the real public offer unchanged.
+    //◇ Reason:
+    //◇   Choice:     Use waitfor /t 60 as the owned image.
+    //◇   Because:    waitfor /t 60 waits without children/input, providing one bounded owned process.
+    //◆ Duty:
+    //◆   Actor:      The arrangement
+    //◆   Do:         Watches require an exact start-time match; a disposal kill uses that handle and fails the case.
+    //◆               Acquisition/retirement calls run on watched threads; other calls use the real public offer
+    //◆               unchanged.
     internal sealed class ControlsOwnedProcessesSetup : IDisposable
     {
         private static readonly TimeSpan Generous = TimeSpan.FromSeconds(30);
@@ -58,8 +63,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses
             return watched;
         }
 
-        //◆ Started by the case itself, outside the box, for adoption by Register; through ShellExecute,
-        //◆  which inherits no handle of this test process into it.
+        //◆ Scope:        Started by the case itself, outside the box, for adoption by Register; through ShellExecute,
+        //◆               which inherits no handle of this test process into it.
         internal Process StartForeign()
         {
             var start = new ProcessStartInfo(WaitingImage, string.Join(" ", WaitingArguments())) { UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden };

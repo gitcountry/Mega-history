@@ -1,4 +1,4 @@
-//◆ Reports one provider frame loss when the Capture test retires the frame stream.
+//◆ Scope:        Reports one provider frame loss when the Capture test retires the frame stream.
 //◆ Best-known arts: deterministic boundary stimulus.
 //◇ Minimal sufficiency: One loss at retirement reaches Capture without native frame delivery.
 using System.Collections.Immutable;

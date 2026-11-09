@@ -1,4 +1,4 @@
-//◆ Checks pure assessment of promised evidence and unknown coverage.
+//◆ Scope:        Checks pure assessment of promised evidence and unknown coverage.
 //◆ Best-known arts: decision-table testing; independent expected values.
 //◇ Minimal sufficiency: One assessment serves Worker and Review without a finalization cycle.
 using System;
@@ -28,8 +28,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 TimeShape.Point, TimeSpan.Zero);
         }
 
-        //◆ The ordinary shape of a derived window bound: an established reading of the same domain whose value the
-        //◆ producer computed rather than read from the source, which is what SourceKnown false states.
+        //◆ Meaning:
+        //◆   From:       A derived window bound.
+        //◆   Warrants:   SourceKnown is false while the bound is established in the same domain.
         private static ObservationTime Derived(long tick)
         {
             DateTimeOffset epoch = new DateTimeOffset(1970, 1, 1, 0, 0, 0, TimeSpan.Zero);
@@ -50,8 +51,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 ContinuationKind.Continue, 0, diagnostics, At(1));
         }
 
-        //◆ A command qualifying as a video-trigger cause by its own actual result and classification, never
-        //◆ by an assumed intent or stage; a null softFailureCount states that this row never established one.
         private static CommandCoverage FailureCommand(string admissionId, EffectiveClassification classification,
             ObjectiveResultKind result, int? softFailureCount = null)
         {
@@ -60,8 +59,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 softFailureCount, DiagnosticsCollection.NotApplicable, At(1));
         }
 
-        //◆ A recorded deadline: the execution timeout cause, with no established command association unless
-        //◆ one is supplied. Its own identity is the already-owned one a window may reference.
         private static LifecycleFact Deadline(string admissionId = null, string identity = "lc-deadline")
         {
             return new LifecycleFact(identity, LifecycleFactKind.Deadline, BoundaryKind.None,
@@ -70,8 +67,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 null, 1L);
         }
 
-        //◆ A genuine original source loss: no own closure scope, a qualifying boundary and a confirmed
-        //◆ disconnection/exit observation.
         private static LifecycleFact OriginalBoundaryLoss(string admissionId, BoundaryKind boundary,
             BoundaryObservationKind observation, string identity = "lc-boundary")
         {
@@ -81,7 +76,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 null, 1L);
         }
 
-        //◆ The same boundary/observation, but under this execution's own closure scope: never a source loss.
         private static LifecycleFact OwnClosureBoundary(string admissionId, BoundaryKind boundary,
             BoundaryObservationKind observation)
         {
@@ -91,7 +85,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 null, 1L);
         }
 
-        //◆ An original observed evidence-loss Gap, with or without an established command association.
         private static GapFact DegradationGap(string identity, GapKind kind, string admissionId = null)
         {
             return new GapFact(identity, "producer-opaque-text", EvidenceSourceKind.FailureVideo, kind, "reason",
@@ -144,9 +137,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 frozenSoftFailureMaximum, finalized);
         }
 
-        //◆ A genuinely clean reading by default -- exact counts, zero loss, no acting tail -- so every existing
-        //◆  caller that only varies Collection keeps its own exact prior meaning; a case that exercises the
-        //◆  five scalars or EvidenceSequence directly supplies its own explicit values below.
+        //◆ Invariant:    The default observer reading uses exact zero counts and no acting tail. Cases that exercise
+        //◆               scalars or sequence set them explicitly.
         private static UnassignedDiagnosticCoverage UnassignedDiagnostic(DiagnosticsCollection collection,
             long dropped = 0, long droppedBytes = 0, bool countsExact = true, int callbacksActing = 0,
             long evidenceSequence = 1)
@@ -158,17 +150,15 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
         private static GapFact Gap(string identity, GapKind kind, EvidenceSourceKind source,
             EvidenceRequirement requirement, TriggerClass? triggerClass = null)
         {
-            //◆ The raw Source string is deliberately unrelated to the obligation's typed source: the fold must
-            //◆ key off typed values, never parse this opaque text. The typed origin is the source this producer
-            //◆ actually observed the degradation at, which here is the same source the obligation declares.
+            //◇ Reason:
+            //◇   Choice:     Use raw Source text unrelated to its typed obligation.
+            //◇   Because:    A fold that parses the opaque string instead of using the typed source would fail.
             return new GapFact(identity, "producer-opaque-text", source, kind, "reason", null, null, null,
                 new EvidenceObligation(source, requirement, triggerClass), At(1));
         }
 
-        //◆ One actually observed browser-frame source loss, in the shape CaptureLifecycle's own FrameLossGap
-        //◆ writes today: no Command and no WindowId, and the observed envelope of the lost frames as its
-        //◆ extent -- a bracket, never an exact missing interval. Its Obligation is whichever frame-consuming
-        //◆ rule that producer happened to name first, which is an association, never the scope of the loss.
+        //◆ Invariant:    The browser-frame loss fixture carries an observed envelope and no command or window. Its
+        //◆               named obligation supplies association rather than scope.
         private static GapFact SourceLossGap(string identity, GapKind kind, ObservationTime from, ObservationTime to,
             EvidenceObligation namedObligation)
         {
@@ -179,17 +169,15 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 namedObligation, At(1));
         }
 
-        //◆ A loss read back from a stream that recorded no origin: null is unestablished, never a particular
-        //◆ source and never an absence of observation, and no Command or WindowId scopes it to one member. A
-        //◆ null namedObligation is the normalized disclosure of a refused loss, which carries neither.
+        //◆ Invariant:    Null origin is unestablished. This fixture carries no command or window. A null obligation
+        //◆               models the refusal disclosure.
         private static GapFact UnestablishedOriginGap(string identity, EvidenceObligation namedObligation)
         {
             return new GapFact(identity, "producer-opaque-text", null, GapKind.Missing, "reason", null, null,
                 new MissingExtent(At(15), At(25), "reason"), namedObligation, At(1));
         }
 
-        //◆ The same unestablished origin, but a loss the old shape did bind to one member: StillLossGap's own
-        //◆ actual Command. That member scope is established and stays exactly its own.
+        //◆ Invariant:    This unestablished-origin fixture retains an actual command scope.
         private static GapFact MemberBoundStillLossGap(string identity, string admissionId,
             EvidenceRequirement requirement)
         {
@@ -200,9 +188,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 Obligation(EvidenceSourceKind.VerificationStills, requirement), At(1));
         }
 
-        //◆ A successful verification whose own ending observation is the supplied one. A still's span closes at
-        //◆ its own command's ending, so that ending comes from this actual CommandCoverage and nothing stands
-        //◆ in for it; null is the real unestablished shape a command with no actual observation leaves.
+        //◆ Invariant:    The successful command's own ending closes the still span. Null leaves it unestablished.
         private static CommandCoverage VerifiedEndingAt(string admissionId, ObservationTime ending)
         {
             return new CommandCoverage(Ref(admissionId), CommandIntent.VerifyProperty, WaitIntent.NotAWait,
@@ -211,8 +197,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 ending);
         }
 
-        //◆ A still whose own selected frame point is established; that point opens its span, which its own
-        //◆ command's ending closes.
         private static StillFact StillAt(string stillId, string admissionId, EvidenceRequirement requirement,
             long tick)
         {
@@ -222,7 +206,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                     At(tick), FrameRepresentation.Observed, 1L));
         }
 
-        //◆ A reading of another producing clock: its ticks are never comparable with the Test domain's.
         private static ObservationTime Foreign(long tick)
         {
             DateTimeOffset epoch = new DateTimeOffset(1970, 1, 1, 0, 0, 0, TimeSpan.Zero);
@@ -230,7 +213,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 TimeShape.Point, TimeSpan.Zero);
         }
 
-        //◆ One accepted encode, so a window below completes on its own terms unless a loss reaches it.
         private static JobProgress AcceptedEncode(string jobId)
         {
             return new JobProgress(jobId, "attempt-1", JobStanding.Completed, null, null, null,
@@ -246,7 +228,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             return null;
         }
 
-        //◆ Missing/unknown samples remain distinct from complete coverage even when no video or still was promised.
+        //◆ Scope:        Distinguish missing or unknown resources from complete coverage without any optional capture
+        //◆               promises.
         [Fact]
         public void Assess_RequiresResourceEvidenceForEveryExecution()
         {
@@ -269,7 +252,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(EvidenceCompleteness.Complete, healthySamples.Completeness);
         }
 
-        //◆ Required/optional distinctions and successful-verification coverage follow frozen policy, not live settings.
+        //◆ Invariant:    Coverage follows frozen policy and preserves required versus optional.
         [Fact]
         public void Assess_DerivesRequiredEvidenceFromFrozenCommandAndWindowFacts()
         {
@@ -293,13 +276,12 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(EvidenceRequirement.Optional, optionalItem.Requirement);
             Assert.Equal(CoverageStanding.Degraded, optionalItem.Standing);
 
-            //◆ No declared obligation means nothing was promised; the source is not assessed at all.
             CompletenessAssessment undeclaredCase = _subject.Assess(Facts(Policy(), commands: twoSuccesses,
                 resourceSamples: 1, captureClosed: true, sourcesComplete: true));
             Assert.Null(Find(undeclaredCase, EvidenceSourceKind.VerificationStills));
         }
 
-        //◆ Missing selected-frame counts, timing or diagnostic collection never become complete empty evidence.
+        //◆ Scope:        Keep unknown selected counts, timing and diagnostics distinct from established zero.
         [Fact]
         public void Assess_KeepsUnknownCountsAndClockCoverageDistinctFromZero()
         {
@@ -323,10 +305,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(2, video.Expected);
             Assert.Equal(1, video.Present);
             Assert.Equal(1, video.Unknown);
-            //◆ The unresolved window is never silently averaged away by the healthy one.
             Assert.Equal(CoverageStanding.Unknown, video.Standing);
 
-            //◆ A command whose diagnostics were attempted but not collected is a shortfall, never a complete zero.
             CommandCoverage interrupted = VerifyCommand("c3", ObjectiveResultKind.Succeeded,
                 diagnostics: DiagnosticsCollection.Interrupted);
             CompletenessAssessment diagnosticsCase = _subject.Assess(Facts(
@@ -339,11 +319,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(CoverageStanding.Missing, diagnosticsItem.Standing);
         }
 
-        //◆ A window's carried bounds decide whether its extent was established, and SourceKnown does not: a bound
-        //◆ a producer derived rather than read from its source is still an established bound, so an ordinary
-        //◆ derived window keeps its completed coverage. Only an absent bound is unestablished.
-        //◆ Distinguishing: the two cases differ in the bounds alone -- same obligation, same selected count, same
-        //◆ completed job -- so a standing that followed SourceKnown, or ignored absence, would show here.
+        //◆ Scope:        Hold obligation, selected count and completed job fixed while comparing a derived bound with
+        //◆               an absent one. SourceKnown alone does not establish whether a bound exists.
         [Fact]
         public void Assess_TreatsADerivedWindowExtentAsEstablished_AndOnlyAnAbsentBoundAsUnknown()
         {
@@ -373,10 +350,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(CoverageStanding.Unknown, openVideo.Standing);
         }
 
-        //◆ Expectation comes from the actual qualifying failure, never only from what already has a recorded
-        //◆ window: a closed capture with resources covered and a known required Blocking failure, but no
-        //◆ appended window at all, must report Missing rather than the old false Complete. One command's own
-        //◆ recorded window must also never cover a distinct command's own absent one of the same class.
+        //◆ Invariant:    Required video is owed by actual qualifying failures. One same-class command's window cannot
+        //◆               cover another command's missing footage.
         [Fact]
         public void Assess_DerivesRequiredVideoFromTheActualQualifyingFailureNotOnlyFromRecordedWindows()
         {
@@ -394,7 +369,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(CoverageStanding.Missing, video.Standing);
             Assert.Equal(EvidenceCompleteness.Degraded, noWindowAtAll.Completeness);
 
-            //◆ A successful command of the same class never qualifies: success stays unasked.
             CommandCoverage succeeded = FailureCommand("c0", EffectiveClassification.Blocking,
                 ObjectiveResultKind.Succeeded);
             CompletenessAssessment healthyOnly = _subject.Assess(Facts(
@@ -404,8 +378,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 sourcesComplete: true));
             Assert.Null(Find(healthyOnly, EvidenceSourceKind.FailureVideo));
 
-            //◆ Two distinct same-class failures; only commandA's own window was ever recorded. commandB's
-            //◆ absent footage must surface as its own Missing, never silently covered by commandA's window.
             CommandCoverage failureA = FailureCommand("ca", EffectiveClassification.Blocking, ObjectiveResultKind.Failed);
             CommandCoverage failureB = FailureCommand("cb", EffectiveClassification.Blocking, ObjectiveResultKind.Failed);
             WindowCoverage windowA = new WindowCoverage("w-a", Ref("ca"),
@@ -425,8 +397,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(CoverageStanding.Missing, twoCase.Standing);
         }
 
-        //◆ An absent cause before closure is Pending, never a premature Missing; the overall answer stays
-        //◆ Owed, never a falsely Complete or Degraded verdict on still-running work.
+        //◆ Invariant:    Before closure, an absent promised window is Pending and the assessment stays Owed.
         [Fact]
         public void Assess_KeepsAnUnmatchedCauseBeforeClosurePendingNeverMissing()
         {
@@ -442,10 +413,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(EvidenceCompleteness.Owed, openCase.Completeness);
         }
 
-        //◆ ContinuedFailure and ContinuationThreshold are both supported now, discriminated only by the
-        //◆ actual frozen soft maximum against the actual recorded soft count -- never a guessed or default
-        //◆ threshold. A ContinuationPermitted failure whose maximum or count is unestablished names neither
-        //◆ class and cannot report Complete; it discloses Unknown instead.
+        //◆ Scope:        Vary the frozen threshold around an observed soft count and withhold the maximum to reach
+        //◆               Unknown rather than a guessed class.
         [Fact]
         public void Assess_DerivesContinuedAndThresholdVideoFromTheActualFrozenMaximumAndCannotCompleteWhenItIsUnknown()
         {
@@ -471,8 +440,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(TriggerClass.ContinuationThreshold, thresholdItem.TriggerClass);
             Assert.Equal(CoverageStanding.Missing, thresholdItem.Standing);
 
-            //◆ No frozen maximum at all: this failure names neither class, and the obligated class it might
-            //◆ belong to reports Unknown rather than an invented default allowance or a false Complete.
             CommandCoverage unknownMaximum = FailureCommand("c3", EffectiveClassification.ContinuationPermitted,
                 ObjectiveResultKind.Failed, softFailureCount: 9);
             CompletenessAssessment unknownCase = _subject.Assess(Facts(
@@ -485,9 +452,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.NotEqual(EvidenceCompleteness.Complete, unknownCase.Completeness);
         }
 
-        //◆ A recorded deadline is the execution timeout; a genuine original Runner/Chrome disconnection is an
-        //◆ interruption/boundary loss; the identical boundary and observation under this execution's OWN
-        //◆ closure scope is neither and must never be reported as a lost source.
+        //◆ Scope:        Distinguish a recorded deadline and original boundary loss from the same observation within
+        //◆               own closure.
         [Fact]
         public void Assess_DerivesDeadlineAndOriginalBoundaryLossFromLifecycleButNeverFromOwnClosure()
         {
@@ -505,8 +471,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 resourceSamples: 1, captureClosed: true, sourcesComplete: true));
             Assert.Equal(CoverageStanding.Missing, Find(originalLossCase, EvidenceSourceKind.FailureVideo).Standing);
 
-            //◆ Own closure never invents a lost source: no InterruptionOrBoundaryLoss cause, no item, no
-            //◆ false shortfall.
             CompletenessAssessment ownClosureCase = _subject.Assess(Facts(
                 Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
                     TriggerClass.InterruptionOrBoundaryLoss)),
@@ -517,19 +481,15 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(EvidenceCompleteness.Complete, ownClosureCase.Completeness);
         }
 
-        //◆ Same class is not a causal link: an unattributed cause (no established command association) must
-        //◆ never borrow a named orphan window's own standing, because nothing in the source ties a
-        //◆ non-command cause's identity to a window's. SourcesComplete says the bound prefixes were read,
-        //◆ never that every promised fact was recorded, so the counterexample's Complete would hide a real
-        //◆ absence. Interim safety: Unknown for the unestablished relation, never a guessed Complete and
-        //◆ never a fabricated Missing. Explicit named (command-identity) matching is unaffected and still
-        //◆ reports Complete for a genuine causal match.
+        //◆ Scope:        Compare an unattributed cause against an orphaned window and retain a positively linked
+        //◆               command as the control.
+        //◆ Meaning:
+        //◆   From:       SourcesComplete.
+        //◆   Warrants:   The prefixes were read.
+        //◆   Excludes:   A promise that every required fact was recorded.
         [Fact]
         public void Assess_NeverLetsAnUnattributedCauseBorrowANamedOrphanWindowsOwnStanding()
         {
-            //◆ The deadline's own footage was never established; w-a is named to "ca", a command with no
-            //◆ qualifying cause at all. Expected stays 1 (one cause, claiming the one window so it is not
-            //◆ double-counted), but that claim proves nothing about causation.
             WindowCoverage orphan = new WindowCoverage("w-a", Ref("ca"),
                 Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout),
                 5, At(1), At(3), ImmutableArray.Create("job-a"));
@@ -550,7 +510,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(CoverageStanding.Unknown, item.Standing);
             Assert.Equal(EvidenceCompleteness.Owed, counterexample.Completeness);
 
-            //◆ A genuine causal match through an actual command identity is unaffected by this fix.
             CommandCoverage namedFailure = FailureCommand("ca", EffectiveClassification.Blocking, ObjectiveResultKind.Failed);
             WindowCoverage namedWindow = new WindowCoverage("w-named", Ref("ca"),
                 Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure),
@@ -568,19 +527,14 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(CoverageStanding.Complete, namedItem.Standing);
         }
 
-        //◆ A completed job and a window of the right class are not enough: a global cause completes only when
-        //◆ a window actually records that cause's own LifecycleFact.Identity. Another event's reference leaves
-        //◆ this cause's own footage Missing after closure rather than borrowing by class or time, and a window
-        //◆ recording no reference at all is the one genuinely unestablished relation, still honestly Unknown.
+        //◆ Scope:        Require both the lifecycle identity match and a completed accepted output. Compare a different
+        //◆               recorded cause and an absent legacy reference.
         [Fact]
         public void Assess_CompletesAGlobalCauseOnlyThroughItsOwnRecordedReferenceAndItsAcceptedJob()
         {
             JobProgress acceptedJob = new JobProgress("job-dl", "a1", JobStanding.Completed, null, null, null,
                 new QualifiedArtifact("art-dl", "job-dl", null, "video", "rule", "dl.mp4", null, "ddl", At(2)), At(2));
 
-            //◆ The window records this deadline's own identity and its job was actually accepted: the one shape
-            //◆ that may complete. The deadline established no command association at all, which is exactly the
-            //◆ case that previously had no honest route to Complete.
             WindowCoverage referenced = new WindowCoverage("w-dl", null,
                 Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout),
                 5, At(1), At(3), ImmutableArray.Create("job-dl"), "lc-deadline");
@@ -598,8 +552,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(CoverageStanding.Complete, matchedItem.Standing);
             Assert.Equal(EvidenceCompleteness.Complete, matchedCase.Completeness);
 
-            //◆ The same accepted job and class, but the window records a different event's reference. That
-            //◆ window still counts on its own; it may not cover this deadline, whose footage is Missing.
             WindowCoverage otherEvent = new WindowCoverage("w-other", null,
                 Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout),
                 5, At(1), At(3), ImmutableArray.Create("job-dl"), "lc-another-boundary");
@@ -615,9 +567,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(CoverageStanding.Missing, wrongItem.Standing);
             Assert.Equal(EvidenceCompleteness.Degraded, wrongReferenceCase.Completeness);
 
-            //◆ The old window shape, recording no reference at all: whether it is this deadline's footage is
-            //◆ genuinely unestablished, so the existing safety answer is kept exactly -- Unknown, never a
-            //◆ borrowed Complete and never a fabricated Missing.
             WindowCoverage unreferenced = new WindowCoverage("w-old", null,
                 Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout),
                 5, At(1), At(3), ImmutableArray.Create("job-dl"));
@@ -633,8 +582,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(CoverageStanding.Unknown, oldShapeItem.Standing);
             Assert.Equal(EvidenceCompleteness.Owed, oldShapeCase.Completeness);
 
-            //◆ The reference alone is not the promise: the same matched window whose job was never accepted is
-            //◆ pending before finalization and missing after it. Complete needs both the reference and the output.
             CompletenessAssessment noJobCase = _subject.Assess(Facts(
                 Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout)),
                 lifecycle: ImmutableArray.Create(Deadline()), windows: ImmutableArray.Create(referenced),
@@ -656,7 +603,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(1, noJobItem.Missing);
             Assert.Equal(CoverageStanding.Missing, noJobItem.Standing);
 
-            //◆ An original boundary loss qualifies through its own identity on the same terms as a deadline.
             WindowCoverage lossWindow = new WindowCoverage("w-loss", null,
                 Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
                     TriggerClass.InterruptionOrBoundaryLoss),
@@ -671,10 +617,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(CoverageStanding.Complete, Find(lossCase, EvidenceSourceKind.FailureVideo).Standing);
         }
 
-        //◆ The two reference namespaces are compared only against their own kind, so two different events that
-        //◆ happen to share one literal id string can never satisfy each other in either direction. A malformed
-        //◆ empty reference establishes nothing rather than matching or faulting, and a healthy reference read
-        //◆ straight afterwards still completes.
+        //◆ Scope:        Use the same literal in different identity namespaces in both directions. Exercise malformed
+        //◆               empty and healthy follow-up references.
         [Fact]
         public void Assess_NeverCrossMatchesACommandReferenceWithALifecycleIdentityOfTheSameLiteralText()
         {
@@ -682,9 +626,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             JobProgress acceptedJob = new JobProgress("job-x", "a1", JobStanding.Completed, null, null, null,
                 new QualifiedArtifact("art-x", "job-x", null, "video", "rule", "x.mp4", null, "dx", At(2)), At(2));
 
-            //◆ A lifecycle cause whose own identity is the shared text, against a window that records that same
-            //◆ text as a COMMAND reference and names another event in its own lifecycle reference. Reading the
-            //◆ command string as a lifecycle identity would wrongly complete this cause.
             WindowCoverage commandNamed = new WindowCoverage("w-cmd", Ref(Shared),
                 Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout),
                 5, At(1), At(3), ImmutableArray.Create("job-x"), "lc-elsewhere");
@@ -699,8 +640,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(1, lifecycleItem.Missing);
             Assert.Equal(CoverageStanding.Missing, lifecycleItem.Standing);
 
-            //◆ The same collision the other way: a command cause whose admission id is the shared text, against
-            //◆ a window that records that text only as a lifecycle identity and names no command at all.
             WindowCoverage lifecycleNamed = new WindowCoverage("w-lc", null,
                 Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure),
                 5, At(1), At(3), ImmutableArray.Create("job-x"), Shared);
@@ -716,8 +655,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(1, commandItem.Missing);
             Assert.Equal(CoverageStanding.Missing, commandItem.Standing);
 
-            //◆ A malformed empty reference establishes nothing: it is the unestablished relation, not a match
-            //◆ against a cause whose own identity is also unestablished, and not a fault.
             WindowCoverage malformed = new WindowCoverage("w-empty", null,
                 Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout),
                 5, At(1), At(3), ImmutableArray.Create("job-x"), string.Empty);
@@ -731,8 +668,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(1, malformedItem.Unknown);
             Assert.Equal(CoverageStanding.Unknown, malformedItem.Standing);
 
-            //◆ Healthy follows malformed: the very next read of a properly referenced window still completes,
-            //◆ so the guard above refuses a bad reference without wedging into permanent Unknown.
             WindowCoverage healthy = new WindowCoverage("w-ok", null,
                 Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout),
                 5, At(1), At(3), ImmutableArray.Create("job-x"), "lc-deadline");
@@ -744,23 +679,16 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(CoverageStanding.Complete, Find(healthyCase, EvidenceSourceKind.FailureVideo).Standing);
         }
 
-        //◆ A lifecycle cause that also carries a command association may still reach a window through that
-        //◆ actual CommandReference, but only a window recording no cause of its own. A window positively naming
-        //◆ another event has already said whose footage it is, and sharing a command is not grounds to take it:
-        //◆ that cause's own footage is Missing and the window counts on its own.
+        //◆ Invariant:    A lifecycle cause may fall back to its own command only when the window records no lifecycle
+        //◆               cause.
         [Fact]
         public void Assess_LetsALifecycleCauseFallBackToACommandWindowOnlyWhenThatWindowRecordsNoCauseOfItsOwn()
         {
-            //◆ One accepted completed encode, so every window below could complete on its own terms and the
-            //◆ answers differ only by which cause may claim which window.
             JobProgress acceptedJob = new JobProgress("job-k", "a1", JobStanding.Completed, null, null, null,
                 new QualifiedArtifact("art-k", "job-k", null, "video", "rule", "k.mp4", null, "dk", At(2)), At(2));
             LifecycleFact causeA = OriginalBoundaryLoss("K", BoundaryKind.Chrome,
                 BoundaryObservationKind.Disconnected, identity: "lc-A");
 
-            //◆ The decisive one: cause A owns command K, and the only same-class window names command K while
-            //◆ recording that its own cause is B. There is no B cause at all, so nothing else claims that
-            //◆ window -- and cause A still may not, because the window is established as another event's.
             WindowCoverage foreignCause = new WindowCoverage("w-bk", Ref("K"),
                 Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
                     TriggerClass.InterruptionOrBoundaryLoss),
@@ -779,9 +707,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(CoverageStanding.Missing, borrowed.Standing);
             Assert.Equal(EvidenceCompleteness.Degraded, borrowedCase.Completeness);
 
-            //◆ The legacy counterpart, which must keep working: the same cause and the same command, against a
-            //◆ window from before a window could carry its cause. It contradicts nothing, so the actual command
-            //◆ association is still the established link and this footage completes.
             WindowCoverage legacyWindow = new WindowCoverage("w-legacy", Ref("K"),
                 Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
                     TriggerClass.InterruptionOrBoundaryLoss),
@@ -799,8 +724,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(CoverageStanding.Complete, legacy.Standing);
             Assert.Equal(EvidenceCompleteness.Complete, legacyCase.Completeness);
 
-            //◆ And the healthy exact match, which the identity route takes first: the window records this very
-            //◆ cause, so no fallback is consulted at all.
             WindowCoverage ownCause = new WindowCoverage("w-a", Ref("K"),
                 Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
                     TriggerClass.InterruptionOrBoundaryLoss),
@@ -818,8 +741,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(EvidenceCompleteness.Complete, exactCase.Completeness);
         }
 
-        //◆ EvidenceDegradation is supported from an original observed Gap; a recorded window is never recursively
-        //◆ treated as a second source gap or a second cause.
+        //◆ Scope:        Use an original Gap, an Unknown gap and a window's derived shortage to distinguish evidence
+        //◆               degradation causes.
         [Fact]
         public void Assess_DerivesEvidenceDegradationFromAnOriginalGapNeverFromAWindowsOwnDerivedShortage()
         {
@@ -832,14 +755,11 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(1, degraded.Expected);
             Assert.Equal(CoverageStanding.Missing, degraded.Standing);
 
-            //◆ An Unknown-kind gap establishes no original degradation at all.
             CompletenessAssessment unknownGapCase = _subject.Assess(Facts(Policy(),
                 gaps: ImmutableArray.Create(DegradationGap("gap-2", GapKind.Unknown)),
                 resourceSamples: 1, captureClosed: true, sourcesComplete: true));
             Assert.Null(Find(unknownGapCase, EvidenceSourceKind.FailureVideo));
 
-            //◆ One already-recorded window of this class and no Gap at all: expected stays exactly one (the
-            //◆ window itself), never a phantom second cause derived from the window.
             WindowCoverage shortWindow = new WindowCoverage("w1", Ref("c1"),
                 Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.EvidenceDegradation),
                 5, At(1), At(3), ImmutableArray<string>.Empty);
@@ -850,7 +770,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(1, Find(shortageCase, EvidenceSourceKind.FailureVideo).Expected);
         }
 
-        //◆ Stills and merged jobs retain separate promises; one completed job cannot satisfy another.
+        //◆ Invariant:    Still and merged-job promises remain distinct, and one job's completion cannot satisfy
+        //◆               another.
         [Fact]
         public void Assess_DistinguishesPendingMissingDegradedAndCompletePromisedOutputs()
         {
@@ -865,7 +786,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             JobProgress lostJob = new JobProgress("job-lost", "a2", JobStanding.Irrecoverable, null, null,
                 "encode-failed", null, At(2));
 
-            //◆ job-ok's completion for w1 must never satisfy w2's own, separate promise.
             CompletenessAssessment missingCase = _subject.Assess(Facts(
                 Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure)),
                 windows: ImmutableArray.Create(satisfied, unsatisfied),
@@ -876,7 +796,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(1, missingVideo.Missing);
             Assert.Equal(CoverageStanding.Missing, missingVideo.Standing);
 
-            //◆ Not yet closed: the same shortfall is Pending, not a definitive Missing.
             CompletenessAssessment pendingCase = _subject.Assess(Facts(
                 Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure)),
                 windows: ImmutableArray.Create(satisfied),
@@ -885,7 +804,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             CoverageItem pendingVideo = Find(pendingCase, EvidenceSourceKind.FailureVideo);
             Assert.Equal(CoverageStanding.Pending, pendingVideo.Standing);
 
-            //◆ Optional's own shortfall degrades rather than blocking as Missing.
             CompletenessAssessment degradedCase = _subject.Assess(Facts(
                 Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Optional, TriggerClass.BlockingFailure)),
                 windows: ImmutableArray.Create(unsatisfied),
@@ -893,7 +811,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 resourceSamples: 1, captureClosed: true, sourcesComplete: true));
             Assert.Equal(CoverageStanding.Degraded, Find(degradedCase, EvidenceSourceKind.FailureVideo).Standing);
 
-            //◆ A genuinely satisfied window completes.
             CompletenessAssessment completeCase = _subject.Assess(Facts(
                 Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure)),
                 windows: ImmutableArray.Create(satisfied),
@@ -901,7 +818,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 resourceSamples: 1, captureClosed: true, sourcesComplete: true));
             Assert.Equal(CoverageStanding.Complete, Find(completeCase, EvidenceSourceKind.FailureVideo).Standing);
 
-            //◆ A completed artifact cannot satisfy a required window that selected zero source frames.
             WindowCoverage empty = new WindowCoverage("w1", Ref("c1"), satisfied.Obligation,
                 0, At(1), At(3), ImmutableArray.Create("job-ok"));
             CoverageItem emptyVideo = Find(_subject.Assess(Facts(Policy(satisfied.Obligation),
@@ -913,7 +829,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(CoverageStanding.Missing, emptyVideo.Standing);
         }
 
-        //◆ Worker can derive completeness before finalization; Review derives the same result from the same facts.
+        //◆ Scope:
+        //◆   Owns:       Exercise the pure assessment's finalization-independent input shape.
+        //◆   Excludes:   Worker and Review fact projection or a joined caller comparison.
         [Fact]
         public void Assess_DoesNotRequireFinalizedToComputeItsOwnFinalizationInput()
         {
@@ -922,8 +840,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 commands: ImmutableArray.Create(VerifyCommand("c1", ObjectiveResultKind.Succeeded)),
                 resourceSamples: 4, captureClosed: true, sourcesComplete: true);
 
-            //◆ Two independent callers (Worker pre-finalization, Review post-finalization) share the exact same
-            //◆ typed facts -- there is no Finalized input anywhere on CompletenessFacts to vary between them.
+            //◆ Invariant:    The two calls use one assessment instance and identical facts. CompletenessFacts has no
+            //◆               Finalized field.
             CompletenessAssessment fromWorker = _subject.Assess(facts);
             CompletenessAssessment fromReview = _subject.Assess(facts);
 
@@ -937,8 +855,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             }
         }
 
-        //◆ A required BrowserDiagnostics obligation also counts the standalone unassigned-diagnostic coverage
-        //◆ row; an empty Commands array can never make a real collection loss vanish.
+        //◆ Scope:        Vary the standalone observer while Commands is empty. Keep a genuinely observed zero-event
+        //◆               control.
         [Fact]
         public void Assess_CountsUnassignedDiagnosticCoverageEvenWithEmptyCommands()
         {
@@ -959,9 +877,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(CoverageStanding.Missing, closedItem.Standing);
             Assert.Equal(EvidenceCompleteness.Degraded, closedCase.Completeness);
 
-            //◆ A healthy, actually-observed unassigned row still completes: the fix counts it, not blanket-penalizes.
-            //◆ This is also the genuine clean zero: exact counts, no loss, no acting tail, zero recorded
-            //◆ diagnostics -- an empty batch, honestly, not a shortfall.
             CompletenessAssessment healthyCase = _subject.Assess(Facts(
                 Policy(Obligation(EvidenceSourceKind.BrowserDiagnostics, EvidenceRequirement.Required)),
                 unassignedDiagnostics: ImmutableArray.Create(UnassignedDiagnostic(DiagnosticsCollection.Observed)),
@@ -969,9 +884,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(CoverageStanding.Complete, Find(healthyCase, EvidenceSourceKind.BrowserDiagnostics).Standing);
         }
 
-        //◆ ROOT-DIAGNOSTICS-COMPLETENESS-RULING44: an Observed collection alone never certifies clean. A known,
-        //◆ nonzero Dropped count and an inexact (CountsExact=false) reading of all-zero counters both remain
-        //◆ not-present, even though neither carries a Collection of Interrupted/NotCollected.
+        //◆ Invariant:    Observed alone is insufficient. Known dropped events and inexact zero remain shortfalls.
         [Fact]
         public void Assess_NeverCertifiesTheUnassignedObserverCleanOnKnownLossOrOnAnInexactZero()
         {
@@ -995,14 +908,11 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(CoverageStanding.Missing, inexactItem.Standing);
         }
 
-        //◆ ROOT-DIAGNOSTICS-COMPLETENESS-RULING44: the latest applicable row is found by its own EvidenceSequence,
-        //◆ never by array position, and a historical Interrupted/NotCollected reading is never erased by a
-        //◆ later clean one.
+        //◆ Scope:        Reverse sequence and array order, drain an older acting gauge, and retain a historical
+        //◆               interruption.
         [Fact]
         public void Assess_PicksTheLatestUnassignedRowByEvidenceSequenceAndNeverErasesHistoricalInterruption()
         {
-            //◆ An earlier acting tail (CallbacksActing=3) fully drains by the later, higher-sequence reading:
-            //◆ the tail is not permanently Owed.
             CompletenessAssessment drained = _subject.Assess(Facts(
                 Policy(Obligation(EvidenceSourceKind.BrowserDiagnostics, EvidenceRequirement.Required)),
                 unassignedDiagnostics: ImmutableArray.Create(
@@ -1011,7 +921,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 resourceSamples: 1, captureClosed: true, sourcesComplete: true));
             Assert.Equal(CoverageStanding.Complete, Find(drained, EvidenceSourceKind.BrowserDiagnostics).Standing);
 
-            //◆ A historical interruption, reattached by a later clean reading: the deficit persists.
             CompletenessAssessment reattached = _subject.Assess(Facts(
                 Policy(Obligation(EvidenceSourceKind.BrowserDiagnostics, EvidenceRequirement.Required)),
                 unassignedDiagnostics: ImmutableArray.Create(
@@ -1020,10 +929,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 resourceSamples: 1, captureClosed: true, sourcesComplete: true));
             Assert.Equal(CoverageStanding.Missing, Find(reattached, EvidenceSourceKind.BrowserDiagnostics).Standing);
 
-            //◆ First-appearance array order differs from sequence order: array[0] is the actually LATER, dirty
-            //◆ reading (sequence 10, a known drop); array[1] is the actually EARLIER, clean reading (sequence
-            //◆ 3). Resolving by array position (wrongly treating the last element as latest) would certify
-            //◆ clean; resolving by EvidenceSequence correctly does not.
             CompletenessAssessment orderDiffers = _subject.Assess(Facts(
                 Policy(Obligation(EvidenceSourceKind.BrowserDiagnostics, EvidenceRequirement.Required)),
                 unassignedDiagnostics: ImmutableArray.Create(
@@ -1033,9 +938,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(CoverageStanding.Missing, Find(orderDiffers, EvidenceSourceKind.BrowserDiagnostics).Standing);
         }
 
-        //◆ A typed resource-series Gap, read through its own Obligation, demotes a numerically healthy sample
-        //◆ count; an unrelated-source Gap never cross-contaminates another item's standing, and loss kind and
-        //◆ requirement still discriminate Missing from Degraded from Unknown.
+        //◆ Scope:        Vary typed gap obligation, loss kind and requirement independently of opaque source text.
         [Fact]
         public void Assess_FoldsTypedGapObligationsIntoMatchingCoverageWithoutContaminatingUnrelatedItems()
         {
@@ -1047,13 +950,11 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(CoverageStanding.Missing, resourceItem.Standing);
             Assert.Equal(EvidenceCompleteness.Degraded, gapCase.Completeness);
 
-            //◆ A Gap obligated against a different source never demotes ResourceSeries' own healthy standing.
             GapFact unrelatedGap = Gap("gap-2", GapKind.Missing, EvidenceSourceKind.VerificationStills, EvidenceRequirement.Required);
             CompletenessAssessment unrelatedCase = _subject.Assess(Facts(Policy(), gaps: ImmutableArray.Create(unrelatedGap),
                 resourceSamples: 3, captureClosed: true, sourcesComplete: true));
             Assert.Equal(CoverageStanding.Complete, Find(unrelatedCase, EvidenceSourceKind.ResourceSeries).Standing);
 
-            //◆ An Optional obligation's own matching Gap degrades rather than blocking, discriminating from Required.
             CompletenessAssessment optionalCase = _subject.Assess(Facts(
                 Policy(Obligation(EvidenceSourceKind.VerificationStills, EvidenceRequirement.Optional)),
                 commands: ImmutableArray.Create(VerifyCommand("c1", ObjectiveResultKind.Succeeded)),
@@ -1064,7 +965,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 resourceSamples: 1, captureClosed: true, sourcesComplete: true));
             Assert.Equal(CoverageStanding.Degraded, Find(optionalCase, EvidenceSourceKind.VerificationStills).Standing);
 
-            //◆ Unknown-kind loss carries unknown metadata; it must never masquerade as a known Missing demotion.
             CompletenessAssessment unknownGapCase = _subject.Assess(Facts(Policy(),
                 gaps: ImmutableArray.Create(
                     Gap("gap-4", GapKind.Unknown, EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required)),
@@ -1072,8 +972,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(CoverageStanding.Unknown, Find(unknownGapCase, EvidenceSourceKind.ResourceSeries).Standing);
         }
 
-        //◆ An unresolved policy means true coverage is unknown and must report Owed, never an invented "nothing
-        //◆ owed" Complete; a genuine NoConfiguredCoverage policy over the same resource facts legitimately completes.
+        //◆ Scope:        Compare unresolved policy and legitimate no configured coverage over the same resource facts.
         [Fact]
         public void Assess_DistinguishesUnavailablePolicyResolutionFromLegitimateNoConfiguredCoverage()
         {
@@ -1082,7 +981,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             CompletenessAssessment unavailableCase = _subject.Assess(Facts(unavailable,
                 resourceSamples: 3, captureClosed: true, sourcesComplete: true));
             Assert.Equal(EvidenceCompleteness.Owed, unavailableCase.Completeness);
-            //◆ The individually-computed item is healthy; only the unresolved policy makes the overall answer Owed.
             Assert.Equal(CoverageStanding.Complete, Find(unavailableCase, EvidenceSourceKind.ResourceSeries).Standing);
 
             FrozenPolicyResolution noConfigured = new FrozenPolicyResolution(FrozenPolicyKind.NoConfiguredCoverage, "d",
@@ -1091,7 +989,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 resourceSamples: 3, captureClosed: true, sourcesComplete: true));
             Assert.Equal(EvidenceCompleteness.Complete, legitimateCase.Completeness);
 
-            //◆ Resolved but missing Terms is its own unknown state, never an invented empty-obligation Complete.
             FrozenPolicyResolution resolvedNoTerms = new FrozenPolicyResolution(FrozenPolicyKind.Resolved, "d", null,
                 InvalidSettingsReason.None);
             CompletenessAssessment resolvedNoTermsCase = _subject.Assess(Facts(resolvedNoTerms,
@@ -1099,14 +996,10 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(EvidenceCompleteness.Owed, resolvedNoTermsCase.Completeness);
         }
 
-        //◆ A browser-frame source loss is not one member's own missing evidence: it is scoped by where its
-        //◆ observed extent falls against each frame consumer's own recorded extent, and the obligation its
-        //◆ producer happened to name first is no part of that judgment.
-        //◆ Distinguishing: every case shares one policy shape, one deadline cause, one referenced window and
-        //◆ one accepted encode, and differs only in the loss envelope -- so an answer that followed the named
-        //◆ obligation, or ignored the extent, shows here.
-        //◇ Each reading carries the same source and receipt tick, so no case silently pins which of the two
-        //◇ coordinates the comparison is made on; that remains the owner's choice.
+        //◆ Scope:
+        //◆   Owns:       Hold policy, deadline, window and accepted output fixed while moving the loss envelope. The
+        //◆               named obligation differs from the reached consumer.
+        //◆   Excludes:   Distinguishing source from receipt ticks, which coincide in this fixture.
         [Fact]
         public void Assess_ScopesAFrameSourceLossByItsActualOverlapWithEachWindowsOwnExtent()
         {
@@ -1114,8 +1007,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 EvidenceRequirement.Optional, TriggerClass.BlockingFailure);
             EvidenceObligation requiredTimeout = Obligation(EvidenceSourceKind.FailureVideo,
                 EvidenceRequirement.Required, TriggerClass.ExecutionTimeout);
-            //◆ The reached consumer is deliberately NOT the rule the loss names: that is the ordinary mixed
-            //◆ policy in which the first-named association is simply the wrong scope.
             WindowCoverage timeoutWindow = new WindowCoverage("w-dl", null, requiredTimeout, 5, At(10), At(20),
                 ImmutableArray.Create("job-dl"), "lc-deadline");
 
@@ -1133,8 +1024,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(CoverageStanding.Missing, knownItem.Standing);
             Assert.Equal(EvidenceCompleteness.Degraded, knownOverlap.Completeness);
 
-            //◆ The envelope surrounds the whole window without an endpoint inside it: lost samples certainly
-            //◆ fell in that span, but whether any fell inside this window is exactly what is unestablished.
+            //◆ Meaning:
+            //◆   From:       An envelope surrounding the window.
+            //◆   Warrants:   No endpoint places a lost sample inside, so the relationship stays unknown.
             CompletenessAssessment possibleOverlap = _subject.Assess(Facts(Policy(namedFirst, requiredTimeout),
                 lifecycle: ImmutableArray.Create(Deadline()), windows: ImmutableArray.Create(timeoutWindow),
                 jobProgress: ImmutableArray.Create(AcceptedEncode("job-dl")),
@@ -1149,8 +1041,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(CoverageStanding.Unknown, possibleItem.Standing);
             Assert.Equal(EvidenceCompleteness.Owed, possibleOverlap.Completeness);
 
-            //◆ The same endpoint-inside arithmetic, read on another clock domain: the ticks are incomparable,
-            //◆ so no overlap is established in either direction and the honest answer stays Unknown.
             CompletenessAssessment foreignDomain = _subject.Assess(Facts(Policy(namedFirst, requiredTimeout),
                 lifecycle: ImmutableArray.Create(Deadline()), windows: ImmutableArray.Create(timeoutWindow),
                 jobProgress: ImmutableArray.Create(AcceptedEncode("job-dl")),
@@ -1162,8 +1052,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(1, foreignItem.Unknown);
             Assert.Equal(CoverageStanding.Unknown, foreignItem.Standing);
 
-            //◆ A reached OPTIONAL consumer is scaled by its own requirement, exactly as a counted shortfall is:
-            //◆ the same known overlap degrades rather than blocking, so reach does not promote severity either.
             EvidenceObligation namedRequiredFirst = Obligation(EvidenceSourceKind.FailureVideo,
                 EvidenceRequirement.Required, TriggerClass.BlockingFailure);
             EvidenceObligation optionalTimeout = Obligation(EvidenceSourceKind.FailureVideo,
@@ -1182,10 +1070,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(CoverageStanding.Degraded, optionalItem.Standing);
         }
 
-        //◆ The other direction of the same rule, and the one this slice must not break. An ordinary idle span
-        //◆ outside the window demotes nothing even when the loss names that very window's own obligation, and
-        //◆ a loss observed at an unrelated source demotes nothing even when its extent overlaps -- it lands on
-        //◆ its own item instead, which separates "correctly ignored here" from "silently misrouted".
+        //◆ Scope:        Compare wholly outside frame loss with overlapping loss at another source. The other source's
+        //◆               own item receives its demotion.
         [Fact]
         public void Assess_NeverDemotesAConsumerAFrameSourceLossDidNotActuallyReach()
         {
@@ -1204,8 +1090,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(CoverageStanding.Complete, Find(healthy, EvidenceSourceKind.FailureVideo).Standing);
             Assert.Equal(EvidenceCompleteness.Complete, healthy.Completeness);
 
-            //◆ Frames were lost wholly after this window ended, which is the ordinary idle case: the window's
-            //◆ own footage is untouched, and the obligation the loss names is not grounds to demote it.
             CompletenessAssessment outsideLoss = _subject.Assess(Facts(Policy(blocking), commands: blockingFailure,
                 windows: coveredWindow, jobProgress: accepted,
                 gaps: ImmutableArray.Create(
@@ -1217,9 +1101,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(CoverageStanding.Complete, outsideItem.Standing);
             Assert.Equal(EvidenceCompleteness.Complete, outsideLoss.Completeness);
 
-            //◆ An overlapping loss observed at the resource series: the window is a frame consumer and this
-            //◆ loss is not a frame loss, so reach by extent alone must not touch it. The series item carries
-            //◆ the demotion, which is where that producer's own observation belongs.
             CompletenessAssessment unrelatedSource = _subject.Assess(Facts(Policy(blocking),
                 commands: blockingFailure, windows: coveredWindow, jobProgress: accepted,
                 gaps: ImmutableArray.Create(new GapFact("gap-series-1", "producer-opaque-text",
@@ -1231,11 +1112,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(CoverageStanding.Missing, Find(unrelatedSource, EvidenceSourceKind.ResourceSeries).Standing);
         }
 
-        //◆ When the origin of a frame loss is unestablished, no extent arithmetic can place it: the loss may
-        //◆ have fed EVERY frame consumer. It is never confined to the single obligation the old producer
-        //◆ happened to name, which under a mixed policy can be the optional video while the same frames fed
-        //◆ the required stills; and the normalized disclosure of a refused loss, carrying neither an origin
-        //◆ nor an obligation, must not read as nothing observed at all.
+        //◆ Scope:        Use mixed-policy stills and video to distinguish unestablished origin from an explicitly
+        //◆               member-scoped loss, including normalized refusal disclosure.
         [Fact]
         public void Assess_ReachesEveryFrameConsumerConservativelyWhenAFrameLossOriginIsUnestablished()
         {
@@ -1254,8 +1132,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 new StillFact("s-cs", Ref("cs"), requiredStills, null));
             ImmutableArray<JobProgress> accepted = ImmutableArray.Create(AcceptedEncode("job-cv"));
 
-            //◆ The healthy control: both frame consumers are genuinely satisfied, so each answer below is the
-            //◆ loss's own effect and not a shortfall this arrangement already had.
             CompletenessAssessment healthy = _subject.Assess(Facts(mixedPolicy, commands: commands,
                 windows: windows, stills: stills, jobProgress: accepted,
                 resourceSamples: 1, captureClosed: true, sourcesComplete: true));
@@ -1263,8 +1139,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(CoverageStanding.Complete, Find(healthy, EvidenceSourceKind.VerificationStills).Standing);
             Assert.Equal(EvidenceCompleteness.Complete, healthy.Completeness);
 
-            //◆ One unassigned loss with no origin, naming only the optional video. The required stills it may
-            //◆ equally have fed cannot stay Complete on that arbitrary association.
             CompletenessAssessment unassigned = _subject.Assess(Facts(mixedPolicy, commands: commands,
                 windows: windows, stills: stills, jobProgress: accepted,
                 gaps: ImmutableArray.Create(UnestablishedOriginGap("gap-legacy-1", optionalVideo)),
@@ -1277,8 +1151,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(CoverageStanding.Unknown, unassignedStills.Standing);
             Assert.Equal(EvidenceCompleteness.Owed, unassigned.Completeness);
 
-            //◆ The disclosure of a refused frame loss: no origin and no obligation either. It is still an
-            //◆ observed loss, so it reaches both consumers on the same conservative terms.
             CompletenessAssessment disclosure = _subject.Assess(Facts(mixedPolicy, commands: commands,
                 windows: windows, stills: stills, jobProgress: accepted,
                 gaps: ImmutableArray.Create(UnestablishedOriginGap("gap-legacy-2", null)),
@@ -1288,10 +1160,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 Find(disclosure, EvidenceSourceKind.VerificationStills).Standing);
             Assert.Equal(EvidenceCompleteness.Owed, disclosure.Completeness);
 
-            //◆ The member-bound counterpart, which must keep its own exact meaning: the same missing origin,
-            //◆ but a still loss that named its actual command. Its scope is established, so that still is
-            //◆ Missing and the unrelated video stays Complete -- the conservative rule above is for genuinely
-            //◆ unscoped rows only.
             CompletenessAssessment memberBound = _subject.Assess(Facts(mixedPolicy, commands: commands,
                 windows: windows, stills: stills, jobProgress: accepted,
                 gaps: ImmutableArray.Create(
@@ -1303,15 +1171,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(EvidenceCompleteness.Degraded, memberBound.Completeness);
         }
 
-        //◆ Two coordinates that can genuinely be missing, and must not be invented when they are. A command
-        //◆ that observed no ending of its own leaves its still's span open at the top, so a loss at or after
-        //◆ the selected point cannot be placed in it -- while one whose envelope ended before that point lies
-        //◆ outside the span whatever the ending would have been. And an Unknown-kind loss carries its reports'
-        //◆ receipt bracket rather than an observed source envelope, so where that bracket sits establishes
-        //◆ nothing in either direction.
-        //◇ A null Observed is the actual shape a command with no observation leaves, which is the only case
-        //◇ the two producers ever disagreed about; an established ending is the ordinary case and belongs to
-        //◇ the decided interval rule instead.
+        //◆ Invariant:    An unobserved ending leaves the still span open, but a wholly earlier loss is still outside.
+        //◆               An Unknown-kind receipt bracket does not place a source loss.
         [Fact]
         public void Assess_NeverPlacesAFrameLossWhereNoEndingOrObservedSourceExtentIsEstablished()
         {
@@ -1344,8 +1205,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 Find(reachesInto, EvidenceSourceKind.VerificationStills).Standing);
             Assert.Equal(EvidenceCompleteness.Owed, reachesInto.Completeness);
 
-            //◆ The same extent that leaves a window Complete as a known envelope leaves it unestablished as an
-            //◆ Unknown-kind bracket: only the kind differs between this case and the idle-loss control.
             EvidenceObligation blocking = Obligation(EvidenceSourceKind.FailureVideo,
                 EvidenceRequirement.Required, TriggerClass.BlockingFailure);
             CompletenessAssessment bracketOnly = _subject.Assess(Facts(Policy(blocking),
@@ -1363,9 +1222,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(CoverageStanding.Unknown, bracketVideo.Standing);
         }
 
-        //◆ One execution whose only promised evidence is a verification still: its own command carries the
-        //◆ ending that closes the still's span, and the one supplied loss is the only thing that can move the
-        //◆ answer. A null loss is the healthy control.
         private CoverageItem StillsUnderLoss(EvidenceRequirement requirement, ObservationTime ending, long point,
             GapFact loss, out EvidenceCompleteness overall)
         {
@@ -1379,14 +1235,10 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             return Find(assessment, EvidenceSourceKind.VerificationStills);
         }
 
-        //◆ A verification still's span is (its own selected frame point, its own command's ending], taken from
-        //◆ that command's actual recorded Observed. A known loss placed inside it is that still's own loss,
-        //◆ scaled by the requirement exactly as a counted shortfall is; one wholly after the ending does not
-        //◆ reach it at all; a surrounding envelope places no lost sample inside it; and only an ending that was
-        //◆ never observed leaves the span open and the relation unestablished.
-        //◆ The lower bound is open and the upper bound closed, which is the still's own rule and not the
-        //◆ window's inclusive [From, To] -- the last case compares the identical tick against a window to keep
-        //◆ the two member kinds from collapsing into one shared interval law.
+        //◆ Scope:        Compare known overlap, idle loss, surrounding envelope and unestablished ending for one still.
+        //◆               Use the same lower-bound tick in a window as the inclusive control.
+        //◆ Invariant:    A still excludes its selected frame and includes its command ending. A window includes both
+        //◆               bounds.
         [Fact]
         public void Assess_ScopesAFrameSourceLossByEachStillsOwnSelectedPointAndItsCommandsEnding()
         {
@@ -1405,8 +1257,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(CoverageStanding.Missing, inside.Standing);
             Assert.Equal(EvidenceCompleteness.Degraded, overall);
 
-            //◆ The same placed loss against an optional promise degrades rather than blocking: reach is scaled
-            //◆ by the item's own requirement and never promotes severity.
             CoverageItem optional = StillsUnderLoss(EvidenceRequirement.Optional, At(20), 10,
                 SourceLossGap("gap-frames-inside", GapKind.Missing, At(15), At(15),
                     Obligation(EvidenceSourceKind.VerificationStills, EvidenceRequirement.Optional)), out overall);
@@ -1424,29 +1274,21 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(CoverageStanding.Unknown, surrounding.Standing);
             Assert.Equal(EvidenceCompleteness.Owed, overall);
 
-            //◆ The selected point itself is outside the span: that frame is the one this still kept, so losing
-            //◆ samples up to it took nothing from it.
             CoverageItem atSelectedPoint = StillsUnderLoss(EvidenceRequirement.Required, At(20), 10,
                 SourceLossGap("gap-frames-at-point", GapKind.Missing, At(10), At(10), requiredStills), out overall);
             Assert.Equal(CoverageStanding.Complete, atSelectedPoint.Standing);
             Assert.Equal(EvidenceCompleteness.Complete, overall);
 
-            //◆ The ending itself is inside it: a sample lost at the ending is a sample the still's own span
-            //◆ covered.
             CoverageItem atEnding = StillsUnderLoss(EvidenceRequirement.Required, At(20), 10,
                 SourceLossGap("gap-frames-at-end", GapKind.Missing, At(20), At(20), requiredStills), out overall);
             Assert.Equal(CoverageStanding.Missing, atEnding.Standing);
             Assert.Equal(EvidenceCompleteness.Degraded, overall);
 
-            //◆ The decisive pair: the identical loss and still, differing only in whether that command ever
-            //◆ observed an ending. Unestablished is Unknown, never the known Missing above.
             CoverageItem noEnding = StillsUnderLoss(EvidenceRequirement.Required, null, 10,
                 SourceLossGap("gap-frames-inside", GapKind.Missing, At(15), At(15), requiredStills), out overall);
             Assert.Equal(CoverageStanding.Unknown, noEnding.Standing);
             Assert.Equal(EvidenceCompleteness.Owed, overall);
 
-            //◆ A window's own From is inclusive, so the same tick that left the still untouched is this
-            //◆ window's own lost sample.
             EvidenceObligation blocking = Obligation(EvidenceSourceKind.FailureVideo,
                 EvidenceRequirement.Required, TriggerClass.BlockingFailure);
             CompletenessAssessment atWindowFrom = _subject.Assess(Facts(Policy(blocking),

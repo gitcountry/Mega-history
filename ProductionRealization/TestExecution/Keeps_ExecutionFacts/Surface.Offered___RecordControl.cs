@@ -1,4 +1,4 @@
-//◆ Acquire and close one execution course over Commands and Evidence.
+//◆ Scope:        Acquire and close one execution course over Commands and Evidence.
 //◆ Best-known arts: single-writer append log; explicit resource lifetime.
 //◇ Minimal sufficiency: two owned files replace grants, catalogs, registries and database transactions.
 using System.Threading;
@@ -9,14 +9,18 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
 {
     public interface IRecordControl
     {
-        //◆ Open acquires Commands alone and answers a null Evidence prefix: that absence is lazy and unestablished,
-        //◆ never an empty healthy Evidence source, and the actual accepted pair is obtained from ReadSources.
-        //◆ An already opened course refuses another Open; its owner retains and resumes that accepted course
-        //◆ until Close.
-        //◆ Recovery never restarts an accepted activation; Commands exclusion closes last after Evidence and native
-        //◆ custody.
-        //◆ Execution IDs are 1..96 ASCII letters/digits/-_. with no edge dot or reserved Windows device name;
-        //◆ ASCII letter case aliases one execution, while ActivationId remains exact.
+        //◆ Meaning:
+        //◆   From:       An accepted Open.
+        //◆   Warrants:   Commands is acquired. A null Evidence prefix is lazy and unestablished. ReadSources
+        //◆               establishes the actual pair.
+        //◆   Excludes:   A healthy empty Evidence source.
+        //◆ Precondition: The same course cannot open twice. Its owner keeps and resumes the accepted course until
+        //◆               Close.
+        //◆ Invariant:    Recovery never restarts an accepted activation. Close observes Evidence and its native custody
+        //◆               before releasing Commands exclusion.
+        //◆ Precondition: Execution IDs are 1 to 96 ASCII letters, digits, hyphens, underscores or dots. Edge dots and
+        //◆               reserved Windows device names are refused. ASCII case aliases one execution, while
+        //◆               ActivationId stays exact.
         RecordOpenAnswer Open(ExecutionBinding binding, RecordOpenPurpose purpose, MonotonicCut cut,
             CancellationToken cancellation);
         RecordCloseAnswer Close(MonotonicCut cut, CancellationToken cancellation);

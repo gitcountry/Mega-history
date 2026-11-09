@@ -1,4 +1,4 @@
-//◆ Own the one original deadline callback, its nonblocking stop and actual bounded retirement.
+//◆ Scope:        Owns the original deadline callback, nonblocking stop and bounded retirement.
 //◆ Best-known arts: explicit lifetime; monotonic time; stop distinct from join.
 //◇ Minimal sufficiency: one actual callback owner replaces restamped deadlines or a scheduler service.
 using System;

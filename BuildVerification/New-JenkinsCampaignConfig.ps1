@@ -15,7 +15,6 @@ param(
  [string]$JsonLibraryDirectory,
  [string]$UnsafeCompatibilityFile,
  [string]$GigaRoot,
- #◇ The one currently real GIGA Fact (confirmed in source, not a guess); see COMMAND-ROUTE.md.
  [string]$GigaGreenCase='Mega.Tests.ProductGoals.GigaWalkingCourseProductTest.GigaDrivenWalkingCourse_PassesEveryTranscribedRowAndReleasesSucceeded_AndTheSealedGigaRecordShowsTheCompletedFinalState',
  [string]$GigaRedCase='Mega.Tests.ProductGoals.GigaWalkingCourseProductTest.GigaDrivenWalkingSoftCourse_CapturesTheRequiredFailureVideoAcrossTheContinuedMissingConfirmation_ThenFailsOnTheRealQuickEntryConfirmation',
  [string]$OwnedRoot='C:\MW\t\j28',

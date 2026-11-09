@@ -1,4 +1,4 @@
-//◆ Proves a held recovery course keeps its custody while an independent binding recovers; locates the rest.
+//◆ Scope:        Check held recovery custody and progress of independent bindings or eligible siblings.
 //◆ Best-known arts: public contract testing; OS-level fault injection; exact native ownership.
 //◇ Minimal sufficiency: Accepted facts need no durable scheduler, grant store or second job catalog.
 using System;
@@ -26,41 +26,40 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 {
-    //◆ Proves too that an attempt whose own session ended with nothing retained frees this course's one attempt slot.
-    //◆ BoundedWorkDispatchTest owns missed/Busy kick discovery; FactDrivenRecoveryTest owns held-course custody
-    //◆ and verified completion; WorkFilesUnitTest owns selective input removal and crash-convergent publication.
-    //◆ RecoverAcceptedEvidenceProductTest owns the real killed-owner course.
+    //◆ Scope:
+    //◆   Owns:       Observe independent recovery progress beside a held course, and exact sibling admission after a
+    //◆               session-ended answer.
+    //◆   Excludes:   Missed or Busy kick discovery, native encoder ending and the killed-owner Product course.
     public sealed class RecordedWorkRecoveryTest
     {
         private const long MaximumRowBytes = 256 * 1024;
         private const string WindowId = "window-held-course";
         private const string Cause = "deadline-held-course";
         private const string ClockDomain = "box-clock-1";
-        //◆ The two non-overlapping accepted windows the sibling-release cases give their two-job execution, so
-        //◆ the real shared union forms one job per window instead of merging them.
+        //◇ Reason:
+        //◇   Choice:     Use two nonoverlapping accepted windows for the sibling scenario.
+        //◇   Because:    The real union forms two distinct jobs rather than one merge.
         private const string FirstWindowId = "window-sibling-first";
         private const string SecondWindowId = "window-sibling-second";
-        //◆ The bytes the substituted media port writes at the locator the real WorkFiles named. They are NOT an
-        //◆ MP4 and no claim to be one: nothing here decodes, frames or qualifies them.
+        //◆ Scope:
+        //◆   Owns:       Supply known bytes at the real WorkFiles scratch locator.
+        //◆   Excludes:   MP4 encoding, media framing, decode and qualification.
         private static readonly byte[] KnownBytes = new byte[] { 3, 3, 3, 3, 3, 3, 3, 3 };
         private static readonly TimeSpan Budget = TimeSpan.FromMinutes(2);
-        //◆ The break must arrive well inside its wait, a held pass must still be outstanding after its quiet
-        //◆ window, the healthy pass gets one bounded opportunity, and the join outlasts the break timeout.
         private static readonly TimeSpan BreakBound = TimeSpan.FromSeconds(10);
         private static readonly TimeSpan Quiet = TimeSpan.FromMilliseconds(500);
         private static readonly TimeSpan ProgressBound = TimeSpan.FromSeconds(30);
         private static readonly TimeSpan JoinBound = TimeSpan.FromSeconds(120);
 
-        //◆ Actual held I/O on A must not prevent an independent B course from opening and completing supported
-        //◆ work. One real recovery, composed through ExecutionObligationsBox.CreateWorker over the real record box
-        //◆ and the shared pure union, serves two departed executions of one storage root. A real Windows oplock
-        //◆ holds A's own recovery Open inside CreateFile. Meanwhile B, on its own thread, opens its course, folds
-        //◆ its evidence and appends its rebuilt job, read back from its record. Released, A does the same.
-        //◆ This composition supplies no completeness or media surface, so each pass answers Pending with its
-        //◆ finalization owed. Finalization and publication beside a held course are not claimed here.
-        //◇ B runs on another thread than A: a gate held across A's pass keeps B from returning within its bound,
-        //◇ and a worker-wide refusal answers B Busy. FactDrivenRecovery's same-thread re-entry sees neither a
-        //◇ reentrant lock nor B's own completed work.
+        //◇ Reason:
+        //◇   Choice:     Run A and B on separate threads and hold A's real recovery Open under a Windows oplock.
+        //◇   Because:    A lock held across the whole worker would prevent B's bounded pass from returning. A
+        //◇               worker-wide gate would answer B Busy.
+        //◆ Scope:
+        //◆   Owns:       Use the public worker factory, real Record and shared union. Observe B's own job in its record
+        //◆               during A's held Open, and A's job after release.
+        //◆   Excludes:   Finalization and publication while a course is held. This composition supplies no established
+        //◆               completeness or media answers.
         [Fact]
         public void Recovery_KeepsHeldCourseNativeCustodyWhileHealthyBindingProgresses()
         {
@@ -78,16 +77,15 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             bool retired = false;
             try
             {
-                //◆ A's exact Commands file is the sole file of its own published prefix length while A is this
-                //◆ root's only execution, so no file name is assumed. B departs beside it afterwards.
+                //◇ Reason:
+                //◇   Choice:     Locate A's Commands by its unique published prefix length before introducing B.
+                //◇   Because:    The case holds its actual file without assuming a filename.
                 long heldCommands;
                 ExecutionFactsOffer heldRecord = Departed(root, held, producers, out heldCommands);
                 string heldPath = SoleFileOfLength(rootPath, heldCommands);
                 ExecutionFactsOffer healthyRecord = Departed(root, healthy, producers, out _);
                 recovery = Worker(root, rootPath);
 
-                //◆ A's pass reaches its own course Open, whose CreateFile Windows holds. The break is the positive
-                //◆ sign that a real open arrived, and the pass is still outstanding after its quiet window.
                 hold = FileOpenOplock.Open(heldPath);
                 IRecovery subject = recovery;
                 ReconcileAnswer heldAnswer = null;
@@ -95,14 +93,16 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                     new ReconcileRequest(held, Cut()), CancellationToken.None), TaskCreationOptions.LongRunning);
                 Assert.True(hold.WaitBreak(BreakBound), "no real open reached A's held Commands file " + heldPath);
                 Assert.False(heldPass.Wait(Quiet), "A's held recovery pass already returned");
-                //◆ The semantic rendezvous: that unreturned call still holds A's one pass, so a competing pass of A
-                //◆ is refused Busy with its custody disclosed. This attributes the kernel's hold to A's own pass.
+                //◆ Meaning:
+                //◆   From:       The oplock break plus a Busy competing pass of A while A's first pass remains
+                //◆               unreturned.
+                //◆   Warrants:   The held open is attributed to A's own still-held course, while B can take its
+                //◆               independent course.
                 ReconcileAnswer competing = recovery.ReconcileExecution(new ReconcileRequest(held, Cut()),
                     CancellationToken.None);
                 Assert.Equal(ReconcileStatus.Busy, competing.Status);
                 Assert.True(competing.NativeCustodyOwed);
 
-                //◆ B opens, folds and durably appends its own job while A's open is still inside the kernel.
                 ReconcileAnswer healthyAnswer = null;
                 healthyPass = Task.Factory.StartNew(() => healthyAnswer = subject.ReconcileExecution(
                     new ReconcileRequest(healthy, Cut()), CancellationToken.None), TaskCreationOptions.LongRunning);
@@ -111,15 +111,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 PendingWithCustody("B", healthyAnswer);
                 Assert.Equal(WindowId, Assert.Single(Assert.Single(JobsOf(healthyRecord, root, healthy)).WindowIds));
 
-                //◆ A's custody is kept, neither taken over nor dropped: its pass is still unreturned, and both
-                //◆ courses stay retained beside each other.
                 Assert.False(heldPass.Wait(Quiet), "A's held recovery pass returned before its hold was released");
                 string[] retained = Executions(recovery.ReadRetainedBindings());
                 Assert.Equal(2, retained.Length);
                 Assert.Contains(held.ExecutionId, retained);
                 Assert.Contains(healthy.ExecutionId, retained);
 
-                //◆ Released, A's same pass converges on its own job, and retirement then closes both courses.
                 hold.Close();
                 hold = null;
                 Assert.True(heldPass.Wait(JoinBound), "A's recovery pass did not return after its hold was released");
@@ -132,8 +129,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             }
             catch (Exception primary)
             {
-                //◆ The body already failed, so its raw inputs are kept and both errors are reported together; the
-                //◆ hold is still released and both passes joined before anything is retired or closed.
+                //◆ Duty:
+                //◆   Actor:      The case.
+                //◆   Do:         Release the hold and join both passes before retiring or closing owners. Keep raw
+                //◆               inputs on body failure and report cleanup beside the primary error.
                 var errors = new List<Exception> { primary };
                 List<string> owed = Cleanup(hold, new[] { heldPass, healthyPass }, retired ? null : recovery,
                     producers);
@@ -153,30 +152,21 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                     + ": " + string.Join("; ", unconfirmed));
         }
 
-        //◆ One attempt of one execution whose own native session ENDED with nothing of it retained must not go
-        //◆ on holding that course's one attempt slot: the SIBLING job of the same execution is encoded and
-        //◆ published on that very pass, and a different execution on a LATER folder page progresses on the pass
-        //◆ its page comes up. Both run through the real dispatcher, the real recovery, the real custody, the
-        //◆ real record and the real no-replace publication.
-        //◆ Nothing terminal is recorded for the ended attempt's own job. It gets no completion, no artifact and
-        //◆ no input absence, so it stays Pending and its execution stays unfinalized while its sibling's output
-        //◆ stands published. That is the whole designed cost, stated here rather than assumed.
-        //◆ A later pass asks that job again under the SAME attempt key and the SAME scratch locator, because
-        //◆ both are pure derivations of this binding, this job and this worker process rather than values the
-        //◆ dropped slot was holding: what is given back is a reservation, and no identity goes with it.
-        //◇ The media seam is the one substitution. The port answers one named job of one named execution with
-        //◇ the shape the real encoder answers only after an ended session, an established scratch absence and a
-        //◇ returned hold, and for every other request writes known bytes where that encoder's output would go.
-        //◇ So the publication, the record writes, the custody and the paging are real; the encode is not, and a
-        //◇ Verified answer here certifies only that these known bytes were written at the locator the real
-        //◇ WorkFiles named. The stamps are not exercised either: this composition reads no host clock
-        //◇ (NoHostReading), so every row it records carries no observation at all.
-        //◇ That a REAL provider actually answers this value over a real image-decode refusal is
-        //◇ Assertion.Box___VideoProcessing's own claim; no single Fact spans that refusal and this dispatcher.
-        //◇ The pass count is the real page and fold shape, not an arrangement convenience: one bounded page per
-        //◇ pass at maximumItems 1, the kicked target attempted before the page and skipped inside it, the
-        //◇ cursor advancing only on a fully attempted page, and media reachable only on a pass that folds an
-        //◇ ALREADY accepted terminal - so each execution spends its first pass recording that terminal.
+        //◆ Scope:
+        //◆   Owns:       Exercise the real dispatcher, recovery, custody, Record, and no-replace publication with
+        //◆               scripted media. The ended answer frees only this course's reservation. Its same-execution
+        //◆               sibling completes in the same pass, while an independent execution progresses on a later page.
+        //◆   Excludes:   A real encode, observed host stamps and a joined Fact spanning real GDI+ refusal and
+        //◆               dispatcher release.
+        //◆ Meaning:
+        //◆   From:       The ended attempt's later request.
+        //◆   Warrants:   The same key and scratch locator are rederived. Its own job remains Pending without
+        //◆               completion, artifact or input absence.
+        //◇ Reason:
+        //◇   Choice:     Use one actual folder item per pass and the real terminal fold.
+        //◇   Because:    The kicked target is attempted before its page, the page skips that target and advances only
+        //◇               after the page was attempted. Media is reached only after an earlier accepted terminal is
+        //◇               folded.
         [Fact]
         public void Recovery_AdmitsASiblingJobAndThenALaterPageExecution_WhenOneAttemptsSessionEndedWithNothingRetained()
         {
@@ -184,10 +174,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             bool retired = false;
             try
             {
-                //◆ Pass one of the kicked target records the terminal its departed producer never wrote and
-                //◆ rebuilds its two jobs. No media is reachable before that terminal is an ACCEPTED fact, which
-                //◆ is why the ended-session script below is named against job identities this record already
-                //◆ holds rather than against an ask order.
+                //◇ Reason:
+                //◇   Choice:     Select the ended job from the terminal and jobs actually read back from the record.
+                //◇   Because:    The script is pinned to accepted identities rather than media request order.
                 DispatchSummary first = Swept(prepared);
                 Assert.Equal(DispatchStanding.Pending, first.Standing);
                 Assert.True(first.NativeCustodyOwed);
@@ -196,14 +185,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Equal(2, jobs.Length);
                 string ended = JobNaming(jobs, FirstWindowId);
                 string sibling = JobNaming(jobs, SecondWindowId);
-                //◆ The later page was not reached at all on this pass: page zero holds only the target, which
-                //◆ the sweep skips as the execution it already attempted.
                 Assert.Empty(JobsOf(prepared.LaterRecord, prepared.Root, prepared.LaterPage));
                 prepared.Media.Ends(prepared.Target, ended, VideoPendingReason.AttemptEnded,
                     CleanupOutcome.Removed);
 
-                //◆ Pass two: the first job's attempt ends its own session, and the sibling of that SAME
-                //◆ execution takes the freed slot and completes within this one pass.
                 DispatchSummary second = Swept(prepared);
                 Assert.Equal(DispatchStanding.Pending, second.Standing);
                 Assert.True(second.NativeCustodyOwed);
@@ -212,12 +197,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                     + " media request(s), the pass answered " + second.Standing + " over " + second.Visited
                     + " execution(s)");
                 Assert.Equal(new[] { ended, sibling }, AskedJobs(prepared.Media));
-                //◆ Both asks were THIS execution's own. The later page's one job carries the very same id as
-                //◆ the ended job here, so the ids alone cannot tell the two executions' jobs apart.
+                //◇ Reason:
+                //◇   Choice:     Assert execution identity alongside both JobIds.
+                //◇   Because:    The later-page execution's first job shares the ended job's ID.
                 Assert.Equal(prepared.Target.ExecutionId, prepared.Media.Asked[0].Binding.ExecutionId);
                 Assert.Equal(prepared.Target.ExecutionId, prepared.Media.Asked[1].Binding.ExecutionId);
-                //◆ The sibling's own completion stands, on the artifact of the bytes that were really published
-                //◆ to this execution's own folder, and the artifact was recorded before the completion.
                 JobProgress completed = Assert.Single(ProgressOf(prepared.TargetRecord, prepared.Root,
                     prepared.Target));
                 Assert.Equal(sibling, completed.JobId);
@@ -230,17 +214,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 string published = Path.Combine(prepared.RootPath, prepared.Target.ExecutionId,
                     artifact.RelativePath);
                 Assert.True(File.Exists(published), "the artifact's own relative path must name a published file");
-                //◆ Nothing terminal, and no reclamation, for the ended attempt's own job: the single completion
-                //◆ above is the sibling's, and no input absence stands for either execution.
                 Assert.Empty(AbsencesOf(prepared.TargetRecord, prepared.Root, prepared.Target));
                 Assert.Empty(AbsencesOf(prepared.LaterRecord, prepared.Root, prepared.LaterPage));
-                //◆ The later-page execution came up on this pass and rebuilt its own job; its media waits for
-                //◆ the pass that folds its own accepted terminal, exactly as the target's did.
                 Assert.Single(JobsOf(prepared.LaterRecord, prepared.Root, prepared.LaterPage));
                 Assert.True(second.TraversalComplete);
 
-                //◆ Pass three asks the ended attempt's job again under the SAME rederived key and locator, and
-                //◆ does not re-encode the sibling whose own completion already stands.
                 Swept(prepared);
                 Assert.Equal(3, prepared.Media.Asked.Count);
                 Assert.Equal(ended, prepared.Media.Asked[2].Job.JobId);
@@ -248,16 +226,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Equal(prepared.Media.Asked[0].ScratchLocator, prepared.Media.Asked[2].ScratchLocator);
                 Assert.Single(ProgressOf(prepared.TargetRecord, prepared.Root, prepared.Target));
 
-                //◆ Pass four: the different execution's own page comes up again, now with its terminal accepted,
-                //◆ and its job encodes and completes while the target's ended job is still pending.
                 Swept(prepared);
                 JobProgress later = Assert.Single(ProgressOf(prepared.LaterRecord, prepared.Root,
                     prepared.LaterPage));
                 Assert.Equal(JobStanding.Completed, later.Standing);
                 Assert.Single(ProgressOf(prepared.TargetRecord, prepared.Root, prepared.Target));
 
-                //◆ Both owners give their native custody back: the recovery courses and the dispatcher's own
-                //◆ Run and Waiter exclusion handles.
                 ReconcileAnswer closed = prepared.Worker.Recovery.Retire(Cut(), CancellationToken.None);
                 retired = true;
                 Assert.Equal(ReconcileStatus.Settled, closed.Status);
@@ -272,17 +246,14 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             Discarded(prepared, retired);
         }
 
-        //◆ The retention control, on the same arrangement with one changed script: an attempt whose own native
-        //◆ tail is still retained keeps this course's one attempt slot, so the sibling job of that same
-        //◆ execution is never asked and nothing at all is recorded for either of them. The slot is kept, so a
-        //◆ later pass is handed back that exact attempt key and scratch rather than naming a second one.
-        //◆ This is what keeps the release narrow: only an ended session with nothing retained frees the slot,
-        //◆ and this Fact holds whether or not the release arm exists.
-        //◇ The dispatcher gives no reason text back, so the owed sentence this arm produces is not readable
-        //◇ here; what is observable, and what this Fact states, is that the second job reached no media request
-        //◇ and no row, and that the first job's own key and locator never changed.
-        //◇ It states nothing about the later-page execution: three passes are not enough for that execution's
-        //◇ own media, and the junction is W1's claim, not this control's.
+        //◆ Scope:
+        //◆   Owns:       Use the same dispatcher setup with a scripted retained native tail. Observe that the exact
+        //◆               attempt key and scratch remain held, the sibling receives no request and neither job records a
+        //◆               terminal row.
+        //◆   Excludes:   Dispatcher reason text, actual media and later-page execution progress.
+        //◇ Reason:
+        //◇   Choice:     Use the retained-tail control alongside the ended-session case.
+        //◇   Because:    A broad release that admitted the sibling for any Pending answer would fail this control.
         [Fact]
         public void Recovery_StartsNoSecondAttemptBesideAnOwedNativeTail_AndKeepsThatExactAttemptSlot()
         {
@@ -296,24 +267,16 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 VideoJob[] jobs = JobsOf(prepared.TargetRecord, prepared.Root, prepared.Target);
                 Assert.Equal(2, jobs.Length);
                 string owing = JobNaming(jobs, FirstWindowId);
-                //◆ An owed native tail keeps its own partial scratch, so the port answers the retained shape
-                //◆ rather than an established removal.
                 prepared.Media.Ends(prepared.Target, owing, VideoPendingReason.NativeTail,
                     CleanupOutcome.Remaining);
 
-                //◆ Exactly one job of this execution reached the media surface on the pass that found the
-                //◆ encoder owing, and the sibling was not asked beside it.
                 DispatchSummary second = Swept(prepared);
                 Assert.Equal(DispatchStanding.Pending, second.Standing);
                 Assert.Equal(new[] { owing }, AskedJobs(prepared.Media));
-                //◆ Neither job of this execution reached a row of any kind: no completion, no artifact and no
-                //◆ absence was recorded for the deferral.
                 Assert.Empty(ProgressOf(prepared.TargetRecord, prepared.Root, prepared.Target));
                 Assert.Empty(ArtifactsOf(prepared.TargetRecord, prepared.Root, prepared.Target));
                 Assert.Empty(AbsencesOf(prepared.TargetRecord, prepared.Root, prepared.Target));
 
-                //◆ The slot was never cleared, so the later pass is handed back that exact attempt: the same
-                //◆ key and the same scratch locator, and still no second job beside it.
                 Swept(prepared);
                 Assert.Equal(2, prepared.Media.Asked.Count);
                 Assert.Equal(owing, prepared.Media.Asked[1].Job.JobId);
@@ -333,9 +296,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             Discarded(prepared, retired);
         }
 
-        //◆ Owner-first cleanup: the native hold is released first, because a pass may be waiting for it inside the
-        //◆ kernel; both passes are joined, recovery retires its courses, and every producer course is closed with
-        //◆ its answer observed. Each owner is attempted on its own, and what stays owed is named.
+        //◆ Duty:
+        //◆   Actor:      The case.
+        //◆   Do:         Release the held open, join both passes, then retire recovery and close each producer course.
+        //◆               Attempt each owner independently and report outstanding custody.
         private static List<string> Cleanup(FileOpenOplock hold, Task[] passes, IRecovery recovery,
             List<IRecordControl> producers)
         {
@@ -374,21 +338,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             return failures;
         }
 
-        //◆ The real background recovery, through the public worker factory only, over this root with its own real
-        //◆ record courses and reader and the shared pure union.
-        //◆ The later arms are still not this claim's subject, but construction now requires every collaborator
-        //◆ the shipping composition supplies, so each is stated as what it actually is here: the real frame
-        //◆ cleanup over this root, which removes only frames no accepted window or retained still promises; the
-        //◆ two global native retirements, which own nothing in this claim and so truthfully answer Retired; and
-        //◆ an encoder, qualifier, assessor, owned-process reader and host clock whose own standings all stay
-        //◆ UNESTABLISHED, so nothing is encoded, certified, assessed, identified or stamped by them.
-        //◇ No port here answers a success it did not establish, so none can carry a false green; and none
-        //◇ throws, because this composition does legitimately reach its media request once a job is rebuilt —
-        //◇ the activation this root's own producer wrote freezes resolved policy terms.
-        //◇ The readers and assessor are local ports rather than this box's real public offers because those
-        //◇ offers live in Composition projects this test home does not reference, and adding references is not
-        //◇ this change's business. Their unestablished answers reproduce exactly what this claim disclosed
-        //◇ before, when the same collaborators were passed as null.
+        //◆ Scope:
+        //◆   Owns:       Compose public recovery, the real Record and union, and real selective frame cleanup. Leave
+        //◆               media, assessment, process and clock answers unestablished and provide idle native retirement
+        //◆               ports.
+        //◆   Excludes:   Successful encoding, qualification, assessment, process identity or clock observations.
         private static IRecovery Worker(StorageRoot root, string rootPath)
         {
             ExecutionFactsOffer facts = ExecutionFactsBox.Create(TimeProvider.System, MaximumRowBytes);
@@ -403,10 +357,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             return worker.Recovery;
         }
 
-        //◆ The media surfaces this claim composes without starting any of their native work, and the two global
-        //◆  native retirements it owns nothing for. Each answers its own standing truthfully: an unestablished
-        //◆  media answer certifies nothing and publishes nothing, and Retired is the honest standing of an owner
-        //◆  that never started. None of them can report a success it did not establish.
+        //◆ Invariant:    The arranged native retirements own no started media work. Their unestablished processing
+        //◆               answers certify no candidate.
         private sealed class UnstartedEncoder : IVideoProcessing
         {
             public VideoProcessingAnswer ProcessVideo(ProcessVideoRequest request, CancellationToken cancellation)
@@ -448,8 +400,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             }
         }
 
-        //◆ An assessment this claim never establishes: no completeness is decided here, so nothing is finalized
-        //◆  on one, exactly as this case disclosed when it supplied no assessor at all.
         private sealed class UnassessedCompleteness : IEvidenceCompleteness
         {
             public CompletenessAssessment Assess(CompletenessFacts facts)
@@ -459,8 +409,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             }
         }
 
-        //◆ No self identity established for this scope, so this worker names no producer identity of its own
-        //◆  and writes none — the honest absence this claim always had, now from a present reader.
         private sealed class NoOwnedSelf : IOwnedProcessRead
         {
             public OwnedMembers ReadMembers(OwnedScope scope)
@@ -469,8 +417,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             }
         }
 
-        //◆ No clock reading and no process standing established: a fact this worker authors carries no stamp it
-        //◆  did not read, and no participant observation is recorded from an unestablished reading.
         private sealed class NoHostReading : IHostObservation
         {
             public ClockReading ReadClock() { return null; }
@@ -488,9 +434,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             }
         }
 
-        //◆ One established self identity for this scope, which is what lets a pass name an attempt of its own
-        //◆  at all. The pid and birth are fixed, so the attempt key this process derives is the same on every
-        //◆  pass, exactly as the real reader's own constant self identity makes it.
+        //◆ Invariant:    The worker's scripted PID and birth stay fixed so its attempt key can be independently
+        //◆               compared across passes.
         private sealed class OwnedSelf : IOwnedProcessRead
         {
             public OwnedMembers ReadMembers(OwnedScope scope)
@@ -500,17 +445,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             }
         }
 
-        //◆ What is real here: the scratch locator the production WorkFiles named, the file this producer
-        //◆  actually writes at it, and the content binding of exactly those bytes. The real no-replace
-        //◆  publication then moves that real file, so what recovery records names bytes that stand on disk.
-        //◆ What is NOT real: the encode. No frame is read and no media timeline is produced, so a Verified
-        //◆  answer certifies only that these known bytes were written where the encoder's output would go.
-        //◆ The one named job of the one named execution answers the exact shape the real encoder answers for an
-        //◆  attempt whose own session reached a terminal ending: Pending with that reason, no verified output, no
-        //◆  irrecoverable cause, and the scratch disposition the case states. Every other request is encoded.
-        //◇ The scratch disposition is the case's, not derived here: an ended attempt establishes its own
-        //◇ absence while an owed native tail keeps its partial file, and a port that chose one for the other
-        //◇ would offer a stimulus the real producer never answers.
+        //◆ Scope:
+        //◆   Owns:       Write exact known bytes to the real scratch locator and report their binding; script the
+        //◆               selected job's reason and scratch disposition. The real WorkFiles publication moves those
+        //◆               bytes.
+        //◆   Excludes:   Reading frames, encoding, or verifying a media timeline.
+        //◆ Invariant:    Only the case chooses the scripted disposition. Its ended-attempt leg establishes scratch
+        //◆               absence and its retained-tail leg keeps scratch owed.
         private sealed class EndsOneAttemptThenEncodes : IVideoProcessing
         {
             private readonly List<ProcessVideoRequest> _asked = new List<ProcessVideoRequest>();
@@ -519,15 +460,14 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             private VideoPendingReason _reason = VideoPendingReason.Unknown;
             private CleanupOutcome _scratch = CleanupOutcome.Remaining;
 
-            //◆ The exact media requests this pass made, in order.
             internal IList<ProcessVideoRequest> Asked { get { return _asked; } }
 
             internal int Verifications { get; private set; }
 
-            //◆ The ONE job of the ONE execution whose attempt answers an ended session, with the reason and
-            //◆  scratch disposition that ending carries, on every call for that pair.
-            //◇ Both keys are needed: a job id is a digest of profile, clock domain and window ids and never of
-            //◇ the execution, so another execution's same window forms the very same job id.
+            //◇ Reason:
+            //◇   Choice:     Match the ended script on both execution and job ID.
+            //◇   Because:    Two executions with the same profile, clock domain and window identifiers can share a job
+            //◇               ID.
             internal void Ends(ExecutionBinding binding, string jobId, VideoPendingReason reason,
                 CleanupOutcome scratch)
             {
@@ -553,9 +493,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                     VideoPendingReason.None, null, null);
             }
 
-            //◆ Reached only where a deletion would otherwise stand on an accepted output. Unavailable is an
-            //◆  UNESTABLISHED answer, so it withdraws no accepted completion's authority and no removal
-            //◆  follows from it; the count is the only claim.
+            //◆ Scope:
+            //◆   Owns:       Count read-only output verification requests before eligible deletion. The scripted
+            //◆               Unavailable answer withdraws no accepted completion authority.
+            //◆   Excludes:   Physical output validation.
             public VideoProcessingAnswer VerifyExisting(VideoVerificationRequest request,
                 CancellationToken cancellation)
             {
@@ -565,7 +506,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             }
         }
 
-        //◆ The content identity of exactly the bytes this producer wrote, so the record names what stands.
         private static ContentBinding Bound(byte[] bytes)
         {
             using (var sha = SHA256.Create())
@@ -582,8 +522,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             }
         }
 
-        //◆ The one arrangement the sibling-release Fact and its retention control share: a real storage root
-        //◆  holding two departed executions, the real worker offer over it, and the media port they script.
+        //◆ Scope:        Share the real dispatcher scenario for sibling release and the retained-tail control.
         private sealed class TwoJobRoot
         {
             internal TwoJobRoot(string owned, string rootPath, StorageRoot root, ExecutionBinding target,
@@ -606,10 +545,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             internal string Owned { get; }
             internal string RootPath { get; }
             internal StorageRoot Root { get; }
-            //◆ The execution with TWO closed jobs, which is also the kicked target of every pass and, because
-            //◆  its own identity is the ordinally smaller one, the only name on page zero.
             internal ExecutionBinding Target { get; }
-            //◆ The independent execution with one job, reached only on the pass its own later page comes up.
             internal ExecutionBinding LaterPage { get; }
             internal ExecutionFactsOffer TargetRecord { get; }
             internal ExecutionFactsOffer LaterRecord { get; }
@@ -618,13 +554,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             internal EndsOneAttemptThenEncodes Media { get; }
         }
 
-        //◆ Two real departed executions of one real storage root, the two-job one ordinally first so the real
-        //◆  folder paging genuinely puts the other on a LATER page, and the real worker offer over both.
-        //◆ The exclusion directory is a SIBLING of the storage root, not the root itself, because this claim
-        //◆  drives the dispatcher: its own lock files must not be observable as execution folders.
-        //◇ Which binding is which is read from the identities themselves rather than chosen: the ids are
-        //◇ digests of their invocations, so the ordinal order the real enumeration pages by is not a name this
-        //◇ case can pick, and page zero holding exactly the target is established rather than assumed.
+        //◇ Reason:
+        //◇   Choice:     Read the exact invocation-derived binding identities and choose their roles by ordinal order.
+        //◇   Because:    The real folder cursor must put the independent execution on a later page.
+        //◆ Invariant:    Keep the exclusion directory a sibling of the storage root so the dispatcher cannot enumerate
+        //◆               its lock files as execution folders.
         private static TwoJobRoot Prepared()
         {
             string owned = Path.Combine(Path.GetTempPath(), "mi31-box", "sibling-" + Token());
@@ -639,8 +573,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             var producers = new List<IRecordControl>();
             try
             {
-                //◆ Two non-overlapping windows of one domain and profile, so the real shared union forms TWO
-                //◆  jobs of this one execution; the independent execution forms one.
                 ExecutionFactsOffer targetRecord = DepartedWithWindows(root, target, producers,
                     Window(FirstWindowId, 100L, 600L), Window(SecondWindowId, 900L, 1400L));
                 ExecutionFactsOffer laterRecord = DepartedWithWindows(root, laterPage, producers,
@@ -670,8 +602,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             }
         }
 
-        //◆ One real bounded dispatch pass of this root, with the two-job execution as its kicked target, so the
-        //◆  target is attempted before the page and skipped inside it exactly as the shipping worker's is.
+        //◆ Invariant:    Kick the two-job target on each bounded pass. Actual dispatch attempts it before the page and
+        //◆               skips its duplicate inside the page.
         private static DispatchSummary Swept(TwoJobRoot prepared)
         {
             DispatchSummary summary = prepared.Worker.Dispatch.RunDispatch(
@@ -680,10 +612,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             return summary;
         }
 
-        //◆ Owner-first cleanup for the two dispatcher cases: the recovery courses, then the dispatcher's own
-        //◆  Run and Waiter exclusion handles, then every producer course with its answer observed.
-        //◇ The dispatcher keeps its Run place between passes, so its own retirement is the only call that gives
-        //◇ it back and it is attempted whatever the body reached; closing handles already closed is Retired.
+        //◆ Duty:
+        //◆   Actor:      The case.
+        //◆   Do:         Retire recovery, retire the dispatcher's retained Run and Waiter handles, then close all
+        //◆               producer courses and report each observed answer.
         private static List<string> Released(TwoJobRoot prepared, bool retired)
         {
             var failures = new List<string>();
@@ -709,7 +641,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             return failures;
         }
 
-        //◆ Every producer course closed on its own terms, with what stays owed named rather than swallowed.
         private static List<string> Closed(List<IRecordControl> producers)
         {
             var failures = new List<string>();
@@ -726,8 +657,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             return failures;
         }
 
-        //◆ The body already failed, so its raw inputs are kept and both errors are reported together; every
-        //◆  owner is still given its chance to hand native custody back first.
+        //◆ Duty:
+        //◆   Actor:      The case.
+        //◆   Do:         Report primary and cleanup errors together and retain owned inputs after a body failure.
         private static Exception Reported(TwoJobRoot prepared, bool retired, Exception primary)
         {
             var errors = new List<Exception> { primary };
@@ -737,8 +669,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 errors);
         }
 
-        //◆ A passing case releases every owner and only then removes its own tree; an unconfirmed release keeps
-        //◆  the tree and fails, so leftover native custody is never reported as clean.
+        //◆ Invariant:    Remove the test's tree only after all owned custody is confirmed released.
         private static void Discarded(TwoJobRoot prepared, bool retired)
         {
             List<string> unconfirmed = Released(prepared, retired);
@@ -754,8 +685,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                     + prepared.Owned + ": " + string.Join("; ", unconfirmed));
         }
 
-        //◆ The JobId of the one rebuilt job whose own window set names that exact window, so a case addresses a
-        //◆  job by the window it was built from rather than by a derived identity it would have to reproduce.
         private static string JobNaming(VideoJob[] jobs, string windowId)
         {
             var named = new List<string>();
@@ -765,7 +694,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             return Assert.Single(named);
         }
 
-        //◆ The JobIds this media port was asked for, in order.
         private static string[] AskedJobs(EndsOneAttemptThenEncodes media)
         {
             var ids = new string[media.Asked.Count];
@@ -773,9 +701,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             return ids;
         }
 
-        //◆ Every Job, JobProgress, QualifiedArtifact and InputAbsence row this execution's real evidence stream
-        //◆  now holds, each read back through the record's own source read and evidence reader in appended
-        //◆  order, with that reader's own release observed.
+        //◆ Scope:        Read this execution's real Evidence rows in appended order through the actual source read and
+        //◆               cursor, and observe cursor release.
         private static List<RecordedEvidence> EvidenceRows(ExecutionFactsOffer facts, StorageRoot root,
             ExecutionBinding binding)
         {
@@ -845,9 +772,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             return found.ToArray();
         }
 
-        //◆ One real live producer of this execution carrying exactly the accepted windows it was given: it
-        //◆  activates, records its own boundary cause and each window, closes its capture over all of them and
-        //◆  departs by releasing both streams. It defines no job, so recovery is the first writer to form one.
+        //◆ Scope:        Create one real producer with the supplied accepted windows. Record its cause and closure,
+        //◆               then release both streams without defining jobs.
         private static ExecutionFactsOffer DepartedWithWindows(StorageRoot root, ExecutionBinding binding,
             List<IRecordControl> producers, params WindowFact[] windows)
         {
@@ -874,8 +800,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             return producer;
         }
 
-        //◆ One accepted boundary window of this execution's own domain and profile over an exact source
-        //◆  interval, promising an established EMPTY frame set so nothing of it is ever reclaimable.
+        //◆ Meaning:
+        //◆   From:       An arranged boundary window with an explicitly empty frame set.
+        //◆   Warrants:   An established window with no reclaimable frames.
         private static WindowFact Window(string windowId, long from, long to)
         {
             return new WindowFact(windowId, null, TriggerClass.ExecutionTimeout, Video(), "profile-digest-held",
@@ -883,9 +810,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 ImmutableArray<MissingExtent>.Empty, Cause);
         }
 
-        //◆ One real live producer of this execution: it activates, records its own boundary cause and one window,
-        //◆ closes its capture over exactly that window and departs by releasing both streams. It defines no job, so
-        //◆ recovery is the first writer to form one. Its course is tracked before any acquisition.
         private static ExecutionFactsOffer Departed(StorageRoot root, ExecutionBinding binding,
             List<IRecordControl> producers, out long commandsEnd)
         {
@@ -912,8 +836,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             return producer;
         }
 
-        //◆ One pass that folded and rebuilt truthfully and then answered Pending for the arm this composition
-        //◆ omits, with its retained course disclosed. A failure carries the pass's own reason.
         private static void PendingWithCustody(string execution, ReconcileAnswer answer)
         {
             Assert.NotNull(answer);
@@ -922,8 +844,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                     + ": " + answer.Reason);
         }
 
-        //◆ The single file of exactly this length beneath the case's own storage root. The real record created it
-        //◆ and the length is its own published prefix end; an absent or ambiguous match fails the case.
+        //◆ Precondition: Exactly one case-owned file has the published prefix length. An absent or ambiguous match
+        //◆               fails the case.
         private static string SoleFileOfLength(string rootPath, long length)
         {
             var matched = new List<string>();
@@ -946,8 +868,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 "the real record did not commit " + step + ": " + answer.Status + "/" + answer.Fault);
         }
 
-        //◆ One fully established activation of this execution, owing the per-run resource series and a failure
-        //◆ video for an execution timeout, so its closed window forms a job.
         private static ActivationSnapshot Activation(ExecutionBinding binding)
         {
             PolicyTerms terms = new PolicyTerms(EvidenceSettingsSchema.Current, ImmutableArray.Create(
@@ -969,7 +889,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Observed(12000000L), 1L, "meaning-held-course");
         }
 
-        //◆ One recorded execution deadline owning no command: the boundary cause the window was observed for.
         private static LifecycleFact BoundaryCause()
         {
             return new LifecycleFact(Cause, LifecycleFactKind.Deadline, BoundaryKind.None,

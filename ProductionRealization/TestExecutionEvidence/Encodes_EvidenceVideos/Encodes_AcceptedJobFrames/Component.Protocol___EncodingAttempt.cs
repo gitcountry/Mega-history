@@ -1,4 +1,4 @@
-//◆ Drive one actual native encode attempt through admission, verification and physical retirement.
+//◆ Scope:        Drive one actual native encode attempt through admission, verification and physical retirement.
 //◆ Best-known arts: explicit state machine; owned native lifetime; finite resource admission.
 //◇ Minimal sufficiency: native observations return to Worker; no record writer, catalog or memory-estimate platform.
 using System;
@@ -23,45 +23,29 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         private readonly IHostObservation _observation;
         private readonly EncodeJobSlot _slot;
         private readonly TimeProvider _time;
-        //◆ The one exclusion hold this one-attempt owner currently owns, exactly as its port granted it, or
-        //◆  none. Written only inside an entered turn or by Retire with the slot not in call, and published
-        //◆  through the slot's own gate as that turn ends, so no reader sees a half-ended tenure.
+        //◆ Invariant:    The exact port-issued exclusion hold changes only in an entered turn or during retirement with
+        //◆               no entered turn. The slot publishes the turn's hold state when it ends.
         private ExclusionAnswer _hold;
-        //◆ Set once an Acquire escaped before it returned a token, and never cleared. That port's published
-        //◆  answers describe only Held, Busy, Expired and Unavailable, so an escape is outside them altogether
-        //◆  and establishes nothing: this owner cannot tell whether that call obtained the scope. There is no
-        //◆  token to hand back and no witness anywhere in this API that could ever establish the outcome, so
-        //◆  this owner acquires nothing further, reports itself retired never, and keeps owing.
-        //◆ Only termination of this process ends that. This is an actual adverse-failure limit of this
-        //◆  owner, not a state it can recover from, and nothing here pretends the unknown can be resolved in
-        //◆  process: no healthy exit, no reclassification of the fault into a durable one, no hidden retry.
+        //◆ Invariant:    An Acquire that escapes before giving a token leaves exclusion tenure unknown. This attempt
+        //◆               stays owed for the life of the process: the owner cannot acquire again, discharge custody or
+        //◆               classify that uncertainty as a durable fault.
         private bool _unknownAcquisition;
-        //◆ This unit's own last established machine reading, which opens the next sample's CPU interval. It
-        //◆  is this caller's own reading, not an attempt's property and not a cache of anything derived: a first
-        //◆  reading cannot establish a busy share, so the first admission of a fresh process honestly defers.
+        //◆ Invariant:    The last found machine reading belongs to this unit across attempts. It opens the next
+        //◆               measured CPU interval. A first reading cannot establish a busy share.
         private MachineSample _previous;
 
-        //◆ How far the attempt this slot holds has ACTUALLY got, and nothing more: Nothing until a slice
-        //◆  answered with its whole timeline written, Written until a finalize - or the owed ending itself -
-        //◆  answered Finalized, Ending once a slice or a finalize answered that its own session cannot resume.
-        //◆  It records observed answers only - an Unfinished, Busy, Unavailable, absent or escaped reply advances
-        //◆  it never - so it says either that an operation this owner already completed need not be submitted
-        //◆  again, or - Ending - that the ONE ending it owes is the only operation this attempt may submit.
-        //◆ Its one duty: a resumed turn asks the exact next operation instead of re-submitting a completed
-        //◆  one. The native owner reserves a completed reply for its exact operation and refuses every unrelated
-        //◆  one, so re-submitting an earlier phase is not merely wasteful - it is refused Busy, and the retained
-        //◆  answer then has no caller that can ever take it while this attempt keeps its session and exclusion.
-        //◆ Invariant: it describes the attempt the slot holds, so it is cleared exactly where this unit ends
-        //◆  that attempt's custody and nowhere else. A release that escaped ends no custody and clears nothing,
-        //◆  so the same attempt resumes at the same next operation with its own hold still owed.
+        //◆ Invariant:    The established phase belongs to the exact held attempt and changes only on an observed
+        //◆               qualifying answer. Custody release clears it; an escaped release preserves it.
+        //◇ Reason:
+        //◇   Choice:     Resume the exact next phase, including an owed ending.
+        //◇   Because:    The native owner reserves a completed answer for the exact operation. Replaying another phase
+        //◇               would return Busy and strand that answer.
         private EstablishedPhase _established;
 
-        //◆ Nothing: no slice has reported the whole timeline written. Written: one did, so finalize is the
-        //◆  next operation. Finalized: a finalize answered Finalized, so the verification decode is.
-        //◆ Ending: this attempt's own session reported that it cannot resume, so this attempt OWES that
-        //◆  session's ending and the exact next operation is its Abandon - never another slice or finalize,
-        //◆  which the native owner refuses Busy while it reserves that ending's own reply, and never a second
-        //◆  Begin. It is recorded before any ending is submitted and cleared only where custody ends.
+        //◆ Meaning:
+        //◆   From:       The established phase of the held attempt.
+        //◆   Warrants:   Nothing still owes a complete slice. Written owes finalize. Finalized, from finalize or the
+        //◆               owed ending, owes verification. Ending owes exactly Abandon on the same session.
         private enum EstablishedPhase { Nothing, Written, Finalized, Ending }
 
         internal EncodingAttempt(IEncoder encoder, IEncodingAdmission admission, IHostObservation observation,
@@ -74,13 +58,13 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             _time = time;
         }
 
-        //◆ Admits at most one attempt and drives exactly that one: refuse an unbindable request or an
-        //◆  unauthorized scratch locator before any native work, enter the one slot, then measure, admit, open,
-        //◆  slice, finalize and verify this attempt's own frozen inputs.
-        //◆ Every native submission is preceded by a check of this call's own original cut and token; once
-        //◆  either has ended nothing further is submitted, and the attempt stays owed rather than abandoned.
-        //◆ Custody and the exclusion end only on an observed native end with this attempt's own scratch
-        //◆  resolved: an elapsed wait, a withdrawn caller, an escaped fault or an unestablished reply never does.
+        //◆ Precondition: A bindable request and a scratch locator whose shape is authorized before native work.
+        //◆ Duty:
+        //◆   Actor:      EncodingAttempt.
+        //◆   Do:         Check the original cut and token before each native submission. Once either ends, retain any
+        //◆               work still owed.
+        //◆ Invariant:    Custody and exclusion end only after observing native work ended and resolving the attempt's
+        //◆               own scratch.
         public VideoProcessingAnswer ProcessVideo(ProcessVideoRequest request, CancellationToken cancellation)
         {
             if (request == null) return Answer(VideoProcessingStatus.Refused, VideoPendingReason.None);
@@ -88,9 +72,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 cancellation.IsCancellationRequested);
             if (end == CutEnd.Expired) return Answer(VideoProcessingStatus.Expired, VideoPendingReason.None);
             if (end == CutEnd.Withdrawn) return Answer(VideoProcessingStatus.Cancelled, VideoPendingReason.None);
-            //◆ Unestablished loss is refused with this request's other unusable shapes: an encode may not proceed
-            //◆  on an input that cannot say whether any source loss was observed. An empty array passes, because
-            //◆  observing none is an established answer.
             if (!Identified(request.Binding, request.Job, request.AttemptId)
                 || request.Specification == null || request.Capture == null
                 || request.Capture.SampleCadence <= TimeSpan.Zero
@@ -115,38 +96,32 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             }
             catch (Exception)
             {
-                //◆ The actual fault reaches the caller and this attempt keeps its session and its hold: an
-                //◆  escaped collaborator fault establishes neither ended native work nor a releasable turn.
+                //◆ Invariant:    An escaping collaborator fault reaches the caller and preserves this attempt's session
+                //◆               and exclusion hold.
                 _slot.Retain(held, session);
                 throw;
             }
         }
 
-        //◆ One admitted turn over the attempt the slot holds. It reads only that attempt's own frozen
-        //◆  windows, specification, capture terms and scratch locator, so a resumption never rebinds its inputs;
-        //◆  `terms` is this execution's frozen admission policy, identical for every call of one execution.
-        //◆ Precondition: the caller entered the slot and ends this turn exactly once through the answer
-        //◆  this returns, or through its own catch when a collaborator fault escapes.
+        //◆ Precondition:
+        //◆   Requires:   The caller entered the slot and owns the turn until this answer or its exception path.
+        //◆   By:         The calling protocol.
+        //◆ Invariant:    Course uses the held attempt's frozen windows, specification, capture terms and scratch
+        //◆               locator, together with this execution's frozen admission policy.
         private VideoProcessingAnswer Course(EncodeJob held, ref IEncodeSession session, AdmissionTerms terms,
             MonotonicCut cut, CancellationToken cancellation)
         {
-            //◆ An acquisition whose call escaped leaves this owner's exclusion tenure unknown, so nothing
-            //◆  further is submitted on it: no reading, no decision, and above all no second Acquire, which
-            //◆  could only lay a second unestablished tenure over the first. The attempt is kept rather than
-            //◆  given up, because forgetting it is how a possibly held scope would be lost, and the answer
-            //◆  establishes nothing - which is exactly what this owner knows.
             if (_unknownAcquisition)
                 return Keep(held, session, Answer(VideoProcessingStatus.Uncertain, VideoPendingReason.None));
 
             if (_discardVerdict != null) return ContinueDiscard(held, session, cut, cancellation);
 
-            //◆ An owed ending is this attempt's own cleanup, not new encoding, so it is resumed here beside an
-            //◆  owed removal and ahead of any measurement, admission, acquisition or opening: no capacity
-            //◆  decision may postpone the ending of a session that is still holding this owner's one live slot.
-            //◆ An owed REMOVAL answers first, above: that ending already happened, and only this attempt's own
-            //◆  scratch is still owed, so the ending is never submitted twice.
-            //◆ Null means the one thing declared in EndOwedSession: the ending answered Finalized, which is no
-            //◆  owed ending at all, so the ordinary course judges the bytes it says exist.
+            //◆ Duty:
+            //◆   When:       When prior cleanup is still owed.
+            //◆   Actor:      EncodingAttempt.
+            //◆   Do:         Continue owed scratch removal first, or resume the owed native ending, before measurement,
+            //◆               admission, acquisition or opening. After an owed Finalized reply, proceed to ordinary
+            //◆               verification.
             if (_established == EstablishedPhase.Ending)
             {
                 if (session == null)
@@ -178,10 +153,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 }
                 catch (Exception)
                 {
-                    //◆ The call escaped before returning a token, so whether it took the scope is unknown
-                    //◆  here and unknowable from here. That is latched before this caller's own exception
-                    //◆  continues on its way untouched: the fault it receives is exactly the one that was
-                    //◆  thrown, and this owner simply stops acquiring from now on.
                     _unknownAcquisition = true;
                     throw;
                 }
@@ -208,9 +179,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             if (session == null)
                 return Keep(held, session, Answer(VideoProcessingStatus.Uncertain, VideoPendingReason.None));
 
-            //◆ Each phase is submitted only while this attempt has not already established it. A resumption
-            //◆  therefore asks the exact operation it left owing, which is the only one the native owner will
-            //◆  admit while it reserves that operation's own completed reply.
             while (_established == EstablishedPhase.Nothing)
             {
                 VideoProcessingAnswer ended = Ended(cut, cancellation);
@@ -224,8 +192,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 if (slice.Status == EncodeStatus.Unresumable) return EndNow(held, session, cut, cancellation);
                 if (slice.Status != EncodeStatus.Started && slice.Status != EncodeStatus.Finalized)
                     return Keep(held, session, Reported(slice.Status));
-                //◆ The one fact that establishes this phase: a slice that actually reported the whole
-                //◆  timeline written. Anything else above kept it unestablished and left the slice owing.
                 if (slice.AllFramesWritten)
                 {
                     _established = EstablishedPhase.Written;
@@ -272,31 +238,25 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 return Keep(held, session, Answer(VideoProcessingStatus.Pending, VideoPendingReason.IoFailure));
             VideoProcessingAnswer qualified = Qualify(represented, decoded, held.ScratchLocator,
                 held.Specification.MaxVideoBytes);
-            //◆ A verified candidate is left exactly where it is: its publication, its Completed and any
-            //◆  input removal belong to the accepting caller, never to this attempt.
             if (qualified.Status == VideoProcessingStatus.Verified) return Finish(held, qualified);
             if (qualified.Status == VideoProcessingStatus.Irrecoverable)
                 return Discard(held, session, qualified, cut, cancellation);
             return Keep(held, session, qualified);
         }
 
-        //◆ Ends this turn with the attempt, its session, its hold and this unit's sample interval retained.
         private VideoProcessingAnswer Keep(EncodeJob held, IEncodeSession session, VideoProcessingAnswer answer)
         {
             _slot.Retain(held, session);
             return answer;
         }
 
-        //◆ Records the ONE ending this attempt owes in its own phase, BEFORE anything is submitted, and then
-        //◆  submits it in this same entered turn. The record is what makes a lapsed, late or escaped reply
-        //◆  resumable: a later pass asks the EXACT same operation, which is the only one the native owner
-        //◆  admits while it reserves that operation's own reply, instead of one it would refuse Busy.
-        //◆ Submitting here rather than on a later pass is not an optimisation of this unit: while this
-        //◆  session is live it holds the owner's one live-session slot, and every job of every OTHER caller is
-        //◆  refused Busy for exactly as long as that lasts.
-        //◆ Null from the ending means the one thing EndOwedSession declares it can mean - the session reported
-        //◆  Finalized, so the phase is that, this unit retains the attempt, and the next turn's verification
-        //◆  decode judges the bytes it says exist. Nothing is claimed about them here.
+        //◆ Duty:
+        //◆   Actor:      The entered encoding turn.
+        //◆   Do:         Record Ending before submission and ask the exact session to end on this turn. Resume that
+        //◆               operation after a lapsed, late or escaped reply.
+        //◇ Reason:
+        //◇   Choice:     Request the ending in the current turn.
+        //◇   Because:    The live session blocks other jobs until it actually ends.
         private VideoProcessingAnswer EndNow(EncodeJob held, IEncodeSession session, MonotonicCut cut,
             CancellationToken cancellation)
         {
@@ -305,14 +265,12 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 ?? Keep(held, session, Answer(VideoProcessingStatus.Pending, VideoPendingReason.Unknown));
         }
 
-        //◆ Ends this turn and this attempt's custody together: the hold goes back to the port that granted
-        //◆  it, then the slot is freed last, so no later attempt is admitted while anything of this one is held.
-        //◆ The exact hold is forgotten only AFTER its release actually returned. A release that escapes
-        //◆  establishes none of its own postcondition - this port promises nothing at all about a throwing call -
-        //◆  so that very token stays this attempt's own and is offered again by the next release or retirement.
-        //◆  Forgetting it first would let a later retirement read null, hand back nothing and still declare
-        //◆  itself Retired while the collaborator was in fact still holding.
-        //◆ Precondition: this attempt's native work has actually ended and its own scratch has a removal disposition.
+        //◆ Precondition:
+        //◆   Requires:   Native work ended and the attempt's own scratch has a disposition.
+        //◆   By:         The caller finishing the attempt.
+        //◆ Invariant:    Finish returns the exact hold to its granting port, forgets it only after release returns,
+        //◆               then clears the slot last. A thrown release leaves that token available to the next release or
+        //◆               retirement.
         private VideoProcessingAnswer Finish(EncodeJob held, VideoProcessingAnswer answer)
         {
             if (_hold != null)
@@ -325,17 +283,17 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return answer;
         }
 
-        //◆ The one place this unit ends an attempt's custody: the slot is freed and the phase that attempt
-        //◆  had established goes with it, so nothing a later attempt submits is ever skipped on the strength of
-        //◆  a predecessor's observed answer. Every custody end goes through here for exactly that reason.
+        //◆ Invariant:    Every end of attempt custody frees the slot and clears the established phase together, so a
+        //◆               new attempt cannot inherit a predecessor's observation.
         private void Released(EncodeJob attempt)
         {
             _slot.ReleaseAfterRetirement(attempt);
             _established = EstablishedPhase.Nothing;
         }
 
-        //◆ Ends this turn keeping custody only while this attempt actually holds a native session or an
-        //◆  exclusion; an attempt that has started nothing keeps no slot, so a deferral registers nowhere.
+        //◆ Meaning:
+        //◆   From:       A turn ending before any session or exclusion is held.
+        //◆   Warrants:   No slot reservation remains for the deferral.
         private VideoProcessingAnswer EndByCustody(EncodeJob held, IEncodeSession session,
             VideoProcessingAnswer answer)
         {
@@ -343,26 +301,26 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return Finish(held, answer);
         }
 
-        //◆ Submits, or resumes, the ONE ending this attempt owes, on the exact session that owes it. The cut is
-        //◆  read first, because an elapsed or withdrawn caller submits nothing and leaves the ending owed
-        //◆  rather than abandoning it.
-        //◆ Custody ends only on an answer that really ended the session, so a Busy, Expired, Unfinished,
-        //◆  absent or escaped reply keeps this exact attempt, this exact session and this exact phase, and
-        //◆  releases and discards nothing underneath the native work.
-        //◆ Only the endings this session's own contract calls ENDED are taken as one (Surface.Required
-        //◆  ___Encoder: "A returned Finalized, Abandoned, Failed or StartupFailed is an ENDED job session"),
-        //◆  and each is taken for exactly what it states:
-        //◆  - Abandoned is the ending this attempt asked for. This session is over and this attempt's own
-        //◆    partial scratch goes with it; the JOB is judged nowhere here. It returns to pending with this
-        //◆    attempt's own custody as the reason, so a later attempt may be admitted under the durable
-        //◆    identity rules its own caller keeps, and nothing claims that attempt will or will not succeed;
-        //◆  - Failed is a positive contradiction of this attempt's accepted frames, which is this unit's
-        //◆    existing irrecoverable record for that, word for word;
-        //◆  - Finalized states that this session actually completed its output. Nothing irrecoverable and no
-        //◆    success is claimed from it: the owed ending is discharged, the phase becomes exactly what that
-        //◆    answer established, and the ordinary verification decode judges the real bytes;
-        //◆  - StartupFailed cannot be established by an ending of an already opened session, so it claims
-        //◆    nothing here and is reported as the one unavailability that route reports.
+        //◆ Duty:
+        //◆   Actor:      The entered encoding turn.
+        //◆   Do:         Check its cut first, then submit or resume Abandon on the exact session still owed.
+        //◆ Meaning:
+        //◆   From:       A stopped wait, Busy, Expired, Unfinished, absent or escaped ending reply.
+        //◆   Warrants:   The exact attempt, session and ending phase remain held.
+        //◆ Meaning:
+        //◆   From:       Abandoned from the owed ending.
+        //◆   Warrants:   The session ended. Resolve its own scratch before exposing attempt-ended custody. The job
+        //◆               remains pending under the caller's durable identity rules.
+        //◆ Meaning:
+        //◆   From:       Failed from the owed ending.
+        //◆   Warrants:   The accepted frames are positively contradicted and the course reports its existing
+        //◆               irrecoverable verdict.
+        //◆ Meaning:
+        //◆   From:       Finalized from the owed ending.
+        //◆   Warrants:   The ending is discharged. Advance to Finalized and let verification judge the actual bytes.
+        //◆ Meaning:
+        //◆   From:       StartupFailed on this already-opened ending route.
+        //◆   Warrants:   Unavailability rather than evidence of a clean ending.
         private VideoProcessingAnswer EndOwedSession(EncodeJob held, IEncodeSession session, MonotonicCut cut,
             CancellationToken cancellation)
         {
@@ -380,17 +338,19 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 return Discard(held, session, Broken("the encoder rejected this attempt's accepted frames"),
                     cut, cancellation);
             if (owed.Status != EncodeStatus.Abandoned) return Keep(held, session, Reported(owed.Status));
-            //◆ The ending this attempt asked for actually happened. What this answer states is this attempt's
-            //◆  own custody and nothing else: its session is over, its own partial scratch goes with it, and
-            //◆  the JOB is judged nowhere here. Discard resolves the scratch first, and only an ESTABLISHED
-            //◆  absence keeps this reason - an unconfirmed removal says Unknown and keeps the narrower thing owed.
             return Discard(held, session,
                 Answer(VideoProcessingStatus.Pending, VideoPendingReason.AttemptEnded), cut, cancellation);
         }
 
-        //◆ Ends this turn after attempting removal of this attempt's own scratch output, which is never an
-        //◆  accepted input. Remaining or an escaped answer retains custody. RemovalUnconfirmed reports
-        //◆  unresolved disk cleanup after native custody ended, so the next attempt can proceed.
+        //◆ Scope:
+        //◆   Owns:       Resolve this ended attempt's own scratch.
+        //◆   Excludes:   Removal of accepted inputs.
+        //◆ Meaning:
+        //◆   From:       Remaining or an escaped scratch removal.
+        //◆   Warrants:   Custody remains held.
+        //◆ Meaning:
+        //◆   From:       RemovalUnconfirmed after the native session ended.
+        //◆   Warrants:   The file's absence is unresolved. Discard can release native attempt custody.
         private VideoProcessingAnswer Discard(EncodeJob held, IEncodeSession session, VideoProcessingAnswer answer,
             MonotonicCut cut, CancellationToken cancellation)
         {
@@ -416,10 +376,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return Finish(held, verdict);
         }
 
-        //◆ An ended attempt whose own scratch absence is established reports its custody as ended; one whose
-        //◆  removal the surface could not confirm leaves that exact narrower thing owed and says only Unknown,
-        //◆  because a file that may still stand under this attempt's own locator is something of it retained.
-        //◆ Every other reason is returned untouched: this decides one value and classifies nothing else.
         private static VideoPendingReason Disposed(VideoPendingReason reason, CleanupOutcome removal)
         {
             return reason == VideoPendingReason.AttemptEnded && removal == CleanupOutcome.RemovalUnconfirmed
@@ -432,9 +388,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             catch (Exception) { return CleanupOutcome.Remaining; }
         }
 
-        //◆ One fresh machine observation on this attempt's own scratch volume, opened at this unit's own
-        //◆  last established reading. This unit owns no process, so it names none rather than leaving the list
-        //◆  missing, which the observation port refuses.
+        //◆ Duty:
+        //◆   Actor:      EncodingAttempt.
+        //◆   Do:         Measure on the held attempt's scratch volume from this unit's last established machine
+        //◆               reading. Supply an explicitly empty process list because this unit owns no process.
         private MachineSampleResult Measured(EncodeJob held, MonotonicCut cut, CancellationToken cancellation)
         {
             var request = new MachineSampleRequest(ScratchDirectory(held.ScratchLocator), ImmutableArray<ProcessRef>.Empty, _previous,
@@ -445,7 +402,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return reading;
         }
 
-        //◆ The validated file locator's parent, including its separator for drive and UNC share roots.
+        //◆ Invariant:    The parent volume path retains its separator for drive and UNC share roots.
         private static string ScratchDirectory(string locator)
         {
             int end = locator.Length - 1;
@@ -455,8 +412,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return new string(directory);
         }
 
-        //◆ The answer an unusable reading forces, or null when the decision may proceed. An unestablished
-        //◆  reading supplies no sample at all, which the admission contract keeps unknown.
         private static VideoProcessingAnswer Unread(MachineSampleResult reading)
         {
             if (reading == null) return null;
@@ -467,13 +422,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return null;
         }
 
-        //◆ Only an actually found sample reaches the decision; nothing is substituted for one that was not.
         private static MachineSample Taken(MachineSampleResult reading)
         {
             return reading == null || reading.Status != ReadingStatus.Found ? null : reading.Sample;
         }
 
-        //◆ The answer this call's own cut forces before a further submission, or null while it still runs.
         private VideoProcessingAnswer Ended(MonotonicCut cut, CancellationToken cancellation)
         {
             CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
@@ -482,8 +435,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return null;
         }
 
-        //◆ An exclusion this attempt does not hold: a scope another holder owns is scarcity and stays
-        //◆  pending, an ended wait is Expired, and a withdrawn, invalid or faulted facility is unavailable.
         private static VideoProcessingAnswer Excluded(ExclusionAnswer granted)
         {
             if (granted == null) return Answer(VideoProcessingStatus.Uncertain, VideoPendingReason.None);
@@ -494,9 +445,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return Answer(VideoProcessingStatus.Unavailable, VideoPendingReason.None);
         }
 
-        //◆ What a native step that did not progress reports: an occupied encoder is busy, an ended wait is
-        //◆  Expired, a possibly acting call retains its tail, a resource failure is a transient pending, a failed
-        //◆  opening is unavailable, and anything else establishes nothing.
         private static VideoProcessingAnswer Reported(EncodeStatus status)
         {
             if (status == EncodeStatus.Busy)
@@ -512,17 +460,15 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return Answer(VideoProcessingStatus.Uncertain, VideoPendingReason.None);
         }
 
-        //◆ Verifies the exact already published output and nothing else: it submits no encode, takes no
-        //◆  capacity admission, reads no retained input frame and never writes or replaces the file. The caller's
-        //◆  own accepted-job exclusion, not the encoder's capacity exclusion, keeps two verifications of one job
-        //◆  apart; the encoder's own owner thread keeps two native decodes apart.
-        //◆ A request this unit cannot bind to one exact execution, job, attempt and contained output path,
-        //◆  or whose authored windows cannot be represented at all, is Refused before any native call.
-        //◆ Verified certifies only that these returned bytes decode to the represented timeline within the
-        //◆  frozen output bound; it commits nothing and permits no input deletion. A positive container
-        //◆  contradiction, a decoded sample count unequal to the timeline, or bytes over the frozen maximum are
-        //◆  Irrecoverable with their reason; a timing contradiction under the host-observed conversion model, and
-        //◆  anything that establishes neither, stay Uncertain, never a fabricated success or irrecoverable claim.
+        //◆ Scope:
+        //◆   Owns:       Verify the named published output.
+        //◆   Excludes:   Encoding, capacity admission, raw frame reads and file replacement.
+        //◆ Precondition: The exact execution, job, attempt and contained output locator, with representable authored
+        //◆               windows. Refuse an unbindable request before native work.
+        //◆ Duty:
+        //◆   Actor:      The verification caller.
+        //◆   Do:         Keep verifications of one accepted job apart through that job's own exclusion. The native
+        //◆               owner thread serializes the actual decodes.
         public VideoProcessingAnswer VerifyExisting(VideoVerificationRequest request, CancellationToken cancellation)
         {
             if (request == null) return Answer(VideoProcessingStatus.Refused, VideoPendingReason.None);
@@ -537,8 +483,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             ImmutableArray<TimelineInterval> represented = EncodeTimeline.Represented(request.Windows);
             if (represented.IsDefault) return Answer(VideoProcessingStatus.Refused, VideoPendingReason.None);
 
-            //◆ Verification reads bytes that already exist and is handed no loss input, so this job's loss array
-            //◆  is left unestablished rather than stated as an observed none it was never told.
             var asked = new EncodeJob(request.Binding, request.Job, request.Windows,
                 default(ImmutableArray<MissingExtent>), request.Specification,
                 request.Capture, request.AttemptId, null);
@@ -548,30 +492,26 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 return Answer(VideoProcessingStatus.Refused, VideoPendingReason.None);
             if (standing == SlotStanding.OtherAttempt || standing == SlotStanding.InCall)
                 return Answer(VideoProcessingStatus.Busy, VideoPendingReason.EncoderBusy);
-            //◆ Whatever this owner is still holding, this route steps over none of it and gives up nothing.
-            //◆  The exact entered attempt is retained in every case below, because ending it here is precisely
-            //◆  how the attempt that is still owed would be replaced by another job.
-            //◆ An unknown acquisition answers first. This owner cannot tell whether it holds the scope, so
-            //◆  it establishes nothing and submits no decode; and it must not end the attempt that unknown
-            //◆  belongs to, or a later job would enter the freed slot and become the one retirement owes while
-            //◆  the original attempt's possibly held scope went with it.
+            //◆ Meaning:
+            //◆   From:       The entered attempt has an unknown acquisition.
+            //◆   Warrants:   Uncertain without submitting a decode. Keep that exact attempt because retirement still
+            //◆               owes its possibly held exclusion.
             if (_unknownAcquisition)
             {
                 _slot.Retain(asked, session);
                 return Answer(VideoProcessingStatus.Uncertain, VideoPendingReason.None);
             }
-            //◆ Then an encode session this job's own attempt still holds, which may still own the file, and
-            //◆  equally an exclusion this owner actually holds: hand the attempt back untouched and answer Busy
-            //◆  rather than decode underneath a native owner, or end a tenure this route never took. Ending the
-            //◆  attempt while a hold stands would let another job enter and run under THIS job's token - a
-            //◆  token granted for this scope, which no admission ever granted that other job.
+            //◆ Meaning:
+            //◆   From:       The entered attempt already holds a session or exclusion.
+            //◆   Warrants:   Busy with that custody retained. Verification cannot decode underneath a session or
+            //◆               release a hold that another route acquired.
             if (session != null || _hold != null)
             {
                 _slot.Retain(asked, session);
                 return Answer(VideoProcessingStatus.Busy, VideoPendingReason.EncoderBusy);
             }
-            //◆ The held attempt's own authored windows decide what is expected, so a resumed request
-            //◆  never rebinds the inputs the first admitted attempt was given.
+            //◆ Invariant:    The first-admitted attempt's own authored windows determine expected intervals on
+            //◆               resumption.
             EncodeJob held = _slot.ReadActive();
             represented = held == null
                 ? default(ImmutableArray<TimelineInterval>) : EncodeTimeline.Represented(held.Windows);
@@ -589,8 +529,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             }
             catch (Exception)
             {
-                //◆ The actual fault reaches the caller and the attempt keeps the slot: an escaped native
-                //◆  failure establishes neither ended native work nor a releasable turn.
                 _slot.Retain(held, null);
                 throw;
             }
@@ -610,12 +548,19 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return Qualify(represented, decoded, request.OutputRelativePath, request.Specification.MaxVideoBytes);
         }
 
-        //◆ The one qualification both routes use, so an encoded candidate and an already published output are
-        //◆  never judged by different rules. Verified means only that these returned bytes decode to the
-        //◆  represented timeline within the frozen output bound, bound to the locator the caller named.
-        //◆ A positive container contradiction, a decoded sample count the timeline contradicts, and bytes
-        //◆  over the frozen maximum are Irrecoverable with their reason; a timing contradiction under the
-        //◆  host-observed conversion model, and anything that establishes neither, stay Uncertain.
+        //◆ Invariant:    Encoded candidates and already published output use the same qualification rule.
+        //◆ Meaning:
+        //◆   From:       Observed candidate bytes match the represented timeline and fit the frozen byte limit.
+        //◆   Warrants:   Verified for the named locator.
+        //◆   Excludes:   Durable completion and permission to delete inputs.
+        //◆ Meaning:
+        //◆   From:       A positive container contradiction, count mismatch, or byte length beyond the frozen maximum.
+        //◆   Warrants:   Irrecoverable with the established cause.
+        //◆ Meaning:
+        //◆   From:       A timing contradiction under the observed conversion or other evidence insufficient to
+        //◆               qualify.
+        //◆   Warrants:   Uncertain.
+        //◆   Excludes:   Verified and Irrecoverable.
         private static VideoProcessingAnswer Qualify(ImmutableArray<TimelineInterval> represented,
             DecodeBackOutcome decoded, string locator, long maxVideoBytes)
         {
@@ -635,23 +580,23 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 new VerifiedVideoCandidate(locator, bytes), VideoPendingReason.None, null, null);
         }
 
-        //◆ Closes new admission first, so nothing enters while the native owner is asked to retire, then
-        //◆  joins that owner. An elapsed or withdrawn caller answers Expired or Cancelled and keeps the exact
-        //◆  attempt owed: no cut, cancellation or unobserved reply retires native work.
-        //◆ Retired needs both an actually joined native owner AND no admitted call of this owner still in
-        //◆  the slot. The native owner's join establishes only its own Mechanism: an admitted call of this unit
-        //◆  can be waiting in the host resource sample or the exclusion port, and would return after that native
-        //◆  answer still able to submit or to release a hold. While such a call acts, this answers Owed with the
-        //◆  exact attempt and ends nothing: no exclusion released, no slot cleared, no Retired claimed.
-        //◆ A terminal that did its own cleanup is classified after it, not before: the original cut and
-        //◆  token are read again once the release returned, elapsed first. The release stands as the fact it
-        //◆  is, and the exact attempt is retained for a later retirement rather than ended on a budget this
-        //◆  caller no longer has; that later call delivers Retired without releasing anything a second time.
-        //◆ Retired also needs this owner's exclusion tenure to be KNOWN. This owner may still join its
-        //◆  native owner and may still hand back a hold it actually holds, but an Acquire that escaped before
-        //◆  returning a token left a tenure that may or may not exist, with no token to hand back and nothing
-        //◆  in this API able to witness which. Such an owner keeps owing its exact attempt for as long as it
-        //◆  runs. After the native join it reports Failed with the exact attempt retained.
+        //◆ Duty:
+        //◆   Actor:      EncodingAttempt.
+        //◆   Do:         Close new slot admission before asking the native owner to retire.
+        //◆ Meaning:
+        //◆   From:       The native owner joined and this protocol has no entered turn or unresolved exclusion tenure.
+        //◆   Warrants:   The prerequisites for Retired are established. A turn in a managed port can still act after
+        //◆               the native join, so while it acts the exact attempt remains Owed without releasing its hold or
+        //◆               slot.
+        //◆ Meaning:
+        //◆   From:       An Acquire escaped without a token and the native owner joined.
+        //◆   Warrants:   Failed with the exact attempt still held. No available observation can establish its exclusion
+        //◆               tenure.
+        //◆ Duty:
+        //◆   Actor:      EncodingAttempt.
+        //◆   Do:         After owned cleanup returns, recheck the original cut and token, elapsed first. Preserve any
+        //◆               established release. An Expired or Cancelled delivery keeps the exact attempt for a later
+        //◆               retirement without replaying its release.
         public VideoRetirement Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             _slot.CloseAdmission();
@@ -677,21 +622,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                         _discardVerdict.Pending, _discardVerdict.IrrecoverableReason, removal);
                 }
 
-                //◆ The same order Finish keeps: this exact hold is forgotten only once its release has
-                //◆  actually returned, so an escaped release leaves this retirement unresolved and offers that
-                //◆  very token again, instead of claiming Retired over a collaborator that may still hold it.
                 if (_hold != null)
                 {
                     _admission.Release(_hold);
                     _hold = null;
                 }
-                //◆ Owned cleanup takes its own time, and this answer is still this caller's: the original
-                //◆  cut is read AGAIN once that release returned, elapsed first and then withdrawal, exactly as
-                //◆  every other answer of this unit is classified. The release itself actually happened and is
-                //◆  kept - the token is forgotten and is never offered again - but an elapsed or withdrawn
-                //◆  caller is told so rather than handed a Retired its own budget no longer covers.
-                //◆ Such a delivery frees nothing: the exact attempt stays held for a later retirement to
-                //◆  end, which can deliver Retired without replaying a release that already returned.
                 CutEnd settled = cut.End(_time.GetElapsedTime(cut.EntryTimestamp),
                     cancellation.IsCancellationRequested);
                 if (settled == CutEnd.Expired || settled == CutEnd.Withdrawn)
@@ -732,8 +667,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 reason, null);
         }
 
-        //◆ One exact execution, activation, storage root, merged job and native attempt; any absent or
-        //◆  empty identity binds nothing and is refused before native work.
         private static bool Identified(ExecutionBinding binding, VideoJob job, string attemptId)
         {
             if (binding == null || job == null) return false;
@@ -742,11 +675,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return !string.IsNullOrEmpty(job.JobId) && !string.IsNullOrEmpty(attemptId);
         }
 
-        //◆ A full path that names one file on a volume: a drive-letter root or a UNC root, then at least
-        //◆  one ordinary segment. A root-relative or drive-relative path, a stream colon, an empty segment and a
-        //◆  `.` or `..` segment are refused, so no request reaches native work able to address an escaping file.
-        //◆ Whether that path lies under the configured scratch root is the native owner's own check on its
-        //◆  port; this refuses the shapes that could not be checked there at all.
+        //◆ Precondition: Scratch must use a drive-letter or UNC root and ordinary nonempty path segments, without
+        //◆               stream, current or parent segments. The native owner checks configured root containment.
         private static bool Absolute(string locator)
         {
             if (string.IsNullOrEmpty(locator) || locator.Length < 3) return false;
@@ -770,7 +700,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return at == '\\' || at == '/';
         }
 
-        //◆ At least one segment, each nonempty, none a `.` or `..` and none holding a colon.
         private static bool Segments(string locator, int from)
         {
             int segments = 0;
@@ -792,10 +721,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return segments > 0;
         }
 
-        //◆ A path that can only name a file beneath the configured source root: a relative path of
-        //◆  nonempty ordinary segments. A leading separator (root-relative), a volume or stream colon
-        //◆  (drive-relative or an alternate stream), an empty segment and a `.` or `..` segment are refused, so no
-        //◆  request reaches native work able to address a foreign or escaping file.
+        //◆ Precondition: Published output uses ordinary nonempty relative segments without a leading separator, colon,
+        //◆               current or parent segment.
         private static bool Contained(string relative)
         {
             if (string.IsNullOrEmpty(relative)) return false;

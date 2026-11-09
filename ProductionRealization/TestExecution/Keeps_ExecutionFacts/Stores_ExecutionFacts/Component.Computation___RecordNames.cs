@@ -1,4 +1,4 @@
-//◆ Judge one execution identity and derive its single storage folder and the two fixed stream file names.
+//◆ Scope:        Judge one execution identity and derive its single storage folder and the two fixed stream file names.
 //◆ Best-known arts: strict identity validation at the boundary; explicit filesystem case aliasing.
 //◇ Minimal sufficiency: two fixed names under one derived folder replace a location catalogue or discovery index.
 namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
@@ -9,9 +9,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         internal const string CommandsFileName = "commands.mrf";
         internal const string EvidenceFileName = "evidence.mrf";
 
-        //◆ 1..96 ASCII letters, digits, '-', '_' or '.', with no leading or trailing dot, and whose first dot-free
-        //◆  segment is not a reserved Windows device name. Any other identity is refused before a path is formed,
-        //◆  because the identity names a directory this unit creates.
+        //◆ Precondition: Use an execution ID of 1 to 96 ASCII letters, digits, hyphens, underscores or dots. Edge dots
+        //◆               and reserved device names are refused before a path is formed.
         internal static bool ValidExecutionId(string executionId)
         {
             if (string.IsNullOrEmpty(executionId) || executionId.Length > MaximumExecutionIdLength) return false;
@@ -28,8 +27,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return !ReservedDevice(executionId, firstSegment);
         }
 
-        //◆ ASCII letter case aliases one execution, so the folder is the lowercased identity; ActivationId is never
-        //◆  folded and stays exact in the stream's own head frame.
+        //◆ Invariant:    Folder naming folds ASCII execution ID case. ActivationId remains exact in the stream head.
         internal static string FolderName(string executionId)
         {
             char[] units = new char[executionId.Length];
@@ -46,8 +44,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return stream == RecordStream.Commands ? CommandsFileName : EvidenceFileName;
         }
 
-        //◇ Windows reserves these names in every directory, and reserves them for a name with any extension too, so
-        //◇ the check reads the segment before the first dot.
+        //◇ Assumption:
+        //◇   Source:     Windows filename semantics.
+        //◇   Fact:       Device names remain reserved with extensions, so validation reads the segment before the first
+        //◇               dot.
         private static bool ReservedDevice(string executionId, int length)
         {
             if (length == 3)

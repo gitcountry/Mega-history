@@ -1,4 +1,4 @@
-//◆ Scripts the host clock, predecessor settlement, owed-work kick, frozen policy and the runner stop channel.
+//◆ Scope:        Scripts host time, predecessor, owed-work kick, frozen policy and runner stop answers.
 //◆ Best-known arts: injected observation; explicit unavailable readings; scripted collaborator protocol.
 //◇ Minimal sufficiency: readings follow the case's own controlled clock, so no host timing enters an assertion.
 using System;
@@ -24,16 +24,15 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal List<ScriptStopRequest> StopRequests { get; } = new List<ScriptStopRequest>();
         internal int ClockReads { get; private set; }
         internal int KickCalls { get; private set; }
-        //◆ The exact request of the last kick, retained so a case can read what was actually handed over
-        //◆ rather than only that a kick happened.
         internal KickRequest Kicked { get; private set; }
         internal int PolicyReads { get; private set; }
-        //◆ An unreadable clock answers null, which is the arranged "no established reading" case and never a
-        //◆ substituted or remembered time.
+        //◆ Meaning:
+        //◆   From:       Null from the unreadable scripted clock.
+        //◆   Warrants:   No established reading.
+        //◆   Excludes:   A reused or default time.
         internal bool ClockUnavailable { get; set; }
         internal bool ClockIsReceiptOnly { get; set; }
-        //◆ An established raw reading whose persisted observation could not be built, and one whose clock domain
-        //◆ is unestablished: neither may be completed with a substituted domain or origin.
+        //◆ Invariant:    A raw reading may still have an unestablished persisted observation or clock domain.
         internal bool ObservationUnavailable { get; set; }
         internal bool DomainUnavailable { get; set; }
         internal SettlementAnswer Settlement { get; set; }
@@ -48,11 +47,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         public MachineSampleResult SampleMachine(MachineSampleRequest request, CancellationToken cancellation)
         { throw new NotSupportedException("Resource sampling belongs to the capture owner."); }
 
-        //◆ One reading, two different units: the raw process-local timestamp a MonotonicCut uses, and the same
-        //◆ instant converted once into persisted 100 ns units through the real shared conversion. A body that
-        //◆ writes the raw timestamp where a persisted coordinate belongs therefore reads back differently.
-        //◆ An established reading with no persisted observation, or with no clock domain, is arranged separately:
-        //◆ the reading stays real and only its coordinates are unestablished.
+        //◆ Invariant:    Carry the same instant in raw process units and converted persisted 100 ns units. Never fill
+        //◆               an unestablished coordinate or domain.
         public ClockReading ReadClock()
         {
             ClockReads++;

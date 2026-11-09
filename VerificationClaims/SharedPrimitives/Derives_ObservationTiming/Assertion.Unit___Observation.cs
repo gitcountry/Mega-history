@@ -1,4 +1,4 @@
-//◆ Tests observation ordering across precision, clock domains and uncertain readings.
+//◆ Scope:        Tests observation ordering across precision, clock domains and uncertain readings.
 //◆ Best-known arts: equivalence partitions; boundary-value testing.
 //◇ Minimal sufficiency: Literal observations cover order without a live clock or browser.
 using System;
@@ -56,8 +56,9 @@ namespace Mega.Tests.SharedPrimitives.Derives_ObservationTiming
             Assert.Equal(OccurrenceOrder.Unordered, ObservedOrder.Compare(Ticks("boot", true, 1000, 3), Ticks("boot", true, 1004, 1)));
         }
 
-        //◇ Receipt ticks are far apart in every case here, so a comparison that used them in place of occurrence time
-        //◇  would answer an order.
+        //◇ Reason:
+        //◇   Choice:     Keep receipt ticks far apart in the first three cases.
+        //◇   Because:    Substituting receipt for occurrence would invent an order and fail these cases.
         [Fact]
         public void Compare_ReturnsUnordered_WhenSourceCoordinatesCannotBeCompared()
         {

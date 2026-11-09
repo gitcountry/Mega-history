@@ -1,4 +1,4 @@
-//◆ Publish verified output and a staged execution namespace same-volume, and observe eligible deletion.
+//◆ Scope:        Publish verified output and a staged execution namespace same-volume, and observe deletion.
 //◆ Best-known arts: no-replace publication; exact content binding; staged directory transaction.
 //◇ Minimal sufficiency: direct files and one owned stage; no database, ledger or generic transaction.
 using System;
@@ -20,48 +20,41 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
 {
     internal sealed class WorkFiles : IWorkFiles
     {
-        //◇ Windows refuses a rename onto an existing name with these two system error codes; they are the only
-        //◇ ones that establish a competing destination rather than an indeterminate failure.
+        //◇ Assumption:
+        //◇   Source:     Windows rename error codes.
+        //◇   Fact:       Only these two errors establish an existing destination.
         private const int ErrorFileExists = 80;
         private const int ErrorAlreadyExists = 183;
 
-        //◆ One execution's own published output folder, and one file per exact job attempt within it.
         private const string VideoFolderName = "videos";
-        //◆ Sibling of the published output under the same root (so publication is a same-volume rename) and
-        //◆  dot-prefixed so it is not one of the discoverable names; deliberately short since every composed
-        //◆  locator carries it, taxing the longest owned root this unit can serve.
+        //◇ Reason:
+        //◇   Choice:     Keep .video short and beside the published folder.
+        //◇   Because:    Publication stays on the same volume; a dot namespace is excluded from dispatch discovery.
         private const string VideoScratchFolderName = ".video";
         private const string VideoSuffix = ".mp4";
         private const int MaximumNameLength = 128;
         private const int MaximumRelativeLength = 240;
-        //◆ Domain tag for digesting an attempt's private file leaf; an internal encoding, never a public identity.
         private const string AttemptFileDomain = "mega-media-attempt-file-v1";
 
-        //◇ The platform's own path bound, not a quota this product chose: Windows counts a fully qualified
-        //◇ path within MAX_PATH of 260 characters INCLUDING the terminating null, so 259 characters are
-        //◇ usable. Directory creation is bounded more tightly still, at 248 including that null, because the
-        //◇ created directory must leave room for an 8.3 name within it.
-        //◇ See https://learn.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation.
-        //◇ No long-path opt-in is assumed anywhere: this unit does not set AppContext switches, a manifest or
-        //◇ a registry value, so it must answer for the ordinary profile it actually runs in.
+        //◇ Assumption:
+        //◇   Source:     Windows MAX_PATH, Microsoft file-path limits.
+        //◇   Fact:       The ordinary profile allows 259 path characters or 247 for directory creation, excluding the
+        //◇               terminator. No long-path opt-in is assumed. See
+        //◇               https://learn.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation.
         private const int MaximumFullPathLength = 259;
         private const int MaximumDirectoryPathLength = 247;
 
-        //◆ One deterministic stage per execution, a sibling of the namespace it becomes and outside the
-        //◆  discoverable execution names, so the same writer exclusion that bounds one execution bounds it.
+        //◇ Reason:
+        //◇   Choice:     One deterministic sibling stage per execution.
+        //◇   Because:    The same writer exclusion covers it, and the dot prefix keeps it outside dispatch discovery.
         private const string StagePrefix = ".staging-";
-        //◆ One payload is copied in steps of this size, so no artifact is ever held whole in memory.
         private const int CopyStepBytes = 64 * 1024;
 
         private readonly StorageRoot _root;
         private readonly TimeProvider _time;
-        //◆ Nonzero while this unit's own stage copy or namespace rename has been submitted and has not
-        //◆  returned, so no stage removal is claimed over a handle that may still be acting.
+        //◆ Invariant:    Do not reclaim a stage while an owned copy or rename is still acting.
         private int _staging;
 
-        //◆ Precondition: time is the one process TimeProvider. Nothing here could judge a cut without it, so a
-        //◆  missing clock is refused at construction instead of answered untruthfully by every operation.
-        //◆ A missing or foreign root is not refused here: each operation owns that truthful refusal.
         internal WorkFiles(StorageRoot root, TimeProvider time)
         {
             if (time == null) throw new ArgumentNullException("time");
@@ -69,22 +62,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             _time = time;
         }
 
-        //◆ Name this execution's own scratch file for one job attempt under the owned root, and create only
-        //◆  that name's parent folder, so a later publication renames within one volume.
-        //◆ Outcomes:
-        //◆   the absolute locator, whose parent now stands and whose own name is left free and untouched;
-        //◆   null establishes no scratch: an incomplete or uncontained request, another storage root, an owned
-        //◆    root that is not there, a composed path over this platform's own limit, a cut that ended, or a
-        //◆    parent folder this call could not create.
-        //◆ The locator carries the same job-and-attempt name PublishNoReplace publishes, so an exact repeat
-        //◆  answers the same path and a retained native attempt keeps writing the one file it already holds.
-        //◇ Nothing is created, truncated, opened or reserved at the locator itself: the encoder owns that
-        //◇ write, and a file this unit precreated would be indistinguishable from a retained attempt.
-        //◇ The owned root is never created here. A deployment's data root is startup's own fact, and
-        //◇ establishing it beneath this call would hide a misconfigured root behind a working scratch.
-        //◇ Composed budget: this name adds 141 characters to the owned root, so a root of at most 118
-        //◇ characters is served and a longer one establishes no scratch HERE rather than failing later inside
-        //◇ the encoder. Any-length roots are not promised; that qualification belongs to run-readiness.
+        //◆ Precondition: The owned root may be at most 118 characters for the production scratch shape.
+        //◇ Reason:
+        //◇   Choice:     Check the composed locator and parent before submitting.
+        //◇   Because:    The scratch name adds 141 characters to the root. Refuse an overlong path here before it
+        //◇               becomes a misleading missing-directory result at the encoder.
         public string VideoScratch(ActivationSnapshot activation, VideoJob job, string attemptId,
             MonotonicCut cut, CancellationToken cancellation)
         {
@@ -98,24 +80,19 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 VideoScratchFolderName);
             string locator = Path.Combine(folder, AttemptFileName(job, attemptId));
             if (!Within(_root.Identity, locator)) return null;
-            //◆ The exact text that would be handed out is qualified and admitted FIRST, so an owned root too
-            //◆  long for this platform establishes no scratch at all. Nothing is created and nothing is
-            //◆  returned: an over-long locator given to the encoder fails there as a missing directory, which
-            //◆  names neither the real cause nor the owner that composed it.
             string full;
             try { full = Path.GetFullPath(locator); }
             catch (ArgumentException) { return null; }
             catch (NotSupportedException) { return null; }
             catch (PathTooLongException) { return null; }
             if (!Admissible(full, MaximumFullPathLength)) return null;
-            //◇ The parent is held to the tighter directory bound, because creating it is a separate submission
-            //◇ the platform limits more strictly than writing the file within it.
             if (!Admissible(Path.GetDirectoryName(full), MaximumDirectoryPathLength)) return null;
-            //◇ Directory.Exists answers false for an unobservable path rather than failing, so an owned root
-            //◇ this call cannot see is refused on the same terms as one that is genuinely not there.
+            //◇ Assumption:
+            //◇   Source:     Directory.Exists.
+            //◇   Fact:       False includes an unobservable path as well as an absent one.
             if (!Directory.Exists(_root.Identity)) return null;
-            //◆ One native submission, so the original cut is read before it and once more after it: a locator
-            //◆  handed back past the cut would invite a write nothing admitted.
+            //◆ Invariant:    Recheck the original cut after creating the scratch parent before issuing a usable
+            //◆               locator.
             if (End(cut, cancellation) != CutEnd.None) return null;
             try { Directory.CreateDirectory(folder); }
             catch (IOException) { return null; }
@@ -126,21 +103,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return full;
         }
 
-        //◆ Move the already verified scratch onto this unit's one name for that exact execution, job and
-        //◆  attempt, and never replace a file that already holds the name.
-        //◆ Outcomes:
-        //◆   Published binds RelativePath to the candidate's own accepted ContentBinding; nothing is re-hashed.
-        //◆   AlreadyPresent means a file already holds that name. It is NOT verified and carries no Content, so
-        //◆    the caller resumes its own native verify-existing course on the returned RelativePath.
-        //◆   Refused rejected the request itself: incomplete, uncontained, foreign root, no scratch to move, or
-        //◆    a composed path longer than this platform's own limit, in which case nothing was submitted.
-        //◆   Unknown means this call could not establish whether the published name holds the output, so no
-        //◆    caller may conclude either that it was published or that it was not.
-        //◆   Expired or Cancelled means the cut ended and nothing was submitted.
-        //◆ Precondition: verifiedScratch.Locator names an existing file under the owned root, so the rename
-        //◆  stays on one volume and is the filesystem's own no-replace operation rather than a copy.
-        //◇ The published name is formed only here, and Published and AlreadyPresent both return it, so the
-        //◇ caller never re-derives this layout and it has no second owner.
         public OutputPublicationAnswer PublishNoReplace(ActivationSnapshot activation, VideoJob job, string attemptId,
             VerifiedVideoCandidate verifiedScratch, MonotonicCut cut, CancellationToken cancellation)
         {
@@ -161,18 +123,13 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             if (!Within(_root.Identity, verifiedScratch.Locator))
                 return Unpublished(OutputPublicationStanding.Refused, relative,
                     "the verified scratch does not lie under the owned storage root");
-            //◆ The published name is admitted against the platform's own bound before the output folder is
-            //◆  created, so an owned root too long for this platform publishes nothing and leaves no folder.
-            //◆  Refused, not Unknown: nothing was submitted, so the caller's own scratch still stands exactly.
-            //◇ Measured on the NORMALIZED text, because that is what is submitted. A raw combined path can be
-            //◇ shorter than its own qualified form — drive-relative text passes a rooted check yet qualifies
-            //◇ longer — so measuring the raw text would admit the very submission this refuses.
+            //◆ Invariant:    Validate the fully qualified output path and parent before creating a directory. Refused
+            //◆               leaves the scratch untouched.
             if (!Admissible(Qualified(destination), MaximumFullPathLength)
                 || !Admissible(Qualified(folder), MaximumDirectoryPathLength))
                 return Unpublished(OutputPublicationStanding.Refused, relative,
                     "the composed published path is longer than this platform's own path limit");
-            //◆ Two separate native submissions, so the same original cut is checked before each one: creating
-            //◆  the output folder and renaming the scratch onto its published name.
+            //◆ Invariant:    Check the original cut before each submission, directory creation and file rename.
             CutEnd beforeFolder = End(cut, cancellation);
             if (beforeFolder != CutEnd.None)
                 return Unpublished(Ended(beforeFolder), relative, "nothing was submitted: the cut ended first");
@@ -209,19 +166,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 verifiedScratch.Content, null);
         }
 
-        //◆ Remove exactly the one named input file of an execution whose job actually completed with a
-        //◆  qualified output standing in for it, so the output's commit always precedes the reclamation.
-        //◆ Outcomes, as InputAbsence.Absence:
-        //◆   Absent is the established fact that the file is gone: this call removed it, or it was already gone
-        //◆    beneath an execution folder that is actually there.
-        //◆   Unavailable leaves the absence unestablished and the reclamation owed: a refused request, an
-        //◆    ineligible completion, an ended cut, or a denied or failed removal.
-        //◆ Observed, meaning the input is still present, is never answered here: this mechanism does not probe
-        //◆  for presence, and a retained still or another consumer's hold is the caller's own fact.
-        //◆ Precondition: the caller owns which frame belongs to that completed job and which frames a still or
-        //◆  a shared consumer still promises. No frame-to-job or retention membership is derived or kept here.
-        //◇ Only the one supplied relative path is removed, under the owned execution folder, so no directory,
-        //◇ pattern or sweep can follow from a foreign reference.
+        //◆ Duty:
+        //◆   Actor:      WorkFiles.
+        //◆   Do:         After the accepted qualified completion, remove just the named input beneath the owned
+        //◆               execution folder. Preserve absence as owed when unestablished.
+        //◆ Precondition: The caller owns exact frame-to-job membership, retained stills and shared consumers.
         public InputAbsence RemoveCompletedInput(ActivationSnapshot activation, FrameReference frame,
             JobProgress acceptedCompletion, MonotonicCut cut, CancellationToken cancellation)
         {
@@ -234,8 +183,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             if (!string.Equals(activation.Binding.Root.Identity, _root.Identity, StringComparison.OrdinalIgnoreCase))
                 return Unremoved(frame, acceptedCompletion,
                     "the request names another storage root than the owned one");
-            //◆ The eligibility this mechanism can actually establish from its typed input: the job stands
-            //◆  Completed and carries its own qualified output. Anything less leaves the input in place.
             if (acceptedCompletion == null || acceptedCompletion.Standing != JobStanding.Completed
                 || string.IsNullOrEmpty(acceptedCompletion.JobId) || acceptedCompletion.Output == null
                 || !string.Equals(acceptedCompletion.Output.JobId, acceptedCompletion.JobId))
@@ -249,8 +196,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             CutEnd before = End(cut, cancellation);
             if (before != CutEnd.None)
                 return Unremoved(frame, acceptedCompletion, "nothing was submitted: the cut ended first");
-            //◇ File.Delete returns quietly for a name that is already gone, so an exact retry of a completed
-            //◇ reclamation converges on the same established absence instead of inventing a failure.
+            //◇ Assumption:
+            //◇   Source:     File.Delete.
+            //◇   Fact:       An already absent file does not make an exact retry fail.
             DateTimeOffset submitted = _time.GetUtcNow();
             try { File.Delete(path); }
             catch (DirectoryNotFoundException)
@@ -262,9 +210,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 Disposition.Absent, "removed by this reclamation", Bracket(submitted, _time.GetUtcNow()));
         }
 
-        //◆ Name the one candidate this frame reference points at, beneath the very execution folder the
-        //◆  reclamation removes from, so a locator and a removal can never disagree about where it lives.
-        //◆ Null meaning and read-nothing promise: Surface.Required___WorkFiles.cs's CandidateLocator.
         public string CandidateLocator(ActivationSnapshot activation, FrameReference frame)
         {
             if (activation == null || activation.Binding == null || activation.Binding.Root == null
@@ -283,19 +228,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             catch (PathTooLongException) { return null; }
         }
 
-        //◆ Copy one accepted qualified payload into this execution's stage, at the artifact's own relative
-        //◆  location, and verify the copy against its accepted Length and SHA-256 while streaming it.
-        //◆ Outcomes:
-        //◆   Published bound exactly the artifact's accepted Content at the returned RelativePath in the stage.
-        //◆   AlreadyPresent means a stage file holds that name; it is unverified, and a retry goes through
-        //◆    RemovePublicationStage rather than through a replacement here.
-        //◆   Refused rejected the request: incomplete, uncontained, foreign root or stage, an unadmitted
-        //◆    qualification rule, or copied bytes that do not match the accepted binding.
-        //◆   Unknown means the copy failed and this call could not establish what stands in the stage.
-        //◆   Expired or Cancelled means the cut ended before the copy was submitted.
-        //◆ This is a byte copy into a stage only. It is no configured-publication claim and no requalification.
-        //◇ A partial or mismatched copy this call itself created is deleted as its own cleanup, so no orphan
-        //◇ payload can later be renamed into a namespace as if it were complete.
         public OutputPublicationAnswer CopyRetainedArtifact(ActivationSnapshot activation,
             QualifiedArtifact artifact, StorageRoot stage, MonotonicCut cut, CancellationToken cancellation)
         {
@@ -317,18 +249,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     "the supplied stage is not this execution's own staging root");
             string owned = Path.Combine(_root.Identity, activation.Binding.ExecutionId.ToLowerInvariant());
             string source = Path.Combine(owned, artifact.RelativePath.Replace('/', '\\'));
-            //◆ The payload is staged under this execution's OWN directory inside the stage, which is exactly
-            //◆  where the record's own stable copy puts its two streams: a stage is a physical storage root, so
-            //◆  everything within it is addressed by execution and then by that execution's relative path. One
-            //◆  meaning holds on both sides of the stage, and the sealed namespace reads back by that path.
             string target = Path.Combine(stage.Identity, activation.Binding.ExecutionId.ToLowerInvariant(),
                 artifact.RelativePath.Replace('/', '\\'));
             if (!Within(owned, source) || !Within(stage.Identity, target))
                 return Unpublished(OutputPublicationStanding.Refused, artifact.RelativePath,
                     "the artifact's own path does not resolve inside the owned execution folder and its stage");
-            //◆ The stage target is admitted against the same platform bound before any folder or partial
-            //◆  payload exists, so a configured destination too long for this platform copies nothing rather
-            //◆  than failing part-way through a step and leaving a stage to interpret.
+            //◆ Invariant:    Validate the stage path and parent before creating a directory or partial payload.
             if (!Admissible(Qualified(target), MaximumFullPathLength)
                 || !Admissible(Qualified(Path.GetDirectoryName(target)), MaximumDirectoryPathLength))
                 return Unpublished(OutputPublicationStanding.Refused, artifact.RelativePath,
@@ -355,20 +281,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             finally { Interlocked.Decrement(ref _staging); }
         }
 
-        //◆ Rename the execution directory the filled stage holds to that execution's namespace under
-        //◆  destination, in one submission, so every staged source and payload becomes visible together or not
-        //◆  at all.
-        //◆ Outcomes:
-        //◆   Published renamed it; RelativePath is the namespace this execution now holds, whose contents lie
-        //◆    at their own execution-relative paths. A reader binds the DESTINATION as its physical root.
-        //◆   Refused also covers a stage holding no directory for this execution: nothing was staged to seal.
-        //◆   AlreadyPresent means that namespace already exists. It is NOT verified and nothing was merged,
-        //◆    overwritten or repaired: the caller compares the raw prefix pair and every required payload
-        //◆    binding itself before any configured-publication claim.
-        //◆   Refused rejected the request, a foreign root or a stage that is not this execution's own.
-        //◆   Unknown means the rename failed and this call could not establish what the namespace holds.
-        //◆   Expired or Cancelled means the cut ended before the rename was submitted.
-        //◆ Precondition: the stage is the validated sibling under destination, so the rename is same-volume.
         public OutputPublicationAnswer PublishStagedNamespace(ActivationSnapshot activation, StorageRoot stage,
             string destination, MonotonicCut cut, CancellationToken cancellation)
         {
@@ -385,15 +297,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 return Unpublished(OutputPublicationStanding.Refused, name,
                     "the supplied stage is not this execution's own sibling stage under the destination");
             string published = Path.Combine(destination, name);
-            //◆ What is sealed is the execution DIRECTORY the stage holds, never the outer stage root. A stage is
-            //◆  a physical storage root, so everything staged for this execution — the record's own two streams
-            //◆  and every retained payload beside them — already lies under that one directory. Moving it makes
-            //◆  `destination/<execution>` hold those contents at their own execution-relative paths, with NO
-            //◆  second execution segment inside it, so a receiving reader binds the DESTINATION as its physical
-            //◆  read root and its own original binding supplies the execution segment.
-            //◇ The emptied outer stage stays and is removed by RemovePublicationStage, exactly as a failed
-            //◇ copy's stage is, so no caller has to distinguish the two cases. A published namespace is never
-            //◇ removed by that call: it is not the stage.
             string sealing = Path.Combine(stage.Identity, name);
             CutEnd before = End(cut, cancellation);
             if (before != CutEnd.None)
@@ -420,9 +323,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return new OutputPublicationAnswer(OutputPublicationStanding.Published, name, null, null);
         }
 
-        //◆ Promise: Surface.Required___WorkFiles.cs's VerifyPublishedPayload.
-        //◆ The path is composed as this unit always composes a published payload: destination, then this
-        //◆  execution, then the artifact's own recorded path.
         public Disposition VerifyPublishedPayload(ActivationSnapshot activation, QualifiedArtifact artifact,
             string destination, MonotonicCut cut, CancellationToken cancellation)
         {
@@ -442,16 +342,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 : standing.Length == 0 ? Disposition.Unavailable : Disposition.Absent;
         }
 
-        //◆ Remove exactly this execution's own sibling stage under destination, so a failed source or payload
-        //◆  copy can be retried from an empty stage.
-        //◆ Absent is the established gone stage: this call removed it, or it was already gone beneath a
-        //◆  destination that is actually there. Observed means the stage is still present and was not removed.
-        //◆ Unavailable leaves it unestablished: a refused request, an ended cut, a stage this unit is still
-        //◆  writing, or an indeterminate removal.
-        //◆ Nothing outside that one validated path is examined, and a stage that is a reparse point is left
-        //◆  exactly as it is rather than followed.
-        //◇ Removal is recursive within that one checked stage only. .NET Framework deletes a reparse entry
-        //◇ beneath it as a link without descending through it; this is no filesystem security audit.
+        //◇ Assumption:
+        //◇   Source:     .NET Framework directory removal.
+        //◇   Fact:       A reparse entry beneath the validated stage is removed as a link without following it. Never
+        //◇               follow a stage root that is itself a reparse point.
         public Disposition RemovePublicationStage(ActivationSnapshot activation, StorageRoot stage,
             string destination, MonotonicCut cut, CancellationToken cancellation)
         {
@@ -463,8 +357,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 return Disposition.Unavailable;
             if (!ExpectedStage(stage.Identity, destination, activation.Binding.ExecutionId.ToLowerInvariant()))
                 return Disposition.Unavailable;
-            //◆ A stage this unit has not finished writing keeps its custody: no removal is claimed over a
-            //◆  native copy or rename whose handle has not been released.
             if (Interlocked.CompareExchange(ref _staging, 0, 0) != 0) return Disposition.Unavailable;
             if (End(cut, cancellation) != CutEnd.None) return Disposition.Unavailable;
             try
@@ -484,10 +376,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return Disposition.Absent;
         }
 
-        //◆ A failed rename whose scratch is gone while the published name is actually there is the already
-        //◆  published fact, not a missing input: an exact retry after a completed publication answers it.
-        //◇ The rename stays the only no-replace decision. This probe classifies a failure that already
-        //◇ happened and never authorizes replacing anything.
+        //◆ Meaning:
+        //◆   From:       The rename found no scratch and the exact destination is present.
+        //◆   Warrants:   The name is AlreadyPresent; the caller still verifies it.
+        //◆   Excludes:   Permission to replace or proof the contents match.
         private static OutputPublicationAnswer Absent(string relative, string destination, string reason)
         {
             bool present;
@@ -507,13 +399,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return new OutputPublicationAnswer(standing, relative, null, reason);
         }
 
-        //◆ Stream the payload into the stage under a name this call creates, hashing and counting as it goes,
-        //◆  and bind the copy only when the length and digest both equal the artifact's accepted Content.
-        //◆ A copy this call created and did not bind is removed as its own cleanup, after the handles are
-        //◆  released, so a later rename cannot publish a partial payload.
-        //◇ The cut is checked once before the copy is submitted. After that the read, the write, the durable
-        //◇ flush and the release are that submission's owned completion and run to their end, which keeps the
-        //◇ stage's custody with this unit instead of leaving a half payload for a later caller.
+        //◆ Invariant:    Check the cut before starting the copy. Read, write, flush and release as one owned
+        //◆               submission, then discard any unbound copy this call created.
         private OutputPublicationAnswer Copied(QualifiedArtifact artifact, string source, string target,
             MonotonicCut cut, CancellationToken cancellation)
         {
@@ -542,14 +429,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     int code = competing.HResult & 0xFFFF;
                     if (code == ErrorFileExists || code == ErrorAlreadyExists)
                     {
-                        //◆ This execution's OWN stage already holds that one expected payload name, which is
-                        //◆  what an earlier copy of this same artifact leaves when its acknowledgement is lost.
-                        //◆  So the bytes standing there are read ONCE, read-only, and compared to this
-                        //◆  artifact's accepted length and digest: equal means that placement already succeeded
-                        //◆  and this request has converged, so it is Published.
-                        //◇ Nothing is written, truncated or removed on any answer. A payload that is NOT those
-                        //◇ bytes stays exactly as it stands and is reported, never repaired into agreement:
-                        //◇ the stage is this execution's own and its removal is the honest way back.
+                        //◆ Invariant:    An existing stage payload is read once under its accepted binding. A match
+                        //◆               converges as Published; a mismatch or unreadable result leaves it untouched.
                         string standing = Standing(target, artifact.Content);
                         if (standing == null)
                             return new OutputPublicationAnswer(OutputPublicationStanding.Published,
@@ -581,12 +462,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             finally { Release(reading); }
         }
 
-        //◆ Whether the file at this one known path IS the accepted bytes, reading only. Null means it is
-        //◆  exactly that length and digest; a reason means it definitely is not; the empty string means this
-        //◆  call could not establish what stands there.
-        //◇ Nothing is created, opened for write, truncated or removed, and no directory is examined: one named
-        //◇ path is opened for read and streamed in the same bounded steps a copy uses, through the same digest
-        //◇ primitive, so no payload is ever held whole in memory.
         private static string Standing(string path, ContentBinding accepted)
         {
             FileStream reading;
@@ -601,12 +476,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             finally { Release(reading); }
         }
 
-        //◆ Returns null once the read bytes equal the accepted binding, with any supplied copyTo already
-        //◆  durable; a mismatch reason when they are definitely not those bytes; and the empty string when
-        //◆  this call itself failed, so what stands is unestablished.
-        //◆ copyTo is optional: supplied, every step is also written to it and it is flushed only after a
-        //◆  verified match and released on every exit; null, this is the same bounded read-and-digest rule
-        //◆  applied read-only, so an existing payload is judged by exactly the rule a fresh copy is.
+        //◆ Meaning:
+        //◆   From:       The bounded stream check returns null, a nonempty reason or an empty reason.
+        //◆   Warrants:   Exact accepted bytes, a definite mismatch, or unestablished standing, respectively. An
+        //◆               optional copy is flushed only after a verified match.
         private static string Streamed(FileStream reading, FileStream copyTo, ContentBinding accepted)
         {
             long read = 0;
@@ -650,8 +523,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             catch (IOException) { }
         }
 
-        //◇ Removing a payload this call itself created, after its handle is released, is owned cleanup. A
-        //◇ failed removal is not reported as a bound copy, so the stage stays visibly unfinished.
+        //◆ Invariant:    Release the payload handle before removing a failed copy. A failed removal does not establish
+        //◆               a bound stage payload.
         private static void Discard(string target)
         {
             try { File.Delete(target); }
@@ -659,16 +532,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             catch (UnauthorizedAccessException) { }
         }
 
-        //◆ The only admitted retained payloads are the exact rules their own producers declare, the still
-        //◆  qualifier's and the encoder's, so an unqualified still or a temporary frame has no rule here.
         private static bool Admitted(string qualificationRule)
         {
             return string.Equals(qualificationRule, RepresentationRules.JpegV1RuleId, StringComparison.Ordinal)
                 || string.Equals(qualificationRule, VideoRules.Mp4V1RuleId, StringComparison.Ordinal);
         }
 
-        //◆ Name this execution's own stage under destination, by the same rule ExpectedStage validates, so one
-        //◆  owner decides that layout and no caller re-derives it. Nothing is created, read or removed here.
         public StorageRoot PublicationStage(ActivationSnapshot activation, string destination)
         {
             if (activation == null || activation.Binding == null
@@ -685,8 +554,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             catch (PathTooLongException) { return null; }
         }
 
-        //◆ The stage is exactly the one sibling this unit names for that execution under destination, so a
-        //◆  rename is same-volume and a removal can never reach another execution or a foreign folder.
         private static bool ExpectedStage(string stage, string destination, string executionName)
         {
             if (string.IsNullOrEmpty(destination) || !Path.IsPathRooted(destination)) return false;
@@ -698,8 +565,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return Resolves(stage, expected);
         }
 
-        //◆ Without a destination to compare, the stage is the caller's explicitly authorized root and is
-        //◆  accepted only when its own final name is this unit's stage name for that exact execution.
+        //◆ Precondition: Without a destination to compare, the supplied stage is the caller's authorized root and its
+        //◆               leaf must match this execution's stage name.
         private static bool StagedForExecution(string stage, string executionId)
         {
             if (string.IsNullOrEmpty(stage) || !Path.IsPathRooted(stage)) return false;
@@ -727,8 +594,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             catch (PathTooLongException) { return false; }
         }
 
-        //◆ An absent stage is established only beneath a destination that is actually there; an unobservable
-        //◆  destination leaves the removal unestablished instead of reporting a clean stage.
+        //◆ Meaning:
+        //◆   From:       A stage is absent beneath an observed destination.
+        //◆   Warrants:   Established absence.
+        //◆   Excludes:   Inferring absence from an unobservable destination.
         private static Disposition Gone(string destination)
         {
             bool present;
@@ -738,8 +607,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return present ? Disposition.Absent : Disposition.Unavailable;
         }
 
-        //◆ A failed removal reports the stage as remaining only when it is actually still observed; otherwise
-        //◆  the outcome stays unestablished.
         private static Disposition Remaining(string stage)
         {
             bool present;
@@ -749,8 +616,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return present ? Disposition.Observed : Disposition.Unavailable;
         }
 
-        //◆ An absence this call did not establish, reported with the reason it stays owed. The completed job
-        //◆  identity is carried when the caller supplied one, so a refusal never invents a settlement.
         private InputAbsence Unremoved(FrameReference frame, JobProgress completion, string reason)
         {
             return new InputAbsence(frame == null ? null : frame.Identity,
@@ -759,8 +624,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 Disposition.Unavailable, reason, Moment());
         }
 
-        //◆ Absence established beneath a reachable owned root; an unobservable root leaves it unestablished,
-        //◆  because a vanished parent is not a proved reclamation of this input.
+        //◆ Invariant:    An unobservable root cannot establish that this input was reclaimed.
         private InputAbsence Reclaimed(FrameReference frame, JobProgress completion, DateTimeOffset submitted,
             string reason)
         {
@@ -779,37 +643,18 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return end == CutEnd.Expired ? OutputPublicationStanding.Expired : OutputPublicationStanding.Cancelled;
         }
 
-        //◆ Only this unit's own folder and file names are formed, so a separator, a drive, a dot segment or any
-        //◆  other spelling is refused before a path is built from it.
-        //◆ The ONE file name this unit gives an execution job attempt. It is formed only here and used by both
-        //◆  the scratch locator and the published name, so an exact repeat answers the same path and the two
-        //◆  layouts cannot drift apart into two owners of one convention.
-        //◆ Both the job and the attempt name it, through the shared digest primitive over a length-FRAMED
-        //◆  tuple under one fixed domain. So the exact same job and attempt always answer the same leaf, and
-        //◆  two different jobs handed one identical attempt id cannot collide by construction — no caller
-        //◆  precondition about how attempt ids are minted is relied on, and no id is truncated.
-        //◇ This is only the private filesystem encoding of a tuple this unit is already given. It is not an
-        //◇ identity, artifact id, setting, schema or store of its own: nothing records it, no participant
-        //◇ derives it by hand, and a caller reads the published relative path back from the answer.
-        //◇ A framed digest, never a concatenation: "job-1" + "-a" and "job" + "-1-a" must not be one name.
+        //◆ Invariant:    Both scratch and publication use one private framed digest of the exact job and attempt.
+        //◆               Caller-visible identity and publication layout do not depend on deriving the leaf again.
         private static string AttemptFileName(VideoJob job, string attemptId)
         {
             return ValueDigest.Of(ImmutableArray.Create(AttemptFileDomain, job.JobId, attemptId)) + VideoSuffix;
         }
 
-        //◆ Whether a path this unit computed is one the ordinary platform can actually act on, measured on the
-        //◆  fully qualified text that would be submitted. A path over the bound is refused by its own caller
-        //◆  BEFORE anything is created, dispatched or handed out, because the alternative is an encoder or a
-        //◆  copy failing deep inside on a missing directory that is really an over-long name.
         private static bool Admissible(string full, int budget)
         {
             return !string.IsNullOrEmpty(full) && full.Length <= budget;
         }
 
-        //◆ The fully qualified form of a composed path, which is the text actually submitted and therefore the
-        //◆  only text worth measuring. Unqualifiable text answers null and is refused by its own caller.
-        //◇ A qualified form is never shorter than it needs to be, so this closes the gap where raw combined
-        //◇ text measured short while its submitted form was over the bound.
         private static string Qualified(string path)
         {
             if (string.IsNullOrEmpty(path)) return null;
@@ -832,9 +677,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return true;
         }
 
-        //◆ A relative location of one ordinary file beneath the execution folder: forward or backward
-        //◆  separators between nonempty segments of letters, digits, '-', '_' or '.', no segment being '.' or
-        //◆  '..', and no root, drive or trailing separator. The producing unit owns the names themselves.
         private static bool ContainedRelative(string relative)
         {
             if (string.IsNullOrEmpty(relative) || relative.Length > MaximumRelativeLength) return false;
@@ -860,8 +702,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return segment != 0 && !dotsOnly;
         }
 
-        //◆ The resolved candidate lies strictly inside the resolved container; an unresolvable path is not
-        //◆  contained. This is the containment check, never a claim that the candidate exists.
         private static bool Within(string container, string candidate)
         {
             if (string.IsNullOrEmpty(container) || string.IsNullOrEmpty(candidate)
@@ -880,8 +720,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             catch (System.Security.SecurityException) { return false; }
         }
 
-        //◆ This unit holds no clock-domain port, so its observations carry UTC coordinates only: no clock
-        //◆  domain, no source occurrence and no persisted monotonic tick is claimed for them.
+        //◆ Invariant:    WorkFiles observations carry UTC coordinates only, with no source tick or occurrence claim.
         private ObservationTime Moment()
         {
             DateTimeOffset now = _time.GetUtcNow();
@@ -889,8 +728,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 new TimeSpan(1));
         }
 
-        //◆ The two reads that bracket one submission. A read after the submission that is earlier than the
-        //◆  read before it is a clock step detected inside this one observation: UTC is then Unavailable.
+        //◆ Meaning:
+        //◆   From:       The post-submission UTC read precedes the pre-submission read.
+        //◆   Warrants:   A clock step makes the UTC bracket unavailable.
         private static ObservationTime Bracket(DateTimeOffset before, DateTimeOffset after)
         {
             if (after < before)
