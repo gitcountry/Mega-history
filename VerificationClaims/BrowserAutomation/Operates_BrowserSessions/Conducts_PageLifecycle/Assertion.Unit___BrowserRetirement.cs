@@ -430,7 +430,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 if (Thread.CurrentThread.ManagedThreadId == caller) world.Log.Add("caller-detach");
                 return new ProviderCloseOutcome(ProviderStatus.Done, 0);
             };
-            world.Processes.OnRetire = (request, token) =>
+            world.Processes.OnRetire = (ownedRequest, token) =>
             {
                 if (Thread.CurrentThread.ManagedThreadId == caller) world.Log.Add("caller-owned");
                 return new RetireOwnedResult(RetireOwnedStatus.Retired, ImmutableArray<ProcessRef>.Empty);
