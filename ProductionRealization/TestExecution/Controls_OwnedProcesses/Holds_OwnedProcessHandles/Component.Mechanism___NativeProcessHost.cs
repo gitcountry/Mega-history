@@ -215,9 +215,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 
         private static bool Signalled(SafeWaitHandle handle, IntPtr rawProcess, TimeSpan remaining, CancellationToken cancellation)
         {
-            if (handle != null) return WaitForExit(handle, remaining, cancellation) == WaitObject0;
-            double milliseconds = Math.Ceiling(remaining.TotalMilliseconds);
-            return WaitForRawObject(rawProcess, milliseconds >= LongestWait ? LongestWait : (uint)milliseconds) == WaitObject0;
+            return WaitForExit(handle, remaining, cancellation, rawProcess) == WaitObject0;
         }
 
         //◆ Invariant:    After removing a settled keeper, close its process handle and any Job handle without throwing.
@@ -225,12 +223,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         {
             lock (_keptGate)
             {
-                for (int at = 0; at < _kept.Count; at++)
-                {
-                    if (_kept[at] != process) continue;
-                    _kept.RemoveAt(at);
-                    break;
-                }
+                if (!_kept.Remove(process)) return;
             }
             if (process.Handle != null) process.Handle.Dispose();
             else CloseHandle(process.Raw);
@@ -754,8 +747,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return Outcome(NativeExitStatus.Exited, unchecked((int)code));
         }
 
-        //◆ Invariant:    Keep the process or idle event and any cancellation handle referenced until the wait returns.
-        private static uint WaitForExit(SafeWaitHandle process, TimeSpan remaining, CancellationToken cancellation)
+        //◆ Invariant:    Keep each wrapped process, idle event or cancellation handle referenced through the wait.
+        //◆               For an unwrapped process the settlement turn keeps its keeper alive through this call.
+        private static uint WaitForExit(SafeWaitHandle process, TimeSpan remaining, CancellationToken cancellation,
+            IntPtr rawProcess = default(IntPtr))
         {
             double milliseconds = Math.Ceiling(remaining.TotalMilliseconds);
             uint timeout = milliseconds >= LongestWait ? LongestWait : (uint)milliseconds;
@@ -768,9 +763,13 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             bool processHeld = false, withdrawalHeld = false;
             try
             {
-                process.DangerousAddRef(ref processHeld);
+                if (process != null)
+                {
+                    process.DangerousAddRef(ref processHeld);
+                    rawProcess = process.DangerousGetHandle();
+                }
                 if (withdrawal != null) withdrawal.DangerousAddRef(ref withdrawalHeld);
-                IntPtr[] handles = withdrawalHeld ? new[] { process.DangerousGetHandle(), withdrawal.DangerousGetHandle() } : new[] { process.DangerousGetHandle() };
+                IntPtr[] handles = withdrawalHeld ? new[] { rawProcess, withdrawal.DangerousGetHandle() } : new[] { rawProcess };
                 return WaitForMultipleObjects((uint)handles.Length, handles, false, timeout);
             }
             finally
@@ -1010,9 +1009,6 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 
         [DllImport("kernel32.dll", EntryPoint = "TerminateProcess", SetLastError = true)]
         private static extern bool TerminateRawProcess(IntPtr process, uint exitCode);
-
-        [DllImport("kernel32.dll", EntryPoint = "WaitForSingleObject", SetLastError = true)]
-        private static extern uint WaitForRawObject(IntPtr handle, uint milliseconds);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool GetExitCodeProcess(SafeWaitHandle process, out uint exitCode);

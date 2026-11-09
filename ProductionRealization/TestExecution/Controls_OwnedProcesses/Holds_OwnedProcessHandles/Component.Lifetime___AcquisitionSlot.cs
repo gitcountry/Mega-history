@@ -30,6 +30,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         private bool _creating;
         private bool _activityEnded;
         private bool _closed;
+        private bool _settlingRetirement;
         private bool _retryArmed;
         private bool _retryDue;
         private ITimer _retryTimer;
@@ -205,7 +206,6 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //◆               retirement Owed.
         public AcquisitionRetirementStatus Retire(MonotonicCut cut, CancellationToken cancellation)
         {
-            Thread activity;
             bool started;
             lock (_gate)
             {
@@ -214,16 +214,30 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 Monitor.PulseAll(_gate);
                 started = _activity != null || _creating;
             }
-            if (started)
+            if (started && !RetireActivity(cut, cancellation)) return AcquisitionRetirementStatus.Owed;
+            if (_cleanup.Retire(cut, cancellation) != AcquisitionRetirementStatus.Retired) return AcquisitionRetirementStatus.Owed;
+            lock (_gate) return Unreleased();
+        }
+
+        //◆ Invariant:    One retirement turn joins the acquisition and settles its remaining host and registry custody.
+        //◆               A concurrent caller reports Owed. A later caller retries only while that custody remains.
+        private bool RetireActivity(MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (!AwaitActivityEnd(cut, cancellation)) return false;
+            Thread activity;
+            lock (_gate)
             {
-                if (!AwaitActivityEnd(cut, cancellation)) return AcquisitionRetirementStatus.Owed;
-                lock (_gate) activity = _activity;
-                if (activity != null)
-                {
-                    TimeSpan remaining = cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp));
-                    if (!activity.Join(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero)) return AcquisitionRetirementStatus.Owed;
-                }
-                if (!HostSettled(UnissuedCourse.Continue, cut, cancellation)) return AcquisitionRetirementStatus.Owed;
+                activity = _activity;
+                if (activity == null) return true;
+                if (_settlingRetirement) return false;
+                _settlingRetirement = true;
+            }
+            bool settledAll = false;
+            try
+            {
+                TimeSpan remaining = cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp));
+                if (!activity.Join(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero)) return false;
+                if (!HostSettled(UnissuedCourse.Continue, cut, cancellation)) return false;
                 Reservation[] settled, contained;
                 lock (_gate)
                 {
@@ -234,9 +248,17 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 }
                 foreach (Reservation reservation in settled) _registry.EndAcquisition(reservation);
                 foreach (Reservation reservation in contained) _registry.SettleContained(reservation, null, null);
+                settledAll = true;
+                return true;
             }
-            if (_cleanup.Retire(cut, cancellation) != AcquisitionRetirementStatus.Retired) return AcquisitionRetirementStatus.Owed;
-            lock (_gate) return Unreleased();
+            finally
+            {
+                lock (_gate)
+                {
+                    if (settledAll) _activity = null;
+                    _settlingRetirement = false;
+                }
+            }
         }
 
         //◆ Invariant:    Publish activity startup in progress before leaving the monitor. A thread construction or
