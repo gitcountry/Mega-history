@@ -120,6 +120,63 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
 
         [Fact]
+        public void RetireAcquisitions_SettlesJoinedCreationOnce_WhenTwoRetirementsOverlap()
+        {
+            var o = new ControlledOwnedProcesses();
+            var fault = new InvalidOperationException("allocation failed after creation");
+            o.Host.OnCreate = (spec, cut, token) => { throw fault; };
+            using (var entered = new ManualResetEventSlim(false))
+            using (var release = new ManualResetEventSlim(false))
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                int continues = 0;
+                o.Host.OnSettleUnissued = (course, cut, token) =>
+                {
+                    if (course == UnissuedCourse.Stop) return new UnissuedSettlement(UnissuedStatus.Owed, 1);
+                    if (Interlocked.Increment(ref continues) == 1)
+                    {
+                        entered.Set();
+                        if (!release.Wait(Generous)) throw new InvalidOperationException("retirement settlement stayed held");
+                    }
+                    return new UnissuedSettlement(UnissuedStatus.Settled, 0);
+                };
+                Assert.Same(fault, Assert.Throws<InvalidOperationException>(() => o.LaunchNow()));
+                MonotonicCut original = o.Cut();
+                AcquisitionRetirementStatus first = AcquisitionRetirementStatus.Owed;
+                AcquisitionRetirementStatus concurrent = AcquisitionRetirementStatus.Retired;
+                Exception failure = null;
+                var retiring = new Thread(() =>
+                {
+                    try { first = o.Composed.RetireAcquisitions(original, withdrawal.Token); }
+                    catch (Exception error) { failure = error; }
+                }) { IsBackground = true };
+                retiring.Start();
+                bool joined;
+                try
+                {
+                    Assert.True(entered.Wait(Generous), "retirement never reached the joined host settlement");
+                    concurrent = o.Composed.RetireAcquisitions(o.Cut(), CancellationToken.None);
+                }
+                finally
+                {
+                    release.Set();
+                    joined = retiring.Join(Generous);
+                }
+
+                Assert.True(joined, "retirement never answered after the host was released");
+                Assert.Null(failure);
+                Assert.Equal(AcquisitionRetirementStatus.Owed, concurrent);
+                Assert.Equal(AcquisitionRetirementStatus.Retired, first);
+                Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
+                Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
+                Assert.Equal(new[] { "SettleUnissued:Stop", "SettleUnissued:Continue" }, Courses(o));
+                ScriptedProcessHost.Call continued = Assert.Single(o.Host.Calls.Where(call => call.Name == "SettleUnissued:Continue"));
+                Assert.Equal(original, continued.Cut);
+                Assert.Equal(withdrawal.Token, continued.Token);
+            }
+        }
+
+        [Fact]
         public void Launch_FaultAfterCreation_StoppedAtOnce_EndsTheReservation_AndTheScopeRetires()
         {
             var o = new ControlledOwnedProcesses();
