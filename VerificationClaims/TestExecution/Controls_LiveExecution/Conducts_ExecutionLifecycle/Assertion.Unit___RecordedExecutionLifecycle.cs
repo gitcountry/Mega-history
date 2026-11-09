@@ -351,6 +351,105 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         private static readonly TimeSpan ExecutionDuration = TimeSpan.FromMinutes(20);
         private static readonly TimeSpan CallerBound = TimeSpan.FromSeconds(30);
 
+        //◆ Scope:
+        //◆   Owns:       A predecessor whose exact host is gone and whose settlement owes only an unbound handoff
+        //◆               has that owed work handed over once, carrying its own binding and no idle bound, while
+        //◆               this activation is refused and acquires nothing. Every other unsettled shape, including
+        //◆               a held origin writer, hands nothing over.
+        //◆   Excludes:   That a worker was actually launched. The kick port is substituted here; the real
+        //◆               request-to-launch is ForegroundWorkerKickUnitTest's own claim.
+        //◇ Reason:
+        //◇   Choice:     Vary only the settlement's status and blockers and the predecessor's reported terminal.
+        //◇   Because:    Each row is one reason a departed owner's work may not be taken over, and the handover
+        //◇               must name the predecessor's own execution rather than this refused activation.
+        //◇ Assumption:
+        //◇   Source:     LiveReleaseObservation's own answers.
+        //◇   Fact:       A predecessor with no exact host identity answers OriginalHostMayStillWrite, never
+        //◇               HandoffNotBound, so no row scripts an absent host beside that blocker.
+        [Fact]
+        public void Activate_HandsTheDepartedPredecessorsOwedWorkOverOnce_AndStillRefusesThisActivation()
+        {
+            using (LifecycleUnderTest arranged = new LifecycleUnderTest())
+            {
+                MonotonicCut cut = arranged.CallerCut(CallerBound);
+                RunActivationRequest request = new RunActivationRequest("invocation-1",
+                    LifecycleValues.References(), false, TimeSpan.Zero, false, 0, LifecycleValues.Process(1111),
+                    LifecycleValues.UnreleasedPredecessor(), cut);
+                arranged.Host.Settlement = new SettlementAnswer(SettlementStatus.Owed, SettlementBasis.None,
+                    ImmutableArray.Create(SettlementBlocker.HandoffNotBound));
+
+                RunActivationAnswer refused = arranged.Subject.Activate(request, arranged.Host,
+                    CancellationToken.None);
+                Assert.Equal(RunActivationStatus.PredecessorUnsettled, refused.Status);
+                Assert.Null(refused.Binding);
+                Assert.Equal(RefusalExplanation.None, refused.Refusal);
+                Assert.Equal(1, arranged.Host.KickCalls);
+                Assert.Equal("exec-previous", arranged.Host.Kicked.Binding.ExecutionId);
+                Assert.Equal("activation-previous", arranged.Host.Kicked.Binding.ActivationId);
+                Assert.Null(arranged.Host.Kicked.WorkerIdleBound);
+                Assert.DoesNotContain("open", arranged.Record.Calls);
+                Assert.Empty(arranged.Record.Activations);
+                Assert.Null(arranged.Standing.ReadActivation());
+
+                //◆ Invariant:    This owner keeps no record of having handed it over, so a second refused
+                //◆               successor hands the same owed work over again.
+                Assert.Equal(RunActivationStatus.PredecessorUnsettled,
+                    arranged.Subject.Activate(request, arranged.Host, CancellationToken.None).Status);
+                Assert.Equal(2, arranged.Host.KickCalls);
+            }
+
+            //◆ Meaning:
+            //◆   From:       A single OriginWriterBusy blocker.
+            //◆   Warrants:   The retryable refusal, and no handover: a writer that is present is no departed
+            //◆               owner, so there is no owed work a later writer could take.
+            Refuses(new SettlementAnswer(SettlementStatus.Owed, SettlementBasis.None,
+                ImmutableArray.Create(SettlementBlocker.OriginWriterBusy)),
+                LifecycleValues.UnreleasedPredecessor(), RunActivationStatus.PredecessorWriterBusy);
+
+            foreach (SettlementAnswer unhanded in new[]
+                { new SettlementAnswer(SettlementStatus.Owed, SettlementBasis.None,
+                      ImmutableArray.Create(SettlementBlocker.OriginalHostMayStillWrite)),
+                  new SettlementAnswer(SettlementStatus.Owed, SettlementBasis.None,
+                      ImmutableArray.Create(SettlementBlocker.TerminalNotDurable)),
+                  new SettlementAnswer(SettlementStatus.Owed, SettlementBasis.None,
+                      ImmutableArray.Create(SettlementBlocker.HandoffNotBound,
+                          SettlementBlocker.TerminalMismatch)),
+                  new SettlementAnswer(SettlementStatus.Unavailable, SettlementBasis.None,
+                      ImmutableArray.Create(SettlementBlocker.HandoffNotBound)),
+                  new SettlementAnswer(SettlementStatus.Owed, SettlementBasis.None,
+                      ImmutableArray<SettlementBlocker>.Empty) })
+                Refuses(unhanded, LifecycleValues.UnreleasedPredecessor(),
+                    RunActivationStatus.PredecessorUnsettled);
+
+            //◆ Meaning:
+            //◆   From:       An unbound handoff beside a predecessor that reported no terminal identity.
+            //◆   Warrants:   No handover: without that identity nothing names the terminal a later writer would
+            //◆               hand over, and the activation-acknowledgement residue stays outside this fix.
+            Refuses(new SettlementAnswer(SettlementStatus.Owed, SettlementBasis.None,
+                ImmutableArray.Create(SettlementBlocker.HandoffNotBound)),
+                LifecycleValues.UnreleasedPredecessor(null, LifecycleValues.Process(2222)),
+                RunActivationStatus.PredecessorUnsettled);
+        }
+
+        //◇ Reason:
+        //◇   Choice:     Give each row its own lifecycle, predecessor and scripted settlement.
+        //◇   Because:    A kick counted on a shared subject could come from an earlier row.
+        private static void Refuses(SettlementAnswer settled, RunnerPredecessor predecessor,
+            RunActivationStatus expected)
+        {
+            using (LifecycleUnderTest row = new LifecycleUnderTest())
+            {
+                row.Host.Settlement = settled;
+                RunActivationAnswer answer = row.Subject.Activate(new RunActivationRequest("invocation-1",
+                    LifecycleValues.References(), false, TimeSpan.Zero, false, 0, LifecycleValues.Process(1111),
+                    predecessor, row.CallerCut(CallerBound)), row.Host, CancellationToken.None);
+                Assert.Equal(expected, answer.Status);
+                Assert.Null(answer.Binding);
+                Assert.Equal(0, row.Host.KickCalls);
+                Assert.Empty(row.Record.Activations);
+            }
+        }
+
         //◆ Meaning:
         //◆   From:       Scripted predecessor settlement variants.
         //◆   Warrants:   The exact predecessor request reaches the settlement port before record acquisition. Only
@@ -407,6 +506,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
                 Assert.Empty(arranged.Record.Activations);
                 Assert.Equal(4, arranged.Host.SettlementRequests.Count);
+                //◆ Invariant:    None of these shapes names a departed owner, so nothing is handed over.
+                Assert.Equal(0, arranged.Host.KickCalls);
 
                 //◆ Invariant:    Out-of-range REQ-021 and REQ-020 overrides refuse before settlement or acquisition.
                 int settlementReads = arranged.Host.SettlementRequests.Count;
