@@ -909,10 +909,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Readiness readiness = Standing(sources, source, fold, sweep);
             ReviewOverview overview = new ReviewOverview(fold.Activation, fold.Terminal, readiness.Completeness,
                 fold.Counts(), source, fold.LocalPublication, fold.ConfiguredPublication);
-            ReviewFailureItemsPage failures = new ReviewFailureItemsPage(ReviewStatus.Found, ReviewFault.None, null,
-                source, fold.FailureTotal, fold.FailurePage(),
-                fold.HasAfter ? ReviewSelection.EncodeAfter(FailuresView, source, null, fold.AfterStream,
-                    fold.AfterSequence, 0) : null);
             ReviewStatus status = ReviewStatus.Found;
             ReviewFault fault = ReviewFault.None;
             string reason = null;
@@ -934,6 +930,15 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 fault = SourceFault(sources.Status, sources.Fault);
                 reason = "the bound source reported damage beside its readable Commands prefix: " + sources.Status;
             }
+            //◆ Invariant:    The nested failure total is established only when the fold reached the end of the
+            //◆               bound pair with its reader custody retired, the same completeness the dedicated
+            //◆               Failures read uses. A retained custody or a traversal stopped before Evidence keeps
+            //◆               the already folded rows and their source while leaving the total unestablished.
+            bool failuresWhole = !sweep.CustodyOwed && sweep.Stopped == RecordReadStatus.Read;
+            ReviewFailureItemsPage failures = new ReviewFailureItemsPage(status, fault, reason, source,
+                failuresWhole ? (long?)fold.FailureTotal : null, fold.FailurePage(),
+                fold.HasAfter ? ReviewSelection.EncodeAfter(FailuresView, source, null, fold.AfterStream,
+                    fold.AfterSequence, 0) : null);
             return new ReviewAnswer(status, fault, reason, readiness, overview, failures, source.Final);
         }
 
@@ -1076,8 +1081,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         }
 
         //◆ Invariant:    A publication report belongs only to the exact stable finalized Commands and Evidence pair.
-        //◆               The frame authenticates the report bytes. Its nested prefix claims still need to be checked
-        //◆               against the selection.
+        //◆               The frame authenticates the report bytes. Both nested prefix claims, including a lawful
+        //◆               null Evidence, must match the selection; an identical Commands prefix with a foreign
+        //◆               Evidence prefix is neither proof nor a failure of publication, so it is simply not noted.
         private static bool Gather(RecordedCommand fact, OverviewFold fold, int frozenMaximum, bool frozenKnown,
             ReviewSource selected)
         {
@@ -1085,7 +1091,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             if (fact.Handoff != null) fold.NoteHandoff(fact.Handoff);
             if (fact.Finalized != null) fold.NoteFinalized(fact.Finalized);
             if (fact.Publication != null && selected != null && selected.Final
-                && SamePrefix(fact.Publication.Commands, selected.Commands))
+                && SamePrefix(fact.Publication.Commands, selected.Commands)
+                && SamePrefix(fact.Publication.Evidence, selected.Evidence))
                 fold.NotePublication(fact.Publication);
             if (!IsTimelineKind(fact.Kind)) return !fold.Overflowed;
             fold.CountTimeline();
