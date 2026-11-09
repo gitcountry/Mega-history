@@ -602,8 +602,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         //◆   Owns:       One real authenticated pipe, fixture, lifecycle and Record course where the runtime's own
         //◆               execution deadline answers the exact authored row frame still waiting on it, while that
         //◆               row's record command admission is held inside the live lifecycle. The released ordinary
-        //◆               answer loses without replay, the durable handoff establishes no delivery, and a later
-        //◆               fixture and lifecycle run healthily.
+        //◆               answer loses without replay and the durable handoff establishes no delivery. The same
+        //◆               fixture's own End and release frames then reach a real release path on that same lapsed
+        //◆               execution's channel and open the next-test gate, and the next execution runs healthily on
+        //◆               that same runner scope over its own host and pipe.
         //◆   Excludes:   A launched shipping host or any Product claim, a browser effect, and the typed valid or
         //◆               malformed timeout decode, which the fixture's own Unit owns.
         //◇ Reason:
@@ -619,7 +621,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         //◇   Because:    This arrangement establishes no browser session and refuses any line effect, so only a
         //◇               runtime-local setting row reaches its record admission at all.
         [Fact]
-        public void Execute_WhoseWaitingFrameTheRealDeadlineAnswers_IsTypedExpiredWithoutReplay_AndRecordsNoEstablishedDelivery()
+        public void Execute_WhoseWaitingFrameTheRealDeadlineAnswers_IsTypedExpired_ThenItsOwnCleanupFramesReleaseAndOpenTheNextTest()
         {
             var hosts = new List<LivePairHost>();
             Exception primary = null;
@@ -631,6 +633,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                 {
                     ChannelPairings.With(pairings =>
                     {
+                        RunnerScope runner = FitSharpToRuntimeBox.CreateRunnerScope();
                         var deadlineHost = new LivePairHost("rowdeadline", ChannelPairing.SelfIdentity(),
                             TimeProvider.System,
                             beforeCommandAdmission: admission =>
@@ -641,8 +644,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                                     throw new TimeoutException("the held row admission was never released");
                             });
                         hosts.Add(deadlineHost);
-                        ChannelPairing pairing = pairings.Create(FitSharpToRuntimeBox.CreateRunnerScope(),
-                            deadlineHost.Served);
+                        ChannelPairing pairing = pairings.Create(runner, deadlineHost.Served);
                         Assert.Equal(StartRuntimeStatus.Started, pairing.Start().Status);
                         AssertTheRuntimeActivated(pairing.Fixture.Activate(
                             Activation(RowDeadline, ShortestDurationOverride), CancellationToken.None),
@@ -683,10 +685,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                         Assert.NotEqual(RowDeadline, dispatched.RequestId);
 
                         //◇ Reason:
-                        //◇   Choice:     Ask real run control to release, retrying while it answers Owed.
-                        //◇   Because:    The released row still holds this execution's one attempt slot, and run
-                        //◇               control answers Owed without effect until that returns. A second channel
-                        //◇               frame would instead meet the request slot the answered row still occupies.
+                        //◇   Choice:     Use a direct run-control AwaitRelease, retried while it answers Owed, only
+                        //◇               as the drain rendezvous for the answered row.
+                        //◇   Because:    That row still holds this execution's one attempt slot and the channel's
+                        //◇               one request slot until its dispatch returns, and run control answers Owed
+                        //◇               without effect until then. Taking the attempt and driving a whole real
+                        //◇               ending pass is the existing observable join that the dispatch drained; the
+                        //◇               fixture's own cleanup frames below then run against a settled execution.
+                        //◇               No sleep and no second clock is involved.
                         ExecutionBinding binding = deadlineHost.Binding(RowDeadline);
                         ReleaseAnswer released = null;
                         Assert.True(SpinWait.SpinUntil(() =>
@@ -717,16 +723,38 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                             Assert.Single(commands.Where(fact => fact.Kind == CommandFactKind.Handoff)).Handoff;
                         Assert.Equal(TerminalDeliveryStanding.None, handoff.Delivery);
 
+                        //◆ Meaning:
+                        //◆   From:       The same fixture's own End and AwaitRelease frames, over this lapsed
+                        //◆               execution's own authenticated channel, after the drain rendezvous settled
+                        //◆               it.
+                        //◆   Warrants:   Cleanup frames reach a real release path: a decoded End answer carrying the
+                        //◆               elected terminal and a confirmed release, never the script deadline's own
+                        //◆               answer, and the fixture opens its next-test gate.
+                        //◆   Excludes:   That these frames drove the ending election; the rendezvous above did. The
+                        //◆               claim here is that a lapsed execution's cleanup is answered by cleanup.
+                        ScriptEndAnswer cleanup = pairing.Fixture.EndExecution(new ScriptEndRequest(Budget),
+                            CancellationToken.None);
+                        Assert.True(cleanup.Status == ScriptEndStatus.Released, RowDeadline
+                            + " cleanup reached no real release path: end=" + cleanup.Status + " message="
+                            + cleanup.Message + " " + Course(deadlineHost));
+                        Assert.DoesNotContain("the execution deadline answered", cleanup.Message ?? "");
+                        Assert.True(cleanup.OutcomeKnown, RowDeadline
+                            + " cleanup released without the elected terminal: " + Course(deadlineHost));
+                        Assert.False(Assert.Single(deadlineHost.Served.Ends).SupportedCompletionFailed,
+                            RowDeadline + " reported the runtime's own deadline as a second completion failure");
+
                         //◇ Reason:
-                        //◇   Choice:     Run the later fixture and lifecycle on a fresh runner scope.
-                        //◇   Because:    This execution released through run control, so the fixture's own next-test
-                        //◇               gate was never opened and cannot carry this claim.
+                        //◇   Choice:     Pair the successor to the same RunnerScope over its own host and pipe.
+                        //◇   Because:    The next-test gate lives in that scope, so only reusing it shows the lapsed
+                        //◇               predecessor actually released, the same way the held-ending case pairs its
+                        //◇               predecessor and successor. A fresh scope would prove nothing about release.
                         LivePairHost healthy = Host(hosts, "afterrowdeadline");
-                        ChannelPairing next = pairings.Create(FitSharpToRuntimeBox.CreateRunnerScope(),
-                            healthy.Served);
+                        ChannelPairing next = pairings.Create(runner, healthy.Served);
                         Assert.Equal(StartRuntimeStatus.Started, next.Start().Status);
                         AssertTheRuntimeActivated(next.Fixture.Activate(Activation(AfterDeadline, null),
                             CancellationToken.None), healthy, AfterDeadline);
+                        Assert.Equal(PredecessorStanding.None,
+                            healthy.Served.Activations.Single().Predecessor.Standing);
                         ScriptEndAnswer after = next.Fixture.EndExecution(new ScriptEndRequest(Budget),
                             CancellationToken.None);
                         Assert.True(after.Status == ScriptEndStatus.Released, AfterDeadline

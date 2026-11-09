@@ -2189,21 +2189,78 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             using (LifecycleUnderTest arranged = new LifecycleUnderTest())
             {
                 arranged.Host.StopAnswer = answered;
-                arranged.Host.Policy = LifecycleValues.AdmissionPolicy(TimeSpan.FromMilliseconds(250));
-                Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
-                arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
-                    LifecycleValues.Summary(0, false, 0),
-                    LifecycleValues.Proposal(TerminalOutcome.Failed, 0, 1000, BasisKind.Lifecycle, "deadline"));
-                arranged.Cleanup.Intervention = BrowserInterveneStatus.NothingOutstanding;
-                arranged.Time.Advance(ExecutionDuration);
-                Assert.True(arranged.Time.TimerAt(0).Fire());
+                LapseTheDeadline(arranged, true);
                 Assert.Single(arranged.Host.StopRequests);
-                arranged.Cleanup.Closure = LifecycleValues.CaptureClosed(1100);
                 Assert.Equal(ReleaseStatus.Released, arranged.Subject.AwaitRelease(new AwaitReleaseRequest(
                     arranged.Activation.Binding, null, arranged.CallerCut(CallerBound)),
                     CancellationToken.None).Status);
                 return Assert.Single(arranged.Record.Handoffs).Delivery;
             }
+        }
+
+        //◆ Meaning:
+        //◆   From:       The stop-request count after a lapsed deadline that a later End also observes, and after an
+        //◆               End that is itself the first to observe one.
+        //◆   Warrants:   Only the admission close that actually performed the transition offers the notice, so the
+        //◆               runner is asked exactly once either way. The original deadline cause and the handoff's
+        //◆               known delivery standing survive the later End unchanged.
+        //◆   Excludes:   Which frame a channel would answer, which the channel server's own Unit owns.
+        [Fact]
+        public void Deadline_OffersTheNoticeOnlyOnTheAdmissionCloseThatPerformedIt_WhetherTheTimerOrEndObservesTheLapse()
+        {
+            using (LifecycleUnderTest timerFirst = new LifecycleUnderTest())
+            {
+                LapseTheDeadline(timerFirst, true);
+                Assert.Single(timerFirst.Host.StopRequests);
+                EndAnswer ended = timerFirst.Subject.End(new EndRequest(timerFirst.Activation.Binding,
+                    "end-after-lapse", timerFirst.CallerCut(CallerBound), false), CancellationToken.None);
+                Assert.Single(timerFirst.Host.StopRequests);
+                Assert.NotNull(ended.Terminal);
+                Assert.Equal(1, DeadlineCauses(timerFirst));
+                Assert.Equal(TerminalDeliveryStanding.None, Assert.Single(timerFirst.Record.Handoffs).Delivery);
+            }
+
+            //◇ Reason:
+            //◇   Choice:     Advance past the duration without firing the deadline's own wake.
+            //◇   Because:    An End can reach the lapse first, and that call must still ask the runner once. A fix
+            //◇               that only trusted the timer would leave this lapse unreported.
+            using (LifecycleUnderTest endFirst = new LifecycleUnderTest())
+            {
+                LapseTheDeadline(endFirst, false);
+                Assert.Empty(endFirst.Host.StopRequests);
+                endFirst.Subject.End(new EndRequest(endFirst.Activation.Binding, "end-first-lapse",
+                    endFirst.CallerCut(CallerBound), false), CancellationToken.None);
+                Assert.Single(endFirst.Host.StopRequests);
+                Assert.Equal(1, DeadlineCauses(endFirst));
+            }
+        }
+
+        //◆ Scope:
+        //◆   Owns:       An activation whose original cut has really lapsed, with its ending answers scripted and
+        //◆               the deadline's own wake delivered only when asked for.
+        //◆   Excludes:   Any ending pass; the caller drives that.
+        private static void LapseTheDeadline(LifecycleUnderTest arranged, bool fireTheWake)
+        {
+            arranged.Host.Policy = LifecycleValues.AdmissionPolicy(TimeSpan.FromMilliseconds(250));
+            Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
+            arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                LifecycleValues.Summary(0, false, 0),
+                LifecycleValues.Proposal(TerminalOutcome.Failed, 0, 1000, BasisKind.Lifecycle, "deadline"));
+            arranged.Cleanup.Intervention = BrowserInterveneStatus.NothingOutstanding;
+            arranged.Cleanup.Closure = LifecycleValues.CaptureClosed(1100);
+            arranged.Time.Advance(ExecutionDuration);
+            if (fireTheWake) Assert.True(arranged.Time.TimerAt(0).Fire());
+        }
+
+        private static int DeadlineCauses(LifecycleUnderTest arranged)
+        {
+            int found = 0;
+            for (int index = 0; index < arranged.Record.Lifecycles.Count; index++)
+            {
+                LifecycleFact fact = arranged.Record.Lifecycles[index].Fact;
+                if (fact != null && fact.Kind == LifecycleFactKind.Deadline) found++;
+            }
+            return found;
         }
 
         [Fact]
