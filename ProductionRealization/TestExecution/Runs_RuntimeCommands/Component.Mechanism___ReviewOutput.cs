@@ -23,7 +23,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     {
         //◇ Reason:
         //◇   Choice:     Use UTF-8 for native transfer.
-        //◇   Because:    The FORMAT-JSON-V2.md grammar renders ASCII-safe JSON, so its encoded bytes are its ASCII
+        //◇   Because:    The offline review JSON grammar uses ASCII-safe JSON, so its encoded bytes are its ASCII
         //◇               bytes.
         private static readonly UTF8Encoding Utf8NoBom = new UTF8Encoding(false, true);
         private readonly IOperatorOutputFile _destination;

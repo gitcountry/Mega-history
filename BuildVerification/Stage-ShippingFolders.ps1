@@ -815,7 +815,7 @@ $startupPathsSha256 = Get-Sha $startupPathsFile
 
 # The one shipped evidence-settings default: staged INSIDE this stage (hashed below like every other loose
 # file; a tampered copy fails -Verify through that same standard check, with no special-case exclusion), and
-# the source the active sibling below is populated from. Exact bytes of SETTINGS-FILE-V1.md's own documented
+# the source the active sibling below is populated from. Exact bytes of the documented settings contract's
 # Example - an initial supported desktop profile, not a measured guarantee for any particular host.
 $evidenceDefaultSource = Join-Path $PSScriptRoot $EvidenceSettingsDefaultName
 if (-not (Test-Path -LiteralPath $evidenceDefaultSource -PathType Leaf)) { Fail "no $EvidenceSettingsDefaultName beside $ScriptName; the shipped evidence-settings default is missing" }
