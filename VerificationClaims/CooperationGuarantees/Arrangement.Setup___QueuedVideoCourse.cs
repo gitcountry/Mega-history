@@ -23,7 +23,7 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 namespace Mega.Tests.CooperationGuarantees
 {
     //◆ Scope:
-    //◆   Covers:     Byte-ceiling refusal over actual stored JPEGs, real framing and the native video box.
+    //◆   Covers:     Video claims over actual stored JPEGs, real framing and the native video box.
     //◆   Excludes:   Measured capacity, observed scenario time, a live browser and a scheduler.
     internal sealed class QueuedVideoMedia : IDisposable, IHostObservation
     {
@@ -64,6 +64,7 @@ namespace Mega.Tests.CooperationGuarantees
         }
 
         internal IVideoProcessing Processing { get { return _offer.Processing; } }
+        internal IVideoRetirement Retirement { get { return _offer.Retirement; } }
         internal string FirstFramePath { get; }
         internal string SecondFramePath { get; }
 
@@ -94,11 +95,12 @@ namespace Mega.Tests.CooperationGuarantees
             get { return new AdmissionTerms(90, 95, "mega-encoder-queuedvideo", TimeSpan.FromSeconds(60)); }
         }
 
-        internal static QueuedVideoMedia Compose(ReadSelectionRecordCourse course, long maxVideoBytes)
+        internal static QueuedVideoMedia Compose(ReadSelectionRecordCourse course, long maxVideoBytes,
+            string scratchRoot = null)
         {
             string executionFolder = Path.Combine(course.RootPath, course.Binding.ExecutionId.ToLowerInvariant());
             string frames = Path.Combine(executionFolder, "frames");
-            string scratchRoot = Path.Combine(course.OwnedRoot, "scratch");
+            scratchRoot = scratchRoot ?? Path.Combine(course.OwnedRoot, "scratch");
             string exclusion = Path.Combine(course.OwnedRoot, "exclusion");
             Directory.CreateDirectory(frames);
             Directory.CreateDirectory(scratchRoot);
@@ -123,9 +125,9 @@ namespace Mega.Tests.CooperationGuarantees
         //◆   Do:         Attempt native retirement even if the case body fails. Keep a primary failure beside any
         //◆               cleanup failure.
         internal static void Run(ReadSelectionRecordCourse course, long maxVideoBytes,
-            Action<QueuedVideoMedia> body)
+            Action<QueuedVideoMedia> body, string scratchRoot = null)
         {
-            QueuedVideoMedia media = Compose(course, maxVideoBytes);
+            QueuedVideoMedia media = Compose(course, maxVideoBytes, scratchRoot);
             Exception primary = null;
             Exception cleanup = null;
             try { body(media); }
@@ -306,6 +308,7 @@ namespace Mega.Tests.CooperationGuarantees
                     EvidencePage page = reader.ReadNext(1, sources.Evidence.End, course.Cut(),
                         CancellationToken.None);
                     if (page == null || page.Facts.IsDefault) break;
+                    read.EndStatus = page.Status;
                     for (int at = 0; at < page.Facts.Length; at++)
                         if (page.Facts[at] != null) rows.Add(page.Facts[at]);
                     if (page.Status != RecordReadStatus.Read) break;
@@ -327,6 +330,7 @@ namespace Mega.Tests.CooperationGuarantees
         internal RecordReadStatus SourceStatus;
         internal RecordFault SourceFault;
         internal RecordReadStatus OpenStatus;
+        internal RecordReadStatus? EndStatus;
         internal ReaderCloseStatus CloseStatus;
         internal object CloseFault;
         internal ImmutableArray<RecordedEvidence> Rows;

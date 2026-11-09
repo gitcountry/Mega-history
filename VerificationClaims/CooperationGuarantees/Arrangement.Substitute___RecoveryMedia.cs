@@ -1,11 +1,12 @@
-//◆ Scope: Supplies controlled host readings, producer absence and scratch bytes for real recovery.
+//◆ Scope: Supplies controlled host, departure and media conditions for real recovery.
 //◆ Best-known arts: controlled producer at one seam; real artefact under test; explicit substitution boundary.
-//◇ Minimal sufficiency: one produced file and three read-only facts; no frame is decoded and no encoder runs.
+//◇ Minimal sufficiency: one retained output or controlled producer plus host readings; no substitute Recovery.
 using System;
 using System.Collections.Immutable;
 using System.IO;
 using System.Security.Cryptography;
 using System.Threading;
+using System.Threading.Tasks;
 using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -14,9 +15,102 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
+using Mega.Tests.TestFacilities.Controls_FileOplocks;
+using Xunit;
 
 namespace Mega.Tests.CooperationGuarantees
 {
+    //◆ Scope:
+    //◆   Covers:     One competing publication and the first native verification's held file open.
+    //◆   Excludes:   Substituting an encode or verification answer, or observing an IMF reader at lapse.
+    internal sealed class HoldsPublishedVerification : IVideoProcessing
+    {
+        private static readonly TimeSpan CleanupBound = TimeSpan.FromSeconds(10);
+        private readonly ReadSelectionRecordCourse _course;
+        private readonly IVideoProcessing _real;
+        private string _published;
+        private string _relativePath;
+
+        internal HoldsPublishedVerification(ReadSelectionRecordCourse course, IVideoProcessing real)
+        { _course = course; _real = real; }
+
+        internal int EncodeCalls { get; private set; }
+        internal int VerifyCalls { get; private set; }
+        internal VideoVerificationRequest First { get; private set; }
+        internal VideoVerificationRequest Resumed { get; private set; }
+        internal VideoProcessingAnswer HeldAnswer { get; private set; }
+        internal VideoProcessingAnswer ResumedAnswer { get; private set; }
+        internal ContentBinding Expected { get; private set; }
+
+        public VideoProcessingAnswer ProcessVideo(ProcessVideoRequest request, CancellationToken cancellation)
+        {
+            EncodeCalls++;
+            VideoProcessingAnswer answer = _real.ProcessVideo(request, cancellation);
+            if (EncodeCalls != 1) return answer;
+            Assert.Equal(VideoProcessingStatus.Verified, answer.Status);
+            Expected = answer.VerifiedOutput.Content;
+            _relativePath = "videos/" + Path.GetFileName(request.ScratchLocator);
+            _published = Path.Combine(_course.RootPath, request.Binding.ExecutionId.ToLowerInvariant(),
+                _relativePath.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(_published));
+            File.Copy(answer.VerifiedOutput.Locator, _published, false);
+            return answer;
+        }
+
+        public VideoProcessingAnswer VerifyExisting(VideoVerificationRequest request,
+            CancellationToken cancellation)
+        {
+            VerifyCalls++;
+            if (VerifyCalls != 1)
+            {
+                Resumed = request;
+                ResumedAnswer = _real.VerifyExisting(request, cancellation);
+                return ResumedAnswer;
+            }
+
+            First = request;
+            Assert.Equal(_relativePath, request.OutputRelativePath);
+            using (FileOpenOplock hold = FileOpenOplock.Open(_published))
+            {
+                var verifying = Task.Factory.StartNew(() => _real.VerifyExisting(request, cancellation),
+                    TaskCreationOptions.LongRunning);
+                try
+                {
+                    TimeSpan left = request.Cut.Remaining(_course.Clock.GetElapsedTime(request.Cut.EntryTimestamp));
+                    Assert.True(left > TimeSpan.Zero && hold.WaitBreak(left),
+                        "no real verification read reached the held published file before its cut ended");
+                    Assert.True(verifying.Wait(left + CleanupBound),
+                        "the verifier did not return from the original cut while its native open was held");
+                    HeldAnswer = verifying.GetAwaiter().GetResult();
+                    Assert.Equal(VideoProcessingStatus.Pending, HeldAnswer.Status);
+                    Assert.Equal(VideoPendingReason.NativeTail, HeldAnswer.Pending);
+                }
+                finally
+                {
+                    hold.Close();
+                    if (!verifying.IsCompleted && !verifying.Wait(CleanupBound))
+                        throw new InvalidOperationException("the owned verification caller did not finish");
+                }
+            }
+
+            Assert.True(WriterDenied(), "the exact output did not retain the decode-back reader's denied-write share");
+            return HeldAnswer;
+        }
+
+        private bool WriterDenied()
+        {
+            long began = _course.Clock.GetTimestamp();
+            while (_course.Clock.GetElapsedTime(began) < CleanupBound)
+            {
+                try { using (File.Open(_published, FileMode.Open, FileAccess.Write, FileShare.Read)) { } }
+                catch (IOException failure) when ((failure.HResult & 0xffff) == 32) { return true; }
+                Thread.Sleep(10);
+            }
+            return false;
+        }
+    }
+
+
     //◆ Scope:
     //◆   Covers:     Writes known bytes at the real WorkFiles scratch locator and supplies controlled host, clock and
     //◆               departure observations.
