@@ -314,9 +314,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             Assert.Equal(new[] { "host" }, ports.Calls);
 
             ports.SourceCommands = Commands(binding);
-            ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.Exited));
+            ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.Alive));
             SettlementRequest[] expecting =
             {
+                new SettlementRequest(binding, TerminalId, true, host, Cut()),
                 new SettlementRequest(binding, null, true, host, Cut()),
                 new SettlementRequest(binding, TerminalId, false, host, Cut())
             };
@@ -324,13 +325,14 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             {
                 ports.Calls.Clear();
                 SettlementAnswer answer = subject.ReadSettlement(expected, CancellationToken.None);
-                Assert.Equal(SettlementStatus.Owed, answer.Status);
+                Assert.Equal(SettlementStatus.Unavailable, answer.Status);
                 Assert.Equal(SettlementBasis.None, answer.Basis);
-                Assert.Equal(SettlementBlocker.HandoffNotBound, Assert.Single(answer.Blockers));
+                Assert.Empty(answer.Blockers);
                 Assert.Equal(new[] { "activation" }, ports.Calls);
             }
 
             ports.Calls.Clear();
+            ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.Exited));
             ports.ActivationStatus = RecordReadStatus.Read;
             ports.Activation = Activated(binding);
             SettlementAnswer landed = subject.ReadSettlement(unexpected, CancellationToken.None);
