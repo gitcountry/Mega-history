@@ -1,4 +1,4 @@
-//◆ Scope:        Unit-internal raw readings.
+//◆ Scope: Unit-internal raw readings.
 using System;
 
 namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock

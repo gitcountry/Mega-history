@@ -1,4 +1,4 @@
-//◆ Scope:        Forwards real candidate reads or supplies a selected answer, then stimulates after return.
+//◆ Scope: Forwards real candidate reads or supplies a selected answer, then stimulates after return.
 //◆ Best-known arts: observational decorator; explicit fault injection.
 //◇ Minimal sufficiency: records calls without changing real returned bytes.
 using System;

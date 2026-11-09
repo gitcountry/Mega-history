@@ -1,4 +1,4 @@
-//◆ Scope:        What a reply payload's header says it carries.
+//◆ Scope: What a reply payload's header says it carries.
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
     //◆ Meaning:

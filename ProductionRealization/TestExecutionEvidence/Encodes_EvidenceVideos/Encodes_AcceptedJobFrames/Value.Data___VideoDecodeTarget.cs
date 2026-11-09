@@ -1,4 +1,4 @@
-//◆ Scope:        A scoped scratch or already-published file for one exact execution, job and native attempt.
+//◆ Scope: A scoped scratch or already-published file for one exact execution, job and native attempt.
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames

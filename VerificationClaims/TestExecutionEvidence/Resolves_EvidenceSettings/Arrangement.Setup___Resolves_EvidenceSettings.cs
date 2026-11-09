@@ -1,4 +1,4 @@
-//◆ Scope:        Composes the public settings box over a deployment location owned by the case.
+//◆ Scope: Composes the public settings box over a deployment location owned by the case.
 //◆ Best-known arts: composition-root testing; explicit input ownership.
 //◇ Minimal sufficiency: no global deployed-settings mutation.
 using System;

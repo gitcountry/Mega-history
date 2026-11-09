@@ -1,4 +1,4 @@
-//◆ Scope:        Owns Jenkins-only mechanics: real context, the owned HTTP probe, step accounting, review/report calls.
+//◆ Scope: Owns Jenkins-only mechanics: real context, the owned HTTP probe, step accounting, review/report calls.
 //◆ Best-known arts: owned external-process adapters; explicit case-local resource ownership.
 //◇ Minimal sufficiency: needed only inside a real Jenkins build; the Fact keeps every oracle, not this file.
 using System;

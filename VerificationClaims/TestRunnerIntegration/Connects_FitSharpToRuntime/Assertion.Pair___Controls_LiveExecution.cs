@@ -1,4 +1,4 @@
-//◆ Scope:        Checks fixture and lifecycle refusal, predecessor, loss and completion evidence over a real pipe.
+//◆ Scope: Checks fixture and lifecycle refusal, predecessor, loss and completion evidence over a real pipe.
 //◆ Best-known arts: caller/provider integration testing; positive and negative probe calibration.
 //◇ Minimal sufficiency: two real public principals need no grant/epoch compatibility fixture.
 using System;

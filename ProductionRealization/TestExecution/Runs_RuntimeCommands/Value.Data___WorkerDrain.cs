@@ -1,4 +1,4 @@
-//◆ Scope:        Carries why this shared-worker process ended its drain course.
+//◆ Scope: Carries why this shared-worker process ended its drain course.
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     //◆ Scope:

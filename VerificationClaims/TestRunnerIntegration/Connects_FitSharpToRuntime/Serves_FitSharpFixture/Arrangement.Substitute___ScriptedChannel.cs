@@ -1,4 +1,4 @@
-//◆ Scope:        Records channel operations and answers non-Retire sends from queued replies.
+//◆ Scope: Records channel operations and answers non-Retire sends from queued replies.
 //◆ Best-known arts: coherent channel test double.
 //◇ Minimal sufficiency: performs no I/O; reply order is explicit.
 using System;

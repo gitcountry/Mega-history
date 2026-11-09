@@ -1,4 +1,4 @@
-//◆ Scope:        Derive stable execution and activation identifiers from one exact invocation without creating storage.
+//◆ Scope: Derive stable execution and activation identifiers from one exact invocation without creating storage.
 //◆ Best-known arts: deterministic domain-separated identity; functional core.
 //◇ Minimal sufficiency: two tagged identifiers replace lookup catalogs and mutable identity registries.
 using System.Collections.Immutable;

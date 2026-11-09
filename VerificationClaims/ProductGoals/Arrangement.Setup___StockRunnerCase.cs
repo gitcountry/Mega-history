@@ -1,4 +1,4 @@
-//◆ Scope:        Stages a verified stock runner and actual fixture closure with isolated process inputs.
+//◆ Scope: Stages a verified stock runner and actual fixture closure with isolated process inputs.
 //◆ Best-known arts: reproducible deployment; isolated child environment.
 //◇ Minimal sufficiency: One finite runner case avoids machine-wide test settings.
 using System;

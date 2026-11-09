@@ -1,4 +1,4 @@
-//◆ Scope:        Construct read-only review and the pure evidence assessment on the current fact sources.
+//◆ Scope: Construct read-only review and the pure evidence assessment on the current fact sources.
 //◆ Best-known arts: explicit composition; least authority.
 //◇ Minimal sufficiency: no publication store, generic query engine or duplicated policy owner.
 using System;

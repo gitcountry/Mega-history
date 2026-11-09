@@ -1,4 +1,4 @@
-//◆ Scope:        Checks shared comment and role-dependent header syntax.
+//◆ Scope: Checks shared comment and role-dependent header syntax.
 //◆ Best-known arts: small grammar; one validation source.
 //◇ Minimal sufficiency: checks form only; no prose classifier or file exception registry.
 using System;

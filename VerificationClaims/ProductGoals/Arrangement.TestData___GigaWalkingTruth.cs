@@ -1,4 +1,4 @@
-//◆ Scope:        Holds independently transcribed pinned-wiki business truth and exact source identity.
+//◆ Scope: Holds independently transcribed pinned-wiki business truth and exact source identity.
 using System.Collections.Generic;
 
 namespace Mega.Tests.ProductGoals

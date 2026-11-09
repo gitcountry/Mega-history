@@ -1,4 +1,4 @@
-//◆ Scope:        Paces dispatcher re-invocation and owns the worker's one idle decision.
+//◆ Scope: Paces dispatcher re-invocation and owns the worker's one idle decision.
 //◆ Best-known arts: bounded polling; supplied time; separate control and completion.
 //◇ Minimal sufficiency: one clock and one whole-census total replace a scheduler, queue or work catalog.
 using System;

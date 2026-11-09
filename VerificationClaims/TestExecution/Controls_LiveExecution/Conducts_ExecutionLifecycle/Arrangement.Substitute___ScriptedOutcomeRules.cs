@@ -1,4 +1,4 @@
-//◆ Scope:        Scripts literal outcome proposals and records the exact facts submitted.
+//◆ Scope: Scripts literal outcome proposals and records the exact facts submitted.
 //◆ Best-known arts: scripted collaborator protocol; independent expected values.
 //◇ Minimal sufficiency: it proves the commit protocol's inputs and reuse only, never the real decision rule.
 using System;

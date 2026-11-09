@@ -1,4 +1,4 @@
-//◆ Scope:        Resolve one frozen evidence policy or disclose the configuration failure.
+//◆ Scope: Resolve one frozen evidence policy or disclose the configuration failure.
 //◆ Best-known arts: immutable snapshot; fail-closed configuration.
 //◇ Minimal sufficiency: one result replaces fallback profiles or mutable policy lookup.
 using System.Threading;

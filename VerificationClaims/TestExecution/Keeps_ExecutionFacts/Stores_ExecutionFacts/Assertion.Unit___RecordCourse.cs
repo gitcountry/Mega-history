@@ -1,4 +1,4 @@
-//◆ Scope:        Check the Record course over real sources and controlled file-port failures.
+//◆ Scope: Check the Record course over real sources and controlled file-port failures.
 //◆ Best-known arts: real-effect unit testing; independently authored expectations; positive boundary establishment.
 //◇ Minimal sufficiency: real files under one owned root replace a simulated store; byte injection replaces no crash.
 using System;

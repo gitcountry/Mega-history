@@ -1,4 +1,4 @@
-//◆ Scope:        Supplies manually controlled time with armed timers whose callbacks stay silent.
+//◆ Scope: Supplies manually controlled time with armed timers whose callbacks stay silent.
 //◆ Best-known arts: test double; controlled logical time.
 //◇ Minimal sufficiency: One silent timer model exposes missed wakes without a callback scheduler.
 

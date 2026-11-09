@@ -1,4 +1,4 @@
-//◆ Scope:        Checks qualification request shape and the declared representation-rule identity.
+//◆ Scope: Checks qualification request shape and the declared representation-rule identity.
 //◆ Best-known arts: pure precondition tests; closed-value examples.
 //◇ Minimal sufficiency: no byte I/O or decoder required.
 using Mega.SharedPrimitives.Binds_ContentBytes;

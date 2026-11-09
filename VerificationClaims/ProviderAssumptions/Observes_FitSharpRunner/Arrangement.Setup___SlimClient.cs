@@ -1,4 +1,4 @@
-//◆ Scope:        Own a stock Slim child and the deployment used to observe its environment.
+//◆ Scope: Own a stock Slim child and the deployment used to observe its environment.
 //◆ Best-known arts: provider contract testing; owned process and file lifetime.
 //◇ Minimal sufficiency: A fixture in the unmodified runner avoids a simulated environment.
 using System;

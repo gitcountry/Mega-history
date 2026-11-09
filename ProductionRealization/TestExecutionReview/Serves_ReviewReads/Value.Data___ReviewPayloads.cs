@@ -1,4 +1,4 @@
-//◆ Scope:        Qualified artifact ranges, exact resource observations and bounded original failure items.
+//◆ Scope: Qualified artifact ranges, exact resource observations and bounded original failure items.
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;

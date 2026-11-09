@@ -1,4 +1,4 @@
-//◆ Scope:        Uses a 3 Hz clock whose raw ticks differ from floor-converted persisted coordinates.
+//◆ Scope: Uses a 3 Hz clock whose raw ticks differ from floor-converted persisted coordinates.
 //◆ Best-known arts: boundary-value clock injection.
 //◇ Minimal sufficiency: one deliberately coarse frequency; no alternate clock framework.
 using System;

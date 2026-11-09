@@ -1,4 +1,4 @@
-//◆ Scope:        Carries the exact arguments recorded by the scripted line ports.
+//◆ Scope: Carries the exact arguments recorded by the scripted line ports.
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Controls_LiveExecution;

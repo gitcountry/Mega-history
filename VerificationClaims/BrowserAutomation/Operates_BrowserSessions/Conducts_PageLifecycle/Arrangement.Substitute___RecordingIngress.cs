@@ -1,4 +1,4 @@
-//◆ Scope:        Record events and reservation order, and hold or fault selected frame offers.
+//◆ Scope: Record events and reservation order, and hold or fault selected frame offers.
 //◆ Best-known arts: recording test double; deterministic callback rendezvous.
 //◇ Minimal sufficiency: Hold ingress calls at their boundary without a consumer pipeline.
 using System;

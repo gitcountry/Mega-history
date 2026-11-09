@@ -1,4 +1,4 @@
-//◆ Scope:        Checks durable attribution from real Capture through Record to public Review.
+//◆ Scope: Checks durable attribution from real Capture through Record to public Review.
 //◆ Best-known arts: public-box composition; end-to-end attribution proof; controlled external ports.
 //◇ Minimal sufficiency: the real Capture box plus the real Record and Review boxes; no fabricated video job.
 using System.Threading;

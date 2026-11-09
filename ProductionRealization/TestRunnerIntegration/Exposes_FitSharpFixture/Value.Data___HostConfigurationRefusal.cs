@@ -1,4 +1,4 @@
-//◆ Scope:        Carries the FitSharp entry's refused deployment subject and reason.
+//◆ Scope: Carries the FitSharp entry's refused deployment subject and reason.
 
 namespace Mega.Automation.RunnerIntegration
 {

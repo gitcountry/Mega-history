@@ -1,4 +1,4 @@
-//◆ Scope:        Checks exact request bytes, reply matching, outcome translation and channel exit.
+//◆ Scope: Checks exact request bytes, reply matching, outcome translation and channel exit.
 //◆ Best-known arts: protocol-contract tests over scripted transport.
 //◇ Minimal sufficiency: no native transport behavior is inferred.
 using System;

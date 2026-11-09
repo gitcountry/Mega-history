@@ -1,4 +1,4 @@
-//◆ Scope:        Records the actual split issuance arguments observed by the Browser Unit's scripted port.
+//◆ Scope: Records the actual split issuance arguments observed by the Browser Unit's scripted port.
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 

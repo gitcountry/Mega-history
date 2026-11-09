@@ -1,4 +1,4 @@
-//◆ Scope:        Checks real later-writer job rebuild, publication and confirmed release of record custody.
+//◆ Scope: Checks real later-writer job rebuild, publication and confirmed release of record custody.
 //◆ Best-known arts: public-composition cooperation test; real append log; crash-consistent later-writer rebuild.
 //◇ Minimal sufficiency: the existing owned record course plus the two public boxes; no substitute record.
 using System;

@@ -1,4 +1,4 @@
-//◆ Scope:        Supplies requests, read answers and producer bindings for closed cases.
+//◆ Scope: Supplies requests, read answers and producer bindings for closed cases.
 using System;
 using System.Security.Cryptography;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

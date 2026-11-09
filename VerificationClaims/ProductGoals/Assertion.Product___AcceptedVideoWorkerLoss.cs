@@ -1,4 +1,4 @@
-//◆ Scope:        Check exact owned worker or host loss, later-owner video recovery and recorded participant facts.
+//◆ Scope: Check exact owned worker or host loss, later-owner video recovery and recorded participant facts.
 //◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
 //◇ Minimal sufficiency: One held open plus one healthy next execution avoid a synthetic worker-crash simulator.
 using System;

@@ -1,4 +1,4 @@
-//◆ Scope:        Compose four actual capture responsibilities and offer pure union plus selective recovery cleanup.
+//◆ Scope: Compose four actual capture responsibilities and offer pure union plus selective recovery cleanup.
 //◆ Best-known arts: composition root; least authority; independent resource lifetimes.
 //◇ Minimal sufficiency: four demonstrated responsibilities; no producer or batch platform.
 using System;

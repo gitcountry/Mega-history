@@ -1,4 +1,4 @@
-//◆ Scope:        Check video completion during an outstanding successor command and held input deletion.
+//◆ Scope: Check video completion during an outstanding successor command and held input deletion.
 //◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
 //◇ Minimal sufficiency: One held real command avoids guessed-phase scheduling pauses.
 using System;

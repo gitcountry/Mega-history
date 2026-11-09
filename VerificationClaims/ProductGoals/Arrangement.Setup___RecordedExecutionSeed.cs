@@ -1,4 +1,4 @@
-//◆ Scope:        Seeds a real Record course through public offers for the shipping review CLI.
+//◆ Scope: Seeds a real Record course through public offers for the shipping review CLI.
 //◆ Best-known arts: public-box composition; owner-driven confirmed close.
 //◇ Minimal sufficiency: one small scenario-specific seed; no internal cross-assembly import or second fixture.
 using System;

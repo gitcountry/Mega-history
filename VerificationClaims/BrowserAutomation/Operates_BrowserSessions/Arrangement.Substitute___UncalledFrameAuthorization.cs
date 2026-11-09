@@ -1,4 +1,4 @@
-//◆ Scope:        Refuses issuance because binding and retiring a frame stream author no browser effect.
+//◆ Scope: Refuses issuance because binding and retiring a frame stream author no browser effect.
 //◆ Best-known arts: strict test double; forbidden-interaction checks.
 //◇ Minimal sufficiency: A refusal exposes accidental effect work without an authorization engine.
 using System;

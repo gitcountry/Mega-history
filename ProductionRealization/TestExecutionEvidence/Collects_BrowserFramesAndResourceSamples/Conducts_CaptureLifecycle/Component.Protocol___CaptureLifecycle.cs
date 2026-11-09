@@ -1,4 +1,4 @@
-//◆ Scope:        Orders source start, stop and join and appends exact windows, stills and capture closure.
+//◆ Scope: Orders source start, stop and join and appends exact windows, stills and capture closure.
 //◆ Best-known arts: imperative shell; interface segregation; durable promise before reclamation.
 //◇ Minimal sufficiency: necessary submissions only; no producer registry, batch or generic queue.
 using System;

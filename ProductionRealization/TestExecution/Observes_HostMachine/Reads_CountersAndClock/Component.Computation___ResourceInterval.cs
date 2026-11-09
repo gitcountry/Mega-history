@@ -1,4 +1,4 @@
-//◆ Scope:        Derives CPU share from one valid interval of cumulative counters.
+//◆ Scope: Derives CPU share from one valid interval of cumulative counters.
 //◆ Best-known arts: pure functions; dimensional analysis.
 //◇ Minimal sufficiency: compares matched snapshots; no averaging cache.
 using System;

@@ -1,4 +1,4 @@
-//◆ Scope:        Wires native handles, registry, acquisition slot and scope cleanup without starting them.
+//◆ Scope: Wires native handles, registry, acquisition slot and scope cleanup without starting them.
 //◆ Best-known arts: composition root; single mutable-state owner.
 //◇ Minimal sufficiency: activities share one registry; no duplicate custody ledger.
 using System;

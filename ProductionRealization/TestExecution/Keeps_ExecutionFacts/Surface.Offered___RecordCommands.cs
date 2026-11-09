@@ -1,4 +1,4 @@
-//◆ Scope:        Record live commands, observations and a caller-proposed terminal in one Commands course.
+//◆ Scope: Record live commands, observations and a caller-proposed terminal in one Commands course.
 //◆ Best-known arts: idempotent append; capability segregation; atomic compare-and-set.
 //◇ Minimal sufficiency: the record latches the first terminal but never duplicates outcome classification.
 using System.Threading;

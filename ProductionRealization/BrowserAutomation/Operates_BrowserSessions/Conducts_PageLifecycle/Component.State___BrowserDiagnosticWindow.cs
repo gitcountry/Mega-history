@@ -1,4 +1,4 @@
-//◆ Scope:        Track bounded HTTP and console diagnostics for their respective owners.
+//◆ Scope: Track bounded HTTP and console diagnostics for their respective owners.
 //◆ Best-known arts: bounded buffers; independent resource budgets.
 //◇ Minimal sufficiency: polling never replenishes quotas; no unbounded event history.
 using System;

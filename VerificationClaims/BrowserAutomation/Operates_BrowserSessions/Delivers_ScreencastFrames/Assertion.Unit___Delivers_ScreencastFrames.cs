@@ -1,4 +1,4 @@
-//◆ Scope:        Check real frame stream, queue and delivery thread through UnitFactory.
+//◆ Scope: Check real frame stream, queue and delivery thread through UnitFactory.
 //◆ Best-known arts: narrow integration testing; controlled time.
 //◇ Minimal sufficiency: A recording sink avoids provider and encoding machinery.
 using System;

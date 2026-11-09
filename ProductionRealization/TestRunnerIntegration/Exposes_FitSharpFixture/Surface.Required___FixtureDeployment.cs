@@ -1,4 +1,4 @@
-//◆ Scope:        Answers the host image this fixture package's own deployment supplies.
+//◆ Scope: Answers the host image this fixture package's own deployment supplies.
 //◆ Best-known arts: least authority; platform adapter behind a port.
 //◇ Minimal sufficiency: one own-location answer; no location input, probing or search path.
 namespace Mega.Automation.RunnerIntegration

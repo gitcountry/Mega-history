@@ -1,4 +1,4 @@
-//◆ Scope:        Composes the actual ownership Protocol/State over a fresh scripted host and manual clock.
+//◆ Scope: Composes the actual ownership Protocol/State over a fresh scripted host and manual clock.
 //◆ Best-known arts: dependency injection; per-case state isolation.
 //◇ Minimal sufficiency: request builders decide nothing for the unit.
 using System;

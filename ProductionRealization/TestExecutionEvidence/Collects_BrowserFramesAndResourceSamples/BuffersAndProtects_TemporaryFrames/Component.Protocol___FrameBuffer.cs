@@ -1,4 +1,4 @@
-//◆ Scope:        Own frame delivery, bounded protection, selection, rolling reclamation and final loss reporting.
+//◆ Scope: Own frame delivery, bounded protection, selection, rolling reclamation and final loss reporting.
 //◆ Best-known arts: single resource owner; atomic promise/charge; two-phase reclaim with I/O outside the lock.
 //◇ Minimal sufficiency: one charged frame per observation; no pin list, payload copy or reclaim activity.
 using System;

@@ -1,4 +1,4 @@
-//◆ Scope:        One controlled Record read port, at the exact depth each Box fact actually needs.
+//◆ Scope: One controlled Record read port, at the exact depth each Box fact actually needs.
 //◆ Best-known arts: single-shot reader double; least authority.
 //◇ Minimal sufficiency: no real Record writer is wired at Box scope; this port answers only what it was told.
 using System;

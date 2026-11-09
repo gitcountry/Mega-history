@@ -1,4 +1,4 @@
-//◆ Scope:        Own capture start, command boundaries, nonblocking source stop and actual bounded retirement.
+//◆ Scope: Own capture start, command boundaries, nonblocking source stop and actual bounded retirement.
 //◆ Best-known arts: explicit lifetime; immutable observed facts; commit before reclamation.
 //◇ Minimal sufficiency: one original uncertain value replaces producer registries, batches and queue platforms.
 using System;

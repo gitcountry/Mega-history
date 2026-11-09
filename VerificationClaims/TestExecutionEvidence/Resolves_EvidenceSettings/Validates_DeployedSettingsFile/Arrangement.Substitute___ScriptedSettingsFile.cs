@@ -1,4 +1,4 @@
-//◆ Scope:        Returns one settings snapshot, records its cut/token and stimulates after the read returns.
+//◆ Scope: Returns one settings snapshot, records its cut/token and stimulates after the read returns.
 //◆ Best-known arts: coherent file-port substitute; post-return fault injection.
 //◇ Minimal sufficiency: no file I/O or deployment simulation.
 using System;

@@ -1,4 +1,4 @@
-//◆ Scope:        Proves a real encode refused over its frozen output ceiling.
+//◆ Scope: Proves a real encode refused over its frozen output ceiling.
 //◆ Best-known arts: real-owner integration; positive phase witnesses.
 //◇ Minimal sufficiency: one Record-derived job and a frozen ceiling isolate late native size refusal.
 using System.Collections.Immutable;

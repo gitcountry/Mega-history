@@ -1,4 +1,4 @@
-//◆ Scope:        Decide measured CPU and disk admission and own the exact encoder exclusion.
+//◆ Scope: Decide measured CPU and disk admission and own the exact encoder exclusion.
 //◆ Best-known arts: measured resource admission; explicit native exclusion; pause distinct from completion.
 //◇ Minimal sufficiency: one actual encoder slot and frozen output-byte cap replace queue or memory-estimate platforms.
 using System.Threading;

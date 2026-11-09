@@ -1,4 +1,4 @@
-//◆ Scope:        Constructs private-host launch from exact process-control and observation capabilities.
+//◆ Scope: Constructs private-host launch from exact process-control and observation capabilities.
 //◆ Best-known arts: composition root; least authority.
 //◇ Minimal sufficiency: existing process owner is reused; no second native launcher.
 using System;

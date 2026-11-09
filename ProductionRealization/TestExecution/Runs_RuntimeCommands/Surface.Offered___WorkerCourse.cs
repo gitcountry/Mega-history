@@ -1,4 +1,4 @@
-//◆ Scope:        Drains this process's owed background work under its frozen idle terms.
+//◆ Scope: Drains this process's owed background work under its frozen idle terms.
 //◆ Best-known arts: caller-owned pacing; explicit idle decision.
 //◇ Minimal sufficiency: one bounded loop over the existing dispatcher replaces a resident worker service.
 namespace Mega.TestExecution.Runs_RuntimeCommands

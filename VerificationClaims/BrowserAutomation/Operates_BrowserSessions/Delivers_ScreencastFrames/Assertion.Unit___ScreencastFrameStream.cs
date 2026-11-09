@@ -1,4 +1,4 @@
-//◆ Scope:        Check frame-stream binding, start refusal and nonblocking retirement progress.
+//◆ Scope: Check frame-stream binding, start refusal and nonblocking retirement progress.
 //◆ Best-known arts: state-transition testing; controlled logical time.
 //◇ Minimal sufficiency: Real queue state and scripted delivery isolate protocol behavior.
 using System;

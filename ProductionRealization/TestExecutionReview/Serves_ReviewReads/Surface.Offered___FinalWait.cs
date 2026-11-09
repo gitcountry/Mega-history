@@ -1,4 +1,4 @@
-//◆ Scope:        Wait for explicit executions under one original budget without starting recovery or evidence work.
+//◆ Scope: Wait for explicit executions under one original budget without starting recovery or evidence work.
 //◆ Best-known arts: bounded polling; separation of observation and mutation.
 //◇ Minimal sufficiency: readiness determines the four documented exits; no monitor service is introduced.
 using System.Threading;

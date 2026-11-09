@@ -1,4 +1,4 @@
-//◆ Scope:        Binds the box's own Wait offer to each final-wait exit over a real, actually selected readiness.
+//◆ Scope: Binds the box's own Wait offer to each final-wait exit over a real, actually selected readiness.
 //◆ Best-known arts: controlled logical time; state-transition testing.
 //◇ Minimal sufficiency: One original budget needs no recovery dispatch or monitor service.
 using System;

@@ -1,4 +1,4 @@
-//◆ Scope:        Checks exact execution occurrence lookup and honest traversal coverage.
+//◆ Scope: Checks exact execution occurrence lookup and honest traversal coverage.
 //◆ Best-known arts: keyset pagination testing; failure partition testing.
 //◇ Minimal sufficiency: Ordinary folders and activation facts need no test-name registry.
 using System;

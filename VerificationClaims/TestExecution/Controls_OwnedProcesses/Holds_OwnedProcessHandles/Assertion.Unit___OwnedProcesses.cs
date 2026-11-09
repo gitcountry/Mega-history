@@ -1,4 +1,4 @@
-//◆ Scope:        Checks ownership order over inert pins and a manually delivered clock.
+//◆ Scope: Checks ownership order over inert pins and a manually delivered clock.
 //◆ Best-known arts: deterministic state-transition tests; explicit event delivery.
 //◇ Minimal sufficiency: no OS claim; time and timer callbacks move only by case action.
 using System;

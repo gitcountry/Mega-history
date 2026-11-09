@@ -1,4 +1,4 @@
-//◆ Scope:        Provides case-local time and deliberate timer delivery independent of host speed.
+//◆ Scope: Provides case-local time and deliberate timer delivery independent of host speed.
 //◆ Best-known arts: injected time; deterministic callback delivery; explicit resource lifetime.
 //◇ Minimal sufficiency: the pinned TimeProvider abstraction already models this; no scheduler library is added.
 using System;

@@ -1,4 +1,4 @@
-//◆ Scope:        Calibrates held file opens, no-open silence and refused oplock acquisition.
+//◆ Scope: Calibrates held file opens, no-open silence and refused oplock acquisition.
 //◆ Best-known arts: positive and negative calibration; bounded real-effect tests.
 //◇ Minimal sufficiency: One owned file and explicit threads avoid machine-wide blocking.
 using System;

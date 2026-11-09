@@ -1,4 +1,4 @@
-//◆ Scope:        Perform browser operations and report their observations.
+//◆ Scope: Perform browser operations and report their observations.
 //◆ Best-known arts: at-most-once per issued attempt; command/query distinction.
 //◇ Minimal sufficiency: one issuance port prevents unproved replay without browser-owned execution policy.
 using System.Threading;

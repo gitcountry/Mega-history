@@ -1,4 +1,4 @@
-//◆ Scope:        Check the predecode bound, framework decode and dimensions read from selected bytes.
+//◆ Scope: Check the predecode bound, framework decode and dimensions read from selected bytes.
 //◆ Best-known arts: boundary-value testing; equivalence partitioning over the RFC 4648 grammar.
 //◇ Minimal sufficiency: the pure sample owner needs no queue, activity or provider to be decided.
 using System;

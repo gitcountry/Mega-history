@@ -1,4 +1,4 @@
-//◆ Scope:        Checks one original-cut settings read, typed failure classification and elapsed-first answers.
+//◆ Scope: Checks one original-cut settings read, typed failure classification and elapsed-first answers.
 //◆ Best-known arts: controlled-time protocol tests; scripted file port.
 //◇ Minimal sufficiency: no filesystem behavior is inferred from scripted snapshots.
 using System;

@@ -1,4 +1,4 @@
-//◆ Scope:        Constructs the shared runner gate and each fixture's separate endpoint resources.
+//◆ Scope: Constructs the shared runner gate and each fixture's separate endpoint resources.
 //◆ Best-known arts: composition root; explicit lifetime scoping.
 //◇ Minimal sufficiency: gate shared by runner, channel owned by fixture; no global connection pool.
 using System;

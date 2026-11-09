@@ -126,12 +126,12 @@ One rule covers every authored C# source: production, tests, TestFacilities and 
 - **Header applicability.** Every authored Component (all six kinds), Wiring.Composition, Surface.Offered/Required, Assertion (all seven scopes), Arrangement.Setup/Substitute and C# tooling source in ArchitectureChecks starts with exactly these three comment lines before its first code or directive:
 
   ```csharp
-  //◆ Scope:        <one-line purpose>
+  //◆ Scope: <one-line purpose>
   //◆ Best-known arts: <an established approach that actually applies>
   //◇ Minimal sufficiency: <the simpler alternative or unnecessary generalization omitted>
   ```
 
-  Blank lines do not permit an extra leading comment. Passive Value.Data and Arrangement.TestData use one purpose line; behavior belongs in the proper role rather than in an exempt data file. Generated/vendor sources, inert specimens, configuration and documentation do not receive engineering headers; descriptive comments in inert C# specimens retain the existing symbol grammar. Authored non-C# tooling follows equivalent concise meaning in its own syntax through review, without another parser.
+  Use one space after each header label. Blank lines do not permit an extra leading comment. Passive Value.Data and Arrangement.TestData use one purpose line; behavior belongs in the proper role rather than in an exempt data file. Generated/vendor sources, inert specimens, configuration and documentation do not receive engineering headers; descriptive comments in inert C# specimens retain the existing symbol grammar. Authored non-C# tooling follows equivalent concise meaning in its own syntax through review, without another parser.
 
   Each applicable file states its actual local engineering basis and minimality reason. A bare group reference or boilerplate conformity claim is insufficient; [Engineering basis and minimal sufficiency](BUILD-PLAYBOOK.md#engineering-basis-and-minimal-sufficiency) supplies common rationale rather than repeated tutorials. Never repeat the path, kind, type list or dependency inventory. A test header names its actual proof scope; an owed skeleton states intended design, never completed conformity. Existing member-level guarantees still have one canonical home and are not deleted merely because a header names a pattern.
 - **Admission.** Every comment earns its place only if it is:

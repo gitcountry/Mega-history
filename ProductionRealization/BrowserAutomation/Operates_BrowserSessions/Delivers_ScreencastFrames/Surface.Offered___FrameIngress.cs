@@ -1,4 +1,4 @@
-//◆ Scope:        Admit bounded screencast frames at one cadence and disclose typed loss.
+//◆ Scope: Admit bounded screencast frames at one cadence and disclose typed loss.
 //◆ Best-known arts: bounded admission; latest-sample selection; ownership transfer.
 //◇ Minimal sufficiency: one ingress queue never reports dropped frames as captured.
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames

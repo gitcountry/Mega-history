@@ -1,4 +1,4 @@
-//◆ Scope:        Checks the real driver nonce barrier and independently confirmed owned cleanup.
+//◆ Scope: Checks the real driver nonce barrier and independently confirmed owned cleanup.
 //◆ Best-known arts: positive rendezvous; adversarial control.
 //◇ Minimal sufficiency: One marker barrier avoids guessed scheduling pauses.
 using System;

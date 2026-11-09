@@ -1,4 +1,4 @@
-//◆ Scope:        Authenticate a chained frame and distinguish complete, clean end, torn tail and damage.
+//◆ Scope: Authenticate a chained frame and distinguish complete, clean end, torn tail and damage.
 //◆ Best-known arts: length-framed append records; hash-chained log authentication; forward-only decoding.
 //◇ Minimal sufficiency: one fixed head and trailing chain digest, one format for both streams, no index or sidecar.
 using System;

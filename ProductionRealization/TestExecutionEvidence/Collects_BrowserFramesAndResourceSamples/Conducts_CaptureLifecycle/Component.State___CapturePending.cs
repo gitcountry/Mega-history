@@ -1,4 +1,4 @@
-//◆ Scope:        Prioritizes required pending windows and stills through short state-only decisions.
+//◆ Scope: Prioritizes required pending windows and stills through short state-only decisions.
 //◆ Best-known arts: bounded backpressure; explicit priority; short critical sections.
 //◇ Minimal sufficiency: no sample queue, Record I/O or collaborator call occurs under this State owner.
 using System.Collections.Generic;

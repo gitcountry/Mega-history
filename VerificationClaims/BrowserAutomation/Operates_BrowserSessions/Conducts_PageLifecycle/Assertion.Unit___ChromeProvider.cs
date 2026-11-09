@@ -1,4 +1,4 @@
-//◆ Scope:        Check ChromeProvider with pinned Chrome149 under an owned native test Job.
+//◆ Scope: Check ChromeProvider with pinned Chrome149 under an owned native test Job.
 //◆ Best-known arts: real-provider testing; exact resource ownership.
 //◇ Minimal sufficiency: Mechanism evidence does not claim B1 Pair, Box or shipping behavior.
 using System;

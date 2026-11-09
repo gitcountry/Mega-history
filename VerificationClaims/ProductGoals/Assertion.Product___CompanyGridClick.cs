@@ -1,4 +1,4 @@
-//◆ Scope:        Proves the one numeric I2 grid-click signature through stock Slim, real Chrome, and the DOM oracle.
+//◆ Scope: Proves the one numeric I2 grid-click signature through stock Slim, real Chrome, and the DOM oracle.
 //◆ Best-known arts: real producer-consumer testing; independent application success and failure oracles.
 //◇ Minimal sufficiency: one local grid page and the existing owned stock-runner mechanics.
 using System;

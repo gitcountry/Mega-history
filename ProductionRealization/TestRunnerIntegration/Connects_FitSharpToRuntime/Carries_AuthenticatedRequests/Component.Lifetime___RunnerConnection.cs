@@ -1,4 +1,4 @@
-//◆ Scope:        Owns the connection's reader, single dispatch, reply writer and their join.
+//◆ Scope: Owns the connection's reader, single dispatch, reply writer and their join.
 //◆ Best-known arts: structured concurrency; bounded queues.
 //◇ Minimal sufficiency: one accepted connection; no worker per request.
 using System;

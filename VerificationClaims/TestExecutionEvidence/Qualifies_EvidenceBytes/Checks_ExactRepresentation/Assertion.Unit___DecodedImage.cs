@@ -1,4 +1,4 @@
-//◆ Scope:        Checks real JPEG and PNG decoding, held-slot custody and decoder retirement.
+//◆ Scope: Checks real JPEG and PNG decoding, held-slot custody and decoder retirement.
 //◆ Best-known arts: native integration tests; calibrated timing with explicit limits.
 //◇ Minimal sufficiency: Unfinished/Busy/Owed are observed; native in-flight timing is not inferred.
 using System;

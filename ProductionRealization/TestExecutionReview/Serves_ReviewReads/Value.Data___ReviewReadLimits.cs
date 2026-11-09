@@ -1,4 +1,4 @@
-//◆ Scope:        Configured read concurrency, source page and output bounds without logical object-size charging.
+//◆ Scope: Configured read concurrency, source page and output bounds without logical object-size charging.
 
 namespace Mega.TestExecutionReview.Serves_ReviewReads
 {

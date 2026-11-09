@@ -1,4 +1,4 @@
-//◆ Scope:        Retain boundary losses once in merge order with closing context.
+//◆ Scope: Retain boundary losses once in merge order with closing context.
 //◆ Best-known arts: event identity; monotonic state transitions.
 //◇ Minimal sufficiency: one local loss ledger; no external monitoring service.
 using System;

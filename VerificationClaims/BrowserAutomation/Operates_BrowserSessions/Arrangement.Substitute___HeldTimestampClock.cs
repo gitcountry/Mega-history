@@ -1,4 +1,4 @@
-//◆ Scope:        Hold one elapsed-time read so retirement can precede stream binding.
+//◆ Scope: Hold one elapsed-time read so retirement can precede stream binding.
 //◆ Best-known arts: deterministic rendezvous; controlled time.
 //◇ Minimal sufficiency: One held reading avoids sleep-based race selection.
 using System;

@@ -1,4 +1,4 @@
-//◆ Scope:        Construct byte, native image and pure framing qualification.
+//◆ Scope: Construct byte, native image and pure framing qualification.
 //◆ Best-known arts: explicit composition; dependency inversion.
 //◇ Minimal sufficiency: reuse one pure format rule without another decoder or framework.
 using System;

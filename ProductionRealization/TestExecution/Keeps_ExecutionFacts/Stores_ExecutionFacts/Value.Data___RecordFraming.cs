@@ -1,4 +1,4 @@
-//◆ Scope:        Private frame extents, authentication outcomes and decoded payload answers of the two record streams.
+//◆ Scope: Private frame extents, authentication outcomes and decoded payload answers of the two record streams.
 using System.Collections.Immutable;
 
 namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts

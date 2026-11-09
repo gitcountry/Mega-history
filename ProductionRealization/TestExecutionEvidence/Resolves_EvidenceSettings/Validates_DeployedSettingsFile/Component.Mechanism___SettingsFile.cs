@@ -1,4 +1,4 @@
-//◆ Scope:        Reads one bounded, replacement-safe snapshot of deployed settings.
+//◆ Scope: Reads one bounded, replacement-safe snapshot of deployed settings.
 //◆ Best-known arts: snapshot isolation; bounded streaming; owned handles.
 //◇ Minimal sufficiency: one handle holds a version; no settings cache.
 using System;

@@ -1,4 +1,4 @@
-//◆ Scope:        Scripts one record course protocol: construction, its Open and Close answers, and what was asked.
+//◆ Scope: Scripts one record course protocol: construction, its Open and Close answers, and what was asked.
 //◆ Best-known arts: test double for one collaborator protocol; scripted outcome per instance.
 //◇ Minimal sufficiency: counts and scripted answers only; it holds no file and proves no native custody.
 using System;

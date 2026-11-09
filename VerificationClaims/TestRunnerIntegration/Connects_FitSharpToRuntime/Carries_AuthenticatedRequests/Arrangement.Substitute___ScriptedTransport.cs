@@ -1,4 +1,4 @@
-//◆ Scope:        Queues transport answers, holds selected operations and records every call.
+//◆ Scope: Queues transport answers, holds selected operations and records every call.
 //◆ Best-known arts: coherent transport test double; explicit interleavings.
 //◇ Minimal sufficiency: no native pipe or authentication effects.
 using System;

@@ -1,4 +1,4 @@
-//◆ Scope:        Carries observed progress and foreground release without claiming media completion.
+//◆ Scope: Carries observed progress and foreground release without claiming media completion.
 namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
     internal sealed class LifecycleAdvanceAnswer

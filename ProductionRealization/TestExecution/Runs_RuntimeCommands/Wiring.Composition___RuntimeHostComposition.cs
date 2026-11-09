@@ -1,4 +1,4 @@
-//◆ Scope:        Constructs each runtime mode's reachable capabilities and retirement owners.
+//◆ Scope: Constructs each runtime mode's reachable capabilities and retirement owners.
 //◆ Best-known arts: composition root; least authority; explicit resource ownership.
 //◇ Minimal sufficiency: read roots receive no writer, encoder, qualification or process-control capability.
 using System;

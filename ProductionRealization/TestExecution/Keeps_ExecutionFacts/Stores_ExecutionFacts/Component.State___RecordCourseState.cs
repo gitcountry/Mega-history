@@ -1,4 +1,4 @@
-//◆ Scope:        Admit one operation per stream and retain its accepted state and first terminal.
+//◆ Scope: Admit one operation per stream and retain its accepted state and first terminal.
 //◆ Best-known arts: explicit state transitions; separation of independent consistency courses.
 //◇ Minimal sufficiency: per-stream slots, one latch and one owed-set gate replace epochs and fact residency.
 using System.Collections.Generic;

@@ -1,4 +1,4 @@
-//◆ Scope:        Carry promised capture, resources, merged jobs and qualified output facts.
+//◆ Scope: Carry promised capture, resources, merged jobs and qualified output facts.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;

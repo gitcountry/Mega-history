@@ -1,4 +1,4 @@
-//◆ Scope:        The frozen validated evidence policy and its finite capture, codec and admission terms.
+//◆ Scope: The frozen validated evidence policy and its finite capture, codec and admission terms.
 using System;
 using System.Collections.Immutable;
 

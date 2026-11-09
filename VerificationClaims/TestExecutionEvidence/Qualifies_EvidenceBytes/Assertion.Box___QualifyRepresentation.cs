@@ -1,4 +1,4 @@
-//◆ Scope:        Checks public qualification and retirement with real candidate files and the platform decoder.
+//◆ Scope: Checks public qualification and retirement with real candidate files and the platform decoder.
 //◆ Best-known arts: public-contract integration tests.
 //◇ Minimal sufficiency: owned candidate files and injected clock; no private-unit shortcut.
 using System;

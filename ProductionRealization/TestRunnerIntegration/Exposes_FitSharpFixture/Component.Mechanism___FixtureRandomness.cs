@@ -1,4 +1,4 @@
-//◆ Scope:        Draws fresh invocation labels and launch secrets from platform randomness.
+//◆ Scope: Draws fresh invocation labels and launch secrets from platform randomness.
 //◆ Best-known arts: cryptographic randomness; per-launch capability.
 //◇ Minimal sufficiency: one random source for both needs; no persistent secret or identity service.
 using System;

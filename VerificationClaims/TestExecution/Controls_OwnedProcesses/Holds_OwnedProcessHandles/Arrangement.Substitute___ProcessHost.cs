@@ -1,4 +1,4 @@
-//◆ Scope:        Scripts the unit's native port with inert pins and ordered cut/token/thread observations.
+//◆ Scope: Scripts the unit's native port with inert pins and ordered cut/token/thread observations.
 //◆ Best-known arts: coherent test double; snapshot observation.
 //◇ Minimal sufficiency: proves ownership order, never OS-handle behavior.
 using System;

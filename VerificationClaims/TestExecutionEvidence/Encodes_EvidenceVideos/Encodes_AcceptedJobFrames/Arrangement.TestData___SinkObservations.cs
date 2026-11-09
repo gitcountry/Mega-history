@@ -1,4 +1,4 @@
-//◆ Scope:        Supplies literal duration tables observed from this host's actual Media Foundation sink.
+//◆ Scope: Supplies literal duration tables observed from this host's actual Media Foundation sink.
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
     //◇ Assumption:

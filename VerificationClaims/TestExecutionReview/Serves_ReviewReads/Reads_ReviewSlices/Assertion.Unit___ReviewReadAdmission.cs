@@ -1,4 +1,4 @@
-//◆ Scope:        Check review metadata bounds, continuation, derived rows and reader custody.
+//◆ Scope: Check review metadata bounds, continuation, derived rows and reader custody.
 //◆ Best-known arts: boundary-value testing; explicit resource lifetime.
 //◇ Minimal sufficiency: Output page size cannot replace a bound on the actual retained metadata fold.
 using System;

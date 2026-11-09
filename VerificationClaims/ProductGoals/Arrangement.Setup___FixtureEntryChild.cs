@@ -1,4 +1,4 @@
-//◆ Scope:        Dispatches the test executable to its one explicit neutral or GIGA course mode.
+//◆ Scope: Dispatches the test executable to its one explicit neutral or GIGA course mode.
 //◆ Best-known arts: explicit protocol dispatch; failure propagation.
 //◇ Minimal sufficiency: One child entry replaces extra per-course executables.
 using System;

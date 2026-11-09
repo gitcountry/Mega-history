@@ -1,4 +1,4 @@
-//◆ Scope:        Declare owed public BrowserEffects cases.
+//◆ Scope: Declare owed public BrowserEffects cases.
 //◆ Best-known arts: public-interface testing; explicit incomplete coverage.
 //◇ Minimal sufficiency: Names record intent without a fabricated passing assertion.
 

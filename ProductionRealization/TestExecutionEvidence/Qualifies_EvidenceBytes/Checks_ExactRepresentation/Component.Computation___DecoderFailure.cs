@@ -1,4 +1,4 @@
-//◆ Scope:        Distinguishes definite malformed bytes from unestablished platform decode failures.
+//◆ Scope: Distinguishes definite malformed bytes from unestablished platform decode failures.
 //◆ Best-known arts: explicit uncertainty; pure classification.
 //◇ Minimal sufficiency: known decoder statuses only; exceptions never prove bad data.
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation

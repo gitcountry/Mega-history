@@ -1,4 +1,4 @@
-//◆ Scope:        Supplies ordered decoder and retirement facts, records inputs and stimulates after decode returns.
+//◆ Scope: Supplies ordered decoder and retirement facts, records inputs and stimulates after decode returns.
 //◆ Best-known arts: coherent decoder-port substitute.
 //◇ Minimal sufficiency: no platform decode is claimed.
 using System;

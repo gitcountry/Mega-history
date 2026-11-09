@@ -1,4 +1,4 @@
-//◆ Scope:        Bounded source-bound review selection and the five semantic row groups.
+//◆ Scope: Bounded source-bound review selection and the five semantic row groups.
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;

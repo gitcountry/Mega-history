@@ -1,4 +1,4 @@
-//◆ Scope:        Own operation cancellation through actual callback and resource join.
+//◆ Scope: Own operation cancellation through actual callback and resource join.
 //◆ Best-known arts: structured concurrency; explicit resource lifetime.
 //◇ Minimal sufficiency: retains acting callbacks until join; no detached cancellation task.
 using System;

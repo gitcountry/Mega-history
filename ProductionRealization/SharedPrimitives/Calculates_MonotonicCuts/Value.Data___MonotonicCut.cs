@@ -1,4 +1,4 @@
-//◆ Scope:        One operation's absolute elapsed-time cut, as a product-neutral value.
+//◆ Scope: One operation's absolute elapsed-time cut, as a product-neutral value.
 using System;
 
 namespace Mega.SharedPrimitives.Calculates_MonotonicCuts

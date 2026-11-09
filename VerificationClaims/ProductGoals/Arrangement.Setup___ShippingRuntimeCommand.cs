@@ -1,4 +1,4 @@
-//◆ Scope:        Owns real shipping-command calls, isolated roots and preserved primary/cleanup failures.
+//◆ Scope: Owns real shipping-command calls, isolated roots and preserved primary/cleanup failures.
 //◆ Best-known arts: exclusive resource acquisition; exception-safe cleanup.
 //◇ Minimal sufficiency: One owned invocation needs no product-private composition.
 using System;

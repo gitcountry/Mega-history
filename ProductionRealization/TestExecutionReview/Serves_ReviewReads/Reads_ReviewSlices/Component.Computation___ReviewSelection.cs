@@ -1,4 +1,4 @@
-//◆ Scope:        Apply source-bound continuation and filter meaning to recorded metadata.
+//◆ Scope: Apply source-bound continuation and filter meaning to recorded metadata.
 //◆ Best-known arts: pure transformations; immutable selection identity.
 //◇ Minimal sufficiency: one exact selector, not a query language or reusable cursor framework.
 using System;

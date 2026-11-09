@@ -1,4 +1,4 @@
-//◆ Scope:        Compose real PageLifecycle and OutstandingOperations with scripted ports and held calls.
+//◆ Scope: Compose real PageLifecycle and OutstandingOperations with scripted ports and held calls.
 //◆ Best-known arts: test scope isolation; bounded owned concurrency.
 //◇ Minimal sufficiency: One controlled clock supports Unit claims, never Box or Pair proof.
 using System;

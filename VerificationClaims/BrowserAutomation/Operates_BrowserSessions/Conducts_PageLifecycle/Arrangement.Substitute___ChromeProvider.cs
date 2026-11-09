@@ -1,4 +1,4 @@
-//◆ Scope:        Log scripted provider/page calls and hold selected answers for Unit cases.
+//◆ Scope: Log scripted provider/page calls and hold selected answers for Unit cases.
 //◆ Best-known arts: scripted test double; ordered interaction testing.
 //◇ Minimal sufficiency: No provider or Pair behavior is inferred from the script.
 using System;

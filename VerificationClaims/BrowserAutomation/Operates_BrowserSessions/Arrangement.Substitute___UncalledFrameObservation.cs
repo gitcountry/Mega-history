@@ -1,4 +1,4 @@
-//◆ Scope:        Refuses host reads in frame-binding-only Box cases; no page or native observation.
+//◆ Scope: Refuses host reads in frame-binding-only Box cases; no page or native observation.
 //◆ Best-known arts: strict test double; forbidden-interaction checks.
 //◇ Minimal sufficiency: A refusal avoids an unrelated host observation fixture.
 using System;

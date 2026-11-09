@@ -1,4 +1,4 @@
-//◆ Scope:        Write flushed contained JPEG files and remove only proven unpromised temporary files.
+//◆ Scope: Write flushed contained JPEG files and remove only proven unpromised temporary files.
 //◆ Best-known arts: flush before promise; exact content binding; explicit native custody.
 //◇ Minimal sufficiency: ordinary per-execution files replace persistent candidate or deletion ledgers.
 using System;

@@ -1,4 +1,4 @@
-//◆ Scope:        Carry owned-leaf cleanup facts without physical paths or profile content.
+//◆ Scope: Carry owned-leaf cleanup facts without physical paths or profile content.
 namespace Mega.BrowserAutomation.Operates_BrowserSessions
 {
     public enum BrowserProfileCleanupStatus { Pending, Removed, AlreadyAbsent, Retained }

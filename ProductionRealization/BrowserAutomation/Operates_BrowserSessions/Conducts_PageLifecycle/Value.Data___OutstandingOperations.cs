@@ -1,4 +1,4 @@
-//◆ Scope:        Carry operation admission, stop-request and finish observations.
+//◆ Scope: Carry operation admission, stop-request and finish observations.
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
     internal enum OperationRegistrationStatus { Registered, Busy, Closed, Foreign, Invalid, Unavailable, Expired, Cancelled }

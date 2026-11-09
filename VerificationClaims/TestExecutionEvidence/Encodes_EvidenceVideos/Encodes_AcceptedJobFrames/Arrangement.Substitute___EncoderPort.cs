@@ -1,4 +1,4 @@
-//◆ Scope:        Script this unit's encoder and issued session, recording the exact arguments they receive.
+//◆ Scope: Script this unit's encoder and issued session, recording the exact arguments they receive.
 //◆ Best-known arts: scripted collaborator protocol; recorded actual arguments; refusing unscripted members.
 //◇ Minimal sufficiency: only the decode-back and retirement protocol its consumers reach; no media claim.
 using System;

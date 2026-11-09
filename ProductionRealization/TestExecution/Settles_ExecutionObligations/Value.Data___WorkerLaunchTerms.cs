@@ -1,4 +1,4 @@
-//◆ Scope:        The same-build worker mode and one independent launch budget; no census-only fallback.
+//◆ Scope: The same-build worker mode and one independent launch budget; no census-only fallback.
 using System;
 namespace Mega.TestExecution.Settles_ExecutionObligations
 {

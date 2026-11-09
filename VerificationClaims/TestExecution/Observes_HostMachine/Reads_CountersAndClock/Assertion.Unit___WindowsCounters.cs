@@ -1,4 +1,4 @@
-//◆ Scope:        Checks exact-process standing, least rights, counters and cut checks on Windows.
+//◆ Scope: Checks exact-process standing, least rights, counters and cut checks on Windows.
 //◆ Best-known arts: real-OS integration tests; controlled-cut boundary cases.
 //◇ Minimal sufficiency: native facts remain real; only selected clock readings are controlled.
 using System;

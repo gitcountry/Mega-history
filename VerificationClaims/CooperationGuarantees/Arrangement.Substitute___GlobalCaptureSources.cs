@@ -1,4 +1,4 @@
-//◆ Scope:        Supplies controlled external Capture ports for global boundary attribution.
+//◆ Scope: Supplies controlled external Capture ports for global boundary attribution.
 //◆ Best-known arts: least authority; truthful unavailable reading; no foreign Composition factory.
 //◇ Minimal sufficiency: one working frame stream; two truthfully answering ports; one structurally unreachable.
 using System;

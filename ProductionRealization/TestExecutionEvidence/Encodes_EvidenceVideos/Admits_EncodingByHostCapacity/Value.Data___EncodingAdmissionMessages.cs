@@ -1,4 +1,4 @@
-//◆ Scope:        Encoding admission decisions and encoder exclusion answers.
+//◆ Scope: Encoding admission decisions and encoder exclusion answers.
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHostCapacity
 {
     public enum AdmissionDecisionKind { Start, Continue, Pause, Defer }

@@ -1,4 +1,4 @@
-//◆ Scope:        Live-release, background reconciliation and worker-launch observations without grants or catalogs.
+//◆ Scope: Live-release, background reconciliation and worker-launch observations without grants or catalogs.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

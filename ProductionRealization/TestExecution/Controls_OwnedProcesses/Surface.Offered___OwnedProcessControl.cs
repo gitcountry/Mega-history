@@ -1,4 +1,4 @@
-//◆ Scope:        Controls exact owned process identities through acquisition and retirement.
+//◆ Scope: Controls exact owned process identities through acquisition and retirement.
 //◆ Best-known arts: capability security; exact resource ownership.
 //◇ Minimal sufficiency: pinned identities only; no executable-name cleanup.
 using System.Threading;

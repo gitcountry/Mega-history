@@ -1,4 +1,4 @@
-//◆ Scope:        Composes the public observation box on this process's real clock.
+//◆ Scope: Composes the public observation box on this process's real clock.
 //◆ Best-known arts: composition-root testing.
 //◇ Minimal sufficiency: the box owns no live resource requiring teardown.
 using System;

@@ -1,4 +1,4 @@
-//◆ Scope:        Checks clock-driven retry waits, cut limits and prompt refusal of lapse/withdrawal.
+//◆ Scope: Checks clock-driven retry waits, cut limits and prompt refusal of lapse/withdrawal.
 //◆ Best-known arts: deterministic FakeTimeProvider tests.
 //◇ Minimal sufficiency: one bounded wait mechanism; no real sleep-based oracle.
 using System;

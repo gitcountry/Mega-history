@@ -1,4 +1,4 @@
-//◆ Scope:        Checks --mega-review views, paging, corrupt sources and bounded output.
+//◆ Scope: Checks --mega-review views, paging, corrupt sources and bounded output.
 //◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
 //◇ Minimal sufficiency: One exact selected source pair avoids cached republished bundles.
 using System;

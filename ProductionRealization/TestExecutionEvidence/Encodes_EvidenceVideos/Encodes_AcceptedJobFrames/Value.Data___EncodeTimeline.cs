@@ -1,4 +1,4 @@
-//◆ Scope:        Represented frame intervals of an encode and the timeline comparison verdict.
+//◆ Scope: Represented frame intervals of an encode and the timeline comparison verdict.
 using System.Collections.Immutable;
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {

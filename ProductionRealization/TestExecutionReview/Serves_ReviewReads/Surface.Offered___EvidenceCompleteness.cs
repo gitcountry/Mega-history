@@ -1,4 +1,4 @@
-//◆ Scope:        Assess promised evidence coverage from compact accepted facts and the frozen policy.
+//◆ Scope: Assess promised evidence coverage from compact accepted facts and the frozen policy.
 //◆ Best-known arts: functional core; single policy owner; interface segregation.
 //◇ Minimal sufficiency: Worker and Review share one calculation with no source I/O or finalization prerequisite.
 

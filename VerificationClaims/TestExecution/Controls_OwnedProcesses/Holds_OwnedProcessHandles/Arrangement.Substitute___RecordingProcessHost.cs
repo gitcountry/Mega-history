@@ -1,4 +1,4 @@
-//◆ Scope:        Forwards real host calls unchanged and records effects, pins and post-return stimuli.
+//◆ Scope: Forwards real host calls unchanged and records effects, pins and post-return stimuli.
 //◆ Best-known arts: observational decorator; thread-safe recording.
 //◇ Minimal sufficiency: decides nothing; the real host retains every native outcome.
 using System;

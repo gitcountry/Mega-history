@@ -1,4 +1,4 @@
-//◆ Scope:        Checks that a missed actual child cannot prove complete observation or no replay.
+//◆ Scope: Checks that a missed actual child cannot prove complete observation or no replay.
 //◆ Best-known arts: adversarial native control; explicit observation completeness.
 //◇ Minimal sufficiency: One owned command child challenges the observer without a Mega workflow.
 using System;

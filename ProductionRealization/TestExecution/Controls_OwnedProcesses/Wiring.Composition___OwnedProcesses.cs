@@ -1,4 +1,4 @@
-//◆ Scope:        Composes exact process custody and the one configured independent launch.
+//◆ Scope: Composes exact process custody and the one configured independent launch.
 //◆ Best-known arts: composition root; single resource ownership.
 //◇ Minimal sufficiency: one shared ledger and native owner; no process-control service.
 using System;

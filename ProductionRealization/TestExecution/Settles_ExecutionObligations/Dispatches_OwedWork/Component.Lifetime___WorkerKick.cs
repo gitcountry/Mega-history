@@ -1,4 +1,4 @@
-//◆ Scope:        Own one nonblocking independent worker launch attempt through its actual native retirement.
+//◆ Scope: Own one nonblocking independent worker launch attempt through its actual native retirement.
 //◆ Best-known arts: explicit activity ownership; bounded launch; control separate from background completion.
 //◇ Minimal sufficiency: no waiter thread follows the worker to job completion and no permanent wake service is added.
 using System;

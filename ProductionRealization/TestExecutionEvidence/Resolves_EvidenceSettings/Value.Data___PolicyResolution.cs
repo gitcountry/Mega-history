@@ -1,4 +1,4 @@
-//◆ Scope:        Request and closed answer of the one resolution.
+//◆ Scope: Request and closed answer of the one resolution.
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings

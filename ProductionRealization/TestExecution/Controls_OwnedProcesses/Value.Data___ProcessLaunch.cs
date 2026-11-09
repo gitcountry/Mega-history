@@ -1,4 +1,4 @@
-//◆ Scope:        Immutable launch, adoption and native ownership observations; no raw stream escapes.
+//◆ Scope: Immutable launch, adoption and native ownership observations; no raw stream escapes.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

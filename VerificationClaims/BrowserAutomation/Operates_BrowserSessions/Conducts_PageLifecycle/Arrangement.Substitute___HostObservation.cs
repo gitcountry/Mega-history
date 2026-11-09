@@ -1,4 +1,4 @@
-//◆ Scope:        Supply controlled clock readings, read failures and scripted process standings.
+//◆ Scope: Supply controlled clock readings, read failures and scripted process standings.
 //◆ Best-known arts: scripted test double; failure partition testing.
 //◇ Minimal sufficiency: No host collector is needed for these Unit decisions.
 using System;

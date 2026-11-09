@@ -1,4 +1,4 @@
-//◆ Scope:        Carries prepared command meaning and unresolved line-fact standing.
+//◆ Scope: Carries prepared command meaning and unresolved line-fact standing.
 using Mega.TestExecution.Keeps_ExecutionFacts;
 
 

@@ -1,4 +1,4 @@
-//◆ Scope:        Own directory enumeration and every late native enumeration handle.
+//◆ Scope: Own directory enumeration and every late native enumeration handle.
 //◆ Best-known arts: resource ownership; bounded native admission.
 //◇ Minimal sufficiency: one read-only filesystem port; no activation codec, folder repair or metadata database.
 using System;

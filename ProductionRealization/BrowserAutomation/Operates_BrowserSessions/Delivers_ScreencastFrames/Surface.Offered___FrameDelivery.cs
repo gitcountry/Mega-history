@@ -1,4 +1,4 @@
-//◆ Scope:        Own bounded delivery from browser ingress to the selected sink.
+//◆ Scope: Own bounded delivery from browser ingress to the selected sink.
 //◆ Best-known arts: bounded producer/consumer flow; structured lifetime.
 //◇ Minimal sufficiency: one delivery activity needs no event framework.
 

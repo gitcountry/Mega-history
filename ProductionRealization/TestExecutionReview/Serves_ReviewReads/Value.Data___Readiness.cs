@@ -1,4 +1,4 @@
-//◆ Scope:        Readiness from recorded source, terminal, work and publication facts, separate from runner verdict.
+//◆ Scope: Readiness from recorded source, terminal, work and publication facts, separate from runner verdict.
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;

@@ -1,4 +1,4 @@
-//◆ Scope:        Controls series start, stop and retirement and keeps the admission port capture supplies.
+//◆ Scope: Controls series start, stop and retirement and keeps the admission port capture supplies.
 //◆ Best-known arts: one-collaborator protocol substitute; producer-supplied sink; recorded interaction.
 //◇ Minimal sufficiency: the captured admission port replaces a cadence activity, thread or sampler of its own.
 using System.Collections.Generic;

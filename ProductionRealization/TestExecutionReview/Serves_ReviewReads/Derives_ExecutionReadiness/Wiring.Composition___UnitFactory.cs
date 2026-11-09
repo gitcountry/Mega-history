@@ -1,4 +1,4 @@
-//◆ Scope:        Construct the pure coverage and readiness offers.
+//◆ Scope: Construct the pure coverage and readiness offers.
 //◆ Best-known arts: dependency inversion; construction without effects.
 //◇ Minimal sufficiency: the two calculations share one pure owner and no private unit type escapes.
 namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness

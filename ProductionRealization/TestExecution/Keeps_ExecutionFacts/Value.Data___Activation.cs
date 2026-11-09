@@ -1,4 +1,4 @@
-//◆ Scope:        The original activation, external lookup references, policy and deadline; never renewed by recovery.
+//◆ Scope: The original activation, external lookup references, policy and deadline; never renewed by recovery.
 using System;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;

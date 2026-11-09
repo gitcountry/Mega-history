@@ -1,4 +1,4 @@
-//◆ Scope:        Wires client, codec and host server over the authenticated native transport.
+//◆ Scope: Wires client, codec and host server over the authenticated native transport.
 //◆ Best-known arts: composition root; explicit capability injection.
 //◇ Minimal sufficiency: shared framing limits; no parallel transport implementation.
 using System;

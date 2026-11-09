@@ -1,4 +1,4 @@
-//◆ Scope:        Folder-based execution discovery with bounded ordinal continuation and honest observed traversal.
+//◆ Scope: Folder-based execution discovery with bounded ordinal continuation and honest observed traversal.
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;

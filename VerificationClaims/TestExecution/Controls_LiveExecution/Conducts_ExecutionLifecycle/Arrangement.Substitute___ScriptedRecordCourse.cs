@@ -1,4 +1,4 @@
-//◆ Scope:        Scripts exact Commands convergence, first-terminal latching and reader custody.
+//◆ Scope: Scripts exact Commands convergence, first-terminal latching and reader custody.
 //◆ Best-known arts: idempotent append with canonical retry identity; one atomic first-terminal latch.
 //◇ Minimal sufficiency: an in-memory course proves the commit protocol only; it claims no file exclusion or flush.
 using System;

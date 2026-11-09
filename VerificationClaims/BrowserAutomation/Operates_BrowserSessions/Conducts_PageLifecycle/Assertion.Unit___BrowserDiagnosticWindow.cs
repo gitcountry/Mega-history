@@ -1,4 +1,4 @@
-//◆ Scope:        Check independent HTTP and console diagnostic budgets with controlled inputs.
+//◆ Scope: Check independent HTTP and console diagnostic budgets with controlled inputs.
 //◆ Best-known arts: boundary-value testing; explicit scope limits.
 //◇ Minimal sufficiency: No SDK, browser or HTTP-server claim is made.
 using Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle;

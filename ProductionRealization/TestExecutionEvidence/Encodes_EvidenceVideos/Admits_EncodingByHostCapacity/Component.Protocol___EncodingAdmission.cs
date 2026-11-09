@@ -1,4 +1,4 @@
-//◆ Scope:        Applies capacity policy and mediates exact encoder exclusion tenure.
+//◆ Scope: Applies capacity policy and mediates exact encoder exclusion tenure.
 //◆ Best-known arts: policy-mechanism separation; explicit ownership.
 //◇ Minimal sufficiency: native attempt releases only after join; no admission scheduler.
 using System.Threading;

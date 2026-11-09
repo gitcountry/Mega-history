@@ -1,4 +1,4 @@
-//◆ Scope:        Exercises ROOT_JENKINS_COURSE_RULING66: 3 real stock runners, 10 scripts, T10's real HTTP 200-vs-500.
+//◆ Scope: Exercises ROOT_JENKINS_COURSE_RULING66: 3 real stock runners, 10 scripts, T10's real HTTP 200-vs-500.
 //◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
 //◇ Minimal sufficiency: reuses StockRunnerCase/SlimSteps/JobLaunch and the pinned evidence tool fully.
 using System;

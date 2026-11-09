@@ -1,4 +1,4 @@
-//◆ Scope:        Own a fresh Browser box and callers for start/retire before binding.
+//◆ Scope: Own a fresh Browser box and callers for start/retire before binding.
 //◆ Best-known arts: public-interface testing; owned concurrent callers.
 //◇ Minimal sufficiency: One Box isolates pending-start retirement without a provider session.
 using System;

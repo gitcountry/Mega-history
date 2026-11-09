@@ -1,4 +1,4 @@
-//◆ Scope:        Capture protection, source-stop request and actual retirement standings.
+//◆ Scope: Capture protection, source-stop request and actual retirement standings.
 using System;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Keeps_ExecutionFacts;

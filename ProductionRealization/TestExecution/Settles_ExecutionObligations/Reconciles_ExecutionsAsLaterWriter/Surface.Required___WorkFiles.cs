@@ -1,4 +1,4 @@
-//◆ Scope:        Publish verified output and a staged namespace without replacement, and observe safe deletion.
+//◆ Scope: Publish verified output and a staged namespace without replacement, and observe safe deletion.
 //◆ Best-known arts: verify before publication; same-volume no-replace; staged directory transaction.
 //◇ Minimal sufficiency: ordinary named files and one owned stage replace a publication store or ledger.
 using System.Threading;

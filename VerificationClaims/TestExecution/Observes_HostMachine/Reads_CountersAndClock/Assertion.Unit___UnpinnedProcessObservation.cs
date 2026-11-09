@@ -1,4 +1,4 @@
-//◆ Scope:        Checks what remains observable after an owned child exits and all held handles are released.
+//◆ Scope: Checks what remains observable after an owned child exits and all held handles are released.
 //◆ Best-known arts: real-OS lifecycle characterization.
 //◇ Minimal sufficiency: a later observer uses the same exact identity; no retained-pin shortcut.
 using System;

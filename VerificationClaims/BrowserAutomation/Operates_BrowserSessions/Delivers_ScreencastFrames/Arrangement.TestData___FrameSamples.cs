@@ -1,4 +1,4 @@
-//◆ Scope:        Supply literal frame, loss, cutoff and binding data in one test clock domain.
+//◆ Scope: Supply literal frame, loss, cutoff and binding data in one test clock domain.
 using System;
 using System.Collections.Immutable;
 using System.Globalization;

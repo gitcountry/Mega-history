@@ -1,4 +1,4 @@
-//◆ Scope:        Declare owed public BrowserSessions cases.
+//◆ Scope: Declare owed public BrowserSessions cases.
 //◆ Best-known arts: public-interface testing; explicit incomplete coverage.
 //◇ Minimal sufficiency: Names record intent without a fabricated passing assertion.
 

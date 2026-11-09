@@ -1,4 +1,4 @@
-//◆ Scope:        Own timer callbacks and actual retirement for bounded final polling.
+//◆ Scope: Own timer callbacks and actual retirement for bounded final polling.
 //◆ Best-known arts: structured activity lifetime; supplied time.
 //◇ Minimal sufficiency: one pause owner closes and joins without a disposal-retry subsystem.
 using System;

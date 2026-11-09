@@ -1,4 +1,4 @@
-//◆ Scope:        Check recorded background, recovery and publication facts through the public Box.
+//◆ Scope: Check recorded background, recovery and publication facts through the public Box.
 //◆ Best-known arts: crash-consistency testing; explicit resource ownership; real exclusive-handle recovery gate.
 //◇ Minimal sufficiency: Accepted facts carry work; no separate durable queue database is planned.
 using System.Collections.Generic;

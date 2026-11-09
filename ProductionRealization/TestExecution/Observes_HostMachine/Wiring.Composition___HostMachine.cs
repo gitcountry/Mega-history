@@ -1,4 +1,4 @@
-//◆ Scope:        Composes exact process, resource and clock observations over Windows counters.
+//◆ Scope: Composes exact process, resource and clock observations over Windows counters.
 //◆ Best-known arts: composition root; ports and adapters.
 //◇ Minimal sufficiency: one received clock context; no host-monitoring service.
 using System;

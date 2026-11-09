@@ -1,4 +1,4 @@
-//◆ Scope:        Tests exact tick conversion and duration between observations.
+//◆ Scope: Tests exact tick conversion and duration between observations.
 //◆ Best-known arts: independent oracle; arithmetic boundary testing.
 //◇ Minimal sufficiency: Literal integer results need no timing fixture.
 using System;

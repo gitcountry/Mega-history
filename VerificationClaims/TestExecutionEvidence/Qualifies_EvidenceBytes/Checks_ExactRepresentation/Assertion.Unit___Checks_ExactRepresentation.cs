@@ -1,4 +1,4 @@
-//◆ Scope:        Checks read and decode order, single-snapshot custody, elapsed-first answers and retirement.
+//◆ Scope: Checks read and decode order, single-snapshot custody, elapsed-first answers and retirement.
 //◆ Best-known arts: controlled-time protocol tests; real reader where named.
 //◇ Minimal sufficiency: scripted decoder facts do not establish native decode behavior.
 using System;

@@ -1,4 +1,4 @@
-//◆ Scope:        Composes the public byte-qualification box over the case's root and clock.
+//◆ Scope: Composes the public byte-qualification box over the case's root and clock.
 //◆ Best-known arts: composition-root testing; explicit dependencies.
 //◇ Minimal sufficiency: the case owns its input location and timing.
 using System;

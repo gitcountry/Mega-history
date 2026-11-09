@@ -1,4 +1,4 @@
-//◆ Scope:        Owns isolated Record courses, public Review retirements and fixture data.
+//◆ Scope: Owns isolated Record courses, public Review retirements and fixture data.
 //◆ Best-known arts: public-root composition; owner-driven confirmed cleanup; per-case resource isolation.
 //◇ Minimal sufficiency: one owned directory plus public box factories; no substitute record and no shared fixture.
 using System;

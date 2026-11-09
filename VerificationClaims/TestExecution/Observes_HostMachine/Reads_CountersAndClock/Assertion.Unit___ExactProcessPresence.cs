@@ -1,4 +1,4 @@
-//◆ Scope:        Checks NotPresent and Unknown against three measured Windows identity answers.
+//◆ Scope: Checks NotPresent and Unknown against three measured Windows identity answers.
 //◆ Best-known arts: characterization tests; independent native probe.
 //◇ Minimal sufficiency: records the existing meaning; adds no stronger process-death promise.
 using System;

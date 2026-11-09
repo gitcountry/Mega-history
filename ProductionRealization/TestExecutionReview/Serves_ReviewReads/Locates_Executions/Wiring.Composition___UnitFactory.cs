@@ -1,4 +1,4 @@
-//◆ Scope:        Construct bounded discovery with Record's own header reader.
+//◆ Scope: Construct bounded discovery with Record's own header reader.
 //◆ Best-known arts: dependency inversion; explicit composition.
 //◇ Minimal sufficiency: no independent copy of activation decoding or cross-run lookup cache.
 using System;

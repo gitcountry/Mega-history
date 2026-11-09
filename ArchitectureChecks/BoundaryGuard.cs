@@ -1,4 +1,4 @@
-//◆ Scope:        Checks assembly ownership, received contracts and project boundaries.
+//◆ Scope: Checks assembly ownership, received contracts and project boundaries.
 //◆ Best-known arts: information hiding; capability boundaries.
 //◇ Minimal sufficiency: compiler visibility handles ordinary access; this guard adds cross-assembly fences.
 using System;

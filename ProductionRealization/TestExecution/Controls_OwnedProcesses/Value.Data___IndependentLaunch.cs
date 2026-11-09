@@ -1,4 +1,4 @@
-//◆ Scope:        Independent launch input, observed process creation and bounded attempt disposition.
+//◆ Scope: Independent launch input, observed process creation and bounded attempt disposition.
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 

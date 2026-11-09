@@ -1,4 +1,4 @@
-//◆ Scope:        Observe timer creation and arming while controlling early wakes and readings.
+//◆ Scope: Observe timer creation and arming while controlling early wakes and readings.
 //◆ Best-known arts: deterministic rendezvous; controlled logical time.
 //◇ Minimal sufficiency: Cases advance after the subject waits, without a scheduling simulator.
 using System;

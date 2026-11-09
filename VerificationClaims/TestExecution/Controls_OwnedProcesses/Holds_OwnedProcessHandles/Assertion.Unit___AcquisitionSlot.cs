@@ -1,4 +1,4 @@
-//◆ Scope:        Checks held acquisition, late handoff, busy/closed refusal and independent box progress.
+//◆ Scope: Checks held acquisition, late handoff, busy/closed refusal and independent box progress.
 //◆ Best-known arts: controlled interleavings; delayed callback delivery.
 //◇ Minimal sufficiency: only clock and host are controlled; the actual slot owns the handoff.
 using System;

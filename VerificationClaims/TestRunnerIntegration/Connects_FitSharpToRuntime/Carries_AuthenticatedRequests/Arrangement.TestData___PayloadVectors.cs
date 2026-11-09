@@ -1,4 +1,4 @@
-//◆ Scope:        Supplies hand-written version 6 payload vectors independent of the codec under test.
+//◆ Scope: Supplies hand-written version 6 payload vectors independent of the codec under test.
 
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {

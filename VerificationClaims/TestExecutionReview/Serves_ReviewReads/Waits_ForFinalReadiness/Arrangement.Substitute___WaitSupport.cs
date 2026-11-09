@@ -1,4 +1,4 @@
-//◆ Scope:        Control review and pause answers while counting the wait protocol's rounds.
+//◆ Scope: Control review and pause answers while counting the wait protocol's rounds.
 //◆ Best-known arts: counting test double; controlled logical time.
 //◇ Minimal sufficiency: these are managed source-bound ports; actual native pause custody is proved at its own scope.
 using System;

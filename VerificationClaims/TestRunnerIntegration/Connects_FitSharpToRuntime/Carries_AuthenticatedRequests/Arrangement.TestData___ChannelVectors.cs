@@ -1,4 +1,4 @@
-//◆ Scope:        Supplies literal envelope vectors for the owning unit's envelope/client/connection cases.
+//◆ Scope: Supplies literal envelope vectors for the owning unit's envelope/client/connection cases.
 
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {

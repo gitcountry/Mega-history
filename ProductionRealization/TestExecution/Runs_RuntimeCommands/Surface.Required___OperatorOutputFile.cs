@@ -1,4 +1,4 @@
-//◆ Scope:        Creates one exact report or extracted range without replacing an existing output.
+//◆ Scope: Creates one exact report or extracted range without replacing an existing output.
 //◆ Best-known arts: create-new publication; owned resource lifetime.
 //◇ Minimal sufficiency: one output owner covers directory checks, bytes, flush and actual close.
 using System.IO;

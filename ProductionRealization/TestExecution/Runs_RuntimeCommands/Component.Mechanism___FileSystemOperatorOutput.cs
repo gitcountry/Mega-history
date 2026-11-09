@@ -1,4 +1,4 @@
-//◆ Scope:        Publishes complete operator output without replacement and retains scratch through native cleanup.
+//◆ Scope: Publishes complete operator output without replacement and retains scratch through native cleanup.
 //◆ Best-known arts: resource ownership; no-replace publication.
 //◇ Minimal sufficiency: one admitted file write and its tail replace ad hoc output copying.
 using System;

@@ -1,4 +1,4 @@
-//◆ Scope:        Owns a Windows oplock until close releases its held file open.
+//◆ Scope: Owns a Windows oplock until close releases its held file open.
 //◆ Best-known arts: resource ownership; OS-level fault injection.
 //◇ Minimal sufficiency: One file-open break exposes native blocking without simulating Mega.
 using System;

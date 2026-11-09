@@ -1,4 +1,4 @@
-//◆ Scope:        Translates fixture calls and confirms release before next-test admission.
+//◆ Scope: Translates fixture calls and confirms release before next-test admission.
 //◆ Best-known arts: protocol state machine; separation of policy and transport.
 //◇ Minimal sufficiency: one endpoint and originating-runner gate; no workflow engine.
 using System;

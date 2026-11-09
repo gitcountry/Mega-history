@@ -1,4 +1,4 @@
-//◆ Scope:        Carries one login substep's typed line and visible failure label.
+//◆ Scope: Carries one login substep's typed line and visible failure label.
 using Mega.TestExecution.Controls_LiveExecution;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpFixture

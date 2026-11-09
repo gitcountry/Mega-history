@@ -1,4 +1,4 @@
-//◆ Scope:        Scripts session establishment, ending and boundary reads while recording exact requests.
+//◆ Scope: Scripts session establishment, ending and boundary reads while recording exact requests.
 //◆ Best-known arts: recording test double; one coherent collaborator protocol per substitute.
 //◇ Minimal sufficiency: scripted answers replace a real Chrome, provider page and loss stream.
 using System.Collections.Generic;

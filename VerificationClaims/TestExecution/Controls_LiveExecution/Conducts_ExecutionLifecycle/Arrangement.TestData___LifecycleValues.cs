@@ -1,4 +1,4 @@
-//◆ Scope:        Supplies typed producer values for lifecycle identity, admission, observations and facts.
+//◆ Scope: Supplies typed producer values for lifecycle identity, admission, observations and facts.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;

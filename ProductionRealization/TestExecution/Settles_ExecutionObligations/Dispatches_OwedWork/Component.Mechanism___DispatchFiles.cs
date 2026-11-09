@@ -1,4 +1,4 @@
-//◆ Scope:        Observe execution folders and hold only the configured native Run and Waiter exclusions.
+//◆ Scope: Observe execution folders and hold only the configured native Run and Waiter exclusions.
 //◆ Best-known arts: bounded streaming enumeration; owned native handles; explicit close.
 //◇ Minimal sufficiency: two concrete exclusions and ordinary directories replace a durable work tracker.
 using System;

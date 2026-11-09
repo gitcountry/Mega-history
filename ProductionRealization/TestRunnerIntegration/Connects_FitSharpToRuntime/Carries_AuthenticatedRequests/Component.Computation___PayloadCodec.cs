@@ -1,4 +1,4 @@
-//◆ Scope:        Encodes and decodes typed runtime channel requests and replies.
+//◆ Scope: Encodes and decodes typed runtime channel requests and replies.
 //◆ Best-known arts: explicit wire schema; bounded decoding.
 //◇ Minimal sufficiency: one channel schema; no general serialization framework.
 using System;

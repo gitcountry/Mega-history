@@ -1,4 +1,4 @@
-//◆ Scope:        Own resource-only cadence, one frozen uncertain sample and its disclosed gap through actual join.
+//◆ Scope: Own resource-only cadence, one frozen uncertain sample and its disclosed gap through actual join.
 //◆ Best-known arts: explicit activity lifetime; immutable retry values; bounded backpressure.
 //◇ Minimal sufficiency: one sample and one merged gap replace batches, another queue and a probe/retry engine.
 using System.Threading;

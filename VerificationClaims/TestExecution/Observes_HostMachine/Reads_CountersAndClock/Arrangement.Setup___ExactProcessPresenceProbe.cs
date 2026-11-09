@@ -1,4 +1,4 @@
-//◆ Scope:        Reads one exact process identity with the same Windows rights as the counter mechanism.
+//◆ Scope: Reads one exact process identity with the same Windows rights as the counter mechanism.
 //◆ Best-known arts: independent native calibration; least privilege.
 //◇ Minimal sufficiency: reports open/start-time facts only; derives no product state.
 using System;

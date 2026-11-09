@@ -1,4 +1,4 @@
-//◆ Scope:        Recover the actual accepted course, resume media, reclaim safely and finalize its exact source pair.
+//◆ Scope: Recover the actual accepted course, resume media, reclaim safely and finalize its exact source pair.
 //◆ Best-known arts: idempotent recovery; functional outcome/completeness; explicit native ownership.
 //◇ Minimal sufficiency: no browser replay, duplicate union, second record read per pass or scheduler state.
 using System;

@@ -1,4 +1,4 @@
-//◆ Scope:        Checks published browser-loss identity, terminal basis and resource readings.
+//◆ Scope: Checks published browser-loss identity, terminal basis and resource readings.
 //◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
 //◇ Minimal sufficiency: One exact owned member avoids machine-wide process inference.
 using System;

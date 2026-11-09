@@ -1,4 +1,4 @@
-//◆ Scope:        Project bounded views from one selected fact-prefix pair.
+//◆ Scope: Project bounded views from one selected fact-prefix pair.
 //◆ Best-known arts: sequential folds; least authority; immutable selection.
 //◇ Minimal sufficiency: no bundle store, history copies, generic uses or genesis scan for every returned row.
 using System;

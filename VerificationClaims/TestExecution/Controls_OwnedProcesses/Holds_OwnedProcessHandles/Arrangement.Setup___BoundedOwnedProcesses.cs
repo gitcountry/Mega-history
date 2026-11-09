@@ -1,4 +1,4 @@
-//◆ Scope:        Bounds callers of acquisition-slot operations with independent threads and test watchdogs.
+//◆ Scope: Bounds callers of acquisition-slot operations with independent threads and test watchdogs.
 //◆ Best-known arts: timeout containment; transparent forwarding.
 //◇ Minimal sufficiency: other operations pass through unchanged; no invented product answer.
 using System;

@@ -1,4 +1,4 @@
-//◆ Scope:        Observe the original live host release from its exact Commands handoff prefix.
+//◆ Scope: Observe the original live host release from its exact Commands handoff prefix.
 //◆ Best-known arts: read-only settlement; exact process identity; observation distinct from durability.
 //◇ Minimal sufficiency: Commands and the exact host suffice; no Evidence, epoch or ownership lock.
 using System.Threading;

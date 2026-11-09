@@ -1,4 +1,4 @@
-//◆ Scope:        Carry compact coverage facts and pure answers without a frame catalogue or finalized-state dependency.
+//◆ Scope: Carry compact coverage facts and pure answers without a frame catalogue or finalized-state dependency.
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Keeps_ExecutionFacts;

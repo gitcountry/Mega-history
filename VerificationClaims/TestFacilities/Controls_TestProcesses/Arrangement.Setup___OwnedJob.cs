@@ -1,4 +1,4 @@
-//◆ Scope:        Launches one bounded child in an owned Windows Job and observes exact cleanup.
+//◆ Scope: Launches one bounded child in an owned Windows Job and observes exact cleanup.
 //◆ Best-known arts: process containment; explicit resource ownership.
 //◇ Minimal sufficiency: One Job contains the child tree without process-name cleanup.
 using System;

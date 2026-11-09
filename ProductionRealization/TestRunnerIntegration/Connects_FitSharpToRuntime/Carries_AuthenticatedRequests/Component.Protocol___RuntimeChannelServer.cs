@@ -1,4 +1,4 @@
-//◆ Scope:        Dispatches typed requests and independently budgets delivery of their actual answers.
+//◆ Scope: Dispatches typed requests and independently budgets delivery of their actual answers.
 //◆ Best-known arts: boundary validation; explicit time budgets.
 //◇ Minimal sufficiency: one run-control dispatch path; no routing framework.
 using System;

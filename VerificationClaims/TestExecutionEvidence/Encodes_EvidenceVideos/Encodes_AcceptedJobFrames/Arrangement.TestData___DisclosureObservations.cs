@@ -1,4 +1,4 @@
-//◆ Scope:        The independent fifteen-sample disclosure oracle from the real 320x240 native case.
+//◆ Scope: The independent fifteen-sample disclosure oracle from the real 320x240 native case.
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {

@@ -1,4 +1,4 @@
-//◆ Scope:        Proves company option selection, strict duplicate stop, and clean progress in a fresh execution.
+//◆ Scope: Proves company option selection, strict duplicate stop, and clean progress in a fresh execution.
 //◆ Best-known arts: real producer-consumer testing; independent application success and failure oracles.
 //◇ Minimal sufficiency: one local listbox page and the existing owned stock-runner mechanics.
 using System;

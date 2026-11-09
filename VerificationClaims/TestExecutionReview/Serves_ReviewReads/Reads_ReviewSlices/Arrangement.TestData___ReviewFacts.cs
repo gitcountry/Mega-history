@@ -1,4 +1,4 @@
-//◆ Scope:        Builds the recorded Commands/Evidence facts and bound prefixes one rows read is folded over.
+//◆ Scope: Builds the recorded Commands/Evidence facts and bound prefixes one rows read is folded over.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

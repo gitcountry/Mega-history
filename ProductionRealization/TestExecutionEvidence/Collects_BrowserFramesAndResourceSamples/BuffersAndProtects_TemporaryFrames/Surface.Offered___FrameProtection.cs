@@ -1,4 +1,4 @@
-//◆ Scope:        Protect and promise exact retained frames under the pool invariants, independently from record I/O.
+//◆ Scope: Protect and promise exact retained frames under the pool invariants, independently from record I/O.
 //◆ Best-known arts: linear resource custody; short critical sections; immutable membership.
 //◇ Minimal sufficiency: one retained/charged frame replaces per-window copies and candidate registries.
 using System.Collections.Immutable;

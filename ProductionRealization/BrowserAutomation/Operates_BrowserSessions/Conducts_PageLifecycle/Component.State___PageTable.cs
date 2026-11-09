@@ -1,4 +1,4 @@
-//◆ Scope:        Own session capabilities, exact members and page-use admission.
+//◆ Scope: Own session capabilities, exact members and page-use admission.
 //◆ Best-known arts: capability ownership; short critical sections.
 //◇ Minimal sufficiency: one execution-local table; no provider call under its lock.
 using System;

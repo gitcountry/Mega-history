@@ -1,4 +1,4 @@
-//◆ Scope:        Carry a browser operation’s exact request and objective facts.
+//◆ Scope: Carry a browser operation’s exact request and objective facts.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;

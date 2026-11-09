@@ -1,4 +1,4 @@
-//◆ Scope:        Locates server/payload obligations in their owning assertion classes; no Fact here.
+//◆ Scope: Locates server/payload obligations in their owning assertion classes; no Fact here.
 //◆ Best-known arts: scope-accurate test intent.
 //◇ Minimal sufficiency: navigation only, not native authentication or coverage proof.
 

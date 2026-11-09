@@ -1,4 +1,4 @@
-//◆ Scope:        Checks capture custody, bounded pending promises and original uncertain values.
+//◆ Scope: Checks capture custody, bounded pending promises and original uncertain values.
 //◆ Best-known arts: bounded backpressure; deterministic fault injection.
 //◇ Minimal sufficiency: Required windows/stills take priority without a batch or producer platform.
 using System;

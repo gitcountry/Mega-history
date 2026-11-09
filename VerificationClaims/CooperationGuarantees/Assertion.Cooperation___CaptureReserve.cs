@@ -1,4 +1,4 @@
-//◆ Scope:        Exercise competition between optional evidence and required windows at the real shared frame bound.
+//◆ Scope: Exercise competition between optional evidence and required windows at the real shared frame bound.
 //◆ Best-known arts: matched controls; real owner contracts; durable fact assertions.
 //◇ Minimal sufficiency: one pair of frame offers per leg, with no browser or encoder launch.
 using System;

@@ -1,4 +1,4 @@
-//◆ Scope:        Derive readiness from already observed facts without reading or modifying a source.
+//◆ Scope: Derive readiness from already observed facts without reading or modifying a source.
 //◆ Best-known arts: functional core; explicit state classification.
 //◇ Minimal sufficiency: one calculation reports running, pending, published or unknown without another view store.
 

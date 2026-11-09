@@ -1,4 +1,4 @@
-//◆ Scope:        Owns fixture host launch and exact-pin cleanup without supervising host work.
+//◆ Scope: Owns fixture host launch and exact-pin cleanup without supervising host work.
 //◆ Best-known arts: exact resource ownership; separation of responsibilities.
 //◇ Minimal sufficiency: launch and release only; no private-host supervisor.
 using System;

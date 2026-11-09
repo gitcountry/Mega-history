@@ -1,4 +1,4 @@
-//◆ Scope:        Observes the exact launched recovery child and its owned process cohort through actual exit.
+//◆ Scope: Observes the exact launched recovery child and its owned process cohort through actual exit.
 //◆ Best-known arts: native process accounting; explicit resource lifetime.
 //◇ Minimal sufficiency: One Job and finite watch replace PID-name polling.
 using System;

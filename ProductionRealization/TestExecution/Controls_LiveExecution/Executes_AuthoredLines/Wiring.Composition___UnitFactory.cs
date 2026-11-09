@@ -1,4 +1,4 @@
-//◆ Scope:        Constructs line execution over read-only lookup, browser and capture with a received lifecycle sink.
+//◆ Scope: Constructs line execution over read-only lookup, browser and capture with a received lifecycle sink.
 //◆ Best-known arts: composition root; interface segregation; single source of truth.
 //◇ Minimal sufficiency: no authority-grant adapter or duplicate continuation/outcome implementation is composed.
 using System;

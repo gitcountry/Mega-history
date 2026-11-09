@@ -1,4 +1,4 @@
-//◆ Scope:        Owns compiled worker, descendant, launcher, inheritance, console and PID-holder probes.
+//◆ Scope: Owns compiled worker, descendant, launcher, inheritance, console and PID-holder probes.
 //◆ Best-known arts: isolated process probes; observed native effects.
 //◇ Minimal sufficiency: each child mode serves one case; no scripted product outcome.
 using System;

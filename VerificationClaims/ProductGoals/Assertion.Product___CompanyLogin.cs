@@ -1,4 +1,4 @@
-//◆ Scope:        Proves the company Login facade through stock Slim, real Chrome, and the public command record.
+//◆ Scope: Proves the company Login facade through stock Slim, real Chrome, and the public command record.
 //◆ Best-known arts: real producer-consumer testing; independent application success and failure oracles.
 //◇ Minimal sufficiency: one local three-stage page and the existing owned stock-runner mechanics.
 using System;

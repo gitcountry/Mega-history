@@ -1,4 +1,4 @@
-//◆ Scope:        Check exact frame admission, cadence, loss summaries, cutoff and sealing.
+//◆ Scope: Check exact frame admission, cadence, loss summaries, cutoff and sealing.
 //◆ Best-known arts: state-transition testing; boundary-value testing; controlled logical time.
 //◇ Minimal sufficiency: Queue state and its selection step can be tested without a provider or delivery thread.
 using System;

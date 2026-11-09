@@ -1,4 +1,4 @@
-//◆ Scope:        Validates a complete evidence-policy snapshot or returns a typed failure.
+//◆ Scope: Validates a complete evidence-policy snapshot or returns a typed failure.
 //◆ Best-known arts: strict parsing; immutable configuration snapshots.
 //◇ Minimal sufficiency: one grammar; only the declared sample cadence defaults.
 using System;

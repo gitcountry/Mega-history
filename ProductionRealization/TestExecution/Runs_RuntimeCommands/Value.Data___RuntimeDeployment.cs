@@ -1,4 +1,4 @@
-//◆ Scope:        Carries the selected mode's explicit locations and finite profile.
+//◆ Scope: Carries the selected mode's explicit locations and finite profile.
 using System;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecutionReview.Serves_ReviewReads;

@@ -1,4 +1,4 @@
-//◆ Scope:        Supply counted Record readers and controlled assessment answers for review cases.
+//◆ Scope: Supply counted Record readers and controlled assessment answers for review cases.
 //◆ Best-known arts: counting test double; forward-only reader protocol.
 //◇ Minimal sufficiency: these are managed source-bound ports; actual native file custody is proved at its own scope.
 using System;

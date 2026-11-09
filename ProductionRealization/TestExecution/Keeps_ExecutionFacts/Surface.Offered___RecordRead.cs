@@ -1,4 +1,4 @@
-//◆ Scope:        Read fixed authenticated fact prefixes through bounded forward-only readers.
+//◆ Scope: Read fixed authenticated fact prefixes through bounded forward-only readers.
 //◆ Best-known arts: sequential streaming; immutable prefix identity; bounded pages.
 //◇ Minimal sufficiency: no reader mutation, public census, projection registry or per-key genesis scan.
 using System.Threading;

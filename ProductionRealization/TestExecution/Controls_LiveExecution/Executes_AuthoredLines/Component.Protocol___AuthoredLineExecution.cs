@@ -1,4 +1,4 @@
-//◆ Scope:        Orders line admission, protection, fresh issuance and settlement of the original result.
+//◆ Scope: Orders line admission, protection, fresh issuance and settlement of the original result.
 //◆ Best-known arts: functional core with imperative shell; explicit uncertainty; commit before acknowledgement.
 //◇ Minimal sufficiency: no effect replay, store-side classification, or dependency on media completion.
 using System;

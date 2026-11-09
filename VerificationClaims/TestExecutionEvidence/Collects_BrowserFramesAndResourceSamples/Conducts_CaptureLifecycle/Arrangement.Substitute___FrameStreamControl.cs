@@ -1,4 +1,4 @@
-//◆ Scope:        Controls frame-stream start, admitted mark and retirement for one binding.
+//◆ Scope: Controls frame-stream start, admitted mark and retirement for one binding.
 //◆ Best-known arts: one-collaborator protocol substitute; recorded interaction; owed-stage fault injection.
 //◇ Minimal sufficiency: recorded requests, scripted answers and one thrown failure; no provider or delivery.
 using System.Collections.Generic;

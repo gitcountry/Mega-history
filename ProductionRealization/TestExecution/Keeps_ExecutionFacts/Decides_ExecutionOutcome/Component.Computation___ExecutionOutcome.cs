@@ -1,4 +1,4 @@
-//◆ Scope:        Decide the same automation outcome for live ending and verified recovery from accepted passive facts.
+//◆ Scope: Decide the same automation outcome for live ending and verified recovery from accepted passive facts.
 //◆ Best-known arts: functional core; explicit causality; one policy owner.
 //◇ Minimal sufficiency: one pure rule replaces duplicate live and recovery terminal classification.
 namespace Mega.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome

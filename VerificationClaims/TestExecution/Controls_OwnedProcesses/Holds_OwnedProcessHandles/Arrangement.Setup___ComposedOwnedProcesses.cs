@@ -1,4 +1,4 @@
-//◆ Scope:        Composes registry, cleanup, acquisition slot and ownership over supplied host and clock.
+//◆ Scope: Composes registry, cleanup, acquisition slot and ownership over supplied host and clock.
 //◆ Best-known arts: composition-root testing; explicit resource ownership.
 //◇ Minimal sufficiency: keeps the actual slot for retirement; no duplicate protocol.
 using System;

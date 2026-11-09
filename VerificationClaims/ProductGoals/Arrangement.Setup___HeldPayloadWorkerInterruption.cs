@@ -1,4 +1,4 @@
-//◆ Scope:        Holds one produced frame open and, once a break arrives, ends exactly this child's own owned worker.
+//◆ Scope: Holds one produced frame open and, once a break arrives, ends exactly this child's own owned worker.
 //◆ Best-known arts: positive native-I/O rendezvous; birth-checked owned process intervention.
 //◇ Minimal sufficiency: One held open under the actual frame layout replaces polling and payload-path parsing.
 using System;

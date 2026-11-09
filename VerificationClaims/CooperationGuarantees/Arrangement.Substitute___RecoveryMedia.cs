@@ -1,4 +1,4 @@
-//◆ Scope:        Supplies controlled host readings, producer absence and scratch bytes for real recovery.
+//◆ Scope: Supplies controlled host readings, producer absence and scratch bytes for real recovery.
 //◆ Best-known arts: controlled producer at one seam; real artefact under test; explicit substitution boundary.
 //◇ Minimal sufficiency: one produced file and three read-only facts; no frame is decoded and no encoder runs.
 using System;

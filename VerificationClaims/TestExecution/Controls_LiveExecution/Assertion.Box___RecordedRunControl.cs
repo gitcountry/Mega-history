@@ -1,4 +1,4 @@
-//◆ Scope:        Checks live box admission, exact record observations and foreground release.
+//◆ Scope: Checks live box admission, exact record observations and foreground release.
 //◆ Best-known arts: public contract testing; causal concurrency controls.
 //◇ Minimal sufficiency: Foreground cleanup is independent of media completion and needs no grant platform.
 using System.Collections.Immutable;

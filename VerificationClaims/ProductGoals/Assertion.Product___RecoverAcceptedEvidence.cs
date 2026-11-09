@@ -1,4 +1,4 @@
-//◆ Scope:        Check shipping recovery launch, replacement of accepted video work, and exact payload reads.
+//◆ Scope: Check shipping recovery launch, replacement of accepted video work, and exact payload reads.
 //◆ Best-known arts: real-path acceptance testing; complete owned-process accounting; independent expectations.
 //◇ Minimal sufficiency: one watched kick per claim replaces a managed launch substitute and a process-name scan.
 using System;

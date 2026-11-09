@@ -1,4 +1,4 @@
-//◆ Scope:        Classify an ingress event separately from the stream’s evidence-loss summaries.
+//◆ Scope: Classify an ingress event separately from the stream’s evidence-loss summaries.
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames
 {
     //◆ Meaning:

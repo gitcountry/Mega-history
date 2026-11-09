@@ -1,4 +1,4 @@
-//◆ Scope:        Checks that fixture cleanup releases Record and Review while preserving assertion failure.
+//◆ Scope: Checks that fixture cleanup releases Record and Review while preserving assertion failure.
 //◆ Best-known arts: exception-safe teardown; independent native custody checks.
 //◇ Minimal sufficiency: One activated Record and its Review use the ordinary arrangement and filesystem.
 using System;

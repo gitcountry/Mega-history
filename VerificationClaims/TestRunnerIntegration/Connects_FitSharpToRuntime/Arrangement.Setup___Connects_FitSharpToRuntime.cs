@@ -1,4 +1,4 @@
-//◆ Scope:        Pairs the public fixture/server in-process over a fresh pipe with this process as both identities.
+//◆ Scope: Pairs the public fixture/server in-process over a fresh pipe with this process as both identities.
 //◆ Best-known arts: public composition; per-case endpoint/credential isolation.
 //◇ Minimal sufficiency: the live host entry is not composed; real launch is substituted.
 using System;

@@ -1,4 +1,4 @@
-//◆ Scope:        Checks lifecycle activation, commits, deadline and foreground release through scripted ports.
+//◆ Scope: Checks lifecycle activation, commits, deadline and foreground release through scripted ports.
 //◆ Best-known arts: controlled logical time; explicit resource lifetime.
 //◇ Minimal sufficiency: One lifecycle and owned ending activity need no background media supervisor.
 using System;

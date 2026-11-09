@@ -1,4 +1,4 @@
-//◆ Scope:        Checks rooted candidate reads, path containment, writer exclusion, byte ceilings and handle release.
+//◆ Scope: Checks rooted candidate reads, path containment, writer exclusion, byte ceilings and handle release.
 //◆ Best-known arts: filesystem integration tests; allocation/admission boundary cases.
 //◇ Minimal sufficiency: one owned candidate root; no whole-store simulation.
 using System;

@@ -1,4 +1,4 @@
-//◆ Scope:        Places a lapse or stimulus at one selected timestamp reading for exclusion cases.
+//◆ Scope: Places a lapse or stimulus at one selected timestamp reading for exclusion cases.
 //◆ Best-known arts: deterministic clock fault injection.
 //◇ Minimal sufficiency: one counted reading boundary; no timer scheduler.
 using System;

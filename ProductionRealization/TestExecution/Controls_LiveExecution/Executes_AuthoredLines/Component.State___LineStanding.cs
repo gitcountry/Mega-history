@@ -1,4 +1,4 @@
-//◆ Scope:        Retains one active authored line, its frozen settings and unsettled original observations.
+//◆ Scope: Retains one active authored line, its frozen settings and unsettled original observations.
 //◆ Best-known arts: explicit state transitions; immutable retry values; bounded custody.
 //◇ Minimal sufficiency: one current line replaces a work registry and unbounded deferred result queue.
 using System;

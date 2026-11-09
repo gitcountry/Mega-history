@@ -1,4 +1,4 @@
-//◆ Scope:        Owns one isolated Box-level storage root, every course this case opened and their confirmed cleanup.
+//◆ Scope: Owns one isolated Box-level storage root, every course this case opened and their confirmed cleanup.
 //◆ Best-known arts: per-case resource isolation; owner-driven cleanup; product-aware value arrangement.
 //◇ Minimal sufficiency: one owned base directory plus plain public-API value builders; no borrowed Unit fixture.
 using System;

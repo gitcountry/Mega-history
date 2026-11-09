@@ -1,4 +1,4 @@
-//◆ Scope:        Exact rooted JPEG candidate, producer binding, admitted layout bounds and the qualified answer.
+//◆ Scope: Exact rooted JPEG candidate, producer binding, admitted layout bounds and the qualified answer.
 using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 

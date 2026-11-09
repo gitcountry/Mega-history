@@ -1,4 +1,4 @@
-//◆ Scope:        Derives persisted monotonic coordinates and same-domain durations without guessing source time.
+//◆ Scope: Derives persisted monotonic coordinates and same-domain durations without guessing source time.
 //◆ Best-known arts: integer unit conversion; explicit clock domains.
 //◇ Minimal sufficiency: no floating-point conversion or UTC-derived duration.
 using System;

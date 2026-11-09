@@ -1,4 +1,4 @@
-//◆ Scope:        Declares source selection across real Record and public Review reads.
+//◆ Scope: Declares source selection across real Record and public Review reads.
 //◆ Best-known arts: independent typed fixtures; adversarial resource cleanup.
 //◇ Minimal sufficiency: Typed facts replace grant reconciliation and a parallel selection store.
 using System;

@@ -1,4 +1,4 @@
-//◆ Scope:        Checks prepared authored meaning, timeout and classification before admission.
+//◆ Scope: Checks prepared authored meaning, timeout and classification before admission.
 //◆ Best-known arts: equivalence partitions; independent literal digest oracle.
 //◇ Minimal sufficiency: One pure preparation step needs no runner, record files or browser.
 using System;

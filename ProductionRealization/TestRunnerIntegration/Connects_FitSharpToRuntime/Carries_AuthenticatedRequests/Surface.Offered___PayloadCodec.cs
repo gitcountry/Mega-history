@@ -1,4 +1,4 @@
-//◆ Scope:        Maps typed request and reply fields to the channel's opaque payload bytes.
+//◆ Scope: Maps typed request and reply fields to the channel's opaque payload bytes.
 //◆ Best-known arts: explicit wire schema; bounded decoding.
 //◇ Minimal sufficiency: one versioned channel schema; no general object serializer.
 using System.Collections.Immutable;

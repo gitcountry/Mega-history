@@ -1,4 +1,4 @@
-//◆ Scope:        Carry asynchronous session console and page-error observations independent of commands.
+//◆ Scope: Carry asynchronous session console and page-error observations independent of commands.
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;

@@ -1,4 +1,4 @@
-//◆ Scope:        Keep the exact one native attempt and session until observed physical retirement.
+//◆ Scope: Keep the exact one native attempt and session until observed physical retirement.
 //◆ Best-known arts: linear resource ownership; explicit state transitions.
 //◇ Minimal sufficiency: one actual slot replaces multi-job custody arrays and fictional managed-byte reservations.
 using System;

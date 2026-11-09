@@ -1,4 +1,4 @@
-//◆ Scope:        Observe actual browser activity and native cleanup retirement.
+//◆ Scope: Observe actual browser activity and native cleanup retirement.
 //◆ Best-known arts: resource ownership; explicit shutdown.
 //◇ Minimal sufficiency: one retirement keeps late work owned separately from authored operations.
 using System.Threading;

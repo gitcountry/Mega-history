@@ -1,4 +1,4 @@
-//◆ Scope:        The private runtime host launch answer.
+//◆ Scope: The private runtime host launch answer.
 using Mega.TestExecution.Controls_OwnedProcesses;
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_PrivateRuntimeHost
 {

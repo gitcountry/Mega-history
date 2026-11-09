@@ -1,4 +1,4 @@
-//◆ Scope:        Checks one Job per scope, observed membership and retirement of actual or scripted launches.
+//◆ Scope: Checks one Job per scope, observed membership and retirement of actual or scripted launches.
 //◆ Best-known arts: lifecycle integration tests; failure-path containment.
 //◇ Minimal sufficiency: real trees prove native effects; scripted courses prove protocol order.
 using System;

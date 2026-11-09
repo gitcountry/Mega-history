@@ -1,4 +1,4 @@
-//◆ Scope:        Allows only the configured independent image to launch without retained custody.
+//◆ Scope: Allows only the configured independent image to launch without retained custody.
 //◆ Best-known arts: least authority; explicit ownership transfer.
 //◇ Minimal sufficiency: one worker-kick image; no arbitrary detached process launcher.
 using System.Threading;

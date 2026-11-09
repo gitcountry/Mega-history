@@ -1,4 +1,4 @@
-//◆ Scope:        Close native video admission and observe actual owned-thread retirement.
+//◆ Scope: Close native video admission and observe actual owned-thread retirement.
 //◆ Best-known arts: owner-driven shutdown; explicit native custody; join before exclusion release.
 //◇ Minimal sufficiency: one actual native owner replaces guessed completion or a separate join service.
 using System.Threading;

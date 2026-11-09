@@ -1,4 +1,4 @@
-//◆ Scope:        Supplies literal credential and authentication-digest vectors computed outside Mega.
+//◆ Scope: Supplies literal credential and authentication-digest vectors computed outside Mega.
 
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {

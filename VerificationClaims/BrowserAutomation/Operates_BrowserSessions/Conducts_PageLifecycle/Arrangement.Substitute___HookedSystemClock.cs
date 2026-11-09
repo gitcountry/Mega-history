@@ -1,4 +1,4 @@
-//◆ Scope:        Offset system readings and run one action at the provider’s next timer arming.
+//◆ Scope: Offset system readings and run one action at the provider’s next timer arming.
 //◆ Best-known arts: deterministic rendezvous; real-clock boundary testing.
 //◇ Minimal sufficiency: One hook selects a provider wait without arbitrary sleeps.
 using System;

@@ -1,4 +1,4 @@
-//◆ Scope:        Checks byte ceiling, dimensions and binding before reading.
+//◆ Scope: Checks byte ceiling, dimensions and binding before reading.
 //◆ Best-known arts: validate at boundary; bounded resource admission.
 //◇ Minimal sufficiency: rejects unsupported shapes early; no configurable validation engine.
 using Mega.SharedPrimitives.Binds_ContentBytes;

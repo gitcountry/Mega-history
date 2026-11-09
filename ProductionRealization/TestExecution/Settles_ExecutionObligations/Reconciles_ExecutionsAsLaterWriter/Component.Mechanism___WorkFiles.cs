@@ -1,4 +1,4 @@
-//◆ Scope:        Publish verified output and a staged execution namespace same-volume, and observe deletion.
+//◆ Scope: Publish verified output and a staged execution namespace same-volume, and observe deletion.
 //◆ Best-known arts: no-replace publication; exact content binding; staged directory transaction.
 //◇ Minimal sufficiency: direct files and one owned stage; no database, ledger or generic transaction.
 using System;

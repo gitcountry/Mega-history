@@ -1,4 +1,4 @@
-//◆ Scope:        Construct the live frame pool or its selective later-writer cleanup capability.
+//◆ Scope: Construct the live frame pool or its selective later-writer cleanup capability.
 //◆ Best-known arts: composition root; explicit ownership; least authority.
 //◇ Minimal sufficiency: recovery composes cleanup directly without starting capture or sampling.
 using System;

@@ -1,4 +1,4 @@
-//◆ Scope:        Resolves this fixture package's own deployed location and the host image staged beside it.
+//◆ Scope: Resolves this fixture package's own deployed location and the host image staged beside it.
 //◆ Best-known arts: platform adapter; least authority.
 //◇ Minimal sufficiency: one own-location question keeps platform lookup out of Entry startup.
 using System.IO;

@@ -1,4 +1,4 @@
-//◆ Scope:        Open the exact two native append files with their one in-flight operation and owned completion.
+//◆ Scope: Open the exact two native append files with their one in-flight operation and owned completion.
 //◆ Best-known arts: single-writer exclusion; crash-consistent append; explicit native resource ownership.
 //◇ Minimal sufficiency: ordinary file handles, exact EOF and flush replace grants, database tables and catalogs.
 using System;

@@ -1,4 +1,4 @@
-//◆ Scope:        Owns the originating runner's next-test admission across fixture objects.
+//◆ Scope: Owns the originating runner's next-test admission across fixture objects.
 //◆ Best-known arts: monotonic admission; exact predecessor identity.
 //◇ Minimal sufficiency: runner-local state; no machine-wide scheduler.
 using System;

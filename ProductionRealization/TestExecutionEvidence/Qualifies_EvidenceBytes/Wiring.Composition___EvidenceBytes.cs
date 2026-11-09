@@ -1,4 +1,4 @@
-//◆ Scope:        Construct pure JPEG framing and native representation qualification.
+//◆ Scope: Construct pure JPEG framing and native representation qualification.
 //◆ Best-known arts: interface segregation; explicit composition.
 //◇ Minimal sufficiency: capture gets pure framing without constructing native decoders.
 using System;

@@ -1,4 +1,4 @@
-//◆ Scope:        Owns one open request, its first answer and a bounded send queue.
+//◆ Scope: Owns one open request, its first answer and a bounded send queue.
 //◆ Best-known arts: first-writer wins; bounded state machine.
 //◇ Minimal sufficiency: no I/O under the state lock; no multi-request dispatcher.
 using System.Collections.Immutable;

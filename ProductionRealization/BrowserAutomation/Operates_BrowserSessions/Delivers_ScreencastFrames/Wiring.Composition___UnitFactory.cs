@@ -1,4 +1,4 @@
-//◆ Scope:        Construct one bounded frame stream and its delivery lifetime.
+//◆ Scope: Construct one bounded frame stream and its delivery lifetime.
 //◆ Best-known arts: explicit composition; bounded flow.
 //◇ Minimal sufficiency: one stream owner needs no event bus or dispatcher framework.
 using System;

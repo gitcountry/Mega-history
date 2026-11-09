@@ -1,4 +1,4 @@
-//◆ Scope:        Declares real GIGA completion: a green control, plus a soft course with an intended video failure.
+//◆ Scope: Declares real GIGA completion: a green control, plus a soft course with an intended video failure.
 //◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
 //◇ Minimal sufficiency: independent oracle truth avoids duplicating verdicts inside the driver.
 using System;

@@ -1,4 +1,4 @@
-//◆ Scope:        Construct live kick or background dispatch without starting either during composition.
+//◆ Scope: Construct live kick or background dispatch without starting either during composition.
 //◆ Best-known arts: composition root; explicit independent lifetimes; least authority.
 //◇ Minimal sufficiency: foreground callers need only launch retirement, not recovery and encoder owners.
 using System;

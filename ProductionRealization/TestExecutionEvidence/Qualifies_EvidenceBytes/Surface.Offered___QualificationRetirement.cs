@@ -1,4 +1,4 @@
-//◆ Scope:        Observe actual qualification-reader and native-decoder retirement.
+//◆ Scope: Observe actual qualification-reader and native-decoder retirement.
 //◆ Best-known arts: resource ownership; explicit shutdown.
 //◇ Minimal sufficiency: one retirement prevents timed-out native work becoming false cleanup.
 using System.Threading;

@@ -1,4 +1,4 @@
-//◆ Scope:        Own the existing Run and Waiter exclusions.
+//◆ Scope: Own the existing Run and Waiter exclusions.
 //◆ Best-known arts: explicit native resource ownership.
 //◇ Minimal sufficiency: no general lock service is introduced.
 using System.Threading;

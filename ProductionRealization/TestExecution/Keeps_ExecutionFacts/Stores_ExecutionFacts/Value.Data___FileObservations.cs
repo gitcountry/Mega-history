@@ -1,4 +1,4 @@
-//◆ Scope:        Actual file-operation completion, byte extents and native-custody knownness.
+//◆ Scope: Actual file-operation completion, byte extents and native-custody knownness.
 using System.Collections.Immutable;
 
 namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts

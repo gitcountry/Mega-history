@@ -1,4 +1,4 @@
-//◆ Scope:        Checks that real frame-pool loss reaches public Review for a window with retained footage.
+//◆ Scope: Checks that real frame-pool loss reaches public Review for a window with retained footage.
 //◆ Best-known arts: real owner contracts; actual producer values at the seam; durable reread before claims.
 //◇ Minimal sufficiency: one real refusal and one seeded accepted encode; no browser, encoder or media launch.
 using System;

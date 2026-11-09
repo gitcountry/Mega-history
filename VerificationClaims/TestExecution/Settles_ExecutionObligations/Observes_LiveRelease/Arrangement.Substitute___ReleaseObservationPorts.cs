@@ -1,4 +1,4 @@
-//◆ Scope:        Scripts the two read-only ports this observer receives, in one ordered call log.
+//◆ Scope: Scripts the two read-only ports this observer receives, in one ordered call log.
 //◆ Best-known arts: recording test double; port answers paired with their producer's own faults.
 //◇ Minimal sufficiency: one log and one answer per port; the ordering claim spans both, so they share a double.
 using System;

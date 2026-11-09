@@ -1,4 +1,4 @@
-//◆ Scope:        Keep objective conclusions, actual observations, uncertainty and continuation distinct.
+//◆ Scope: Keep objective conclusions, actual observations, uncertainty and continuation distinct.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;

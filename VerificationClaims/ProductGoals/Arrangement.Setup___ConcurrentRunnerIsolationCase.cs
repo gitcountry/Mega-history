@@ -1,4 +1,4 @@
-//◆ Scope:        Owns isolated real runners over explicitly shared roots and bounded concurrent joins.
+//◆ Scope: Owns isolated real runners over explicitly shared roots and bounded concurrent joins.
 //◆ Best-known arts: resource isolation; structured concurrency.
 //◇ Minimal sufficiency: One finite campaign avoids global environment mutation.
 using System;

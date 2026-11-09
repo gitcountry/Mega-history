@@ -1,4 +1,4 @@
-//◆ Scope:        Carries product-neutral observation coordinates and dispositions.
+//◆ Scope: Carries product-neutral observation coordinates and dispositions.
 using System;
 
 namespace Mega.SharedPrimitives.Derives_ObservationTiming

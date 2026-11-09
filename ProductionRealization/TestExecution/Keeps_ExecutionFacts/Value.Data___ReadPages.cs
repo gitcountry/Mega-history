@@ -1,4 +1,4 @@
-//◆ Scope:        Bounded typed pages of one fixed source prefix; visibility is not a prior durable acknowledgement.
+//◆ Scope: Bounded typed pages of one fixed source prefix; visibility is not a prior durable acknowledgement.
 using System.Collections.Immutable;
 
 namespace Mega.TestExecution.Keeps_ExecutionFacts

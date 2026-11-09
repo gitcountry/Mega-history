@@ -1,4 +1,4 @@
-//◆ Scope:        Provide a case-local clock whose single wake timer fires only when the case delivers it.
+//◆ Scope: Provide a case-local clock whose single wake timer fires only when the case delivers it.
 //◆ Best-known arts: injected time; deterministic callback delivery; recorded arming requests.
 //◇ Minimal sufficiency: the pinned TimeProvider abstraction already models this; no scheduler library is added.
 using System;

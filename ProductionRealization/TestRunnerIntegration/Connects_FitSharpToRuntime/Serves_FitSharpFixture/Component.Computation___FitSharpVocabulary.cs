@@ -1,4 +1,4 @@
-//◆ Scope:        Translates supported FitSharp rows and typed line answers at the fixture boundary.
+//◆ Scope: Translates supported FitSharp rows and typed line answers at the fixture boundary.
 //◆ Best-known arts: anti-corruption layer; explicit vocabulary.
 //◇ Minimal sufficiency: unknown and extra fields are refused; no free-form command language.
 using System;

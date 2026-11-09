@@ -1,4 +1,4 @@
-//◆ Scope:        Match validated activations to explicit execution and external occurrence selection.
+//◆ Scope: Match validated activations to explicit execution and external occurrence selection.
 //◆ Best-known arts: read-only composition; bounded keyset pagination.
 //◇ Minimal sufficiency: ordinary folders plus Record header reads replace the former catalogue.
 using System;

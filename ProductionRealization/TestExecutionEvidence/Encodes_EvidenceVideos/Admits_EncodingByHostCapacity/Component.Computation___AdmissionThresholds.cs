@@ -1,4 +1,4 @@
-//◆ Scope:        Decides encoding admission from unknown, disk and CPU observations in that order.
+//◆ Scope: Decides encoding admission from unknown, disk and CPU observations in that order.
 //◆ Best-known arts: pure decision table; hysteresis.
 //◇ Minimal sufficiency: one sample and declared thresholds; no predictive resource model.
 using Mega.SharedPrimitives.Derives_ObservationTiming;

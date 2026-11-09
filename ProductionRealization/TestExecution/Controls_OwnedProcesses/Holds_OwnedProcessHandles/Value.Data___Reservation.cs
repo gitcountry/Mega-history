@@ -1,4 +1,4 @@
-//◆ Scope:        The registry's name for one acquisition's reservation: its number and its scope, and nothing native.
+//◆ Scope: The registry's name for one acquisition's reservation: its number and its scope, and nothing native.
 namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
     //◆ Invariant:    Its number is unique within one registry. It names the reservation; it grants no native access and

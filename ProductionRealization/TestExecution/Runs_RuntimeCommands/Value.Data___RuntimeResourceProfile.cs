@@ -1,4 +1,4 @@
-//◆ Scope:        Carries actual row, fold, page, dispatch-window and output capacities.
+//◆ Scope: Carries actual row, fold, page, dispatch-window and output capacities.
 using Mega.TestExecutionReview.Serves_ReviewReads;
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {

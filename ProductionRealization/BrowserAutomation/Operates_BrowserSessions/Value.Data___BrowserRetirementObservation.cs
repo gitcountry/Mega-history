@@ -1,4 +1,4 @@
-//◆ Scope:        Carry the current retirement prerequisite and a separate last observed Browser fault.
+//◆ Scope: Carry the current retirement prerequisite and a separate last observed Browser fault.
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions

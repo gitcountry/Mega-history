@@ -1,4 +1,4 @@
-//◆ Scope:        Scripts the machine, own-process and clock readings this series asks its two observation ports for.
+//◆ Scope: Scripts the machine, own-process and clock readings this series asks its two observation ports for.
 //◆ Best-known arts: test double; recorded requests; scripted answers with a visible overrun.
 //◇ Minimal sufficiency: one source answers one tick; no counter, processor-group or free-disk mechanism is faked.
 using System;

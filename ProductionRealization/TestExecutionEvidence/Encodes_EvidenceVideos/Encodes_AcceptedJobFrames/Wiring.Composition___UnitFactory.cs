@@ -1,4 +1,4 @@
-//◆ Scope:        Compose native encoding with its admission and exact one-attempt custody.
+//◆ Scope: Compose native encoding with its admission and exact one-attempt custody.
 //◆ Best-known arts: composition root; least authority; explicit resource lifetime.
 //◇ Minimal sufficiency: no read catalogs, record writes, grant objects or speculative memory profile enter the encoder.
 using System;

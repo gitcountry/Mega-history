@@ -1,4 +1,4 @@
-//◆ Scope:        Runs the actual encoder exclusion in an owned compiled child process.
+//◆ Scope: Runs the actual encoder exclusion in an owned compiled child process.
 //◆ Best-known arts: cross-process exclusion probe; process containment.
 //◇ Minimal sufficiency: no runtime discovery or external script.
 using System;

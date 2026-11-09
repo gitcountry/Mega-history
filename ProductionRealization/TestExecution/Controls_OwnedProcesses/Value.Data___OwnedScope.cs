@@ -1,4 +1,4 @@
-//◆ Scope:        Process ownership scope and exact process identity, not persisted record write authority.
+//◆ Scope: Process ownership scope and exact process identity, not persisted record write authority.
 using System;
 
 namespace Mega.TestExecution.Controls_OwnedProcesses

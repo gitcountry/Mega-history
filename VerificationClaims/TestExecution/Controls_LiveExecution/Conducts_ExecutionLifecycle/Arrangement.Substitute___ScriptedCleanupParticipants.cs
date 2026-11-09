@@ -1,4 +1,4 @@
-//◆ Scope:        Scripts separate foreground stop requests and cleanup join answers.
+//◆ Scope: Scripts separate foreground stop requests and cleanup join answers.
 //◆ Best-known arts: request distinct from observed join; explicit resource ownership.
 //◇ Minimal sufficiency: it scripts standings only; no real Chrome, capture or owned process is involved here.
 using System;

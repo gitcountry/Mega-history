@@ -1,4 +1,4 @@
-//◆ Scope:        The exact attempt still holding native custody, or observed physical retirement.
+//◆ Scope: The exact attempt still holding native custody, or observed physical retirement.
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
 {

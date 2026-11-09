@@ -1,4 +1,4 @@
-//◆ Scope:        Own session creation, exact effect issuance, provider observations and physical retirement.
+//◆ Scope: Own session creation, exact effect issuance, provider observations and physical retirement.
 //◆ Best-known arts: explicit resource lifetime; least-authority issuance; elapsed-first original cuts.
 //◇ Minimal sufficiency: no command classification, outcome policy, record writer grant or retained frame catalog.
 using System;

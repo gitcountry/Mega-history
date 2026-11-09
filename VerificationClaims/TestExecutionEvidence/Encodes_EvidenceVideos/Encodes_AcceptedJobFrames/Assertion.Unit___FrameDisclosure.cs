@@ -1,4 +1,4 @@
-//◆ Scope:        Checks disclosure cards, borders and uncertainty bands on literal inputs.
+//◆ Scope: Checks disclosure cards, borders and uncertainty bands on literal inputs.
 //◆ Best-known arts: pure-function boundary tests; independent expected values.
 //◇ Minimal sufficiency: decoded pixels are checked in real encoder cases, not inferred here.
 using System;

@@ -1,4 +1,4 @@
-//◆ Scope:        Composes the immutable accepted job, window and frame facts an encoder case addresses.
+//◆ Scope: Composes the immutable accepted job, window and frame facts an encoder case addresses.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Binds_ContentBytes;

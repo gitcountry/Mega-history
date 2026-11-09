@@ -1,4 +1,4 @@
-//◆ Scope:        Check real encoding, file authority, timing, disclosure and physical retirement.
+//◆ Scope: Check real encoding, file authority, timing, disclosure and physical retirement.
 //◆ Best-known arts: owner-local contract cases; independent observations; real held boundaries.
 //◇ Minimal sufficiency: one neutral file-oplock facility and this unit's own arrangements; no new mechanics.
 using System;

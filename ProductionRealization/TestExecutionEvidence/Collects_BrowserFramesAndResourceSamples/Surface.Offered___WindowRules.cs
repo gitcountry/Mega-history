@@ -1,4 +1,4 @@
-//◆ Scope:        Calculate protected failure extents and deterministic closed-window union without I/O.
+//◆ Scope: Calculate protected failure extents and deterministic closed-window union without I/O.
 //◆ Best-known arts: functional core; interval union; stable canonical identifiers.
 //◇ Minimal sufficiency: one pure capture/recovery rule; no private-factory reach-through.
 using System;

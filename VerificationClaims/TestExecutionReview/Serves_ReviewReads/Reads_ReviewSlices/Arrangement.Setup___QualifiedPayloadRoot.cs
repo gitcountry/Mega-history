@@ -1,4 +1,4 @@
-//◆ Scope:        Owns one isolated physical read root holding real payload files, and its confirmed removal.
+//◆ Scope: Owns one isolated physical read root holding real payload files, and its confirmed removal.
 //◆ Best-known arts: per-case resource isolation; owner-driven confirmed cleanup.
 //◇ Minimal sufficiency: the assertion home holds no native call, so the real bytes and their root live here.
 using System;

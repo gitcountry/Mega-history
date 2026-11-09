@@ -1,4 +1,4 @@
-//◆ Scope:        Carries measured host values and original clock readings with explicit missing knowledge.
+//◆ Scope: Carries measured host values and original clock readings with explicit missing knowledge.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;

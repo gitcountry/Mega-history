@@ -1,4 +1,4 @@
-//◆ Scope:        Owns an isolated candidate directory and reports refused teardown deletion.
+//◆ Scope: Owns an isolated candidate directory and reports refused teardown deletion.
 //◆ Best-known arts: per-case filesystem isolation; fail-visible cleanup.
 //◇ Minimal sufficiency: removes only its own root, never a shared deployment tree.
 using System;

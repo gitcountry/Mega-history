@@ -1,4 +1,4 @@
-//◆ Scope:        Maps pinned public FitSharp calls onto the runner-scoped execution boundary.
+//◆ Scope: Maps pinned public FitSharp calls onto the runner-scoped execution boundary.
 //◆ Best-known arts: boundary adapter; explicit startup configuration.
 //◇ Minimal sufficiency: one fixture facade; unsupported calls fail visibly.
 using System;

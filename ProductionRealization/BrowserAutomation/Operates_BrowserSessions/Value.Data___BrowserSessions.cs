@@ -1,4 +1,4 @@
-//◆ Scope:        Carry browser launch terms, exact session identity and lifecycle answers.
+//◆ Scope: Carry browser launch terms, exact session identity and lifecycle answers.
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

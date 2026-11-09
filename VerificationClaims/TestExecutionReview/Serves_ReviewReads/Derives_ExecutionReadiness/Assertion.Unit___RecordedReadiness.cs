@@ -1,4 +1,4 @@
-//◆ Scope:        Checks readiness from recorded source, terminal, work and publication facts.
+//◆ Scope: Checks readiness from recorded source, terminal, work and publication facts.
 //◆ Best-known arts: decision-table testing; explicit uncertainty partitions.
 //◇ Minimal sufficiency: Passive facts need no publication store, background work or filesystem fixture.
 using System;

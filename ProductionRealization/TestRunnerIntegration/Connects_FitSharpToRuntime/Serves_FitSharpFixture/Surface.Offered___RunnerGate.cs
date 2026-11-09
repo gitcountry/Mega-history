@@ -1,4 +1,4 @@
-//◆ Scope:        Identifies the runner-local admission gate without exposing its mutation.
+//◆ Scope: Identifies the runner-local admission gate without exposing its mutation.
 //◆ Best-known arts: opaque capability; information hiding.
 //◇ Minimal sufficiency: one gate per runner; no cross-process admission registry.
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpFixture

@@ -1,4 +1,4 @@
-//◆ Scope:        Carries an exact pending Commands payload and decision, diagnostic row and exact lookup result.
+//◆ Scope: Carries an exact pending Commands payload and decision, diagnostic row and exact lookup result.
 using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle

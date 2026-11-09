@@ -1,4 +1,4 @@
-//◆ Scope:        Encodes the channel envelope around opaque request or reply payload bytes.
+//◆ Scope: Encodes the channel envelope around opaque request or reply payload bytes.
 //◆ Best-known arts: length-prefixed framing; explicit wire grammar.
 //◇ Minimal sufficiency: one envelope per frame; no object serializer.
 using System.Collections.Immutable;

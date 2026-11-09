@@ -1,4 +1,4 @@
-//◆ Scope:        Carry authenticated row locators and per-command slots in place of fact bodies.
+//◆ Scope: Carry authenticated row locators and per-command slots in place of fact bodies.
 namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 {
     //◆ Meaning:

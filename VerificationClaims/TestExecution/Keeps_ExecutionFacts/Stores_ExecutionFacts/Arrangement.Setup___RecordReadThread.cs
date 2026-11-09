@@ -1,4 +1,4 @@
-//◆ Scope:        Observe pending native reads on a test-owned thread and require a bounded join.
+//◆ Scope: Observe pending native reads on a test-owned thread and require a bounded join.
 //◆ Best-known arts: owned concurrency, positive observation, bounded cleanup.
 //◇ Minimal sufficiency: the Windows pending flag needs no production hook or system trace.
 using System;

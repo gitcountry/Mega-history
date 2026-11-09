@@ -1,4 +1,4 @@
-//◆ Scope:        Checks scoped encoder locks, contention, exact release and process-exit release on real files.
+//◆ Scope: Checks scoped encoder locks, contention, exact release and process-exit release on real files.
 //◆ Best-known arts: native exclusion integration tests; controlled admission time.
 //◇ Minimal sufficiency: owned directories and child processes only; no machine-wide lock model.
 using System;

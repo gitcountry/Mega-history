@@ -1,4 +1,4 @@
-//◆ Scope:        Construct policy resolution with its native file reader.
+//◆ Scope: Construct policy resolution with its native file reader.
 //◆ Best-known arts: explicit composition; separation of parsing and I/O.
 //◇ Minimal sufficiency: one grammar and one file port need no schema framework.
 using System;

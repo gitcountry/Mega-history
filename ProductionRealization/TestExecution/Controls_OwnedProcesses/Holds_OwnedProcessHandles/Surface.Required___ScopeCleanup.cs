@@ -1,4 +1,4 @@
-//◆ Scope:        Requests scope cleanup and exposes its actual activity join.
+//◆ Scope: Requests scope cleanup and exposes its actual activity join.
 //◆ Best-known arts: cooperative shutdown; explicit resource lifetime.
 //◇ Minimal sufficiency: one cleanup owner; bounded callers do not abandon native work.
 using System.Collections.Immutable;

@@ -1,4 +1,4 @@
-//◆ Scope:        Append actual background, recovery, completion and publication observations.
+//◆ Scope: Append actual background, recovery, completion and publication observations.
 //◆ Best-known arts: least authority; crash-consistent commit before reclamation.
 //◇ Minimal sufficiency: work cannot admit or issue commands, replay browser work, or replace an accepted terminal.
 using System.Threading;

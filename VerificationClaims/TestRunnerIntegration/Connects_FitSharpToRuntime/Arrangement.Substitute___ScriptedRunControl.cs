@@ -1,4 +1,4 @@
-//◆ Scope:        Records server-side run requests and supplies case-selected answers.
+//◆ Scope: Records server-side run requests and supplies case-selected answers.
 //◆ Best-known arts: consumer-local run-control substitute.
 //◇ Minimal sufficiency: runs no execution; the adjacent observation reads no clock.
 using System;

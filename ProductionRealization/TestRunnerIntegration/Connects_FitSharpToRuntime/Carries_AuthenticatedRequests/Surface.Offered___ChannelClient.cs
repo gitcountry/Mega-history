@@ -1,4 +1,4 @@
-//◆ Scope:        Carries one correlated fixture exchange over authenticated transport.
+//◆ Scope: Carries one correlated fixture exchange over authenticated transport.
 //◆ Best-known arts: request-reply; explicit uncertainty.
 //◇ Minimal sufficiency: no automatic replay after a lost answer.
 using System.Threading;

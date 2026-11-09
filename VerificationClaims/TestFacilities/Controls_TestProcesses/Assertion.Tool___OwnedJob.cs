@@ -1,4 +1,4 @@
-//◆ Scope:        Calibrates real child environment isolation and the launcher’s argument quote and split.
+//◆ Scope: Calibrates real child environment isolation and the launcher’s argument quote and split.
 //◆ Best-known arts: positive and negative calibration; process isolation.
 //◇ Minimal sufficiency: Two environment modes separate explicit child values from inherited ones.
 using System;

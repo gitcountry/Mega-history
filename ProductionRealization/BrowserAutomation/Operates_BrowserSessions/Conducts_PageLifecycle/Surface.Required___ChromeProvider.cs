@@ -1,4 +1,4 @@
-//◆ Scope:        Operate a browser through the exact provider-issued page capability.
+//◆ Scope: Operate a browser through the exact provider-issued page capability.
 //◆ Best-known arts: capability security; native resource ownership.
 //◇ Minimal sufficiency: the provider owns no record policy or authority to replay effects.
 using System.Collections.Immutable;

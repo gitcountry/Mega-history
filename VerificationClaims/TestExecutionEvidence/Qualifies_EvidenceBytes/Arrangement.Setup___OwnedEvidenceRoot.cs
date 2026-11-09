@@ -1,4 +1,4 @@
-//◆ Scope:        Owns an isolated evidence-candidate directory and reports refused teardown deletion.
+//◆ Scope: Owns an isolated evidence-candidate directory and reports refused teardown deletion.
 //◆ Best-known arts: per-case filesystem isolation; fail-visible cleanup.
 //◇ Minimal sufficiency: one case root; no machine-wide cleanup.
 using System;

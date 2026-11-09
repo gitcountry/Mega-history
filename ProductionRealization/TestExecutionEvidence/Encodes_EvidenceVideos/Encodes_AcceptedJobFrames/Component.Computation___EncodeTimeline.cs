@@ -1,4 +1,4 @@
-//◆ Scope:        Derives represented intervals and compares them with decoded samples.
+//◆ Scope: Derives represented intervals and compares them with decoded samples.
 //◆ Best-known arts: interval partitioning; pure reduction.
 //◇ Minimal sufficiency: one union timeline; no per-window duplicate output.
 using System;

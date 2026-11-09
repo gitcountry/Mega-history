@@ -1,4 +1,4 @@
-//◆ Scope:        Unit-internal native facts; the handle never crosses this box's boundary.
+//◆ Scope: Unit-internal native facts; the handle never crosses this box's boundary.
 using System;
 using System.Collections.Immutable;
 

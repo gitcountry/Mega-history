@@ -1,4 +1,4 @@
-//◆ Scope:        Owns the real browser, capture and video fixtures over one bound record.
+//◆ Scope: Owns the real browser, capture and video fixtures over one bound record.
 //◆ Best-known arts: real-owner composition; owner-confirmed release; interposition without substitution.
 //◇ Minimal sufficiency: one owned profile root beside the course's root; no runner child and no scheduler.
 using System;

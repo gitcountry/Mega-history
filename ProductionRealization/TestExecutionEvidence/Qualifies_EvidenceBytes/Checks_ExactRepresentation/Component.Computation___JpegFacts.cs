@@ -1,4 +1,4 @@
-//◆ Scope:        Admits JPEGs from bounded headers, measured decoder facts and exact binding.
+//◆ Scope: Admits JPEGs from bounded headers, measured decoder facts and exact binding.
 //◆ Best-known arts: validate before allocation; explicit uncertainty.
 //◇ Minimal sufficiency: one JPEG qualification path; no generic image validator.
 

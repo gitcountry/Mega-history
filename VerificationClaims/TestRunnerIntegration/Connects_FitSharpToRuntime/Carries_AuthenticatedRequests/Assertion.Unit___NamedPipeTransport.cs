@@ -1,4 +1,4 @@
-//◆ Scope:        Checks real pipes, exact peer identity, credentials, framing, held work and Close.
+//◆ Scope: Checks real pipes, exact peer identity, credentials, framing, held work and Close.
 //◆ Best-known arts: native integration tests; independent raw peer process.
 //◇ Minimal sufficiency: system clock and owned peer; no production codec as wire oracle.
 using System;

@@ -1,4 +1,4 @@
-//◆ Scope:        Intervention and retirement answers keep observed, failed and unknown apart.
+//◆ Scope: Intervention and retirement answers keep observed, failed and unknown apart.
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

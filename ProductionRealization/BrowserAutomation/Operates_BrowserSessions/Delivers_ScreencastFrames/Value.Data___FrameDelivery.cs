@@ -1,4 +1,4 @@
-//◆ Scope:        Carry the delivery activity’s start and stop answers.
+//◆ Scope: Carry the delivery activity’s start and stop answers.
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames
 {
     internal enum FrameDeliveryStart { Started, AlreadyStarted, Stopped }

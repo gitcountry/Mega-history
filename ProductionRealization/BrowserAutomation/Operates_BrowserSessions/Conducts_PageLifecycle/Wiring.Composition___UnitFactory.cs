@@ -1,4 +1,4 @@
-//◆ Scope:        Construct page lifecycle with its provider, state and activity owners.
+//◆ Scope: Construct page lifecycle with its provider, state and activity owners.
 //◆ Best-known arts: explicit composition; dependency inversion.
 //◇ Minimal sufficiency: each part owns provider work, state or a necessary activity join.
 using System;

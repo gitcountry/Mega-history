@@ -1,4 +1,4 @@
-//◆ Scope:        Derives clock coordinates for findings and independently observed exits.
+//◆ Scope: Derives clock coordinates for findings and independently observed exits.
 //◆ Best-known arts: interval uncertainty; explicit clock domains.
 //◇ Minimal sufficiency: brackets observations; no continuous clock monitor.
 using System;

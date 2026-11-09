@@ -1,4 +1,4 @@
-//◆ Scope:        Maps the PFBN-spelled fixture calls this slice supports onto the same runner-scoped row boundary.
+//◆ Scope: Maps the PFBN-spelled fixture calls this slice supports onto the same runner-scoped row boundary.
 //◆ Best-known arts: anti-corruption layer at the pinned external surface; one typed route per outward call.
 //◇ Minimal sufficiency: existing rows on the existing port; no second fixture, bootstrap or vocabulary owner.
 using System;

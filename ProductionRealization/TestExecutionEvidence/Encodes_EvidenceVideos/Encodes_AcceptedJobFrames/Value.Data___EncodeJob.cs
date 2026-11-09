@@ -1,4 +1,4 @@
-//◆ Scope:        The ordinary immutable selected windows and exact native attempt being encoded into owned scratch.
+//◆ Scope: The ordinary immutable selected windows and exact native attempt being encoded into owned scratch.
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;

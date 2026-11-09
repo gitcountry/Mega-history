@@ -1,4 +1,4 @@
-//◆ Scope:        Authored command meaning, immutable admission and effect issuance without a transferable writer grant.
+//◆ Scope: Authored command meaning, immutable admission and effect issuance without a transferable writer grant.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;

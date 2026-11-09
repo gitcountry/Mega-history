@@ -1,4 +1,4 @@
-//◆ Scope:        Check literal matcher rules, recorded identities and per-observation negation.
+//◆ Scope: Check literal matcher rules, recorded identities and per-observation negation.
 //◆ Best-known arts: equivalence partitions over a pure function; adversarial culture and zero-weight inputs.
 //◇ Minimal sufficiency: the verdict rule is pure, so it is checked directly rather than through the protocol.
 using System.Collections.Immutable;

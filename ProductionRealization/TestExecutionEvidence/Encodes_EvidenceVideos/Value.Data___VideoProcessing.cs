@@ -1,4 +1,4 @@
-//◆ Scope:        Carry exact selected frame bindings and a native verification observation for one merged job.
+//◆ Scope: Carry exact selected frame bindings and a native verification observation for one merged job.
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;

@@ -1,4 +1,4 @@
-//◆ Scope:        One bounded wait over explicit executions and their actual readiness.
+//◆ Scope: One bounded wait over explicit executions and their actual readiness.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;

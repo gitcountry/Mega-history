@@ -1,4 +1,4 @@
-//◆ Scope:        Measure one forward byte pass through each opened Record cursor.
+//◆ Scope: Measure one forward byte pass through each opened Record cursor.
 //◆ Best-known arts: counted-work testing through the real port; dependency inversion; independent cost oracle.
 //◇ Minimal sufficiency: observing the unit's own received file port replaces a production counter or benchmark.
 using System.Collections.Generic;

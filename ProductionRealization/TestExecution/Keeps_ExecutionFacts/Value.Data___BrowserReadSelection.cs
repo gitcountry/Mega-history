@@ -1,4 +1,4 @@
-//◆ Scope:        Select exact browser property, text-probe or table-row observations without inferring absent input.
+//◆ Scope: Select exact browser property, text-probe or table-row observations without inferring absent input.
 using System.Collections.Immutable;
 
 namespace Mega.TestExecution.Keeps_ExecutionFacts

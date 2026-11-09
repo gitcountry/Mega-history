@@ -1,4 +1,4 @@
-//◆ Scope:        Defines fixture activation, typed rows and exact next-test release outcomes.
+//◆ Scope: Defines fixture activation, typed rows and exact next-test release outcomes.
 //◆ Best-known arts: boundary adapter; explicit protocol outcomes.
 //◇ Minimal sufficiency: one fixture boundary; no workflow or test-result inference.
 using System.Threading;

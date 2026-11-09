@@ -1,4 +1,4 @@
-//◆ Scope:        Owns the composed capture, its controlled ports, the call journal and the test gates.
+//◆ Scope: Owns the composed capture, its controlled ports, the call journal and the test gates.
 //◆ Best-known arts: per-case isolation; recorded interaction order; release and join before asserting.
 //◇ Minimal sufficiency: plain value builders and one journal replace a configurable harness or shared fixture.
 using System;

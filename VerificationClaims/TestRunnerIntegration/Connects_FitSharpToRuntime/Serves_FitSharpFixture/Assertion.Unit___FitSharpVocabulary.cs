@@ -1,4 +1,4 @@
-//◆ Scope:        Checks authored row/trace mapping and independently written malformed/missing/extra twins.
+//◆ Scope: Checks authored row/trace mapping and independently written malformed/missing/extra twins.
 //◆ Best-known arts: table-driven grammar tests; independent outward examples.
 //◇ Minimal sufficiency: no channel or product execution required.
 using System;

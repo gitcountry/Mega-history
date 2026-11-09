@@ -1,4 +1,4 @@
-//◆ Scope:        Starts one native acquisition and bounds its caller's delivery wait.
+//◆ Scope: Starts one native acquisition and bounds its caller's delivery wait.
 //◆ Best-known arts: structured concurrency; explicit uncertain completion.
 //◇ Minimal sufficiency: one reusable slot; late native work remains owned rather than detached.
 using System;

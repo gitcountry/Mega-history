@@ -1,4 +1,4 @@
-//◆ Scope:        Proves the later writer's course custody and open standings.
+//◆ Scope: Proves the later writer's course custody and open standings.
 //◆ Best-known arts: idempotency testing; deterministic fault injection; narrow collaboration.
 //◇ Minimal sufficiency: One accepted-fact fold replaces catalog, census, projection and grant adapters.
 using System;

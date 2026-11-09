@@ -1,4 +1,4 @@
-//◆ Scope:        Checks decode-before-dispatch, serving, receipt cuts, malformed refusals, loss and retirement.
+//◆ Scope: Checks decode-before-dispatch, serving, receipt cuts, malformed refusals, loss and retirement.
 //◆ Best-known arts: controlled protocol tests; real codec/outstanding-request state.
 //◇ Minimal sufficiency: literal payloads and fake time; no native-pipe claim.
 using System;

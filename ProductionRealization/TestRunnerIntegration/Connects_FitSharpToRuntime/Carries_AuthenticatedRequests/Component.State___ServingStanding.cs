@@ -1,4 +1,4 @@
-//◆ Scope:        Owns serving admission, named binding and the one loss report.
+//◆ Scope: Owns serving admission, named binding and the one loss report.
 //◆ Best-known arts: monotonic state transitions; exact identity.
 //◇ Minimal sufficiency: one-shot admission and loss latch; no session registry.
 using Mega.TestExecution.Controls_LiveExecution;

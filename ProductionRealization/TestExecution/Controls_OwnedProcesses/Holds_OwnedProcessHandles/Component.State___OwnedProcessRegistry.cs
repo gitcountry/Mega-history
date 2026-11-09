@@ -1,4 +1,4 @@
-//◆ Scope:        Owns the memory ledger for process acquisition and retirement.
+//◆ Scope: Owns the memory ledger for process acquisition and retirement.
 //◆ Best-known arts: single state owner; short critical sections.
 //◇ Minimal sufficiency: memory-only bookkeeping; no native handle operation under its lock.
 using System;

@@ -1,4 +1,4 @@
-//◆ Scope:        Carry frame offers and retirement standing across the capture seam.
+//◆ Scope: Carry frame offers and retirement standing across the capture seam.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;

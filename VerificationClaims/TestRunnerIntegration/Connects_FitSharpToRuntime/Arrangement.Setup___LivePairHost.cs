@@ -1,4 +1,4 @@
-//◆ Scope:        Composes one in-process lifecycle and Record course with passive witnesses.
+//◆ Scope: Composes one in-process lifecycle and Record course with passive witnesses.
 //◆ Best-known arts: public-factory-only composition; passive pass-through observation; owner-driven cleanup.
 //◇ Minimal sufficiency: neighbours answer only what they actually hold, and no run controller is simulated.
 using System;

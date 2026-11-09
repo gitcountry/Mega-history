@@ -1,4 +1,4 @@
-//◆ Scope:        Checks the real browser-loss join through native video publication and public assessment.
+//◆ Scope: Checks the real browser-loss join through native video publication and public assessment.
 //◆ Best-known arts: real-owner integration; interposed fault at a documented bound; positive producer witnesses.
 //◇ Minimal sufficiency: one held delivery and one blocking boundary drive the whole slice without a runner child.
 using System;

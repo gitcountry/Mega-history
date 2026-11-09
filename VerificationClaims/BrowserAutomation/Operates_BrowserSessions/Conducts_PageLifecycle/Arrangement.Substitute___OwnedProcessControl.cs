@@ -1,4 +1,4 @@
-//◆ Scope:        Record scope retirement requests and their original cut, then script the result.
+//◆ Scope: Record scope retirement requests and their original cut, then script the result.
 //◆ Best-known arts: recording test double; elapsed-boundary testing.
 //◇ Minimal sufficiency: Only retirement is modeled; no process is launched.
 using System;

@@ -1,4 +1,4 @@
-//◆ Scope:        Checks host observation through the public factory on the real OS and clock.
+//◆ Scope: Checks host observation through the public factory on the real OS and clock.
 //◆ Best-known arts: public-contract integration tests.
 //◇ Minimal sufficiency: one real observation composition; no substitute OS facts.
 using System;

@@ -1,4 +1,4 @@
-//◆ Scope:        Checks pure outcome precedence shared by live and recovered execution.
+//◆ Scope: Checks pure outcome precedence shared by live and recovered execution.
 //◆ Best-known arts: decision-table testing; independent expected values.
 //◇ Minimal sufficiency: One policy owner replaces duplicated live/recovery outcome classifiers.
 using System;

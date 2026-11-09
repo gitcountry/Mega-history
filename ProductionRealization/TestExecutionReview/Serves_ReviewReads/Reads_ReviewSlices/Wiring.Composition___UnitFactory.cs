@@ -1,4 +1,4 @@
-//◆ Scope:        Construct source-bound reads with one native payload owner.
+//◆ Scope: Construct source-bound reads with one native payload owner.
 //◆ Best-known arts: explicit composition; interface segregation.
 //◇ Minimal sufficiency: existing pure assessment is received once rather than recreated for each view.
 using System;

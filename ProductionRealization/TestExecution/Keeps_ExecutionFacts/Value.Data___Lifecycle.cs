@@ -1,4 +1,4 @@
-//◆ Scope:        Observed participant and lifecycle facts plus the atomic first-terminal latch and pure election input.
+//◆ Scope: Observed participant and lifecycle facts plus the atomic first-terminal latch and pure election input.
 using System;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 

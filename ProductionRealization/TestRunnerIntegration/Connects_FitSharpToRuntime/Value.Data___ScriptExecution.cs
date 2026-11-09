@@ -1,4 +1,4 @@
-//◆ Scope:        Fixture/server requests and original configured operation durations, never translated remaining cuts.
+//◆ Scope: Fixture/server requests and original configured operation durations, never translated remaining cuts.
 using System;
 using System.Collections.Immutable;
 using Mega.TestExecution.Controls_OwnedProcesses;

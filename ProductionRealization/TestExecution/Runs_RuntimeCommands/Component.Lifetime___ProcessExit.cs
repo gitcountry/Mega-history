@@ -1,4 +1,4 @@
-//◆ Scope:        Paces shutdown observations and joins the process root's actual activities.
+//◆ Scope: Paces shutdown observations and joins the process root's actual activities.
 //◆ Best-known arts: structured resource lifetime; supplied time.
 //◇ Minimal sufficiency: a fixed concrete owner list has no per-resource wrapper, registry or background watcher.
 using System;

@@ -1,4 +1,4 @@
-//◆ Scope:        Reports this process as runner and launched host, without launching or pinning anything.
+//◆ Scope: Reports this process as runner and launched host, without launching or pinning anything.
 //◆ Best-known arts: consumer-local identity substitute.
 //◇ Minimal sufficiency: exit release has no pin to release; no process-start claim.
 using System;

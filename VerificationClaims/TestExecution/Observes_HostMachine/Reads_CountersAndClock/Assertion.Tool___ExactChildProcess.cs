@@ -1,4 +1,4 @@
-//◆ Scope:        Checks that a failed child setup ends the child it already started.
+//◆ Scope: Checks that a failed child setup ends the child it already started.
 //◆ Best-known arts: failure-path cleanup calibration.
 //◇ Minimal sufficiency: one owned child; no product process claim.
 using System;

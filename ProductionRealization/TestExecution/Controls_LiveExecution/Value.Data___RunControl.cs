@@ -1,4 +1,4 @@
-//◆ Scope:        Carries runner activation, authored line, boundary, ending and release values.
+//◆ Scope: Carries runner activation, authored line, boundary, ending and release values.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;

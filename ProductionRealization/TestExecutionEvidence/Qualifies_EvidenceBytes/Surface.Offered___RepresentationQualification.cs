@@ -1,4 +1,4 @@
-//◆ Scope:        Qualify one rooted candidate's exact bytes as the JPEG this unit's own rule admits.
+//◆ Scope: Qualify one rooted candidate's exact bytes as the JPEG this unit's own rule admits.
 //◆ Best-known arts: exact content binding; fail-closed validation.
 //◇ Minimal sufficiency: qualification does not accept, publish, register or delete evidence.
 using System.Threading;

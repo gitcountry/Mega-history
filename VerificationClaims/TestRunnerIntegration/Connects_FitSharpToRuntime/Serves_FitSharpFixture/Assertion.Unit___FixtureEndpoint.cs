@@ -1,4 +1,4 @@
-//◆ Scope:        Checks fixture startup, acknowledged activation, rows, end/release and retirement.
+//◆ Scope: Checks fixture startup, acknowledged activation, rows, end/release and retirement.
 //◆ Best-known arts: controlled channel/launch tests; real gate and fake time.
 //◇ Minimal sufficiency: scripts collaborators, not native pipe or process behavior.
 using System;

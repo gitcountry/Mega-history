@@ -1,4 +1,4 @@
-//◆ Scope:        Issue an exact admitted browser effect immediately before its native dispatch.
+//◆ Scope: Issue an exact admitted browser effect immediately before its native dispatch.
 //◆ Best-known arts: capability segregation; idempotent intent recording; no replay after uncertainty.
 //◇ Minimal sufficiency: Browser receives issuance only, without record reads, general writes or writer-grant objects.
 using System.Threading;

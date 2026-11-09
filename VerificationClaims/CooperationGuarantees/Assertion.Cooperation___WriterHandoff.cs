@@ -1,4 +1,4 @@
-//◆ Scope:        Proves native writer exclusion across a lost acquisition answer and a retired writer's later append.
+//◆ Scope: Proves native writer exclusion across a lost acquisition answer and a retired writer's later append.
 //◆ Best-known arts: causal resource rendezvous; real-owner integration.
 //◇ Minimal sufficiency: One Commands lifetime replaces grant epochs and a separate authority ledger.
 using System;

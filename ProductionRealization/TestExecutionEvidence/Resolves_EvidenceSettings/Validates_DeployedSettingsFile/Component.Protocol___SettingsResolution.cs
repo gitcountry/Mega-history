@@ -1,4 +1,4 @@
-//◆ Scope:        Resolves a deployed snapshot into frozen evidence terms or typed failure.
+//◆ Scope: Resolves a deployed snapshot into frozen evidence terms or typed failure.
 //◆ Best-known arts: snapshot validation; explicit failure results.
 //◇ Minimal sufficiency: one read and one grammar; no partial or cached policy.
 using System;

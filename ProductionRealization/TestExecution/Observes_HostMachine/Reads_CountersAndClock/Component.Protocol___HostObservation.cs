@@ -1,4 +1,4 @@
-//◆ Scope:        Correlates exact process observations and derives one resource sample.
+//◆ Scope: Correlates exact process observations and derives one resource sample.
 //◆ Best-known arts: ports and adapters; pure interval reduction.
 //◇ Minimal sufficiency: no loss cache; callers retain their first loss.
 using System;

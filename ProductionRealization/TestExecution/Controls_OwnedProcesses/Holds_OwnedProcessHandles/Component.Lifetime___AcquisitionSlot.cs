@@ -1,4 +1,4 @@
-//◆ Scope:        Owns one native acquisition through bounded handoff, late settlement and join.
+//◆ Scope: Owns one native acquisition through bounded handoff, late settlement and join.
 //◆ Best-known arts: single resource owner; explicit uncertain completion.
 //◇ Minimal sufficiency: one reusable acquisition activity; no thread per retry.
 using System;

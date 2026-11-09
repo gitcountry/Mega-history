@@ -1,4 +1,4 @@
-//◆ Scope:        Reports what one OwnedJob membership observation established.
+//◆ Scope: Reports what one OwnedJob membership observation established.
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 

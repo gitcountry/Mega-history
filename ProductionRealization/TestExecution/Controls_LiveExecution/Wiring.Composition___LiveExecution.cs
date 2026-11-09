@@ -1,4 +1,4 @@
-//◆ Scope:        Composes foreground execution with narrow record ports, capture, browser and recovery settlement.
+//◆ Scope: Composes foreground execution with narrow record ports, capture, browser and recovery settlement.
 //◆ Best-known arts: composition root; single policy owner; capability segregation.
 //◇ Minimal sufficiency: one immutable root and original clock replace holder, epoch and catalog configuration.
 using System;

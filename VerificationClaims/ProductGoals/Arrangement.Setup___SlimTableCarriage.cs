@@ -1,4 +1,4 @@
-//◆ Scope:        Authors one native table call for the pinned stock runner and reads its composed answer as rows.
+//◆ Scope: Authors one native table call for the pinned stock runner and reads its composed answer as rows.
 //◆ Best-known arts: consumer-driven protocol testing; length-framed nested serialization.
 //◇ Minimal sufficiency: One table author/reader over the existing step and list grammar; no second parser.
 using System.Collections.Generic;

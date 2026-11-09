@@ -1,4 +1,4 @@
-//◆ Scope:        Checks retained, unissued processes and their reservation until native cleanup settles.
+//◆ Scope: Checks retained, unissued processes and their reservation until native cleanup settles.
 //◆ Best-known arts: fault injection; real-process lifecycle observations.
 //◇ Minimal sufficiency: one failed-creation course per case; no fabricated cleanup.
 using System;

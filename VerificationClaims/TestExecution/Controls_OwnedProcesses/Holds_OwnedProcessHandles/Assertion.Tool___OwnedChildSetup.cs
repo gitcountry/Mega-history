@@ -1,4 +1,4 @@
-//◆ Scope:        Calibrates owned-child cleanup against a real Windows deletion refusal.
+//◆ Scope: Calibrates owned-child cleanup against a real Windows deletion refusal.
 //◆ Best-known arts: positive/negative tool calibration.
 //◇ Minimal sufficiency: proves arrangement cleanup only, not product ownership.
 using System;

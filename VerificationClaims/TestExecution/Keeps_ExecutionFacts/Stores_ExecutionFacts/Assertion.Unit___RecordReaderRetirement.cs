@@ -1,4 +1,4 @@
-//◆ Scope:        Proves close retains custody during a pending native data read and releases it afterward.
+//◆ Scope: Proves close retains custody during a pending native data read and releases it afterward.
 //◆ Best-known arts: real-effect testing, independent negative control, owned cleanup.
 //◇ Minimal sufficiency: one quiet native case tests both stock file share modes.
 using System;

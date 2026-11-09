@@ -1,4 +1,4 @@
-//◆ Scope:        Admits deployment locations and observes actual native validation lifetime.
+//◆ Scope: Admits deployment locations and observes actual native validation lifetime.
 //◆ Best-known arts: least authority; resource ownership.
 //◇ Minimal sufficiency: validate selected-mode paths without installation, root repair or directory guessing.
 using System.Threading;

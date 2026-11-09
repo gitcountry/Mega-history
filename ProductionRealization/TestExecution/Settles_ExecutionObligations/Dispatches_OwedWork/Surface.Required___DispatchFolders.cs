@@ -1,4 +1,4 @@
-//◆ Scope:        Read ordinary execution folders.
+//◆ Scope: Read ordinary execution folders.
 //◆ Best-known arts: bounded enumeration; partial observation disclosure.
 //◇ Minimal sufficiency: no catalog or mutable membership snapshot is introduced.
 using System.Threading;

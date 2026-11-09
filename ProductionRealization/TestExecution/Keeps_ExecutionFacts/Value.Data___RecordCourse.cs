@@ -1,4 +1,4 @@
-//◆ Scope:        The two append streams, their authenticated prefixes and truthful write or close answers.
+//◆ Scope: The two append streams, their authenticated prefixes and truthful write or close answers.
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 

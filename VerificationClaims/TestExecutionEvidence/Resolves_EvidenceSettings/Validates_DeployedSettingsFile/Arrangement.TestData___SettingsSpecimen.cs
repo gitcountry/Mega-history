@@ -1,4 +1,4 @@
-//◆ Scope:        Supplies literal settings bytes/lines and independently computed SHA-256 digests.
+//◆ Scope: Supplies literal settings bytes/lines and independently computed SHA-256 digests.
 using System;
 using System.Collections.Generic;
 using System.Text;

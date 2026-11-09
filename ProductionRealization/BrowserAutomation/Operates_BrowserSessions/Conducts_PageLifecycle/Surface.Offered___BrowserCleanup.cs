@@ -1,4 +1,4 @@
-//◆ Scope:        Close browser admission and observe actual cleanup progress.
+//◆ Scope: Close browser admission and observe actual cleanup progress.
 //◆ Best-known arts: monotone shutdown; resource ownership.
 //◇ Minimal sufficiency: one cleanup course retains late work without a retry service.
 using System.Threading;
