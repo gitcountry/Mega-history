@@ -2591,6 +2591,116 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
+        //◆ Scope:
+        //◆   Owns:       Refuse a new authored admission on a genuine retained V6 recovery course, leaving its bytes
+        //◆               and its own-layout reader intact, while the same authored shape commits on a current live
+        //◆               course.
+        //◆   Excludes:   The Issue, RecordResult and RecordUncertainty siblings, which build the same current body
+        //◆               and are reported unchanged, and any write of a current-layout body onto a retained stream.
+        [Fact]
+        public void Admit_RefusesANewAuthoredCommandOnARetainedV6Course_AndKeepsItsBytesAndItsOwnReader()
+        {
+            using (var arrangement = new RecordCourseArrangement("format-retained-admit"))
+            {
+                //◆ Invariant:    The fixture is the deployed V6 head text with the genuine V6 admission payload at
+                //◆               sequence 2, so the refusal is judged against real retained bytes rather than a
+                //◆               relabelled current stream.
+                byte[] retained = RetainedStreamWithPayload(arrangement,
+                    arrangement.Activation("meaning-V6-admit"), RetainedV6AdmissionPayload, (byte)'6');
+                Directory.CreateDirectory(Path.GetDirectoryName(arrangement.CommandsPath));
+                File.WriteAllBytes(arrangement.CommandsPath, retained);
+
+                arrangement.Course(out IRecordControl live, out IRecordCommands liveCommands, out _);
+                RecordOpenAnswer refusedLive = live.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordOpenStatus.Refused, refusedLive.Status);
+                Assert.True(refusedLive.UnsupportedFormat);
+                //◆ Invariant:    A course that never opened still refuses on its closed tenure, so the live refusal
+                //◆               is not the one under test here.
+                CommandWriteAnswer unopened = liveCommands.Admit(arrangement.Admission("adm-v6-unopened", 3L,
+                    "#unopened"), arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Refused, unopened.Write.Status);
+                Assert.Equal(RecordFault.Closed, unopened.Write.Fault);
+
+                arrangement.Course(out IRecordControl recovery, out IRecordCommands recoveryCommands,
+                    out IRecordRead recoveryRead);
+                RecordOpenAnswer opened = recovery.Open(arrangement.Binding, RecordOpenPurpose.Recovery,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordOpenStatus.Opened, opened.Status);
+                Assert.False(opened.UnsupportedFormat);
+                Assert.Equal(2L, opened.Commands.LastSequence);
+                Assert.Equal((long)retained.Length, opened.Commands.End);
+                Assert.Equal("meaning-V6-admit", opened.Activation.MeaningDigest);
+
+                CommandWriteAnswer authored = recoveryCommands.Admit(arrangement.Admission("adm-v6-new", 3L,
+                    "#new"), arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Refused, authored.Write.Status);
+                Assert.Equal(RecordFault.Invalid, authored.Write.Fault);
+                Assert.Null(authored.Write.Prefix);
+                Assert.Null(authored.Command);
+                //◆ Invariant:    The refusal precedes every byte effect. Length is observed while the course still
+                //◆               holds the file, because each accepted append is flushed through before it answers.
+                Assert.Equal((long)retained.Length, new FileInfo(arrangement.CommandsPath).Length);
+                Assert.True(recovery.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+                Assert.Equal(retained, BytesAfter("the refused authored admission", arrangement.CommandsPath));
+
+                //◆ Invariant:    The retained stream keeps its own reader: its row still decodes by the stated V6
+                //◆               layout, with no current pattern vector.
+                arrangement.Course(out _, out _, out IRecordRead retainedRead);
+                SourceRead sources = retainedRead.ReadSources(arrangement.Root, arrangement.Binding,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, sources.Status);
+                Assert.Equal(2L, sources.Commands.LastSequence);
+                Assert.Equal(RecordReadStatus.Read, retainedRead.OpenCommands(arrangement.Root, sources.Commands,
+                    out ICommandFactReader reader, arrangement.Cut(), CancellationToken.None));
+                arrangement.Retain(reader);
+                CommandPage page = reader.ReadNext(8, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, page.Status);
+                Assert.Equal(2, page.Facts.Length);
+                Assert.Equal(CommandFactKind.Admission, page.Facts[1].Kind);
+                ProtectedCommandMeaning retainedMeaning = page.Facts[1].Command.Admission.Meaning;
+                Assert.NotNull(retainedMeaning.ReadSelection);
+                Assert.True(retainedMeaning.ExpectedPatternFlags.IsDefault);
+                Assert.Equal(ReaderCloseStatus.Retired,
+                    reader.Close(arrangement.Cut(), CancellationToken.None).Status);
+                Assert.Equal(retained, BytesAfter("the retained read", arrangement.CommandsPath));
+            }
+
+            //◆ Invariant:    The same authored admission shape commits on an ordinary current live course, so the
+            //◆               refusal follows the stream's stated format and not the request.
+            using (var arrangement = new RecordCourseArrangement("format-current-admit"))
+            {
+                arrangement.Course(out IRecordControl current, out IRecordCommands currentCommands,
+                    out IRecordRead currentRead);
+                Assert.Equal(RecordOpenStatus.Opened, current.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                Assert.Equal(FactWriteStatus.Committed, currentCommands.Activate(
+                    arrangement.Activation("meaning-V7-admit"), arrangement.Cut(), CancellationToken.None).Status);
+                CommandWriteAnswer committed = currentCommands.Admit(arrangement.Admission("adm-v6-new", 3L,
+                    "#new"), arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, committed.Write.Status);
+                Assert.Equal(RecordFault.None, committed.Write.Fault);
+                Assert.NotNull(committed.Command);
+                Assert.Equal("adm-v6-new", committed.Command.Admission.Reference.AdmissionId);
+                Assert.True(current.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+
+                SourceRead written = currentRead.ReadSources(arrangement.Root, arrangement.Binding,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, written.Status);
+                Assert.Equal(RecordReadStatus.Read, currentRead.OpenCommands(arrangement.Root, written.Commands,
+                    out ICommandFactReader reader, arrangement.Cut(), CancellationToken.None));
+                arrangement.Retain(reader);
+                CommandPage page = reader.ReadNext(8, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, page.Status);
+                Assert.Equal(2, page.Facts.Length);
+                Assert.Equal("adm-v6-new", page.Facts[1].Command.Admission.Reference.AdmissionId);
+                Assert.Equal(ReaderCloseStatus.Retired,
+                    reader.Close(arrangement.Cut(), CancellationToken.None).Status);
+            }
+        }
+
         //◇ Assumption:
         //◇   Source:     Hand-authored retained V4 admission layout.
         //◇   Fact:       The 160-byte fixture has TextContent and no attribute, probe, single-observation, comparison
