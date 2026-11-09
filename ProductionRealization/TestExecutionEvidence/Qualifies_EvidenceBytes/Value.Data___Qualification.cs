@@ -1,12 +1,13 @@
-//◆ Exact rooted JPEG candidate, producer binding, admitted layout bounds and the qualified answer.
+//◆ Scope:        Exact rooted JPEG candidate, producer binding, admitted layout bounds and the qualified answer.
 using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
 {
-    //◆ The one immutable rule this unit qualifies against, named here at its owner rather than chosen by a
-    //◆  caller. The id names one immutable rule: a changed rule gets a new id, never new semantics under a
-    //◆  recorded one. These are the exact bytes already recorded in every qualified still artifact.
+    //◆ Duty:
+    //◆   Actor:      The representation rule owner.
+    //◆   Do:         Give a changed rule a new id. Preserve the meaning and exact id bytes already recorded for
+    //◆               qualified still artifacts.
     public sealed class RepresentationRules
     {
         private RepresentationRules() { }
@@ -21,14 +22,22 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
         public int MaxHeight { get; }
     }
 
-    //◆ One candidate JPEG named by a locator the reader admits only strictly beneath its own allowed root.
-    //◆ The representation and its rule are this unit's own, so no caller selects or varies them.
+    //◆ Precondition:
+    //◆   Requires:   Supply a locator strictly beneath the reader's allowed root.
+    //◆   By:         The qualification caller.
+
+    //◆ Scope:
+    //◆   Owns:       One candidate bound to the representation and rule chosen by this unit.
+    //◆   Excludes:   Caller selection or variation of the representation rule.
     public sealed class QualificationRequest
     {
         public QualificationRequest(string locator, ContentBinding binding, RepresentationBounds bounds, MonotonicCut cut)
         { Locator = locator; Binding = binding; Bounds = bounds; Cut = cut; }
         public string Locator { get; }
-        //◆ Expected producer bytes only; qualification still checks actual content and the admitted representation.
+        //◇ Meaning:
+        //◇   From:       The supplied producer binding.
+        //◇   Warrants:   Expected length and digest.
+        //◇   Excludes:   Actual content or representation qualification.
         public ContentBinding Binding { get; }
         public RepresentationBounds Bounds { get; }
         public MonotonicCut Cut { get; }
@@ -37,8 +46,6 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
     public enum QualificationStatus { Qualified, Refused, Unavailable, Expired, Cancelled }
     public enum QualificationRefusal { None, BindingMismatch, OverBound, Malformed, Truncated, UnsupportedLayout, Changed }
 
-    //◆ The established answer alone: Qualified means the exact bytes read equal the producer binding and meet
-    //◆  the admitted layout, so a caller needs no echoed copy of what it already holds to act on it.
     public sealed class QualificationResult
     {
         public QualificationResult(QualificationStatus status, QualificationRefusal refusal) { Status = status; Refusal = refusal; }

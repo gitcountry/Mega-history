@@ -1,4 +1,4 @@
-//◆ Observe native image facts and actual decoder retirement for exact bytes.
+//◆ Scope:        Observe native image facts and actual decoder retirement for exact bytes.
 //◆ Best-known arts: resource ownership; thread-affine teardown.
 //◇ Minimal sufficiency: pure JPEG framing cannot replace required native image qualification.
 using System.Threading;
@@ -8,14 +8,26 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
 {
     internal interface IDecodedImage
     {
-        //◆ one outstanding decode per decoder instance, on its own native thread. Unfinished: the caller's
-        //◆  cut lapsed while the decode still acts; the slot stays held and its late result is discarded, never applied
-        //◆  to a later call. Busy: an earlier Unfinished decode still holds the slot; no second native decode starts.
+        //◆ Invariant:    At most one outstanding decode per instance on its own native thread.
+
+        //◇ Meaning:
+        //◇   From:       Unfinished after the caller's cut lapses while a decode acts.
+        //◇   Warrants:   That decode still owns the slot and its late result is discarded.
+        //◇   Excludes:   Applying that result to a later call.
+
+        //◇ Meaning:
+        //◇   From:       Busy.
+        //◇   Warrants:   An earlier Unfinished decode still holds the slot and no second decode starts.
         ImageDecodeFacts Decode(byte[] bytes, MonotonicCut cut, CancellationToken cancellation);
-        //◆ Retire closes admission; Retired requires the decode, decoder thread, callbacks and native teardown all
-        //◆ joined.
-        //◆ The caller cut bounds observation only; late native work stays owned. No decode means no native context to
-        //◆ close.
+        //◆ Duty:
+        //◆   When:       When asked to retire.
+        //◆   Actor:      The decoder.
+        //◆   Do:         Close admission and keep late native work owned under the observation cut.
+
+        //◇ Meaning:
+        //◇   From:       Retired.
+        //◇   Warrants:   The decode, owner thread, callbacks and native teardown have joined. A decoder that never ran
+        //◇               owns no native context to close.
         DecodeRetirement Retire(MonotonicCut cut, CancellationToken cancellation);
     }
 
