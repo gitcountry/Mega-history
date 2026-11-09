@@ -13,7 +13,7 @@ using Xunit;
 
 namespace Mega.Tests.CooperationGuarantees
 {
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Hold an exact handle to the B1 root before retirement.
     //◇   Because:    The real host can still observe that process object after it exits.
     [Collection("Mega real Chrome provider")]
@@ -22,7 +22,7 @@ namespace Mega.Tests.CooperationGuarantees
         private static readonly TimeSpan Budget = ContainedBrowserParticipants.Budget;
         private static readonly FrameBounds Bounds = new FrameBounds(10000000, 800, 600, TimeSpan.FromMilliseconds(200), 60);
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Log input changes to the console.
         //◇   Because:    A typed effect then has an asynchronous session witness.
         private static string FormPage()
@@ -63,7 +63,7 @@ namespace Mega.Tests.CooperationGuarantees
 
         //◆ Scope:        Exercises real session, effect, read and frame delivery before EndSession, then observes
         //◆               contained-root retirement.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Allow either ControlDisconnected or no loss in the healthy leg.
         //◇   Because:    The B1 kill races the provider cut.
         [Fact]
@@ -78,7 +78,7 @@ namespace Mega.Tests.CooperationGuarantees
                 EffectFacts typed = participants.Browser.Effects.Perform(new PerformRequest(established.Session, CommandIntent.EnterText, "#name", "alice", ImmutableArray<string>.Empty, participants.Attempt("type-1"), TimeSpan.FromMilliseconds(100), participants.Cut(Budget), BrowserReadSelection.None), CancellationToken.None);
                 Assert.Equal(EffectStatus.Concluded, typed.Status);
                 Assert.Equal(ObjectiveResultKind.Succeeded, typed.Conclusion);
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The session’s asynchronous console line.
                 //◆   Warrants:   The typed effect reached the page.
                 Assert.DoesNotContain(typed.Diagnostics, entry => entry.Kind == "console.log");
@@ -118,7 +118,7 @@ namespace Mega.Tests.CooperationGuarantees
             });
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Kill the exact B1 root via Intervene before retirement.
         //◇   Because:    This witnesses control loss independently of shutdown.
         [Fact]
@@ -150,7 +150,7 @@ namespace Mega.Tests.CooperationGuarantees
             });
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       RetireBrowser called after caller lapse.
         //◆   Warrants:   An Expired reply does not settle the exact root’s lifetime. Observe it separately.
         [Fact]
@@ -160,7 +160,7 @@ namespace Mega.Tests.CooperationGuarantees
             {
                 ProcessRef root;
                 Established(participants, out root);
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Discover the actual child from the fixture’s unique parent.
                 //◇   Because:    Process naming is outside the proof.
                 string profile = Assert.Single(Directory.GetDirectories(participants.Profiles));

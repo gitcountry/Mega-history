@@ -22,13 +22,13 @@ using Mega.Tests.TestFacilities.Controls_FileOplocks;
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames
 {
     //◆ Scope:
-    //◆   Owns:       Case-owned temporary root, fresh execution, frame pool and real system clock.
+    //◆   Covers:     Case-owned temporary root, fresh execution, frame pool and real system clock.
     //◆   Excludes:   Shared filesystem state or scripted elapsed time.
     internal sealed class FramePoolArrangement
     {
         private const string ClockDomain = "clock-domain-mi31";
         private const string FramesFolder = "frames";
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The native join budget.
         //◆   Warrants:   It bounds observation only. An unjoined thread remains unconfirmed.
         private static readonly TimeSpan HeldJoinBound = TimeSpan.FromSeconds(60);
@@ -55,7 +55,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal TimeProvider Clock { get { return TimeProvider.System; } }
         internal string Domain { get { return ClockDomain; } }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Set the declared span ceiling to a literal hundred seconds.
         //◇   Because:    The case independently combines ten seconds of lead-in and ninety seconds of active
         //◇               protection.
@@ -97,7 +97,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             _retirements.Add(retirement);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Separate SourceTick and ReceiptTick in each observation.
         //◇   Because:    The case can distinguish image provenance from the local sample point used to select it.
         internal FrameOffer Frame(long sequence, long sourceTick, long receiptTick, int byteCount)
@@ -164,7 +164,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return new MonotonicCut(Clock.GetTimestamp(), TimeSpan.FromMinutes(2));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use a zero-bound cut for lapsed admission.
         //◇   Because:    The cut is positively ended without waiting for host time.
         internal MonotonicCut Lapsed()
@@ -177,7 +177,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             get { return Path.Combine(RootPath, ExecutionId.ToLowerInvariant(), FramesFolder); }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Independently form the expected twelve-digit frame path.
         //◇   Because:    Cases confirm the observed path before placing a native obstruction, so naming drift cannot
         //◇               make the obstacle irrelevant.
@@ -188,7 +188,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         }
 
         //◆ Scope:
-        //◆   Owns:       A real directory at the next frame's file path to fail the operating-system open.
+        //◆   Covers:     A real directory at the next frame's file path to fail the operating-system open.
         //◆   Excludes:   A scripted file refusal or a broken execution folder.
         internal void BlockFrameWritePath(long sequence)
         {
@@ -224,7 +224,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         //◆   Actor:      The arrangement.
         //◆   Do:         Take a real oplock on the next frame path, start the owned offering thread, and always release
         //◆               and join before removing inputs.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Create a placeholder for the hold.
         //◇   Because:    The oplock attaches to the file the frame write will replace.
         internal void HoldFrameWrite(IFrameSink sink, FrameOffer offer)
@@ -235,13 +235,13 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             _heldAnswer = SinkAnswer.Closed;
             _writer = new Thread(delegate () { _heldAnswer = sink.Offer(offer); });
             //◆ Scope:
-            //◆   Owns:       The background flag is a host-exit fallback under the outer owned Job.
+            //◆   Covers:     The background flag is a host-exit fallback under the outer owned Job.
             //◆   Excludes:   A join or resource cleanup.
             _writer.IsBackground = true;
             _writer.Start();
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The native conflicting open reached the oplock.
         //◆   Warrants:   The frame write is genuinely in flight.
         internal bool AwaitHeldOpen(TimeSpan timeout)

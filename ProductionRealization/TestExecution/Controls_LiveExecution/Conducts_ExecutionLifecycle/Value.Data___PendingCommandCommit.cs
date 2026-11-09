@@ -36,7 +36,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             Handoff = handoff;
             Decision = decision;
         }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A nonzero BoundarySequence.
         //◆   Warrants:   This retained write observes that original loss. Its eventual acceptance advances only that
         //◆               loss's cursor.
@@ -56,7 +56,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     }
 
     //◆ Scope:
-    //◆   Owns:       One exact unacknowledged optional Evidence row, either a diagnostics payload or the
+    //◆   Covers:     One exact unacknowledged optional Evidence row, either a diagnostics payload or the
     //◆               unknown-collection gap. Both settle by the same acknowledgement rule.
     //◆   Excludes:   Command attribution, the mandatory Commands slot and its BoundarySequence acknowledgement.
     internal sealed class PendingSessionDiagnostics
@@ -67,19 +67,18 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         { Gap = gap; }
         internal UnassignedDiagnostics Payload { get; }
         internal GapFact Gap { get; }
-        //◆ Meaning:
-        //◆   From:       The highest sequence in Payload or zero.
-        //◆   Warrants:   A positive value acknowledges that producer span. Counter-only coverage and a gap do not
-        //◆               advance the cursor.
+        //◆ BoundInference:
+        //◆   From:       The highest producer sequence in Payload, or zero.
+        //◆   Warrants:   An accepted row permits acknowledgement through its positive sequence. Counter-only
+        //◆               coverage and gaps advance no event cursor.
         internal long LastSequence { get; }
     }
 
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       One browser diagnostics coverage reading.
-    //◆   Warrants:   Observer-wide totals with their exactness and collection standing. CallbacksActing is a live
-    //◆               gauge.
-    //◆   Excludes:   Per-session totals or adding readings together.
-    //◇ Reason:
+    //◆   Warrants:   The totals, exactness and collection standing are observer-wide. CallbacksActing is a live gauge.
+    //◆               Keep each reading separate from other readings and per-session counts.
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Keep six values from the last acknowledged coverage.
     //◇   Because:    They detect unchanged coverage without retaining diagnostic event text.
     internal sealed class SessionDiagnosticsCoverage

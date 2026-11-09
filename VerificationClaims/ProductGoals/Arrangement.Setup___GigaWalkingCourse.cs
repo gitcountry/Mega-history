@@ -14,14 +14,14 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 namespace Mega.Tests.ProductGoals
 {
     //◆ Scope:
-    //◆   Owns:       A real external-runner transcript, explicit child environment, owned nested Jobs and retained
+    //◆   Covers:     A real external-runner transcript, explicit child environment, owned nested Jobs and retained
     //◆               diagnostic roots.
     //◆   Excludes:   Business verdicts or reading GIGA's oracle truth. The outer Fact owns those.
     internal static class GigaWalkingCourse
     {
         internal const string Schema = "mega-giga-walking-course/v1";
         internal const string Transcript = "giga-walking-course.txt";
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The retained raw Slim report.
         //◇   Fact:       DriverClockObservation reads its observe-clock lines directly, separate from the course
         //◇               transcript.
@@ -35,11 +35,11 @@ namespace Mega.Tests.ProductGoals
         internal const string Page = "GigaWalkingGreen";
         internal const string Group = "Walking";
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Driver completion or NotEstablished.
         //◆   Warrants:   The signal concerns arrangement, Slim transport, owned exit and cleanup, and the recorded
         //◆               envelope.
-        //◆   Excludes:   A business verdict.
+        //◆   LeavesOpen: A business verdict.
         internal const int NotEstablished = 7;
 
         private const int SessionBoundMs = 45000;
@@ -47,7 +47,7 @@ namespace Mega.Tests.ProductGoals
 
         private const int SlimRunBoundMs = 90000;
         private const int SoftSlimRunBoundMs = 120000;
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Poll actual confirmation for 60 seconds.
         //◇   Because:    A real WaitExpired/ContinuationPermitted drives the ContinuedFailure window with its 10-second
         //◇               lead-in. No artificial sleep supplies the window.
@@ -58,7 +58,7 @@ namespace Mega.Tests.ProductGoals
         private const int FinalWaitTimeoutSeconds = 20;
         private const int FinalWaitBoundMs = 25000;
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The external application's disabled-attribute readiness.
         //◇   Fact:       Fixed acknowledgement/debounce idles are timing assumptions outside Mega vocabulary. Only the
         //◇               independent post-run business oracle validates the effects.
@@ -102,7 +102,7 @@ namespace Mega.Tests.ProductGoals
                     string fixtureAssembly;
                     string stage = StageOwnedFixture(out fixtureAssembly);
                     WriteOwnedPolicy(profile, stage);
-                    //◇ Reason:
+                    //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Use a short owned TEMP publication parent as ReadRoot.
                     //◇   Because:    The producer needs room for its execution/activation namespace. The outer Fact
                     //◇               owns cleanup.
@@ -164,7 +164,7 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Recheck every stock-runner file's SHA-256 in place.
         //◇   Because:    GIGA's external-runner contract gives the child no separate runner deployment choice.
         private static string VerifiedRunnerFolder()
@@ -206,7 +206,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       The actual inherited Windows/user context for the GIGA target and explicit case-owned
+        //◆   Covers:     The actual inherited Windows/user context for the GIGA target and explicit case-owned
         //◆               overrides, including replacement of TEMP and TMP.
         //◆   Excludes:   Claiming the 60-second soft cut as a configurable runner transport budget.
         internal static Dictionary<string, string> CompleteEnvironment(string caseRoot, string publicationParent)
@@ -218,7 +218,7 @@ namespace Mega.Tests.ProductGoals
             environment["TEMP"] = temp;
             environment["TMP"] = temp;
             //◆ Scope:
-            //◆   Owns:       The three supported deployment inputs and public review byte allowance.
+            //◆   Covers:     The three supported deployment inputs and public review byte allowance.
             //◆   Excludes:   Setting fixture or runtime transport budgets, capacities, viewport or derived
             //◆               package/policy locations.
             environment["MEGA_DATA_ROOT"] = Path.Combine(caseRoot, "data");
@@ -227,7 +227,7 @@ namespace Mega.Tests.ProductGoals
             return environment;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Locate by exact run/test/attempt and keep the raw answer.
         //◇   Because:    A repeated same-name occurrence cannot supply this execution's identity.
         private static void LocateExecution(string caseRoot, string runIdentity, Dictionary<string, string> environment,
@@ -262,7 +262,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       Complete public rows, overview and final-wait observations across all continuations.
+        //◆   Covers:     Complete public rows, overview and final-wait observations across all continuations.
         //◆   Excludes:   The independent business verdict.
         private static void ReadShippingReview(string caseRoot, Dictionary<string, string> environment, string executionId, string activationId, CourseRecord record)
         {
@@ -395,7 +395,7 @@ namespace Mega.Tests.ProductGoals
             return ApplicationQuery(GigaWalkingTruth.SoftRuntimeProfile, runIdentity);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep the default green policy and insert one required failure-video obligation for soft on a
         //◇               private stage.
         //◇   Because:    The deployed stage owns the active policy. Editing the build output's shared sibling file
@@ -410,7 +410,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       Private sibling fixture and shipping-host packages and their case-owned policy.
+        //◆   Covers:     Private sibling fixture and shipping-host packages and their case-owned policy.
         //◆   Excludes:   Copying or changing the in-place verified stock runner.
         private static string StageOwnedFixture(out string fixtureAssembly)
         {
@@ -425,7 +425,7 @@ namespace Mega.Tests.ProductGoals
             return stage;
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Pinned green wiki order and values.
         //◇   Fact:       28 business rows and 11 arrangement rows. Drop only the HSAC css= prefix. Open the session
         //◇               before viewport, synchronize on visible commits and use EndSession for teardown.
@@ -482,11 +482,11 @@ namespace Mega.Tests.ProductGoals
             return new CourseScript(build.Rows, build.Steps, build.Calls, References(runIdentity));
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Pinned WalkingSoft.wiki and public/vs1-walking.js.
         //◇   Fact:       The save commits and sets SoftToast without the real confirmation the additional business
         //◇               check requires.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Observe save commitment before the Verification wait and bracket it with driver-clock marks.
         //◇   Because:    The one real 60-second timeout must be the first and only ContinuedFailure trigger. The outer
         //◇               Fact measures elapsed independently of video extent.
@@ -509,14 +509,11 @@ namespace Mega.Tests.ProductGoals
             build.Row("ActivateTarget", Css("open-payroll"));
             build.Row("WaitCondition", LoadPayRun, "Verification", "visible/v1");
             build.Row("ActivateTarget", LoadPayRun);
-            //◇ Reason:
-            //◇   Choice:     Use Neutral on loaded-pay-run-id readiness.
-            //◇   Because:    The soft wiki gives no business expectation for the text.
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Use Neutral for loaded pay-run and form readiness.
+            //◇   Because:    These waits synchronize the course without adding a wiki business assertion.
             build.Row("WaitCondition", Css("loaded-pay-run-id"), "Neutral", "text_equals/v1", GigaWalkingTruth.PayRun);
             build.Row("ActivateTarget", Css("open-quick-entry"));
-            //◇ Reason:
-            //◇   Choice:     Keep readiness synchronization Neutral.
-            //◇   Because:    This row carries no wiki business assertion.
             build.Row("WaitCondition", Css("quick-entry-form"), "Neutral", "visible/v1");
             build.Row("ActivateTarget", InQuickEntry(Css("choose-employee") + "[data-employee-id='" + GigaWalkingTruth.Employee + "']"));
             build.Row("WaitCondition", Css("selected-employee"), "Neutral", "text_equals/v1", GigaWalkingTruth.Employee);
@@ -533,7 +530,7 @@ namespace Mega.Tests.ProductGoals
             build.Row("WaitCondition", Css("save-toast"), "Verification", "text_equals/v1", GigaWalkingTruth.Toast);
             build.ObserveClock("soft-confirmation-wait-elapsed");
             build.Row("ResetOperationTimeout", "");
-            //◇ Assumption:
+            //◇ CiteReliedOnFact:
             //◇   Source:     WalkingSoft.wiki's remaining literal checks.
             //◇   Fact:       Its mismatch toast and later business facts remain independently asserted after the real
             //◇               confirmation failure.
@@ -578,7 +575,7 @@ namespace Mega.Tests.ProductGoals
             return value.ToString(CultureInfo.InvariantCulture);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Create the transcript exclusively and flush each shared-readable line.
         //◇   Because:    An outer interruption must retain already established facts without calling the transcript
         //◇               complete.
@@ -659,9 +656,8 @@ namespace Mega.Tests.ProductGoals
         internal string References { get; }
     }
 
-    //◆ Invariant:    Decode ChildText and plain scalar tokens from the transcript. Keep repeated answers and members in
-    //◆               order. Refuse missing/duplicate scalars or out-of-order answer indices. The outer Fact alone
-    //◆               judges outcomes.
+    //◆ Invariant:    Retain answers and members in order. Refuse duplicate scalars or out-of-order answer indices.
+    //◆               A required scalar access refuses an absent key.
     internal sealed class CourseTranscript
     {
         private readonly Dictionary<string, string> _facts = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -672,10 +668,10 @@ namespace Mega.Tests.ProductGoals
         {
         }
 
-        //◆ Meaning:
-        //◆   From:       An empty retained read.
-        //◆   Warrants:   This course did not reach the read.
-        //◆   Excludes:   An established empty public result.
+        //◆ BoundInference:
+        //◆   From:       Empty retained sidecar text.
+        //◆   Warrants:   No established public result. A missing or empty sidecar yields the same value.
+        //◆   LeavesOpen: Whether the producer reached the read.
         internal static CourseTranscript Read(string caseRoot)
         {
             var transcript = new CourseTranscript();
@@ -719,7 +715,7 @@ namespace Mega.Tests.ProductGoals
         internal List<string> Answers { get { return _answers; } }
         internal List<string> MemberImages { get { return _memberImages; } }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The recorded driver end.
         //◆   Warrants:   complete is the observed driver end. Fault text is its primary failure. Null leaves the end
         //◆               unrecorded.

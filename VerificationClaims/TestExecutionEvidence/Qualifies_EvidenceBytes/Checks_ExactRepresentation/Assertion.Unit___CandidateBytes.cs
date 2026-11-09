@@ -17,7 +17,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
     {
         private static readonly MonotonicCut Cut = new MonotonicCut(0, TimeSpan.FromSeconds(5));
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use 200 KiB to exercise four read steps, with an 8 KiB final step.
         //◇   Because:    Six clock observations cover the open, four data reads and end-of-file check.
         private const int Large = 200 * 1024;
@@ -193,7 +193,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The expired call and a live twin under the same exclusive holder.
         //◆   Warrants:   Expired is observed before the open that would report Changed.
         [Fact]
@@ -210,7 +210,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Give the successful twin one more clock observation.
         //◇   Because:    It can read the same file with exactly enough budget to complete.
         [Fact]
@@ -262,7 +262,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
 
     }
 
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Run the allocation cases without parallel tests.
     //◇   Because:    The measurement includes allocations throughout the test application domain.
     [CollectionDefinition(Name, DisableParallelization = true)]
@@ -274,10 +274,10 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
     [Collection(CandidateAllocationCollection.Name)]
     public sealed class CandidateBytesAllocationUnitTest
     {
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A sparse 1.5 GiB candidate, a 1 KiB ceiling and a warmed allocation measurement.
         //◆   Warrants:   The case expects OverBound with no returned bytes and less than 1 MiB allocated.
-        //◆   Excludes:   Allocation for a large candidate that is within the caller's ceiling.
+        //◆   LeavesOpen: Allocation for a large candidate that is within the caller's ceiling.
         [Fact]
         public void Read_AnswersOverBound_ForALargeFile_WithoutAllocatingItsLength()
         {

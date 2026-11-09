@@ -21,7 +21,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         internal const string NotContainsMatcher = "not-contains";
         internal const string NotStartsWithMatcher = "not-starts-with";
         internal const string NotAsciiEqualsMatcher = "not-equals-ascii-ignore-case";
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       PatternMatcher
         //◆   Warrants:   A pattern decided the cell, independent of the same spelling as literal.
         internal const string PatternMatcher = "pattern-matches";
@@ -122,7 +122,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return ImmutableArray.Create(details);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Pair observed text here for Protocol pattern evaluation.
         //◇   Because:    Both branches use the same pairing and no observed text is copied.
         internal static ImmutableArray<string> PairedValues(ImmutableArray<CommandDetail> observed,
@@ -173,10 +173,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 ? MatchRule.OrdinalEquals : rule;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Qualified pure read
-        //◆   Warrants:   One observed cell with text, including empty, or explicit absent attribute.
-        //◆   Excludes:   A missing element establishing an absent attribute.
+        //◆   Warrants:   One observed cell carries text, including empty, or an explicit absent attribute. A missing
+        //◆               element cannot establish attribute absence.
         internal static bool Qualified(ImmutableArray<CommandDetail> observed, BrowserReadSelection selection)
         {
             if (observed.IsDefault || observed.Length != 1 || selection == null) return false;

@@ -9,7 +9,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
 {
     public sealed class EncodedFrameSampleUnitTest
     {
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Framework decoder
         //◇   Fact:       Whitespace-only quad decodes to no bytes although a length-only bound can be higher.
         private const string WhitespaceQuad = " \r\n\t";
@@ -67,7 +67,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         }
 
         //◆ Scope:
-        //◆   Owns:       Observable refusal and output shape.
+        //◆   Covers:     Observable refusal and output shape.
         //◆   Excludes:   Whether the decoder was invoked; queue and delivery own selection.
         [Fact]
         public void Decoded_AnswersTheInvalidSample_ForAnEmptyOrNonQuadTextWithoutPartialBytes()

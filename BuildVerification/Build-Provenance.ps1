@@ -24,7 +24,7 @@ function Get-MegaRunArtifacts([string]$Root,[string]$Out) {
   $map[(Join-Path $dotnet 'dotnet.exe')] = Get-MegaHash (Join-Path $dotnet 'dotnet.exe')
   $sdk = Join-Path $dotnet 'sdk\10.0.302'
   foreach ($path in @(Get-ChildItem -LiteralPath $sdk -File | Where-Object { $_.Name -like '*test*' -or $_.Name -like 'Microsoft.TestPlatform*' })) { $map[$path.FullName]=Get-MegaHash $path.FullName }
-  # SDK route (round 97): the pinned SDK's own MSBuild and compiler, whose Roslyn the guard is compiled against and loads into.
+  # SDK route: the pinned SDK's own MSBuild and compiler, whose Roslyn the guard is compiled against and loads into.
   foreach ($name in 'MSBuild.dll','Roslyn\bincore\csc.dll','Roslyn\bincore\Microsoft.CodeAnalysis.dll','Roslyn\bincore\Microsoft.CodeAnalysis.CSharp.dll','Sdks\Microsoft.NET.Sdk\tools\net472\NuGet.Versioning.dll') { $path=Join-Path $sdk $name; $map[$path]=Get-MegaHash $path }
   foreach ($folder in @((Join-Path $sdk 'TestHostNetFramework'),(Join-Path $env:USERPROFILE '.nuget\packages\xunit.runner.visualstudio\2.8.2\build\net462'))) {
     foreach ($path in @(Get-ChildItem -LiteralPath $folder -Recurse -File)) { $map[$path.FullName]=Get-MegaHash $path.FullName }

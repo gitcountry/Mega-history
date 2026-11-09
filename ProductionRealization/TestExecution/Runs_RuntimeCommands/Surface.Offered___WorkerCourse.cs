@@ -17,11 +17,11 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆               dispatcher retirement to its owner.
         //◆ Invariant:    No idle exit over reached pending work, an untrusted observation or this worker's queued
         //◆               place.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Unavailable after a complete trustworthy traversal whose unsettled work is all durably
         //◆               blocked.
-        //◆   Warrants:   No pass of this launch advances that work.
-        //◆   Excludes:   Drained, abandoned or reclassified work.
+        //◆   Warrants:   No pass of this launch advances that work. The answer does not drain, abandon or reclassify
+        //◆               it.
         WorkerDrain Drain();
     }
 }

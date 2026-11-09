@@ -11,7 +11,7 @@ using Xunit;
 namespace Mega.Tests.ProductGoals
 {
     //◆ Scope:
-    //◆   Owns:       The public fixture in a fresh neutral child, and separately the stock FitSharp 2022.11.13/Slim
+    //◆   Covers:     The public fixture in a fresh neutral child, and separately the stock FitSharp 2022.11.13/Slim
     //◆               live-host crossings.
     //◆   Excludes:   A serving runtime on the neutral route. Its real sibling image can launch and then refuse startup
     //◆               on its own missing deployment inputs.
@@ -24,12 +24,12 @@ namespace Mega.Tests.ProductGoals
         private const string RuntimePackage = "Runs_RuntimeCommands.Entry";
 
         //◆ Scope:
-        //◆   Owns:       The deployed image's absent-file failure at Begin.
+        //◆   Covers:     The deployed image's absent-file failure at Begin.
         //◆   Excludes:   Observing cached construction refusal. HostImage derives its path without checking file
         //◆               presence.
 
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Plant retired variables with values a retained reader would reject.
         //◇   Because:    Successful construction distinguishes ignoring those names from tolerating those test values.
         //◇               It does not count private acquisitions.
@@ -61,7 +61,7 @@ namespace Mega.Tests.ProductGoals
 
 
         //◆ Scope:
-        //◆   Owns:       One observed stock fixture assembly path in its deployed package and the independently derived
+        //◆   Covers:     One observed stock fixture assembly path in its deployed package and the independently derived
         //◆               sibling image launched by the real private host.
         //◆   Excludes:   The shipping manifest or a general claim that the binder never shadow copies.
         [Fact]
@@ -201,7 +201,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       A real image starts inside the owned Job but refuses its own startup on the neutral
+        //◆   Covers:     A real image starts inside the owned Job but refuses its own startup on the neutral
         //◆               environment, so connect expires and activation remains unacknowledged. The fixture cannot
         //◆               repeat Start and its abandonment returns.
         //◆   Excludes:   The separate absent host package condition.
@@ -514,10 +514,10 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       One near-bound row crosses the real processes, one over-bound payload is refused before
+        //◆   Covers:     One near-bound row crosses the real processes, one over-bound payload is refused before
         //◆               writing, and a fresh fixture progresses on the same runner after the stopped one ends.
         //◆   Excludes:   Host-side oversize or reply-bound behavior. The authored timeout rows require no browser.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use 32,000 UTF-16 units for the near-bound control.
         //◇   Because:    Field framing alone gives at least 64,015 bytes against the 65,536-byte limit. The case does
         //◇               not claim an exact-bound crossing.
@@ -631,7 +631,7 @@ namespace Mega.Tests.ProductGoals
         private const string Void = "/__VOID__/";
         private const string SlimException = "__EXCEPTION__:";
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Build the mixed text in groups of four UTF-16 units.
         //◇   Because:    ASCII, BMP and an astral pair give independent code-unit, character and UTF-8 byte counts.
         private static string Units(int codeUnits)
@@ -646,7 +646,7 @@ namespace Mega.Tests.ProductGoals
             return text.Substring(0, text.IndexOf(':'));
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Pinned Slim exception shape.
         //◇   Fact:       The first matching line contains ArgumentException's own message before the stack.
         private static string Thrown(string answer)
@@ -667,7 +667,7 @@ namespace Mega.Tests.ProductGoals
         }
 
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The live launch command line.
         //◇   Fact:       Expect four positional values after the image, which may be quoted.
         private static string[] HostArguments(string commandLine)
@@ -683,7 +683,7 @@ namespace Mega.Tests.ProductGoals
         }
 
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Check the observed device paths for each mapped deployed assembly name.
         //◇   Because:    One deployment path per name distinguishes the pinned runner closure from a conflicting copy
         //◇               without conflating the host's dependency versions.

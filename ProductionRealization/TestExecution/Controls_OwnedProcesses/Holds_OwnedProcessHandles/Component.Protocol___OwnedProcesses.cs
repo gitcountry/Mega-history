@@ -10,7 +10,7 @@ using Mega.SharedPrimitives.Derives_ObservationTiming;
 namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
     //◆ Scope:
-    //◆   Owns:       Implements the owned-process control, read and independent-launch offers. Their result types own
+    //◆   Covers:     Implements the owned-process control, read and independent-launch offers. Their result types own
     //◆               public outcome meanings.
     //◆   Excludes:   Execution end and process-loss interpretation.
     //◆ Invariant:    Reserve before acquisition. Only the recipient of a delivered, still-admissible exact identity may

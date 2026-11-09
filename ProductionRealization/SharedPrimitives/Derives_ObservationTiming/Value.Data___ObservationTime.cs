@@ -13,7 +13,7 @@ namespace Mega.SharedPrimitives.Derives_ObservationTiming
         //◆ Invariant:    Ticks are comparable only in their shared producing clock domain.
         public string ClockDomain { get; }
         public bool SourceKnown { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       SourceTick and ReceiptTick.
         //◆   Warrants:   Occurrence when SourceKnown, and receipt, in persisted 100 ns units.
         public long SourceTick { get; }

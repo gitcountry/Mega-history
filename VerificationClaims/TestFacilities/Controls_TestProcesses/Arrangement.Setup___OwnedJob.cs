@@ -14,24 +14,25 @@ namespace Mega.Tests.TestFacilities.Controls_TestProcesses
 {
 public sealed class JobLaunchResult
 {
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       RootExitEstablished.
     //◆   Warrants:   The exact root exited and its code and exit time are known.
     public int ExitCode;
     public bool RootExitEstablished;
     public bool TimedOut;
-    //◆ Meaning:
-    //◆   From:       The launcher console observation before launch.
-    //◆   Warrants:   An attached launcher can supply its console to a console child. A GUI child starts unattached.
+    //◆ BoundInference:
+    //◆   From:       The pre-launch console observation.
+    //◆   Warrants:   Whether the launcher was attached. This selects the child creation flags.
+    //◆   LeavesOpen: Whether the child acquired the console.
     public bool LauncherConsoleAttached;
     //◆ Invariant:    The retained root handle prevents PID reuse until the deciding observation.
     public int ChildPid;
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Null initial creation time.
     //◆   Warrants:   No creation-time reading was established.
     public DateTime? ChildCreatedUtc;
     public DateTime ChildExitedUtc;
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Job accounting counts.
     //◆   Warrants:   AccountedActive can include exited members with retained handles, so a count alone cannot
     //◆               establish liveness.
@@ -39,11 +40,11 @@ public sealed class JobLaunchResult
     public int AccountedActive;
     public JobMember[] Members = new JobMember[0];
     public int LiveMembers;
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Membership changed during observation.
     //◆   Warrants:   The observed set cannot establish complete retirement.
     public bool MembershipChanged;
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       A membership-observation fault.
     //◆   Warrants:   The result cannot establish each member’s state and cannot pass.
     public string Unestablished;
@@ -90,7 +91,7 @@ public sealed class JobMember
     }
 }
 
-//◇ Reason:
+//◇ JustifyNonobviousChoice:
 //◇   Choice:     Use C# 5 syntax.
 //◇   Because:    Windows PowerShell compiles this source with Add-Type.
 public static class JobLaunch
@@ -175,7 +176,7 @@ public static class JobLaunch
                     info.StartupInfo.hStdError = stderr.DangerousGetHandle();
                     info.lpAttributeList = attributes;
                     PROCESS_INFORMATION process;
-                    //◇ Reason:
+                    //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Keep an attached launcher’s console.
                     //◇   Because:    A child without one uses CREATE_NO_WINDOW. Standard handles are explicit in either
                     //◇               case.
@@ -226,7 +227,7 @@ public static class JobLaunch
                 }
             }
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       The deciding Job observation with the exact root held.
             //◆   Warrants:   Live or unestablished members fail the run. Later observations can confirm containment,
             //◆               not change the verdict.
@@ -243,10 +244,10 @@ public static class JobLaunch
                 //◆   Actor:      The launcher
                 //◆   Do:         Close the kill-on-close Job before joining the exact root if the stable observation
                 //◆               established only a never-resumed root. Otherwise retain the Job for observation.
-                //◆ Meaning:
-                //◆   From:       Closing a Job with other members.
-                //◆   Warrants:   Requests termination.
-                //◆   Excludes:   Does not establish their complete join.
+                //◆ BoundInference:
+                //◆   From:       Closing the last handle to this kill-on-close Job with other members.
+                //◆   Warrants:   Termination is requested.
+                //◆   LeavesOpen: Whether those members have exited.
                 bool onlyUnstartedRoot = !rootResumed && !after.Changed && after.Unestablished == null && after.Total == 1 &&
                     (after.Members.Length == 0 || (after.Members.Length == 1 && after.Members[0].IsRoot));
                 if (onlyUnstartedRoot && CloseHandle(job))
@@ -335,7 +336,7 @@ public static class JobLaunch
         if (handle == IntPtr.Zero)
         {
             int error = Marshal.GetLastWin32Error();
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       ERROR_INVALID_PARAMETER from the member open.
             //◆   Warrants:   No process currently owns that PID.
             if (error == 87) member.State = "gone"; else member.Detail = "pid " + pid + " could not be opened (error " + error + ")";
@@ -345,7 +346,7 @@ public static class JobLaunch
         {
             bool inJob;
             if (!IsProcessInJob(handle, job, out inJob)) { member.Detail = "membership of pid " + pid + " could not be read (error " + Marshal.GetLastWin32Error() + ")"; return member; }
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       An opened PID outside this Job.
             //◆   Warrants:   The old member is gone. The PID now identifies a different process.
             if (!inJob) { member.State = "gone"; return member; }

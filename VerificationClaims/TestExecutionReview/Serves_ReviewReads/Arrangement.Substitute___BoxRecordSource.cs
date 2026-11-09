@@ -135,7 +135,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         //◆               and post-close reads are refused.
         private sealed class RowsCommandReader : ICommandFactReader
         {
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Charge one uniform recorded extent per row.
             //◇   Because:    The Box needs to distinguish capacity without a private wire codec.
             private const long AssumedRowBytes = 64;
@@ -154,9 +154,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 if (cancellation.IsCancellationRequested) return Stopped(RecordReadStatus.Cancelled, RecordFault.None);
                 if (served >= rows.Length) return new CommandPage(RecordReadStatus.End, RecordFault.None, prefix, NextSequence(), ImmutableArray<RecordedCommand>.Empty);
                 int take = (int)Math.Min(Math.Min((long)maximumFacts, maximumBytes / AssumedRowBytes), rows.Length - served);
-                //◆ Meaning:
-                //◆   From:       The first row cannot fit.
-                //◆   Warrants:   The reader refuses with Capacity.
                 if (take <= 0) return Stopped(RecordReadStatus.Refused, RecordFault.Capacity);
                 ImmutableArray<RecordedCommand> page = ImmutableArray.CreateRange(rows.Skip(served).Take(take));
                 served = served + take;

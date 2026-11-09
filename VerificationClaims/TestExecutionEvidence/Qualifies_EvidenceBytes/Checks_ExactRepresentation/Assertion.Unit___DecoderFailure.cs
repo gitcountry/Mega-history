@@ -8,7 +8,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
 {
     public sealed class DecoderFailureUnitTest
     {
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     GdiPlusTypes.h.
         //◇   Fact:       The literal status values below are the GDI+ values declared in that header.
         [Fact]

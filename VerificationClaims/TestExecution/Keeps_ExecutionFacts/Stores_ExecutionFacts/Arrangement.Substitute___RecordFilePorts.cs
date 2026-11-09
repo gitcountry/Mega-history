@@ -67,10 +67,10 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         internal int EvidenceFlushFaultsOwed { get { return _evidenceFlushFaultsOwed; } }
 
-        //◆ Meaning:
-        //◆   From:       Owed from this substitute.
-        //◆   Warrants:   It models an unobserved close at the protocol boundary.
-        //◆   Excludes:   A held native handle proved by this signal alone.
+        //◆ BoundInference:
+        //◆   From:       The substitute's Owed after forwarding Close.
+        //◆   Warrants:   Record receives an unconfirmed close while the real answer is withheld.
+        //◆   LeavesOpen: Whether the native close released the handle.
         internal void HoldNextCloseOwed() { _closeHeld = true; }
 
         internal bool CloseHeld { get { return _closeHeld; } }

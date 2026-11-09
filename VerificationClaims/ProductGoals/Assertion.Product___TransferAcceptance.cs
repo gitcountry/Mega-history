@@ -18,7 +18,7 @@ namespace Mega.Tests.ProductGoals
     public sealed class TransferAcceptanceTest
     {
         //◆ Scope:
-        //◆   Owns:       Two real continuing failures, one accepted union job and exact output binding, and qualified
+        //◆   Covers:     Two real continuing failures, one accepted union job and exact output binding, and qualified
         //◆               retained stills per promised frame.
         //◆   Excludes:   The number of physical encoding attempts and independently decoded sample timing. Native
         //◆               encoder cases own decoded overlap behavior.
@@ -44,7 +44,7 @@ namespace Mega.Tests.ProductGoals
                     "EstablishSession", runnerCase.Page),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "3", CourseGroup,
                     "SetOperationTimeout", "\t" + FailingVerifyBoundMs),
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Use two distinct deliberately wrong values against the page's fixed Hello Mega text.
                 //◇   Because:    Both verifications must fail as separate authored operations.
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "4", CourseGroup,
@@ -72,10 +72,10 @@ namespace Mega.Tests.ProductGoals
             Assert.StartsWith("Passed: ", run.Answers[8]);
             Assert.StartsWith("Released: Failed", run.Answers[9]);
             Assert.Equal(Void, run.Answers[10]);
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Normal stock-runner exit and owned Job drained without force.
             //◆   Warrants:   The owned course completed and no worker remains live.
-            //◆   Excludes:   Attribution of file writes to a specific process.
+            //◆   LeavesOpen: Attribution of file writes to a specific process.
             Assert.Equal("0", run.RunnerExit);
             Assert.True(run.Drained, run.Describe());
             Assert.True(run.Launch.CleanupConfirmed && !run.Launch.ForcedCleanup, run.Describe());
@@ -83,7 +83,7 @@ namespace Mega.Tests.ProductGoals
             Dictionary<string, string> read = runnerCase.CompleteEnvironment();
             string activation = Activation(runnerCase, read, execution);
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       The bounded shipping final-review wait completing successfully.
             //◆   Warrants:   The accepted source reached final review and publication for this execution.
             CommandRun wait = runnerCase.Command(read, "--mega-final-wait", "--report-file",
@@ -132,7 +132,7 @@ namespace Mega.Tests.ProductGoals
                     + " after the first: " + first.StartedTick + " then " + second.StartedTick);
                 Assert.Equal(first.StartedDomain, second.StartedDomain);
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Derive each interval from its own observation and frozen terms before reading jobs.
                 //◇   Because:    A later start preceding the first ending establishes the positive overlap
                 //◇               independently.
@@ -144,7 +144,7 @@ namespace Mega.Tests.ProductGoals
                     + firstFrom + "," + firstTo + "] then [" + secondFrom + "," + secondTo + "]");
                 long unionFrom = firstFrom;
                 long unionTo = secondTo < firstTo ? firstTo : secondTo;
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Require the merged extent to be shorter than the sum of the individual intervals.
                 //◇   Because:    Overlapping time must count once in the durable union.
                 Assert.True(unionTo - unionFrom < firstTo - firstFrom + (secondTo - secondFrom),
@@ -156,7 +156,7 @@ namespace Mega.Tests.ProductGoals
                 string secondWindow = Window(windows, second, "the second failing operation");
                 Assert.NotEqual(firstWindow, secondWindow);
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Require a shared raw frame identity as well as coordinate overlap.
                 //◇   Because:    The asserted intersection has recorded footage from both windows.
                 Assert.NotEmpty(windows[firstWindow].Frames);
@@ -177,7 +177,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.False(string.IsNullOrEmpty(jobId));
 
                 //◆ Scope:
-                //◆   Owns:       One accepted completion for the merged job and its matching qualified output binding.
+                //◆   Covers:     One accepted completion for the merged job and its matching qualified output binding.
                 //◆   Excludes:   Physical encoder invocation count. Idempotent work can leave one accepted record and
                 //◆               artifact.
                 JsonElement progress = jobs[0].GetProperty("progress");
@@ -189,7 +189,7 @@ namespace Mega.Tests.ProductGoals
 
                 List<JsonElement> outputs = Roles(answer, "VideoOutput");
                 Assert.Equal(1, outputs.Count);
-                //◇ Assumption:
+                //◇ CiteReliedOnFact:
                 //◇   Source:     The public Rows read.
                 //◇   Fact:       Availability there can remain Unknown without inspecting the payload. The separate
                 //◇               disk read establishes the produced file.
@@ -203,7 +203,7 @@ namespace Mega.Tests.ProductGoals
                     encoded.GetProperty("artifactId").GetString());
                 Verified(runnerCase.DataRoot, execution, encoded, Mp4Signature, 4);
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Compare coverage per still promise and artifact count per distinct selected frame
                 //◇               (REQ-029).
                 //◇   Because:    Both failures may select one authoritative payload. The recorded producer selections,
@@ -244,7 +244,7 @@ namespace Mega.Tests.ProductGoals
                     Assert.Contains(still.GetProperty("relativePath").GetString(), retainedStills);
                 }
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Match a still by its frame path, digest and length for each promise.
                 //◇   Because:    A shared payload answers for every selecting promise even when its recorded command
                 //◇               names only the first qualifier.
@@ -270,7 +270,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.NotEmpty(reclaimed);
             }
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Compare the nonempty reclaimable inputs with the retained set.
             //◇   Because:    No sweep would leave the reclaimed frames. A blanket sweep would delete retained bytes
             //◇               too.
@@ -293,27 +293,27 @@ namespace Mega.Tests.ProductGoals
         private const string SlimException = "__EXCEPTION__:";
         private const string Void = "/__VOID__/";
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The deployed profile and SETTINGS-FILE-V1.
         //◇   Fact:       The lead-in is 10000 ms and active-protection maximum 90000 ms. Independent expected intervals
         //◇               also use the recorded operation observations.
         private const long LeadInTicks = 10000L * TimeSpan.TicksPerMillisecond;
         private const long ActiveMaximumTicks = 90000L * TimeSpan.TicksPerMillisecond;
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Give Chrome startup a larger cut and the two failing verifications short cuts.
         //◇   Because:    The 10-second lead-ins still overlap while the script stays bounded.
         private const string ColdSessionBoundMs = "45000";
         private const string FailingVerifyBoundMs = "3000";
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Container marker positions used by the case.
         //◇   Fact:       ISO base-media ftyp begins at byte 4. JPEG's start-of-image and first segment marker prefix
         //◇               begin at byte 0.
         private static readonly byte[] Mp4Signature = { 0x66, 0x74, 0x79, 0x70 };
         private static readonly byte[] JpegSignature = { 0xFF, 0xD8, 0xFF };
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Deploy video and still obligations for ContinuedFailure before End.
         //◇   Because:    The two continuing failures owe both forms, while a successful row requests neither. Other
         //◇               terms retain the neutral profile.
@@ -337,7 +337,7 @@ namespace Mega.Tests.ProductGoals
             return JsonDocument.Parse(rows.Output);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Require a null continuation as well as Found.
         //◇   Because:    A truncated page may say Found while hiding a second accepted row.
         private static void CompletePage(JsonElement answer)
@@ -365,7 +365,7 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Record append order.
         //◇   Fact:       The latest version of a row's admission carries its result and ending. Retain its identity,
         //◇               frozen budget and start observation.
@@ -422,7 +422,7 @@ namespace Mega.Tests.ProductGoals
             return operation;
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The frozen window rule.
         //◇   Fact:       From is the start minus lead-in. To clamps the observed ending by lead-in plus the smaller of
         //◇               the frozen budget and protection maximum.
@@ -486,7 +486,7 @@ namespace Mega.Tests.ProductGoals
             return admission;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Compare path, byte length and digest to the promised frame.
         //◇   Because:    Path alone would accept different bytes written to the same name.
         private static bool Binds(JsonElement artifact, JsonElement frame)
@@ -510,7 +510,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       Compare the actual file's byte count, SHA-256 and expected marker at the format's offset
+        //◆   Covers:     Compare the actual file's byte count, SHA-256 and expected marker at the format's offset
         //◆               against its recorded binding.
         //◆   Excludes:   Independent decoding or verifying the rendered sample timeline.
         private static long Verified(string root, string execution, JsonElement artifact, byte[] signature,
@@ -534,7 +534,7 @@ namespace Mega.Tests.ProductGoals
             return bytes.Length;
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The artifact producing contract.
         //◇   Fact:       Resolve the execution-relative path under this root and the execution's lowercase folder.
         private static string Resolved(string root, string execution, string relativePath)
@@ -559,7 +559,7 @@ namespace Mega.Tests.ProductGoals
             return values.ToArray();
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The shipping review representation.
         //◇   Fact:       Read Int64 from invariant decimal text so coordinates never pass through a double.
         private static long Number(JsonElement value)

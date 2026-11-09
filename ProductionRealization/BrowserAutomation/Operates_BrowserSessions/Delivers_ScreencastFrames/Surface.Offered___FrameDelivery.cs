@@ -6,17 +6,16 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
 {
     internal interface IFrameDelivery
     {
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Start
         //◆   Warrants:   Started binds this sink and bounds. AlreadyStarted keeps the original sink. Stopped follows a
         //◆               joined stop.
         //◆ Invariant:    Only the delivery activity calls the sink, one frame at a time, outside the queue gate.
         FrameDeliveryStart Start(IFrameSink sink, FrameBounds bounds);
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Notify
-        //◆   Warrants:   A nonblocking wake for pending delivery work.
-        //◆   Excludes:   An inline sink call.
+        //◆   Warrants:   A nonblocking wake for pending delivery. Notify never calls the sink inline.
         void Notify();
 
         //◆ Precondition:
@@ -26,16 +25,16 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
         //◆   Actor:      Delivery activity
         //◆   Do:         After the first stop request, drain admitted frames and end independently. Return current
         //◆               standing without waiting for the sink or the drain.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Joined
         //◆   Warrants:   The activity ended, no sink call can start and the delivered count is final. Other answers
         //◆               carry the count so far.
         FrameDeliveryStop Stop();
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       ReadDelivered
-        //◆   Warrants:   Read the monotonically increasing number of completed offer attempts without waiting.
-        //◆   Excludes:   A stop request or a join.
+        //◆   Warrants:   The monotonically increasing number of completed offer attempts, without waiting or requesting
+        //◆               stop. Reading the count establishes no join.
         long ReadDelivered();
     }
 }

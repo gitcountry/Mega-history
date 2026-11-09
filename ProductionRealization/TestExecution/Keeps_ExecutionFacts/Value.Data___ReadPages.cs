@@ -205,7 +205,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         public RecordFault Fault { get; }
         public ActivationSnapshot Activation { get; }
         public RecordPrefix Commands { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       UnsupportedFormat.
         //◆   Warrants:   The intact head names a recognized Record family at an unsupported version.
         public bool UnsupportedFormat { get; }

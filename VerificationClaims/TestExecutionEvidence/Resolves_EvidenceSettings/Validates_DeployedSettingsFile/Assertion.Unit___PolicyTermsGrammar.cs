@@ -171,7 +171,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             Assert.Equal(3, distinct.Terms.Obligations.Length);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Separate duplicate obligation keys with unrelated lines.
         //◇   Because:    The duplicate rule must apply beyond adjacent declarations.
         [Fact]
@@ -208,7 +208,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             Assert.Equal(320, result.Terms.Video.Width);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use the valid UTF-8 C2 80 sequence.
         //◇   Because:    It establishes refusal of the decoded control character independently of UTF-8 validity.
         [Fact]

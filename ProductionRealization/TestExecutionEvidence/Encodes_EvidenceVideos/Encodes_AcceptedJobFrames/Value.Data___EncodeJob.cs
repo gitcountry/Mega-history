@@ -16,7 +16,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         internal ExecutionBinding Binding { get; }
         internal VideoJob Job { get; }
         internal ImmutableArray<WindowFact> Windows { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The job's retained Losses value.
         //◆   Warrants:   Each encoding resumption uses the original ProcessVideoRequest.Losses. A default belongs to
         //◆               verification, whose caller provides no loss input.

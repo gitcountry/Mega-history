@@ -99,11 +99,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         public ActivationSnapshot Activation { get; }
         public RecordPrefix Commands { get; }
         public RecordPrefix Evidence { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       UnsupportedFormat on Open.
         //◆   Warrants:   The declared format is unrecognized by this build or is retained for recovery rather than live
         //◆               append. The refusal appends nothing and releases the acquired exclusion.
-        //◆   Excludes:   Damage to an otherwise supported frame.
+        //◆               It is not damage to an otherwise supported frame.
         public bool UnsupportedFormat { get; }
     }
 

@@ -16,7 +16,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆   Actor:      The caller.
         //◆   Do:         Bound length before the one copy and submit that same stable buffer to framing and the native
         //◆               write. Pass the once-derived local sample point without changing image provenance.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Unfinished.
         //◆   Warrants:   The native owner retains the buffer and custody until Finish.
         FrameWriteAnswer Write(ExecutionBinding binding,
@@ -32,7 +32,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆ Duty:
         //◆   Actor:      The native frame owner.
         //◆   Do:         Derive the file name from the frame sequence and remove only that file.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The removal answer.
         //◆   Warrants:   Retired establishes absence and frees its capacity. Degraded leaves absence unestablished.
         //◆               Expired and Cancelled submit nothing. Refused rejects the request.

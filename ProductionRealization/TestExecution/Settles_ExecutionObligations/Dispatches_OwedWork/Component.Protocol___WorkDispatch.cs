@@ -113,11 +113,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
             { pending++; return; }
             if (answer.Status == ReconcileStatus.Expired) { ended = CutEnd.Expired; return; }
             if (answer.Status == ReconcileStatus.Cancelled) { ended = CutEnd.Withdrawn; return; }
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Unavailable with a nonempty named owed set.
-            //◆   Warrants:   This pass cannot advance those obligations. Re-evaluate them from durable facts on a later
-            //◆               pass.
-            //◆   Excludes:   A partial read or a permanent block inferred from the outcome text.
+            //◆   Warrants:   This pass cannot advance the named obligations. A partial read has its own standing.
+            //◆               Re-evaluate from durable facts on a later pass. Reason text establishes no permanent
+            //◆               block.
             if (answer.Status == ReconcileStatus.Unavailable && !answer.Pending.IsDefaultOrEmpty)
             { blocked++; return; }
             partial = true;

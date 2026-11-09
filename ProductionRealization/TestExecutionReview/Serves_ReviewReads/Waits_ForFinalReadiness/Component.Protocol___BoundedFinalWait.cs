@@ -71,10 +71,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
             return new FinalWaitAnswer(exit, ImmutableArray.Create(latest));
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Expired or Cancelled from the review read.
         //◆   Warrants:   The selection stays pending under the original cut.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Another unestablished or failed review.
         //◆   Warrants:   This is a candidate for invalid selection. Settled applies the live-cut rule.
         private static SelectedStanding Classify(ReviewAnswer answer)
@@ -92,7 +92,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
                 return SelectedStanding.Pending;
             return SelectedStanding.Invalid;
         }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Verified final local review with only handoff or cleanup owed.
         //◆   Warrants:   Readiness for waiting can stand while those producer duties remain owed.
         private static bool VerifiedLocalReview(ReviewAnswer answer)
@@ -110,7 +110,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
             return true;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An unestablished reading.
         //◆   Warrants:   A live cut yields invalid selection. An ended cut leaves that selection pending, and the outer
         //◆               loop reports deadline-unresolved.

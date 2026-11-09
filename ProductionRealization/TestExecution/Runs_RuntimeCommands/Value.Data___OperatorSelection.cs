@@ -99,7 +99,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         public string KickedExecution { get; }
         public string KickedActivation { get; }
         //◆ Scope:
-        //◆   Owns:       Carries the supplied ROOT for RunWorker's comparison with the configured canonical origin.
+        //◆   Covers:     Carries the supplied ROOT for RunWorker's comparison with the configured canonical origin.
         //◆   Excludes:   Reading or overriding the configured origin.
         public string WorkerRootArgument { get; }
         public TimeSpan? WorkerIdleBound { get; }

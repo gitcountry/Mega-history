@@ -4,7 +4,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
 {
     internal static class PayloadVectors
     {
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The literal End request twins.
         //◇   Fact:       Both bind root r, execution e1 and activation a1. The only difference is the final
         //◇               supported-completion flag. Request ID and cut are outside the payload.
@@ -12,7 +12,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         internal static readonly byte[] EndRFailed = { 0x06, 0x03, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x72, 0x00, 0x02, 0x00, 0x00, 0x00, 0x65, 0x00, 0x31, 0x00, 0x02, 0x00, 0x00, 0x00, 0x61, 0x00, 0x31, 0x00, 0x01 };
         internal const int EndWitnessOffset = 26;
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The literal acknowledged Activate request.
         //◇   Fact:       Invocation i, absent references and runner, duration not overridden, soft maximum 5. The
         //◇               Unreleased predecessor p has no binding, reported terminal or host, and is acknowledged.
@@ -54,12 +54,12 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             0x00,
         };
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The literal truncated Activate request.
         //◇   Fact:       It ends before the acknowledgement byte at offset 40.
         internal const int ActivateAcknowledgementOffset = 40;
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The literal Execute with its own timeout.
         //◇   Fact:       No binding. Line a, row 7, command c, SetOperationTimeout (3), NotAWait (0), 1500 ms, null
         //◇               target, empty protected value and expected list. Group, page, original fields and row key
@@ -123,7 +123,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
 
         internal const int ExecuteIntentOffset = 20;
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The literal ObserveValue Execute.
         //◇   Fact:       No binding or timeout. Line a, row 7, command c, ObserveValue (12), NotAWait (0), target #t,
         //◇               protected value and Attribute (5) name data-x. Expected values and columns empty. Group, page,
@@ -157,7 +157,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             0x00,
         };
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The literal property verification Execute.
         //◇   Fact:       No binding or timeout. Line a, row 7, command c, VerifyProperty (9), NotAWait (0), target #t,
         //◇               value and Attribute (5) name value, expected x, empty columns, absent group, page, original
@@ -192,7 +192,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             0x00,
         };
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Pair ^a$ with true and b with false in the literal v6 pattern vector.
         //◇   Because:    The value sizes contribute 4 and 6 more bytes than the 115-byte vector and the flags add 2,
         //◇               without a serialized count.
@@ -231,13 +231,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
 
         internal const int ExecuteVerifyPatternPairPresenceOffset = 124;
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The literal TextProbeFull Execute.
         //◇   Fact:       No binding or timeout. Line a, row 7, command c, VerifyProperty (9), NotAWait (0), target #t,
         //◇               protected value p and no expected value. Group, page, original fields, collection key and
         //◇               table fields absent. Read kind 7 has empty columns, null attribute name and texts v and t.
         //◇               Ordinary nonnegated OrdinalEquals, no single observation, 103 bytes.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use ExecuteObserveAttribute as the non-probe control.
         //◇   Because:    Its kind-5 selection has no probe fields. The ordinary verification tail follows
         //◇               AttributeName.
@@ -271,46 +271,46 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             0x00,
         };
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use the recorded ProbeValue count offset.
         //◇   Because:    The control can corrupt its int32 or truncate either probe text without disturbing earlier
         //◇               fields.
         internal const int ExecuteProbeValueOffset = 84;
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Record offsets from the end of Execute.
         //◇   Because:    The final byte is pattern-flag presence, before it Negated, before that the Match int32, then
         //◇               SingleObservationRequested. Each field can be corrupted independently.
         internal const int ExecuteMatchFromEnd = 6;
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The literal unestablished LineAnswer.
         //◇   Fact:       Unestablished (8), message m, Stop (1), absent terminal and observed value, NotApplicable
         //◇               persistence.
         internal static readonly byte[] LineUnestablished = { 0x06, 0x82, 0x08, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x6D, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF };
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The literal Passed LineAnswer.
         //◇   Fact:       Passed (0), absent message and terminal, Continue (0), NotApplicable persistence and a present
         //◇               empty ObservedValue.
         internal static readonly byte[] LinePassedEmptyValue = { 0x06, 0x82, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The literal Activated answer.
         //◇   Fact:       Binding and policy absent, Refusal None.
         internal static readonly byte[] ActivationPolicyAbsent = { 0x06, 0x81, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The literal Failed (4) activation answer.
         //◇   Fact:       Binding absent, Policy Unavailable (4), Refusal None.
         internal static readonly byte[] ActivationPolicyUnavailable = { 0x06, 0x81, 0x04, 0x00, 0x00, 0x00, 0x00, 0x01, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The literal pre-acquisition refusal.
         //◇   Fact:       Refused (3), no binding or policy, Conflict (3).
         internal static readonly byte[] ActivationNoBinding = { 0x06, 0x81, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00 };
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The literal acquisition-uncertain answer.
         //◇   Fact:       Uncertain (5), binding root r/execution e/activation a, Resolved (0), Refusal None. Binding
         //◇               flag at 6, root flag at 7, execution text length at 14, policy flag at 26, refusal at 31.
@@ -320,22 +320,22 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         internal const int ActivationExecutionTextOffset = 14;
         internal const int ActivationPolicyFlagOffset = 26;
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The literal unconfirmed timeout.
         //◇   Fact:       Absent lapse time and terminal, Stop Requested (0), Unconfirmed (1).
         internal static readonly byte[] TimeoutUnconfirmed = { 0x06, 0x90, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00 };
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The literal owed End answer.
         //◇   Fact:       Owed (1), no terminal, ReleaseOwed true, TerminalOwed (6).
         internal static readonly byte[] EndOwedTerminalOwed = { 0x06, 0x83, 0x01, 0x00, 0x00, 0x00, 0x00, 0x01, 0x01, 0x00, 0x00, 0x00, 0x06, 0x00, 0x00, 0x00, 0x00 };
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The literal released answer.
         //◇   Fact:       Released (0) and no blockers.
         internal static readonly byte[] ReleasedEmpty = { 0x06, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The literal AwaitRelease request.
         //◇   Fact:       EndR's binding (r/e1/a1) and terminal identity t. The cut is outside the payload.
         internal static readonly byte[] AwaitReleaseT =
@@ -348,7 +348,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
 
         internal const int AwaitReleaseTerminalIdentityOffset = 26;
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The literal fully populated timeout notice.
         //◇   Fact:       Lapse d, SourceKnown true, source tick 3, receipt tick 4, Unavailable UTC (2), before ticks
         //◇               0x900000000 with +1 h offset 0x861C46800, after ticks 0xA00000000 at +0, Interval (1),
@@ -382,7 +382,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             0x01, 0x00, 0x00, 0x00, 0x66, 0x00,
         };
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The literal populated Activate request.
         //◇   Fact:       Invocation i, references a/null/b, duration override 8 ticks, soft maximum not overridden (0).
         //◇               Runner PID 42, start ticks 0x900000000 at +1 h, SharedWorker (1) scope s. Unreleased

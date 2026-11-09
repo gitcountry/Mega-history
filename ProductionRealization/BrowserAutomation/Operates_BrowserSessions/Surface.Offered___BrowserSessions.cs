@@ -14,11 +14,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆               canonical digest. On FreshIssued recheck the original cut, elapsed first, and withdrawal
         //◆               before each mutation. Open one blank page, attach capture, then navigate within the same
         //◆               operation so capture covers login. Refuse a second active session. No silent replay.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Observed non-FreshIssued and a closing check that establishes a live cut and token.
-        //◆   Warrants:   NotStarted with that issuance standing and no provider work.
-        //◆   Excludes:   A missing issuance observation, an invalid request, expiry or withdrawal.
-        //◆ Meaning:
+        //◆   Warrants:   NotStarted with the nonfresh issuance standing and no provider work. A missing issuance
+        //◆               observation, invalid request, expiry or withdrawal cannot establish this branch.
+        //◆ BoundInference:
         //◆   From:       Capture failure
         //◆   Warrants:   Capture degradation independent of session success.
         //◆ Duty:
@@ -26,11 +26,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆   Do:         Publish a loss making the outcome unknown to ReadBoundary before answering. Set EndedByLoss
         //◆               only for the loss that ended this Open or Navigate, using Open’s own Closed answer where
         //◆               applicable.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Returned diagnostics and attachment standing
-        //◆   Warrants:   Late attachment is partial. HTTP markers qualify their own receipt coverage. With no
-        //◆               attachment observation the standing remains unanswered.
-        //◆   Excludes:   A never-attached fact or proof of any later native tail.
+        //◆   Warrants:   Late attachment is partial. HTTP markers qualify receipt coverage. With no attachment
+        //◆               observation the standing remains unanswered.
+        //◆   LeavesOpen: Whether attachment ever stood or any later native tail joined.
         SessionAnswer EstablishSession(EstablishSessionRequest request, CancellationToken cancellation);
 
         //◆ EndSession [REQ-023, REQ-036]
@@ -39,10 +39,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆   Do:         Obtain fresh issuance as for EstablishSession, then end the one exact session after its page
         //◆               uses end. Publish a loss making the outcome unknown to ReadBoundary before answering. Set
         //◆               EndedByLoss only for the loss that ended this call’s own provider work.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Returned diagnostics and final omission snapshot
-        //◆   Warrants:   Report actual collection. Preceding idle HTTP facts keep their own session and window.
-        //◆   Excludes:   Termination of another session or the execution, or attribution of idle facts to this end.
+        //◆   Warrants:   Report actual collection. Earlier idle HTTP facts retain their own session and window, with no
+        //◆               attribution to this end. This operation terminates only the exact session, leaving other
+        //◆               sessions and execution termination outside its authority.
         SessionEndAnswer EndSession(EndSessionRequest request, CancellationToken cancellation);
 
         //◆ ReadBoundary [REQ-015, REQ-019, REQ-040]
@@ -52,11 +53,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆               order. Return entries after the caller’s sequence, including for sessions whose EndSession
         //◆               answered Ended and after RetireBrowser. Include exact session id and occurrence, receipt time
         //◆               and source time only if observed.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Boundary observation
-        //◆   Warrants:   The box observed that event.
-        //◆   Excludes:   Cause, expectedness, outcome, or which loss ended an operation. The affected operation’s own
-        //◆               answer names that loss.
+        //◆   Warrants:   The box observed that event. It supplies no cause, expectedness or outcome. Only the affected
+        //◆               operation’s answer names the loss that ended its provider work.
         BrowserBoundaryReading ReadBoundary(ReadBoundaryRequest request, CancellationToken cancellation);
 
         //◆ Duty:
@@ -69,12 +69,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆               order, with exact session id and occurrence and receipt time when available. Keep
         //◆               unacknowledged retained events readable, including after retirement. A command boundary does
         //◆               not release retention.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Session diagnostics
-        //◆   Warrants:   Asynchronous session observations. Collection, active callbacks and disclosed drop counts
-        //◆               qualify coverage.
-        //◆   Excludes:   Command attribution, inferred cause, or complete absence from an empty Events. The cursor is
-        //◆               independent of the boundary-loss order. An unread clock supplies no time.
+        //◆   Warrants:   Asynchronous session observations, independent of command attribution, cause and boundary-loss
+        //◆               order. Collection, active callbacks and drop counts qualify coverage. An unread clock supplies
+        //◆               no time.
+        //◆   LeavesOpen: Events outside the established coverage, including when the returned list is empty.
         SessionDiagnosticsReading ReadSessionDiagnostics(ReadSessionDiagnosticsRequest request, CancellationToken cancellation);
 
         //◆ RetireBrowser [REQ-023, REQ-014]
@@ -89,13 +89,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆               observations.
         //◆   While:      Calls may precede the durable terminal, repeat or overlap. The supplied cut bounds only
         //◆               observation of joins.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Retired
-        //◆   Warrants:   All uses and tails are stopped or joined, the cleanup activity joined and every owned profile
-        //◆               attempt settled. Already joined is Retired even for a lapsed caller.
-        //◆   Excludes:   A Pending profile, absence of a Retained leaf, or a durable profile record. Retained is
-        //◆               passive disclosed residue.
-        //◆ Meaning:
+        //◆   Warrants:   All uses and tails stopped or joined, the activity joined and every profile attempt settled.
+        //◆               Already joined is Retired even for a lapsed caller. Pending cannot qualify. Retained discloses
+        //◆               passive residue and proves neither absence nor a durable profile record.
+        //◆ BoundInference:
         //◆   From:       Not yet joined
         //◆   Warrants:   Elapsed-first Expired, Cancelled or Owed. An operation tail may remain with zero page uses and
         //◆               empty StillOwned.

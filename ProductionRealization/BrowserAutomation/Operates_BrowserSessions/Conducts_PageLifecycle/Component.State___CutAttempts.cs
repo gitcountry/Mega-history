@@ -24,7 +24,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Attempt ended
         //◆   Warrants:   Null fault means returned; a fixed fault category means threw.
         internal void Ended(string fault)
@@ -48,12 +48,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             get { lock (_gate) return _faulted; }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Attempt snapshot
         //◆   Warrants:   Admitted means TryBegin set the bit before scheduling. Fault count and last fault are
         //◆               cumulative.
-        //◆   Excludes:   Task state or a fault belonging to the currently admitted attempt.
-        //◇ Reason:
+        //◆   LeavesOpen: Task state or whether the current admitted attempt will fault.
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Read all fields under one gate.
         //◇   Because:    Separate reads across a concurrent attempt end can describe a state that never existed.
         internal void ReadAttempts(out bool admitted, out int faults, out string lastFault)

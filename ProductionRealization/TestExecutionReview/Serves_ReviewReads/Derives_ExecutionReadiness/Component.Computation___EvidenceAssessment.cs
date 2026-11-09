@@ -76,10 +76,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 return new Readiness(ReadinessKind.Running, ImmutableArray<PendingWorkReason>.Empty,
                     ImmutableArray<PendingJob>.Empty, ReadinessUnavailable.None, null, facts.Completeness);
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Typed Failed local publication.
-            //◆   Warrants:   Only this can establish finalization failure once source standing is usable.
-            //◆   Excludes:   Source damage or configured-copy failure.
+            //◆   Warrants:   Once source standing is usable, only this establishes finalization failure. Source damage
+            //◆               and configured-copy failure have separate standings.
             if (facts.LocalPublication != null && facts.LocalPublication.Scope == PublicationScope.Local
                 && facts.LocalPublication.Standing == PublicationStanding.Failed)
                 return new Readiness(ReadinessKind.FinalizationFailed, ImmutableArray<PendingWorkReason>.Empty,
@@ -94,7 +94,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             bool finalizeOwed = facts.Finalized == null;
             bool publishOwed = !finalizeOwed && (facts.LocalPublication == null
                 || facts.LocalPublication.Standing != PublicationStanding.Verified);
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       A finalized source read away from its origin with no recorded local publication.
             //◆   Warrants:   The origin's acknowledgement is unestablished. A recorded report remains evidence at
             //◆               either location. An absent report at the origin remains owed.
@@ -115,11 +115,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 return new Readiness(ReadinessKind.TerminalPendingWork, ImmutableArray.Create(pending),
                     outstandingJobs, ReadinessUnavailable.None, null, facts.Completeness);
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       AcceptanceUnknown.
-            //◆   Warrants:   The copy leaves local publication unestablished after other duties settle. The available
-            //◆               facts stay readable.
-            //◆   Excludes:   Verified publication.
+            //◆   Warrants:   Available facts remain readable after other duties settle.
+            //◆   LeavesOpen: Whether the origin verified local publication.
             if (acceptanceUnestablished)
                 return new Readiness(ReadinessKind.Unavailable, ImmutableArray<PendingWorkReason>.Empty,
                     ImmutableArray<PendingJob>.Empty, ReadinessUnavailable.AcceptanceUnknown, null,
@@ -129,7 +128,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 ImmutableArray<PendingJob>.Empty, ReadinessUnavailable.None, null, facts.Completeness);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Physical read root and authenticated binding root.
         //◆   Warrants:   Compare established canonical identities. An unsupplied root or unbound activation does not
         //◆               establish a copy read.
@@ -252,7 +251,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 facts.Gaps, captureClosed);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Execution-wide observer contribution.
         //◆   Warrants:   Null means no applicable row. False means applicable and not clean. True means applicable and
         //◆               clean.
@@ -327,7 +326,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             //◆ Invariant:    A lifecycle cause matches its recorded identity first. A matching command can substitute
             //◆               only when the window records no cause of its own. A different recorded cause precludes a
             //◆               match.
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       A cause without a matching window.
             //◆   Warrants:   After closure it is Missing. If a still-unclaimed window lacks any cause reference, claim
             //◆               it once and report Unknown without borrowing its standing.
@@ -350,7 +349,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 claimed[unreferenced] = true;
                 matched[outcomes++] = CoverageStanding.Unknown;
             }
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       A cause without any reference.
             //◆   Warrants:   A same-class unclaimed window may be counted once, but it establishes only Unknown for the
             //◆               relationship.
@@ -404,7 +403,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             return Severity(reached) > Severity(own) ? reached : own;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A browser-frame loss.
         //◆   Warrants:   Its recorded extent determines reach for each consumer. The named obligation is only an
         //◆               association and is excluded from the direct obligation fold.
@@ -418,7 +417,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 CoverageStanding fromGap;
                 if (UnestablishedFrameLoss(gap)) fromGap = CoverageStanding.Unknown;
                 else if (gap.Origin != EvidenceSourceKind.BrowserFrames) continue;
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       An Unknown-kind loss extent.
                 //◆   Warrants:   This is its receipt bracket. Its source loss cannot be placed and remains relevant to
                 //◆               every frame consumer.
@@ -435,10 +434,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
         //◆ Invariant:    Compare receipt ticks in one domain and require ordered spans. Stills exclude their selected
         //◆               point. All upper bounds and window lower bounds are inclusive.
         //◆ Invariant:    A loss wholly below the lower bound is outside the span even if the upper bound is unknown.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A recorded envelope.
-        //◆   Warrants:   It brackets lost frames.
-        //◆   Excludes:   Any exact missing sample inferred between the endpoints.
+        //◆   Warrants:   It brackets the recorded lost frames.
+        //◆   LeavesOpen: Which other samples, if any, were lost between the endpoints.
         private static CoverageStanding PlacedAgainst(MissingExtent extent, ObservationTime from, ObservationTime to,
             bool fromExcluded)
         {
@@ -481,7 +480,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             return standing;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       No verification stills.
         //◆   Warrants:   There is no retained member for the known envelope to affect.
         private static CoverageStanding WorstOverStills(MissingExtent extent, ImmutableArray<StillFact> stills,
@@ -497,7 +496,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             return standing;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A still's ending.
         //◆   Warrants:   It comes from that exact command's observed Completed or Uncertain stage. Earlier stages,
         //◆               unmatched commands and absent observations leave it unknown.
@@ -512,10 +511,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             return null;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An observed loss with no established origin or member.
         //◆   Warrants:   Every frame consumer remains unestablished. A declared unrelated source excludes that loss.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep an unscoped unassigned loss conservative.
         //◇   Because:    Some retained unassigned rows may yield Unknown. Opaque Source text cannot safely supply their
         //◇               origin.
@@ -570,7 +569,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             return -1;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An empty reference.
         //◆   Warrants:   It establishes no identity.
         private static string Established(string reference)
@@ -724,7 +723,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             }
             if (anyCompleted)
                 return window.SelectedFrames == 0 ? CoverageStanding.Missing : CoverageStanding.Complete;
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       An irrecoverable job.
             //◆   Warrants:   It is a definitive loss when recorded, even before capture closes.
             if (anyIrrecoverable)

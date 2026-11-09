@@ -52,11 +52,10 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
         //◆ Invariant:    Accept strict UTF-8 with optional initial BOM and LF or CRLF. Hash the exact supplied bytes.
         //◆ Invariant:    Require one header, each scalar once, obligations in written order and end last. An ending
         //◆               newline is optional.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Invalid or Incompatible.
-        //◆   Warrants:   Invalid shape or retired layout, or fully validated terms with a different ordinal schema
-        //◆               respectively.
-        //◆   Excludes:   Any typed terms in the returned answer.
+        //◆   Warrants:   Invalid shape or retired layout, or fully validated terms with a different ordinal
+        //◆               schema respectively. Neither answer carries typed terms.
         //◆ Invariant:    Only omitted sample cadence defaults. Text values are nonempty and contain no control
         //◆               characters.
         internal static PolicyResolutionResult Validate(SettingsSnapshot snapshot, PolicyResolutionRequest request)
@@ -261,7 +260,7 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Negative parse result.
         //◆   Warrants:   Not an ASCII decimal value within the supplied ceiling.
         private static long Decimal(char[] chars, int from, int stop, long ceiling)
@@ -334,7 +333,7 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
             return true;
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Unicode Table 3-7.
         //◇   Fact:       Only complete well-formed UTF-8 sequences convert to UTF-16.
         private static char[] Decode(byte[] bytes, int from)

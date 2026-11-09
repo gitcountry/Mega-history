@@ -54,7 +54,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         }
 
         //◆ Scope:
-        //◆   Owns:       Feed returned continuations through real stable folders and assert exact occurrence order.
+        //◆   Covers:     Feed returned continuations through real stable folders and assert exact occurrence order.
         //◆   Excludes:   Insertion or removal during the traversal.
         [Fact]
         public void LocateExecutions_ReportsObservedTraversalWithoutPromisingSnapshot()

@@ -36,7 +36,7 @@ namespace Mega.Tests.TestFacilities.Controls_FileOplocks
             _memory = memory;
         }
 
-        //◆ Invariant:    Acquisition retries for up to 2 s before the subject starts. Persistent refusal fails setup.
+        //◆ Invariant:    Before the subject starts, retry only oplock refusal or a sharing violation.
         public static FileOpenOplock Open(string path)
         {
             Exception last = null;
@@ -49,8 +49,8 @@ namespace Mega.Tests.TestFacilities.Controls_FileOplocks
             throw new InvalidOperationException("no read-write-handle oplock was granted on " + path, last);
         }
 
-        //◆ Meaning:
-        //◆   From:       A break signal before close.
+        //◆ BoundInference:
+        //◆   From:       A pre-close signal in the calibrated competing-open course.
         //◆   Warrants:   Another open reached the oplock.
         public bool WaitBreak(TimeSpan timeout)
         {

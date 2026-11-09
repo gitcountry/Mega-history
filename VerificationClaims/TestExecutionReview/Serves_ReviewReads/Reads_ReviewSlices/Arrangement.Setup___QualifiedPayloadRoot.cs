@@ -40,7 +40,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         //◆   Do:         Keep the case's input bytes when failure needs them as diagnostics.
         internal void RetainOwnedInputs() { this.retainOwnedInputs = true; }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The returned binding.
         //◆   Warrants:   It carries the digest of the payload written at its accepted relative path.
         internal ContentBinding WritePayload(string relativePath, byte[] bytes)
@@ -102,7 +102,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 
         public void Dispose() { Cleanup(); }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Successful removal after a real payload range.
         //◆   Warrants:   The fixture no longer holds a payload file handle that would block removal.
         private void Cleanup()

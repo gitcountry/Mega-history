@@ -9,7 +9,7 @@ using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.Tests.TestExecution.Observes_HostMachine
 {
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Read the test identity through .NET.
     //◇   Because:    The expected process identity is independent of the observation box.
     internal static class ObservesHostMachineSetup

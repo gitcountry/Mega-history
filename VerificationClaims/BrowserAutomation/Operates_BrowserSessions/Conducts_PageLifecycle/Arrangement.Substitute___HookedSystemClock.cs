@@ -7,7 +7,7 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Hold the next timestamp before Open touches storage.
     //◇   Because:    The test can withdraw Open while it is held. This is a controlled clock rendezvous.
     internal sealed class HeldSetupClock : TimeProvider

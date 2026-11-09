@@ -6,7 +6,7 @@ using System.Collections.Immutable;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames
 {
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Decode only after the cadence selects a candidate.
     //◇   Because:    Ingress uses the upper bound. Delivery decodes outside the queue gate, saving the decoder
     //◇               allocation and immutable image copy for every unselected sample. SDK handling, JSON, text copy and
@@ -15,12 +15,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
     {
         private const char Padding = '=';
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       DecodedByteCountAtMost
         //◆   Warrants:   Zero for missing or empty text, minus one for ragged quads, exact for canonical base64 and
         //◆               otherwise an upper bound.
-        //◆   Excludes:   Character validity or successful decode.
-        //◇ Assumption:
+        //◆   LeavesOpen: Whether the characters can be decoded.
+        //◇ CiteReliedOnFact:
         //◇   Source:     Framework base64 decoder
         //◇   Fact:       Whitespace can reduce decoded length. The bound includes skipped characters and discounts at
         //◇               most two bytes for trailing padding.
@@ -34,11 +34,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
             return (long)(length / 4) * 3 - padding;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Invalid sample
         //◆   Warrants:   Missing image and 0 × 0, whether length was refused before decode or the framework rejected
-        //◆               the text. Ingress counts the selected refusal as its loss.
-        //◆   Excludes:   Partial decoded bytes.
+        //◆               the text. No partial bytes are returned. Ingress counts the selected refusal as its loss.
         internal static DecodedFrameSample Decoded(string encoded)
         {
             if (DecodedByteCountAtMost(encoded) <= 0) return Invalid();
@@ -62,10 +61,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
             return new DecodedFrameSample(default(ImmutableArray<byte>), 0, 0);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Start-of-frame marker offset
-        //◆   Warrants:   First marker with present size fields; absent marker yields minus one and 0 × 0.
-        //◆   Excludes:   Full JPEG signature, codec or payload qualification.
+        //◆   Warrants:   First start-of-frame marker with present size fields. No marker yields minus one and 0 × 0.
+        //◆               This header probe supplies no full JPEG, codec or payload qualification.
         private static int StartOfFrame(ImmutableArray<byte> image)
         {
             if (image.Length < 4 || image[0] != 0xFF || image[1] != 0xD8) return -1;

@@ -25,10 +25,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆   Do:         Classify the drive before probing existence. Admit an existing path of the requested kind on a
         //◆               fixed, removable or RAM drive. Check for reparse points from root through target and refuse
         //◆               any one.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A successful path check.
         //◆   Warrants:   The checked components admitted the path at observation.
-        //◆   Excludes:   Protection against a redirect introduced before a later open.
+        //◆   LeavesOpen: Whether a redirect is introduced before a later open.
         public StartupPathAnswer Admit(string path, bool directory, MonotonicCut cut, CancellationToken cancellation)
         {
             if (string.IsNullOrEmpty(path)) return new StartupPathAnswer(false, null, "the configured path is missing");

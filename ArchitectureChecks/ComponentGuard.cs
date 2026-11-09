@@ -16,7 +16,7 @@ using Microsoft.CodeAnalysis.Operations;
 namespace Mega.ArchitectureChecks
 {
     //◆ Scope:
-    //◆   Owns:       Resolved targets and declared component shapes in the same compilation as BoundaryGuard.
+    //◆   Covers:     Resolved targets and declared component shapes in the same compilation as BoundaryGuard.
     //◆   Excludes:   Semantic purity, aliasing, runtime joins and test arrangement ownership.
     [DiagnosticAnalyzer(LanguageNames.CSharp)]
     public sealed class ComponentGuard : DiagnosticAnalyzer
@@ -31,10 +31,10 @@ namespace Mega.ArchitectureChecks
         internal static readonly DiagnosticDescriptor Escape = Rule("MEGA014", "Scoped memory resource use not admitted");
         internal static readonly DiagnosticDescriptor Partial = Rule("MEGA015", "Partial type has conflicting component kinds");
         internal static readonly DiagnosticDescriptor Capability = Rule("MEGA016", "Capability not received through construction");
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       OWED001.
         //◆   Warrants:   One visibly owed member body.
-        //◆   Excludes:   A boundary violation.
+        //◆   LeavesOpen: Whether the compilation has a separate boundary violation.
         internal static readonly DiagnosticDescriptor Owed = new DiagnosticDescriptor("OWED001", "Owed member body", "{0}", "Mega.Facts", DiagnosticSeverity.Info, true, customTags: WellKnownDiagnosticTags.NotConfigurable);
 
         private static readonly Dictionary<string, string> KindOfMarker = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -63,7 +63,7 @@ namespace Mega.ArchitectureChecks
             {
                 string root;
                 start.Options.AnalyzerConfigOptionsProvider.GlobalOptions.TryGetValue("build_property.MegaSourceRoot", out root);
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Leave unplaced compilation reporting to BoundaryGuard.
                 //◇   Because:    It owns MEGA001.
                 if (string.IsNullOrEmpty(root)) return;
@@ -120,7 +120,7 @@ namespace Mega.ArchitectureChecks
             }
 
             //◆ Scope:
-            //◆   Owns:       Native-form placement, including safe declarations in an unsafe context.
+            //◆   Covers:     Native-form placement, including safe declarations in an unsafe context.
             //◆   Excludes:   Strings and runtime behavior.
             internal void CheckNativeSyntax(SyntaxTreeAnalysisContext c)
             {
@@ -205,7 +205,7 @@ namespace Mega.ArchitectureChecks
                     return Members(named, seen, true, ShapeUse.Transport);
                 }
                 if (kind != "Value") return type + " is " + kind + " kind";
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Check external first-party values by sealedness and generic arguments here.
                 //◇   Because:    The producer checked full shape and may reference members unavailable to this
                 //◇               compilation.
@@ -401,7 +401,7 @@ namespace Mega.ArchitectureChecks
                 return method.DeclaringSyntaxReferences.Any(r => r.GetSyntax().DescendantNodes(n => !(n is AnonymousFunctionExpressionSyntax) && !(n is LocalFunctionStatementSyntax)).OfType<YieldStatementSyntax>().Any());
             }
             private static IOperation Unwrap(IOperation op) { while (op is IConversionOperation) op = ((IConversionOperation)op).Operand; return op; }
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Admit resolved IDisposable.Dispose on the exact ITimer receiver.
             //◇   Because:    It is the same target as the admitted implicit using close.
             private static bool TimerDisposal(IMethodSymbol m, IOperation operation)
@@ -453,7 +453,7 @@ namespace Mega.ArchitectureChecks
                     return m.Name == "ComputeHash" && m.Parameters.Length >= 1 && m.Parameters[0].Type is IArrayTypeSymbol && (m.Parameters.Length == 1 || m.Parameters.Length == 3) || m.Name == "Dispose";
                 return false;
             }
-            //◇ Assumption:
+            //◇ CiteReliedOnFact:
             //◇   Source:     Pinned MemoryStream constructors.
             //◇   Fact:       Writability is ordinal 1 or 3. The fifth Boolean controls visibility.
             private static int ReadOnlyBufferOrdinal(IMethodSymbol m)
@@ -625,7 +625,7 @@ namespace Mega.ArchitectureChecks
                     && Special(m.Parameters[0].Type, SpecialType.System_String)
                     && result != null && result.Rank == 1 && Special(result.ElementType, SpecialType.System_Byte);
             }
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Check the declaring type as well as the field shape.
             //◇   Because:    A static read can run its initializer. An inert field type alone grants no authority.
             private static bool InertStatic(IFieldSymbol f, ISymbol owner)
@@ -868,7 +868,7 @@ namespace Mega.ArchitectureChecks
                 {
                     if (t.InstanceConstructors.SelectMany(c => c.Parameters).Any(p => Covers(p.Type, type))) return true;
                     //◆ Scope:
-                    //◆   Owns:       Declared callback type supply.
+                    //◆   Covers:     Declared callback type supply.
                     //◆   Excludes:   Instance origin, capture safety and completed joins.
                     if (Kind(owner) == "Lifetime" && t.GetMembers().OfType<IMethodSymbol>().Where(DeclaredOperation).SelectMany(c => c.Parameters).Any(p => Covers(p.Type, type))) return true;
                 }
@@ -1014,7 +1014,7 @@ namespace Mega.ArchitectureChecks
                 return argument != null && argument.Parameter != null && (argument.Parameter.RefKind == RefKind.Ref || argument.Parameter.RefKind == RefKind.Out);
             }
             //◆ Scope:
-            //◆   Owns:       Resolved destination leaves for writes and writable references, including conditional and
+            //◆   Covers:     Resolved destination leaves for writes and writable references, including conditional and
             //◆               tuple leaves.
             //◆   Excludes:   Interprocedural alias, escape or instance analysis.
             private static IEnumerable<KeyValuePair<IOperation, bool>> WriteSites(IOperation operation, ISymbol owner, IInvocationOperation invocation, IObjectCreationOperation creation)

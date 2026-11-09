@@ -17,7 +17,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(10);
         private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(300);
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hold Create and withhold the caller timer until the cut has lapsed.
         //◇   Because:    Create is held and the cut lapses with the caller's timer undelivered, so only that timer's
         //◇               delivery wakes the caller.
@@ -62,7 +62,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Leave the timer undelivered.
         //◇   Because:    Only the caller’s withdrawal wakes this held acquisition.
         [Fact]
@@ -120,7 +120,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hold the first result-woken reading until the cut lapses.
         //◇   Because:    This separates result readiness from the later delivery decision.
         [Fact]
@@ -285,7 +285,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Empty(o.Processes.ReadMembers(o.Scope).Members);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hold the last activity reading before native submission.
         //◇   Because:    The activity's last reading before submission is held while the case retires the root. The
         //◇               exactly permitted twin, the same course resumed without retirement, submits its Create and
@@ -314,7 +314,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(AcquisitionRetirementStatus.Retired, open.Quiesce());
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Retire the root while Create or Pin is held after the cut ends.
         //◇   Because:    The wake must preserve elapsed or withdrawal precedence over closure.
         [Fact]
@@ -372,7 +372,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(1, withdrawn.Host.Count("Terminate"));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Inject a failed timer re-arm after an early wake.
         //◇   Because:    An early timer wake makes the parked caller re-arm its wait, and the clock refuses that
         //◇               arming. The twin: the same early wake with arming allowed re-arms, keeps waiting, and the
@@ -420,7 +420,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(1, twin.Host.Count("Terminate"));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Refuse disposal before the ownership handoff.
         //◇   Because:    The caller releases its wait resources before taking delivery and the clock refuses the
         //◇               timer's disposal, so the result was not yet delivered. The healthy twin is every delivered
@@ -444,7 +444,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Refuse temporary release on both late and delivered independent launches.
         //◇   Because:    The temporary pin's Release throws both on the slot's settlement of a late independent
         //◇               creation and on the caller's own release after delivery. The twins are the independent cases
@@ -475,7 +475,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(0, late.Host.Count("Terminate") + delivered.Host.Count("Terminate"));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Exercise both wait-setup failure orders.
         //◇   Because:    Both orders are placed: the refusal released only once Create is in flight, and the refusal
         //◇               before the activity's check before submission (held there), when the abandoned course is never

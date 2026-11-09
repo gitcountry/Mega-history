@@ -16,7 +16,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
 {
     public sealed class RunnerConnectionUnitTest
     {
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Hand-written harness reply.
         //◇   Fact:       Answered (0), ID r1 and payload 5A.
         private static readonly byte[] AnsweredR1 = { 0x00, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x31, 0x00, 0x01, 0x00, 0x00, 0x00, 0x5A };
@@ -511,7 +511,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         //◆ Invariant:    The controlled server queues 5A only after dispatch admission with its receipt-derived
         //◆               exchange cut. First answer wakes the writer. Cleanup releases holds and joins while preserving
         //◆               the primary failure.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Assert each case's own join.
         //◇   Because:    Dispose alone cannot witness the product stop result.
         private sealed class Harness : IDisposable
@@ -551,7 +551,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 return new MonotonicCut(Clock.GetTimestamp(), TimeSpan.Zero);
             }
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Bound a Stop with the watchdog token.
             //◇   Because:    The controlled clock is unmoved, so its cut cannot lapse.
             internal ConnectionStop StopWithin()
@@ -562,7 +562,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 }
             }
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Observe repeated lapsed-cut stops under a watchdog.
             //◇   Because:    An activity that is still ending can be named ahead of the particular acting work under
             //◇               test.

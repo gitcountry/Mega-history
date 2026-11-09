@@ -17,7 +17,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
     //◆ Scope:        The allocation fault itself is not forced: KeepUnissued (internal for this unit's own test) places
     //◆               a real process exactly where Create's fault course leaves it, through a handle the case opened, so
     //◆               the kept course after the fault runs on real processes.
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Use each child’s own test Job to distinguish termination from natural exit.
     //◇   Because:    Each child's own Job tells a kill (137) from its own end (23).
     public sealed class UnissuedCreationUnitTest : IDisposable
@@ -48,7 +48,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(KillExitCode, job.ExitCode);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Refuse termination through the actual kept handle, then let the child end itself.
         //◇   Because:    The decisive case: a kill refused through the kept handle never closes it while the process
         //◇               may live. Stop and Continue answer Owed with the handle open; only after the process ended by
@@ -163,7 +163,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(new[] { "SettleUnissued:Continue" }, Courses(o));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Exercise the held contained creation against a real root and grandchild.
         //◇   Because:    The contained fault course on a real tree: a created root kept with its Job is never released
         //◇               (Release leaves both kept and open, the tree running); Stop terminates the Job, reads it
@@ -226,7 +226,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(new[] { "SettleUnissued:Stop", "SettleUnissued:Continue", "SettleUnissued:Continue" }, Courses(o));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hold each creation at a native boundary while settlement observes its keeper.
         //◇   Because:    A Create is held at its last check before CreateProcess (the caller withdrawing at that
         //◇               reading), and a CreateContained at its check after its Job was created, so a settlement meets
@@ -291,7 +291,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             host.Release(created.Process);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Request scope retirement once and let only idle-slot retry end the reservation.
         //◇   Because:    Exactly one scope retirement requests cleanup and no public retirement or root closure
         //◇               follows, so only the idle slot's paced Continue retries can end the reservation; a still-owed

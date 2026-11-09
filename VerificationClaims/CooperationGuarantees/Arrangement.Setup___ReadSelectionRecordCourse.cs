@@ -40,7 +40,7 @@ namespace Mega.Tests.CooperationGuarantees
             RootPath = Path.Combine(this.owned, "origin");
             Directory.CreateDirectory(RootPath);
             Root = new StorageRoot(RootPath);
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Use a short separate temporary publication root.
             //◇   Because:    Keeps real Windows publication paths within the path bound.
             this.published = Path.Combine(Path.GetTempPath(), "p" + Token().Substring(0, 7));
@@ -106,7 +106,7 @@ namespace Mega.Tests.CooperationGuarantees
         }
 
         //◆ Invariant:    The supported volume profile changes only the evidence scan ceiling.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use a 2048-fact allowance.
         //◇   Because:    It covers eight source requests of 256 facts.
         internal ReviewReadLimits ScaleLimits()
@@ -328,7 +328,7 @@ namespace Mega.Tests.CooperationGuarantees
             return new ObjectiveResult(ObjectiveResultKind.Succeeded, observations);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Snapshot of every relative path, byte length and SHA-256.
         //◆   Warrants:   A later comparison detects changes to the source files.
         internal ImmutableArray<string> Bytes()

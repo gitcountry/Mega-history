@@ -41,7 +41,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
             PublicationFact localPublication,
             PublicationFact configuredPublication,
             ObservedEffect cleanup,
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       ReadRoot.
             //◆   Warrants:   This is the canonical physical root that served the read. The binding retains the original
             //◆               root authenticated by the Record head. For a portable copy read away from its origin, a

@@ -159,7 +159,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine
             Assert.InRange(second.Sample.CpuPercent.Value, 0.0, 100.0);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use receipt-only findings for the same-domain case.
         //◇   Because:    They establish duration. Cross-domain occurrence order requires valid UTC brackets.
         [Fact]

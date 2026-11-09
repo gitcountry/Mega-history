@@ -43,7 +43,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             return StandingOwed;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The attribution fake's three answers.
         //◆   Warrants:   A throw is unavailable, null establishes no association, and a command establishes positive
         //◆               attribution.

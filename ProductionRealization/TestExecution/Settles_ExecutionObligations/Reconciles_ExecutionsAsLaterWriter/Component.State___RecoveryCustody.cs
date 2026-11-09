@@ -11,7 +11,7 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsAsLaterWriter
 {
     //◆ Scope:
-    //◆   Owns:       Exact retained offers and their observed custody under one gate.
+    //◆   Covers:     Exact retained offers and their observed custody under one gate.
     //◆   Excludes:   Native calls, time reads and decisions to open or close.
     internal sealed class RecoveryCustody
     {
@@ -368,7 +368,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return false;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Retain the exact unacknowledged artifact and terminal on the attempt.
         //◇   Because:    The record converges on identical payloads. Reauthoring their observation time under the same
         //◇               identity would conflict.
@@ -411,7 +411,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return false;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep the first closure observation for the pending write.
         //◇   Because:    A newer observation would conflict under the same closure key. After restart, read the
         //◇               accepted closure from Commands.
@@ -467,7 +467,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆   Do:         Release this job's reservation only after accepted terminal or observed end of its own
         //◆               session, turn and scratch. Retain it for deferral, busy, owed removal or unfinished native
         //◆               work.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Derive the attempt key from binding, job and worker process, and the scratch locator from
         //◇               the execution root, job and key.
         //◇   Because:    A later pass with unchanged inputs rederives both. Releasing the slot proves no outcome.

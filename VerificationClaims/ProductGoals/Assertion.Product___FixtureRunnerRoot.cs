@@ -15,7 +15,7 @@ using Xunit;
 namespace Mega.Tests.ProductGoals
 {
     //◆ Scope:
-    //◆   Owns:       Two executions from the stock FitSharp 2022.11.13 runner over its own stage. Observe distinct
+    //◆   Covers:     Two executions from the stock FitSharp 2022.11.13 runner over its own stage. Observe distinct
     //◆               hosts using the same staged image and read each activation's tuning through shipping review.
     //◆   Excludes:   Number of private deployment acquisitions. Re-deriving an unchanged stage could return the same
     //◆               image. This arrangement also does not exercise cached Missing or Malformed refusal, including a
@@ -29,7 +29,7 @@ namespace Mega.Tests.ProductGoals
         private const string Group = "First frozen";
         private const string PassedRow = "Passed: ";
         private const string CadenceKey = "frame-cadence-ms=";
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Read the staged cadence before selecting the different legal rewrite.
         //◇   Because:    The shipped cadence is an observed input rather than a hardcoded test prerequisite.
         private const int SecondCadenceMs = 500;
@@ -37,7 +37,7 @@ namespace Mega.Tests.ProductGoals
         private const int MarkerBoundMs = 60000;
         private const int ObserverJoinBoundMs = 30000;
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Rewrite only the owned tuning file between executions while the runner is at its marker.
         //◇   Because:    Independent cadence and digest expectations distinguish fresh per-execution resolution from
         //◇               cached tuning. The retired environment names exercise the absence of legacy overrides while
@@ -87,7 +87,7 @@ namespace Mega.Tests.ProductGoals
                     StockRunnerCase.Step("call-as", "two", "EndExecution"),
                     StockRunnerCase.Step("call-as", "two", "Dispose"));
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Join the observer before checking digests.
                 //◇   Because:    A failed rewrite then reports its own cause. Cleanup joins it on other paths.
                 Assert.NotNull(observer);
@@ -107,10 +107,10 @@ namespace Mega.Tests.ProductGoals
                     hosts.Add(Assert.Single(observed.Members.Where(
                         m => string.Equals(m.Image, derived, StringComparison.OrdinalIgnoreCase))));
                 Assert.All(hosts, host => Assert.True(host.CreatedTicks > 0, run.Describe()));
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Distinct native process identities with the expected image (REQ-034).
                 //◆   Warrants:   Each execution used its own host from the same staged image.
-                //◆   Excludes:   Private location-acquisition count.
+                //◆   LeavesOpen: Private location-acquisition count.
                 Assert.NotEqual(hosts[0].Pid, hosts[1].Pid);
 
                 AssertEachExecutionFrozeItsOwnTuning(runnerCase, read, firstCadenceMs, firstExpected,
@@ -137,7 +137,7 @@ namespace Mega.Tests.ProductGoals
             if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Compare the two executions located by their shared Run with independent SHA-256 of each staged
         //◇               file.
         //◇   Because:    The first digest must stay fixed while the second reflects the edited bytes.

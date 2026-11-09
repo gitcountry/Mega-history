@@ -10,7 +10,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
         public RuntimeLaunchAnswer(RuntimeLaunchStatus status, ProcessRef host, ProcessRef runner, ChannelBinding binding) { Status = status; Host = host; Runner = runner; Binding = binding; }
         public RuntimeLaunchStatus Status { get; }
         public ProcessRef Host { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Started with Runner.
         //◆   Warrants:   The exact Self read for this launch scope supplied the PID and start time for host-side peer
         //◆               authentication. A course with no published host supplies null Runner.

@@ -138,12 +138,12 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         }
 
         //◆ Scope:
-        //◆   Owns:       Worker recovery, dispatch, encoding and qualification over one Record, process ledger and host
+        //◆   Covers:     Worker recovery, dispatch, encoding and qualification over one Record, process ledger and host
         //◆               observation.
         //◆   Excludes:   Live server, browser, capture lifecycle, policy or kick.
         //◆ Invariant:    Workers coordinate under canonical DataRoot. Encoder exclusion uses the separate machine
         //◆               CommonApplicationData namespace. Qualification confines candidate bytes to canonical DataRoot.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use CaptureBox and ReviewReadsBox's narrow factories.
         //◇   Because:    They provide window union, selective frame cleanup and completeness without a live capture or
         //◇               review-read capability.
@@ -157,7 +157,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             IJpegFramingRules jpeg = EvidenceBytesBox.CreateJpegRules();
             EvidenceBytesOffer bytes = EvidenceBytesBox.Create(new EvidenceBytesOptions(
                 deployment.DataRootPath, time), jpeg);
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Supply the execution's DataRoot namespace as attempt scratch.
             //◇   Because:    WorkFiles names the contained same-volume path for verified no-replace publication.
             //◇               Composition creates and reserves nothing.
@@ -180,7 +180,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         }
 
         //◆ Scope:
-        //◆   Owns:       One recovery kick plus retirement of its launch tail, record course and owned-process ledger.
+        //◆   Covers:     One recovery kick plus retirement of its launch tail, record course and owned-process ledger.
         //◆   Excludes:   Dispatch, reconciliation, encoder or browser ownership.
         public static RecoveryRoot CreateRecovery(RuntimeDeployment deployment, TimeProvider time, Guid clockContext)
         {
@@ -196,7 +196,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return new RecoveryRoot(obligations.Kick, exit);
         }
         //◆ Scope:
-        //◆   Owns:       Three ReviewReads retirements and both output retirements.
+        //◆   Covers:     Three ReviewReads retirements and both output retirements.
         //◆   Excludes:   Writer, encoder, qualification, kick, recovery or owned-process capability.
         public static ReviewRoot CreateReview(RuntimeDeployment deployment, TimeProvider time)
         {

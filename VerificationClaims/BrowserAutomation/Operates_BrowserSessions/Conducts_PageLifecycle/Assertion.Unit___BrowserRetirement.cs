@@ -100,7 +100,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(0, world.Log.Count("RemoveProfiles"));
                 cancellation.Release();
                 action.Result();
-                    //◇ Reason:
+                    //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Advance only the owner’s pause.
                     //◇   Because:    The original retirement must progress without another request.
                 world.Clock.AwaitArmed(TimeSpan.FromMilliseconds(100), 1);
@@ -351,7 +351,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 world.Clock.Advance(TimeSpan.FromSeconds(1));
                 Assert.True(world.Host.Now().ReceiptTick > loss.Received.ReceiptTick);
                 reading.Release();
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Observe the actual activity through the held provider call and join its thread.
                 //◇   Because:    The original caller can answer Owed before cleanup ends. A new request must not enable
                 //◇               progress.
@@ -367,7 +367,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(loss.Sequence, kept.Sequence);
                 Assert.Equal(ClosureScope.Execution, kept.ClosureScope);
                 Assert.Null(kept.ClosureBegan);
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Use a fresh later loss.
                 //◇   Because:    It distinguishes current closure context from the earlier retained object.
                 world.Clock.Advance(TimeSpan.FromSeconds(1));

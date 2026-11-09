@@ -13,7 +13,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
 
         internal static byte[] Png(int width, int height) { return Encode(width, height, false); }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The one-byte truncation used by the protocol cases.
         //◆   Warrants:   The final JPEG marker is incomplete.
         internal static byte[] Shortened(byte[] bytes, int drop)

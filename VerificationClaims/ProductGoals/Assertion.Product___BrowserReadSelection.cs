@@ -467,7 +467,7 @@ namespace Mega.Tests.ProductGoals
                     "EstablishSession", page),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "2", courseGroup,
                     "SetOperationTimeout", "\t300"),
-                //◇ Assumption:
+                //◇ CiteReliedOnFact:
                 //◇   Source:     The local page's permanently hidden element.
                 //◇   Fact:       The Neutral wait cannot succeed by visibility and must reach its own expiry.
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "3", courseGroup,
@@ -523,7 +523,7 @@ namespace Mega.Tests.ProductGoals
             AssertPublished(runnerCase, environment, executionId, activationId);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Render two actual Appear matches and leave the independent Gone target in place.
         //◇   Because:    The record must distinguish a positive observed count of two from a Gone wait that expires.
         [Fact]
@@ -554,7 +554,7 @@ namespace Mega.Tests.ProductGoals
 
             Assert.Equal(PassedRow, run.Answers[2]);
             //◆ Scope:
-            //◆   Owns:       Normal void returns for actual Appear success and Neutral Gone expiry.
+            //◆   Covers:     Normal void returns for actual Appear success and Neutral Gone expiry.
             //◆   Excludes:   Interpreting the two distinct observations as the same verdict.
             Assert.Equal(Void, run.Answers[3]);
             Assert.Equal(Void, run.Answers[4]);
@@ -593,7 +593,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("Continue", goneRow.GetProperty("continuation").GetString());
             Assert.Equal(0, goneRow.GetProperty("softFailureCount").GetInt32());
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Read an ordinary command after both waits.
             //◇   Because:    It must still carry the unmodified default ambient budget, independent of either wait's
             //◇               own duration.
@@ -801,7 +801,7 @@ namespace Mega.Tests.ProductGoals
 
         //◆ Scope:        The real runner, browser and record for Full and Partial text probes, one mismatch and
         //◆               replacement after the failure.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use authored company-shaped XPath and a descendant-only value twin.
         //◇   Because:    The live path must read both recorded probe sides. A self-only implementation fails the
         //◇               Partial case and a text nobody carries makes the mismatch independent of the fixture's reply.
@@ -812,7 +812,7 @@ namespace Mega.Tests.ProductGoals
             string page = WriteCompanyPage(runnerCase);
             const string coursePage = "TextProbe";
             const string courseGroup = "Session";
-            //◇ Assumption:
+            //◇ CiteReliedOnFact:
             //◇   Source:     The company locator builder's base shape.
             //◇   Fact:       Any one of testId, data-testid, data-automation-id or id can match, with the not-hidden
             //◇               guard.
@@ -851,7 +851,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(PassedRow, run.Answers[3]);
             Assert.Equal(PassedRow, run.Answers[4]);
             Assert.Equal(PassedRow, run.Answers[5]);
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Assert the exact ArgumentException cell and then observe later successful rows.
             //◇   Because:    A continuing runtime failure must keep its own status and message through Slim without
             //◇               stopping the remaining steps.
@@ -899,10 +899,9 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("selfOrChildValueOrTextPartial", Cell(partial).GetProperty("column").GetString());
             Assert.Equal("true", Cell(partial).GetProperty("protectedObserved").GetString());
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       The mismatch row's observed false.
-            //◆   Warrants:   The typed probe predicate was false and the failure settled without uncertainty.
-            //◆   Excludes:   Returning either candidate text as the observation.
+            //◆   Warrants:   The typed predicate settled false without uncertainty. The observation is a boolean.
             JsonElement mismatch = FindCommand(timeline, coursePage, courseGroup, "5");
             Assert.Equal("Failed", mismatch.GetProperty("result").GetProperty("kind").GetString());
             Assert.Equal("None", mismatch.GetProperty("uncertainty").GetString());
@@ -926,7 +925,7 @@ namespace Mega.Tests.ProductGoals
             AssertPublished(runnerCase, environment, executionId, activationId, "Failed");
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Pinned Slim reflection exception rendering.
         //◇   Fact:       The wrapped ArgumentException's type and message are present after the exception marker,
         //◇               ending before the stack's first line break.
@@ -951,7 +950,7 @@ namespace Mega.Tests.ProductGoals
             return cells[0];
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The independent local company-shaped page.
         //◇   Fact:       The base has whitespace-rich REGULAR hours text and a descendant input with value OT-2 absent
         //◇               from the base's text. A hidden same-ID decoy checks the visibility guard. The replacement uses
@@ -971,7 +970,7 @@ namespace Mega.Tests.ProductGoals
             return new Uri(path).AbsoluteUri;
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The authored local roster page.
         //◇   Fact:       The three stable row values and permanently hidden target are literal expectations independent
         //◇               of the browser read.
@@ -1089,7 +1088,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       One fixed bound source.
+        //◆   Covers:     One fixed bound source.
         //◆   Excludes:   The independently advancing operationalCommands tail.
         private static string BoundSourceKey(JsonElement source, string executionId, string activationId)
         {
@@ -1109,7 +1108,7 @@ namespace Mega.Tests.ProductGoals
                 + prefix.GetProperty("chainDigest").GetString();
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Match a settled Result by the exact authored page, group and row-derived AuthoredId.
         //◇   Because:    A generated identity or earlier admission is not that observation.
         private static JsonElement FindCommand(List<JsonElement> timeline, string page, string group,
@@ -1134,7 +1133,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       Readiness and verified local publication for this binding under the selected profile,
+        //◆   Covers:     Readiness and verified local publication for this binding under the selected profile,
         //◆               independent of the real failed command's terminal verdict.
         //◆   Excludes:   Any expected MP4 or still under a policy with no such obligations.
         private static void AssertPublished(StockRunnerCase runnerCase, Dictionary<string, string> environment,

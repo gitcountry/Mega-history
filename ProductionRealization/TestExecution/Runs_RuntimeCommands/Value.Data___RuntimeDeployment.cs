@@ -17,7 +17,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆               Encoder scratch stays on DataRoot's volume for no-replace publication. Read modes leave
         //◆               PublicationRoot optional and read-only.
         internal const string OperatorStageRootSetting = "TEMP";
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use a dot-prefixed exclusion child of canonical DataRoot.
         //◇   Because:    All workers for that root meet the same path, and discovery omits it.
         internal const string WorkerExclusionFolderName = ".worker-exclusion";
@@ -31,16 +31,16 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆               The stage comes from admitted deployment layout. An absent file is neither created nor
         //◆               replaced by a fallback.
         internal const string EvidenceSettingsSuffix = ".evidence.settings";
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An omitted IDLE_MS.
-        //◆   Warrants:   The 60-second operational inactivity default applies.
-        //◆   Excludes:   Expiry of pending work.
+        //◆   Warrants:   The 60-second inactivity default applies. Pending work does not expire by that clock.
         internal const int InitialWorkerIdleSeconds = 60;
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The selected finite desktop profile.
-        //◆   Warrants:   The program supplies its own operation bounds and capacities.
-        //◆   Excludes:   Measured guarantees about a host, an operator override or an expiry for a queued worker.
+        //◆   Warrants:   The program supplies its own operation bounds and capacities. They carry no operator override
+        //◆               or queued-worker deadline.
+        //◆   LeavesOpen: Measured performance on a specific host.
         internal const int ProfileViewportWidth = 960;
         internal const int ProfileViewportHeight = 600;
         internal static readonly TimeSpan ProfileExchangeBudget = TimeSpan.FromMilliseconds(30000);
@@ -49,27 +49,26 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         internal static readonly TimeSpan ProfileRetirementBudget = TimeSpan.FromMilliseconds(10000);
         internal static readonly TimeSpan ProfileReadBudget = TimeSpan.FromMilliseconds(30000);
         internal static readonly TimeSpan ProfileOutputBudget = TimeSpan.FromMilliseconds(30000);
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Derive the record row ceiling from the largest legal diagnostic and frame facts.
         //◇   Because:    A supported fact must fit an admitted row.
         internal const long ProfileMaximumRowBytes = 1048576;
         internal const int ProfileDispatchWindowItems = 64;
         internal const int ProfileReviewMaximumConcurrentReads = 4;
         internal const int ProfileReviewMaximumFoldEntries = 65536;
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The read page ceilings.
-        //◆   Warrants:   ReviewRetrieval admits the smaller of the operator request and the profile. A smaller ceiling
-        //◆               would cap supported reads.
-        //◆   Excludes:   A minimum page size.
+        //◆   Warrants:   ReviewRetrieval admits the smaller of the request and the profile. The ceiling sets no minimum
+        //◆               page size.
         internal const int ProfileReviewPageItems = 8192;
         internal const long ProfileReviewPageBytes = 33554432;
         internal const int ProfileReviewSourcePageFacts = 2048;
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Set the source page ceiling at least as high as the maximum row.
         //◇   Because:    ReviewRetrieval answers Capacity when a source page cannot fit one legal row and makes no
         //◇               wider retry.
         internal const long ProfileReviewSourcePageBytes = ProfileMaximumRowBytes;
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use the largest buffer and total output ceiling that the supported courses require.
         //◇   Because:    A smaller ceiling would refuse output those courses produce.
         internal const int ProfileOutputBufferBytes = 65536;
@@ -77,7 +76,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 
         public RuntimeDeployment(
             StorageRoot dataRoot,
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Carry the canonical DataRoot text separately.
             //◇   Because:    Wiring.Composition needs the same path and MEGA012 does not admit reading
             //◇               StorageRoot.Identity there.
@@ -99,7 +98,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             RuntimeExecutable = runtimeExecutable;
             BrowserExecutable = browserExecutable;
             EvidenceSettings = evidenceSettings;
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Carry the finite profile as data.
             //◇   Because:    MEGA012 lets composition read that data directly without invoking a computed member.
             ViewportWidth = ProfileViewportWidth;

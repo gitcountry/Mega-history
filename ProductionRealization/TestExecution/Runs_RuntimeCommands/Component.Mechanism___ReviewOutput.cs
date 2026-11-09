@@ -21,7 +21,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     internal sealed class ReviewOutput : IReviewOutput
     {
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use UTF-8 for native transfer.
         //◇   Because:    The FORMAT-JSON-V2.md grammar renders ASCII-safe JSON, so its encoded bytes are its ASCII
         //◇               bytes.
@@ -409,7 +409,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             Emit("\"");
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Read unpaired UTF-16 code units as raw little-endian bytes.
         //◇   Because:    .NET Framework's Encoding.Unicode substitutes U+FFFD. Full chunks hold a multiple of three
         //◇               bytes so only the final partial chunk may add base64 padding.
@@ -1210,10 +1210,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             if (value == null) { Emit("null"); return; }
             Emit("{\"identity\":"); JStr(value.Identity);
             Emit(",\"source\":"); JStr(value.Source);
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Null origin.
-            //◆   Warrants:   This row establishes no origin.
-            //◆   Excludes:   Derivation from source text or an output version.
+            //◆   Warrants:   The row establishes no origin. Source text and output version supply no substitute.
             Emit(",\"origin\":"); JStr(value.Origin == null ? null : value.Origin.Value.ToString());
             Emit(",\"kind\":"); JStr(value.Kind.ToString());
             Emit(",\"reason\":"); JStr(value.Reason);
@@ -1668,10 +1667,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private void WriteGapLines(ImmutableArray<GapFact> gaps)
         {
             if (gaps.IsDefault) return;
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Plain unknown origin.
-            //◆   Warrants:   This row establishes no origin.
-            //◆   Excludes:   A claim that no origin was recorded.
+            //◆   Warrants:   The rendered row establishes no origin.
+            //◆   LeavesOpen: Whether the record ever supplied one.
             foreach (GapFact gap in gaps)
                 Emit("  gap: " + TextOrDash(gap.Identity) + " kind: " + gap.Kind.ToString()
                     + " origin: " + (gap.Origin == null ? "unknown" : gap.Origin.Value.ToString()) + "\n");

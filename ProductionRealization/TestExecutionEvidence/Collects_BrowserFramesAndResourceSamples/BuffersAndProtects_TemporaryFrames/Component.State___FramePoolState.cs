@@ -52,7 +52,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         private readonly Tally _overBound = new Tally();
         private readonly Tally _framingRefused = new Tally();
         private readonly Tally _writeFailed = new Tally();
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Track active offers apart from reservations.
         //◇   Because:    An unfinished reservation may outlive the offer that created it.
         private int _offersActing;
@@ -161,7 +161,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆   Actor:      The pool.
         //◆   Do:         Retry the oldest owed removal on a later offer needing room. Once admission closes, submit
         //◆               neither a new nor an owed removal.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A successful repeat removal of the exact file.
         //◆   Warrants:   Absence is established even if the prior removal already deleted it.
         internal FrameReference PendingRemoval()
@@ -345,7 +345,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The accepted end standing.
         //◆   Warrants:   Unresolved keeps an extent. Positive settlement drops it so unpromised frames may be
         //◆               reclaimed. False means the command has no active extent.
@@ -364,7 +364,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆ Invariant:    Before retirement, require a standing same-domain extent to overlap the window. Then borrow
         //◆               only comparable, in-mark retained frames individually protected or promised. After native
         //◆               retirement drop the protection filter.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Truncated selection.
         //◆   Warrants:   The window's own frame bound stopped borrowing before the requested extent ended.
         internal ImmutableArray<FrameReference> SelectBorrowed(string clockDomain, long fromTick, long toTick,
@@ -403,7 +403,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆ Invariant:    The summary is immutable after both owners end. Each admitted offer settles its loss before
         //◆               that boundary.
         //◆ Scope:
-        //◆   Owns:       Temporary storage refusal.
+        //◆   Covers:     Temporary storage refusal.
         //◆   Excludes:   Ordinary eviction, owed removal and expected cleanup.
         internal void TallyLoss(FrameLossReason reason, ObservationTime represented, ObservationTime receipt,
             long bytes)
@@ -416,7 +416,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A final loss snapshot.
         //◆   Warrants:   Before native retirement it is missing. Afterwards it has one fixed entry per observed refusal
         //◆               cause, in stable order, with Empty meaning none.
@@ -524,7 +524,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                 _lastReceipt = receipt;
             }
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       One temporary-storage loss entry.
             //◆   Warrants:   One observed cause with its comparable represented sample envelope, receipt bracket and
             //◆               refused bytes.

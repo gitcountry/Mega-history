@@ -17,8 +17,8 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
 {
-    //◆ Precondition: Use this control’s own pinned browser/hash and staged driver. Honor PLAYWRIGHT_BROWSERS_PATH only
-    //◆               when set; explicit empty is refused. No product startup witness.
+    //◆ Precondition: Use the pinned browser and hash with the staged driver. An explicitly empty
+    //◆               PLAYWRIGHT_BROWSERS_PATH is refused.
     internal static class PinnedProof
     {
         private const string Leaf = @"chromium-1228\chrome-win64\chrome.exe";
@@ -143,10 +143,10 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
     }
 
     //◆ Scope:
-    //◆   Owns:       Real public SDK and owned Chrome/driver inside a fresh child Job. Observe ordinary clean exit;
+    //◆   Covers:     Real public SDK and owned Chrome/driver inside a fresh child Job. Observe ordinary clean exit;
     //◆               forced cleanup fails.
     //◆   Excludes:   Mega provider, product witness or the production process owner.
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Use one child per arm.
     //◇   Because:    An unsettled SDK task cannot survive its owner process.
     internal static class DriverSettlementChild
@@ -159,7 +159,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
         private const string Marker = "mega-settlement-admitted";
         private const string DriverBundleRelative = @".playwright\package\cli.js";
         private const string DriverVerb = "run-driver";
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     WMI datetime
         //◇   Fact:       Creation time resolution is one microsecond, coarser than the retained handle’s 100 ns ticks.
         private const long WmiBirthToleranceTicks = 10;
@@ -234,7 +234,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
                 IPage page = context.NewPageAsync().GetAwaiter().GetResult();
                 page.SetContentAsync("<html><body><p id='mega'>settlement</p></body></html>").GetAwaiter().GetResult();
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Await the exact browser console marker.
                 //◇   Because:    It proves Chrome executed the request before stimulus. A pending public Evaluate has
                 //◇               no timeout option. Keep the signal until callbacks can no longer reach it.
@@ -320,11 +320,10 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             return 0;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Settlement reading
-        //◆   Warrants:   Observe task state and any exception within the arm’s bound without awaiting an unsettled
-        //◆               task.
-        //◆   Excludes:   A permanent non-settlement claim.
+        //◆   Warrants:   The task's state and any observed exception within the arm's wait bound.
+        //◆   LeavesOpen: Whether a task still pending at the bound later settles.
         private static void Settled(StringBuilder record, Task<string> request)
         {
             Stopwatch wall = Stopwatch.StartNew();
@@ -433,10 +432,9 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             return false;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Main module reading
-        //◆   Warrants:   Unavailable remains a disclosed absence of additional evidence. A conflicting module rejects
-        //◆               the premise.
+        //◆   Warrants:   A conflicting image rejects the premise. An unavailable reading adds no image evidence.
         private static string MainModuleOf(Process driver, string driverImage)
         {
             try

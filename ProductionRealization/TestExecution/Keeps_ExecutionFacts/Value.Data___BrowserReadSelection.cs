@@ -3,16 +3,16 @@ using System.Collections.Immutable;
 
 namespace Mega.TestExecution.Keeps_ExecutionFacts
 {
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       TextProbeFull and TextProbePartial.
     //◆   Warrants:   Return a boolean for equality or containment of normalized ProbeValue in a descendant-or-self
     //◆               node's value, or ProbeText in its text.
-    //◆   Excludes:   A selected value, candidate, pattern or query.
-    //◆ Meaning:
+    //◆               It is never a selected value, candidate, pattern or query.
+    //◆ BoundInference:
     //◆   From:       SelectorMatchCount.
     //◆   Warrants:   Return invariant nonnegative decimal text for all target matches before single-element rules.
     //◆               Zero, multiple and hidden matches are counts.
-    //◆   Excludes:   Visibility, control state or child relation.
+    //◆               It states nothing about visibility, control state or child relation.
     public enum BrowserReadKind
     {
         None, TextContent, ControlValue, Visibility, TableRow, Attribute, ChildElementCount,

@@ -825,7 +825,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.True(second.ContinueScript);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Compare failed completion, vocabulary refusal and a later passed row using the exact
         //◇               constructed End.
         //◇   Because:    The supported-completion witness follows the failed completion, not merely stopping or an
@@ -865,15 +865,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         //◆ Scope:
-        //◆   Owns:       One accepted vocabulary row across five unestablished completions and one typed deadline twin.
+        //◆   Covers:     One accepted vocabulary row across five unestablished completions and one typed deadline twin.
         //◆               The completions cover encoding refusal, Undelivered, transport OverBound, disconnect and
         //◆               undecodable bytes.
         //◆   Excludes:   Proof that the operation ran or that the runtime recorded nothing after an unknown send.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep the supported row identical and read the exact End witness.
-        //◇   Because:    The five unestablished completions mark it. The typed deadline carries its own cause and must
-        //◇               leave it clear. The q05-pfix02-fixture01 receipt names this same case
-        //◇               ADispatchedRowsCompletionWasNotEstablished.
+        //◇   Because:    The five unestablished completions mark it. The typed deadline carries its own cause and
+        //◇               leaves it clear.
         [Fact]
         public void EndExecution_ReportsASupportedCompletionFailure_WhenAnAnswerDidNotArriveOrDidNotDecode()
         {
@@ -914,10 +913,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                 undecodable.Subject.Execute(Supported(), CancellationToken.None).Status);
             Assert.True(EndReports(undecodable), "an undecodable answer reported no completion failure");
 
-            //◇ Reason:
-            //◇   Choice:     Use a typed deadline as the sixth twin.
-            //◇   Because:    A deadline from the runtime supplies its own cause, so the fixture must not report a
-            //◇               second failure.
             var expired = new Case();
             expired.Activated();
             expired.Channel.Queue(frame => Reply(frame, expired.Codec.EncodeTimeout(
@@ -927,7 +922,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.False(EndReports(expired), "the runtime's own deadline answer was reported as a second failure");
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep one accepted row and compare decoded Unestablished, Expired and Cancelled.
         //◇   Because:    The positive witness comes from the unestablished supported completion even though the reply
         //◇               decodes. Expired and Cancelled carry their own causes and leave the witness clear.
@@ -974,7 +969,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             return ReportedCompletionFailure(c);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Read the exact End frame sent by the fixture.
         //◇   Because:    This observes the witness producer instead of setting the flag at the receiver.
         private static bool ReportedCompletionFailure(Case c)
@@ -1006,7 +1001,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(PredecessorStanding.None, c.Gate.Read().Standing);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Give RequireVisibleWithin an ordinarily continuing verification failure (REQ-023).
         //◇   Because:    The prerequisite latch must stop later dispatch while retaining the runtime status and
         //◇               message.
@@ -1403,7 +1398,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(PredecessorStanding.Unreleased, gate.Read().Standing);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Signal timer creation on FakeTimeProvider.
         //◇   Because:    The case can witness a Delay being armed before advancing time.
         private sealed class TimerSignallingClock : FakeTimeProvider
@@ -1493,7 +1488,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         //◆ Scope:
-        //◆   Owns:       Stopping on a typed LineStatus.Cancelled in an Answered reply for an early login step. The
+        //◆   Covers:     Stopping on a typed LineStatus.Cancelled in an Answered reply for an early login step. The
         //◆               result names that step and no later frame is sent.
         //◆   Excludes:   Caller-token withdrawal. This case uses CancellationToken.None.
         [Fact]
@@ -1509,7 +1504,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(2, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Exercise both FailedContinue/Continue and Expired/Stop.
         //◇   Because:    The first needs a separate course latch. The second is already stopped by the line result.
         [Fact]
@@ -1541,7 +1536,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Cancel a real caller token in the scripted channel after the first Passed reply.
         //◇   Because:    The next step reaches the shared pre-dispatch check, sends no additional frame and answers
         //◇               Cancelled without a supported-completion failure.
@@ -1567,7 +1562,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Start the ordinary row with a genuinely cancelled caller token.
         //◇   Because:    The same dispatch check must prevent a frame on the single-line path.
         [Fact]

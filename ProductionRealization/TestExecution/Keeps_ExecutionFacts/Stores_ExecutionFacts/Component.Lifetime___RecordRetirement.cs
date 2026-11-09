@@ -12,7 +12,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆   Actor:      Record retirement.
         //◆   Do:         Close Evidence and establish the end of its native custody before releasing Commands
         //◆               exclusion.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Owed native work.
         //◆   Warrants:   The still-acting file remains owned and no further handle is released. A file never opened
         //◆               needs no close.

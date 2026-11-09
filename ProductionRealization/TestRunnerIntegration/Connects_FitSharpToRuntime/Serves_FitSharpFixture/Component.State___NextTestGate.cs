@@ -12,11 +12,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //◆               predecessor for a successor request and changes only when an answer names the binding or a
     //◆               Released answer discharges the exact held binding. A refused, owed, expired, cancelled or gone
     //◆               answer, fixture replacement or retirement without release never discharges it.
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       ActivationAcknowledged for the exact held predecessor.
-    //◆   Warrants:   True records that its own successful activation answer reached the fixture. False leaves
-    //◆               acknowledgement unknown.
-    //◆   Excludes:   Current liveness or proof that activation never occurred.
+    //◆   Warrants:   True records that the fixture acknowledged this exact predecessor. False records no
+    //◆               acknowledgement in this gate.
+    //◆   LeavesOpen: Current liveness, and whether activation occurred when acknowledgement is absent.
     //◆ Invariant:    Acknowledgement survives fixture replacement, failure and unknown input for the same exact
     //◆               predecessor. A different invocation or binding starts false. The same invocation can retain its
     //◆               latch through binding refinement.
@@ -37,7 +37,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private bool _acknowledged;
         private string _lostInvocation;
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The gate snapshot.
         //◆   Warrants:   Open is Standing None with no predecessor and false acknowledgement. Closed reports the held
         //◆               invocation, host, optional binding, reported terminal and latch.
@@ -50,7 +50,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       TryCloseForInvocation.
         //◆   Warrants:   True closed an open gate for this invocation and host with false acknowledgement. False leaves
         //◆               the earlier predecessor unchanged.

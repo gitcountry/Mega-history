@@ -12,7 +12,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
     {
         ReconcileAnswer ReconcileExecution(ReconcileRequest request, CancellationToken cancellation);
         //◆ Scope:
-        //◆   Owns:       only actual unclosed native courses and attempts.
+        //◆   Covers:     only actual unclosed native courses and attempts.
         //◆   Excludes:   discovered history and a scheduler registry.
         ImmutableArray<ExecutionBinding> ReadRetainedBindings();
         //◆ Duty:

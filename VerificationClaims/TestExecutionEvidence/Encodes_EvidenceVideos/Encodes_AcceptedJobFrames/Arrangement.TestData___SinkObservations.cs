@@ -1,7 +1,7 @@
 //◆ Scope: Supplies literal duration tables observed from this host's actual Media Foundation sink.
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    //◇ Assumption:
+    //◇ CiteReliedOnFact:
     //◇   Source:     sink-observation/probe-dev16.txt, the recorded software H.264/MPEG-4 sink probe.
     //◇   Fact:       Literal host observations from 100 ns inputs. Tiny distinguishes rounding. Quarter and Jitter
     //◇               expose drift.
@@ -89,7 +89,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             250, 250, 250, 250, 250, 250
         };
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     encoding-attempt/qj2-sink/probe-1-out.txt(k15) and probe-2-out.txt(k115).
         //◇   Fact:       Independent 960x600, 4 fps, timescale 4000 runs preserve the 44-frame sequences and
         //◇               uncorrected final durations. The Lag and Ahead values remain literal 1063 and 751.

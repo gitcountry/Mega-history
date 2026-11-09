@@ -29,7 +29,7 @@ namespace Mega.Tests.CooperationGuarantees
             course.Run(c =>
             {
                 ImmutableArray<byte> jpeg = SmallJpeg();
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Set the bound to one JPEG with no reserve.
                 //◇   Because:    The real frame pool retains one frame and refuses the next.
                 var terms = new CaptureTerms(TimeSpan.FromMilliseconds(250), 1280, 720, 70, jpeg.Length,
@@ -125,10 +125,10 @@ namespace Mega.Tests.CooperationGuarantees
                 FrameReference retained = Assert.Single(window.Frames);
                 Assert.Equal(1L, retained.Sequence);
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The two recorded local missing spans around the one retained point.
-                //◆   Warrants:   They meet at that point. Review folds frame count and window bounds, excluding the
-                //◆               local missing spans.
+                //◆   Warrants:   The local spans meet at the retained point.
+                //◆   LeavesOpen: The effect of varying only the local spans on Review.
                 Assert.Equal(2, window.Missing.Length);
                 Assert.Equal(window.From.ReceiptTick, window.Missing[0].From.ReceiptTick);
                 Assert.Equal(window.To.ReceiptTick, window.Missing[1].To.ReceiptTick);
@@ -146,9 +146,9 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.InRange(loss.Extent.To.ReceiptTick, window.From.ReceiptTick, window.To.ReceiptTick);
 
                 //◆ Scope:
-                //◆   Owns:       Seeds accepted job progress through real Record to isolate the loss effect on
+                //◆   Covers:     Seeds accepted job progress through real Record to isolate the loss effect on
                 //◆               coverage.
-                //◆   Excludes:   No native media, bytes, loss band or freshness is exercised.
+                //◆   Excludes:   Native media, byte integrity, loss band and freshness.
                 ExecutionFactsOffer settle = c.Records();
                 Assert.Equal(RecordOpenStatus.Opened, settle.Control.Open(c.Binding,
                     RecordOpenPurpose.Recovery, c.Cut(), CancellationToken.None).Status);
@@ -173,10 +173,11 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(TriggerClass.BlockingFailure, video.TriggerClass);
                 Assert.Equal(EvidenceRequirement.Required, video.Requirement);
 
-                //◆ Meaning:
-                //◆   From:       The recorded producer certainty.
-                //◆   Warrants:   A known refusal yields Missing. An unestablished one yields Unknown. Both prevent
-                //◆               Complete.
+                //◆ BoundInference:
+                //◆   From:       The one producer certainty recorded in this run.
+                //◆   Warrants:   The expected public standing for that branch is Missing for known loss or Unknown for
+                //◆               unestablished loss. The observed item cannot be Complete.
+                //◆   LeavesOpen: The outcome under the other producer certainty.
                 if (loss.Kind == GapKind.Missing)
                     Assert.Equal(CoverageStanding.Missing, video.Standing);
                 else if (loss.Kind == GapKind.Unknown)

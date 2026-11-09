@@ -12,19 +12,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆   Actor:      Frame stream
         //◆   Do:         Bind this execution and its sink, start delivery, then open ingress. Enforce byte and
         //◆               dimension bounds before delivery.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Bound but ingress not open
         //◆   Warrants:   The subscription reads NotConfigured and enqueue answers NotStarted. A delivery-start failure
-        //◆               keeps the binding closed to admission. The starting owner records the failure. Retirement
-        //◆               closes it without an invented loss or mark.
-        //◆   Excludes:   An active configuration or usable bounds.
+        //◆               keeps the binding closed, and its owner records that failure. Retirement closes without
+        //◆               invented loss or mark. No usable bounds or active configuration are established.
         FrameControlAnswer StartFrames(StartFramesRequest request, IFrameSink sink, CancellationToken cancellation);
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       ReadAdmitted for the once-bound execution
-        //◆   Warrants:   The current admitted JPEG sequence. After Retired it is the immutable final mark. A
-        //◆               never-bound stream or different binding answers zero.
-        //◆   Excludes:   Future admission, coverage, provider quiescence, or source time.
+        //◆   Warrants:   The current admitted JPEG sequence, immutable after Retired. Never-bound or different binding
+        //◆               answers zero. The mark does not establish coverage, provider quiescence or source time.
+        //◆   LeavesOpen: Whether future frames will be admitted.
         //◆ Duty:
         //◆   Actor:      Capture
         //◆   Do:         Wait for actual retirement before fixing terminal window and still membership.
@@ -47,11 +46,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆   Do:         Request retirement at early source stop, even before RetireBrowser or terminal, and reread
         //◆               standing later. Exclude trailing frames from frozen window or still membership using their
         //◆               represented sample point.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Retired
         //◆   Warrants:   Provider work and delivery joined. Carries final typed losses; no later sink call. A provider
         //◆               already retired counts toward the join.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Owed
         //◆   Warrants:   The pending stage is Callbacks or Delivery.
         //◆ Invariant:    The cutoff rejects newly arriving trailing or unordered samples and preserves already admitted
@@ -64,13 +63,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
     //◆               without re-entry.
     public interface IFrameSink
     {
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Accepted
         //◆   Warrants:   The consumer established retention.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       OverBound
         //◆   Warrants:   Consumer admission or capacity limit.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Unavailable
         //◆   Warrants:   Failed or unestablished retention. The consumer’s TemporaryStorage summary records its cause.
         //◆ Invariant:    Late native writes cannot change a returned refusal into acceptance. The stream offers each

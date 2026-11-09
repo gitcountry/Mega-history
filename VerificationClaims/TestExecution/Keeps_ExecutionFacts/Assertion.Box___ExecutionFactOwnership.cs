@@ -23,7 +23,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         [Fact]
         public void Open_IsBusyForARealCompetingWriterUntilItsOwnedHandleCloses()
         {
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Report the body failure together with a cleanup failure.
             //◇   Because:    The cleanup exception must not hide the original test failure.
             var arrangement = new BoxArrangement("exclusion");
@@ -80,10 +80,9 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 RecordCloseAnswer neighbourClosed = other.Control.Close(arrangement.Cut(), CancellationToken.None);
                 Assert.True(neighbourClosed.CommandsClosed && neighbourClosed.EvidenceClosed);
 
-                //◆ Meaning:
-                //◆   From:       Observed child release.
-                //◆   Warrants:   The owned Job confirms actual root exit and no remaining members.
-                //◆   Excludes:   The request to release alone.
+                //◆ BoundInference:
+                //◆   From:       The joined Job report after requesting release.
+                //◆   Warrants:   The exact holder exited normally and no Job member remained live.
                 arrangement.ReleaseHolder();
                 JobLaunchResult holder = arrangement.JoinHolder();
                 Assert.True(holder.RootExitEstablished, holder.Describe());
@@ -193,7 +192,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 arrangement.WaitNativeBreak();
                 Assert.True(arrangement.StillOutstanding(holding), "the held Evidence operation already returned");
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       A real native break with the activity still pending.
                 //◆   Warrants:   The first Evidence operation occupies its slot. A second same-stream ask must refuse.
                 FactWriteAnswer second = held.Capture.RecordSample(
@@ -456,7 +455,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         }
 
         //◆ Scope:
-        //◆   Owns:       Inject actual torn bytes and establish an exclusive recovery repair of only that tail.
+        //◆   Covers:     Inject actual torn bytes and establish an exclusive recovery repair of only that tail.
         //◆   Excludes:   The timing of a terminated writer.
         [Fact]
         public void Open_HandlesATornUnacknowledgedTailWithoutLosingAcceptedFacts()

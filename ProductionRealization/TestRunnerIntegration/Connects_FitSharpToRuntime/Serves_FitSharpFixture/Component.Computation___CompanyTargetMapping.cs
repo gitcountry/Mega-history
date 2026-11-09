@@ -39,7 +39,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆ Precondition:
         //◆   Requires:   An admitted company ID and a state cell resolved by StatePredicate.
         //◆   By:         Refusal uses the same state resolver.
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The company state selector.
         //◇   Fact:       Its self::*[...] state portion applies over the existing test-ID relation.
         internal static string BuildWidgetStateTarget(string pageName, string type, string identifier, string states)
@@ -49,7 +49,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
 
         //◆ Invariant:    Accept the four exact single-state tokens and Enabled::Unchecked. Unknown, reordered or
         //◆               repeated compounds return null for refusal.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep Checked outside the supported aliases.
         //◇   Because:    Retained evidence defines it by absence of an explicit Unchecked marker, which cannot
         //◇               establish a positive checked relation.
@@ -72,11 +72,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆ Precondition:
         //◆   Requires:   A non-null value with more than XML whitespace.
         //◆   By:         Refusal before mapping.
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     CommonLocators.cs.
         //◇   Fact:       The company predicate uses menu/listbox role, descendant-or-self text and ASCII folding
         //◇               without NotHidden.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use XPath translate on both sides, preserve authored literal data, and omit the legacy outer
         //◇               [1].
         //◇   Because:    XPath keeps the comparison's ASCII behavior and the browser must establish strict live
@@ -118,7 +118,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆               direct tbody/tr/td coordinates. A nested table in the cell or a tie among clickable
         //◆               descendants leaves no target. Fall back to the bare cell only with no nested table and no
         //◆               qualifying clickable descendant.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Reject a containing cell with any nested table.
         //◇   Because:    A physical click on the containing cell could land on its nested content.
         internal static string BuildGridCellClickTarget(string pageName, string gridName, string row, string column)

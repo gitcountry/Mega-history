@@ -90,7 +90,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Null(ChannelEnvelope.DecodeReply(new byte[] { 0x00, 0x01, 0x00, 0x00, 0x00, 0x78, 0x00, 0x01, 0x00, 0x00, 0x00 }));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Calculate the bound independently with a mixed-width request ID.
         //◇   Because:    A 9-byte head, two bytes per UTF-16 unit and unchanged payload bytes distinguish 4 UTF-16
         //◇               units from 3 characters or 7 UTF-8 bytes.
@@ -116,7 +116,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.True(payload.SequenceEqual(decoded.Payload));
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Hand-written envelope.
         //◇   Fact:       Undelivered (5), ID r1, with absent payload (-1).
         [Fact]
@@ -135,7 +135,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Null(ChannelEnvelope.DecodeReply(new byte[] { 0x05, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x31, 0x00, 0x01, 0x00, 0x00, 0x00, 0x7E }));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Place each local-only status on the host wire.
         //◇   Because:    Disconnected (1), Expired (3) and Cancelled (4) must be refused as malformed host replies.
         [Fact]

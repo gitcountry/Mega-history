@@ -111,7 +111,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             ReviewSlice refused = boundedRead.ReadReview(
                 new ReadReviewRequest(binding, retainedOnly, 2, 65536, null, cut), CancellationToken.None);
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Unavailable with Capacity.
             //◆   Warrants:   No partial rows are usable, even when the excluded output would have been empty.
             Assert.Equal(ReviewStatus.Unavailable, refused.Status);
@@ -745,7 +745,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         }
 
         //◆ Scope:
-        //◆   Owns:       Use real bytes and an ordinary successful native range close. Then check retirement, closed
+        //◆   Covers:     Use real bytes and an ordinary successful native range close. Then check retirement, closed
         //◆               admission and repeated Retired.
         //◆   Excludes:   An Owed native payload close or held payload operation.
         [Fact]
@@ -777,7 +777,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         }
 
         //◆ Scope:
-        //◆   Owns:       Have one controlled Record reader answer Owed until the exact retained handle is retried and
+        //◆   Covers:     Have one controlled Record reader answer Owed until the exact retained handle is retried and
         //◆               reports Retired.
         //◆   Excludes:   A native file-close proof.
         [Fact]
@@ -826,7 +826,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(3, source.CommandCloseAttempts);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An accepted job after a complete read without progress.
         //◆   Warrants:   Its work remains pending.
         [Fact]
@@ -961,7 +961,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.InRange(source.LargestFactsAsked, 1, 8);
             Assert.InRange(source.LargestBytesAsked, 1, 4096);
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Retry the same rows with one less retained-entity slot.
             //◇   Because:    Overflow distinguishes a charge per entity from merely fitting under a loose budget.
             CountedRecordSource tight = CountedRecordSource.Healthy(commands, evidence, commandFacts, evidenceFacts, FactBytes);
@@ -978,7 +978,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         }
 
         //◆ Scope:
-        //◆   Owns:       Capture the real fold's compact diagnostics input and check its scalars and persisted
+        //◆   Covers:     Capture the real fold's compact diagnostics input and check its scalars and persisted
         //◆               sequence.
         //◆   Excludes:   The sibling assessment's classification.
         [Fact]
@@ -1316,7 +1316,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         }
 
         //◆ Scope:
-        //◆   Owns:       Compare publication matching the finalized pair with a configured report whose Commands prefix
+        //◆   Covers:     Compare publication matching the finalized pair with a configured report whose Commands prefix
         //◆               differs.
         //◆   Excludes:   A report differing only in Evidence.
         [Fact]
@@ -1351,7 +1351,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         }
 
         //◆ Scope:
-        //◆   Owns:       Check the actual retrieval fold sends one absent source standing to both readiness inputs when
+        //◆   Covers:     Check the actual retrieval fold sends one absent source standing to both readiness inputs when
         //◆               no stream was opened.
         //◆   Excludes:   The sibling classifier's NotLocated verdict.
         [Fact]
@@ -1434,7 +1434,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         }
 
         //◆ Scope:
-        //◆   Owns:       Return a partial overview when Commands close is owed. Check undiscarded rows, retained
+        //◆   Covers:     Return a partial overview when Commands close is owed. Check undiscarded rows, retained
         //◆               custody, and a healthy fresh consumer.
         //◆   Excludes:   Whether the nested failure-page total is established.
         [Fact]
@@ -1672,7 +1672,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         }
 
         //◆ Scope:
-        //◆   Owns:       Check textual address refusal, changed content and ended cuts, with healthy use afterward.
+        //◆   Covers:     Check textual address refusal, changed content and ended cuts, with healthy use afterward.
         //◆   Excludes:   Physical reparse-point resolution or allocation measurement.
         [Fact]
         public void QualifiedPayloadFiles_RefusesAnEscapingForeignChangedOrLapsedRangeBeforeServingAnyByte()

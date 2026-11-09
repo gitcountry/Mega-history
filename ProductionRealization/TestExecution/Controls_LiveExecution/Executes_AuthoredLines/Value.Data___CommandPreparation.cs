@@ -4,10 +4,10 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       ReaderOwed.
-    //◆   Warrants:   All line facts settled. Only native reader close remains, mapped to RecordCloseOwed.
-    //◆   Excludes:   A gate on otherwise admissible authored work.
+    //◆   Warrants:   All line facts settled. The retained reader maps to RecordCloseOwed and cannot block otherwise
+    //◆               admissible authored work.
     public enum OwedLineFacts { None, Owed, Refused, RefusedParticipantOnly, ReaderOwed }
     public sealed class CommandPreparation
     {

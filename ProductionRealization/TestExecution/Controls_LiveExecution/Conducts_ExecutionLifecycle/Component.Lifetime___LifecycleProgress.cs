@@ -9,7 +9,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
     internal sealed class LifecycleProgress : ILifecycleProgress
     {
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Share one pace for diagnostic pulls and foreground join retries.
         //◇   Because:    Pace is independent of the execution deadline and collaborator budgets.
         private static readonly TimeSpan AdvancePace = TimeSpan.FromMilliseconds(250);
@@ -49,7 +49,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 
         //◆ Duty:
         //◆   Actor:      Progress owner.
-        //◆   Do:         Dispose the timer once and join the actually admitted pass. An Evidence append still acting
+        //◆   Do:         Dispose the timer once and wait for admitted pass bodies. An Evidence append still acting
         //◆               keeps retirement owed.
         public RunRetireAnswer Retire(MonotonicCut cut, CancellationToken cancellation)
         {
@@ -100,8 +100,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
         }
 
-        //◆ Invariant:    Read elapsed time first. A withdrawal during the wait can report only the join actually
-        //◆               observed.
+        //◆ Invariant:    A lapsed cut or withdrawal permits only an immediate observation of the pass bodies’ idle
+        //◆               signal.
         private bool Joined(MonotonicCut cut, CancellationToken cancellation)
         {
             TimeSpan elapsed = _time.GetElapsedTime(cut.EntryTimestamp, _time.GetTimestamp());

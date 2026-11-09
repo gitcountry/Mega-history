@@ -158,7 +158,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Distinguish the catch reading from request and retry time.
         //◇   Because:    The latest fault carries the catch’s own observation.
         [Fact]
@@ -234,7 +234,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
 
         //◆ Scope:
-        //◆   Owns:       Independent containment and provider completion controls.
+        //◆   Covers:     Independent containment and provider completion controls.
         //◆   Excludes:   Native custody proof. The provider and scope answers are scripted.
         [Fact]
         public void Retirement_PartialLaunchContainmentStaysOwed_EvenWhenTheProviderJoinedAndTheOwnedScopeRetiredEmpty()
@@ -258,7 +258,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                         return ImmutableArray<BrowserProfileCleanup>.Empty;
                     };
                     long ticket = world.Cleanup.Request(world.Binding, world.Scope);
-                    //◇ Reason:
+                    //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Await the pause arming.
                     //◇   Because:    Only an unfinished completed pass reaches Pause.
                     world.Clock.AwaitArmed(TimeSpan.FromMilliseconds(100), 1);
@@ -272,7 +272,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
                     world.Chrome.Containment = BrowserLaunchContainment.Contained;
                     world.Clock.Advance(TimeSpan.FromMilliseconds(100));
-                    //◇ Reason:
+                    //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Await actual removal and activity join on the healthy leg.
                     //◇   Because:    A terminal pass never arms another pause.
                     Assert.True(removed.Wait(ArmedTimerClock.Watchdog), "the ready pass never reached its owned-profile removal");
@@ -346,7 +346,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Require the exact answer and scope references, including a null answer when retirement throws.
         //◇   Because:    Reconstructing or defaulting the relay can manufacture a driver-exit fact.
         [Fact]
@@ -405,7 +405,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             if (second != null) ExceptionDispatchInfo.Capture(second).Throw();
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep scope ownership after provider Done.
         //◇   Because:    This separates driver join from the independent ownership prerequisite.
         [Fact]

@@ -51,7 +51,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         }
 
         //◆ Scope:
-        //◆   Owns:       Exercise exact typed source-prefix forwarding at a physical copy root and refusal at the wrong
+        //◆   Covers:     Exercise exact typed source-prefix forwarding at a physical copy root and refusal at the wrong
         //◆               root.
         //◆   Excludes:   Physical Record-byte validation or an actual copied Record.
         [Fact]
@@ -597,7 +597,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         }
 
         //◆ Scope:
-        //◆   Owns:       Check exact range, whole-file digest, and changed, truncated and absent payload standing.
+        //◆   Covers:     Check exact range, whole-file digest, and changed, truncated and absent payload standing.
         //◆   Excludes:   A memory-allocation measurement.
         [Fact]
         public void ReadEvidence_BindsExactSourceDigestOffsetAndRequestedRange()
@@ -637,9 +637,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, Limits(), TimeProvider.System);
                 root.RegisterRetirements(offer.Retirements);
 
-                //◆ Meaning:
-                //◆   From:       A successful three-byte range.
-                //◆   Warrants:   The returned bytes cover that slice and the digest comparison covers the whole file.
                 ArtifactReference rangeReference = new ArtifactReference(binding, ArtifactRole.VideoOutput, "range-1",
                     "video/mp4", "mp4-baseline-v1", rangeContent);
                 ReviewEvidenceAnswer rangeAnswer = offer.Review.ReadEvidence(
@@ -683,7 +680,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         }
 
         //◆ Scope:
-        //◆   Owns:       Choose a source page limit below one fact and check that OpenReview refuses with Capacity.
+        //◆   Covers:     Choose a source page limit below one fact and check that OpenReview refuses with Capacity.
         //◆   Excludes:   A supported shipping configuration with a page below the legal row limit.
         [Fact]
         public void OpenReview_RefusesWithCapacity_WhenTheConfiguredSourcePageCannotHoldOneFact()
@@ -711,7 +708,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         }
 
         //◆ Scope:
-        //◆   Owns:       Supply typed Evidence metadata for a declared prefix.
+        //◆   Covers:     Supply typed Evidence metadata for a declared prefix.
         //◆   Excludes:   Physical copy verification.
         private static RecordedEvidence GapRow()
         {

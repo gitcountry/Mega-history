@@ -10,7 +10,7 @@ using Xunit;
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
     //◆ Scope:
-    //◆   Owns:       Native filesystem and profile-slot behavior.
+    //◆   Covers:     Native filesystem and profile-slot behavior.
     //◆   Excludes:   Chrome launch or shipping B1 retirement.
     public sealed class ProfileStorageUnitTest
     {
@@ -62,7 +62,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             });
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Probe both Lifetime retirement and direct Mechanism removal.
         //◇   Because:    A cached Lifetime terminal never reaches the Mechanism. Re-query the now-free leaf directly to
         //◇               establish its independent settled latch.

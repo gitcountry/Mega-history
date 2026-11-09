@@ -110,7 +110,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(1, read.Members.Length);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Withhold timer delivery and let the result wake the caller.
         //◇   Because:    No timer is delivered, so the result's arrival is what wakes the caller after the cut lapsed.
         [Fact]
@@ -280,7 +280,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Empty(o.Processes.ReadMembers(o.Scope).Members);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Pair absent PID with unavailable pins after access denial or unreadable start time.
         //◇   Because:    Only Absent becomes AlreadyExited among the answers without a capability; a denied open (5), a
         //◇               refusal of unknown cause (0) and a pin without a start time stay Unavailable. Nothing is
@@ -315,7 +315,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Move the cut while the absence or mismatched identity is being established.
         //◇   Because:    Elapsed first: an absence delivered after the cut lapsed during Pin, or another start time
         //◇               found while the cut lapses during that process's release, answers Expired, never
@@ -357,7 +357,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(0, o.Host.Count("Pin"));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Script Absent for invalid PID zero, then count whether the port was reached.
         //◇   Because:    The port is scripted to answer Absent, as the real open of pid 0 does
         //◇               (ERROR_INVALID_PARAMETER), so a missing refusal would surface as AlreadyExited.

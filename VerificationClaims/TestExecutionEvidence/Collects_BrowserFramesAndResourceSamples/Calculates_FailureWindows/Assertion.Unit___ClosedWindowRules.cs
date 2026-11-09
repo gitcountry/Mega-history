@@ -121,7 +121,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(-500L, negativeClamp.To.ReceiptTick);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use an observation twenty minutes into execution.
         //◇   Because:    A fabricated execution start would show the initial hundred seconds instead of the event's
         //◇               recent lead-in.
@@ -144,7 +144,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(TimeShape.Point, decision.From.Shape);
             Assert.Equal(TimeSpan.FromTicks(1), decision.From.Precision);
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       An absent held array.
             //◆   Warrants:   No protection contributes.
             var missingHeld = Bounds().OnExecutionBoundary(terms, default(ImmutableArray<ProtectionSpec>), observed);
@@ -180,7 +180,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(900_000_000L, foreign.From.ReceiptTick);
             Assert.False(foreign.From.SourceKnown);
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       A held extent begins exactly at the lead-in floor.
             //◆   Warrants:   No earlier coverage is gained, so the floor keeps its derived provenance.
             var atFloor = new ProtectionSpec(Time("proc-1", 900_000_000L), TimeSpan.FromSeconds(100));
@@ -189,7 +189,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.False(flush.From.SourceKnown);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Place two protection ends one tick apart at the observation.
         //◇   Because:    Coverage is inclusive. A still-held ended command can contribute, but stale coverage cannot.
         [Fact]
@@ -252,10 +252,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Same(observed, ignored.To);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       NotPerformed.
         //◆   Warrants:   A candidate window like EndFailed.
-        //◆   Excludes:   Whether footage is requested, which depends on the caller's trigger.
+        //◆   LeavesOpen: Whether footage is requested, which depends on the caller's trigger.
         [Fact]
         public void OnEnd_TreatsNotPerformedAsTheSameCandidateBoundsAsEndFailed()
         {
@@ -316,7 +316,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         }
 
         //◆ Scope:
-        //◆   Owns:       Contained, touching and transitively overlapping extents union once.
+        //◆   Covers:     Contained, touching and transitively overlapping extents union once.
         //◆   Excludes:   Selected frame deduplication, which belongs to the encoder.
         [Fact]
         public void Merge_UnionsTouchingAndOverlappingWindowsExactlyOnce()
@@ -361,7 +361,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             var distinctJobIds = new HashSet<string> { jobs[0].JobId, jobs[1].JobId, jobs[2].JobId };
             Assert.Equal(3, distinctJobIds.Count);
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Vary one grouping key while fixing window id, execution and ticks.
             //◇   Because:    Different job ids then prove that the changed key participates in the digest.
             var sharedWindowBaseline = union.Merge(ImmutableArray.Create(
@@ -380,7 +380,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         }
 
         //◆ Scope:
-        //◆   Owns:       Reordered frozen windows retain the canonical job id and original window ids.
+        //◆   Covers:     Reordered frozen windows retain the canonical job id and original window ids.
         //◆   Excludes:   Recovery execution or job persistence.
         [Fact]
         public void Merge_IsCanonicalAcrossOrderRetryAndRecoveryInputs()
@@ -396,7 +396,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(1, inOrder.Length);
             Assert.Equal(inOrder[0].JobId, reordered[0].JobId);
             Assert.Equal(inOrder[0].JobId, retried[0].JobId);
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Compare window ids with explicit SequenceEqual.
             //◇   Because:    The immutable array's default equality can compare backing identity rather than element
             //◇               order.

@@ -18,11 +18,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆               order. Latch the first well-formed owned binding. Reserve pending setup before creating the
         //◆               source and caller registration. Unavailable identifies setup failure. Late resources stay
         //◆               owned until actual cleanup.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Registered
         //◆   Warrants:   The one new exact operation capability, holding the unchanged operation cut on the received
         //◆               clock. Refusals return no capability.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Busy
         //◆   Warrants:   The previous tail still acts. Caller maps to BrowserRefusal.OperationOwed.
         OperationRegistrationStatus Register(ExecutionBinding binding, MonotonicCut operationCut, CancellationToken caller, out IOutstandingOperation operation);
@@ -33,11 +33,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆   Do:         Latch closure even before registration or with none current. Refuse all future registration
         //◆               and provider starts. Request at most one owned delivery per registration and return without
         //◆               running provider cancellation callbacks. Queued or failed delivery remains owned.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       ClosedBeforeAdmission
-        //◆   Warrants:   Closure preceded any admitted use.
-        //◆   Excludes:   Observed provider stop.
-        //◆ Meaning:
+        //◆   Warrants:   Closure preceded any admitted use. There was no admitted provider use to stop.
+        //◆ BoundInference:
         //◆   From:       MayHaveStarted
         //◆   Warrants:   A use was admitted and may still act.
         OperationStopStatus RequestStop(ExecutionBinding binding);
@@ -51,16 +50,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆   Do:         Close admission and request delivery before joining pending setup, use, registrations,
         //◆               callbacks and disposal. Preserve ownership on retry. Drive provider/process cleanup
         //◆               concurrently when needed, without holding memory gates across calls.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Retired
         //◆   Warrants:   All resources actually joined. Otherwise return Owed or elapsed-first Expired/Cancelled with
         //◆               outstanding registration count.
         BrowserRetireStatus Retire(ExecutionBinding binding, MonotonicCut cut, CancellationToken caller, out int outstandingOperations);
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Read
-        //◆   Warrants:   Nonblocking standing.
-        //◆   Excludes:   A closure request.
+        //◆   Warrants:   Nonblocking standing. The read requests no closure.
         BindingStanding ReadBinding(ExecutionBinding binding);
     }
 
@@ -75,17 +73,17 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆   Do:         Before every dispatch or poll, recheck the held cut elapsed first, then original withdrawal
         //◆               and stop/retirement flags. Mutation also needs earlier FreshIssued. Delayed delivery never
         //◆               admits a start.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Admitted
-        //◆   Warrants:   The start-admission linearization point. Earlier stop prevents admission.
-        //◆   Excludes:   A physical provider start or a later stop preventing it. A preempted caller may race that
-        //◆               later stop before calling.
+        //◆   Warrants:   The start-admission linearization point. Earlier stop prevents admission. A later stop cannot
+        //◆               retract it; a preempted caller may still physically start.
+        //◆   LeavesOpen: Whether the provider call actually starts.
         ProviderUseAdmission TryAdmitProviderUse();
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Poll wait ended
-        //◆   Warrants:   Interval elapsed, original cut lapsed, caller withdrew or admission closed.
-        //◆   Excludes:   A decision to dispatch. TryAdmitProviderUse decides next.
+        //◆   Warrants:   Interval elapsed, the original cut lapsed, the caller withdrew or admission closed.
+        //◆               TryAdmitProviderUse decides dispatch separately.
         void AwaitNextPoll(TimeSpan interval);
 
         //◆ Duty:

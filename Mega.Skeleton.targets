@@ -58,7 +58,7 @@
     <BaseIntermediateOutputPath>$(MegaOut)obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
     <MSBuildProjectExtensionsPath>$(BaseIntermediateOutputPath)</MSBuildProjectExtensionsPath>
     <IntermediateOutputPath>$(BaseIntermediateOutputPath)</IntermediateOutputPath>
-    <!-- One output folder per project (round 97): no two projects write the same file. A folder receives copies of the assemblies its project runs (ProjectReference block below). -->
+    <!-- One output folder per project: no two projects write the same file. A folder receives copies of the assemblies its project runs (ProjectReference block below). -->
     <OutputPath>$(MegaOut)bin\$(MSBuildProjectName)\</OutputPath>
     <!-- Restore reads only the single existing global package folder: no other source, fallback folder or audit (MegaRestorePolicy). -->
     <RestoreSources>$(USERPROFILE)\.nuget\packages</RestoreSources>
@@ -119,7 +119,7 @@
          The empty default contains no dependency/version map and applies only to test projects. -->
     <AppConfig Condition="'$(AppConfig)' == '' and Exists('$(MSBuildProjectDirectory)\App.config')">$(MSBuildProjectDirectory)\App.config</AppConfig>
     <AppConfig Condition="'$(AppConfig)' == ''">$(MegaDeclarationsRoot)BuildVerification\Test.App.config</AppConfig>
-    <!-- P5: a test assembly is the executable entry of its own run, so it gets the normal generated binding redirects (its output .config);
+    <!-- A test assembly is the executable entry of its own run, so it gets the normal generated binding redirects (its output .config);
          without them FakeTimeProvider (built against Bcl.TimeProvider 8.0.0) cannot load beside the pinned 9.0.0.20, and xUnit skips the
          whole assembly (r1). -->
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
@@ -246,7 +246,7 @@
     <Error Condition="'@(_MegaSuppressed)' != ''" Text="$(MSBuildProjectName): a boundary guard result was suppressed in source (see $(MegaErrorLog)): @(_MegaSuppressed->'%(Identity)', ' ')" />
   </Target>
 
-  <!-- Rehearsal amendment: compiler inputs are hashed immediately before compilation by MSBuild's own task.
+  <!-- Compiler inputs are hashed immediately before compilation by MSBuild's own task.
        The acceptance wrapper checks these facts, current evaluated membership and the final artifacts. -->
   <Target Name="MegaHashCompileInputs" BeforeTargets="CoreCompile" DependsOnTargets="ResolveReferences">
     <ItemGroup>

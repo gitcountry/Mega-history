@@ -5,13 +5,13 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
 {
     internal static class DecoderFailure
     {
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Observed GDI+ decode failures.
         //◇   Fact:       InvalidParameter was returned for garbage, empty bytes, a cut header, a wrong signature and a
         //◇               zero frame dimension.
         internal const int InvalidParameter = 2;
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A nonzero GDI+ status.
         //◆   Warrants:   InvalidParameter establishes Undecodable. Other failures leave the bytes unestablished.
         internal static ImageDecodeStatus OfStatus(int status)
@@ -19,10 +19,10 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             return status == InvalidParameter ? ImageDecodeStatus.Undecodable : ImageDecodeStatus.Unavailable;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An unexpected exception during decode.
         //◆   Warrants:   Unavailable.
-        //◆   Excludes:   A defect in the candidate bytes.
+        //◆   LeavesOpen: Whether the candidate bytes are defective.
         internal static ImageDecodeStatus OfException()
         {
             return ImageDecodeStatus.Unavailable;

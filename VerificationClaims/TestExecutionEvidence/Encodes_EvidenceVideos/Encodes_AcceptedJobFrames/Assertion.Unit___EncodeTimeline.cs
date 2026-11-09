@@ -12,7 +12,7 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Use literal expected window, segment, frame, bounds, hold and uncertainty fields in persisted
     //◇               units.
     //◇   Because:    The expected intervals are independent of the subject's arithmetic. Bound precision is one unit
@@ -110,7 +110,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 G(0, "a", 0, 9), G(0, "a", 9, 10), GU(2, "c", 10, 90), B(1, "b", 90, 100), G(1, "b", 100, 110));
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(Window("a", 0, 10), Window("b", 100, 110), Window("c", 20, 90))),
                 G(0, "a", 0, 10), B(2, "c", 10, 20), G(2, "c", 20, 90), B(1, "b", 90, 100), G(1, "b", 100, 110));
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       A gap with no image and overlapping windows b and c.
             //◆   Warrants:   The first recorded covering window represents the gap for presentation; both memberships
             //◆               and their Missing facts still govern disclosure.
@@ -191,7 +191,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 G(0, "w1", 0, 300), F(0, "w1", 1, 300, 1000, true));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use a same-domain missing extent with SourceKnown false.
         //◇   Because:    Its established ReceiptTick still splits the window, so the case rejects a predicate that
         //◇               wrongly requires source time.
@@ -203,7 +203,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure),
                 "profile-test", Point(Domain, 0), Point(Domain, 1000), false, Point(Domain, 0),
                 ImmutableArray<FrameReference>.Empty, ImmutableArray.Create(extent));
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       To equals 601 for the closed missing extent.
             //◆   Warrants:   Tick 602 is its exclusive successor and the next represented boundary.
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(window)),
@@ -229,7 +229,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Empty(none);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use literal presentation and duration rows, including the saved 30 fps observations.
         //◇   Because:    They discriminate sink drift correction from plain rounding or cumulative flooring. This case
         //◇               does not itself run the 30 fps encode.
@@ -252,7 +252,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(TimelineVerdict.TimingDiffers, EncodeTimeline.Compare(Intervals(SinkObservationsTestData.Tiny), Recorded(4000, new long[] { 1000, 1, 2, 1, 1000, 3, 2, 3, 1000 })));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep literal final durations from the ShapedLag and ShapedAhead rows and a 2.5-unit sample.
         //◇   Because:    The final duration has no drift correction. The exact half must round up to 3 rather than to
         //◇               even.
@@ -318,10 +318,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(TimelineVerdict.Unestablished, (new TimelineVerdict[1])[0]);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The exact timing arithmetic cannot represent the running total or timescale.
-        //◆   Warrants:   Unestablished.
-        //◆   Excludes:   A verified or contradicted timing comparison.
+        //◆   Warrants:   Timing is Unestablished, so neither agreement nor contradiction is established.
         [Fact]
         public void Compare_AConversionItsExactArithmeticCannotRepresent_IsUnestablished_NotTimingDiffers()
         {
@@ -376,7 +375,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
         private static TimelineInterval B(int window, string id, long start, long end) { return new TimelineInterval(window, id, TimelineSegment.Between, -1, start, end, false, false); }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       F, G and B variants with an unestablished boundary.
         //◆   Warrants:   The order or duration at that boundary remains unestablished.
         private static TimelineInterval FU(int window, string id, int frame, long start, long end) { return new TimelineInterval(window, id, TimelineSegment.Frame, frame, start, end, false, true); }
@@ -393,7 +392,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return new WindowFact(id, new CommandReference("exec-1", "admission", 1), TriggerClass.BlockingFailure, new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure), "profile-test", Point(Domain, from), Point(Domain, to), false, Point(Domain, from), ImmutableArray.Create(frames), ImmutableArray<MissingExtent>.Empty);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Give SourceTick and ReceiptTick different values.
         //◇   Because:    A predicate using the source axis fails the case.
         private static FrameReference Frame(long receipt, bool held)

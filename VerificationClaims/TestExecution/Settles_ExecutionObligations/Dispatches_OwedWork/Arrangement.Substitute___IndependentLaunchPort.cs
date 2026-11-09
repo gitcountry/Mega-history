@@ -8,7 +8,7 @@ using Mega.TestExecution.Controls_OwnedProcesses;
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
 {
     //◆ Scope:
-    //◆   Owns:       Record exact launch arguments and cut, return the scripted result and hold the call at an
+    //◆   Covers:     Record exact launch arguments and cut, return the scripted result and hold the call at an
     //◆               observable rendezvous.
     //◆   Excludes:   Operating-system launch, worker identity and process custody.
     internal sealed class HeldIndependentLaunch : IIndependentLaunch, IDisposable

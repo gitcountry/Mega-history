@@ -20,38 +20,38 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             WaitCondition,
             ObserveValue,
             SetVerificationPoint,
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       ReplaceText.
             //◆   Warrants:   Focus, select all, delete and type the new contents as one bounded course of real key
             //◆               events.
-            //◆   Excludes:   Value assignment or EnterText's caret insertion.
+            //◆               It is neither value assignment nor EnterText's caret insertion.
             ReplaceText }
 
     public enum WaitIntent { NotAWait, Neutral, Verification }
 
     //◆ Invariant:    OrdinalEquals is the default literal comparison. Contains and StartsWith compare ordinal code
     //◆               units, and EqualsAsciiIgnoreCase folds only ASCII A through Z.
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       An authored pattern.
     //◆   Warrants:   The separate expected pattern flag selects its interpretation.
-    //◆   Excludes:   A mode inferred from MatchRule or the expected text.
+    //◆               No mode is inferred from MatchRule or the expected text.
     public enum MatchRule { OrdinalEquals, Contains, StartsWith, EqualsAsciiIgnoreCase }
 
     public enum EffectiveClassification { Blocking, ContinuationPermitted, Neutral }
 
     public enum EffectReason { First, ConclusiveBeforeEffect, ProvenIdempotent }
 
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       FreshIssued.
     //◆   Warrants:   It permits this exact attempt.
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       ExistingResult or ExistingIssuance.
     //◆   Warrants:   It reports the previously established result or issuance.
-    //◆   Excludes:   A second effect.
-    //◆ Meaning:
+    //◆               It authorizes no second effect.
+    //◆ BoundInference:
     //◆   From:       Refused, Uncertain, Unavailable, Expired or Cancelled.
     //◆   Warrants:   This ask did not authorize a new effect.
-    //◆   Excludes:   Replay authority, historical absence or a command result.
+    //◆               It carries no replay authority, no historical absence and no command result.
     public enum IssueStatus { FreshIssued,
             ExistingResult,
             ExistingIssuance,
@@ -119,7 +119,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         public TimeSpan EffectiveTimeout { get; }
         public string TimeoutSource { get; }
         public BrowserReadSelection ReadSelection { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       SingleObservation.
         //◆   Warrants:   This frozen decision rule evaluates one observation. EffectiveTimeout and TimeoutSource still
         //◆               carry the whole budget and origin.
@@ -129,7 +129,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         //◆               comparison leaves the defaults.
         public MatchRule Match { get; }
         public bool Negated { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       ExpectedPatternFlags.
         //◆   Warrants:   The frozen flags align with expected values. Raw authored cells remain in OriginalFields.
         //◆               Identical text with different interpretation is a different request. A default vector is

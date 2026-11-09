@@ -15,17 +15,15 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆ Invariant:    One bounded extent per authored command. Its span may not exceed the frozen LeadIn plus active
         //◆               maximum, and MaxWindows bounds outstanding extents.
         ProtectionAnswer Protect(CommandReference command, ProtectionSpec protection);
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The boundary protection answer.
         //◆   Warrants:   Protected owns this exact extent. EvictionClosed owns no extent and permits ordinary
         //◆               selection.
         ProtectionAnswer ProtectBoundary(string windowId, WindowDecision extent);
-        //◆ Precondition:
-        //◆   Requires:   Establish the promise for the named frames before ending the extent as Selected.
-        //◆   By:         The caller.
+        //◆ Precondition: Promise the exact named frames before ending this boundary extent as Selected.
         ProtectionAnswer EndBoundaryProtection(string windowId, ProtectionStanding standing);
         //◆ Scope:
-        //◆   Owns:       Retention of exactly the accepted physical frames.
+        //◆   Covers:     Retention of exactly the accepted physical frames.
         //◆   Excludes:   Window and still identities belong to the source record.
         ProtectionAnswer MarkPromised(ImmutableArray<FrameReference> acceptedFrames);
         //◆ Invariant:    One optional submission claims all borrowed frames or none. Shared pins cost once.
@@ -34,7 +32,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆   Actor:      The exact settlement winner.
         //◆   Do:         Release that submission's claim group and preserve accepted promises.
         void ReleaseOptional(ImmutableArray<FrameReference> frames);
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The declared ending.
         //◆   Warrants:   Unresolved keeps protection for unknown Record acceptance. Released and Selected drop the
         //◆               extent after positive settlement.
@@ -48,7 +46,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆ Invariant:    Before actual retirement, borrow only frames covered by a standing protection in the window's
         //◆               clock domain. Declare uncovered portions missing and answer Unresolved if no extent covers the
         //◆               window.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Actual pool retirement.
         //◆   Warrants:   Selection is stable and can name no command or extent, including a global or still selection.
         WindowFrames Select(WindowDecision window, long admissionMark, MonotonicCut cut,
@@ -57,11 +55,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
     public interface IFramePoolRetirement
     {
         CaptureAnswer Finish(MonotonicCut cut, CancellationToken cancellation);
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The temporary storage loss array.
         //◆   Warrants:   Default means native custody has yet to end. After it ends, one immutable entry names each
         //◆               observed refusal cause at its represented sample points. Empty means no refusal was observed.
-        //◆   Excludes:   Ordinary rolling eviction and expected cleanup.
+        //◆               Ordinary rolling eviction and expected cleanup never enter this tally.
         ImmutableArray<FrameLoss> ReadLosses();
     }
 }

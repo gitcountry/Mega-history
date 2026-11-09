@@ -30,7 +30,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
             return file;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Retry removal after transient sharing failures.
         //◇   Because:    A Windows sharing hold can outlast a single deletion attempt.
         public void Dispose()

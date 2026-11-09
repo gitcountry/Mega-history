@@ -17,14 +17,14 @@ namespace Mega.Tests.ProductGoals
     //◆               roots and join every runner thread before leaving.
     internal sealed class ConcurrentRunnerIsolationCase
     {
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use the second join only to establish whether the runner thread eventually joined.
         //◇   Because:    The initial Slim containment breach still fails the case.
         internal const int JoinBoundMs = 540000;
         internal const int SecondJoinBoundMs = 120000;
 
         //◆ Scope:
-        //◆   Owns:       One case-owned recovery watch bound for the operator kick and shared worker.
+        //◆   Covers:     One case-owned recovery watch bound for the operator kick and shared worker.
         //◆   Excludes:   A product recovery deadline.
         internal const int RecoveryBoundMs = 300000;
 
@@ -144,7 +144,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       Observe the exact recovery child and kicked shared worker through their owned watch Job.
+        //◆   Covers:     Observe the exact recovery child and kicked shared worker through their owned watch Job.
         //◆   Excludes:   Ending a process as part of observation.
         internal WatchedRecovery Recover(int index, string executionId, string activationId)
         {

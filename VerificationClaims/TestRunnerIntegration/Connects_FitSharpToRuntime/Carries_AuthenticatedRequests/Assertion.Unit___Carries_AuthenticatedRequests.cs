@@ -5,7 +5,7 @@
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
     //◆ Scope:
-    //◆   Owns:       Navigation to RuntimeChannelServerUnitTest for startup, retirement and first-answer wakes, and
+    //◆   Covers:     Navigation to RuntimeChannelServerUnitTest for startup, retirement and first-answer wakes, and
     //◆               PayloadCodecUnitTest for independent vectors. Both cover acknowledgement and missing or truncated
     //◆               field refusal.
     //◆   Excludes:   Executed cases in this file.

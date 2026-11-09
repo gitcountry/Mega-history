@@ -42,7 +42,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
     }
 
     //◆ Scope:
-    //◆   Owns:       Real Chrome tree containment and a retained exact driver pin. Launch suspended, contain before
+    //◆   Covers:     Real Chrome tree containment and a retained exact driver pin. Launch suspended, contain before
     //◆               resume, and establish creation from the held handle. Register and release perform real handle
     //◆               observations.
     //◆   Excludes:   Shipping B1 registry, acquisition slot or admission. This arrangement holds one scope and pin,
@@ -71,11 +71,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         internal bool DriverPinHeld { get { lock (_gate) return _driverPin != IntPtr.Zero; } }
         internal ProcessRef Driver { get { lock (_gate) return _driver; } }
 
-        //◆ Meaning:
-        //◆   From:       Dropped pin without termination
-        //◆   Warrants:   NoPin afterward. An unsignalled retained handle positively establishes that the exact process
-        //◆               was still running at drop.
-        //◆   Excludes:   An observed exit or successful release.
+        //◆ BoundInference:
+        //◆   From:       Pin drop without termination
+        //◆   Warrants:   Later ReleaseExited answers NoPin because the fixture cleared its pin. A false wasSignalled
+        //◆               records no observed exit signal.
+        //◆   LeavesOpen: Whether the driver was alive at the drop; the wait flag also covers failures.
         internal bool DropDriverPinWithoutTerminating(out bool wasSignalled)
         {
             wasSignalled = false;
@@ -93,13 +93,13 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         //◆ Invariant:    Script only the scope-closed registration refusal. The provider’s authentication still runs.
         internal bool RefusesDriverRegistration { get; set; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       RegistrationAsked
-        //◆   Warrants:   The exact requested identifier.
-        //◆   Excludes:   Proof of identity, birth or adoption.
+        //◆   Warrants:   The PID passed to Register.
+        //◆   LeavesOpen: Process identity, birth and adoption.
         internal int RegistrationAsked { get { lock (_gate) return _registrationAsked; } }
 
-        //◆ Invariant:    After SlowFrom, wait outside the gate so tests can distinguish a caller waiting on
+        //◆ Invariant:    Starting at SlowFrom, wait outside the gate so a case can detect a caller waiting on
         //◆               observation.
         internal int SlowFrom { get; set; } = int.MaxValue;
         internal TimeSpan SlowObservation { get; set; }
@@ -191,7 +191,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //◆   Do:         Open a temporary terminate-capable handle for the registered identity, revalidate exact birth,
         //◆               then observe exit through the retained pin. Keep that pin for ordinary Retire.
         //◆ Scope:
-        //◆   Owns:       Mechanical exact-process stop.
+        //◆   Covers:     Mechanical exact-process stop.
         //◆   Excludes:   Shipping B1 registry, cleanup budget, Job or scope closure.
         internal bool KillDriver()
         {
@@ -320,8 +320,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             throw new NotSupportedException("the provider never intervenes on a process");
         }
 
-        //◆ Invariant:    ReleaseExited polls the retained exact handle once under elapsed-first cut/token. NoPin proves
-        //◆               nothing. Unsignalled stays Owed. Waiting would accept a case shipping correctly refuses.
+        //◆ Invariant:    Poll the retained pin once under the supplied cut and token, elapsed first. NoPin establishes
+        //◆               only that no matching pin is held. Without a signal the pin stays Owed.
         public ExitPinRelease ReleaseExited(ProcessRef process, MonotonicCut cut, CancellationToken cancellation)
         {
             CutEnd before = cut.End(TimeProvider.System.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
@@ -378,7 +378,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return quoted.Append('\\', slashes * 2).Append('"').ToString();
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Leave headroom for root exit.
         //◇   Because:    A terminated Chrome root may take longer under machine load.
         internal const uint ExitWaitMilliseconds = 60000;
@@ -393,7 +393,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         private const int Synchronize = 0x00100000;
         private const int QueryLimitedInformation = 0x1000;
         private const int ProcessTerminate = 0x0001;
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Windows FILETIME
         //◇   Fact:       Birth before 1601-01-01 UTC is not a valid expected creation time.
         private const long FileTimeEpochTicks = 504911232000000000;

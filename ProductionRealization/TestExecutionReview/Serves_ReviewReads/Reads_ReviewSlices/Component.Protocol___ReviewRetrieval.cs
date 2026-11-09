@@ -155,12 +155,12 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         //◆   Actor:      ReviewRetrieval.
         //◆   Do:         Close admission, retry retained readers outside the admission gate, then ask the payload owner
         //◆               to retire.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Retired.
         //◆   Warrants:   Admission is closed and the actual custody joined.
-        //◇ Assumption:
-        //◇   Source:     The native read and close boundary.
-        //◇   Fact:       An uncancellable close can overrun the caller's cut. Retirement still owns the close.
+        //◇ CiteReliedOnFact:
+        //◇   Source:     A32 and the owned cleanup admission rule in CONVENTIONS.md.
+        //◇   Fact:       An admitted storage operation may finish after the cut. Cleanup still owns actual close.
         public ReaderCloseAnswer Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             this.admission.CloseAdmission();
@@ -249,14 +249,14 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             {
                 if (opened != RecordReadStatus.Read) { page.Stop(opened, RecordFault.Unestablished); return; }
                 if (reader == null) { page.Stop(RecordReadStatus.Unavailable, RecordFault.Unestablished); return; }
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Pending position.
                 //◆   Warrants:   This names the first item not yet examined. Reader progress is a separate forward
                 //◆               position.
                 long pending = resume;
                 long pendingOrdinal = resumeOrdinal;
                 long progress = -1;
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Read frozen soft-failure settings before the output skip.
                 //◇   Because:    The Commands replay reaches the original Activation row even on a continuation.
                 int frozenMaximum = 0;
@@ -277,7 +277,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     if (next.Status == RecordReadStatus.End) { page.NoteCommandsFolded(); return; }
                     if (next.Status != RecordReadStatus.Read)
                     {
-                        //◆ Meaning:
+                        //◆ BoundInference:
                         //◆   From:       A source page cannot fit its next fact.
                         //◆   Warrants:   A reduced remaining allowance can stop the current page after usable progress.
                         //◆               A full source ask refusing that fact is the configured source page's own
@@ -296,7 +296,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     }
                     if (next.Facts.IsDefaultOrEmpty)
                     {
-                        //◆ Meaning:
+                        //◆ BoundInference:
                         //◆   From:       An empty Read page.
                         //◆   Warrants:   The stream end is unestablished. Only End establishes it.
                         page.Stop(RecordReadStatus.Unavailable, RecordFault.Unestablished);
@@ -425,7 +425,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return new ReviewSource(sources.Commands, sources.Evidence, false);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A nonpositive bound in this filter.
         //◆   Warrants:   It leaves that dimension unconstrained.
         private static bool Within(ReviewFilter filter, long sequence)
@@ -511,12 +511,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return TriggerClass.InterruptionOrBoundaryLoss;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A qualifying recorded Gap.
-        //◆   Warrants:   It supplies an actual source or evidence-loss observation. Its origin is established
-        //◆               independently of Kind.
-        //◆   Excludes:   Derived window shortage or unmet coverage. Unknown and Withdrawn alone establish no
-        //◆               degradation.
+        //◆   Warrants:   It supplies an actual recorded loss. Its origin is established independently of Kind. Derived
+        //◆               shortage, unmet coverage, Unknown and Withdrawn alone establish no degradation.
         private static TriggerClass? GapTriggerClass(GapFact gap)
         {
             if (gap.Kind != GapKind.Missing && gap.Kind != GapKind.Unavailable && gap.Kind != GapKind.Truncated) return null;
@@ -614,11 +612,11 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return true;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A window's raw frame metadata.
-        //◆   Warrants:   Each frame is one index item and the page may continue within a window. Only admitted frames
-        //◆               are materialized. WindowId links the window.
-        //◆   Excludes:   Byte authority, trigger identity or a trigger inferred from WindowFact.Missing.
+        //◆   Warrants:   Each frame is one index item, so a page can resume within a window. Materialize only
+        //◆               admitted frames and link them by WindowId. Raw metadata grants no byte authority or
+        //◆               trigger identity. WindowFact.Missing supplies no trigger.
         private static bool ProjectWindow(WindowFact window, long sequence, ReviewFilter filter, Page page, long from)
         {
             if (window == null || window.Frames.IsDefault || filter.GapsOnly) return true;
@@ -636,7 +634,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return true;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An admitted still's recorded frame.
         //◆   Warrants:   It carries raw metadata. Accepted bytes arrive as a separate qualified artifact. Unread
         //◆               window, job and trigger links stay unknown.
@@ -650,7 +648,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return true;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The recorded artifact's JobId.
         //◆   Warrants:   Present names a video output. Absent identifies a still. Rows leaves physical availability
         //◆               unknown because it does not open the payload.
@@ -717,7 +715,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return fact.Command == null || fact.Command.Observations == null ? null : fact.Command.Observations.Session;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Command attribution array.
         //◆   Warrants:   Empty means established absence. A null reference leaves the array uninitialised.
         private static ImmutableArray<CommandReference> Attribution(CommandReference command)
@@ -737,7 +735,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 
         private static ReviewSlice Build(ReviewSource source, ReviewFilter filter, Page page)
         {
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       A configured source page could not fit the next fact.
             //◆   Warrants:   The read establishes no usable partial rows or safe continuation.
             bool sourceCapacity = !page.Overflowed && page.StopFault == RecordFault.Capacity;
@@ -772,7 +770,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             { status = ReviewStatus.Partial; fault = ReviewFault.None; }
             else
             { status = ReviewStatus.Found; fault = ReviewFault.None; }
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Fold-entry overflow.
             //◆   Warrants:   A continuation can preserve the next item. Configured source no-fit cannot offer an
             //◆               advancing position.
@@ -793,7 +791,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return tail == null ? head : head + "; " + tail;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       No source folded.
         //◆   Warrants:   The answer establishes no groups or continuation.
         private static ReviewSlice Empty(ReviewStatus status, ReviewFault fault, string reason, ReviewSource source, ReviewFilter filter)
@@ -849,7 +847,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     || sources.Status == RecordReadStatus.Unavailable);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       SourcesComplete.
         //◆   Warrants:   True is an undamaged complete source read. False discloses observed damage. Other standings
         //◆               remain unknown.
@@ -886,14 +884,14 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 this.limits.SourcePageBytes, CommandsStream, 0);
             SweepSource(source, sources, request.Cut, fold, sweep, cancellation);
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Fold-entry capacity exhausted.
             //◆   Warrants:   The overview establishes no partial total or coverage assessment.
             if (fold.Overflowed)
                 return NoOverview(ReviewStatus.Unavailable, ReviewFault.Capacity,
                     "the retained per-entity metadata passed the configured maximum; no overview is returned",
                     source, null);
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Source capacity exhausted.
             //◆   Warrants:   A short fold establishes no complete total or coverage assessment.
             if (sweep.BudgetExhausted || sweep.StopFault == RecordFault.Capacity)
@@ -943,7 +941,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Sweep sweep, CancellationToken cancellation)
         {
             SweepCommands(source, cut, fold, sweep, cancellation);
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Evidence prefix absent or not reached.
             //◆   Warrants:   Absence is a recorded source standing. An unreached stream remains unread.
             if (source.Evidence == null) { sweep.NoteEvidenceAbsent(); return; }
@@ -956,7 +954,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             SweepEvidence(source, cut, fold, sweep, cancellation);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use the current Commands prefix as the operational bound for the same forward fold.
         //◇   Because:    Handoff, finalization and publication can establish operational facts after the stable
         //◇               boundary. The Record closure gate keeps those rows from changing timeline, command coverage,
@@ -1123,7 +1121,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 observations == null ? null : observations.Observed);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A supported command failure.
         //◆   Warrants:   The failure item uses the actual result time if established. Derived shortfalls stay in
         //◆               coverage.
@@ -1189,7 +1187,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 if (!fold.NoteGap(gap)) return false;
                 fold.NoteSeriesGap(EvidenceStream, fact.Sequence, gap);
                 if (GapTriggerClass(gap).HasValue) fold.CountTrigger();
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       A recorded required gap.
                 //◆   Warrants:   It is a shortfall of promised evidence. Optional gaps remain observations without
                 //◆               becoming failure items.
@@ -1300,7 +1298,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 skipStream, skipSequence);
             SweepSource(source, sources, request.Cut, fold, sweep, cancellation);
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       A short failure fold.
             //◆   Warrants:   The total is unestablished.
             bool whole = !sweep.BudgetExhausted && sweep.Stopped == RecordReadStatus.Read && !sweep.CustodyOwed;
@@ -1327,7 +1325,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 reason = "the bound source reported damage beside its readable Commands prefix: " + sources.Status;
             }
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       No item and no position.
             //◆   Warrants:   The answer establishes no page and preserves the actual shortfall reason, including cut,
             //◆               custody or damage.
@@ -1337,7 +1335,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                         ? SourceStatus(sweep.Stopped) : ReviewStatus.Unavailable,
                     fault, reason + "; no item and no further position are offered", source);
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       After.
             //◆   Warrants:   A full page names its first untaken item. A short advancing fold names the next unscanned
             //◆               address.
@@ -1430,7 +1428,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         }
 
         //◆ Scope:
-        //◆   Owns:       Find one accepted artifact in the fixed pair and delegate its bounded range to the file owner.
+        //◆   Covers:     Find one accepted artifact in the fixed pair and delegate its bounded range to the file owner.
         //◆   Excludes:   Requalification, raw frame substitution and writes.
         //◆ Precondition: A damaged or lapsed scan submits no payload read.
         private ReviewEvidenceAnswer Evidence(ReviewEvidenceRequest request, CancellationToken cancellation)
@@ -1472,10 +1470,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 return NoEvidence(PayloadStatus(sweep.Stopped), SourceFault(sweep.Stopped, sweep.StopFault),
                     "the fold stopped on the bound source: " + sweep.Stopped);
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Absent artifact.
-            //◆   Warrants:   A wholly readable selected pair recorded no such identity.
-            //◆   Excludes:   A failed or cut-short source read.
+            //◆   Warrants:   The selected pair was wholly readable and recorded no such identity. A failed or cut-short
+            //◆               read cannot establish absence.
             QualifiedArtifact accepted = fold.FoundArtifact;
             if (accepted == null)
                 return NoEvidence(PayloadReadStatus.Absent, ReviewFault.Missing,
@@ -1521,7 +1519,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return PayloadReadStatus.Unavailable;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Unqualified or lapsed payload answer.
         //◆   Warrants:   The status carries the reason without an additional read fault.
         private static ReviewFault PayloadFault(PayloadReadStatus status)
@@ -1564,10 +1562,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 default(ImmutableArray<FailureItem>), null);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A refusal before any page is established.
-        //◆   Warrants:   Items are unknown and no continuation is offered.
-        //◆   Excludes:   An exhausted series or empty artifact.
+        //◆   Warrants:   Items are unknown and there is no continuation. The refusal establishes neither series
+        //◆               exhaustion nor an empty artifact.
         private static SeriesAnswer NoSeries(ReviewStatus status, ReviewFault fault, string reason,
             ReviewSource source)
         {
@@ -1989,7 +1987,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 }
             }
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       New ground.
             //◆   Warrants:   It starts at the resume sequence in its own stream. Earlier streams are replay. Later
             //◆               streams are new ground.
@@ -2035,10 +2033,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 }
                 return true;
             }
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       The allowance charged to an ask.
-            //◆   Warrants:   It is a reservation of the bytes that may be returned.
-            //◆   Excludes:   A measurement of bytes actually read.
+            //◆   Warrants:   It reserves the bytes that may be returned.
+            //◆   LeavesOpen: How many bytes the read actually returned.
             public void ChargeBudget(long bytes) { this.remainingBytes = this.remainingBytes - bytes; }
 
             public void StopCommands(RecordReadStatus status, RecordFault fault)

@@ -28,7 +28,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         private readonly List<PinnedProcess> _pins = new List<PinnedProcess>();
         private readonly List<ContainmentJob> _jobs = new List<ContainmentJob>();
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Compare the child’s first managed observation with an uncontained launch.
         //◇   Because:    First managed act must find the child, not this host, in its immediate Job; uncontained Create
         //◇               is the control.
@@ -64,7 +64,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             host.ReleaseContainment(Untrack(job));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Observe the real grandchild pin and the Job’s post-stop accounting.
         //◇   Because:    An accepted stop or closed handle cannot establish the Job was empty.
         [Fact]
@@ -130,7 +130,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.True(root.Handle.IsClosed && grandchild.Handle.IsClosed && job.Handle.IsClosed);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Place the cut stop at the second listed member.
         //◇   Because:    Readings 1-3 cover entry/open/listing; 4-6 pin the first member. Reading 7 stops at the second
         //◇               member's open. The first exact pin remains open/owed until Release; the incomplete round must
@@ -176,7 +176,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             host.ReleaseContainment(Untrack(job));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Stop at the read before the second listing query.
         //◇   Because:    Reading 3 precedes the second listing query. Stopping there must return Listed 0/Unknown and
         //◇               no new pin. The healthy twin lists every member, so an unchecked extra query cannot pass as
@@ -217,7 +217,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             host.ReleaseContainment(Untrack(job));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     End the cut after the closing accounting read.
         //◇   Because:    A returned-late reading is kept but cannot establish an in-time observation.
         [Fact]
@@ -250,7 +250,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             host.ReleaseContainment(Untrack(job));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     End the cut after reading zero active processes.
         //◇   Because:    A late zero survives in Last without establishing Empty.
         [Fact]
@@ -302,7 +302,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return job;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Exercise both cut boundaries around Job creation and submission.
         //◇   Because:    Readings 3/4 are after Job creation/before limits and after Job-list setup/before
         //◇               CreateProcess respectively. Lapse/withdrawal must free setup without a capability or first
@@ -371,7 +371,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(2, missing.Win32Error);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Lapse before reading the start identity of a created contained root.
         //◇   Because:    Partial failure: a lapse at the fifth reading after the stamp (the check before the start-time
         //◇               read) leaves the root Created but unidentified; both capabilities are still issued, the root

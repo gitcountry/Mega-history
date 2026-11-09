@@ -26,7 +26,7 @@ namespace Mega.Tests.CooperationGuarantees
         private const string SecondCause = "lc-deadline-coop-2";
         private const string BoundaryWindowId = "w-boundary";
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Author selectors independently with equal raw text.
         //◇   Because:    Their typed selection kinds must remain distinct.
         [Fact]
@@ -56,7 +56,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal<string>(text.Meaning.ReadSelection.Columns, control.Meaning.ReadSelection.Columns);
                 Assert.NotEqual(text.Meaning.ReadSelection.Kind, control.Meaning.ReadSelection.Kind);
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Admit both before recording either result.
                 //◇   Because:    Each result must resolve its own admission identity.
                 Committed("admit adm-text", facts.Commands.Admit(text, write, CancellationToken.None).Write);
@@ -79,9 +79,10 @@ namespace Mega.Tests.CooperationGuarantees
                 ReviewSlice slice = review.Review.ReadReview(course.Rows(), CancellationToken.None);
                 Preserved(slice);
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Matching file paths, lengths and SHA-256 before and after Review.
-                //◆   Warrants:   The read did not change the source bytes.
+                //◆   Warrants:   No source path, length or content digest changed between snapshots.
+                //◆   LeavesOpen: Transient writes between snapshots.
                 Assert.Equal<string>(durable, course.Bytes());
 
                 foreach (IReviewRetirement retirement in review.Retirements)
@@ -147,7 +148,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.NotNull(original.Commands);
                 Assert.NotNull(original.Evidence);
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The public counts over the fixed pair.
                 //◆   Warrants:   Timeline counts admissions and results, excluding activation and resource samples.
                 Assert.Equal((long)(Failures * 2), answer.Overview.Counts.Timeline);
@@ -159,8 +160,8 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal("invocation-coop-1", answer.Overview.Activation.InvocationId);
 
                 //◆ Scope:
-                //◆   Owns:       Checks the required resource item against the authored sample count.
-                //◆   Excludes:   The overall completeness verdict is outside this volume proof.
+                //◆   Covers:     Checks the required resource item against the authored sample count.
+                //◆   Excludes:   The overall completeness verdict.
                 CoverageItem resources = null;
                 foreach (CoverageItem item in answer.Overview.Completeness.Items)
                     if (item.Source == EvidenceSourceKind.ResourceSeries) resources = item;
@@ -168,7 +169,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal((long?)Samples, resources.Present);
                 Assert.Equal(EvidenceRequirement.Required, resources.Requirement);
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The same pair with a smaller fact batch and unchanged reservation ceiling.
                 //◆   Warrants:   Review returns Capacity without a partial overview. Each source ask reserves a page
                 //◆               regardless of delivery.
@@ -286,10 +287,10 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.NotNull(stable.OperationalCommands);
                 Assert.Equal(stable.Commands.End, stable.OperationalCommands.End);
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Mint a continuation before any operational append.
                 //◇   Because:    The later read must exercise replay against the same finalized selection.
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       A one-item read truncated by the first Deadline’s derived trigger.
                 //◆   Warrants:   Partial can carry a continuation with no timeline rows until a stream fold completes.
                 ReviewSlice owedRows = review.Review.ReadReview(course.RowsPage(1, null), CancellationToken.None);
@@ -365,7 +366,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(owedTimeline, receivedRows.Timeline.IsDefault ? 0 : receivedRows.Timeline.Length);
                 Assert.NotNull(receivedRows.After);
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       A portable copy without the origin’s publication reports.
                 //◆   Warrants:   Origin publication acceptance is unestablished. The copy neither owes origin
                 //◆               publication nor verifies it.
@@ -567,9 +568,9 @@ namespace Mega.Tests.CooperationGuarantees
             Assert.Equal<string>(new[] { "Id", "Name", "Total" }, text.Columns);
             Assert.Equal<string>(text.Columns, control.Columns);
 
-            //◆ Meaning:
-            //◆   From:       Zero observed results.
-            //◆   Warrants:   The observed set is established empty.
+            //◆ BoundInference:
+            //◆   From:       A present result with nondefault, zero-length Details, Diagnostics and Polls.
+            //◆   Warrants:   Those observation collections are established empty.
             Assert.NotNull(textResult);
             Assert.Equal(ObjectiveResultKind.Succeeded, textResult.Kind);
             CommandObservations observations = textResult.Observations;

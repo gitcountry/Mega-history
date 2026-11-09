@@ -9,7 +9,7 @@ using Xunit;
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
 {
     //◆ Scope:
-    //◆   Owns:       Before-Bind closure and a fresh empty delivery lifetime.
+    //◆   Covers:     Before-Bind closure and a fresh empty delivery lifetime.
     //◆   Excludes:   Native browser and visual results. Capture early stop, held reservation/callback/sink, actual
     //◆               cutoff membership and post-Bind pending start remain owed here.
     public sealed class FrameStreamControlBoxTest
@@ -47,7 +47,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
                 FrameControlAnswer late = owned.ReleaseAndJoinStart();
                 Assert.Equal(expected, late.Status);
                 Assert.Equal(refusal, late.Refusal);
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Probe retirement with a different binding.
                 //◇   Because:    A late wrong Bind can also answer Refused if delivery stopped. Only the never-bound
                 //◇               path allows a foreign retirement.

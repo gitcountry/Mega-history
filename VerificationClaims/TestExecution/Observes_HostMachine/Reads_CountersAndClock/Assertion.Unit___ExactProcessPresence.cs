@@ -31,7 +31,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             _context = UnitFactory.CreateClockContextSource().Acquire();
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Calibrate the probe while the child is pinned.
         //◇   Because:    A later refused open must be a changed OS answer from a probe that could open this child.
         [Fact]

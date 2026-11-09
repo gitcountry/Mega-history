@@ -34,7 +34,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             lock (_gate) _holdNext = hold;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       HeldEvent
         //◆   Warrants:   The actual enqueue that consumed the exact hold. Other holds establish nothing.
         internal FrameEvent HeldEvent(Hold expected)

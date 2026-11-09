@@ -120,7 +120,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     ContinuationKind.Continue, 0, command.Revision);
                 FactWriteAnswer write = WriteRow(CommandFactKind.Admission, command.Reference.AdmissionId,
                     RecordFactPayloads.BuildCommand(CommandFactKind.Admission, fact, null), null, cut, cancellation);
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Existing after an exact admission retry.
                 //◆   Warrants:   The canonical digest matches the accepted row, so the rebuilt value can answer without
                 //◆               another read.
@@ -129,7 +129,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             finally { _state.EndOperation(RecordStream.Commands); }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       FreshIssued.
         //◆   Warrants:   The first exact issuance was durably flushed and permits this attempt only.
         public IssueAnswer Issue(CommandReference command, OperationBinding operation, string attemptId,
@@ -170,7 +170,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     return new IssueAnswer(IssueStatus.ExistingIssuance, issuedEarlier.Issuance, null,
                         Answer(FactWriteStatus.Existing, RecordFault.None));
                 }
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Retained uncertainty without recorded issuance.
                 //◆   Warrants:   It denies fresh issuance because actual dispatch may remain unknown.
                 if (rows.Uncertainty != null)
@@ -365,7 +365,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         //◆ Scope:
-        //◆   Owns:       Preserve the supplied window, frame order and declared bounds.
+        //◆   Covers:     Preserve the supplied window, frame order and declared bounds.
         //◆   Excludes:   Media verification, frame union, re-cadencing or a second catalogue.
         //◆ Precondition: A window must fit one legal row. Oversize yields Capacity; the capture owner decides any
         //◆               split.
@@ -427,7 +427,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆ Invariant:    A Gap preserves its supplied kind, reason, extent and obligation without classifying opaque
         //◆               source text or inventing a command. A stated command must belong to the immutable execution
         //◆               binding. Origin may be absent or a declared source.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Validate Gap attribution against the course binding.
         //◇   Because:    The Evidence slot can refuse foreign execution without a Commands read or admission lookup.
         public FactWriteAnswer RecordGap(GapFact gap, MonotonicCut cut, CancellationToken cancellation)
@@ -656,10 +656,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         //◆ Precondition: Recovered writes require the tenure's accepted recovery purpose and actual single-writer
         //◆               exclusion.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Accepted recovery authority.
         //◆   Warrants:   This tenure owns writer exclusion at the accepted binding.
-        //◆   Excludes:   Authority inferred from a timeout, heartbeat or missing reply.
+        //◆               No authority is inferred from a timeout, heartbeat or missing reply.
         private FactWriteAnswer Recovering()
         {
             if (!_state.Opened) return Answer(FactWriteStatus.Refused, RecordFault.Closed);
@@ -778,7 +778,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆               accepted Evidence or lawful absence. Complete additionally requires an Evidence prefix and
         //◆               accepted capture closure.
         //◆ Scope:
-        //◆   Owns:       Refuse a Finalized fact contradicted by the Record's bytes.
+        //◆   Covers:     Refuse a Finalized fact contradicted by the Record's bytes.
         //◆   Excludes:   The separate pure coverage policy decision.
         private FactWriteAnswer Finalizable(FinalizedFact finalized)
         {
@@ -847,7 +847,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆ Invariant:    Keep publication reports by their own identities and scopes. A configured copy cannot replace
         //◆               local standing.
         //◆ Scope:
-        //◆   Owns:       Record a reported publication.
+        //◆   Covers:     Record a reported publication.
         //◆   Excludes:   Copying or verifying destination bytes.
         public FactWriteAnswer RecordPublication(PublicationFact publication,
             MonotonicCut cut,
@@ -883,7 +883,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         //◆ Scope:
-        //◆   Owns:       Copy one binding's accepted pair at a caller-owned stage and revalidate the exact bytes. Hold
+        //◆   Covers:     Copy one binding's accepted pair at a caller-owned stage and revalidate the exact bytes. Hold
         //◆               both course slots while the copy acts.
         //◆   Excludes:   Artifact membership and payload copying.
         public SourceRead CopyStablePrefixes(RecordPrefix commands, RecordPrefix evidence, StorageRoot stage,
@@ -911,7 +911,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                         out status, out fault);
                     if (copiedEvidence == null)
                         return new SourceRead(status, fault, copiedCommands, null, null, null);
-                    //◆ Meaning:
+                    //◆ BoundInference:
                     //◆   From:       A successful raw copy.
                     //◆   Warrants:   It proves the requested extents at the stage. A caller needing Finalized derives
                     //◆               it through ReadSources at that root.
@@ -1113,11 +1113,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return new SourceRead(RecordReadStatus.Unavailable, evidenceFault, commands, null, finalized, boundary, evidenceClose);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       WriterExcluded at the original Commands path.
         //◆   Warrants:   Actual deny-writer exclusion was acquired. PrerequisiteMissing means that verified prefix
         //◆               carries no handoff.
-        //◆   Excludes:   Release inferred from a report or copied bytes.
+        //◆               Release is never inferred from a report or copied bytes.
         public ReleaseRead ReadReleasedHandoff(ExecutionBinding binding, RecordPrefix commands,
             MonotonicCut cut, CancellationToken cancellation)
         {
@@ -1259,7 +1259,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         //◆ Precondition: Repair needs recovery purpose, exclusive ownership, an authenticated retained prefix, a proven
         //◆               torn tail and the same observed file length.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A settled repair.
         //◆   Warrants:   Native truncate and through-flush reached the exact retained end. The previous authenticated
         //◆               walk still supplies that prefix.
@@ -1293,10 +1293,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         //◆ Invariant:    Walk the stream forward from its genesis chain to the requested bound or current end. Only
         //◆               acquiring open folds accepted locators. The authenticated head must name the expected stream.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A trusted retained extent on a stopped scan.
         //◆   Warrants:   The walk reached a torn tail after authenticating the head while scanning to the current end.
-        //◆   Excludes:   Complete corruption, foreign binding, read failure or a fixed reader bound.
+        //◆               Complete corruption, foreign binding, read failure and a fixed reader bound are
+        //◆               each excluded by that walk.
         private RecordPrefix Scan(IRecordFile file, ExecutionBinding binding, RecordStream stream, long length,
             long limit, bool fold, MonotonicCut cut, CancellationToken cancellation,
             out FileIoStanding standing, out RecordFault fault, out ScanFacts facts, out RecordPrefix trusted,
@@ -1477,7 +1478,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         //◆ Invariant:    CaptureClosed seals new window and still promises and its own immutable closure. Jobs follow
         //◆               it. Resource samples, generic gaps and session diagnostics remain eligible.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep later gaps outside the seal.
         //◇   Because:    They may disclose lost required resource observations under REQ-016/O75 without changing the
         //◇               accepted GapIds or implying completeness.
@@ -1937,7 +1938,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return new RecordOpenAnswer(status, fault, null, null, null, unsupportedFormat);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A rejection.
         //◆   Warrants:   The requested identity, source bytes or operation state is invalid. I/O failure, missing data
         //◆               and unknown standing instead mean unavailable. Busy identifies a competing holder separately.

@@ -35,7 +35,7 @@ namespace Mega.Tests.TestFacilities.Controls_TestTime
             Assert.Equal(utc + TimeSpan.FromMilliseconds(1500), clock.GetUtcNow());
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Arm the same callback on a plain FakeTimeProvider.
         //◇   Because:    It fires at the due time, distinguishing silent delivery from an unarmed timer.
         [Fact]

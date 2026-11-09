@@ -25,7 +25,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
 
         internal string Path { get; }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use an outside sibling whose name extends the root's name.
         //◇   Because:    A naive string prefix would admit this sibling as an inside path.
         internal string Sibling { get { return Path + "x"; } }
@@ -37,7 +37,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             return file;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An exclusive read/write open after the candidate read.
         //◆   Warrants:   No conflicting candidate-reader handle remains.
         internal void RequireExclusiveOpen(string file)
@@ -45,7 +45,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Set the large candidate's length on a sparse file.
         //◇   Because:    The case can exercise declared length without writing a multi-gigabyte payload.
         internal string WriteSparse(string name, long length)
@@ -73,7 +73,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             return file;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Retry removal after transient sharing failures.
         //◇   Because:    A Windows sharing hold can outlast a single deletion attempt.
         public void Dispose()

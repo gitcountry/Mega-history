@@ -128,7 +128,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
 
         //◆ Scope:
-        //◆   Owns:       Exercise real Media Foundation and observe its actual call and HRESULT.
+        //◆   Covers:     Exercise real Media Foundation and observe its actual call and HRESULT.
         //◆   Excludes:   A universal frame-rate ceiling.
         [Fact]
         public void Begin_InitialConfiguredRepresentationRejected_PreservesActualCauseThenHealthyWorkProgresses()
@@ -153,7 +153,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         EncodeTimeline.Represented(ImmutableArray.Create(window));
                     Assert.Equal(1, represented.Length);
 
-                    //◇ Reason:
+                    //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Change only FramesPerSecond from the product profile.
                     //◇   Because:    The native rejection can be attributed to that field.
                     var extreme = new VideoSpecification(960, 600, int.MaxValue, 700000, 100663296L);
@@ -175,16 +175,16 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
                     Assert.Empty(jpeg.Calls());
 
-                    //◆ Meaning:
-                    //◆   From:       A terminal opening refusal.
-                    //◆   Warrants:   Native resources and the live-session slot are released. Any existing scratch file
-                    //◆               still needs explicit removal.
+                    //◆ BoundInference:
+                    //◆   From:       Refused scratch is removed and the same owner admits a distinct job.
+                    //◆   Warrants:   The scratch is removable and the slot reusable. The case still removes any
+                    //◆               residue.
                     CleanupOutcome removal = encoder.RemoveScratch(rejectedScratch, Cut(time, 120), CancellationToken.None);
                     Assert.True(removal == CleanupOutcome.Removed || removal == CleanupOutcome.AlreadyAbsent,
                         "expected the rejected opening's own file to be removable, observed " + removal);
                     Assert.False(OwnedEncoderRootsSetup.FilePresent(rejectedScratch));
 
-                    //◇ Reason:
+                    //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Encode a different ordinary job on the same owner.
                     //◇   Because:    A successful independent decode establishes usable output after the rejected
                     //◇               opening freed native custody.
@@ -217,7 +217,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Put a case-owned file at the required scratch directory and remove it before retry.
         //◇   Because:    This isolates a real managed directory failure from an inadmissible path or a spent owner.
         [Fact]
@@ -251,7 +251,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     EncodeJob job = EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-1",
                         "attempt-1", scratch, video, capture, window);
 
-                    //◆ Meaning:
+                    //◆ BoundInference:
                     //◆   From:       Refusal from the blocked managed directory creation.
                     //◆   Warrants:   Startup uncertainty with the managed cause and no Media Foundation call or
                     //◆               HRESULT.
@@ -300,7 +300,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use literal SinkObservations rows and compare every observed sample.
         //◇   Because:    Exchanging two interior durations preserves total time and fails the element-wise oracle.
         [Fact]
@@ -337,7 +337,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.NotEqual(exchanged[2], tiny.Samples[2].Duration);
                     Assert.NotEqual(exchanged[3], tiny.Samples[3].Duration);
 
-                    //◇ Reason:
+                    //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Use twelve quarter-unit durations between two quarter seconds.
                     //◇   Because:    The row shows where accumulated remainder is paid out even though each short
                     //◇               sample rounds to zero alone.
@@ -356,7 +356,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         "the jitter row at the product profile");
 
                     //◆ Scope:
-                    //◆   Owns:       Compare the model to the actual product-profile sink rows.
+                    //◆   Covers:     Compare the model to the actual product-profile sink rows.
                     //◆   Excludes:   General agreement on other codec profiles.
                     Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(tinyLine, tiny));
                     Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(quarterLine, quarter));
@@ -370,7 +370,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use the independently recorded ShapedLag and ShapedAhead controls.
         //◇   Because:    The last sample must preserve plain half-up rounding in both directions, even when an interior
         //◇               drift correction would change it by one unit.
@@ -394,7 +394,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     AssertRecordedDurations(SinkObservationsTestData.ShapedLagObserved, lag,
                         "the lagging shaped row at the product profile");
 
-                    //◆ Meaning:
+                    //◆ BoundInference:
                     //◆   From:       The lag case's last 2658604 units at timescale 4000.
                     //◆   Warrants:   1063.4416 units round to literal 1063 rather than the adjacent 1064.
                     int lagLast = SinkObservationsTestData.ShapedLagObserved.Length - 1;
@@ -410,7 +410,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     AssertRecordedDurations(SinkObservationsTestData.ShapedAheadObserved, ahead,
                         "the leading shaped row at the product profile");
 
-                    //◆ Meaning:
+                    //◆ BoundInference:
                     //◆   From:       The ahead case's last 1876386 units at timescale 4000.
                     //◆   Warrants:   750.5544 units round to literal 751 rather than the adjacent 750.
                     int aheadLast = SinkObservationsTestData.ShapedAheadObserved.Length - 1;
@@ -430,7 +430,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use the fifteen-sample DisclosureObservations row, and independently decode planes.
         //◇   Because:    The arrangement is checked against the row before encoding, and its retained regions and
         //◇               thresholds independently judge the rendered markers.
@@ -453,7 +453,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         DisclosureObservationsTestData.Height, 4, product.TargetBitsPerSecond,
                         product.MaxVideoBytes);
 
-                    //◇ Reason:
+                    //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Use one real flat bright image for shown intervals.
                     //◇   Because:    A uniform image lets the oracle isolate painted bands and cards without evaluating
                     //◇               picture fidelity.
@@ -486,7 +486,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                             EncodeJobsTestData.Frame(56000 * Unit, FrameName, frameBytes.Length, digest))
                     };
                     //◆ Scope:
-                    //◆   Owns:       Check this arrangement supplies the retained row's conditions and decoded output
+                    //◆   Covers:     Check this arrangement supplies the retained row's conditions and decoded output
                     //◆               shows them.
                     //◆   Excludes:   FrameDisclosure policy correctness, which the policy unit checks separately.
                     long[] durations = DisclosureObservationsTestData.Durations();
@@ -504,7 +504,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     EncodeJob job = EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-1",
                         "attempt-1", scratch, video, capture, accepted);
 
-                    //◇ Reason:
+                    //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Compare each job window's identity, receipt bounds, frame occurrences and extent
                     //◇               count.
                     //◇   Because:    ImmutableArray identity follows backing storage and would reject equivalent
@@ -583,7 +583,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         && planes.VisibleHeight >= DisclosureObservationsTestData.Height,
                         "the decoder's visible region cannot contain this row's own frame; " + planes.Observed);
 
-                    //◆ Meaning:
+                    //◆ BoundInference:
                     //◆   From:       Independent measurements at the retained center, left edge, top band and bottom
                     //◆               band.
                     //◆   Warrants:   They identify cards or footage, held perimeter, missing coverage and boundary
@@ -741,7 +741,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use an attempt-level envelope strictly inside the middle of three represented footage
         //◇               intervals.
         //◇   Because:    Only the reached interval warns, while both neighbors stay clear. The center distinguishes
@@ -812,10 +812,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         && planes.VisibleHeight >= DisclosureObservationsTestData.Height,
                         "the decoder's visible region cannot contain this row's own frame; " + planes.Observed);
 
-                    //◆ Meaning:
+                    //◆ BoundInference:
                     //◆   From:       An independently decoded center reading in the recorded footage range.
                     //◆   Warrants:   Visible footage as opposed to either card.
-                    //◆   Excludes:   Identity of the source image. Exact byte binding is a separate case.
+                    //◆   LeavesOpen: Identity of the source image. Exact byte binding is a separate case.
                     for (int i = 0; i < represented.Length; i++)
                     {
                         byte[] frame = planes.Frames[i];
@@ -846,7 +846,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     FailureWindows.Derived and FrameBuffer's selected lead-in extent.
         //◇   Fact:       The derived window From has SourceKnown false and SourceTick zero. Lead-in Missing reuses that
         //◇               bound and ends at the first frame's own source-known Represented point.
@@ -864,7 +864,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
 
         //◆ Scope:
-        //◆   Owns:       Reconstruct the producer's lead-in shape and require a complete encode, exact decoded timing,
+        //◆   Covers:     Reconstruct the producer's lead-in shape and require a complete encode, exact decoded timing,
         //◆               healthy reuse of the same owner and retirement.
         //◆   Excludes:   A capture-to-encoder producer join. This case reconstructs that owner's shape independently.
         [Fact]
@@ -942,7 +942,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(represented.Length, decoded.Samples.Length);
                     Assert.Equal(4000L, decoded.TimescaleHz);
 
-                    //◆ Meaning:
+                    //◆ BoundInference:
                     //◆   From:       The literal lead-in sequence at timescale 4000.
                     //◆   Warrants:   Three seconds, a one-tick interval quantized to zero duration, then the remainder.
                     //◆               The zero-duration interval and its successor share presentation.
@@ -1020,7 +1020,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(scratch, finalized.ScratchLocator);
                     Assert.Null(finalized.Failure);
 
-                    //◆ Meaning:
+                    //◆ BoundInference:
                     //◆   From:       The captured framing calls.
                     //◆   Warrants:   Both accepted frames arrived whole, in order and against frozen capture bounds.
                     //◆               The gap read no frame.
@@ -1041,7 +1041,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(secondBytes, File.ReadAllBytes(roots.InExecution("exec-a", SecondName)));
 
                     //◆ Scope:
-                    //◆   Owns:       Use an independently started decoder and independently recomputed length and
+                    //◆   Covers:     Use an independently started decoder and independently recomputed length and
                     //◆               digest to judge the produced output.
                     //◆   Excludes:   Exact visible-region pixels. This case needs self-consistent geometry that can
                     //◆               contain the product frame.
@@ -1137,7 +1137,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(3, excess.DecodedFrames);
                     Assert.Equal(OwnedEncoderRootsSetup.Digest(ownProduced), excess.Binding.Sha256);
 
-                    //◆ Meaning:
+                    //◆ BoundInference:
                     //◆   From:       A malformed first box that cannot fit the file.
                     //◆   Warrants:   Undecodable with its independently established binding and no invented provider
                     //◆               cause.
@@ -1154,7 +1154,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.False(undecodable.NativeHResult.HasValue);
                     Assert.True(undecodable.Samples.IsDefault);
 
-                    //◆ Meaning:
+                    //◆ BoundInference:
                     //◆   From:       The open of a correctly scoped name that was never written.
                     //◆   Warrants:   Unavailable with no binding and the actual managed not-found cause.
                     string absent = roots.ScratchLocator("never-written.mp4");
@@ -1169,7 +1169,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(2, unavailable.NativeHResult.Value & 0xFFFF);
                     Assert.False(OwnedEncoderRootsSetup.FilePresent(absent));
 
-                    //◇ Reason:
+                    //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Publish separate real outputs under one relative spelling in two executions.
                     //◇   Because:    Distinct counts and digests identify each target's own bytes.
                     const string PublishedName = "videos/out.mp4";
@@ -1202,12 +1202,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep a live session while decoding both its file and a previously completed output.
         //◇   Because:    Only the file still held by that session is Busy. Once the session ends, its file becomes
         //◇               readable.
         //◆ Scope:
-        //◆   Owns:       Observe actual sample count when the requested count is higher.
+        //◆   Covers:     Observe actual sample count when the requested count is higher.
         //◆   Excludes:   Completeness against the accepted job, which the accepting protocol decides.
         [Fact]
         public void DecodeBack_LiveSessionFileIsBusyAndExpectedCountIsNotTrusted()
@@ -1298,7 +1298,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Retry the exact same session and a second execution with the same job and attempt ids.
         //◇   Because:    The retry must receive the same session object. The distinct execution only progresses after
         //◇               the first session actually ends.
@@ -1393,7 +1393,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hold the real frame open through the caller's cut and positively observe entry with the
         //◇               oplock.
         //◇   Because:    The first call remains acting and its late answer belongs to the same operation, which must
@@ -1459,7 +1459,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use decodable JPEGs one byte apart at and above the frozen limit.
         //◇   Because:    Only the oversize one is refused, after the sink opens but before framing or image decode,
         //◇               isolating the accepted byte bound.
@@ -1548,7 +1548,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use actual foreign bytes with their correct accepted digest and length and separately use
         //◇               escaping scratch forms.
         //◇   Because:    A body that followed the foreign path would otherwise encode successfully. The refusal must
@@ -1674,7 +1674,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     byte[] otherBytes = roots.WriteOwnedJpeg(roots.InExecution("exec-a", OtherName), 64, 48,
                         Color.FromArgb(0x3A, 0xAA, 0x4A), Color.FromArgb(0x8A, 0x2A, 0xBA));
                     string frameDigest = OwnedEncoderRootsSetup.Digest(frameBytes);
-                    //◇ Reason:
+                    //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Bind the shorter declared length to the actual prefix digest.
                     //◇   Because:    The extra byte alone then establishes that length mismatch.
                     var prefix = new byte[frameBytes.Length - 1];
@@ -1720,7 +1720,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Empty(jpeg.Calls());
                     Assert.Equal(frameBytes, File.ReadAllBytes(framePath));
 
-                    //◇ Reason:
+                    //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Hold the accepted source file with a real reader-denying handle.
                     //◇   Because:    The otherwise valid frame isolates transient storage refusal, and the same session
                     //◇               later completes once the holder releases.
@@ -1787,7 +1787,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     VideoSpecification video = EncodeJobsTestData.ProductVideo();
                     CaptureTerms capture = EncodeJobsTestData.ProductCapture();
 
-                    //◇ Reason:
+                    //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Supply exact bytes that pass the length, digest and arranged framing and fail the
                     //◇               real image decoder.
                     //◇   Because:    The failure isolates the provider's refusal. The case asserts Unresumable without
@@ -1838,7 +1838,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Null(none);
                     Assert.False(OwnedEncoderRootsSetup.FilePresent(blocked));
 
-                    //◆ Meaning:
+                    //◆ BoundInference:
                     //◆   From:       The actual Abandon reply from the opaque session.
                     //◆   Warrants:   It ends the session and retains the established cause. Partial scratch is left for
                     //◆               removal, and the opaque input stays unchanged.
@@ -1872,7 +1872,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //◆ Precondition: The case establishes on the produced bytes that top-level boxes tile the whole file and moov
         //◆               is last before truncating.
         //◆ Scope:
-        //◆   Owns:       Observe Undecodable and the independently computed binding for each prefix. The full output
+        //◆   Covers:     Observe Undecodable and the independently computed binding for each prefix. The full output
         //◆               supplies a healthy control.
         //◆   Excludes:   Universal MPEG-4 layout or qualification of an accepted job.
         [Fact]
@@ -1923,7 +1923,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         + (finalBox ?? "(top-level boxes do not tile this file)") + "' in " + produced.Length
                         + " produced bytes");
 
-                    //◇ Reason:
+                    //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Use a one-byte-short prefix and a half-file prefix of the same output.
                     //◇   Because:    They keep the same leading bytes so the missing box body distinguishes the refusal
                     //◇               from unknown format.
@@ -1973,7 +1973,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Compare moov bodies of 1048640 and 1048641 bytes at expected count zero, which still bounds
         //◇               one sample.
         //◇   Because:    The first is materialized and contradicted as having no track. The second is Unavailable with
@@ -2025,7 +2025,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(OwnedEncoderRootsSetup.Digest(atBytes), read.Binding.Sha256);
                     Assert.Equal(0, read.DecodedFrames);
 
-                    //◇ Reason:
+                    //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Retry the same larger file with two expected samples.
                     //◇   Because:    Its binding stays the same while the larger request ceiling changes the verdict
                     //◇               from Unavailable to positive container contradiction.
@@ -2067,7 +2067,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hold a real entered frame read and try another attempt and unrelated verification before exact
         //◇               delivery.
         //◇   Because:    Both remain Busy while the tail or its answer is owed. The original session consumes its reply
@@ -2169,7 +2169,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(EncodeStatus.Started,
                         encoder.Begin(job, Cut(clock, 30), CancellationToken.None, out IEncodeSession session).Status);
 
-                    //◇ Reason:
+                    //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Stamp both original cuts before advancing either.
                     //◇   Because:    The case controls the lapse without racing a caller's start.
                     MonotonicCut retireCut = Cut(clock, 30);
@@ -2244,11 +2244,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(EncoderRetirementStatus.Retired, again.Status);
                     Assert.Null(again.Acting);
 
-                    //◆ Meaning:
+                    //◆ BoundInference:
                     //◆   From:       Busy for a correctly scoped name on an already retired owner.
-                    //◆   Warrants:   Native admission is closed. The answer reports no binding, samples or call cause.
-                    //◆   Excludes:   A successful read. An actual failed open of a missing file can also carry no
-                    //◆               binding.
+                    //◆   Warrants:   Native admission is closed. Busy distinguishes it from a missing-file open, which
+                    //◆               can
+                    //◆               also return no binding.
                     string absent = roots.ScratchLocator("never-written.mp4");
                     Assert.False(OwnedEncoderRootsSetup.FilePresent(absent));
                     var target = new VideoDecodeTarget(new ExecutionBinding(roots.SourceRoot, "exec-1", "act-1"),
@@ -2279,7 +2279,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep an owned neighboring scratch file and a real foreign sentinel, with traversal spelling
         //◇               for that sentinel.
         //◇   Because:    An out-of-scope removal would touch observable bytes. The live-session refusal and the later
@@ -2350,7 +2350,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         Assert.True(OwnedEncoderRootsSetup.FilePresent(scratch));
                         Assert.Equal(CleanupOutcome.RemovalUnconfirmed, residue);
 
-                        //◆ Meaning:
+                        //◆ BoundInference:
                         //◆   From:       A second distinct job finalizes while removal of the first scratch remains
                         //◆               denied.
                         //◆   Warrants:   The second session can progress independently of the first attempt's
@@ -2443,7 +2443,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Place a case-owned file at the scratch-root name and clear it from the case before retry.
         //◇   Because:    Preparation must leave the obstacle and existing contents alone; a fresh call can then provide
         //◇               the eligible directory.
@@ -2492,7 +2492,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
 
         //◆ Scope:
-        //◆   Owns:       Exercise drive-relative and root-relative shapes with a valid full-path control.
+        //◆   Covers:     Exercise drive-relative and root-relative shapes with a valid full-path control.
         //◆   Excludes:   Changing the shared process current directory.
         [Fact]
         public void PrepareScratchRoot_RejectsDriveRelativeAndRootRelativeNames()
@@ -2533,7 +2533,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     This host's retained sink rows at each declared frame rate.
         //◇   Fact:       Timescales and per-sample output come from those rows. The nondivisor and held-out cases are
         //◇               observations, not a model for every provider or profile.
@@ -2588,7 +2588,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
 
         //◆ Scope:
-        //◆   Owns:       Observe stable read and actual writer refusal on the selected published output.
+        //◆   Covers:     Observe stable read and actual writer refusal on the selected published output.
         //◆   Excludes:   Delete denial, which the separate held-read removal case exercises.
         [Fact]
         public void VerifyExisting_PublishedOutputKeepsOneStableReadThroughHashAndDecode()
@@ -2631,12 +2631,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     File.Copy(scratch, published);
                     byte[] publishedBytes = File.ReadAllBytes(published);
 
-                    //◇ Reason:
+                    //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Verify on a fresh owner that never began an encode.
                     //◇   Because:    Verification has to acquire its own native context and retire that context itself.
                     MediaFoundationEncoder fresh = roots.OwnedEncoder(time, new FramingRulesSubstitute());
 
-                    //◇ Reason:
+                    //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Probe writers with FileShare.Read and count only Windows sharing violation 32.
                     //◇   Because:    A probe that refused existing readers would manufacture a denial even if the
                     //◇               subject allowed writers.
@@ -2673,7 +2673,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                                     else Interlocked.Increment(ref unattributed);
                                 }
                                 catch (Exception) { Interlocked.Increment(ref unattributed); }
-                                //◇ Reason:
+                                //◇ JustifyNonobviousChoice:
                                 //◇   Choice:     Pace the competing writer opens.
                                 //◇   Because:    An unpaced writer can hold the file for most of the attempt and
                                 //◇               prevent any read from being admitted.
@@ -2717,7 +2717,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         + "the published output - every one was refused by sharing before the read began - so "
                         + "this owner's held-read write denial is unestablished rather than disproved");
 
-                    //◆ Meaning:
+                    //◆ BoundInference:
                     //◆   From:       The admitted read with its own denied-write counters.
                     //◆   Warrants:   The independently bound published bytes are stable through verification, and a
                     //◆               competing writer was refused by sharing during that same read.
@@ -2756,7 +2756,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hold a FileAccess.Write, FileShare.Read handle before opening with FileAccess.Read,
         //◇               FileShare.Read.
         //◇   Because:    Windows sharing checks both directions. The new open does not share the existing writer's
@@ -2788,7 +2788,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hold the real writer across the entire refused production call.
         //◇   Because:    The deterministically refused open must report its own managed sharing cause without a binding
         //◇               or count. A healthy read on the same owner follows release.
@@ -2872,7 +2872,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
         //◆ Scope:        Bind hashing, container parsing and native counting to one held file through actual delete and
         //◆               move contention, then verify a replacement after release.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Probe with operations that hold no handle of their own and require a real sharing refusal.
         //◇   Because:    This distinguishes the product's own read hold from a lock the test took.
         [Fact]
@@ -2889,7 +2889,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     VideoSpecification video = EncodeJobsTestData.ProductVideo();
                     CaptureTerms capture = EncodeJobsTestData.ProductCapture();
 
-                    //◇ Reason:
+                    //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Use a three-sample candidate and a one-sample replacement with distinct digests.
                     //◇   Because:    Both native count and content binding would change if replacement landed during
                     //◇               the admitted read.
@@ -2931,7 +2931,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     string published = roots.InExecution("exec-a", PublishedName);
                     string movedAway = roots.InExecution("exec-a", "videos/taken-away.mp4");
 
-                    //◇ Reason:
+                    //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Calibrate removal and move on a sibling file in the same folder.
                     //◇   Because:    A denial during the case cannot be explained by a permanently denied operation.
                     string sibling = roots.InExecution("exec-a", "videos/sibling.mp4");
@@ -2970,7 +2970,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         {
                             while (Volatile.Read(ref probing) == 1)
                             {
-                                //◇ Reason:
+                                //◇ JustifyNonobviousChoice:
                                 //◇   Choice:     Attempt removal or move only after a write-sharing probe witnesses an
                                 //◇               active read hold.
                                 //◇   Because:    A destructive probe before the hold would remove the test's own
@@ -3063,7 +3063,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.True(moveDenied > 0, "the admitted read denied no move attempt, so replacement "
                         + "denial is unestablished rather than disproved");
 
-                    //◆ Meaning:
+                    //◆ BoundInference:
                     //◆   From:       The held read followed by actual removal, replacement and another read.
                     //◆   Warrants:   The first answer's independently hashed bytes and count belong to the first
                     //◆               candidate. The later answer reports the replacement's distinct digest and single
@@ -3180,12 +3180,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(OwnedEncoderRootsSetup.Digest(bytesB), b.Binding.Sha256);
                     Assert.NotEqual(a.Binding.Sha256, b.Binding.Sha256);
 
-                    //◆ Meaning:
+                    //◆ BoundInference:
                     //◆   From:       The invalid locator shapes in this case.
-                    //◆   Warrants:   Unavailable with no binding or samples. These assertions establish the refusal
-                    //◆               standing.
-                    //◆   Excludes:   Proof of non-submission from null binding alone. A failed file open can also have
-                    //◆               no binding.
+                    //◆   Warrants:   Unavailable with no binding or samples establishes refusal. A missing binding
+                    //◆               alone
+                    //◆               cannot distinguish admission refusal from a failed open.
+                    //◆   LeavesOpen: Whether the request reached native submission.
                     string[] refusedLocators =
                     {
                         fileA,
@@ -3221,7 +3221,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Try a write open that still permits readers before and after the contended read.
         //◇   Because:    This calibrates that ordinary write access returns outside the subject's hold.
         private static bool WritableNow(string path)
@@ -3251,7 +3251,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 EncodeJobsTestData.ProductCapture(), window);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The neutral oplock's break notification.
         //◆   Warrants:   The product's frame open actually arrived and remains held until the case releases it.
         //◆ Duty:
@@ -3279,7 +3279,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return answered[0];
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Encode the supplied durations using one real JPEG and literal receipt bounds.
         //◇   Because:    The sink's timing is independent of picture choice. Establish the exact interval sequence
         //◇               before native work and require the full written count.
@@ -3348,7 +3348,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
 
         //◆ Scope:
-        //◆   Owns:       Read enough ordinary and extended top-level headers to establish whole-file tiling and
+        //◆   Covers:     Read enough ordinary and extended top-level headers to establish whole-file tiling and
         //◆               identify the last box.
         //◆   Excludes:   Judging the subject's container verdict.
         private static string FinalTopLevelBoxType(byte[] bytes)
@@ -3375,7 +3375,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return at == bytes.Length ? last : null;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Build one top-level moov with exactly the requested zero-filled body length.
         //◇   Because:    It isolates the materialization ceiling and, when read, positively lacks a track.
         private static byte[] SingleMoovFile(long bodyLength)
@@ -3394,7 +3394,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
 
         //◆ Scope:
-        //◆   Owns:       Run a healthy accepted job to real finalization and return its bytes for an independent
+        //◆   Covers:     Run a healthy accepted job to real finalization and return its bytes for an independent
         //◆               binding.
         //◆   Excludes:   Direct observation of a particular opening, slice or ending, which its case drives itself.
         private static byte[] Produced(MediaFoundationEncoder encoder, TimeProvider time, EncodeJob job)
@@ -3410,7 +3410,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
 
         //◆ Scope:
-        //◆   Owns:       Publish the case's produced bytes into its execution folder and read them back.
+        //◆   Covers:     Publish the case's produced bytes into its execution folder and read them back.
         //◆   Excludes:   Publication by the encoder.
         private static byte[] Published(OwnedEncoderRootsSetup roots, string executionId, string relativePath,
             string producedFile)

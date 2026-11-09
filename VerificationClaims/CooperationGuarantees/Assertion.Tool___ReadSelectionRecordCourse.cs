@@ -54,7 +54,7 @@ namespace Mega.Tests.CooperationGuarantees
             Assert.Equal(ReviewStatus.Refused, retired.Status);
             Assert.Equal(ReviewFault.Capacity, retired.Fault);
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Consume only this fixture’s retained diagnostic copy.
             //◇   Because:    The arrangement leaves diagnostics for its failure caller.
             string retained = Path.GetFullPath(course.OwnedRoot);

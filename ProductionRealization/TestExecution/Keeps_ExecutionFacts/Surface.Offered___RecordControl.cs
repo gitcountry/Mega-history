@@ -9,11 +9,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
 {
     public interface IRecordControl
     {
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An accepted Open.
         //◆   Warrants:   Commands is acquired. A null Evidence prefix is lazy and unestablished. ReadSources
         //◆               establishes the actual pair.
-        //◆   Excludes:   A healthy empty Evidence source.
+        //◆   LeavesOpen: Whether Evidence is a healthy empty source.
         //◆ Precondition: The same course cannot open twice. Its owner keeps and resumes the accepted course until
         //◆               Close.
         //◆ Invariant:    Recovery never restarts an accepted activation. Close observes Evidence and its native custody

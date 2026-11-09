@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Keep a locked case-local clock with raw units distinct from stored units.
     //◇   Because:    Concurrent cases use independent instances and timestamp conversions cannot pass by coincidence.
     internal sealed class ControlledTime : TimeProvider
@@ -46,10 +46,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Scripted timer creation refusal.
         //◆   Warrants:   The arranged host could not provide a timer.
-        //◆   Excludes:   A product outcome.
+        //◆   LeavesOpen: A product outcome.
         internal bool CreateTimerThrows { get; set; }
 
         public override ITimer CreateTimer(TimerCallback callback, object state, TimeSpan dueTime, TimeSpan period)
@@ -96,7 +96,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         private ControlledTimer[] Snapshot()
         { lock (_custody) { return _timers.ToArray(); } }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Recorded re-arm values.
         //◆   Warrants:   Exactly what the owner requested, including an excessive or missing re-arm.
         internal sealed class ControlledTimer : ITimer

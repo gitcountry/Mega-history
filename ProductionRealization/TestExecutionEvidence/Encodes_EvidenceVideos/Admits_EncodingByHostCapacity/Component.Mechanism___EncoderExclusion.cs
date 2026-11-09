@@ -152,7 +152,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHos
             return name.Append(".lock").ToString();
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A scope entry with a null answer or marked Closing.
         //◆   Warrants:   The open or release is in flight and the scope remains unavailable to this process.
         private sealed class Hold

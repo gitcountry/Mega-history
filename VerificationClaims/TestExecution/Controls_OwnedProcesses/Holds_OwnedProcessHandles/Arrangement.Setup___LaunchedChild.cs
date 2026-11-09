@@ -210,7 +210,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return hex.ToString();
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Put hidden-drive and stdio changes in the owned launcher.
         //◇   Because:    Hidden-drive and stdio mutations occur only in this owned launcher, never the shared test
         //◇               host.
@@ -467,7 +467,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool ResetEvent(IntPtr handle);
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The Windows Job query used by the arrangement.
         //◇   Fact:       A null Job handle reads the Job the calling process is immediately in.
         [DllImport("kernel32.dll", SetLastError = true)]
@@ -781,7 +781,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return exitCode;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Retry directory removal for up to two seconds.
         //◇   Because:    Windows finishes deleting a file only when its last handle closes (a scanner can hold one for
         //◇               a moment), so removal is retried for at most 2 s.

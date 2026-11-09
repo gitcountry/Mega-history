@@ -14,8 +14,8 @@ using Mega.SharedPrimitives.Identifies_ExecutionSources;
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
 {
     //◆ Scope:
-    //◆   Owns:       Real queue, protocol and delivery through the public composition.
-    //◆   Excludes:   Browser neighbors, provider and image.
+    //◆   Covers:     Real queue, protocol and delivery through the public composition.
+    //◆   Excludes:   Neighbor boxes, a browser provider and decoded images.
     internal sealed class PendingFrameStartCase
     {
         internal static readonly TimeSpan CallBudget = TimeSpan.FromSeconds(30);
@@ -113,7 +113,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
             return _startAnswer;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Request retirement at least once, then read standing.
         //◇   Because:    The real delivery end is the witness, rather than a local flag or elapsed delay.
         internal FrameRetireAnswer RetireToEnd()

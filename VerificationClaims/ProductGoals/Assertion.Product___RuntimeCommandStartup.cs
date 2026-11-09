@@ -15,7 +15,7 @@ namespace Mega.Tests.ProductGoals
     {
         //◆ Scope:        Native mode and argument admission before source work, the bounded one-line refusal on stderr
         //◆               and a silent healthy follow-up. Preserve separate exit meanings.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use no arguments and an unknown reserved flag with a sentinel value.
         //◇   Because:    Both refuse before root work. Empty stdout and omission of the actual sentinel preserve the
         //◇               diagnostic boundary.
@@ -52,7 +52,7 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Set retired names to formerly effective or refused values and observe a real kick drain over
         //◇               the supplied root.
         //◇   Because:    An old reader or override would take the wrong image/path or refuse. Exact worker launch
@@ -96,7 +96,7 @@ namespace Mega.Tests.ProductGoals
 
         private const int RecoveryDrainMs = 180000;
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Omit the required N: prefix from the locate cursor.
         //◇   Because:    The argument layer refuses before any locate or root read.
         [Fact]
@@ -127,7 +127,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       An exact empty-locate stdout document and empty operator staging root afterwards.
+        //◆   Covers:     An exact empty-locate stdout document and empty operator staging root afterwards.
         //◆   Excludes:   The retired public output-ceiling control. Page bounds do not configure the output writer
         //◆               ceiling.
         [Fact]
@@ -148,7 +148,7 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use admitted roots with empty execution/activation values across the applicable modes.
         //◇   Because:    This isolates parsing from worker origin-root equality and later dispatch or reads.
         [Fact]
@@ -196,7 +196,7 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use relative report and output paths.
         //◇   Because:    Their argument refusal occurs before FinalWait report staging or Review source work.
         [Fact]
@@ -231,7 +231,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       Missing TEMP for Review, no partial answer and a working healthy twin.
+        //◆   Covers:     Missing TEMP for Review, no partial answer and a working healthy twin.
         //◆   Excludes:   Retired tuning variables, or every possible missing storage input.
         [Fact]
         public void Review_RefusesAMissingRequiredInput_ThenReadsWithTheHealthyEnvironment()
@@ -257,7 +257,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       Relative MEGA_DATA_ROOT refusal with the exact path admission reason and no path echo,
+        //◆   Covers:     Relative MEGA_DATA_ROOT refusal with the exact path admission reason and no path echo,
         //◆               followed by a valid read.
         //◆   Excludes:   NUL-bearing environment input, which Win32 cannot carry as one value.
         [Fact]
@@ -287,10 +287,10 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       The shipping live host with real composition and this process as the expected runner, which
+        //◆   Covers:     The shipping live host with real composition and this process as the expected runner, which
         //◆               never connects. The host exits 1 through the unused admission and joined cleanup route.
         //◆   Excludes:   Retirement of an actually served healthy connection.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep the endpoint deliberately undialed.
         //◇   Because:    The course reaches the first unused-admission close instead of waiting for an established
         //◇               peer.
@@ -300,7 +300,7 @@ namespace Mega.Tests.ProductGoals
             ShippingRuntimeCommand.WithRoots("data", command =>
             {
                 //◆ Scope:
-                //◆   Owns:       A private stage with the stage-derived active policy path admitted by existence.
+                //◆   Covers:     A private stage with the stage-derived active policy path admitted by existence.
                 //◆   Excludes:   Content resolution. No activation occurs.
                 command.StagePrivateRuntimePackage();
                 Assert.True(File.Exists(command.DerivedSettingsFile), command.DerivedSettingsFile);
@@ -317,7 +317,7 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Give the worker two distinct, existing admitted roots.
         //◇   Because:    The refusal must be exact origin-root inequality rather than a nonexistent or invalid path.
         [Fact]
@@ -356,9 +356,8 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       The real shipping worker's exclusion, empty-root census and zero-idle retirement including
-        //◆               Run/Waiter cleanup.
-        //◆   Excludes:   Reconcile, encode, qualification or publication of an actual execution.
+        //◆   Covers:     Normal single-process exit 0 from the shipping worker on an empty root at zero idle.
+        //◆   Excludes:   Counting censuses, directly checking Run/Waiter cleanup or reaching an actual execution.
         [Fact]
         public void SharedWorker_DrainsAnEmptyDataRootAndRetiresItsOwnExclusions_WhenTheFrozenIdleBoundIsZero()
         {
@@ -372,7 +371,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       Normal single-process exit 0 with four quiet folders and a positive 500 ms idle argument.
+        //◆   Covers:     Normal single-process exit 0 with four quiet folders and a positive 500 ms idle argument.
         //◆   Excludes:   Multiple traversal pages or measured inactivity. The retired one-item override is ignored.
         //◆               The fixed 64-item dispatch window can hold all four folders.
         [Fact]
@@ -392,7 +391,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       Real FinalWait report creation with exact exit text and a second CreateNew refusal at the same
+        //◆   Covers:     Real FinalWait report creation with exact exit text and a second CreateNew refusal at the same
         //◆               path.
         //◆   Excludes:   Adopting an existing report or creating its parent.
         [Fact]
@@ -456,7 +455,7 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Select an absent execution under a live budget in a real empty root.
         //◇   Because:    NotLocated must outrank pending and answer exit 2. An already-ended cut exercises different
         //◇               precedence.
@@ -481,7 +480,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       A missing parent producing native Unavailable, with a later healthy report target.
+        //◆   Covers:     A missing parent producing native Unavailable, with a later healthy report target.
         //◆   Excludes:   The retired numeric path quota.
         [Fact]
         public void RuntimeCommand_AdmitsValidNativePublicationTargetAndRefusesInvalidTargetWithHealthyFollowup()
@@ -523,7 +522,7 @@ namespace Mega.Tests.ProductGoals
         //◆ Scope:        Pinned stock runner, real fixture and shipping host through authenticated activation, browser
         //◆               rows, foreground release, distinct same-runner successor, explicit void Dispose and drained
         //◆               owned Job.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use exact authored step positions and a local page with independent literal text.
         //◇   Because:    The product's own output cannot supply its expected results.
         [Fact]
@@ -575,14 +574,14 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(Void, run.Answers[14]);
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The expected reparse-chain refusal contract.
         //◇   Fact:       The literal checks category, setting and admission reason rather than exit 2 alone.
         private const string ReparseRefusal = "deployment refused: MEGA_DATA_ROOT is not an existing local "
             + "physical path: the configured path has a reparse point in its directory chain";
 
         //◆ Scope:
-        //◆   Owns:       Real junction-at-root and junction-in-ancestor rejections through the shipping entry with the
+        //◆   Covers:     Real junction-at-root and junction-in-ancestor rejections through the shipping entry with the
         //◆               exact reparse-chain reason.
         //◆   Excludes:   Root-outward walk order. A leaf-first implementation could reach the same refusal in these
         //◆               arrangements.
@@ -609,7 +608,7 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use a plain configured leaf under a real junction.
         //◇   Because:    The admission test must check ancestors as well as the selected leaf.
         [Fact]
@@ -637,7 +636,7 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Windows local junction support in the selected test profile.
         //◇   Fact:       This case creates its own junction without requiring symlink privilege or a cross-box fixture.
         private const int StimulusTimeoutMs = 10000;
@@ -651,7 +650,7 @@ namespace Mega.Tests.ProductGoals
                 if (child == null) throw new InvalidOperationException("junction stimulus did not start");
                 if (!child.WaitForExit(StimulusTimeoutMs))
                 {
-                    //◇ Reason:
+                    //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Join the helper after requesting termination on timeout.
                     //◇   Because:    A kill request or Dispose alone cannot confirm exit, and the original timeout
                     //◇               remains the primary failure.

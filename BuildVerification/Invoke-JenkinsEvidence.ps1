@@ -671,7 +671,7 @@ function Report([switch]$InspectOnly) {
  $model=[ordered]@{schema='mega.jenkins-evidence';schemaVersion=1;context=$input['context'];course=$input['course'];tool=[ordered]@{path=$PSCommandPath;sha256=(Sha $PSCommandPath);powerShell=$PSVersionTable.PSVersion.ToString();jsonAssets=$JsonAssets};jenkinsResult=$jenkins;occurrences=$facts.ToArray()}
  if($InspectOnly){return $model}
  $factsPath=Join-Path $runRoot 'facts.json';Write-New $factsPath ((Json-Text $model)+"`n")
- # Reopen the canonical UTF8 source before every projection; this is the causal09 regression seam.
+ # Reopen the canonical UTF8 source before every projection so a changed archive cannot reuse an earlier verdict.
  $canonical=Read-Json $factsPath
  Render $canonical $runRoot
  $front=[ordered]@{schema='mega.jenkins-evidence.front';schemaVersion=1;context=$canonical['context'];factsPath=($runRelative+'/facts.json');factsSha256=(Sha $factsPath);indexPath=($runRelative+'/index.html')}

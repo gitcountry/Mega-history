@@ -7,12 +7,12 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Separate reader, serial dispatcher and sole writer.
     //◇   Because:    A blocked dispatch cannot hide channel loss, and replies never compete in transport writes.
     //◆ Invariant:    Track setup, source cancellation, transport operations and disposal without holding the memory
     //◆               lock across them. Disposal that fails or still acts remains owed.
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       An expired read wait, request timeout or expired reply write.
     //◆   Warrants:   No definitive channel loss from that observation. The transport can resume a held read.
     //◆ Duty:
@@ -20,12 +20,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◆   Actor:      Connection.
     //◆   Do:         Report TransportLost or WriteFailed as applicable while Stop has not been asked. Give each Busy
     //◆               refusal its own receipt-based write budget.
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Read the wake generation before looking for the next write and wait only while it is unchanged.
     //◇   Because:    A wake between an empty-queue observation and waiting then cannot be lost. Queued answers,
     //◇               refusals and Stop wake the writer without polling.
-    //◆ Invariant:    Contain exceptions from onRequest and onLoss. A request left without an answer remains open until
-    //◆               the peer's channel ends, and later requests receive Busy.
+    //◆ Invariant:    Contain exceptions from onRequest and onLoss. An unanswered request keeps its admission.
+    //◆               Later requests receive Busy until the answer is taken and dispatch joins, or the channel ends.
     internal sealed class RunnerConnection : IRunnerConnection
     {
         private static readonly TimeSpan ReadWaitBudget = TimeSpan.FromSeconds(30);
@@ -520,7 +520,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An activity's startup standing.
         //◆   Warrants:   Launched records the start attempt unless it throws while still unstarted. Published means the
         //◆               body reached startup. Ended means its body returned.

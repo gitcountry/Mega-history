@@ -7,7 +7,7 @@ using Mega.TestExecution.Controls_OwnedProcesses;
 
 namespace Mega.TestExecution.Observes_HostMachine
 {
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Append NotPresent after existing members.
     //◇   Because:    Their durable numeric values stay fixed.
     public enum ProcessState { Alive, Exited, Unknown, NotPresent }
@@ -16,9 +16,10 @@ namespace Mega.TestExecution.Observes_HostMachine
     {
         //◆ Invariant:    SourceTime.ReceiptTick and Observed name the same finding and domain, even without source
         //◆               coordinates.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       ExitCode disposition.
-        //◆   Warrants:   Observed on a read exit code, Absent while alive, Unavailable when unknown or NotPresent.
+        //◆   Warrants:   Observed for a read exit code and Absent while Alive. Unavailable covers an unreadable
+        //◆               code after Exited, Unknown standing or NotPresent.
         public ProcessStanding(ProcessRef process, ProcessState state, Measured<int> exitCode, ObservationTime sourceTime, ObservationTime observed)
         { Process = process; State = state; ExitCode = exitCode; SourceTime = sourceTime; Observed = observed; }
         public ProcessRef Process { get; }
@@ -49,20 +50,20 @@ namespace Mega.TestExecution.Observes_HostMachine
         public OwnProcessSample(ProcessRef process, Measured<double> cpuPercentOfMachine, Measured<TimeSpan> processorTime, Measured<long> privateBytes, Measured<long> ioReadBytes, Measured<long> ioWriteBytes)
         { Process = process; CpuPercentOfMachine = cpuPercentOfMachine; ProcessorTime = processorTime; PrivateBytes = privateBytes; IoReadBytes = ioReadBytes; IoWriteBytes = ioWriteBytes; }
         public ProcessRef Process { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Own process CPU share.
         //◆   Warrants:   Exact-process CPU delta divided by the same capacity delta as the machine sample.
         public Measured<double> CpuPercentOfMachine { get; }
         public Measured<TimeSpan> ProcessorTime { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       PrivateBytes.
         //◆   Warrants:   Windows private committed bytes.
-        //◆   Excludes:   Working set.
+        //◆   LeavesOpen: Working set.
         public Measured<long> PrivateBytes { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Own process I/O.
         //◆   Warrants:   OS cumulative transfer bytes, Unavailable if unreadable.
-        //◆   Excludes:   A rate, a machine total or a threshold.
+        //◆   LeavesOpen: A rate, a machine total or a threshold.
         public Measured<long> IoReadBytes { get; }
         public Measured<long> IoWriteBytes { get; }
     }
@@ -72,7 +73,7 @@ namespace Mega.TestExecution.Observes_HostMachine
         public MachineSample(Measured<double> cpuPercent, Measured<TimeSpan> cpuBusyTime, Measured<TimeSpan> cpuCapacityTime, Measured<long> memoryInUseBytes, Measured<long> memoryAvailableBytes, Measured<long> freeDiskBytes, ImmutableArray<OwnProcessSample> own, ObservationTime observed)
         { CpuPercent = cpuPercent; CpuBusyTime = cpuBusyTime; CpuCapacityTime = cpuCapacityTime; MemoryInUseBytes = memoryInUseBytes; MemoryAvailableBytes = memoryAvailableBytes; FreeDiskBytes = freeDiskBytes; Own = own; Observed = observed; }
         public Measured<double> CpuPercent { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Cumulative CPU times.
         //◆   Warrants:   Busy is kernel plus user minus idle. Capacity includes idle.
         public Measured<TimeSpan> CpuBusyTime { get; }

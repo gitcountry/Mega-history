@@ -15,10 +15,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHos
 
     public enum ExclusionStatus { Held, Busy, Unavailable, Expired }
 
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       The exact Held answer issued by the acquiring port.
-    //◆   Warrants:   Authority to release that hold on the same port.
-    //◆   Excludes:   Authority in a fabricated or foreign answer.
+    //◆   Warrants:   Release authority for that hold on the same port. A fabricated or foreign answer grants none.
     public sealed class ExclusionAnswer
     {
         public ExclusionAnswer(ExclusionStatus status, string scope) { Status = status; Scope = scope; }

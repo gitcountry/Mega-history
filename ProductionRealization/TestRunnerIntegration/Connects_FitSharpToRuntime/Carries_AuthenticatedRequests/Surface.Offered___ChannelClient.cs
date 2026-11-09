@@ -15,7 +15,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         //◆               original cut and token. Close observes any partial setup, even if no application frame was
         //◆               sent.
         //◆ Scope:
-        //◆   Owns:       This connection attempt and its correlated exchanges.
+        //◆   Covers:     This connection attempt and its correlated exchanges.
         //◆   Excludes:   Automatic replay of uncertain requests or relaunch of the host.
         ChannelConnectAnswer Connect(ChannelBinding binding, MonotonicCut cut, CancellationToken cancellation);
 
@@ -29,13 +29,14 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         //◆   Actor:      Channel client.
         //◆   Do:         Write under the cut without reading a reply. Return Disconnected for a completed write and
         //◆               close further Send admission even if the write expires, is cancelled or fails.
-        //◆ Meaning:
-        //◆   From:       Retire written or transport subsequently ends.
-        //◆   Warrants:   The host treats the declaration or transport end as peer-channel loss.
+        //◆ BoundInference:
+        //◆   From:       A completed Retire write.
+        //◆   Warrants:   The client sent the abandonment frame and accepts no later Send.
+        //◆   LeavesOpen: Whether the host received it. The host reports loss on receipt or observed transport end.
         ChannelReply Send(ChannelFrame request, MonotonicCut cut, CancellationToken cancellation);
 
         //◆ Precondition: The fixture calls Close serially with Send.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Close returning Closed or Owed.
         //◆   Warrants:   Closed reflects the transport's completed close. Owed reflects an acting transport that
         //◆               retains its own cleanup duty. Repeated Close observes again under its new cut and token.

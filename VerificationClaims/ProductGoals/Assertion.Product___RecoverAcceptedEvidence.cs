@@ -17,20 +17,20 @@ namespace Mega.Tests.ProductGoals
 {
     public sealed class RecoverAcceptedEvidenceProductTest
     {
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Write the internal 30-second pass budget independently of source.
         //◇   Because:    The worker-life floor must exceed it to distinguish the two bounds.
         private const int PassBudgetMs = 30000;
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The documented shipping worker command.
         //◇   Fact:       An omitted IDLE_MS uses the 60-second operational default.
         private const int IdleDefaultMs = 60000;
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Watch beyond the documented idle default.
         //◇   Because:    The watch must observe natural drain and exit before containment.
         private const int DrainWatchMs = 180000;
         private const int RecoveryWatchMs = 180000;
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Require at least 45 seconds of observed worker life.
         //◇   Because:    The floor lies above the 30-second pass budget and below the 60-second idle default.
         private const int LingeredMs = 45000;
@@ -41,7 +41,7 @@ namespace Mega.Tests.ProductGoals
         private const string Run = "ra-runner-1";
         private const string Test = "ra-script-1";
         private const string Attempt = "ra-attempt-a";
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       SlimSteps' known termination code on the revalidated process identity.
         //◆   Warrants:   The stimulus ended that owned member.
         private const int KilledExitCode = 9;
@@ -51,7 +51,7 @@ namespace Mega.Tests.ProductGoals
         private const string NotPresent = "ProcessNotPresent";
 
         //◆ Scope:
-        //◆   Owns:       A real recovery launch with one worker, its exact five-argument vector and natural life beyond
+        //◆   Covers:     A real recovery launch with one worker, its exact five-argument vector and natural life beyond
         //◆               the internal pass budget.
         //◆   Excludes:   A variable pass input, a measured pass duration, or recovery of work. The requested execution
         //◆               is absent from the empty root.
@@ -77,7 +77,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(CompleteProcessObservation(kicked), kicked.Describe());
 
                 WatchedMember worker = SharedWorkerMember(kicked);
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Compare the entire actual worker argument vector position by position.
                 //◇   Because:    An extra idle argument or mismatched root or execution identity would otherwise pass.
                 string[] vector = worker.Arguments();
@@ -86,12 +86,12 @@ namespace Mega.Tests.ProductGoals
                     StringComparison.OrdinalIgnoreCase), worker.Describe());
                 Assert.Equal(new[] { WorkerLaunchTerms.SharedWorkerMode, command.DataRoot, drained, Activation },
                     new[] { vector[1], vector[2], vector[3], vector[4] });
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The observed parent-child relationship.
                 //◆   Warrants:   The vector belongs to the worker this kick launched.
                 Assert.Equal(kicked.RecoveryPid, worker.Parent);
                 Assert.True(worker.StartedImage, worker.Describe());
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The watched worker's Drained response and natural exit.
                 //◆   Warrants:   This launched worker drained. The pass-bound mechanism has its own owner case.
                 Assert.True(worker.ExitCode == 0, worker.Describe());
@@ -104,22 +104,22 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       Shipping launch shape and observed worker life.
+        //◆   Covers:     Shipping launch shape and observed worker life.
         //◆   Excludes:   The dispatcher's controlled-clock case owns a genuinely lapsed pass and fresh-cut progress.
         //◆ Scope:        Fresh shipping recovery of the one accepted job after exact worker loss, without duplicate
         //◆               durable results or authored replay.
         //◆ Precondition: Verify the killed member's image, worker mode, subject root, PID and birth through its
         //◆               termination handle, and bind the held file to this job's recorded input.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The real oplock break and the pre-recovery rows with no progress or output.
         //◆   Warrants:   A native open was held on a promised source while no encoded outcome stood.
-        //◆   Excludes:   Identity of the opener or the worker's native encode phase.
-        //◇ Reason:
+        //◆   LeavesOpen: Identity of the opener or the worker's native encode phase.
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Calibrate complete process accounting with the live browser observation.
         //◇   Because:    A browser-absence claim requires every associated process to be established.
         //◇               Tool___RecoveryProcessAccounting rejects a missing member.
         //◆ Scope:
-        //◆   Owns:       Exact payload at the origin and in the finalized copy, followed by a same-length damaged
+        //◆   Covers:     Exact payload at the origin and in the finalized copy, followed by a same-length damaged
         //◆               origin read.
         //◆   Excludes:   A damaged neighboring execution or a claim that the copy acknowledges origin release.
 
@@ -138,7 +138,7 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("call", "ExecutionIdentity"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
                     "EstablishSession", runnerCase.Page),
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Observe the live cohort while the browser session actually holds.
                 //◇   Because:    The recovery probe needs a positive sighting of the browser through the same
                 //◇               mechanism.
@@ -167,14 +167,14 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("0", run.RunnerExit);
             Assert.True(run.Drained, run.Describe());
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       A listed live Job member matches the pinned browser.
             //◆   Warrants:   The observation mechanism can see the relevant browser image.
             Assert.NotEmpty(run.Observations);
             Assert.Contains(run.Observations[0].Members,
                 member => string.Equals(member.Image, PinnedBrowserImage.Image, StringComparison.OrdinalIgnoreCase));
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       The held-open report and the ended worker identity.
             //◆   Warrants:   A real open reached this execution's frame and one owned worker was terminated.
             string[] phases = Phases(held);
@@ -201,7 +201,7 @@ namespace Mega.Tests.ProductGoals
                 JsonElement jobs = answer.GetProperty("jobs");
                 Assert.Equal(1, jobs.GetArrayLength());
                 JsonElement entry = jobs[0];
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       No recorded progress row or indexed output at death.
                 //◆   Warrants:   No encoded result was established before replacement.
                 Assert.Equal(JsonValueKind.Null, entry.GetProperty("progress").ValueKind);
@@ -211,10 +211,10 @@ namespace Mega.Tests.ProductGoals
                 authoredRows = AuthoredRows(answer);
                 //◆ Precondition: Bind the held frame to the accepted job through its recorded window.
                 HeldInput(answer, entry.GetProperty("job"), heldFrame);
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The killed worker's exact own identity row.
                 //◆   Warrants:   Its recovery pass reached this execution.
-                //◆   Excludes:   An observed native encoding phase.
+                //◆   LeavesOpen: An observed native encoding phase.
                 JsonElement identity = OwnIdentity(answer, killed, WorkerRole);
                 killedIdentity = identity.GetProperty("identity").GetString();
                 killedParticipant = identity.GetProperty("participant").GetRawText();
@@ -227,7 +227,7 @@ namespace Mega.Tests.ProductGoals
                 + heldFrame);
 
             //◆ Scope:
-            //◆   Owns:       One fresh shipping --mega-recover over the original binding and a watched Job, with the
+            //◆   Covers:     One fresh shipping --mega-recover over the original binding and a watched Job, with the
             //◆               browser image still configured.
             //◆   Excludes:   A seeded job, manual encode request or second live execution.
             Dictionary<string, string> recovering = runnerCase.CompleteEnvironment();
@@ -248,20 +248,17 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(new[] { WorkerLaunchTerms.SharedWorkerMode, runnerCase.DataRoot, execution, activation },
                 new[] { vector[1], vector[2], vector[3], vector[4] });
             Assert.Equal(recovered.RecoveryPid, replacement.Parent);
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Worker exit 1 after this reached execution.
-            //◆   Warrants:   The worker disclosed retained record custody before ordinary retirement. Read completion
-            //◆               from the durable result and output.
-            //◆   Excludes:   An exit-code-only completion verdict.
+            //◆   Warrants:   The worker disclosed retained record custody before ordinary retirement.
+            //◆   LeavesOpen: Completion, which the durable result and output must establish.
             Assert.True(replacement.ExitCode == 1, replacement.Describe());
             ProcessPin successor = new ProcessPin(replacement.Pid, replacement.Created.Value.Ticks);
             Assert.False(successor.Pid == killed.Pid && successor.CreatedTicks == killed.CreatedTicks,
                 "the recovery ran in the very process this case ended: " + replacement.Describe());
-            //◆ Meaning:
-            //◆   From:       No pinned browser in the complete recovery cohort and only the replacement worker of the
-            //◆               runtime image.
-            //◆   Warrants:   The recovery cohort contains no pinned browser or second runtime member.
-            //◆   Excludes:   A claim based on incomplete sightings.
+            //◆ BoundInference:
+            //◆   From:       Complete recovery-cohort accounting with the replacement as its sole runtime member.
+            //◆   Warrants:   No pinned browser or second runtime member. Incomplete sightings cannot establish absence.
             Assert.DoesNotContain(recovered.Members, member => NamesBrowser(member));
             Assert.Single(recovered.Members.Where(member => member.StartedImage));
 
@@ -305,11 +302,11 @@ namespace Mega.Tests.ProductGoals
                 recordedLength = artifact.GetProperty("content").GetProperty("length").GetString();
                 recordedSha256 = artifact.GetProperty("content").GetProperty("sha256").GetString();
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The original admission identities and effect issuance survive recovery.
                 //◆   Warrants:   The durable authored rows show no replay.
                 Assert.Equal(authoredRows, AuthoredRows(answer));
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The predecessor's identity row before and after recovery.
                 //◆   Warrants:   Its durable key and subject survived.
                 JsonElement preserved = OwnIdentity(answer, killed, WorkerRole);
@@ -329,14 +326,14 @@ namespace Mega.Tests.ProductGoals
             string digest = Digest(bytes);
             Assert.True(string.Equals(digest, recordedSha256, StringComparison.OrdinalIgnoreCase),
                 "the recorded digest " + recordedSha256 + " is not the SHA-256 " + digest + " of " + produced);
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       The observed bytes at offset four.
             //◆   Warrants:   The output carries the MP4 file-type marker.
-            //◆   Excludes:   Decodability or a conclusion from the filename.
+            //◆   LeavesOpen: Decodability.
             Assert.True(bytes.Length > 12, "the encoded output is too small to carry a container: " + produced);
             Assert.Equal("ftyp", Encoding.ASCII.GetString(bytes, 4, 4));
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Verified output and the promised sources absent afterwards.
             //◆   Warrants:   The required payload survives the reclamation result.
             string frames = Path.Combine(runnerCase.DataRoot, execution.ToLowerInvariant(), "frames");
@@ -376,10 +373,10 @@ namespace Mega.Tests.ProductGoals
             }
             Assert.Equal(bytes, File.ReadAllBytes(servedPath));
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       The finalized copy lacks the origin's later publication acknowledgement.
             //◆   Warrants:   It answers AcceptanceUnknown despite complete readable history and payload.
-            //◆   Excludes:   Origin Published standing.
+            //◆   LeavesOpen: Origin Published standing.
             Dictionary<string, string> offline = runnerCase.CompleteEnvironment();
             offline["MEGA_DATA_ROOT"] = runnerCase.PublicationRoot;
             offline.Remove("MEGA_PUBLICATION_ROOT");
@@ -391,7 +388,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal("Unavailable", readiness.GetProperty("kind").GetString());
                 Assert.Equal("AcceptanceUnknown", readiness.GetProperty("unavailable").GetString());
             }
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       The copy serves the same bound bytes.
             //◆   Warrants:   Its acceptance uncertainty is separate from representation qualification.
             string offlinePath = runnerCase.NewFile("recovered-output-offline.mp4");
@@ -404,7 +401,7 @@ namespace Mega.Tests.ProductGoals
             }
             Assert.Equal(bytes, File.ReadAllBytes(offlinePath));
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Change only the origin payload bytes and keep the accepted length.
             //◇   Because:    A refusal then discriminates digest mismatch from short content.
             byte[] damaged = (byte[])bytes.Clone();
@@ -421,7 +418,7 @@ namespace Mega.Tests.ProductGoals
                 JsonElement answer = document.RootElement.GetProperty("answer");
                 Assert.Equal("Changed", answer.GetProperty("status").GetString());
                 Assert.False(answer.GetProperty("wholeDigestMatched").GetBoolean());
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The damaged read returns the actual changed digest and writes no destination.
                 //◆   Warrants:   The qualifier observed the corrupted source and refused delivery.
                 Assert.Equal(JsonValueKind.Null, answer.GetProperty("byteCount").ValueKind);
@@ -449,10 +446,10 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ Precondition:
-        //◆   Requires:   Establish identity and exit for every associated member in a stable cohort, accounting
-        //◆               separately for the root and started recovery.
-        //◆   By:         Any browser-absence conclusion.
+        //◆ BoundInference:
+        //◆   From:       CompleteProcessObservation returning true.
+        //◆   Warrants:   Stable membership and known identities and exits for observed members, with the root
+        //◆               and started recovery counted separately. This is the prerequisite for browser absence.
         private static bool CompleteProcessObservation(WatchedRecovery run)
         {
             return run.Launch.NormalCompletion && !run.Launch.MembershipChanged
@@ -619,7 +616,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       Observed exit and nonpresence about the process.
+        //◆   Covers:     Observed exit and nonpresence about the process.
         //◆   Excludes:   Its separate own-identity record.
         private static List<JsonElement> About(JsonElement answer, ProcessPin pin)
         {
@@ -665,7 +662,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("None", row.GetProperty("closureScope").GetString());
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       One later observation of the exact lost process.
         //◆   Warrants:   Either observed exit with established occurrence or nonpresence without one.
         private static void TruthfulLoss(JsonElement answer, ProcessPin pin, string role)
@@ -679,10 +676,10 @@ namespace Mega.Tests.ProductGoals
             JsonElement source = row.GetProperty("source");
             if (observation == NotPresent)
             {
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Nonpresence.
                 //◆   Warrants:   The reader did not observe the process at that time.
-                //◆   Excludes:   An inferred prior existence, exit time or cause.
+                //◆   LeavesOpen: An inferred prior existence, exit time or cause.
                 Assert.Equal(JsonValueKind.Null, source.ValueKind);
                 return;
             }

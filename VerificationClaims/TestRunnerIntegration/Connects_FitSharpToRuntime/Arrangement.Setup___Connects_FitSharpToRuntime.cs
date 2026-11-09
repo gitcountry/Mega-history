@@ -59,7 +59,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
     }
 
     //◆ Scope:
-    //◆   Owns:       Real in-process pipe, public server and fixture, and this process's exact PID/start time on both
+    //◆   Covers:     Real in-process pipe, public server and fixture, and this process's exact PID/start time on both
     //◆               sides. Each pair owns an independent endpoint and 128-bit credential.
     //◆   Excludes:   Shipping host entry or native launch. The launch neighbor names this process as the child.
     internal sealed class ChannelPairing
@@ -94,7 +94,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             Fixture = FitSharpToRuntimeBox.CreateFixture(new FixtureOptions("C:\\not-launched\\host.exe", MaxFrameBytes, TimeProvider.System), Processes, Processes, runner);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Start serving on its own thread before connecting the fixture.
         //◇   Because:    Accept waits for Connect. Observe the serving answer after connection.
         internal StartRuntimeAnswer Start()
@@ -168,7 +168,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             return remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Retry server retirement with a fresh cut/watchdog from the remaining case budget.
         //◇   Because:    Peer-end reporting may precede admission closure, so the first Owed is not a final result.
         internal ServeRetireAnswer RetireServer()
@@ -200,7 +200,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             return Convert.ToBase64String(random);
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     GetProcessTimes for this process.
         //◇   Fact:       The case uses its own PID and creation time in UTC ticks as the transport's expected peer.
         internal static ProcessRef SelfIdentity()

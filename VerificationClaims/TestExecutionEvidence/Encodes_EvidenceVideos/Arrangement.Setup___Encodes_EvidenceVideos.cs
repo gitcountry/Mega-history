@@ -50,7 +50,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
 
         //◆ Scope:        Own one accepted two-frame job, its scratch and exclusion folders, and the real public box.
         //◆               The case drives encoding.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     When requested, write an opaque first frame and bind its exact bytes. Keep the second frame as
         //◇               a real JPEG.
         //◇   Because:    The arranged length, digest and framing pass, so any rejection of the first frame comes from
@@ -87,7 +87,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
             return new NativeJob(root, scratchRoot, sourceRoot, firstPath, secondPath, offer, request, time);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Give the foreign request its own execution, activation, job and attempt, and reuse the
         //◇               immutable values the slot does not compare.
         //◇   Because:    A proper slot refusal is attributable to foreign identity before any file is touched.
@@ -103,7 +103,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
                 FreshCut(time, TimeSpan.FromSeconds(60)));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Give the neighboring job new job, attempt and scratch identities within the same execution and
         //◇               name only the real second frame.
         //◇   Because:    The same offer can admit distinct healthy work without asking its decoder to read the opaque
@@ -130,7 +130,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
         }
 
         //◆ Scope:
-        //◆   Owns:       Copy a case-owned output to the selected execution-relative path as a publication arrangement.
+        //◆   Covers:     Copy a case-owned output to the selected execution-relative path as a publication arrangement.
         //◆   Excludes:   Exercising actual no-replace publication.
         internal static string PublishCopy(NativeJob job, string relativePath, string producedFile)
         {
@@ -158,7 +158,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
             return Bound(File.ReadAllBytes(path));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use the same SOI/APP0-plus-filler specimen as the encoder's native case.
         //◇   Because:    The public case then isolates the same real image-provider refusal after the controlled
         //◇               framing seam.
@@ -276,7 +276,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
         }
 
         //◆ Scope:
-        //◆   Owns:       Supply a healthy machine sample or a case-chosen sequence, repeating its last entry.
+        //◆   Covers:     Supply a healthy machine sample or a case-chosen sequence, repeating its last entry.
         //◆   Excludes:   Actual operating-system capacity measurement.
         private sealed class ControlledCapacity : IHostObservation
         {
@@ -321,7 +321,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
         }
 
         //◆ Scope:
-        //◆   Owns:       Supply a controlled admitted framing answer for the case's own bytes.
+        //◆   Covers:     Supply a controlled admitted framing answer for the case's own bytes.
         //◆   Excludes:   JPEG framing-rule correctness.
         private sealed class ControlledFraming : IJpegFramingRules
         {

@@ -17,7 +17,7 @@ namespace Mega.Tests.ProductGoals
         private const string PassedRow = "Passed: ";
         private const string Command = "HWidgetGridClickCellByRowNumberColumnNumber";
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use one grid with placeholder and responsive cells plus unique, bare and tied click targets.
         //◇   Because:    An independent handler writes the clicked ID, separating strict target selection and legacy
         //◇               bare-cell fallback. A genuine tie must refuse before a click.
@@ -32,7 +32,7 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("make", "chromenogui", testName),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", "Grid", "1", "Session", "EstablishSession", page),
                 //◆ Scope:
-                //◆   Owns:       The live click after the page settles.
+                //◆   Covers:     The live click after the page settles.
                 //◆   Excludes:   Proof of the loading predicate or the time it cleared. The local XPath control checks
                 //◆               the zero-candidate condition.
                 StockRunnerCase.Step("call", Command, "GridPage", "Cells", "1", "2"),
@@ -69,7 +69,7 @@ namespace Mega.Tests.ProductGoals
             JsonElement result = tie.GetProperty("result");
             Assert.NotEqual("Succeeded", result.GetProperty("kind").GetString());
             Assert.False(result.GetProperty("observations").GetProperty("effectObserved").GetBoolean());
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Inspect the exact recorded getter spelling and the absence of the stopped third call
             //◇               (REQ-022).
             //◇   Because:    The facade must retain authored meaning and apply the stop before dispatch.
@@ -94,7 +94,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(Void, fresh.Answers[5]);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Put a qualifying outer button and a nested table with a button in the same cell.
         //◇   Because:    The whole-cell guard must refuse both without fallback, since even a bare-cell click could
         //◇               reach nested content. The short timeout keeps the actual zero-target refusal bounded.

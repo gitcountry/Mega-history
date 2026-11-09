@@ -140,17 +140,16 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             return true;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A refused answer.
-        //◆   Warrants:   Its item and unreadable sets are unknown.
-        //◆   Excludes:   A clean traversal that found nothing.
+        //◆   Warrants:   Both item and unreadable sets are unknown. The answer establishes no clean traversal.
         private static LocateAnswer NoAnswer(LocateStatus status, LocateContinuation after)
         {
             return new LocateAnswer(status, default(ImmutableArray<LocatedExecution>), false, after,
                 default(ImmutableArray<string>));
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A header that established no activation.
         //◆   Warrants:   Only exact execution ID can match. Record's ASCII case aliasing still applies.
         private static bool MatchesExactId(ExecutionSelector selector, string folderName)
@@ -188,7 +187,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             return anyNamed;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The matched execution's readiness.
         //◆   Warrants:   It comes from the offered review read. Null leaves readiness unestablished.
         private Readiness ReadinessOf(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)

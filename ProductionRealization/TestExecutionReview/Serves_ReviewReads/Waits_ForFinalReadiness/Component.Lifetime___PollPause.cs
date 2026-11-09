@@ -21,7 +21,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
             if (this.time == null) throw new ArgumentNullException("time");
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Pause returns true.
         //◆   Warrants:   The supplied clock shows the requested poll interval elapsed.
         //◆ Duty:
@@ -61,7 +61,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
         //◆ Duty:
         //◆   Actor:      PollPause.
         //◆   Do:         Close admission before reporting whether an admitted pause remains active.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Owed.
         //◆   Warrants:   A pause is still in flight and its custody remains with this owner.
         public ReaderCloseAnswer Retire(MonotonicCut cut, CancellationToken cancellation)

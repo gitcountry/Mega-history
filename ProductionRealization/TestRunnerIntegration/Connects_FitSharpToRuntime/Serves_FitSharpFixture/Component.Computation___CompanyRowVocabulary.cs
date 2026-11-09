@@ -40,7 +40,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private const string LoginUserNameTarget = "#txtNewUserName";
         private const string LoginPasswordTarget = "#txtNewUserPass";
         private const string LoginNextTarget = "#MainContent_loginUI_cmdLogin";
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Navigation.cs and PayrollFeatureToolbar.cs, with pinned Playwright 1.63.0.
         //◇   Fact:       The union of the two :visible candidates followed by >> nth=0 supplies one positive read
         //◇               witness. Effects keep their own strict locators.
@@ -224,7 +224,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆ Invariant:    Navigate, then run three ReplaceText and ActivateTarget pairs on the new-login control IDs.
         //◆               Only the final toolbar visibility wait carries its own fixed 60-second timeout. The course
         //◆               changes no ambient setting.
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The approved development login scope.
         //◇   Fact:       Authored company Login uses fake data. The password cell stays verbatim in OriginalFields.
         internal static ImmutableArray<LoginCourseStep> TranslateLoginCourse(ScriptRowRequest row)
@@ -306,7 +306,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 negated: negated);
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Company LocatorBuilder.
         //◇   Fact:       Invalid ID use hard-stops before reaching the element. Preserve that refusal before dispatch.
         private static string CompanyIdRefusal(ImmutableArray<string> cells, string command, int identifierAt = 3)

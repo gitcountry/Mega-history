@@ -252,7 +252,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             int outstanding = 1;
             try { owned = _processes.Retire(new RetireOwnedRequest(scope, cut), CancellationToken.None); }
             catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.OwnedProcessRetirement, fault, true); }
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Relay exact B1 retirement before the provider checks driver exit.
             //◇   Because:    B1 may already hold the only pin. The provider still owes all SDK joins.
             try { provider = _chrome.Retire(scope, owned, cut, CancellationToken.None); }
@@ -350,10 +350,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             catch (ObjectDisposedException) { }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Last fault
-        //◆   Warrants:   One catch and its outside-gate reading, unknown if unreadable.
-        //◆   Excludes:   A release decision or a substitute for current pass readiness.
+        //◆   Warrants:   One catch and its own outside-gate reading, unknown if unreadable. A new complete pass decides
+        //◆               current readiness and release.
         private void ObserveFault(BrowserRetirementFaultStep step, Exception fault, bool readClock)
         {
             BrowserRetirementFaultCategory category = fault is ArgumentException ? BrowserRetirementFaultCategory.Argument

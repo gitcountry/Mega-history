@@ -56,7 +56,7 @@ namespace Mega.Tests.SharedPrimitives.Derives_ObservationTiming
             Assert.Equal(OccurrenceOrder.Unordered, ObservedOrder.Compare(Ticks("boot", true, 1000, 3), Ticks("boot", true, 1004, 1)));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep receipt ticks far apart in the first three cases.
         //◇   Because:    Substituting receipt for occurrence would invent an order and fail these cases.
         [Fact]

@@ -60,7 +60,7 @@ function CheckBuildBinding {
 }
 foreach($issue in @(CheckBuildBinding)){$failures.Add($issue)}
 if([IO.Path]::GetFullPath($Bin) -ne [IO.Path]::GetFullPath((Join-Path $out 'bin'))){$failures.Add('alternate run bin is not bound to this build')}
-# SDK route (round 97): each project has its own output folder; a selected assembly runs from the exact output its own compilation
+# SDK route: each project has its own output folder; a selected assembly runs from the exact output its own compilation
 # manifest names inside this build's bin, never a file found by name elsewhere.
 $assemblyPath=@{}
 foreach($m in @(Get-ChildItem (Join-Path $out 'manifest') -Filter '*.txt' -ErrorAction SilentlyContinue)){

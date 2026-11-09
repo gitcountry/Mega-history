@@ -7,7 +7,7 @@ using System.Threading;
 
 namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 {
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Lapse on timestamp read LapseAfter + 1.
     //◇   Because:    That places lapse between two native steps. Entry is already captured.
     internal sealed class LapsingClock : TimeProvider

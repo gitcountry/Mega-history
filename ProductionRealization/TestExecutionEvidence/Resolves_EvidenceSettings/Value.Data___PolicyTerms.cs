@@ -7,10 +7,10 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings
     public enum EvidenceRequirement { Required, Optional }
     public enum EvidenceSourceKind { BrowserFrames, BrowserDiagnostics, LifecycleObservations, ResourceSeries, VerificationStills, FailureVideo }
 
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Evidence trigger class.
-    //◆   Warrants:   One category for each qualifying source fact under REQ-040.
-    //◆   Excludes:   Diagnosis or a claim that continuation actually occurred.
+    //◆   Warrants:   One category for each qualifying source fact under REQ-040, and never a diagnosis.
+    //◆   LeavesOpen: Whether continuation actually occurred.
     //◆ Invariant:    Count a permitted supported failure as ContinuedFailure within its allowance, and
     //◆               ContinuationThreshold when it exceeds it.
     //◆ Invariant:    InterruptionOrBoundaryLoss requires an observed execution, runtime, browser-control or Chrome
@@ -23,7 +23,7 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings
         public EvidenceObligation(EvidenceSourceKind source, EvidenceRequirement requirement, TriggerClass? triggerClass) { Source = source; Requirement = requirement; TriggerClass = triggerClass; }
         public EvidenceSourceKind Source { get; }
         public EvidenceRequirement Requirement { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Null trigger class.
         //◆   Warrants:   A per-run obligation for stills, diagnostics, lifecycle observations or the resource series.
         //◆ Invariant:    FailureVideo is class-scoped. BrowserFrames has no supported scope. One class never upgrades
@@ -54,7 +54,7 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings
         public int MaxWindows { get; }
         public int MaxExecutionFrames { get; }
         public long EvidenceByteBound { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Zero reserve.
         //◆   Warrants:   No additional reserve was chosen.
         public long RequiredReserveBytes { get; }

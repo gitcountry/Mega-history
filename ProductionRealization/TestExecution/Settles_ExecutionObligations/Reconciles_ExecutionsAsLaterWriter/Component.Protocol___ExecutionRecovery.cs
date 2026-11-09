@@ -43,10 +43,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆   Requires:   Supply every shipping collaborator, including selective frame cleanup from
         //◆               CaptureBox.CreateCleanup.
         //◆   By:         The composing runtime.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       No configured publication destination.
-        //◆   Warrants:   This execution has no configured publication capability.
-        //◆   Excludes:   A missing required collaborator.
+        //◆   Warrants:   The execution has no configured publication capability. This absence permits no other
+        //◆               collaborator to be omitted.
         internal ExecutionRecovery(StorageRoot root,
             IRecordCourseFactory courses,
             IRecordRead read,
@@ -96,24 +96,24 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         }
 
         //◆ Scope:
-        //◆   Owns:       Take and open this execution's canonical record course as later writer.
+        //◆   Covers:     Take and open this execution's canonical record course as later writer.
         //◆   Excludes:   Inferring process death from a recovery request.
         //◆ Invariant:
         //◆   Holds:      Only the course's Commands exclusion establishes that no live owner still writes.
         //◆   While:      Native custody is owed from retention until both stream closes are observed, including failed
         //◆               Open.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Settled.
         //◆   Warrants:   This execution's facts are reconciled, finalized and published.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Pending with a named obligation.
         //◆   Warrants:   The named arm is still owed.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Unavailable with a named owed set.
-        //◆   Warrants:   This pass cannot advance the arm. ROOT-HOST392/393 remain blocked across later passes
-        //◆               until the producer supplies the prerequisite missing from the complete exclusive fold.
-        //◆   Excludes:   A permanent verdict or classification from reason text alone.
-        //◇ Reason:
+        //◆   Warrants:   This pass cannot advance the arm. ROOT-HOST392/393 stay blocked until the producer supplies
+        //◆               the prerequisite missing from the complete exclusive fold. Reason text supplies no permanent
+        //◆               verdict or classification.
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use bounded per-pass scans of accepted folds.
         //◇   Because:    The prefix row count bounds retained references; reclamation also scans jobs, windows and
         //◇               frames. Actual cost is measured on a real record.
@@ -187,12 +187,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆               close, then submit jobs absent from the durable set.
         //◆ Precondition: To form jobs require CaptureClosed with an established window set, every named window
         //◆               observed, and an established shared union.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Read with a missing Evidence prefix.
-        //◆   Warrants:   Lazy absence supplies no facts or capture standing.
-        //◆   Excludes:   A healthy empty capture.
+        //◆   Warrants:   Lazy absence supplies no facts or capture standing. It establishes no healthy empty capture.
         //◆ Scope:
-        //◆   Owns:       A one-row-page forward fold bounded by the accepted prefix's row count.
+        //◆   Covers:     A one-row-page forward fold bounded by the accepted prefix's row count.
         //◆   Excludes:   A whole-prefix page, second cache or invented quota.
         private ReconcileAnswer Classified(ExecutionBinding binding, IRecordControl control, IRecordWork work,
             RecordOpenAnswer opened, MonotonicCut cut, CancellationToken cancellation)
@@ -316,7 +315,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                             absences[absencesHeld] = row.InputAbsence;
                             absencesHeld++;
                         }
-                        //◇ Reason:
+                        //◇ JustifyNonobviousChoice:
                         //◇   Choice:     Count resource samples without retaining each row.
                         //◇   Because:    The assessor needs the accepted count, not a second materialization of the
                         //◇               series.
@@ -435,7 +434,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆ Invariant:    A named cause selects that exact command's latest revision and own session end. Without a
         //◆               named command use the admitted frontier and its matching succeeded session end.
         //◆ Scope:
-        //◆   Owns:       Record-only outcome recovery.
+        //◆   Covers:     Record-only outcome recovery.
         //◆   Excludes:   Browser replay, reissued effects or claims that media, completeness, finalization and
         //◆               publication already settled.
         private ReconcileAnswer RemainingRecovery(ExecutionBinding binding, IRecordControl control,
@@ -555,7 +554,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             //◆               eligible election. If nothing is elected, disclose a cause whose named command is absent
             //◆               from the complete prefix.
             //◆ Scope:
-            //◆   Owns:       Supplying recorded causes and their exact command facts.
+            //◆   Covers:     Supplying recorded causes and their exact command facts.
             //◆   Excludes:   Duplicating the outcome policy or letting a context-only event hide a later eligible
             //◆               cause.
             LifecycleFact elected = null;
@@ -600,7 +599,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 if (asked == null)
                     return Answer(ReconcileStatus.Unavailable, true,
                         "this execution's outcome policy proposed nothing for its accepted facts");
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Disclose an election without an accepted cause without appending takeover.
                 //◇   Because:    The takeover key and basis require an original recorded cause. Appending would invent
                 //◇               it.
@@ -612,7 +611,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             //◆   Actor:      The later writer.
             //◆   Do:         Append one new ownership-end fact carrying the elected terminal and exact original cause
             //◆               reference. Preserve the original cause payload and time.
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Use the accepted terminal as the idempotence fence.
             //◇   Because:    Record latches it with the takeover, so a landed uncertain reply converges without
             //◇               re-election or re-stamping.
@@ -649,7 +648,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 return Pending(ReconcilePending.FinalizationOwed,
                     "the recovered terminal was accepted; finalization uses the next commands fold");
             }
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       A complete fold missing the admission named by the recorded cause.
             //◆   Warrants:   That prerequisite cannot arrive in this exclusive tenure. Recovery appends no command and
             //◆               a live writer would be Busy.
@@ -728,7 +727,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆               and submit nothing against a finalized source.
         //◆ Invariant:    Logical closure admits inert Participant observations. A finalized source admits none.
         //◆ Scope:
-        //◆   Owns:       Participant identities already known by the fold.
+        //◆   Covers:     Participant identities already known by the fold.
         //◆   Excludes:   Image matching, guessed or adopted identity, in-process encoder identity, or another history
         //◆               read.
         private ReconcileAnswer Participants(ExecutionBinding binding, IRecordWork work, RecordOpenAnswer opened,
@@ -896,7 +895,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         }
 
         //◆ Scope:
-        //◆   Owns:       An inert Participant fact with exact role, PID, birth, finding time and established
+        //◆   Covers:     An inert Participant fact with exact role, PID, birth, finding time and established
         //◆               occurrence.
         //◆   Excludes:   An exit code, command, effect or closure assertion.
         private static LifecycleFact Participant(string identity, BoundaryKind boundary,
@@ -917,7 +916,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         }
 
         //◆ Scope:
-        //◆   Owns:       Own-identity facts that name eligible process subjects.
+        //◆   Covers:     Own-identity facts that name eligible process subjects.
         //◆   Excludes:   Prior exit or nonpresence observations, which are answers about a subject.
         private static bool Bearing(LifecycleFact source)
         {
@@ -929,10 +928,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 || source.Observation == BoundaryObservationKind.ProcessIdentityObserved;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An actual exit occurrence established by the host reader.
-        //◆   Warrants:   Preserve its Observed UTC interval. ClockCoordinates.Exit supplies no source tick from UTC.
-        //◆   Excludes:   An occurrence inferred from nonpresence or finding time.
+        //◆   Warrants:   Preserve its observed UTC interval. ClockCoordinates.Exit supplies no source tick from UTC.
+        //◆               Nonpresence and finding time do not establish an occurrence.
         private static ObservationTime Occurrence(ProcessStanding standing, BoundaryObservationKind kind)
         {
             if (kind != BoundaryObservationKind.ProcessExitObserved || standing.SourceTime == null) return null;
@@ -940,7 +939,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 || standing.SourceTime.UtcDisposition == Disposition.Observed ? standing.SourceTime : null;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Alive or Unknown.
         //◆   Warrants:   No exit or nonpresence is established, so append no participant finding.
         private static BoundaryObservationKind ObservedStanding(ProcessState state)
@@ -1019,12 +1018,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     ? opened.Activation.Settings.SoftFailureMaximum : 0);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Acquired Commands exclusion and an eligible original cause.
         //◆   Warrants:   Author one ownership-end fact on a stable cause-bound key, using the original known command
         //◆               and this pass's observation.
         //◆ Scope:
-        //◆   Owns:       The later writer's takeover event.
+        //◆   Covers:     The later writer's takeover event.
         //◆   Excludes:   A duplicate original event, process identity or death, fabricated exit time, native effect or
         //◆               footage trigger.
         private static LifecycleFact Takeover(ExecutionBinding binding, LifecycleFact cause,
@@ -1038,7 +1037,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
 
         //◆ Invariant:    Take coverage observation from the accepted result or its retained uncertainty. Otherwise keep
         //◆               it unestablished and diagnostics uncollected.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Do not use admission start as coverage observation.
         //◇   Because:    Admission establishes no command observation. ReviewRetrieval.CoverageOf returns null for the
         //◇               same shared assessor input.
@@ -1059,10 +1058,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆               that newer accepted prefix can seal it.
         //◆ Invariant:    Configured publication and verified local publication are separate facts. A configured failure
         //◆               changes neither local standing nor foreign content.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Participant disclosure in the answer's reason.
-        //◆   Warrants:   An observation the pass could not establish.
-        //◆   Excludes:   An election, an owed arm or an instruction to retry.
+        //◆   Warrants:   The pass could not establish the observation. This note elects no outcome, creates no owed arm
+        //◆               and gives no retry instruction.
         private ReconcileAnswer Settle(ExecutionBinding binding, IRecordControl control, IRecordWork work,
             RecordOpenAnswer opened, SourceRead sources, FoldedEvidence evidence, FoldedCommands folded,
             ObservationTime stamp, string disclosed, MonotonicCut cut, CancellationToken cancellation)
@@ -1130,7 +1129,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 if (arm != null && owed == null) owed = arm;
             }
             //◆ Scope:
-            //◆   Owns:       Qualify retained still candidates under their frozen bounds.
+            //◆   Covers:     Qualify retained still candidates under their frozen bounds.
             //◆   Excludes:   Video input decoding, which belongs to the encoder.
             for (int i = 0; !evidence.Stills.IsDefault && i < evidence.Stills.Length; i++)
             {
@@ -1148,12 +1147,13 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             //◆   Actor:      Recovery.
             //◆   Do:         Before sealing, check that the prior output is not disproved. Remove only eligible inputs.
             //◆               Keep failed removals owed while advancing other inputs.
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Unestablished prior-output verification.
-            //◆   Warrants:   The accepted completion keeps its authority.
-            //◆   Excludes:   An output change positively established by this pass.
+            //◆   Warrants:   The accepted completion keeps its authority. A change positively established by this pass
+            //◆               withdraws it.
+            //◆   LeavesOpen: Whether the accepted output still matches.
             string unreclaimed = null;
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Track accepted absences within this pass.
             //◇   Because:    The folded prefix cannot see appends made after the fold.
             Dictionary<string, bool> reclaimedThisPass = null;
@@ -1231,11 +1231,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     + " finalized on it" + (pending == null ? "" : "; " + pending));
             //◆ Invariant:    Accepted finalization irreversibly seals the Evidence extent against all later Evidence
             //◆               rows. Do not seal unfinished accepted materialization.
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       The assessor's Established.
-            //◆   Warrants:   Its own scan and probe facts were established.
-            //◆   Excludes:   An inference that all accepted materialization finished.
-            //◇ Reason:
+            //◆   Warrants:   The assessor's own scan and probe facts were established. Accepted materialization needs
+            //◆               its own check.
+            //◆   LeavesOpen: Whether all accepted materialization finished.
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Check unfinished materialization against the actual fold.
             //◇   Because:    A reason string cannot gate sealing. An already-finalized source is past this gate and its
             //◇               exact publication can still converge.
@@ -1284,7 +1285,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆   Do:         Stage exactly the qualified payloads named by the accepted Evidence prefix, with each full
         //◆               content binding and relative path. Report copied only if every payload was placed.
         //◆ Scope:
-        //◆   Owns:       Exact streaming of accepted artifacts through the file port.
+        //◆   Covers:     Exact streaming of accepted artifacts through the file port.
         //◆   Excludes:   Wildcard sweeps, unqualified frames, unnamed files, decoding, reconstructed inputs or
         //◆               rewritten paths.
         private ReconcileAnswer Payloads(ActivationSnapshot activation, FoldedEvidence evidence, StorageRoot stage,
@@ -1320,10 +1321,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                         ? ReconcileStatus.Expired : ReconcileStatus.Cancelled, true,
                         "this execution's retained payload was not copied into its own stage: the cut ended"
                             + " first");
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       AlreadyPresent while staging a payload.
-                //◆   Warrants:   The occupied name was neither replaced nor verified.
-                //◆   Excludes:   Treating that payload as published or verified against the accepted binding.
+                //◆   Warrants:   The occupied name was neither replaced nor verified. It establishes no publication.
+                //◆   LeavesOpen: Whether its bytes match the accepted binding.
                 //◆ Duty:
                 //◆   Actor:      Recovery.
                 //◆   Do:         Release this execution's own unverified stage before a retry.
@@ -1338,7 +1339,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆               Commands and Evidence prefixes, finalization bound to that extent, and every named payload's
         //◆               accepted bytes.
         //◆ Scope:
-        //◆   Owns:       Read-only verification of an existing configured publication.
+        //◆   Covers:     Read-only verification of an existing configured publication.
         //◆   Excludes:   Creating, writing, enumerating, removing, repairing or filling in the namespace.
         private bool Namespaced(ExecutionBinding binding, ActivationSnapshot activation, SourceRead sources,
             FoldedEvidence evidence, RecordPrefix finalCommands, out string unmatched, MonotonicCut cut,
@@ -1361,13 +1362,13 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 unmatched = "the pair standing there carries no finalization of this exact evidence extent";
                 return false;
             }
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       An empty established artifact set.
             //◆   Warrants:   The pair has no named payloads to verify.
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Unread artifact membership.
-            //◆   Warrants:   Configured verification remains unestablished.
-            //◆   Excludes:   Using an earlier local Verified fact as evidence of the unread set.
+            //◆   Warrants:   Configured verification stays unestablished. Earlier local verification cannot establish
+            //◆               the unread set.
             if (evidence.Artifacts.IsDefault)
             {
                 unmatched = "its own retained artifact membership was not read, so what that namespace must"
@@ -1400,7 +1401,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆   Do:         Complete the recording's logical closure on the exact accepted terminal basis before
         //◆               finalizing.
         //◆ Scope:
-        //◆   Owns:       A recovery-authored recording closure.
+        //◆   Covers:     A recovery-authored recording closure.
         //◆   Excludes:   Physical stream release, a normal live end, a process death or an invented exit instant.
         private ReconcileAnswer Closed(ExecutionBinding binding, IRecordControl control, IRecordWork work,
             FoldedCommands folded, TerminalBasis basis, ObservationTime stamp, MonotonicCut cut,
@@ -1409,7 +1410,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             //◆ Invariant:    An accepted closure is reused verbatim from the folded Commands prefix, including its
             //◆               writer, basis and observation.
             if (folded.RecordingClosed != null) return null;
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Keep the original closure observation through same-tenure retries.
             //◇   Because:    A new timestamp under the same stable key would conflict with the payload that may already
             //◇               have landed.
@@ -1426,10 +1427,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆ Duty:
         //◆   Actor:      Recovery.
         //◆   Do:         Verify the exact stable pair in its own stage before optional configured publication.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Local Verified.
-        //◆   Warrants:   This pass checked the staged prefix pair against the exact requested pair.
-        //◆   Excludes:   Configured verification or treating AlreadyPresent as publication.
+        //◆   Warrants:   This pass checked the staged prefix pair against the exact request. AlreadyPresent itself
+        //◆               establishes no publication.
+        //◆   LeavesOpen: Whether the configured publication verifies.
         private ReconcileAnswer Published(ExecutionBinding binding, IRecordWork work,
             ActivationSnapshot activation, SourceRead sources, FoldedCommands folded, FoldedEvidence evidence,
             RecordPrefix finalCommands, ObservationTime stamp, string owed, MonotonicCut cut,
@@ -1449,7 +1451,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 return Answer(ReconcileStatus.Settled, true,
                     "this execution's facts are reconciled, finalized and published"
                         + (owed == null ? "" : ", with one arm still owed: " + owed));
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Verify the existing configured publication before rebuilding a stage.
             //◇   Because:    A rename with a lost reply may already have published it and consumed the stage.
             string unmatched;
@@ -1458,10 +1460,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 return Sealed(binding, work, activation, sources, finalCommands, stage, stamp, owed,
                     "this execution's own finalized pair and every retained payload it names already stand in"
                         + " its configured namespace", cut, cancellation);
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       A durable local Verified fact.
             //◆   Warrants:   The pair was verified in an earlier pass.
-            //◆   Excludes:   Proof that its transient stage is still present.
+            //◆   LeavesOpen: Whether its transient stage still exists.
             bool stood = folded.LocalPublication != null
                 && folded.LocalPublication.Standing == PublicationStanding.Verified;
             if (!stood)
@@ -1676,7 +1678,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆               is owed.
         //◆ Invariant:    The attempt key comes from this worker's PID and start time, with scratch chosen in the owned
         //◆               file namespace. It is not an earlier worker's attempt.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Disclose deferral without appending progress.
         //◇   Because:    Repeating a nonterminal observation could add a new payload-keyed row on every pass. The
         //◇               worker's identity is already durable before media work.
@@ -1752,12 +1754,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             }
             if (encoded.Status != VideoProcessingStatus.Verified)
             {
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Pending with AttemptEnded, without an unacknowledged terminal payload.
-                //◆   Warrants:   This attempt's own session and scratch custody have ended. On this same pass,
-                //◆               another job of this execution can use the freed slot. The original job stays Pending.
-                //◆   Excludes:   A terminal job verdict or release on Busy, uncertain removal, a cut end or another
-                //◆               pending reason.
+                //◆   Warrants:   This attempt's session and scratch custody ended. Another job of the execution can use
+                //◆               the slot on this pass. This job stays Pending. Busy, uncertain removal, cut end and
+                //◆               other pending reasons do not release it.
                 //◆ Invariant:    An exact retained terminal payload outranks release. The slot must preserve the
                 //◆               artifact and completion until their retry settles.
                 if (encoded.Status == VideoProcessingStatus.Pending
@@ -1895,7 +1896,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆               qualified artifact or a typed refusal gap. Leave an unavailable or changed candidate for a
         //◆               later pass.
         //◆ Scope:
-        //◆   Owns:       Still qualification through the received port.
+        //◆   Covers:     Still qualification through the received port.
         //◆   Excludes:   Process-shutdown retirement of the qualifier.
         private ReconcileAnswer Qualified(ExecutionBinding binding, IRecordWork work,
             ActivationSnapshot activation, FoldedEvidence evidence, StillFact still, ObservationTime stamp,
@@ -1953,10 +1954,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 appended = true;
                 return null;
             }
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       A Changed qualification answer.
-            //◆   Warrants:   The read did not establish stable exact bytes, so the candidate remains retryable.
-            //◆   Excludes:   A representation defect or an authorized gap append.
+            //◆   Warrants:   Stable exact bytes were unestablished and the candidate stays retryable. Changed does not
+            //◆               establish a representation defect or authorize a gap append.
             if (result.Status != QualificationStatus.Refused
                 || result.Refusal == QualificationRefusal.Changed)
             {
@@ -1978,9 +1979,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆ Invariant:    Accepted media is terminal only at Completed or Irrecoverable for a job, or at a qualified
         //◆               artifact or recorded gap for a still. A terminal deficit is settled evidence, but unstarted,
         //◆               deferred, acting or unestablished work blocks the seal.
-        //◆ Scope:
-        //◆   Owns:       The gate uses this pass's folded facts.
-        //◆   Excludes:   The prose owed reason is disclosure only.
+        //◆ Invariant:    The gate uses this pass's folded facts. Reason text supplies no authority.
         private bool Unfinished(ExecutionBinding binding, FoldedEvidence evidence, ImmutableArray<VideoJob> jobs,
             out string materializing)
         {
@@ -2023,12 +2022,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
 
         private const string StillGap = "recovered-still-";
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Verified output with a mismatched binding, or an Irrecoverable verification of the exact
         //◆               published output.
-        //◆   Warrants:   The accepted completion no longer authorizes removal.
-        //◆   Excludes:   Withdrawing that authority on an absent, pending, busy, unavailable or otherwise unestablished
-        //◆               answer.
+        //◆   Warrants:   The accepted completion no longer authorizes removal. Absent, Pending, Busy, Unavailable and
+        //◆               other unestablished answers leave that authority intact.
         //◆ Invariant:    At most one verification per pass for a job with an eligible removal. The observation is not
         //◆               cached across passes.
         private bool Disproved(ExecutionBinding binding, ActivationSnapshot activation, FoldedEvidence evidence,
@@ -2092,7 +2090,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return ArtifactOf(evidence, artifactId) != null;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Reuse the exact accepted artifact from the prefix.
         //◇   Because:    Its recorded observation supplies authority after restart without authoring it again.
         private static QualifiedArtifact ArtifactOf(FoldedEvidence evidence, string artifactId)
@@ -2127,10 +2125,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return false;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       No observed process identity for this worker.
-        //◆   Warrants:   The identity stays absent.
-        //◆   Excludes:   Guessing, matching by name or adopting another process.
+        //◆   Warrants:   The identity stays absent. Do not guess, match by name or adopt another process.
         private ProcessRef Worker(ExecutionBinding binding)
         {
             OwnedMembers members = _processRead.ReadMembers(new OwnedScope(binding.ExecutionId,
@@ -2230,7 +2227,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         }
 
         //◆ Scope:
-        //◆   Owns:       All Missing gap extents with established BrowserFrames origin in this Evidence prefix.
+        //◆   Covers:     All Missing gap extents with established BrowserFrames origin in this Evidence prefix.
         //◆   Excludes:   Filtering by this job's windows, which belongs to encoder disclosure. Other origins or kinds
         //◆               stay with assessment.
         private static ImmutableArray<MissingExtent> LossesOf(FoldedEvidence evidence)
@@ -2304,7 +2301,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 && string.Equals(copied.ChainDigest, asked.ChainDigest, StringComparison.Ordinal);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Committed or exact Existing from the append.
         //◆   Warrants:   The record accepted the fact. Retry need not append it again.
         private ReconcileAnswer Append(FactWriteAnswer appended, string what)
@@ -2318,7 +2315,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return null;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Pending with an exact named obligation.
         //◆   Warrants:   The course is retained and any remaining native custody is disclosed.
         private static ReconcileAnswer Pending(ReconcilePending owed, string reason)
@@ -2327,11 +2324,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 ImmutableArray.Create(owed, ReconcilePending.NativeCustodyOwed), true, reason);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Unavailable with a named owed obligation.
-        //◆   Warrants:   This pass cannot advance the obligation without an external fact or input holder. The retained
-        //◆               course and owed custody still stand.
-        //◆   Excludes:   A permanent terminal answer or a classification from reason text alone.
+        //◆   Warrants:   This pass cannot advance without an external fact or input holder. The course and owed custody
+        //◆               remain retained. Reason text establishes neither a permanent terminal answer nor a
+        //◆               classification.
         private static ReconcileAnswer Blocked(ReconcilePending owed, string reason)
         {
             return new ReconcileAnswer(ReconcileStatus.Unavailable,
@@ -2351,7 +2348,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return reading == null ? null : reading.Observed;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Write the declared media status names explicitly.
         //◇   Because:    This component profile does not format enums generically; reasons must keep the surface's
         //◇               named standing.
@@ -2377,10 +2374,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             if (reason == VideoPendingReason.IoFailure) return "Pending after an input or output failure";
             if (reason == VideoPendingReason.NativeTail) return "Pending on its own retained native tail";
             if (reason == VideoPendingReason.Unknown) return "Pending for an unestablished reason";
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       AttemptEnded.
-            //◆   Warrants:   This attempt no longer acts and the job remains Pending.
-            //◆   Excludes:   A terminal outcome for the job.
+            //◆   Warrants:   This attempt no longer acts. The job stays Pending and has no terminal outcome from this
+            //◆               answer.
             if (reason == VideoPendingReason.AttemptEnded)
                 return "Pending with this attempt's own session ended and nothing of it retained";
             return "Pending";
@@ -2442,7 +2439,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return at < 0 ? null : latest[at];
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The greatest admitted sequence in the accepted prefix.
         //◆   Warrants:   Use that exact command's latest state. Null after a complete fold means no admitted command.
         private static OutcomeCommand FinalAdmitted(CommandReference[] references, OutcomeCommand[] latest,
@@ -2552,19 +2549,19 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆   When:       A dependent media owner reports Failed.
         //◆   Actor:      Recovery retirement.
         //◆   Do:         Withhold cleanup and still ask each retained record course to close.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Pending with NativeCustodyOwed.
         //◆   Warrants:   At least one dependent owner, cursor or retained course still owes an observed close. Cut
         //◆               lapse or withdrawal cannot make it settled.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Unavailable with CleanupOwed.
-        //◆   Warrants:   Record custody closed but cleanup was withheld because this process cannot establish it.
-        //◆   Excludes:   Live native custody or a promise a later retirement here will clear it.
-        //◆ Meaning:
+        //◆   Warrants:   Record custody closed. This process could not establish cleanup and withheld it.
+        //◆   LeavesOpen: Whether a later owner can establish cleanup.
+        //◆ BoundInference:
         //◆   From:       Settled.
-        //◆   Warrants:   The dependent owners retired and no retained course, owed cursor or held media attempt
+        //◆   Warrants:   Both dependent owners retired and no retained course, owed cursor or held media attempt
         //◆               remains.
-        //◆   Excludes:   Retirement of unrelated native owners of the host.
+        //◆   LeavesOpen: Whether unrelated native owners of the host retired.
         //◆ Invariant:    Request owned close even after the caller cut ends, passing the original cut to bound each
         //◆               wait. An unfinished cursor close keeps its course retained.
         public ReconcileAnswer Retire(MonotonicCut cut, CancellationToken cancellation)
@@ -2573,7 +2570,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             ImmutableArray<ExecutionBinding> retained = _custody.ReadBindings();
             bool owed = false;
             bool mediaFailed = false;
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Ask the encoder to retire before course close.
             //◇   Because:    Its native work still owns input reads and output writes. Job passes do not retire the
             //◇               global owner.
@@ -2629,22 +2626,22 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         }
 
         //◆ Scope:
-        //◆   Owns:       One extra forward Evidence walk in retirement to build and pass the exact promised frame set.
+        //◆   Covers:     One extra forward Evidence walk in retirement to build and pass the exact promised frame set.
         //◆               Drop the set after use.
         //◆   Excludes:   A catalog, retained membership, or deleting the execution folder. The cleanup port owns
         //◆               individual deletions.
         //◆ Precondition: Both media owners retired; reserve this course with no pass, cursor or media attempt acting;
         //◆               require its accepted activation and usable frozen frame bound, an established Evidence source,
         //◆               accepted fold end and observed capture closure.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A prerequisite that may still be established.
         //◆   Warrants:   Keep cleanup Owed and retry. Examples are an owed cursor close, busy source, expired cut,
         //◆               active course or unfinished walk with no established unsafe standing.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A permanently unestablished prerequisite for this owner's opened course.
         //◆   Warrants:   Withhold deletion and disclose CleanupOwed, allowing the course itself to close. This includes
         //◆               unsafe accepted source or membership and an absent activation or usable frame bound.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       No cleanup duty for this process.
         //◆   Warrants:   Close without a sweep or debt. This includes an unopened course, established Absent or
         //◆               NoActivation, Read with explicitly missing Evidence, or accepted end without CaptureClosed.
@@ -2656,7 +2653,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             IRecordCommands commands;
             IRecordWork work;
             if (!_custody.TryRead(binding, out control, out commands, out work)) return false;
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Reserve the course's cleanup slot even after closing admission.
             //◇   Because:    Closed admission does not join a pass already acting.
             if (_custody.CleanupIsWithheld(binding, control, false)) return true;
@@ -2664,18 +2661,18 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             try
             {
                 RecordOpenAnswer opened;
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       No accepted open for this course.
                 //◆   Warrants:   This process owns no activation, media or frame cleanup for it. Its Close can proceed
                 //◆               without cleanup debt.
                 if (!_custody.TryReadAcceptedOpen(binding, control, out opened))
                     return true;
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Opened without an established activation.
                 //◆   Warrants:   The exclusive owner owes cleanup, but cannot establish its frame bound or cleanup
                 //◆               subject. Withhold removal and let the course close.
-                //◇ Assumption:
-                //◇   Source:     The real Record open scans Commands before reporting the activation.
+                //◇ CiteReliedOnFact:
+                //◇   Source:     ExecutionFactRecord.Open and its accepted Commands scan.
                 //◇   Fact:       It can open an accepted course with no activation row. The local course double
                 //◇               supplies an activation on Opened, so this arm is not exercised there.
                 if (opened.Activation == null)
@@ -2706,7 +2703,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     prefix = _custody.KeepCleanupPrefix(binding, control, sources.Evidence);
                     if (prefix == null) return false;
                 }
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Bound promised membership by the immutable activation's frozen frame maximum.
                 //◇   Because:    A single window may name many frames, so row count is not a safe membership bound.
                 //◇               With no usable frozen bound, disclose withheld cleanup and close the course.
@@ -2875,9 +2872,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         }
 
         //◆ Scope:
-        //◆   Owns:       This pass's exact folded Evidence facts, counts and closure as one consistent input.
+        //◆   Covers:     This pass's exact folded Evidence facts, counts and closure as one consistent input.
         //◆   Excludes:   A retained index, second fold or cross-pass cache.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       CaptureClosed on the fold.
         //◆   Warrants:   Null means no Evidence prefix was established. False means accepted end with no closure.
         private sealed class FoldedEvidence

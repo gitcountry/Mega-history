@@ -88,7 +88,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return ticket;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Read wake and attempt counters before the ledger and cut.
         //◇   Because:    A completed attempt between the observation and wait must not be lost.
         public void AwaitSettled(OwnedScope scope, long ticket, MonotonicCut cut, CancellationToken cancellation)

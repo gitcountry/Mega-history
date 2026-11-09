@@ -14,16 +14,15 @@ using Xunit;
 namespace Mega.Tests.CooperationGuarantees
 {
     //◆ Scope:
-    //◆   Owns:       Exercises real Capture, frame pool, resource-series state and window rules, with real Record and
-    //◆               Review.
-    //◆   Excludes:   Controls external frame, host, process and framing ports. No native browser, resource measurement
-    //◆               or qualified media is claimed.
+    //◆   Covers:     Real Capture, frame pool, resource-series state, window rules, Record and Review, with
+    //◆               controlled external frame, host, process and framing ports.
+    //◆   Excludes:   A native browser, native resource measurements and qualified media.
     public sealed class GlobalCaptureRecordsCooperationTest
     {
         [Fact]
         public void RecordExecutionBoundary_ThroughTheActualCaptureBoxPersistsAndIsRetainedByReview()
         {
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       A window naming the same recorded global cause.
             //◆   Warrants:   The cause and window count once, pending video work.
             CoverageItem matched = RunScenario("global-capture-matched", "lc-global-coop-matched",
@@ -34,7 +33,7 @@ namespace Mega.Tests.CooperationGuarantees
             Assert.Equal(1, matched.Pending);
             Assert.Equal(CoverageStanding.Pending, matched.Standing);
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       A window naming a different cause.
             //◆   Warrants:   The original cause stays missing and the other window counts separately.
             CoverageItem foreign = RunScenario("global-capture-foreign", "lc-global-coop-recorded",
@@ -46,10 +45,10 @@ namespace Mega.Tests.CooperationGuarantees
             Assert.Equal(CoverageStanding.Missing, foreign.Standing);
             Assert.Equal(EvidenceCompleteness.Degraded, foreignOverall);
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Matched and mismatched references reread through public Review.
             //◆   Warrants:   The expected count changes from one to two and the missing count from zero to one.
-            //◆   Excludes:   A qualified-media verdict needs a separate completed-job witness.
+            //◆   LeavesOpen: Whether a completed job produced qualified media.
             Assert.NotEqual(matched.Expected, foreign.Expected);
             Assert.NotEqual(matched.Missing, foreign.Missing);
         }

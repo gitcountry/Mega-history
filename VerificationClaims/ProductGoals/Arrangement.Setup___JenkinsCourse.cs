@@ -62,7 +62,7 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Resolve all three deployment profiles from the declared hash-verified stage.
     //◇   Because:    Developer build or package-cache defaults would not exercise the actual Jenkins stage.
     internal sealed class JenkinsCourseStage
@@ -114,7 +114,7 @@ namespace Mega.Tests.ProductGoals
     }
 
     //◆ Scope:
-    //◆   Owns:       One loopback target for T10 with actual 200/500 and the same unrelated console 500 control.
+    //◆   Covers:     One loopback target for T10 with actual 200/500 and the same unrelated console 500 control.
     //◆   Excludes:   Routing or a shared listener pool.
     internal sealed class JenkinsCourseHttpProbe : IDisposable
     {
@@ -174,7 +174,7 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Append one occurrence's lifecycle and rows to its assigned runner and retain every answer index.
     //◇   Because:    The Fact observes the declared per-runner sequence without recomputing offsets.
     internal sealed class JenkinsCourseScript
@@ -243,7 +243,7 @@ namespace Mega.Tests.ProductGoals
     {
 
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Check exit 2 and silent output before decoding JSON.
         //◇   Because:    An entry refusal must retain its own classification, raw output and Job receipt.
         private static void RequireReviewSuccess(CommandRun run, string what)
@@ -252,7 +252,7 @@ namespace Mega.Tests.ProductGoals
             if (!run.Launch.RootExitEstablished || run.Launch.ExitCode != 0) throw new InvalidOperationException(what + " refused: " + run.Describe());
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Find the activation by execution and follow all Locate cursors.
         //◇   Because:    ExecutionIdentity omits activation. Status Page can have more results and a second exact match
         //◇               must fail as ambiguity.
@@ -339,7 +339,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       Read the one exact public Overview for this binding.
+        //◆   Covers:     Read the one exact public Overview for this binding.
         //◆   Excludes:   Promoting a real pending or partial observation to Published or equating it with process
         //◆               success.
         internal static JsonElement Overview(StockRunnerCase runnerCase, string executionId, string activationId, string readsFolder, List<JenkinsCourseRead> reads)
@@ -417,7 +417,7 @@ namespace Mega.Tests.ProductGoals
                 binding.GetProperty("executionId").GetString(), binding.GetProperty("activationId").GetString());
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The public Jenkins evidence text representation.
         //◇   Fact:       Decode a plain string or a utf16le-base64 tagged value to the exact original text.
         internal static string DecodeText(JsonElement value)
