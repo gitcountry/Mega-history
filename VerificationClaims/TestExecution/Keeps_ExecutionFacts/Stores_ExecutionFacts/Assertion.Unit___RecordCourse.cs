@@ -3599,6 +3599,111 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         //◆ Scope:
+        //◆   Owns:       Refuse a staged pair whose two prefixes carry identical execution and activation strings but
+        //◆               two different original roots, before any stage file or folder exists, while each origin's
+        //◆               own pair still copies and rebinds through ordinary ReadSources.
+        //◆   Excludes:   Payload membership and the caller's own stage removal.
+        [Fact]
+        public void CopyStablePrefixes_RefusesAPairFromTwoOriginsBeforeStagingAndStillCopiesEachOriginsOwnPair()
+        {
+            using (var arrangement = new RecordCourseArrangement("source-copy-two-origins"))
+            {
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
+                    out IRecordWork work, out IRecordRead read);
+                Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                commands.Activate(arrangement.Activation("meaning-AS"), arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, commands.Admit(arrangement.Admission("adm-140", 1L, "#user"),
+                    arrangement.Cut(), CancellationToken.None).Write.Status);
+                Assert.Equal(FactWriteStatus.Committed, capture.RecordSample(arrangement.Sample("tick-AS", 41.5),
+                    arrangement.Cut(), CancellationToken.None).Status);
+                control.Close(arrangement.Cut(), CancellationToken.None);
+                SourceRead first = read.ReadSources(arrangement.Root, arrangement.Binding, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, first.Status);
+                Assert.NotNull(first.Evidence);
+
+                //◆ Invariant:    The second origin is a real Record written by its own course at its own physical
+                //◆               root under the identical execution and activation text, so only the persisted
+                //◆               original root separates the two authentic pairs. Its rows are its own; the
+                //◆               fixture's activation snapshot belongs to the first origin and is not written here.
+                StorageRoot secondRoot = arrangement.StageRoot("origin-second");
+                var secondBinding = new ExecutionBinding(secondRoot, arrangement.ExecutionId,
+                    arrangement.Binding.ActivationId);
+                arrangement.Course(out IRecordControl secondControl, out IRecordCommands secondCommands,
+                    out IRecordCapture secondCapture, out IRecordWork secondWork, out IRecordRead secondRead);
+                Assert.Equal(RecordOpenStatus.Opened, secondControl.Open(secondBinding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                Assert.Equal(FactWriteStatus.Committed, secondCommands.Admit(
+                    arrangement.Admission("adm-141", 1L, "#elsewhere"), arrangement.Cut(), CancellationToken.None)
+                    .Write.Status);
+                Assert.Equal(FactWriteStatus.Committed, secondCapture.RecordSample(arrangement.Sample("tick-AT",
+                    42.5), arrangement.Cut(), CancellationToken.None).Status);
+                secondControl.Close(arrangement.Cut(), CancellationToken.None);
+                SourceRead second = secondRead.ReadSources(secondRoot, secondBinding, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, second.Status);
+                Assert.NotNull(second.Evidence);
+
+                //◆ Invariant:    Both authenticated pairs are genuine and distinct: equal identity text, unequal
+                //◆               original roots and unequal stream identities.
+                Assert.Equal(first.Commands.Binding.ExecutionId, second.Commands.Binding.ExecutionId);
+                Assert.Equal(first.Commands.Binding.ActivationId, second.Evidence.Binding.ActivationId);
+                Assert.NotEqual(first.Commands.Binding.Root.Identity, second.Evidence.Binding.Root.Identity);
+                Assert.NotEqual(first.Evidence.SourceId, second.Evidence.SourceId);
+                Assert.NotEqual(first.Commands.SourceId, second.Commands.SourceId);
+
+                StorageRoot crossed = arrangement.StageRoot("crossed-origins");
+                SourceRead refused = work.CopyStablePrefixes(first.Commands, second.Evidence, crossed,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Refused, refused.Status);
+                Assert.Equal(RecordFault.Invalid, refused.Fault);
+                Assert.Null(refused.Commands);
+                Assert.Null(refused.Evidence);
+                //◆ Invariant:    Refusal precedes every stage effect, so the stage folder the copy would have
+                //◆               created does not exist.
+                Assert.False(Directory.Exists(crossed.Identity),
+                    "the refused cross-origin pair still reached the stage: " + crossed.Identity);
+
+                StorageRoot reversed = arrangement.StageRoot("crossed-reversed");
+                SourceRead refusedReverse = secondWork.CopyStablePrefixes(second.Commands, first.Evidence, reversed,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Refused, refusedReverse.Status);
+                Assert.Equal(RecordFault.Invalid, refusedReverse.Fault);
+                Assert.False(Directory.Exists(reversed.Identity),
+                    "the refused reversed pair still reached the stage: " + reversed.Identity);
+
+                //◆ Invariant:    One origin's own pair stages and then rebinds together under that single original
+                //◆               binding at the stage, which is what the cross-origin pair could never do.
+                StorageRoot stage = arrangement.StageRoot("one-origin");
+                SourceRead copied = work.CopyStablePrefixes(first.Commands, first.Evidence, stage,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, copied.Status);
+                Assert.Equal(RecordFault.None, copied.Fault);
+                SourceRead staged = read.ReadSources(stage, arrangement.Binding, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, staged.Status);
+                Assert.Equal(RecordFault.None, staged.Fault);
+                Assert.Equal(first.Commands.ChainDigest, staged.Commands.ChainDigest);
+                Assert.Equal(first.Commands.End, staged.Commands.End);
+                Assert.Equal(first.Evidence.ChainDigest, staged.Evidence.ChainDigest);
+                Assert.Equal(first.Evidence.End, staged.Evidence.End);
+
+                StorageRoot secondStage = arrangement.StageRoot("origin-second-copy");
+                SourceRead secondCopied = secondWork.CopyStablePrefixes(second.Commands, second.Evidence,
+                    secondStage, arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, secondCopied.Status);
+                Assert.Equal(RecordFault.None, secondCopied.Fault);
+                SourceRead secondStaged = secondRead.ReadSources(secondStage, secondBinding, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, secondStaged.Status);
+                Assert.Equal(second.Commands.ChainDigest, secondStaged.Commands.ChainDigest);
+                Assert.Equal(second.Evidence.ChainDigest, secondStaged.Evidence.ChainDigest);
+                Assert.Equal(second.Evidence.End, secondStaged.Evidence.End);
+            }
+        }
+
+        //◆ Scope:
         //◆   Owns:       Call Close from the instrumented copy append and check the held slots leave another
         //◆               execution's work independent.
         //◆   Excludes:   A kernel-held copy.

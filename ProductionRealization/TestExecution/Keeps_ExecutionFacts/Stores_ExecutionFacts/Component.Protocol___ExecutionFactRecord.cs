@@ -923,8 +923,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             finally { _state.EndOperation(RecordStream.Commands); }
         }
 
-        //◆ Precondition: Commands and optional Evidence must belong to one accepted original binding. The caller names
-        //◆               a stage distinct from the origin.
+        //◆ Precondition: Commands and optional Evidence must belong to one accepted original binding, compared as the
+        //◆               reader binds a head: origin root and activation exactly, execution with ASCII case aliasing.
+        //◆               Equal identity strings under two different origins are two bindings, not one. The caller
+        //◆               names a stage distinct from the origin.
         private static bool Stageable(RecordPrefix commands, RecordPrefix evidence, StorageRoot stage)
         {
             if (stage == null || string.IsNullOrEmpty(stage.Identity)) return false;
@@ -935,6 +937,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 StringComparison.OrdinalIgnoreCase)) return false;
             if (evidence == null) return true;
             return evidence.Stream == RecordStream.Evidence && evidence.Binding != null
+                && evidence.Binding.Root != null
+                && string.Equals(evidence.Binding.Root.Identity, commands.Binding.Root.Identity)
                 && string.Equals(evidence.Binding.ExecutionId, commands.Binding.ExecutionId,
                     StringComparison.OrdinalIgnoreCase)
                 && string.Equals(evidence.Binding.ActivationId, commands.Binding.ActivationId);
