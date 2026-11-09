@@ -297,6 +297,7 @@ namespace Mega.Tests.ProductGoals
                 //◇   Because:    The original-deadline and loss-rearmed exit windows become disjoint. The pinned host
                 //◇               exit, not the wait itself, is the witness.
                 StockRunnerCase.Step("pause", "12000"),
+                StockRunnerCase.Step("observe-clock", "killing-runner"),
                 StockRunnerCase.Step("kill-runner"),
                 StockRunnerCase.Step("observe-clock", "runner-dead"),
                 StockRunnerCase.Step("await-host-exit", runnerCase.RuntimeImage, "45000"),
@@ -328,15 +329,15 @@ namespace Mega.Tests.ProductGoals
             DriverClockReading activatingAt = DriverClockObservation.Read(run.Report, "activating");
             DriverClockReading activatedAt = DriverClockObservation.Read(run.Report, "activated");
             DriverClockReading pinnedAt = DriverClockObservation.Read(run.Report, "pinned");
+            DriverClockReading killingAt = DriverClockObservation.Read(run.Report, "killing-runner");
             DriverClockReading runnerDeadAt = DriverClockObservation.Read(run.Report, "runner-dead");
             DriverClockReading hostSettledAt = DriverClockObservation.Read(run.Report, "host-settled");
             double activationSpan = DriverClockObservation.MillisecondsBetween(activatingAt, activatedAt);
             double toPinned = DriverClockObservation.MillisecondsBetween(activatedAt, pinnedAt);
+            double toKillRequest = DriverClockObservation.MillisecondsBetween(activatedAt, killingAt);
             double toRunnerDead = DriverClockObservation.MillisecondsBetween(activatedAt, runnerDeadAt);
             double toHostSettled = DriverClockObservation.MillisecondsBetween(activatedAt, hostSettledAt);
 
-            Assert.True(activationSpan <= 2000, "the activation spanned " + activationSpan
-                + " ms, too wide to bound its own deadline tightly: " + run.Describe());
             double deadlineFloor = 20000 - activationSpan;
 
             Assert.True(toPinned < deadlineFloor, "the host was pinned " + toPinned + " ms after activation: " + run.Describe());
@@ -351,16 +352,14 @@ namespace Mega.Tests.ProductGoals
             Assert.Null(hostExit[5]);
 
             //◇ JustifyNonobviousChoice:
-            //◇   Choice:     Require observed host exit inside the original deadline bracket and before a loss-rearmed
-            //◇               deadline could expire.
-            //◇   Because:    It excludes a restart of the execution timer at runner death.
+            //◇   Choice:     Bound host settlement with the activation bracket and the mark before requesting death.
+            //◇   Because:    The post-kill mark can lag the actual loss. The durable Deadline below proves the cause.
             Assert.True(toHostSettled >= deadlineFloor,
                 "the host ended " + toHostSettled + " ms after activation, before its own deadline could arrive at "
-                    + deadlineFloor + " ms, so with the loss at " + toRunnerDead
-                    + " ms that end can only be loss-driven: " + run.Describe());
-            Assert.True(toHostSettled < toRunnerDead + 20000,
+                    + deadlineFloor + " ms: " + run.Describe());
+            Assert.True(toHostSettled < toKillRequest + 20000,
                 "the host ended " + toHostSettled + " ms after activation, no earlier than a deadline re-armed at "
-                    + "the loss at " + toRunnerDead + " ms would allow: " + run.Describe());
+                    + "the first possible loss at " + toKillRequest + " ms would allow: " + run.Describe());
 
             Assert.True(run.Drained, run.Describe());
             string execution = run.Answers[2];
@@ -386,6 +385,9 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(run.RunnerCreatedTicks, exitedRunner.GetProperty("startTime").GetDateTimeOffset().UtcTicks);
                 JsonElement deadline = OnlyLifecycle(rows.Timeline, "Deadline", null, null);
                 Assert.True(ObservedUtcAfter(disconnect) < ObservedUtcBefore(deadline), disconnect.GetRawText());
+                var hostCreatedUtc = new DateTimeOffset(host.CreatedTicks, TimeSpan.Zero);
+                Assert.True(ObservedUtcBefore(deadline) >= hostCreatedUtc.AddSeconds(20), deadline.GetRawText());
+                Assert.True(ObservedUtcAfter(deadline) < exitUtc.AddSeconds(20), deadline.GetRawText());
                 JsonElement source = exit.GetProperty("source");
                 Assert.False(source.GetProperty("sourceKnown").GetBoolean());
                 Assert.Equal("Observed", source.GetProperty("utcDisposition").GetString());
