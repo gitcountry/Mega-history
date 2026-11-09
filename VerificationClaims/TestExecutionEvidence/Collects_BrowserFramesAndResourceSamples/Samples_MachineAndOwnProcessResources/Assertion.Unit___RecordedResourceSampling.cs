@@ -577,6 +577,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     Assert.Equal(1, owned.Source.ClockReads);
                     Assert.Equal(0, owned.Source.Requests);
                     Assert.Equal(0, owned.Admission.Offers);
+                    owned.Clock.Advance(Second);
                     Assert.Equal(CaptureStanding.StopRequested, owned.Series.Stop(cutoff).Standing);
                     whileHeld = owned.Series.Retire(owned.Cut(TimeSpan.Zero), CancellationToken.None);
                     Assert.True(owned.Source.ReadingHeld);

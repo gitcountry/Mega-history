@@ -67,7 +67,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         private bool _started;
         private bool _stopped;
         private bool _retired;
-        //◆ Invariant:    Closure is accounted once. Wall time after it cannot add missed intervals.
+        //◆ Invariant:    The first valid closure fixes the last due tick. Its missed intervals are accounted once.
+        private long? _closureThrough;
         private bool _accounted;
 
         internal ResourceSampling(IHostObservation observation, IOwnedProcessRead own, TimeProvider time)
@@ -329,6 +330,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
                 if (accepted)
                 {
                     if (_pendingMachine != null) _previous = _pendingMachine;
+                    ClaimThrough(_pendingTick);
                     ReleaseOwnedTickLocked();
                 }
             }
@@ -589,10 +591,13 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         //◆               outside the lock before that claim. A racing loser does not merge its stamp.
         private void AccountClosure()
         {
-            long target = CappedDueTick();
+            long measuredThrough = CappedDueTick();
+            long target;
             lock (_custody)
             {
                 if (!_started || _accounted || _seriesUnavailable) return;
+                if (!_closureThrough.HasValue) _closureThrough = measuredThrough;
+                target = _closureThrough.Value;
                 if (ClosureChargeLocked(target) == 0)
                 {
                     _accounted = true;
