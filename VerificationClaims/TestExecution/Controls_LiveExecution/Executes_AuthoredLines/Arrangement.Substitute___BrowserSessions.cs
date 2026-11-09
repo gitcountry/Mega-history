@@ -9,10 +9,10 @@ using Mega.TestExecution.Controls_OwnedProcesses;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Scripted establishment and ending.
     //◆   Warrants:   Requests to this session substitute. Unexpected retirement throws.
-    //◆   Excludes:   Provider effects, issuance or an actual browser process.
+    //◆   LeavesOpen: Provider effects, issuance or an actual browser process.
     internal sealed class ScriptedBrowserSessions : IBrowserSessions
     {
         private readonly List<EstablishSessionRequest> _establishments = new List<EstablishSessionRequest>();
@@ -72,7 +72,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         }
 
         //◆ Scope:
-        //◆   Owns:       Refuses unexpected diagnostics reads by the line owner.
+        //◆   Covers:     Refuses unexpected diagnostics reads by the line owner.
         //◆   Excludes:   The lifecycle's separate asynchronous diagnostics course.
         public SessionDiagnosticsReading ReadSessionDiagnostics(ReadSessionDiagnosticsRequest request, CancellationToken cancellation)
         {

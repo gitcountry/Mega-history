@@ -11,11 +11,11 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Conducts_CaptureLifecycle
 {
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Scripted extents and retained calls.
     //◆   Warrants:   The case can distinguish a no-footage boundary that skips the bounds rule from one that invokes
     //◆               it.
-    //◆   Excludes:   Lead-in arithmetic, clamping, overlap union or recovery job creation.
+    //◆   LeavesOpen: Lead-in arithmetic, clamping, overlap union or recovery job creation.
     internal sealed class WindowRuleCalls : IWindowRules, IWindowUnion
     {
         private readonly CaptureLifecycleArrangement.Calls _journal;
@@ -71,10 +71,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return _onStart;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The execution-boundary rule call.
         //◆   Warrants:   The substitute records the protection values and the cause observation capture supplied.
-        //◆   Excludes:   Physical custody or the rule's extent arithmetic.
+        //◆   LeavesOpen: Physical custody or the rule's extent arithmetic.
         public WindowDecision OnExecutionBoundary(CaptureTerms terms, ImmutableArray<ProtectionSpec> held,
             ObservationTime observed)
         {

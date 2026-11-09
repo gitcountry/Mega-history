@@ -20,10 +20,9 @@ using Mega.TestExecution.Controls_OwnedProcesses;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    //◆ Meaning:
-    //◆   From:       The actual lifecycle over scripted Record, outcome, line and cleanup ports.
-    //◆   Warrants:   This unit's own activation, commit, timing and release protocol.
-    //◆   Excludes:   File exclusion, flush, policy truth, or a physical browser, capture or process join.
+    //◆ Scope:
+    //◆   Covers:     Real lifecycle activation, commit, timing and release over scripted collaborators.
+    //◆   Excludes:   Physical browser, capture, process and file joins, Record durability and real policy decisions.
     public sealed class RecordedExecutionLifecycleTest
     {
         [Fact]
@@ -84,7 +83,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The bare lifecycle standing and the public End case below.
         //◆   Warrants:   First closure is retained even when its observed time is unestablished.
         [Fact]
@@ -109,7 +108,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(LifecyclePhase.Ending, knownFirst.ReadPhase());
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       End with an unavailable clock, followed by a healthy retry.
         //◆   Warrants:   The first cutoff remains unestablished while a later clock reading can independently establish
         //◆               the cause and complete release.
@@ -132,7 +131,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Single(arranged.Cleanup.CaptureStopRequests);
                 Assert.Null(arranged.Cleanup.CaptureStopRequests[0]);
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Read the recovered clock directly before the retry.
                 //◇   Because:    A still-unavailable clock could otherwise explain the unchanged cutoff.
                 arranged.Host.ClockUnavailable = false;
@@ -327,7 +326,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 arranged.Cleanup.BeforeProcessRetirement = () =>
                 {
                     arranged.Cleanup.BeforeProcessRetirement = null;
-                    //◇ Reason:
+                    //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Prevent this attempt forming a commit.
                     //◇   Because:    The admitted loss is then the only cause that can hold the seal.
                     arranged.Outcomes.Script((ExecutionDecision)null);
@@ -351,11 +350,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         private static readonly TimeSpan ExecutionDuration = TimeSpan.FromMinutes(20);
         private static readonly TimeSpan CallerBound = TimeSpan.FromSeconds(30);
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Scripted predecessor settlement variants.
         //◆   Warrants:   The exact predecessor request reaches the settlement port before record acquisition. Only
         //◆               Settled admits the new course.
-        //◆   Excludes:   Real successor activation under pending media.
+        //◆   LeavesOpen: Real successor activation under pending media.
         [Fact]
         public void Activate_RespectsUnreleasedPredecessorAndExactSnapshot()
         {
@@ -377,7 +376,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Empty(arranged.Record.Activations);
                 Assert.Null(arranged.Standing.ReadActivation());
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Check predecessor identity and acknowledged standing together.
                 //◇   Because:    A wrong binding or dropped acknowledgement could ask about a different execution.
                 SettlementRequest asked = Assert.Single(arranged.Host.SettlementRequests);
@@ -449,7 +448,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(TimeSpan.FromMinutes(20), appended.Settings.ExecutionDuration);
                 Assert.False(appended.Settings.DurationOverridden);
                 Assert.Equal(4, appended.Settings.SoftFailureMaximum);
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Use different nonzero raw and persisted time units.
                 //◇   Because:    Neither time coordinate can pass by standing in for the other.
                 Assert.Equal(arranged.PersistedTickOf(rawAtActivation), appended.Deadline.ArmedMonotonicTick);
@@ -463,7 +462,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(TimeSpan.FromMinutes(20), liveCut.Bound);
                 Assert.Equal(TimeSpan.FromMinutes(20), appended.Deadline.Duration);
                 Assert.Equal(1, arranged.Cleanup.CaptureStartCalls);
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The two owned activities after acknowledgement.
                 //◆   Warrants:   One deadline on the original remaining duration and one immediate diagnostic wake. An
                 //◆               exact retry creates neither again.
@@ -552,7 +551,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     LifecycleValues.Summary(0, false, 0),
                     LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 500, BasisKind.Lifecycle, "end"));
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       A caller both lapsed and withdrawn.
                 //◆   Warrants:   All stops were requested before record I/O. The caller answer is elapsed-first
                 //◆               Expired.
@@ -574,7 +573,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.DoesNotContain("close", arranged.Record.Calls);
 
                 arranged.Time.Advance(TimeSpan.FromSeconds(5));
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Script successive unavailable writes across ending passes.
                 //◇   Because:    The same exact write remains owed when browser retirement is varied independently.
                 arranged.Record.Script(FactWriteStatus.Unavailable, FactWriteStatus.Unavailable,
@@ -591,7 +590,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Contains(ReleaseBlocker.TerminalOwed, owed.Blockers);
                 Assert.NotNull(arranged.Standing.ReadPendingCommit());
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       A retained writer with a healthy retired browser and empty ledger.
                 //◆   Warrants:   Writer debt, without an unobserved browser blocker.
                 Assert.Equal(BrowserRetireStatus.Retired, arranged.Cleanup.BrowserRetirement);
@@ -605,7 +604,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(3, arranged.Cleanup.InterveneCalls);
                 Assert.Equal(3, arranged.Cleanup.CaptureStopRequests.Count);
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       A retained writer with an independently owed browser join.
                 //◆   Warrants:   Both blockers remain visible.
                 arranged.Cleanup.CaptureStopThrows = false;
@@ -616,7 +615,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Contains(ReleaseBlocker.BrowserOwed, twin.Blockers);
                 Assert.NotNull(arranged.Standing.ReadPendingCommit());
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       After the exact write is acknowledged.
                 //◆   Warrants:   The actual ledger is drained before sealing. An unavailable attribution remains a
                 //◆               separate boundary debt.
@@ -646,10 +645,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Controlled owned wake delivery after a scripted cleanup hold.
         //◆   Warrants:   Foreground release progresses without another caller once the hold is removed.
-        //◆   Excludes:   Native elapsed progress or media completion.
+        //◆   LeavesOpen: Native elapsed progress or media completion.
         [Fact]
         public void LifecycleProgress_RetriesOwedCleanupWithoutFurtherCallerTraffic()
         {
@@ -711,7 +710,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.True(arranged.Cleanup.BrowserRetireCalls > browserCallsAfterEnd);
                 Assert.NotEqual(LifecyclePhase.Released, arranged.Standing.ReadPhase());
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       An unchanged pass with healthy empty diagnostics.
                 //◆   Warrants:   A completed read without progress.
                 LifecycleAdvanceAnswer stuck = arranged.Subject.AdvanceLifecycle();
@@ -725,10 +724,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 arranged.Time.FireEnabledTimers();
 
                 Assert.Equal(LifecyclePhase.Released, arranged.Standing.ReadPhase());
-                //◆ Meaning:
-                //◆   From:       The observed sealing, handoff and close calls.
-                //◆   Warrants:   One exact seal and handoff with close last. No supplied idle terms remain absent on
-                //◆               the kick.
+                //◆ BoundInference:
+                //◆   From:       The released phase and the recorded calls.
+                //◆   Warrants:   One recording closure, handoff, close and kick. The handoff names the accepted
+                //◆               terminal. The unconfigured activation leaves the kick’s idle bound absent.
                 Assert.Single(arranged.Record.Closures);
                 Assert.Single(arranged.Record.Handoffs);
                 Assert.Equal(1, arranged.Record.CloseCalls);
@@ -746,7 +745,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Retire on a live acknowledged execution, then its original deadline wake.
         //◆   Warrants:   The first join request preserves both owned activities. The lapse drives the original ending
         //◆               and release before retirement can complete.
@@ -772,7 +771,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Empty(arranged.Record.Closures);
                 Assert.NotEqual(LifecyclePhase.Released, arranged.Standing.ReadPhase());
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Use a bounded series of controlled sweeps.
                 //◇   Because:    One sweep can deliver both enabled wakes, so the case need not assume which
                 //◇               intermediate phase each sweep exposes.
@@ -805,7 +804,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A failed timer arming followed by recovered timer support.
         //◆   Warrants:   That activation refuses without durability, re-arming or stranding its retirement. A separate
         //◆               healthy startup still activates.
@@ -860,7 +859,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Refused and unknown activation append replies.
         //◆   Warrants:   Retirement of the unused course without an invented terminal or handoff. An unknown append can
         //◆               have landed, unlike a refused one.
@@ -926,7 +925,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Early, delayed and withheld deadline wakes and the End control.
         //◆   Warrants:   Expiry follows the original elapsed cut and cannot be restamped. The lifecycle offers the
         //◆               observed cause and the outcome rule elects the outcome.
@@ -987,7 +986,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
             using (LifecycleUnderTest beforeDeadline = new LifecycleUnderTest())
             {
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     End another course while its original cut is live.
                 //◇   Because:    The control distinguishes elapsed-first deadline election from always electing
                 //◇               timeout.
@@ -1005,10 +1004,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Separate scripted owed cleanup answers after disposal of both owned timers.
         //◆   Warrants:   A stop, disposed timer or timed join cannot establish participant retirement or record close.
-        //◆   Excludes:   Physical native completion or Commands exclusion release.
+        //◆   LeavesOpen: Physical native completion or Commands exclusion release.
         [Fact]
         public void Retire_DoesNotClaimUnjoinedBrowserCaptureOrRecordWorkEnded()
         {
@@ -1051,7 +1050,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A reached catch with known and unestablished clock readings.
         //◆   Warrants:   The original category, phase and step, using catch time when established, with no outcome
         //◆               change.
@@ -1100,7 +1099,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Exact pending command writes through multiple acknowledgement standings.
         //◆   Warrants:   The accepted summary installs once for the same accepted payload and frozen decision. A fresh
         //◆               wait cut cannot change observations.
@@ -1134,7 +1133,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 ObjectiveResult failed = LifecycleValues.Result(ObjectiveResultKind.Failed, observations);
                 arranged.Outcomes.Script(LifecycleValues.Decision(ContinuationKind.Continue,
                     LifecycleValues.Summary(1, true, 0), null));
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Withhold acknowledgement on the original and two re-drives.
                 //◇   Because:    Later work must still be blocked before the fourth answer accepts.
                 arranged.Record.Script(FactWriteStatus.Uncertain, FactWriteStatus.Uncertain,
@@ -1210,7 +1209,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A current terminal beside an originally continuing line answer.
         //◆   Warrants:   Only returned control changes to Stop. The cached payload and accepted append stay unchanged.
         [Fact]
@@ -1259,10 +1258,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Foreign binding and exact unchanged request at the line port.
         //◆   Warrants:   This unit's binding refusal and full request forwarding.
-        //◆   Excludes:   Changed authored-payload rejection, owned by the authored-line unit.
+        //◆   LeavesOpen: Changed authored-payload rejection, owned by the authored-line unit.
         [Fact]
         public void Execute_ReAskRequiresOriginalBindingAndFullAuthoredLine()
         {
@@ -1313,7 +1312,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Successful, failed and unaccepted session endings over exact session occurrences.
         //◆   Warrants:   Only an accepted successful EndSession is remembered for the matching observed session pair.
         [Fact]
@@ -1372,7 +1371,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     arranged.CallerCut(CallerBound), CancellationToken.None);
                 Assert.Null(arranged.Standing.FindSucceededSessionEnd(fourth));
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The selected final command's session occurrence without a remembered end.
                 //◆   Warrants:   No SessionEndCommand reaches the rule even if another occurrence used the same name.
                 arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
@@ -1426,7 +1425,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(FactWriteStatus.Committed, admitted.Write.Status);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Scripted reader close Owed through another ending pass, then Retired.
         //◆   Warrants:   Retain and re-drive the exact reader. Release waits for its own close and opens no reader over
         //◆               it.
@@ -1473,11 +1472,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Ending requests differing only in the supported-failure report.
         //◆   Warrants:   The proposal's supported-failure bit rises without spending soft allowance or creating an
         //◆               unresolved command.
-        //◆   Excludes:   The outcome policy's terminal election.
+        //◆   LeavesOpen: The outcome policy's terminal election.
         [Fact]
         public void End_CarriesTheReportedSupportedFailureIntoTheFactsTheTerminalIsElectedFrom()
         {
@@ -1504,11 +1503,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Paired scripted format and corrupt refusals.
         //◆   Warrants:   Incompatible format remains a distinct explanation. Neither refusal admits, arms or appends
         //◆               the execution.
-        //◆   Excludes:   Observed damage or recovery success.
+        //◆   LeavesOpen: Observed damage or recovery success.
         [Fact]
         public void Activate_ExplainsAnIncompatibleRecordFormatRatherThanDamagedBytes()
         {
@@ -1540,7 +1539,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An existing durable header without this instance's original proposal.
         //◆   Warrants:   Refusal without timer, capture or authored admission, with the acquired course's close driven.
         //◆               A matching clock label grants no live authority.
@@ -1583,7 +1582,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Same-instance retry after a scripted lost activation acknowledgement.
         //◆   Warrants:   The exact proposal and original cut survive. Acknowledgement starts capture and progress
         //◆               without a new deadline or policy read.
@@ -1645,7 +1644,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Null(arranged.Standing.ReadPendingCommit());
 
                 arranged.Time.Advance(ExecutionDuration);
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Deliver only the original deadline wake.
                 //◇   Because:    This isolates its elapsed-cut observation from the progress pass it requests.
                 Assert.True(arranged.Time.TimerAt(0).Fire());
@@ -1682,7 +1681,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Unestablished persisted coordinates or domain.
         //◆   Warrants:   Activation refuses before append or arming without substituting an origin.
         [Fact]
@@ -1708,7 +1707,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A named older-command loss, an unmatched loss and an unavailable read.
         //◆   Warrants:   Each accepted observation keeps exact provenance and uses only its own sequence attribution.
         //◆               An unavailable read keeps admission owed.
@@ -1760,7 +1759,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(ObservedEffect.Unknown, unattributedLoss.Fact.Effect);
                 Assert.Equal(0, arranged.Cleanup.InterveneCalls);
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Each original observed loss's own window request.
                 //◆   Warrants:   Unknown attribution does not prevent a window that references the exact fact.
                 Assert.Equal(2, arranged.Cleanup.BoundaryCauses.Count);
@@ -1784,7 +1783,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Normal end, an exactly attributed cause and an unestablished cause.
         //◆   Warrants:   Use the final command for normal end and the exact attributed command for its cause. No
         //◆               proposal follows an unavailable probe.
@@ -1860,7 +1859,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Controlled ending passes and observed timer re-arms.
         //◆   Warrants:   The caller's pass runs before requesting more progress. Occupied callers name no unobserved
         //◆               writer, and the activity stops only on release.
@@ -1893,7 +1892,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(TimeSpan.FromMilliseconds(250), progress.DueTime);
                 Assert.Equal(TimeSpan.FromMilliseconds(250), progress.AskedAt(progress.ChangeCount - 1));
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       A caller that cannot take the attempt slot.
                 //◆   Warrants:   Release remains owed without a blocker that caller never observed.
                 Assert.True(arranged.Standing.TryBeginAttempt());
@@ -1924,7 +1923,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A line's capture fault notification during the real Execute attempt.
         //◆   Warrants:   The lifecycle sink records catch time and step without reacquiring the attempt slot or
         //◆               changing the line outcome.
@@ -1973,10 +1972,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Controlled overlapping increments and a reached fault during a pass.
         //◆   Warrants:   This standing does not lose either increment and the pass observes the changed generation.
-        //◆   Excludes:   Native participant cleanup or OS concurrency guarantees.
+        //◆   LeavesOpen: Native participant cleanup or OS concurrency guarantees.
         [Fact]
         public void Fault_CountsOverlappingRecordedFaultsWithoutLosingOne()
         {
@@ -2012,11 +2011,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       One stop request reaching the scripted Enqueued port before its ending pass.
-        //◆   Warrants:   Lapse observation, observed stop standing and unconfirmed terminal are carried. The handoff
-        //◆               records the scripted port standing.
-        //◆   Excludes:   Runner receipt, first-answer arbitration or actual transport correlation.
+        //◆   Warrants:   It carries the original lapse, observed stop and unconfirmed terminal. The handoff records the
+        //◆               port’s scripted delivery standing.
+        //◆   LeavesOpen: Runner receipt, first-answer arbitration or actual transport correlation.
         [Fact]
         public void Deadline_AnswersRunnerTimeoutOnceWithKnownPersistenceAndRecordsItsDelivery()
         {
@@ -2030,7 +2029,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 arranged.Cleanup.Intervention = BrowserInterveneStatus.NothingOutstanding;
 
                 arranged.Time.Advance(ExecutionDuration);
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Deliver only the deadline wake first.
                 //◇   Because:    Observe the notice before the ending can establish a terminal.
                 Assert.True(arranged.Time.TimerAt(0).Fire());
@@ -2054,7 +2053,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal("capture-closed", handoff.Capture.Identity);
                 Assert.Single(arranged.Host.StopRequests);
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The idle bound on the later kick.
                 //◆   Warrants:   The value comes from the same frozen activation terms, with no policy re-resolution.
                 Assert.Equal(1, arranged.Host.KickCalls);
@@ -2135,7 +2134,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An occupied commit slot faced by admission, boundary drain and ending.
         //◆   Warrants:   No later producer overwrites or re-proposes over the original payload, observations and
         //◆               decision.
@@ -2145,7 +2144,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             using (LifecycleUnderTest arranged = new LifecycleUnderTest())
             {
                 arranged.SeedActivation(ExecutionDuration, 4);
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Use a neutral scripted proposal.
                 //◇   Because:    A coincidental terminal election must not mask the occupied-slot case.
                 arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Continue,
@@ -2160,7 +2159,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 ExecutionDecision frozen = LifecycleValues.Decision(ContinuationKind.Continue,
                     LifecycleValues.Summary(1, true, 0), null);
                 arranged.Outcomes.Script(frozen);
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Hold the original append and both re-drives unacknowledged.
                 //◇   Because:    The ending must encounter the same occupied slot as the competing admission.
                 arranged.Record.Script(FactWriteStatus.Uncertain, FactWriteStatus.Uncertain,
@@ -2220,7 +2219,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     "session-1", 1));
                 arranged.Record.Script(FactWriteStatus.Uncertain);
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       First loss append unknown with another loss already retained.
                 //◆   Warrants:   The drain stops before the later loss. It already requested the exact first fact's
                 //◆               window.
@@ -2244,7 +2243,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Same(retained, arranged.Standing.ReadPendingCommit());
                 Assert.Single(arranged.Cleanup.BoundaryCauses);
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Acknowledgement of the exact retained first loss.
                 //◆   Warrants:   Only that sequence advances and its original decision and window are not re-proposed.
                 Assert.Equal(FactWriteStatus.Committed, arranged.Subject.SettlePendingCommandWrite(
@@ -2278,7 +2277,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 CommandAdmission admission = LifecycleValues.Admission("line-1", 1, 100,
                     EffectiveClassification.ContinuationPermitted, CommandIntent.EnterText);
                 AcceptAdmission(readWithoutReader, admission);
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Clear the local accepted command state.
                 //◇   Because:    The result must reach the named prefix probe.
                 readWithoutReader.Record.OpenCommandsWithoutReader = true;
@@ -2290,7 +2289,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                         "provider-1", 200, LifecycleValues.Session("session-1", 1), true)),
                     readWithoutReader.CallerCut(CallerBound), CancellationToken.None);
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Read without a returned reader.
                 //◆   Warrants:   Unavailable result without custody or a new decision. A later complete empty read can
                 //◆               establish absence.
@@ -2316,7 +2315,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 nonReadWithReader.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
                     LifecycleValues.Summary(0, false, 0),
                     LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 800, BasisKind.Lifecycle, "end"));
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Non-Read with a returned reader.
                 //◆   Warrants:   Retain the exact reader, drive its close and permit no other read before observed
                 //◆               Retired.
@@ -2362,7 +2361,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(OwedLineFacts.Owed, arranged.Subject.SettleKnownLossesBeforeAdmit(
                     arranged.CallerCut(CallerBound), CancellationToken.None));
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Reached attribution throw compared with a successful null.
                 //◆   Warrants:   The throw leaves cursor and append owed. Null records unknown attribution while
                 //◆               preserving the loss.
@@ -2417,7 +2416,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     LifecycleValues.Proposal(TerminalOutcome.Succeeded, 1, 900, BasisKind.Lifecycle, "end"));
                 arranged.Lines.StandingOwed = OwedLineFacts.ReaderOwed;
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Reader close owed after all line facts settle.
                 //◆   Warrants:   Otherwise healthy admission proceeds, while release reports RecordCloseOwed. Separate
                 //◆               unsettled facts still gate admission.
@@ -2457,11 +2456,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A controlled original deadline wake followed by ending passes.
         //◆   Warrants:   Request stop first, then ask for the original cause's window before capture retirement. After
         //◆               the first window and terminal are accepted, later passes do not ask again.
-        //◆   Excludes:   Actual retained footage.
+        //◆   LeavesOpen: Actual retained footage.
         [Fact]
         public void Deadline_RecordsItsBoundaryWindowAfterSourceStopAndBeforeRetirement()
         {
@@ -2475,7 +2474,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 arranged.Record.CommandsClosed = false;
 
                 arranged.Time.Advance(TimeSpan.FromMinutes(20));
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Deliver the deadline timer alone.
                 //◇   Because:    Delivering every enabled wake would run the ending before its own work could be
                 //◇               isolated.
@@ -2497,7 +2496,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Same(arranged.Standing.ReadAdmissionClosure(), asked.Observed);
                 Assert.Null(asked.Command);
                 Assert.Equal(1, arranged.Cleanup.BoundaryCuts.Count);
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Check both cuts against the arranged clock.
                 //◇   Because:    A nonzero timestamp alone cannot distinguish the new ending budget from the already
                 //◇               elapsed execution cut.
@@ -2525,7 +2524,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A normal end with no window request.
         //◆   Warrants:   That absence does not block release.
         [Fact]
@@ -2556,7 +2555,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             using (LifecycleUnderTest arranged = new LifecycleUnderTest())
             {
                 Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Scripted callbacks while execution is live and idle.
                 //◆   Warrants:   The owned pace preserves their session, original observations and observer coverage
                 //◆               without touching Commands.
@@ -2589,7 +2588,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
                 Assert.Equal(2L, arranged.Standing.ReadDiagnosticsCursor());
                 Assert.Null(arranged.Standing.ReadPendingDiagnostics());
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       A pull from zero, then from the acknowledged cursor.
                 //◆   Warrants:   The later read tests whole-prefix drain. Only an accepted row permits producer
                 //◆               acknowledgement.
@@ -2605,7 +2604,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Arrange A1, B2 and A3 in one reading.
         //◇   Because:    Acknowledging the two A events together would let the producer discard B2 before it was
         //◇               recorded.
@@ -2632,7 +2631,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal("session-A", arranged.Evidence.Accepted[2].Session.SessionId);
                 Assert.Equal("a-three", Assert.Single(arranged.Evidence.Accepted[2].Diagnostics).Message);
                 Assert.Equal(3L, arranged.Standing.ReadDiagnosticsCursor());
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Three distinct accepted identities in the scripted course.
                 //◆   Warrants:   The interleaved prefixes are individually recorded in order before sealing.
                 Assert.Equal(3, arranged.Evidence.Stored.Count);
@@ -2669,7 +2668,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(7L, retained.LastSequence);
                 UnassignedDiagnostics original = Assert.Single(arranged.Evidence.Submissions);
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       An unknown reply and exact resubmission.
                 //◆   Warrants:   The original batch and observations remain owed without another producer read.
                 //◆               Acceptance advances only its carried sequence.
@@ -2687,10 +2686,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A scripted Evidence append held in the owned pace while Admit runs.
         //◆   Warrants:   The independent Commands slot still accepts a new admission.
-        //◆   Excludes:   Terminal election during that hold or native write completion.
+        //◆   LeavesOpen: Terminal election during that hold or native write completion.
         [Fact]
         public void SessionDiagnostics_HeldAppendNeverBlocksAnAuthoredCommandOrTheTerminalElection()
         {
@@ -2700,7 +2699,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 arranged.Cleanup.SessionDiagnostics.Add(LifecycleValues.Diagnostic(1, "session-1", 1,
                     "console.error", "while a command runs", 700));
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Wait for the append barrier before calling Admit.
                 //◇   Because:    The optional write must actually be in flight for the check to discriminate.
                 arranged.Evidence.Held.Reset();
@@ -2727,11 +2726,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A preloaded interrupted diagnostic tail and an unknown append.
         //◆   Warrants:   Optional debt holds RecordCloseOwed without becoming WritersOwed or preventing terminal
         //◆               election.
-        //◆   Excludes:   Observed callback arrival during cleanup or a recorded retirement/read order.
+        //◆   LeavesOpen: Observed callback arrival during cleanup or a recorded retirement/read order.
         [Fact]
         public void SessionDiagnostics_DrainAfterObservedRetirementAndHoldOnlyTheRecordClose()
         {
@@ -2763,7 +2762,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Empty(arranged.Record.Handoffs);
                 Assert.Equal(0, arranged.Record.CloseCalls);
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The later accepted diagnostic row.
                 //◆   Warrants:   The script's interrupted span and acting count remain explicit.
                 arranged.Time.FireEnabledTimers();
@@ -2774,7 +2773,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Counter-only coverage with omissions and no retained events.
         //◆   Warrants:   An observer-wide row with no session, invented time or cursor acknowledgement.
         [Fact]
@@ -2808,7 +2807,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Repeated unchanged coverage followed by a changed count.
         //◆   Warrants:   Only initial and changed values produce rows. A completed unchanged read is not new progress.
         [Fact]
@@ -2847,7 +2846,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The first positively collected zero and later unchanged reads.
         //◆   Warrants:   An initial coverage row distinguishes known zero from a span never read. Unchanged polls add
         //◆               no row or progress.
@@ -2890,7 +2889,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Unestablished final observer read after accepted coverage.
         //◆   Warrants:   One separate gap states unknown extent and the frozen diagnostics obligation. It invents no
         //◆               lost event, command or window, and accepted disclosure permits seal.
@@ -2962,7 +2961,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(0, arranged.Record.CloseCalls);
                 GapFact first = Assert.Single(arranged.Evidence.Gaps);
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Unknown and refused replies to the same gap.
                 //◆   Warrants:   Retain the original gap, hold close and record it once when accepted.
                 arranged.Time.FireEnabledTimers();
@@ -2975,14 +2974,14 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 arranged.Time.FireEnabledTimers();
                 Assert.Same(first, Assert.Single(arranged.Evidence.AcceptedGaps));
                 Assert.Null(arranged.Standing.ReadPendingDiagnostics());
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       An activation without a diagnostics obligation.
                 //◆   Warrants:   The unknown still has its own accepted disclosure without an invented requirement.
                 Assert.Null(first.Obligation);
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Empty and unavailable live polls followed by a delayed event.
         //◆   Warrants:   Neither early poll reports release or stops the pace. The live failure emits no final gap, and
         //◆               the later event gets its own row.
@@ -3033,7 +3032,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Select calls of the same journal kind.
         //◇   Because:    The assertion need not depend on unrelated calls in the list.
         private static int CountJournal(LifecycleUnderTest arranged, string entry)
@@ -3044,7 +3043,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             return found;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Select the exact recorded participant.
         //◇   Because:    Another observation's drain order cannot change the asserted fact.
         private static LifecycleSubmission FindBoundary(LifecycleUnderTest arranged, int pid)
@@ -3059,7 +3058,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             return null;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Compare the whole received payload and decision.
         //◇   Because:    A repeated status alone cannot distinguish an exact retry from changed observations.
         private static void AssertSamePayload(ResultSubmission original, ResultSubmission retried)

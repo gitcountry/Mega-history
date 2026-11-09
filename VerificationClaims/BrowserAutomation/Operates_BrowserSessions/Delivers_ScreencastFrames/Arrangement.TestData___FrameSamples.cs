@@ -11,7 +11,7 @@ using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames
 {
-    //◇ Assumption:
+    //◇ CiteReliedOnFact:
     //◇   Source:     ObservedOrder
     //◇   Fact:       Precision is one tick on each point, so 1000 and 1001 remain unordered.
     internal static class FrameSamples

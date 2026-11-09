@@ -114,14 +114,14 @@ A State may use its own private nested helpers only within the common lexical St
 
 One rule covers every authored C# source: production, tests, TestFacilities and the guard's own sources in `ArchitectureChecks/`. The guard's sources are tooling outside the two governed code roots: the comment rule applies to them, the file-role grammar does not. TestFacilities' executable code is retained independently of comment formatting. A TestData specimen's content is test input, not commentary, but its own descriptive comments follow this rule. Build scripts, project files, legal notices and generated output are separate.
 
-- **Two families.** Repeat `//◆` for Governs and `//◇` for Explains on every line. Explains creates no product promise. Use Assumption for a measured result or host observation cited as rationale, with its scope. Keep whole-line comments within 120 source columns. Bare, block, documentation and trailing comments are refused. Placement attaches a block to its subject. Its explicit role states the job.
-  - `◆ Scope` — Owns, optional Excludes.
-  - `◆ Precondition` — Requires, optional By.
-  - `◆ Duty` — optional When, then Actor and Do.
-  - `◆ Invariant` — Holds, optional While.
-  - `◆ Meaning` — From, Warrants, optional Excludes. Group answers only when the inference is shared.
-  - `◇ Reason` — Choice, Because.
-  - `◇ Assumption` — Source, Fact.
+- **Two families.** Repeat `//◆` for Governs and `//◇` for Explains on every line. Explains creates no product promise. Keep whole-line comments within 120 source columns. Bare, block, documentation and trailing comments are refused. Placement attaches a block to its subject. Its explicit role states the job.
+  - `◆ Scope` — Covers, optional Excludes. Bound the declared responsibility or the reach of a test.
+  - `◆ Precondition` — Requires, optional By. State what must hold before proceeding and, when needed, name the responsible party or check.
+  - `◆ Duty` — optional When, then Actor and Do. State the required act and who performs it.
+  - `◆ Invariant` — Holds, optional While. State the property that persists and when it applies.
+  - `◆ BoundInference` — From, Warrants, optional LeavesOpen. Name the observation, value or answer and what it establishes. Put established negatives in Warrants. Use LeavesOpen only for a plausible conclusion the evidence cannot settle. Group sources only when the inference is shared.
+  - `◇ JustifyNonobviousChoice` — Choice, Because. Name the choice and the benefit or trap that makes it worth explaining.
+  - `◇ CiteReliedOnFact` — Source, Fact. Cite the scoped observation, measured result or constraint this decision depends on.
   - Use `//◆ Role:` and ordered field rows for multiple fields. Put three spaces after the symbol on field rows. With one field, put its value on the role line. Values and wraps start at column 19 from the first slash. Use one block per claim.
 - **Header applicability.** Every authored Component (all six kinds), Wiring.Composition, Surface.Offered/Required, Assertion (all seven scopes), Arrangement.Setup/Substitute and C# tooling source in ArchitectureChecks starts with exactly these three comment lines before its first code or directive:
 

@@ -28,7 +28,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 TimeShape.Point, TimeSpan.Zero);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A derived window bound.
         //◆   Warrants:   SourceKnown is false while the bound is established in the same domain.
         private static ObservationTime Derived(long tick)
@@ -150,7 +150,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
         private static GapFact Gap(string identity, GapKind kind, EvidenceSourceKind source,
             EvidenceRequirement requirement, TriggerClass? triggerClass = null)
         {
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Use raw Source text unrelated to its typed obligation.
             //◇   Because:    A fold that parses the opaque string instead of using the typed source would fail.
             return new GapFact(identity, "producer-opaque-text", source, kind, "reason", null, null, null,
@@ -483,10 +483,10 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
 
         //◆ Scope:        Compare an unattributed cause against an orphaned window and retain a positively linked
         //◆               command as the control.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       SourcesComplete.
-        //◆   Warrants:   The prefixes were read.
-        //◆   Excludes:   A promise that every required fact was recorded.
+        //◆   Warrants:   Source discovery was complete.
+        //◆   LeavesOpen: Whether all required facts were recorded.
         [Fact]
         public void Assess_NeverLetsAnUnattributedCauseBorrowANamedOrphanWindowsOwnStanding()
         {
@@ -830,7 +830,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
         }
 
         //◆ Scope:
-        //◆   Owns:       Exercise the pure assessment's finalization-independent input shape.
+        //◆   Covers:     Exercise the pure assessment's finalization-independent input shape.
         //◆   Excludes:   Worker and Review fact projection or a joined caller comparison.
         [Fact]
         public void Assess_DoesNotRequireFinalizedToComputeItsOwnFinalizationInput()
@@ -999,7 +999,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
         }
 
         //◆ Scope:
-        //◆   Owns:       Hold policy, deadline, window and accepted output fixed while moving the loss envelope. The
+        //◆   Covers:     Hold policy, deadline, window and accepted output fixed while moving the loss envelope. The
         //◆               named obligation differs from the reached consumer.
         //◆   Excludes:   Distinguishing source from receipt ticks, which coincide in this fixture.
         [Fact]
@@ -1026,7 +1026,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(CoverageStanding.Missing, knownItem.Standing);
             Assert.Equal(EvidenceCompleteness.Degraded, knownOverlap.Completeness);
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       An envelope surrounding the window.
             //◆   Warrants:   No endpoint places a lost sample inside, so the relationship stays unknown.
             CompletenessAssessment possibleOverlap = _subject.Assess(Facts(Policy(namedFirst, requiredTimeout),

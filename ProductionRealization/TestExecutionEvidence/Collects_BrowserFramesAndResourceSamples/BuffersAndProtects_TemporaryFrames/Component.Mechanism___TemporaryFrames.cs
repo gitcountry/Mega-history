@@ -26,7 +26,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
 
         private readonly StorageRoot _root;
         private readonly TimeProvider _time;
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A nonzero native custody count.
         //◆   Warrants:   At least one submission has not returned, so retirement is still Owed.
         private int _acting;
@@ -42,7 +42,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆   Actor:      The native frame owner.
         //◆   Do:         Check the original cut before submitting. Once open, write the supplied buffer whole without
         //◆               copying, flush durably, then release the handle.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The write answer.
         //◆   Warrants:   Written binds exact durable bytes. Unfinished leaves submitted durability unestablished and
         //◆               custody retained. Failed means nothing was submitted.
@@ -65,7 +65,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             string folder = Path.Combine(_root.Identity, binding.ExecutionId.ToLowerInvariant(), FolderName);
             string stem = NamePrefix + frame.Sequence.ToString("D12", CultureInfo.InvariantCulture);
             string path = Path.Combine(folder, stem + NameSuffix);
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Raise custody before reading the retirement latch.
             //◇   Because:    Retirement sees work already acting, and work arriving after the latch submits nothing.
             Interlocked.Increment(ref _acting);
@@ -98,7 +98,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆   Actor:      The native frame owner.
         //◆   Do:         Rebuild the name from the frame sequence and require it to match the frame's path. Submit one
         //◆               removal under the original cut and before retirement.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The removal answer.
         //◆   Warrants:   Retired establishes absence and frees capacity, including a file or folder already gone.
         //◆               Degraded leaves absence and capacity unestablished.
@@ -148,10 +148,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆   Actor:      The native frame owner.
         //◆   Do:         Delete only matching unpromised frame files beneath the owned execution. Keep both folders and
         //◆               all unrelated artifacts.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The cleanup answer.
-        //◆   Warrants:   Retired means all observed unpromised files were removed. Degraded leaves removal or listing
-        //◆               unestablished. Expired or Cancelled leaves work unexamined. Refused rejects the request.
+        //◆   Warrants:   Retired establishes absence of unpromised files in the observed listing. Degraded leaves
+        //◆               listing or removal unestablished. Expired or Cancelled can leave a remainder unexamined.
+        //◆               Refused rejects the request.
         public CaptureAnswer RemoveUnpromised(ActivationSnapshot activation, ImmutableArray<FrameReference> promised,
             MonotonicCut cut, CancellationToken cancellation)
         {
@@ -224,7 +225,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return Answer(CaptureStanding.Retired, RecordFault.None, "no temporary frame work is acting");
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep established durability when release fails after a successful flush.
         //◇   Because:    Release failure does not undo the exact bytes already bound by that flush.
         private static string Submit(FileStream opened, byte[] bytes)
@@ -286,7 +287,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return false;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A missing frame folder under an established root.
         //◆   Warrants:   Absence is established only while that root is reachable.
         private CaptureAnswer Absent(string folder)

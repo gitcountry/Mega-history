@@ -14,7 +14,7 @@ using Xunit;
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
     //◆ Scope:
-    //◆   Owns:       Observe slot standing and returned attempt/session identities through its own offers.
+    //◆   Covers:     Observe slot standing and returned attempt/session identities through its own offers.
     //◆   Excludes:   Internal representation and native work. Refusing sessions fail a case if called.
     public sealed class EncodeJobSlotUnitTest
     {
@@ -53,7 +53,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Same(foreign, slot.ReadActive());
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An ASCII case-only change in execution digest spelling.
         //◆   Warrants:   The same execution, with activation, job, attempt and retained inputs still exact.
         [Fact]
@@ -145,7 +145,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Same(session, handed);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Observe the session before closing admission and check ReadActive after closure.
         //◇   Because:    Closed admission never hands a session out. ReadActive identifies the still-held attempt that
         //◇               retirement can drain.

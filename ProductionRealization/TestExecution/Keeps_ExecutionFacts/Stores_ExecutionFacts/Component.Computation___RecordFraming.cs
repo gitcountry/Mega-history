@@ -54,7 +54,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return new BuiltFrame(ImmutableArray.Create(frame), HexText.Of(chain), PayloadDigest(payload));
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The payload digest.
         //◆   Warrants:   It identifies canonical payload independently of chain position. An exact retry of the same
         //◆               key converges, and changed payload conflicts.
@@ -104,10 +104,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 payload);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Accepted-row readback.
         //◆   Warrants:   It re-establishes the exact payload at its accepted length, sequence and digest.
-        //◆   Excludes:   A new chain proof. ChainDigest is null because acceptance or replay already established it.
+        //◆               It is no new chain proof; ChainDigest is null because acceptance or replay
+        //◆               already established it.
         internal static FrameScan AuthenticateRow(ImmutableArray<byte> head, ImmutableArray<byte> tail, RecordRow row,
             long maximumFrameBytes)
         {

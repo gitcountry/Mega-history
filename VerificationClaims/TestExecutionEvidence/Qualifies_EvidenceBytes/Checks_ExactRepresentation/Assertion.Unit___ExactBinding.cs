@@ -10,7 +10,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
 {
     public sealed class ExactBindingUnitTest
     {
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use the published FIPS 180-2 SHA-256 test vector for abc.
         //◇   Because:    The expected digest and lowercase hexadecimal form are independent of the production helper.
         private const string AbcSha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";

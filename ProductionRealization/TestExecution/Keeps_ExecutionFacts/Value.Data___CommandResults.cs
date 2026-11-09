@@ -166,12 +166,13 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         public long Revision { get; }
     }
 
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       One UnassignedDiagnostics reading.
     //◆   Warrants:   Collection describes attachment or loss. Counts are the observer's cumulative execution-wide
     //◆               scalars, qualified by CountsExact. CallbacksActing is a current gauge. Zero events and null
     //◆               Session can still carry an observed reading.
-    //◆   Excludes:   Per-session batch totals or callback coverage inferred from Collection.
+    //◆               They are never per-session batch totals, and callback coverage is not inferred from
+    //◆               Collection.
     public sealed class UnassignedDiagnostics
     {
         public UnassignedDiagnostics(

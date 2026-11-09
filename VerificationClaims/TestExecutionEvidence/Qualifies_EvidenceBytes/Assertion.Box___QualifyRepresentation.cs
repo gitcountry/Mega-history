@@ -66,11 +66,11 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A real 64-by-40 JPEG with each dimension ceiling one pixel below its size, then both ceilings
         //◆               at its size.
-        //◆   Warrants:   The public qualification answer enforces the candidate's width and height ceilings.
-        //◆   Excludes:   Proof of native measurement. Framing refuses both over-bound requests before decoding.
+        //◆   Warrants:   The public answer enforces both ceilings. Framing refuses the over-bound twins before decode.
+        //◆   LeavesOpen: Whether the native decoder would independently reject either dimension.
         [Fact]
         public void QualifyRepresentation_QualifiesARealJpeg_OnlyWithinItsOwnMeasuredDimensions()
         {
@@ -93,7 +93,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Bind each negative specimen to its own producer digest.
         //◇   Because:    Otherwise a binding refusal could prevent the intended representation check.
         [Fact]

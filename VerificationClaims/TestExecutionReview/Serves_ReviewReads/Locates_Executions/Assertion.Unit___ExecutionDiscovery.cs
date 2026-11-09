@@ -89,7 +89,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
         }
 
         //◆ Scope:
-        //◆   Owns:       Expire one header read after a valid prior cursor. Feed back the cursor on a fresh cut.
+        //◆   Covers:     Expire one header read after a valid prior cursor. Feed back the cursor on a fresh cut.
         //◆   Excludes:   Expiry of the native folder page itself.
         [Fact]
         public void LocateExecutions_RetainsCursorOnCutEndedNameAndRetryReachesIt()
@@ -134,7 +134,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
         }
 
         //◆ Scope:
-        //◆   Owns:       Through the native folder mechanism, omit private leading-dot folders and retain an invalid
+        //◆   Covers:     Through the native folder mechanism, omit private leading-dot folders and retain an invalid
         //◆               ordinary name.
         //◆   Excludes:   A protocol retry from that invalid name.
         [Fact]
@@ -164,7 +164,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use accented folder names in the byte-bound control.
         //◇   Because:    Their two-byte UTF-8 encoding distinguishes a byte allowance from a character count.
         [Fact]

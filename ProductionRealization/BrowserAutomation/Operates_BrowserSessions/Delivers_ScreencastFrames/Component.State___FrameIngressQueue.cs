@@ -43,8 +43,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
             _time = time;
         }
 
-        //◆ Invariant:    Latch one exact binding until close. ExecutionId ignores ASCII case; root and activation are
-        //◆               exact. Later Bind changes nothing.
+        //◆ Invariant:    Latch one binding until close. Compare ExecutionId ordinally without case, root and activation
+        //◆               exactly. Later Bind changes nothing.
         internal BindAnswer Bind(ExecutionBinding binding, FrameBounds bounds)
         {
             if (binding == null) throw new ArgumentNullException(nameof(binding));
@@ -300,7 +300,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
             return since >= _bounds.Cadence ? TimeSpan.Zero : _bounds.Cadence - since;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Charge only a superseded missed cadence point.
         //◇   Because:    A late claim can still serve its pending point; this bounds loss to observed samples instead
         //◇               of repaints or elapsed intervals without samples.
@@ -519,7 +519,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
                 return more > long.MaxValue - total ? long.MaxValue : total + more;
             }
 
-            //◇ Assumption:
+            //◇ CiteReliedOnFact:
             //◇   Source:     UTF-8 encoder
             //◇   Fact:       A lone surrogate contributes its three-byte replacement to omitted stage text.
             private static long Utf8Bytes(string text)

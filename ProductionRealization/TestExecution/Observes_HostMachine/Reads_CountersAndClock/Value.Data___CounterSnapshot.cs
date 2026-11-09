@@ -7,7 +7,7 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
     {
         internal CounterSnapshot(bool cpuReadable, TimeSpan idleTime, TimeSpan capacityTime, bool memoryReadable, long memoryInUse, long memoryAvailable, bool diskReadable, long freeDisk, RawClock clock)
         { CpuReadable = cpuReadable; IdleTime = idleTime; CapacityTime = capacityTime; MemoryReadable = memoryReadable; MemoryInUse = memoryInUse; MemoryAvailable = memoryAvailable; DiskReadable = diskReadable; FreeDisk = freeDisk; Clock = clock; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       CpuReadable.
         //◆   Warrants:   Readable idle and total capacity from the machine’s single active group.
         internal bool CpuReadable { get; }
@@ -16,7 +16,7 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         internal bool MemoryReadable { get; }
         internal long MemoryInUse { get; }
         internal long MemoryAvailable { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Readable disk bytes.
         //◆   Warrants:   Free bytes available to the caller on the storage root’s volume.
         internal bool DiskReadable { get; }
@@ -29,14 +29,14 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         internal ProcessCounter(ProcessStanding standing, bool processorReadable, TimeSpan processorTime, bool memoryReadable, long privateBytes, bool ioReadable, long ioReadBytes, long ioWriteBytes)
         { Standing = standing; ProcessorReadable = processorReadable; ProcessorTime = processorTime; MemoryReadable = memoryReadable; PrivateBytes = privateBytes; IoReadable = ioReadable; IoReadBytes = ioReadBytes; IoWriteBytes = ioWriteBytes; }
         internal ProcessStanding Standing { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Readable process totals.
         //◆   Warrants:   Kernel plus user time and Windows PrivateUsage after exact identity validation.
         internal bool ProcessorReadable { get; }
         internal TimeSpan ProcessorTime { get; }
         internal bool MemoryReadable { get; }
         internal long PrivateBytes { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Readable I/O.
         //◆   Warrants:   The exact process’s cumulative OS read and write transfer bytes.
         internal bool IoReadable { get; }

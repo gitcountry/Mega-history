@@ -34,9 +34,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return new RecordingTimer(this, timer);
         }
 
-        //◆ Meaning:
-        //◆   From:       AwaitArmed
-        //◆   Warrants:   Wait under a real watchdog for the cumulative number of exact due-time armings.
+        //◆ BoundInference:
+        //◆   From:       Successful AwaitArmed return
+        //◆   Warrants:   The cumulative count of exact due-time armings reached the requested count before the
+        //◆               watchdog.
         internal void AwaitArmed(TimeSpan due, int count)
         {
             DateTime deadline = DateTime.UtcNow + Watchdog;

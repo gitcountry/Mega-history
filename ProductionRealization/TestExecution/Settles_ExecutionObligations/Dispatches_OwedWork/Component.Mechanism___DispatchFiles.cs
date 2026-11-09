@@ -14,7 +14,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
 {
     internal sealed class DispatchFiles : IDispatchFolders, IWorkerExclusion, IWorkDispatchRetirement
     {
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Windows sharing and lock error codes.
         //◇   Fact:       Only these opens establish a live competing holder.
         private const int SharingViolation = 32;
@@ -58,7 +58,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
             bool overflow = false;
             bool partial = false;
             string reason = null;
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Use explicit MoveNext.
             //◇   Because:    A foreach would advance before the cut check.
             IEnumerator<string> enumerator = null;
@@ -77,7 +77,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
                     if (InsertBounded(bounded, name, maximumItems)) overflow = true;
                 }
             }
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       DirectoryNotFoundException.
             //◆   Warrants:   Healthy root absence if the final cut still permits the observation.
             catch (DirectoryNotFoundException) { }
@@ -175,7 +175,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
             finally { Interlocked.Exchange(ref slot.Acting, 0); }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Claim Acting before judging a slot empty.
         //◇   Because:    An in-flight native open can still return a handle while Stream is null.
         private ReaderCloseAnswer Close(Slot slot)
@@ -194,7 +194,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
             finally { Interlocked.Exchange(ref slot.Acting, 0); }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Close this owner's existing handles even when the caller's cut has ended.
         //◇   Because:    A cut cannot settle acquired handles. Their actual close remains this owner's duty.
         public ReaderCloseAnswer Retire(MonotonicCut cut, CancellationToken cancellation)

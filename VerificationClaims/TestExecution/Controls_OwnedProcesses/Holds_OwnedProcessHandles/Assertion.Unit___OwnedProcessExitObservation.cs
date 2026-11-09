@@ -29,7 +29,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use a port result derived from the original cut and a healthy live twin.
         //◇   Because:    A port that keeps its contract answers Expired once the cut it was given has lapsed; a live
         //◇               process under an open caller cut is then still admitted.
@@ -46,7 +46,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(77, o.Processes.ReadMembers(o.Scope).Members.Single().Pid);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Place lapse both in Pin and in the later ObserveSelf step.
         //◇   Because:    The lapse lands inside Pin, where the handoff answers an Expired snapshot and the slot
         //◇               releases the pin, and inside ObserveSelf, where Register checks the cut again before its

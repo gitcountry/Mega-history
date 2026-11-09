@@ -14,7 +14,7 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 namespace Mega.Tests.ProductGoals
 {
     //◆ Scope:
-    //◆   Owns:       The finite neutral step/report grammar, observed replies, process identities and Job cleanup.
+    //◆   Covers:     The finite neutral step/report grammar, observed replies, process identities and Job cleanup.
     //◆   Excludes:   Business verdicts or product occurrence time inferred from driver-clock marks.
     //◆ Invariant:    One caller-selected steps budget covers every step, with separate finite exchange, runner exit,
     //◆               stderr and drain limits. A transport fault stops dispatch without replay or bye. Retain known
@@ -118,7 +118,7 @@ namespace Mega.Tests.ProductGoals
                                     report.Add(KillHost(runner.Id, ChildText.Decode(parts[1])));
                                     continue;
                                 }
-                                //◇ Reason:
+                                //◇ JustifyNonobviousChoice:
                                 //◇   Choice:     Arm the observer before dispatching the short-lived host's subject.
                                 //◇   Because:    A host that starts and exits during one call cannot be selected
                                 //◇               afterwards. The observer only reads and waits.
@@ -203,7 +203,7 @@ namespace Mega.Tests.ProductGoals
                                     for (int i = 2; i < parts.Length; i++) instruction.Add(ChildText.Decode(parts[i]));
                                     report.Add("next-make " + parts[1]);
                                 }
-                                //◇ Assumption:
+                                //◇ CiteReliedOnFact:
                                 //◇   Source:     Stock Document.Read recursion.
                                 //◇   Fact:       An item whose text is itself a list carries the nested table. Reuse
                                 //◇               List at both levels and consume the accumulated rows once.
@@ -289,7 +289,7 @@ namespace Mega.Tests.ProductGoals
             catch (UnauthorizedAccessException) { return null; }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Flush each line of the exclusively created report.
         //◇   Because:    A live observer can read complete retained facts while the child still runs.
         private sealed class ReportLines : IDisposable
@@ -327,7 +327,7 @@ namespace Mega.Tests.ProductGoals
 
         //◆ Invariant:    Slim V0.5 uses six ASCII digits of UTF-8 byte count, a colon and the instruction list. A list
         //◆               carries brackets, a six-digit count and six-digit UTF-16 lengths delimiting its elements.
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Stock FitSharp 2022.11.13 stdio.
         //◇   Fact:       A short read pads with zeros, so write each complete message together.
         private static string Exchange(Stream input, Stream output, List<string> instruction)
@@ -551,7 +551,7 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The worker launch vector.
         //◇   Fact:       At least five arguments, with whole mode at argument 1 and requested ownedRoot at argument 2.
         //◇               A textual substring does not match.
@@ -573,12 +573,10 @@ namespace Mega.Tests.ProductGoals
         //◆   Do:         Pin one owned member whose exact image and parent identify the private host. Read creation
         //◆               through the handle used to wait. Keep that same pin for later calls and refuse image
         //◆               substitution.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The host-exit report.
-        //◆   Warrants:   Exited requires a signaled pin and observed exit code when available. Running is a bounded
-        //◆               wait on that exact live host. Unavailable reports selection or wait failure.
-        //◆   Excludes:   Inferring exit from an absent member or changing the process. Only query and synchronize
-        //◆               rights are held.
+        //◆   Warrants:   Exited needs the signaled pin and its exit code when readable. Running is a timed-out wait.
+        //◆               Unavailable covers selection or wait failure. Absence is no exit; rights are query/wait only.
         private static string AwaitHostExit(int runnerPid, string hostImage, int boundMs, AwaitedHostPin pin)
         {
             if (string.IsNullOrEmpty(hostImage)) return HostExitUnavailable("no host image was named");
@@ -650,12 +648,12 @@ namespace Mega.Tests.ProductGoals
         //◆               that handle. Publish one report line, even for an unobserved host or observer failure. Dispose
         //◆               stops and joins the observer and never replaces the primary case failure.
         //◆ Scope:
-        //◆   Owns:       Positive native host observation across a single authored call.
+        //◆   Covers:     Positive native host observation across a single authored call.
         //◆   Excludes:   Starting, ending or signaling the host. Polling locates the pin and cannot establish exit.
         private sealed class WatchedHostExit : IDisposable
         {
             private readonly Action<string> _report;
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Signal polling readiness with a completion source.
             //◇   Because:    Arm needs a positive rendezvous. A late signal must not touch a disposed native event.
             private readonly TaskCompletionSource<bool> _polling = new TaskCompletionSource<bool>();
@@ -853,7 +851,7 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Windows PROCESS_BASIC_INFORMATION (0).
         //◇   Fact:       The parent PID is the last of six pointer-sized fields.
         private static long Parent(IntPtr process)
@@ -872,7 +870,7 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Walk mapped addresses with VirtualQueryEx and resolve device paths with GetMappedFileName.
         //◇   Because:    CLR-mapped IL assemblies need not appear in the loader list. Preserve a mapping fault
         //◇               explicitly.
@@ -919,7 +917,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       Bounded Job drain observation and last seen member count.
+        //◆   Covers:     Bounded Job drain observation and last seen member count.
         //◆   Excludes:   Terminating a member.
         private static int Drain()
         {
@@ -933,7 +931,7 @@ namespace Mega.Tests.ProductGoals
             return count;
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Windows JobObjectBasicProcessIdList.
         //◇   Fact:       A null handle selects this process's Job and includes nested members.
         internal static List<int> Members()
@@ -977,7 +975,7 @@ namespace Mega.Tests.ProductGoals
             return QueryFullProcessImageName(process, 0, name, ref size) ? name.ToString() : null;
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Windows ProcessCommandLineInformation (60).
         //◇   Fact:       The returned UNICODE_STRING has two length fields and a pointer aligned to IntPtr.Size, with
         //◇               its text in the same buffer.

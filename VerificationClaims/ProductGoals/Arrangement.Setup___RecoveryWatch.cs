@@ -15,7 +15,7 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 namespace Mega.Tests.ProductGoals
 {
     //◆ Scope:
-    //◆   Owns:       An explicit child environment, one Job and exact native identity pins, observed process properties
+    //◆   Covers:     An explicit child environment, one Job and exact native identity pins, observed process properties
     //◆               and exit.
     //◆   Excludes:   Treating absence as exit or observed members as total creation accounting.
     //◆ Duty:
@@ -102,7 +102,7 @@ namespace Mega.Tests.ProductGoals
             return left <= 0 ? 0 : left > int.MaxValue ? int.MaxValue : (int)left;
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Windows JobObjectBasicProcessIdList.
         //◇   Fact:       A null Job handle names the innermost current Job. Grow the buffer to a complete result and
         //◇               fail the watch on native query error.
@@ -127,7 +127,7 @@ namespace Mega.Tests.ProductGoals
             throw new InvalidOperationException("the Job's process identifier list kept growing");
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A watched member's standing.
         //◆   Warrants:   Confirm PID with a Job listing after opening the handle, and read its creation time. Exited
         //◆               requires a waited exit, code and time when readable. Gone leaves exit facts unknown. An
@@ -150,7 +150,7 @@ namespace Mega.Tests.ProductGoals
             internal static Member Open(int pid, string image)
             {
                 var member = new Member { _pid = pid, State = "unknown" };
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Request only synchronize and limited process query rights.
                 //◇   Because:    The observer can identify, read and wait without intervening.
                 IntPtr handle = OpenProcess(0x00100000 | 0x1000, false, pid);
@@ -202,7 +202,7 @@ namespace Mega.Tests.ProductGoals
                 _handle = IntPtr.Zero;
             }
 
-            //◇ Assumption:
+            //◇ CiteReliedOnFact:
             //◇   Source:     The neutral member report format.
             //◇   Fact:       PID, parent, creation, started-image flag, standing, exit code/time, command line, detail
             //◇               and queried image. Encode times as UTC FILETIME ticks and text as ChildText.
@@ -214,7 +214,7 @@ namespace Mega.Tests.ProductGoals
                     (_exited == 0 ? "~" : _exited.ToString(CultureInfo.InvariantCulture)) + " " + ChildText.Encode(_commandLine) + " " + ChildText.Encode(_detail) + " " + ChildText.Encode(_image);
             }
 
-            //◇ Assumption:
+            //◇ CiteReliedOnFact:
             //◇   Source:     ProcessCommandLineInformation (60).
             //◇   Fact:       The UNICODE_STRING references bytes in its returned output. Unreadable command line
             //◇               remains null.
@@ -275,7 +275,7 @@ namespace Mega.Tests.ProductGoals
             return RunImage(caseFolder, environment, boundMs, ShippingRuntimeCommand.ExecutablePath, arguments);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Allow an ordinary process through the same watch path for calibration.
         //◇   Because:    A short-lived child can escape observation without the watch inventing its exit.
         internal static WatchedRecovery RunImage(string caseFolder, IDictionary<string, string> environment, int boundMs, string image, params string[] arguments)
@@ -362,7 +362,7 @@ namespace Mega.Tests.ProductGoals
         internal string Detail { get; }
         internal string Image { get; }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The shared CommandLineToArgvW parser.
         //◇   Fact:       Element zero is the image as written. No observed command line means null.
         internal string[] Arguments()

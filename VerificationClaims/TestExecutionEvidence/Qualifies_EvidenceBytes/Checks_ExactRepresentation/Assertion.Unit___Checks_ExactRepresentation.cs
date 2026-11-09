@@ -156,7 +156,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use a twin with one less elapsed tick after reading.
         //◇   Because:    It distinguishes the expiry boundary from a general refusal of the candidate.
         [Fact]
@@ -177,7 +177,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use a twin with one less elapsed tick after decoding.
         //◇   Because:    It distinguishes the expiry boundary from refusal of the decoder's facts.
         [Fact]
@@ -328,7 +328,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             return new MonotonicCut(clock.GetTimestamp(), Bound);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Write the exact request bytes under the case's root.
         //◇   Because:    The protocol exercises its candidate-reader port over a real file.
         private static QualificationRequest Request(OwnedCandidateRoot root, string name, byte[] bytes, TimeProvider clock)
@@ -341,10 +341,10 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             return new QualificationRequest(locator, binding, bounds, Cut(clock));
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Hand-built SOI, baseline dimensions, one scan byte and EOI.
         //◆   Warrants:   The stimulus supplies framing for cases with a scripted decoder.
-        //◆   Excludes:   Native decodability.
+        //◆   LeavesOpen: Native decodability.
         private static byte[] Jpeg(int width, int height)
         {
             return QualificationSpecimen.Bytes(

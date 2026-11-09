@@ -14,7 +14,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
     //◆ Invariant:    Publish ready PID/start ticks, authentication and frame outcomes through atomic control files. Use
     //◆               raw UTF-16LE credentials, explicit peer modes and a 60-second watchdog per wait.
     //◆ Scope:
-    //◆   Owns:       Independent raw peer frames.
+    //◆   Covers:     Independent raw peer frames.
     //◆   Excludes:   A production codec as the wire oracle.
     public static class PipePeerChild
     {
@@ -179,7 +179,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             return bytes;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Start one frame write without waiting for it.
         //◇   Because:    The host may leave it unread while replying. Pipe close ends the pending write.
         private static void StartFrame(Stream pipe, byte[] frame)
@@ -274,7 +274,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             return false;
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     xUnit's bound output AppDomain.
         //◇   Fact:       The generated assembly config is supplied by the bound output, without shadow copy.
         internal static string BoundEntry()
@@ -293,10 +293,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             return "\"" + argument + "\"";
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The readiness probe returning true.
-        //◆   Warrants:   A listening pipe instance exists for the endpoint.
-        //◆   Excludes:   A connection by the probe.
+        //◆   Warrants:   A listening pipe instance exists for the endpoint. The probe opens no connection.
         internal static bool Listening(string endpoint)
         {
             return WaitNamedPipe(@"\\.\pipe\" + endpoint, 1);
@@ -329,7 +328,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         private bool _joined;
         private bool _killed;
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Close the case transport before Complete and Dispose finish.
         //◇   Because:    The child can see the pipe end even after assertion failure, without waiting for its watchdog.
         internal Action Release;

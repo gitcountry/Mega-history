@@ -7,7 +7,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
 
     internal enum ConnectionLossKind { RetireFrame, TransportLost, WriteFailed, PeerOverrun }
 
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       A connection loss.
     //◆   Warrants:   One definitive peer-channel end at the receipt timestamp of the revealing frame or failed
     //◆               operation.
@@ -18,7 +18,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         internal long ReceiptTimestamp { get; }
     }
 
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       The stop answer's named work.
     //◆   Warrants:   Setup identifies pending Start or resource publication. Cancellation identifies source, control or
     //◆               disposal work still acting. None means the whole connection joined.
@@ -31,14 +31,14 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         internal ConnectionActivity Acting { get; }
     }
 
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       An admission result.
     //◆   Warrants:   Admitted opens this ID. Busy reports another open request and is refused before dispatch as
     //◆               OverBound. Closed reports closure after loss or retirement. Full means the fixed queue could not
     //◆               take even the refusal.
     internal enum RequestAdmission { Admitted, Busy, Closed, Full }
 
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       A first-answer admission result.
     //◆   Warrants:   First queued this winner with its own cut. AlreadyAnswered means another answer won for the ID.
     //◆               NoOutstanding means no request with the ID is open. ChannelGone means admission closed after

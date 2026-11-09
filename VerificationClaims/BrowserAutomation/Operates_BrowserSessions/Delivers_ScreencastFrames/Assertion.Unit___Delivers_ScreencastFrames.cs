@@ -14,7 +14,7 @@ using Xunit;
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames
 {
     //◆ Scope:
-    //◆   Owns:       Real composed delivery and queue with test-driven callbacks and cadence.
+    //◆   Covers:     Real composed delivery and queue with test-driven callbacks and cadence.
     //◆   Excludes:   Real Chrome, wall-clock cadence or native page subscription.
     public sealed class Delivers_ScreencastFramesUnitTest : IDisposable
     {
@@ -102,7 +102,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.False(_ingress.BeginSubscription());
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Admit the trailing sample before latching the cutoff.
         //◇   Because:    It must still drain; excluding it from frozen footage membership belongs to Capture.
         [Fact]
@@ -137,7 +137,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(2, _control.ReadAdmitted(FrameSamples.Binding()));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hold the sink beyond a second cadence point.
         //◇   Because:    One witnessed overdue point is lost, whereas extra repaints within one point are not.
         [Fact]
@@ -173,7 +173,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(3, _control.ReadAdmitted(FrameSamples.Binding()));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Send no more callback or time advance.
         //◇   Because:    Only cutoff can select the quiet page’s last repaint.
         [Fact]

@@ -21,7 +21,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         private bool _disposed;
 
         //◆ Precondition: Use the original bound test output.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use a windowless executable for the file-only child.
         //◇   Because:    WinExe gives this file-only child no console-helper lifetime.
         internal OwnedChildSetup()

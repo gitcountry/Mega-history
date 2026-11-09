@@ -14,13 +14,13 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
     //◆ Duty:
     //◆   Actor:      Settings-file provider.
     //◆   Do:         Read one whole version of at most SettingsFile.CeilingBytes under the original cut and token.
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Absent.
     //◆   Warrants:   No file at the location in a reachable parent.
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       TornReplacement.
     //◆   Warrants:   The held version’s read disagreed with its length at open.
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Unavailable.
     //◆   Warrants:   Other refused or indeterminate I/O, over-ceiling, or withdrawal.
     //◆ Invariant:    Expiry takes precedence. Only Read carries bytes.

@@ -9,8 +9,8 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
         internal const string DecodedFormat = "jpeg";
 
         //◆ Scope:
-        //◆   Owns:       Admission order and translation of the framing answer.
-        //◆   Excludes:   The JPEG marker grammar belongs to IJpegFramingRules.
+        //◆   Covers:     Admission order and translation of the framing answer.
+        //◆   Excludes:   JPEG marker grammar, owned by IJpegFramingRules.
         internal static QualificationResult BeforeDecode(CandidateRead read, QualificationRequest request, JpegFrameCheck framing)
         {
             QualificationResult refused = RequestShape.Check(request);
@@ -21,7 +21,7 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             return null;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Decoder facts after admission.
         //◆   Warrants:   Undecodable establishes Malformed. An unavailable or unfinished decode establishes no
         //◆               representation defect.

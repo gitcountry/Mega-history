@@ -12,7 +12,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
         //◆   Actor:      Fixture execution.
         //◆   Do:         Launch one private runtime host for the invocation and authenticate that exact process.
         //◆ Scope:
-        //◆   Owns:       Launching and authenticating the fixture's private host.
+        //◆   Covers:     Launching and authenticating the fixture's private host.
         //◆   Excludes:   Supervising the host's execution.
         StartRuntimeAnswer StartOwnedRuntime(StartRuntimeRequest request, CancellationToken cancellation);
 
@@ -25,10 +25,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
         //◆   Actor:      Runtime.
         //◆   Do:         Admit the successor only after that exact predecessor settles. Keep lapse and withdrawal
         //◆               as their own answers.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Runtime PredecessorUnsettled.
-        //◆   Warrants:   The dispatched activation did not establish predecessor settlement.
-        //◆   Excludes:   The separate fixture-local refusal without dispatch.
+        //◆   Warrants:   The runtime received Activate and did not establish predecessor settlement.
         //◆ Duty:
         //◆   When:       An activation reply was lost or unknown with an older predecessor held, leaving a potentially
         //◆               started invocation without a named binding.
@@ -43,7 +42,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
         //◆   Do:         Translate one FitSharp row at the compatibility boundary and preserve the distinct runtime
         //◆               result in ScriptRowAnswer.Status, independently of the diagnostic text.
         //◆ Scope:
-        //◆   Owns:       Translation through Mega's own compatibility boundary.
+        //◆   Covers:     Translation through Mega's own compatibility boundary.
         //◆   Excludes:   Reuse of PFBN execution mechanisms.
         ScriptRowAnswer Execute(ScriptRowRequest request, CancellationToken cancellation);
 
@@ -52,14 +51,13 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
         //◆   Actor:      Fixture execution.
         //◆   Do:         Preserve the terminal observed in End, then confirm release. Open a held gate only for
         //◆               Released on its exact binding.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Released.
-        //◆   Warrants:   Release was confirmed.
-        //◆   Excludes:   OutcomeKnown without an observed terminal.
-        //◆ Meaning:
+        //◆   Warrants:   Release was confirmed. OutcomeKnown still requires a terminal observed on End.
+        //◆ BoundInference:
         //◆   From:       RuntimeGone, ReleaseOwed, Expired or Cancelled.
         //◆   Warrants:   This answer does not discharge a held gate.
-        //◆   Excludes:   Cleanup or durable handoff inferred from runtime loss.
+        //◆   LeavesOpen: Cleanup and durable handoff after runtime loss.
         ScriptEndAnswer EndExecution(ScriptEndRequest request, CancellationToken cancellation);
 
         //◆ RetireScript [REQ-034]

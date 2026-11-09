@@ -21,7 +21,7 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 {
     //◆ Scope:
-    //◆   Owns:       One in-process lifecycle and Record course per fixture with its own storage root. Passive
+    //◆   Covers:     One in-process lifecycle and Record course per fixture with its own storage root. Passive
     //◆               witnesses forward Record and run-control calls and retain the observed crossings.
     //◆   Excludes:   Native host launch, a simulated controller or reading a predecessor's release from the successor's
     //◆               root.
@@ -82,7 +82,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         internal PairNeighbours Neighbours { get; }
         internal OwnProcessHost Processes { get; }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use the real lifecycle's binding for this invocation.
         //◇   Because:    A case must read the execution opened by real activation rather than introduce its own
         //◇               identity.
@@ -92,10 +92,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         internal MonotonicCut Cut()
         { return new MonotonicCut(_time.GetTimestamp(), TimeSpan.FromMinutes(2)); }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Commands returned by the public typed reader.
-        //◆   Warrants:   The facts are durable in this execution's record.
-        //◆   Excludes:   Writer acknowledgement.
+        //◆   Warrants:   The returned facts were read from this execution's stored Commands prefix.
+        //◆   LeavesOpen: Writer acknowledgement. Any unread tail also remains unknown unless the caller requires End.
         internal ImmutableArray<RecordedCommand> ReadCommandFacts(string invocationId, bool requireComplete = false)
         {
             MonotonicCut cut = Cut();
@@ -192,7 +192,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
     }
 
     //◆ Scope:
-    //◆   Owns:       Recording real Record.Open crossings while forwarding all calls unchanged.
+    //◆   Covers:     Recording real Record.Open crossings while forwarding all calls unchanged.
     //◆   Excludes:   Inventing a Record response or refusal.
     internal sealed class ObservedRecordControl : IRecordControl
     {
@@ -216,7 +216,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
     }
 
     //◆ Scope:
-    //◆   Owns:       Recording the real run-control requests and answers across the same pass-through.
+    //◆   Covers:     Recording the real run-control requests and answers across the same pass-through.
     //◆   Excludes:   Supplying a simulated controller answer.
     internal sealed class ObservedRunControl : IRunControl
     {
@@ -236,7 +236,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         internal List<RunActivationAnswer> ActivationAnswers { get; } = new List<RunActivationAnswer>();
         internal List<EndRequest> Ends { get; } = new List<EndRequest>();
         internal List<AwaitReleaseRequest> Releases { get; } = new List<AwaitReleaseRequest>();
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Record every authored line that reaches run control.
         //◇   Because:    Count dispatch even when completion is unestablished, including detection of replay.
         internal List<ExecuteRequest> Executes { get; } = new List<ExecuteRequest>();
@@ -281,7 +281,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 
     //◆ Invariant:    Forward real host observation except for ReadClock during the declared withholding window.
     //◆               WithheldReads counts reads that actually reached that window.
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Use a window and require a positive WithheldReads witness.
     //◇   Because:    The outage must reach a real reading without relying on a particular call ordinal.
     internal sealed class HeldClockHost : IHostObservation
@@ -309,7 +309,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
     }
 
     //◆ Scope:
-    //◆   Owns:       Control when the test enters the real writer.
+    //◆   Covers:     Control when the test enters the real writer.
     //◆   Excludes:   Owning the write or its answer.
     internal sealed class HeldLifecycleWrite : IRecordCommands
     {
@@ -361,7 +361,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 
 
     //◆ Scope:
-    //◆   Owns:       Read actual settlement facts from the predecessor's origin root. Return Owed with observed
+    //◆   Covers:     Read actual settlement facts from the predecessor's origin root. Return Owed with observed
     //◆               blockers, or Unavailable when unreadable.
     //◆   Excludes:   Settled from the in-process predecessor, whose original process is still alive. The original
     //◆               End/AwaitRelease course owns its release here.
@@ -387,7 +387,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             var blockers = new List<SettlementBlocker>();
             if (released == null || released.Status != ReleaseReadStatus.WriterExcluded || released.Handoff == null)
                 blockers.Add(SettlementBlocker.HandoffNotBound);
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Always include the live-origin blocker.
             //◇   Because:    This process is the predecessor's original host and cannot be observed exited during the
             //◇               case.
@@ -398,7 +398,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
     }
 
     //◆ Scope:
-    //◆   Owns:       Local neighbor answers for a case with no established session or settings. Boundary and
+    //◆   Covers:     Local neighbor answers for a case with no established session or settings. Boundary and
     //◆               diagnostics are empty, policy is NoConfiguredCoverage, and cleanup neighbors return settled for
     //◆               their empty custody.
     //◆   Excludes:   Native capture, browser cleanup or effect proof. An unexpected line effect fails the case. Release

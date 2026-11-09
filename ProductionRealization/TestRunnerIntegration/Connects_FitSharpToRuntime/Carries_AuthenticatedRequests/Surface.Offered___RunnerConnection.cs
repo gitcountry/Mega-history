@@ -44,11 +44,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         //◆               last use. A later Stop uses its own cut.
         //◆ Invariant:    Transport cancellation registration only notifies. No memory lock spans a callback, Cancel,
         //◆               Close or disposal. A stop inside an owned callback cannot report its own final join.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Joined.
         //◆   Warrants:   Setup, activities, cancellation and control calls ended, transport Close confirmed Closed, and
         //◆               final source disposal completed once.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A stop with named acting work.
         //◆   Warrants:   Setup, Reader, Dispatch, Writer, Transport or Cancellation remains owned, including a dispatch
         //◆               inside onRequest or unfinished source disposal.

@@ -15,8 +15,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return new SessionRef(executionId, "session-" + occurrence.ToString(CultureInfo.InvariantCulture), occurrence);
         }
 
-        //◆ Invariant:    Session equality folds ASCII case for ExecutionId and uses ordinal SessionId and exact
-        //◆               occurrence.
+        //◆ Invariant:    Compare ExecutionId ordinally without case, SessionId ordinally, and occurrence exactly.
         internal static bool SameSession(SessionRef first, SessionRef second)
         {
             if (first == null || second == null) return false;

@@ -13,7 +13,7 @@ namespace Mega.Tests.ProductGoals
     internal sealed class FixtureEntryCase : IDisposable
     {
         internal const string Executable = "Mega.Tests.ProductGoals.exe";
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Let the child Job outlast the fixture's internal 60-second start budget and child drain.
         //◇   Because:    A legitimate Expired must reach its caller before containment ends the child. This is a
         //◇               harness bound.
@@ -33,7 +33,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       Give the fixture child only SystemRoot and this case's TEMP and TMP. Its deployment derives
+        //◆   Covers:     Give the fixture child only SystemRoot and this case's TEMP and TMP. Its deployment derives
         //◆               the real staged sibling host image. A start can launch a real host that refuses its own
         //◆               startup and never serves.
         //◆   Excludes:   Inherited environment, a portability guarantee or a physically absent host image.

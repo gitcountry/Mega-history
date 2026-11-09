@@ -6,13 +6,13 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
 {
     public interface ILocateExecutions
     {
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A clean traversal.
         //◆   Warrants:   Only the observed traversal is clean. New folders behind After may be missed.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Unreadable folders.
         //◆   Warrants:   The traversal discloses Partial.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A valid header with no activation.
         //◆   Warrants:   It matches exact execution selection only and preserves clean traversal.
         LocateAnswer LocateExecutions(LocateRequest request, CancellationToken cancellation);

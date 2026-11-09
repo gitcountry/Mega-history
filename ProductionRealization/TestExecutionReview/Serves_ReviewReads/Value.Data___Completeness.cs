@@ -72,14 +72,14 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         public CommandReference Command { get; }
         public EvidenceObligation Obligation { get; }
         public long? SelectedFrames { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       From and To.
         //◆   Warrants:   These are the producer's recorded derived bounds. Null leaves a bound unestablished.
         //◆               SourceKnown says how the bound was obtained.
         public ObservationTime From { get; }
         public ObservationTime To { get; }
         public ImmutableArray<string> JobIds { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       LifecycleFactIdentity.
         //◆   Warrants:   It preserves the recorded lifecycle cause of a boundary window that belongs to no command.
         //◆               Null establishes no match. A command window keeps its own Command.
@@ -87,7 +87,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
     }
     public sealed class UnassignedDiagnosticCoverage
     {
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The observer-wide counts, exactness and acting gauge.
         //◆   Warrants:   Each belongs to this row's reading. EvidenceSequence is its persisted sequence and establishes
         //◆               order independently of array position.
@@ -166,7 +166,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         public bool? SourcesComplete { get; }
         public bool Finalized { get; }
         public ObservedEffect Cleanup { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       FrozenSoftFailureMaximum.
         //◆   Warrants:   This is the activation's frozen allowance for distinguishing continued failure from
         //◆               continuation threshold. Null leaves the allowance unknown.

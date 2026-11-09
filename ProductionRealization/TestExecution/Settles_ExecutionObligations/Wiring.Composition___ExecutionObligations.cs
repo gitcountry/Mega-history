@@ -56,7 +56,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
     public static class ExecutionObligationsBox
     {
         //◆ Scope:
-        //◆   Owns:       Foreground read-only settlement and one kick with its retirement.
+        //◆   Covers:     Foreground read-only settlement and one kick with its retirement.
         //◆   Excludes:   Recovery, dispatch, media and publication construction or reach.
         public static LiveObligationsOffer CreateLive(TimeSpan launchBudget, TimeProvider time, IRecordRead read,
             IHostObservation observation, IIndependentLaunch launch)

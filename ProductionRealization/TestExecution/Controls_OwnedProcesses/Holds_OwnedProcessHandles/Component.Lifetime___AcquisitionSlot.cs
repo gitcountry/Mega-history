@@ -70,7 +70,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return Begin(new Course(CourseKind.Observe, null, null, 0, cut, cancellation) { Scope = scope, Job = job, Held = held });
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Read the wake count before checking the cut.
         //◇   Because:    A wake between checking and waiting cannot be lost.
         public AcquisitionHandoff Await(AcquisitionTicket ticket)

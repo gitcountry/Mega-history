@@ -37,10 +37,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 && line.ReadSelection != null && line.ReadSelection.Kind == BrowserReadKind.SelectorMatchCount;
         }
 
-        //◆ Meaning:
-        //◆   From:       A timeout-specific refusal reason.
-        //◆   Warrants:   It names the actual cause. Prepare owns the refusal itself.
-        //◆   Excludes:   Refusal for misplaced verification input.
+        //◆ BoundInference:
+        //◆   From:       A line-local timeout outside its permitted range.
+        //◆   Warrants:   This predicate names the timeout-specific cause. Prepare separately rejects misplaced
+        //◆               verification input and other invalid shapes.
         internal static bool TimeoutOverrideRefused(AuthoredLine line)
         {
             return Overriding(line) && !InRange(line.OperationTimeout.Value);
@@ -137,7 +137,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 && SameSelection(accepted.ReadSelection, proposed.ReadSelection);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Freeze the canonical empty session for EstablishSession.
         //◇   Because:    The authorization receiver builds its operation binding with that empty session. Other
         //◇               operations consume the actually selected session.

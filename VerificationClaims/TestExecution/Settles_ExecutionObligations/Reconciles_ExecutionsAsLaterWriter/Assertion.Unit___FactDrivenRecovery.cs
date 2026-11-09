@@ -24,13 +24,13 @@ using Xunit;
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsAsLaterWriter
 {
     //◆ Scope:
-    //◆   Owns:       Exercise real recovery orchestration and course custody over scripted Record, process, media,
+    //◆   Covers:     Exercise real recovery orchestration and course custody over scripted Record, process, media,
     //◆               assessment and file answers.
     //◆   Excludes:   Native exclusion, release, process observation, encoding, publication or file effects.
     public sealed class FactDrivenRecoveryTest
     {
         //◆ Scope:
-        //◆   Owns:       Supply an accepted closure whose jobs were not yet appended. The scripted union receives
+        //◆   Covers:     Supply an accepted closure whose jobs were not yet appended. The scripted union receives
         //◆               precisely its two windows, and Recovery submits the returned JobIds.
         //◆   Excludes:   Actual pure job derivation or a real crash.
         [Fact]
@@ -68,7 +68,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Empty(offers.Created[0].Progress);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Scripted resource uncertainty or established irrecoverable failure.
         //◆   Warrants:   Scarcity appends no standing. Established failure is submitted for that exact job with its own
         //◆               cause.
@@ -109,7 +109,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 recovery.ReconcileExecution(Request(Binding("exec-01", "activation-01")),
                     CancellationToken.None).Status);
             //◆ Scope:
-            //◆   Owns:       Check one discovery of the execution's own prefix pair, one selected forward walk of each
+            //◆   Covers:     Check one discovery of the execution's own prefix pair, one selected forward walk of each
             //◆               stream, and observed cursor closes before recovered writes.
             //◆   Excludes:   Actual multi-page Record paging.
             Assert.Equal(1, read.SourceReads - read.NamespaceReads);
@@ -139,7 +139,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Empty(offers.Created[0].DefinedJobs);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Check the verified artifact request precedes completion, and withhold deletion until a later
         //◇               pass folds that accepted completion.
         //◇   Because:    A completion proposed on the current pass supplies no deletion authority. A refused deletion
@@ -199,7 +199,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
 
         //◆ Scope:
-        //◆   Owns:       Check the exact frozen policy, folded rows and assessed completeness carried through the
+        //◆   Covers:     Check the exact frozen policy, folded rows and assessed completeness carried through the
         //◆               scripted assessor into closure and finalization, followed by the returned stable Commands and
         //◆               accepted Evidence pair.
         //◆   Excludes:   The real Review assessment and native file copying.
@@ -233,10 +233,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(new[] { "C:\\published\\.staging-exec-01" }, offers.Created[0].Stages);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An admission-only command with no observed outcome.
         //◆   Warrants:   Recovery passes unestablished coverage as null. Its admission Start supplies no observation.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep the null coverage expectation aligned with ReviewRetrieval.CoverageOf.
         //◇   Because:    Both producers of this shared assessed value must agree for this exact input.
         [Fact]
@@ -283,7 +283,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Same(closed.Observed, Assert.Single(offers.Created[0].Finalized).Observed);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The same scripted prefix and course both establish an existing closure.
         //◆   Warrants:   Finalization can use that prerequisite without replacing the closure.
         [Fact]
@@ -308,7 +308,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 offers.Created[0].Appends);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Move the clock between an unacknowledged closure append and its retry.
         //◇   Because:    Both submissions must carry the original identity, basis and observation, not a newly stamped
         //◇               fact.
@@ -363,7 +363,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(new[] { Destination }, files.Published);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A scripted retained-payload copy cannot establish verification.
         //◆   Warrants:   Local publication remains Failed, no publication fact is requested, and the configured
         //◆               namespace remains unsealed.
@@ -395,7 +395,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Owns:       Recover from a scripted lost configured-rename reply by verifying the exact finalized pair and
+        //◆   Covers:     Recover from a scripted lost configured-rename reply by verifying the exact finalized pair and
         //◆               its payloads read-only. Only configured standing is newly recorded.
         //◆   Excludes:   Actual rename or file verification.
         [Fact]
@@ -420,7 +420,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Single(files.RemovedStages);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Return AlreadyPresent with a namespace that differs from this execution's finished work.
         //◇   Because:    Recovery must neither bless it nor repair it by copying, replacing or removing it.
         [Fact]
@@ -479,7 +479,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Scoped(offers.Created[0].Publications));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Pair a durable local Verified fact with a missing transient stage and no configured namespace.
         //◇   Because:    Past local verification does not witness that the stage still exists. A bounded rebuild stages
         //◇               the exact retained payloads without another local fact or encode.
@@ -509,7 +509,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(1, read.SourceReads - read.NamespaceReads);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The accepted retained payload membership is explicitly empty.
         //◆   Warrants:   Only the exact pair must stand. The case expects no staging or observation of payloads.
         [Fact]
@@ -540,7 +540,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Empty(recovery.ReadRetainedBindings());
             Reached(recovery, Request(Binding("exec-01", "activation-01")));
             Reached(recovery, Request(Binding("exec-02", "activation-01")));
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       An exact course retry.
             //◆   Warrants:   The one taken course is reused. Its custody clears only on confirmed close.
             Reached(recovery, Request(Binding("exec-01", "activation-01")));
@@ -565,7 +565,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(ReconcileStatus.Pending, disclosed.Status);
             Assert.True(disclosed.NativeCustodyOwed);
             Assert.Equal(new[] { ReconcilePending.NativeCustodyOwed }, disclosed.Pending);
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       An independent healthy close beside a held one.
             //◆   Warrants:   Only the held course stays in custody. A later exact both-closed observation clears it.
             Assert.Equal(1, healthy.Closes);
@@ -618,7 +618,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Owns:       Drive a retained course with no accepted Evidence through a scripted unestablished
+        //◆   Covers:     Drive a retained course with no accepted Evidence through a scripted unestablished
         //◆               completeness result. Pending discloses native custody owed, and Retire is asked to close
         //◆               exactly that course.
         //◆   Excludes:   Actual completeness assessment or native handle close.
@@ -703,7 +703,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Empty(recovery.ReadRetainedBindings());
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Take an independent execution while another scripted Open stays entered.
         //◇   Because:    A worker-wide gate or replacement of the first course would block the independent result or
         //◇               lose its retained binding.
@@ -747,7 +747,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Request(Binding("exec-01", "activation-02")), CancellationToken.None);
             Assert.Equal(ReconcileStatus.Busy, foreign.Status);
             Assert.True(foreign.NativeCustodyOwed);
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       A foreign activation requests an existing execution's course.
             //◆   Warrants:   Its newly constructed offer is neither retained nor opened.
             Assert.Equal(2, offers.Created.Count);
@@ -810,7 +810,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             IRecovery recovery = Recovery(offers, custody, read, union);
             Reached(recovery, Request(binding));
             Assert.Equal(new[] { "job-2" }, Assert.Single(offers.Created).DefinedJobs);
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Existing from the scripted exact append.
             //◆   Warrants:   Recovery accepts the idempotent repeat.
             offers.Created[0].ScriptWrite(new FactWriteAnswer(FactWriteStatus.Existing, RecordFault.None, null));
@@ -839,7 +839,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 else
                     read.ScriptRows(Rows(WindowRow(1, "window-a"), CaptureClosedRow(2, named)),
                         RecordReadStatus.End);
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       A genuinely empty closed membership or an unestablished union.
                 //◆   Warrants:   Empty can establish an empty job set. Unestablished cannot be substituted for it.
                 if (arrangement == 0) union.ScriptJobs(Jobs());
@@ -878,7 +878,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Owns:       Exercise retained cursor custody across a scripted Owed close, competing refusal, independent
+        //◆   Covers:     Exercise retained cursor custody across a scripted Owed close, competing refusal, independent
         //◆               progress and the exact later Retired close.
         //◆   Excludes:   An OS close stall or physical cursor release.
         [Fact]
@@ -913,7 +913,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Empty(recovery.ReadRetainedBindings());
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Script a valid Evidence prefix but return no cursor from Open.
         //◇   Because:    This reaches cursor admission. The healthy retry checks that the refusal left no stale
         //◇               reservation.
@@ -1003,7 +1003,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             ExecutionBinding binding = Binding("exec-01", "activation-01");
             union.ScriptJobs(Jobs("job-1"));
             IRecovery recovery = Recovery(offers, custody, read, union);
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Lazy Evidence absence, a damaged pair, or a pair for another execution.
             //◆   Warrants:   Lazy absence forms no jobs. The other outcomes are surfaced or refused rather than folded
             //◆               as trusted evidence.
@@ -1027,7 +1027,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(ReconcileStatus.Settled, recovery.Retire(Healthy(), CancellationToken.None).Status);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Try another pass while the exact prior cursor still owes its close.
         //◇   Because:    A guard that checked only the pass flag could admit a second cursor after the pass returned.
         [Fact]
@@ -1078,7 +1078,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(ReconcileStatus.Settled, recovery.Retire(Healthy(), CancellationToken.None).Status);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An accepted terminal already present in this prefix.
         //◆   Warrants:   The fold proposes no replacement. Its Commands cursor still closes within the pass.
         [Fact]
@@ -1131,7 +1131,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.Single(offers.Created[0].RecoveredCauses));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep the unbound cause in both prefixes. Add a separate cause with an accepted command
         //◇               to the control.
         //◇   Because:    The first pass retains custody without proposing an ending. The control elects the
@@ -1181,7 +1181,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Contains("cause-2", Only(mixed.Created[0], LifecycleFactKind.LiveOwnershipEnded).Identity);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       There is no recorded cause in the selected fold.
         //◆   Warrants:   The frontier is the final admitted command's latest accepted revision.
         [Fact]
@@ -1203,7 +1203,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Empty(offers.Created[0].RecoveredCauses);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Interleave revisions of two commands.
         //◇   Because:    Each policy step must see its own command's previous state. The frontier follows command
         //◇               sequence rather than row order.
@@ -1231,7 +1231,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal("admission-2", Assert.Single(outcomes.Proposed).PriorCommand.Command.AdmissionId);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Supply a successful end for a different session occurrence.
         //◇   Because:    Matching session text alone must not apply another occurrence's end to this probe.
         [Fact]
@@ -1281,7 +1281,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Owns:       Check the scripted encoder and file ports receive the exact job, windows, frozen terms,
+        //◆   Covers:     Check the scripted encoder and file ports receive the exact job, windows, frozen terms,
         //◆               attempt, scratch locator and candidate. Assert publication request then artifact and
         //◆               completion appends.
         //◆   Excludes:   Native encoding and a no-replace rename.
@@ -1304,7 +1304,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.NotNull(asked.Specification);
             Assert.NotNull(asked.Capture);
             Assert.NotNull(asked.Admission);
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       This selected prefix contains no established frame-source loss.
             //◆   Warrants:   The encode request carries an explicitly empty Losses array.
             Assert.False(asked.Losses.IsDefault);
@@ -1321,7 +1321,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.NotEqual("profile-digest", recorded.SourceDigest);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use four separately valued gap shapes.
         //◇   Because:    Only the BrowserFrames-origin Missing extent reaches the encode request. Its exact coordinates
         //◇               distinguish the selected row.
@@ -1357,7 +1357,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Owns:       Check a scripted retained tail reuses the exact attempt key and scratch without an append.
+        //◆   Covers:     Check a scripted retained tail reuses the exact attempt key and scratch without an append.
         //◆   Excludes:   Continued work by a retained native session.
         [Fact]
         public void ReconcileExecution_ReusesItsOwnAttemptAndScratch_WhileThatAttemptMayStillBeActing()
@@ -1382,13 +1382,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Contains("native tail", again.Reason);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A scripted Pending/AttemptEnded with established scratch absence.
         //◆   Warrants:   The exact reservation frees so the sibling reaches media in the same pass. Only the sibling's
         //◆               artifact and completion are submitted. The ended job stays Pending and reuses its derived key
         //◆               and locator.
         //◆ Scope:
-        //◆   Owns:       Exercise the release through a static scripted Record prefix and the retained-tail control.
+        //◆   Covers:     Exercise the release through a static scripted Record prefix and the retained-tail control.
         //◆   Excludes:   Folding the sibling's new completion into a later pass. The real Record box owns that
         //◆               convergence.
         [Fact]
@@ -1429,7 +1429,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(video.Encodes[0].ScratchLocator, video.Encodes[2].ScratchLocator);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Change the released control only to Pending/Unknown with RemovalUnconfirmed.
         //◇   Because:    The first attempt must keep the course's reservation and block its sibling. Neither job
         //◇               appends a completion, artifact or input absence.
@@ -1482,7 +1482,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Contains("process identity is not established", owed.Reason);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Return a producer-shaped Verified candidate bound to different bytes than the accepted
         //◇               standing.
         //◇   Because:    Verification status alone cannot authorize completion, finalization, or publication against
@@ -1508,7 +1508,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Owns:       Check the scripted qualifier receives the rooted retained-still locator, frozen bounds and
+        //◆   Covers:     Check the scripted qualifier receives the rooted retained-still locator, frozen bounds and
         //◆               exact producer binding. Its Qualified answer supplies the requested artifact.
         //◆   Excludes:   A real image qualification or decoder measurement.
         [Fact]
@@ -1539,7 +1539,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.NotEqual("frame-b|sha-256-of-frame-b", still.SourceDigest);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A scripted definite qualification refusal.
         //◆   Warrants:   A typed gap names the refusal instead of a qualified artifact.
         [Fact]
@@ -1559,10 +1559,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(GapKind.Truncated, gap.Kind);
             Assert.Contains("truncated", gap.Reason);
 
-            //◆ Meaning:
-            //◆   From:       The retryable scripted Changed reply.
-            //◆   Warrants:   No gap or artifact is requested and the candidate remains for a later pass.
-            //◆   Excludes:   A writer was physically present, or a file changed during an actual read.
+            //◆ BoundInference:
+            //◆   From:       The pass that receives the scripted Changed reply.
+            //◆   Warrants:   The pass requests no gap or artifact.
+            //◆   LeavesOpen: Whether a later pass retries this candidate.
             var retryable = new RecordCourseOffers();
             var changedRead = new ScriptedRecordRead();
             var changedQualifier = new ScriptedQualifier();
@@ -1632,7 +1632,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(JobStanding.Completed, unstamped.Standing);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Compare the same accepted completion and eligible input under current positive output
         //◇               contradiction, unestablished verification and exact confirmation.
         //◇   Because:    Positive contradiction alone withdraws the accepted output's deletion authority. A read that
@@ -1841,11 +1841,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Owns:       Check courses whose scripted Open refused or supplied no answer remain logically retained
+        //◆   Covers:     Check courses whose scripted Open refused or supplied no answer remain logically retained
         //◆               until retirement observes their scripted close. These courses have no established activation
         //◆               or cleanup membership; only the opened independent course is swept.
         //◆   Excludes:   Physical stream exclusion or native handle release.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep the never-opened and accepted-open paths distinct.
         //◇   Because:    Invented cleanup debt could turn a closed, never-opened course into an unfinishable
         //◇               retirement. A genuinely unsafe read after an accepted Open still withholds cleanup.
@@ -1890,10 +1890,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Owns:       Check an accepted scripted activation with unavailable policy and no capture terms closes
+        //◆   Covers:     Check an accepted scripted activation with unavailable policy and no capture terms closes
         //◆               without authorizing a frame sweep. A separate healthy course still sweeps its own membership.
         //◆   Excludes:   Physical Commands exclusion. The tests observe scripted Open/Close and exact sweep requests.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep missing terms distinct from an explicitly empty promised set.
         //◇   Because:    An empty set can authorize removal of every unpromised frame. Whether a term-less execution
         //◇               can be proven to hold no frames remains unresolved, so the case expects reported cleanup debt.
@@ -1944,7 +1944,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Empty(cleanup.Swept);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Lose the artifact acknowledgement, then move the clock before retry.
         //◇   Because:    The original artifact identity and observation must be resubmitted unchanged before
         //◇               completion.
@@ -1976,10 +1976,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(JobStanding.Completed, completion.Standing);
             Assert.Same(offers.Created[0].Artifacts[0].Observed, completion.Observed);
             Assert.Equal(2, host.Reads);
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Two scripted encode requests across the retry.
             //◆   Warrants:   The same attempt key and scratch locator were reused.
-            //◆   Excludes:   Resumption of an actual retained native session.
+            //◆   LeavesOpen: Resumption of an actual retained native session.
             Assert.Equal(2, video.Encodes.Count);
             Assert.Equal(video.Encodes[0].AttemptId, video.Encodes[1].AttemptId);
             Assert.Equal(video.Encodes[0].ScratchLocator, video.Encodes[1].ScratchLocator);
@@ -2091,7 +2091,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Owns:       Observe a new recovery ending from the original recorded cause, preserving the authority's
+        //◆   Covers:     Observe a new recovery ending from the original recorded cause, preserving the authority's
         //◆               proposed terminal basis.
         //◆   Excludes:   Process exit or native effects inferred from writer exclusion.
         [Fact]
@@ -2126,7 +2126,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal("cause-1", proposal.Basis.FactId);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Provide a context-only cause and a later eligible cause.
         //◇   Because:    Only a cause for which the authority actually proposes a terminal can produce a recovered
         //◇               ending.
@@ -2163,7 +2163,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Same(proposal, Assert.Single(Proposals(offers.Created[0])));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use a finished prefix with neither an accepted terminal, an eligible recorded cause nor exact
         //◇               host-loss evidence, then add an accepted terminal as control.
         //◇   Because:    Recovery must name the unavailable obligation without fabricating an ending in the first
@@ -2208,7 +2208,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Owns:       Check the exact recorded host identity is queried and its scripted nonpresence becomes a
+        //◆   Covers:     Check the exact recorded host identity is queried and its scripted nonpresence becomes a
         //◆               participant observation.
         //◆   Excludes:   An exit, disconnection, lifecycle boundary or terminal election.
         [Fact]
@@ -2272,7 +2272,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(5150, appended.Participant.Pid);
             Assert.Equal(WorkerBirth, appended.Participant.StartTime);
             Assert.Equal("shared-video-worker", appended.Participant.Role);
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       The scripted exact predecessor exit.
             //◆   Warrants:   The accepted observation preserves its supplied occurrence and receipt domain without
             //◆               inventing a source tick.
@@ -2290,7 +2290,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(FirstWorkerPid, mine.Participant.Pid);
             Assert.Equal(FirstWorkerBirth, mine.Participant.StartTime);
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Use a fresh worker over the accepted exit plus another predecessor lacking an accepted
             //◇               answer.
             //◇   Because:    Only the latter identity is requested. Its Alive result produces no exit row.
@@ -2322,7 +2322,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(FreshBirth, theirs.Participant.StartTime);
             Assert.NotEqual(mine.Identity, theirs.Identity);
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       The host reader reports an exit without an established occurrence.
             //◆   Warrants:   The recovery records exit with occurrence unavailable.
             var unestablished = new RecordCourseOffers();
@@ -2432,7 +2432,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Single(Observations(closedOffers.Created[0], BoundaryObservationKind.ProcessNotPresent));
             Assert.DoesNotContain("already finalized", closed.Reason);
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       An ended host reading.
             //◆   Warrants:   The stop is reported as itself and no participant observation is appended.
             var expiredOffers = new RecordCourseOffers();
@@ -2447,7 +2447,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Owns:       Check the refused worker-identity append prevents scratch and encoder requests. An accepted
+        //◆   Covers:     Check the refused worker-identity append prevents scratch and encoder requests. An accepted
         //◆               identity is reused for this execution across jobs and later passes.
         //◆   Excludes:   Ordering identity ahead of opening or reading Record.
         [Fact]
@@ -2466,7 +2466,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Empty(blockedVideo.Encodes);
             Assert.Empty(blockedFiles.Scratches);
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Use two jobs and an advancing clock, then fold the accepted worker identity on a later
             //◇               pass.
             //◇   Because:    The identity is keyed to the worker and execution, so neither job count nor a fresh
@@ -2574,7 +2574,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Owns:       Model an observed UTC exit interval with SourceKnown false, no source tick and a separate
+        //◆   Covers:     Model an observed UTC exit interval with SourceKnown false, no source tick and a separate
         //◆               receipt domain. This fixture supplies the same value for its bracket width and precision.
         //◆   Excludes:   Independently reproducing the real reader's clock-derived precision.
         private static ObservationTime Occurred(long receiptTick)
@@ -2583,7 +2583,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 ExitUtc, ExitUtc + ExitResolution, TimeShape.Interval, ExitResolution);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The fixture supplies no occurrence.
         //◆   Warrants:   UTC is Unavailable and source time remains unestablished.
         private static ObservationTime NoOccurrence(long receiptTick)
@@ -2696,7 +2696,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Owns:       Supply all required collaborator substitutes. The default process and clock observations
+        //◆   Covers:     Supply all required collaborator substitutes. The default process and clock observations
         //◆               remain unestablished. Publication destination is an absent capability. Cases about fold
         //◆               selection supply their own outcome policy.
         //◆   Excludes:   The policy's decision correctness or actual worker observations.
@@ -2746,7 +2746,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 TimeProvider.System);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Seed the write substitute with the exact accepted terminal from the scripted read prefix.
         //◇   Because:    The finalization check must compare to an independent accepted basis, and no prerequisite is
         //◇               manufactured when the prefix has none.
@@ -3093,7 +3093,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 UncertaintyKind.None, observations, ContinuationKind.Continue, 0, 1);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The admitted command has no later outcome observation.
         //◆   Warrants:   Its coverage stays unestablished.
         private static CommandFact AdmittedOnly(string admissionId, long sequence, ObservationTime started)

@@ -30,7 +30,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         //◆ Invariant:    Capture composes each pool, series and rule owner once through its own factory. It uses
         //◆               received record, stream, observation, own-process and JPEG ports as given.
         //◆ Scope:
-        //◆   Owns:       Composition of the four capture responsibilities.
+        //◆   Covers:     Composition of the four capture responsibilities.
         //◆   Excludes:   Behavior of received ports and authority to create stand-ins through foreign factories.
         public static CaptureOffer Create(CaptureOptions options, IRecordCapture record, IFrameStreamControl stream,
             IHostObservation observation, IOwnedProcessRead own, IJpegFramingRules jpeg)
@@ -53,8 +53,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         }
 
         //◆ Scope:
-        //◆   Owns:       The same pure window union for the later writer.
-        //◆   Excludes:   Bounds, native sources, pool and capture lifecycle are not composed for this offer.
+        //◆   Covers:     The same pure window union for the later writer.
+        //◆   Excludes:   Bounds, native sources, pool and capture lifecycle.
         public static IWindowUnion CreateWindowUnion()
         {
             IWindowRules bounds;
@@ -64,8 +64,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         }
 
         //◆ Scope:
-        //◆   Owns:       Selective cleanup composed from the frame-pool cleanup factory.
-        //◆   Excludes:   No live sink, protection, selection, retirement, series or lifecycle capability.
+        //◆   Covers:     Selective cleanup composed from the frame-pool cleanup factory.
+        //◆   Excludes:   Live sink, protection, selection, retirement, series and lifecycle.
         public static ITemporaryFrameCleanup CreateCleanup(CaptureOptions options)
         {
             return BuffersAndProtects_TemporaryFrames.UnitFactory.CreateCleanup(options.Root, options.Time);

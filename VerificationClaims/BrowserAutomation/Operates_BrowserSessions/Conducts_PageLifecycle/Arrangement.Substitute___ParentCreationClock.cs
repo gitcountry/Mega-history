@@ -7,9 +7,6 @@ using System.Threading;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    //◇ Reason:
-    //◇   Choice:     Use actual parent creation as the stimulus.
-    //◇   Because:    A filesystem witness identifies the boundary without counting timestamp reads.
     internal sealed class ParentCreationClock : TimeProvider
     {
         private string _parent;

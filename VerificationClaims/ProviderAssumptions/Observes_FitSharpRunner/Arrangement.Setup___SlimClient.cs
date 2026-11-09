@@ -55,10 +55,10 @@ namespace Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner
             using (Process current = Process.GetCurrentProcess())
                 return Number(current.StartTime.ToUniversalTime().Ticks);
         }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       FixtureFileHash
-        //◆   Warrants:   Hash of the physical staged file.
-        //◆   Excludes:   Loaded assembly memory.
+        //◆   Warrants:   Hash of the physical staged fixture.
+        //◆   LeavesOpen: Which assembly image the CLR loaded.
         public string FixtureFileHash()
         {
             return SlimClient.Hash(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, SlimClient.FixtureFileName));
@@ -79,7 +79,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner
     }
 
     //◆ Scope:
-    //◆   Owns:       One owned child Process, streams and tasks. Partial start without usable identity stays unknown.
+    //◆   Covers:     One owned child Process, streams and tasks. Partial start without usable identity stays unknown.
     //◆   Excludes:   A separate Job; outer acceptance supplies containment.
     internal sealed class SlimClient
     {

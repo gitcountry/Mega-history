@@ -5,14 +5,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
 {
     public interface IFrameSubscription
     {
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Active
-        //◆   Warrants:   The exact StartFrames binding’s bounds, available only while ingress is open and not retired.
-        //◆   Excludes:   A bound inferred from viewport or launch terms.
-        //◆ Meaning:
+        //◆   Warrants:   The exact StartFrames binding’s bounds, while ingress is open and not retired. Viewport or
+        //◆               launch terms supply no bounds.
+        //◆ BoundInference:
         //◆   From:       NotConfigured
-        //◆   Warrants:   No active configuration for this binding.
-        //◆   Excludes:   No start was attempted. An attempt may bind and fail before opening ingress.
+        //◆   Warrants:   No active configuration for this binding. An attempt may have bound and failed before ingress
+        //◆               opened.
+        //◆   LeavesOpen: Whether start was attempted.
         FrameSubscriptionReading Read(string executionId);
     }
 }

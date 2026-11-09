@@ -153,7 +153,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(LaunchStatus.Launched, o.LaunchNow().Status);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Also ask with the exact PID and start time in a scope with no matching pin.
         //◇   Because:    Control: a reference with the right pid and start time but a scope that holds nothing is
         //◇               Foreign and NoPin.

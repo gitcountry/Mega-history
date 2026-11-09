@@ -2,7 +2,7 @@
 
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
-    //◇ Assumption:
+    //◇ CiteReliedOnFact:
     //◇   Source:     Windows PowerShell SHA256 over the declared one-element-list bytes.
     //◇   Fact:       The credential and its uppercase form have distinct expected digests.
     internal static class CredentialVectors

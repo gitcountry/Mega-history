@@ -18,7 +18,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     internal sealed class ProcessExit : IProcessExit
     {
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Fixed retirement polling pace.
         //◇   Because:    It prevents spinning between observations and is separate from each configured attempt budget.
         private const int PaceMilliseconds = 20;
@@ -35,7 +35,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private readonly IWorkDispatchRetirement _dispatchRetirement;
         private readonly IRecovery _recovery;
         private readonly IOwnedProcessesRetirement _processes;
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Three direct review retirement parameters.
         //◇   Because:    MEGA016 checks received capability types without unwrapping generic collections.
         private readonly IReviewRetirement _reviewRetirement;

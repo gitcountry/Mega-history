@@ -7,7 +7,7 @@ using Xunit.Abstractions;
 namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
 {
     //◆ Scope:
-    //◆   Owns:       Declared cached Playwright and pinned Chrome, actual admitted page request, exact handles and
+    //◆   Covers:     Declared cached Playwright and pinned Chrome, actual admitted page request, exact handles and
     //◆               clean child Job. Four independent routes observed within this control’s 10-second bound.
     //◆   Excludes:   Mega production behavior, permanent non-settlement or identification of any historical
     //◆               pending-task failure.
@@ -20,7 +20,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             _output = output;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Dispose while Chrome and its driver are alive with the request still pending.
         //◇   Because:    Killing the root first could settle the request before the subject premise exists.
         [Fact]
@@ -38,7 +38,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
                 + run.Describe());
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Observe bounded root-loss fault before disposal while the driver is alive.
         //◇   Because:    This separates root loss from driver loss and avoids relying on the instant after kill.
         [Fact]

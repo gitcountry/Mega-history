@@ -36,18 +36,18 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         }
         //◆ Invariant:    Unknown appends and Busy command window or still appends retain one row per item. Retry uses
         //◆               the same fact and cut.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Zero unknown submissions.
-        //◆   Warrants:   Every submission was positively refused before writing.
-        //◆   Excludes:   An unanswered, uncertain, landed or thrown submission.
+        //◆   Warrants:   Every submission was positively refused before writing. Unanswered, uncertain, landed and
+        //◆               thrown submissions prevent that conclusion.
         //◆ Invariant:    An owed command item retains its own protection. A boundary window holds no protection of its
         //◆               own.
         private readonly List<OwedItem<WindowFact>> _owedWindows = new List<OwedItem<WindowFact>>();
         private readonly List<OwedItem<StillFact>> _owedStills = new List<OwedItem<StillFact>>();
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A retained extent.
         //◆   Warrants:   The command's ending uses the original rule-issued coordinates.
-        //◆   Excludes:   Confirmation that the pool accepted the extent.
+        //◆   LeavesOpen: Confirmation that the pool accepted the extent.
         private readonly struct HeldProtection
         {
             internal HeldProtection(string key, ProtectionSpec spec) { Key = key; Spec = spec; }
@@ -71,10 +71,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         private bool _framesStarted;
         private bool _stopRequested;
         private bool _retired;
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Completed.
-        //◆   Warrants:   The sources joined, all appends settled, and the frozen closure landed.
-        //◆   Excludes:   Sources retired alone.
+        //◆   Warrants:   The sources joined, all appends settled, and the frozen closure landed. Source retirement
+        //◆               alone cannot establish completion.
         private bool _completed;
 
         //◆ Invariant:    The first Begin binds the activation, frozen terms and execution cut. A second Begin or one
@@ -100,10 +100,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
 
         internal ActivationSnapshot Activation { get { lock (_gate) { return _activation; } } }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Null capture terms.
-        //◆   Warrants:   The activation froze none, either unknown or deliberately absent.
-        //◆   Excludes:   A default cadence or bound.
+        //◆   Warrants:   The activation froze no terms, through unknown or deliberately absent coverage. This owner
+        //◆               supplies no default cadence or bound.
         internal CaptureTerms Terms { get { lock (_gate) { return _terms; } } }
 
         internal MonotonicCut ExecutionCut { get { lock (_gate) { return _executionCut; } } }
@@ -175,10 +175,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
 
         internal void MarkCompleted() { lock (_gate) { _completed = true; } }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       CloseUnusedAdmission returns true.
-        //◆   Warrants:   It observed no start and sealed future start admission under the same gate.
-        //◆   Excludes:   A started capture's ordinary retirement.
+        //◆   Warrants:   It observed no start and sealed future start admission under the same gate. An already
+        //◆               started capture must retire through its ordinary path.
         internal bool CloseUnusedAdmission()
         {
             lock (_gate)
@@ -201,10 +201,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       ProtectionOf returns an extent.
         //◆   Warrants:   This owner retains the rule-issued extent for that command.
-        //◆   Excludes:   Confirmation from the pool.
+        //◆   LeavesOpen: Confirmation from the pool.
         internal ProtectionSpec ProtectionOf(string key)
         {
             lock (_gate)
@@ -214,11 +214,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       HeldProtections.
-        //◆   Warrants:   A snapshot in retention order. An empty snapshot means none retained.
-        //◆   Excludes:   Proof the pool accepted an extent. Start retains its row before the pool answers and drops it
-        //◆               after refusal.
+        //◆   Warrants:   A snapshot in retention order, including rows held before the pool answers. Empty means
+        //◆               none retained. A refusal drops its row.
+        //◆   LeavesOpen: Which rows the pool has accepted.
         internal ImmutableArray<ProtectionSpec> HeldProtections()
         {
             lock (_gate)
@@ -242,7 +242,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       ClaimEnding returns false.
         //◆   Warrants:   Another caller already holds the ending claim.
         internal bool ClaimEnding(string key)
@@ -255,10 +255,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       ClaimSettle returns true.
-        //◆   Warrants:   This caller claimed the extent with no competing end or unsettled command window or still.
-        //◆   Excludes:   Any authority to end the extent when false.
+        //◆   Warrants:   This caller alone may end the extent. No competing end or unsettled command window or still
+        //◆               remains. False grants no ending authority.
         internal bool ClaimSettle(string key, CommandReference command)
         {
             lock (_gate)
@@ -363,7 +363,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       OwesCommand returns true.
         //◆   Warrants:   An unsettled window or still of this exact command still needs its extent kept.
         internal bool OwesCommand(CommandReference command)
@@ -378,11 +378,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       MayAdmitSample returns true.
-        //◆   Warrants:   Capture is running and has room in its frozen owed bound.
-        //◆   Excludes:   Displacing an already-owed required item.
-        //◇ Reason:
+        //◆   Warrants:   Capture is running and has room in its frozen owed bound without displacing an owed required
+        //◆               item.
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep at least one owed slot in the frozen bound.
         //◇   Because:    The per-run resource series in O75 needs custody of its one uncertain sample.
         internal bool MayAdmitSample()
@@ -428,10 +428,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       OweWindow returns false.
-        //◆   Warrants:   No slot was free and custody was not taken.
-        //◆   Excludes:   A settled append.
+        //◆   Warrants:   This call retained no new row. The value was absent, already owed, or the bound was full.
+        //◆   LeavesOpen: Whether any other submission settled the append.
         internal bool OweWindow(WindowFact window, MonotonicCut originalCut)
         {
             lock (_gate)
@@ -586,10 +586,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
 
         internal CaptureClosure Closure { get { lock (_gate) { return _closure; } } }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Windows returns an empty array.
-        //◆   Warrants:   No window was accepted.
-        //◆   Excludes:   Missing or unestablished membership.
+        //◆   Warrants:   No window was accepted. The membership is known and empty.
         internal ImmutableArray<WindowFact> Windows()
         {
             lock (_gate)

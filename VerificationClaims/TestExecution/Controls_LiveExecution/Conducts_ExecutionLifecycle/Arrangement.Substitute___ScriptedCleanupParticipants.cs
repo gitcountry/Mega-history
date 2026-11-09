@@ -15,10 +15,10 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Scripted stop and retirement.
     //◆   Warrants:   The request and observed join are independent.
-    //◆   Excludes:   Physical browser, capture or process cleanup.
+    //◆   LeavesOpen: Physical browser, capture or process cleanup.
     internal sealed class ScriptedCleanupParticipants : ICaptureControl, IBrowserSessions, IBrowserEffects,
         IOwnedProcessControl, IOwnedProcessRead
     {
@@ -49,7 +49,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal List<BrowserLoss> Losses { get; } = new List<BrowserLoss>();
         internal List<long> BoundaryReads { get; } = new List<long>();
         internal BoundaryReadingStatus BoundaryReading { get; set; } = BoundaryReadingStatus.Read;
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Capture call journal.
         //◆   Warrants:   Relative order of stop, execution boundary and retirement.
         internal List<string> CaptureJournal { get; } = new List<string>();

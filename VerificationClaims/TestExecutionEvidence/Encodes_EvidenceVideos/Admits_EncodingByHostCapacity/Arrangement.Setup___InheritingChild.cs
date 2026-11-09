@@ -8,7 +8,7 @@ using System.Threading;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHostCapacity
 {
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Launch the idle child with Framework Process.Start.
     //◇   Because:    It inherits every inheritable handle, which the explicit-handle-list launcher cannot probe.
     //◆ Invariant:    A known inheritable handle calibrates the probe. A 60 s child watchdog and exact-object kill bound
@@ -46,7 +46,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_Encodin
 
         internal bool Alive { get { return !_child.HasExited; } }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The exit order completes within the bound.
         //◆   Warrants:   The child's exit code.
         internal int Exit()

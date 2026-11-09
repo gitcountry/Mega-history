@@ -27,7 +27,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         //◆   Actor:      QualifiedPayloadFiles.
         //◆   Do:         Keep every opened handle until its release is observed, including a handle whose close threw.
         private readonly List<FileStream> retained = new List<FileStream>();
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An acting range.
         //◆   Warrants:   Native custody remains owed until the range returns.
         private int acting;
@@ -41,10 +41,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 
         //◆ Precondition: Use the physical read root, the lowercased execution ID and the accepted relative path. Reject
         //◆               rooted or lexically escaping paths before opening the file.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The logical root in the binding.
-        //◆   Warrants:   It records provenance.
-        //◆   Excludes:   The address of a copied payload.
+        //◆   Warrants:   It records provenance. The physical read root supplies a copied payload address.
         public PayloadRead Read(StorageRoot readRoot, ExecutionBinding binding, string relativePath, ContentBinding expected,
             long offset, long maximumBytes, MonotonicCut cut, CancellationToken cancellation)
         {
@@ -73,10 +72,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 {
                     stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1, false);
                 }
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       FileNotFound or DirectoryNotFound.
                 //◆   Warrants:   The payload is absent.
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Another I/O or permission failure.
                 //◆   Warrants:   Access is unavailable, and no absence was established.
                 catch (FileNotFoundException) { return Absent(); }
@@ -92,7 +91,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 }
                 catch (IOException) { return Unavailable(); }
                 catch (UnauthorizedAccessException) { return Unavailable(); }
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Retirement closes an in-use handle.
                 //◆   Warrants:   The read reports unavailable because its bytes were not established.
                 catch (ObjectDisposedException) { return Unavailable(); }
@@ -106,7 +105,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         //◆ Duty:
         //◆   Actor:      QualifiedPayloadFiles.
         //◆   Do:         Close admission and retry retained handles outside the gate.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Retired.
         //◆   Warrants:   Every owned handle has released and no range remains active.
         public ReaderCloseAnswer Retire(MonotonicCut cut, CancellationToken cancellation)
@@ -126,7 +125,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return new ReaderCloseAnswer(ReaderCloseStatus.Owed, RecordFault.IoFailure);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Observed length differs from the accepted length.
         //◆   Warrants:   The observed length is known but no bytes are established for the accepted artifact.
         private PayloadRead Ranged(FileStream stream, ContentBinding expected, long offset, long maximumBytes,
@@ -243,7 +242,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         {
             return new PayloadRead(PayloadReadStatus.Unavailable, null, null, null);
         }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A changed length.
         //◆   Warrants:   Actual carries the observed length. The whole digest remains unknown.
         private static PayloadRead ChangedLength(long length)
@@ -298,10 +297,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return segment != 0 && !dotsOnly;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The normalized path prefix check.
-        //◆   Warrants:   It establishes lexical containment.
-        //◆   Excludes:   Existence or link resolution.
+        //◆   Warrants:   It establishes lexical containment only.
+        //◆   LeavesOpen: Whether the path exists or contains a redirect.
         private static bool Within(string container, string candidate)
         {
             if (string.IsNullOrEmpty(container) || string.IsNullOrEmpty(candidate)

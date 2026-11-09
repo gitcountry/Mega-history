@@ -15,7 +15,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 {
     public sealed class SourceBoundFinalWaitTest
     {
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Give the overview budget room for several source asks.
         //◇   Because:    The fold reserves a page allowance for each ask and needs another ask to witness End.
         private static ReviewReadLimits Limits() { return new ReviewReadLimits(2, 16, 64, 8 * 65536, 16, 65536); }
@@ -35,7 +35,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         }
 
         //◆ Scope:
-        //◆   Owns:       Exercise Ready, terminal finalization failure, wrong-source refusal and running deadline
+        //◆   Covers:     Exercise Ready, terminal finalization failure, wrong-source refusal and running deadline
         //◆               through the composed wait.
         //◆   Excludes:   Runtime report writes and mixed selection precedence.
         [Fact]
@@ -150,7 +150,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         }
 
         //◆ Scope:
-        //◆   Owns:       Exercise a pending and a zero-budget selection through the ordinary system-clock wait.
+        //◆   Covers:     Exercise a pending and a zero-budget selection through the ordinary system-clock wait.
         //◆   Excludes:   Injected delayed callbacks, withdrawal or timing guarantees.
         [Fact]
         public void Wait_UsesOneOriginalBudgetAcrossPollsAndObservesDelayedCallbacks()
@@ -162,7 +162,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, Limits(), TimeProvider.System);
                 ExecutionBinding binding = new ExecutionBinding(root.Physical, "exec-running", "act-1");
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Establish Running through the public review before waiting.
                 //◇   Because:    A pending source must be distinguished from an overview that spent its allowance
                 //◇               without establishing readiness.
@@ -191,7 +191,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         }
 
         //◆ Scope:
-        //◆   Owns:       Observe a pending read through the composed Locate, Review and Wait capabilities.
+        //◆   Covers:     Observe a pending read through the composed Locate, Review and Wait capabilities.
         //◆   Excludes:   An exercised recovery, encoder or publication port.
         [Fact]
         public void Wait_DoesNotStartRecoveryEncodingOrPublication()

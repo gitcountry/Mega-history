@@ -8,22 +8,19 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
     public interface ILiveHandoff
     {
         //◆ ReadSettlement [REQ-017, REQ-034]
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Discharged
-        //◆   Warrants:   all of a valid handoff read at the origin with a durable terminal basis whose identity
-        //◆               is positively the expected one, the origin's own writer exclusion on the exact Commands
-        //◆               prefix this answer bound, and the exact original host (PID and birth) observed
-        //◆               positively Exited or NotPresent.
-        //◆   Excludes:   Unknown or Alive is insufficient, and the exclusion is one transient origin
-        //◆               observation, never a lease: no answer promises the origin can never be written again.
-        //◆ Meaning:
+        //◆   Warrants:   The valid origin handoff names the expected durable terminal. The exact original host was
+        //◆               Exited or NotPresent, and the origin writer was excluded at this Commands prefix. Unknown or
+        //◆               Alive cannot discharge. The observation grants no lease.
+        //◆   LeavesOpen: Whether a later writer will append at the origin.
+        //◆ BoundInference:
         //◆   From:       NeverActivated
-        //◆   Warrants:   additionally no activation expectation at all, an actually observed Exited host and a
-        //◆               readable source holding no activation row.
-        //◆   Excludes:   NotPresent is never a death and never a never-activated witness, and an absent source
-        //◆               is no proof that no activation existed.
+        //◆   Warrants:   There was no activation expectation. The exact host was observed Exited and a readable source
+        //◆               had no activation. NotPresent is not an exit observation. A missing source cannot establish no
+        //◆               activation.
         //◆ Scope:
-        //◆   Owns:       original live source release and handoff only.
+        //◆   Covers:     original live source release and handoff only.
         //◆   Excludes:   foreground cleanup, terminal delivery, evidence completeness, background completion and
         //◆               whole-execution settlement; each stays with its actual owner. Settled is never read as
         //◆               all work done.

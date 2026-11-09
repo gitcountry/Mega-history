@@ -8,7 +8,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
 {
     public interface IVideoRetirement
     {
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Retired.
         //◆   Warrants:   All admitted native calls and callbacks have ended, the context has been torn down and the
         //◆               actual owner thread has joined.

@@ -19,7 +19,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
     internal sealed class AuthoredLineExecution : ILineExecution
     {
         //◆ Scope:
-        //◆   Owns:       Carries the provider's objective conclusion or uncertainty and its own observations.
+        //◆   Covers:     Carries the provider's objective conclusion or uncertainty and its own observations.
         //◆   Excludes:   An outcome decided by this line owner.
         private sealed class LineWork
         {
@@ -31,22 +31,22 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             internal long LossSequence;
             internal bool Performed;
             internal bool BudgetExpired;
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       SettlesCommand false.
             //◆   Warrants:   A stored result already settles this exact attempt. This owner writes nothing over it.
             internal bool SettlesCommand;
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       An unanswered state-changing call.
             //◆   Warrants:   The bounded probe must establish attempt provenance before submission.
             internal bool AttemptUnresolved;
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       PresentStoredConclusion.
             //◆   Warrants:   Return the exact stored result without redoing the operation.
             internal bool PresentStoredConclusion;
             internal string Note;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A complete named-command probe.
         //◆   Warrants:   Stored facts on Observed, or established absence only after a complete prefix without them.
         //◆               Other readings are Unavailable. The issued attempt is the record's own.
@@ -58,7 +58,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             internal TerminalSnapshot Terminal;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use a 50 ms polling interval.
         //◇   Because:    REQ-021 sets a 100 ms minimum timeout and leaves cadence to this owner.
         private static readonly TimeSpan VerificationPollInterval = TimeSpan.FromMilliseconds(50);
@@ -66,10 +66,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //◆               the admission.
         private const string AttemptSuffix = "-attempt1";
         private const string FirstAttempt = "first attempt for this admitted command";
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The process identity in a browser loss.
-        //◆   Warrants:   A reported browser member.
-        //◆   Excludes:   Main-process or root identity.
+        //◆   Warrants:   It names the reported member.
+        //◆   LeavesOpen: Whether that member was the browser root.
         private const string BrowserMemberRole = "browser-member";
         private const int ProbeFacts = 256;
         private const long ProbeBytes = 1048576L;
@@ -173,7 +173,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             }
 
             OwedLineFacts owed = Settle(storageCut, cancellation, out settled);
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Owed line fact or reader close.
             //◆   Warrants:   An owed fact yields Unestablished. Reader-only close debt leaves an acknowledged line
             //◆               answer intact.
@@ -302,10 +302,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 ObservedValue(fact, status));
         }
 
-        //◆ Meaning:
-        //◆   From:       A passed pure read's accepted observed cell.
-        //◆   Warrants:   Its exact text, including empty, or null for a missing attribute.
-        //◆   Excludes:   A value inferred from text messages, other rows or nonpassing status.
+        //◆ BoundInference:
+        //◆   From:       The accepted cell of a passed pure read.
+        //◆   Warrants:   Return its observed text, including empty, or null for an absent attribute. Never infer a
+        //◆               value from messages, other rows or nonpassing status.
         private static string ObservedValue(CommandFact fact, LineStatus status)
         {
             if (status != LineStatus.Passed || fact == null || fact.Admission == null
@@ -614,10 +614,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 ? UncertaintyKind.DeliveryUnconfirmed : UncertaintyKind.CompletionUnobserved;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A negative issuance answer for this attempt.
-        //◆   Warrants:   No effect issued here and no conclusion reached.
-        //◆   Excludes:   Historical absence of effect.
+        //◆   Warrants:   No effect issued here and no conclusion was established.
+        //◆   LeavesOpen: Earlier effects.
         private static string UnestablishedNote(ProviderOutcome outcome, IssueStatus? issue)
         {
             if (outcome == ProviderOutcome.Unknown)
@@ -690,7 +690,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return probed;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The exact reader's close answer.
         //◆   Warrants:   Only Retired clears custody. Lapse, withdrawal, Owed or absence keeps it held.
         private static bool RequestCloseAndObserveRetired(ICommandFactReader reader, MonotonicCut cut,
@@ -878,11 +878,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return ProviderOutcome.Unknown;
         }
 
-        //◆ Meaning:
-        //◆   From:       Definitive refusal or conflict on admission.
-        //◆   Warrants:   That proposal was not admitted. Its exact retry is stable, permits no provider work and leaves
-        //◆               the ordinal free.
-        //◆   Excludes:   Busy, unavailable, uncertain, expired or withdrawn replies keep the original proposal owed.
+        //◆ BoundInference:
+        //◆   From:       Refused or Conflict on admission.
+        //◆   Warrants:   This request was not admitted. An exact retry reuses the refusal and leaves the ordinal free.
+        //◆               Busy, unavailable, uncertain, expired or withdrawn replies keep the original proposal owed.
         private LineAnswer UnadmittedLine(CommandWriteAnswer admitted)
         {
             FactWriteStatus status = admitted == null || admitted.Write == null
@@ -947,7 +946,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return command.AdmissionId + "-loss-" + Digits(lossSequence);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Form invariant decimal text locally.
         //◇   Because:    This kind cannot acquire a culture provider or ambient culture.
         private static string Digits(long value)

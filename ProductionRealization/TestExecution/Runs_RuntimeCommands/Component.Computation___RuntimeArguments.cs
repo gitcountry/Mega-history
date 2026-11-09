@@ -63,7 +63,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         }
 
         //◆ Scope:
-        //◆   Owns:       Shared-worker argument admission.
+        //◆   Covers:     Shared-worker argument admission.
         //◆   Excludes:   Native path admission and configured-origin equality, which belong to RunWorker.
         private static RuntimeInvocation ParseSharedWorker(string[] arguments)
         {
@@ -410,7 +410,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 TimeSpan.FromMilliseconds(pollMs), reportFile);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Count repeatable Review values before allocating their arrays.
         //◇   Because:    The pure parser can fill fresh local arrays under its admitted mutation rules.
         private static ImmutableArray<int> CountRepeatable(string[] arguments, int from)
@@ -477,10 +477,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             throw new ArgumentException("unknown --availability");
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       DOMAIN:TICK split on the last colon.
-        //◆   Warrants:   A coordinate in the stated domain.
-        //◆   Excludes:   A UTC reading.
+        //◆   Warrants:   This is a coordinate in the stated domain. It does not supply UTC.
         private static ObservationTime ParseRepresented(string text)
         {
             int lastColon = -1;
@@ -525,7 +524,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             throw new ArgumentException(flag + " is a singleton flag and cannot repeat");
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Decimal's nonnegative result.
         //◆   Warrants:   The token was ASCII digits within ceiling. Other tokens return -1.
         private static long Decimal(string text, long ceiling)
@@ -578,7 +577,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         }
 
         //◆ Scope:
-        //◆   Owns:       Pure drive-rooted or UNC spelling check.
+        //◆   Covers:     Pure drive-rooted or UNC spelling check.
         //◆   Excludes:   Filesystem admission.
         private static bool LooksAbsolute(string path)
         {

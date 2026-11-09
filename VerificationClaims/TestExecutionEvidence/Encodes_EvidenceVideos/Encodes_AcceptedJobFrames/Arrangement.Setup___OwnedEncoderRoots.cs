@@ -68,7 +68,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return System.IO.Path.Combine(Source, executionId.ToLowerInvariant(), relativePath);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Write a case-owned JPEG with distinct flat color quadrants.
         //◇   Because:    Independent decoding can distinguish the frames, and the binding comes from the bytes actually
         //◇               written.
@@ -96,7 +96,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return File.ReadAllBytes(fullPath);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Fill the exact byte shortfall with legal JPEG comment segments immediately after SOI.
         //◇   Because:    A decoder skips the comments. Trailing padding depends on provider tolerance. Refuse an
         //◇               oversized drawing or a shortfall that cannot cover the four-byte segment minimum.
@@ -158,7 +158,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //◆   Requires:   A real-time provider when the case starts the native thread. A manual clock is sufficient for
         //◆               pre-native refusals.
         //◆   By:         The case.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use the encoder's own clock for its cleanup cut.
         //◇   Because:    An unadvanced manual clock cannot bound a join of a started owner.
         internal MediaFoundationEncoder OwnedEncoder(TimeProvider time, IJpegFramingRules jpeg, string scratchRoot = null)

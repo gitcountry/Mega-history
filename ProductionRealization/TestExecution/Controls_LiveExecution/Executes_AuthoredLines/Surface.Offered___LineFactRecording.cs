@@ -24,7 +24,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             CommandObservations observations, MonotonicCut cut, CancellationToken cancellation);
         FactWriteAnswer RecordParticipant(LifecycleFact participant, MonotonicCut cut, CancellationToken cancellation);
         //◆ Scope:
-        //◆   Owns:       Updates the transient last-fault snapshot.
+        //◆   Covers:     Updates the transient last-fault snapshot.
         //◆   Excludes:   Durable append, journal, write slot or an ordinary fault raised by this call.
         void RememberFault(Exception error, LifecycleFaultStep? step);
     }

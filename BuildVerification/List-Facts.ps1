@@ -1,6 +1,6 @@
 # Tooling: the Fact identities a compiled test assembly declares (compiler facts, read from metadata in this separate
 # short-lived process so nothing stays locked). Prints one JSON object: facts (Namespace.Class.Method), theories, assembly.
-# SDK route (round 97): -Paths names each selected assembly's own output; its dependencies resolve from that same folder only.
+# SDK route: -Paths names each selected assembly's own output; its dependencies resolve from that same folder only.
 param([string]$Bin = '', [string[]]$Assemblies = @(), [string[]]$Paths = @())
 $ErrorActionPreference = 'Stop'
 $Assemblies = @($Assemblies | ForEach-Object { $_ -split ',' } | Where-Object { $_ })

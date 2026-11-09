@@ -63,7 +63,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         private Owed _owed;
         private ILineFactRecording _facts;
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep native reader custody outside the per-line fact slot.
         //◇   Because:    A later authored line cannot displace an earlier unretired reader.
         private ICommandFactReader _owedReader;
@@ -98,7 +98,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         internal bool CurrentPoint { get { return _point; } }
         internal string CurrentSessionId { get { return _sessionId; } }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The active-session slot.
         //◆   Warrants:   The exact observed pair, or absence when none is established.
         internal ObservedSession CurrentSession

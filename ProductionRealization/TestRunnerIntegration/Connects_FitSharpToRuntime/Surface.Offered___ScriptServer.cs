@@ -15,11 +15,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
         ServeAnswer StartServing(ServeRequest request, CancellationToken cancellation);
 
         //◆ RetireServer [REQ-034]
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Retired.
-        //◆   Warrants:   The runner connection is gone, frame admission closed, and run control retired with its
-        //◆               workers joined. The host process may exit.
-        //◆   Excludes:   Runner acknowledgement, terminal outcome or gate release.
+        //◆   Warrants:   Frame admission is closed, connection work has joined, and run control has retired.
+        //◆               The host process may exit.
+        //◆   LeavesOpen: Runner acknowledgement, terminal outcome and gate release.
         //◆ Duty:
         //◆   Actor:      Script server.
         //◆   Do:         Return Owed within the budget while a retirement prerequisite remains unconfirmed. Write

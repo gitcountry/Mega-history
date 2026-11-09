@@ -30,7 +30,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings
             File.WriteAllBytes(Settings, bytes);
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Windows file deletion.
         //◇   Fact:       A pending handle can postpone deletion. A hold beyond this two-second retry is reported.
         public void Dispose()

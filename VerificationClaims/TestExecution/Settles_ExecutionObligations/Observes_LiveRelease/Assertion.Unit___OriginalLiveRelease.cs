@@ -17,7 +17,7 @@ using Mega.TestExecution.Settles_ExecutionObligations.Observes_LiveRelease;
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRelease
 {
     //◆ Scope:
-    //◆   Owns:       Exercise the observer's port order and treatment of scripted origin and host answers.
+    //◆   Covers:     Exercise the observer's port order and treatment of scripted origin and host answers.
     //◆   Excludes:   Actual exclusion, native process observation, writer actions and cross-process release.
     public sealed class OriginalLiveReleaseTest
     {
@@ -26,7 +26,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
         private const int HostPid = 4242;
         private const long HostBirth = 637000000000000000L;
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Give the observer both an accepted handoff and exact host exit while the origin still has a
         //◇               writer.
         //◇   Because:    It must reread the original extent after the host observation, and settle only after the
@@ -77,7 +77,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
                 Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(live.Blockers));
                 Assert.Equal(new[] { "sources", "host" }, ports.Calls);
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Report the same PID with a different birth identity.
                 //◇   Because:    A PID-only check would treat the reused identity as the exited original host.
                 ports.Calls.Clear();
@@ -89,7 +89,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
                 Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(reused.Blockers));
                 Assert.Equal(new[] { "sources", "host" }, ports.Calls);
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The origin refuses the stale extent after it changes between reads.
                 //◆   Warrants:   The observer cannot settle against that older extent.
                 ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.Exited));
@@ -122,7 +122,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
                 Assert.Equal(SettlementBasis.None, mismatched.Basis);
                 Assert.Equal(SettlementBlocker.TerminalMismatch, Assert.Single(mismatched.Blockers));
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Keep the exact host exited and writer excluded for each terminal comparison.
                 //◇   Because:    The cases reach the intended terminal decision, including a nonnull basis naming no
                 //◇               actual terminal.
@@ -132,7 +132,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
                 Assert.Equal(SettlementBasis.None, unnamed.Basis);
                 Assert.Equal(SettlementBlocker.TerminalNotDurable, Assert.Single(unnamed.Blockers));
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Test absent and empty expected identities against matching absence.
                 //◇   Because:    A null-equals-null or empty-equals-empty check could incorrectly settle without an
                 //◇               established terminal identity.
@@ -156,7 +156,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
                     Assert.Equal(SettlementBlocker.TerminalMismatch, Assert.Single(unexpected.Blockers));
                 }
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Retry with the exact expected terminal through the same ports.
                 //◇   Because:    A healthy control shows the prior refusal belongs to terminal identity.
                 SettlementAnswer again = subject.ReadSettlement(request, withdrawal.Token);
@@ -166,7 +166,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Arrange a copied pair with the original binding and digest and leave the origin host live.
         //◇   Because:    A readable copy cannot establish origin release. The strict origin probe must distinguish it.
         [Fact]
@@ -196,7 +196,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(refused.Blockers));
             Assert.Equal(new[] { "sources", "host", "release" }, ports.Calls);
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       The exact origin excludes its writer and supplies the accepted handoff while the host is
             //◆               not present.
             //◆   Warrants:   The ordinary handoff route may discharge. The unacknowledged never-activated shortcut
@@ -226,7 +226,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             Assert.Empty(never.Blockers);
             Assert.Equal(new[] { "host", "activation" }, ports.Calls);
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Use the same true exit with an absent source rather than an existing source without an
             //◇               activation.
             //◇   Because:    A missing folder cannot prove the execution never activated.
@@ -255,7 +255,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(live.Blockers));
             Assert.Equal(new[] { "host" }, ports.Calls);
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       An acknowledged activation or an expected terminal identity.
             //◆   Warrants:   The ordinary discharge route applies, starting with the source pair regardless of the
             //◆               activation shortcut's possible answer.
@@ -286,7 +286,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
         }
 
         //◆ Scope:
-        //◆   Owns:       Observe unavailable source, clock and process evidence through scripted ports.
+        //◆   Covers:     Observe unavailable source, clock and process evidence through scripted ports.
         //◆   Excludes:   An inferred exit, exclusion or physical retirement from an unknown observation.
         [Fact]
         public void ReadSettlement_PreservesUnknownProcessAndSourceObservations()
@@ -339,7 +339,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             Assert.Equal(SettlementBasis.None, unestablished.Basis);
             Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(unestablished.Blockers));
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Use an actual scripted exit with unavailable exit code and occurrence, and a clock port
             //◇               that throws if read.
             //◇   Because:    An established exit remains usable without a wall-clock comparison. A healthy
@@ -409,7 +409,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
                 default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(10L));
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The scripted origin handoff.
         //◆   Warrants:   Its own row and durable terminal basis, plus declared Evidence degradation if no prefix was
         //◆               bound.
@@ -423,7 +423,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
                 WithoutClock(7000L));
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The scripted absent occurrence and unreadable exit code.
         //◆   Warrants:   Unavailable independent facts, not a zero exit code.
         private static ProcessStanding Standing(ProcessRef process, ProcessState state)

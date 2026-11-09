@@ -16,7 +16,7 @@ using Xunit;
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames
 {
     //◆ Scope:
-    //◆   Owns:       Actual pool and temporary files in a case-owned root, with real time and a native open hold where
+    //◆   Covers:     Actual pool and temporary files in a case-owned root, with real time and a native open hold where
     //◆               used.
     //◆   Excludes:   The framing port is scripted, so the JPEG grammar is outside these claims.
     public sealed class PromisedFrameBufferTest
@@ -31,7 +31,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 var rules = new FramingRules();
                 arrangement.Pool(rules, out IFrameSink sink, out IFrameProtection protection, out IWindowFrames windows,
                     out IFramePoolRetirement retirement);
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Fill the byte bound exactly while one extent protects all three frames.
                 //◇   Because:    A fourth frame must be refused by capacity before reaching framing.
                 ActivationSnapshot activation = arrangement.Activation(8, 120L, 400, 100L);
@@ -48,19 +48,19 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(1280, rules.LastMaxWidth);
                 Assert.Equal(720, rules.LastMaxHeight);
                 Assert.Equal(arrangement.ExpectedBytes(3L, 40), rules.Inspected(2));
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Framing bytes match the bytes read from disk.
                 //◆   Warrants:   The two ports observed the same content.
-                //◆   Excludes:   Array reference identity.
+                //◆   LeavesOpen: Array reference identity.
                 Assert.True(File.Exists(arrangement.FramePath(1L)));
                 Assert.Equal(arrangement.ExpectedBytes(1L, 40), arrangement.FrameBytes(1L));
                 Assert.Equal(SinkAnswer.OverBound, sink.Offer(arrangement.Frame(4L, 14L, 4000L, 40)));
                 Assert.Equal(3, rules.Calls);
                 Assert.Equal(3, arrangement.FrameFileCount());
                 Assert.False(File.Exists(arrangement.FramePath(4L)));
-                //◆ Meaning:
-                //◆   From:       A healthy offer after released protection and a framing refusal.
-                //◆   Warrants:   Refused framing wrote no frame and left its reservation reusable.
+                //◆ BoundInference:
+                //◆   From:       A refused framing call leaves no file and the following valid offer is accepted.
+                //◆   Warrants:   The refusal left its reservation reusable.
                 Assert.Equal(ProtectionStanding.Released,
                     protection.EndProtection(arrangement.Command("adm-1"), ProtectionStanding.Released)
                         .Standing);
@@ -160,7 +160,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(new long[] { 1L, 2L }, Sequences(first.Frames));
                 Assert.Equal(ProtectionStanding.Protected,
                     protection.MarkPromised(ImmutableArray.Create(first.Frames[0])).Standing);
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Promise the first frame and leave the second frame's Record acceptance unresolved.
                 //◇   Because:    Real capacity pressure must preserve both through different custody paths. Selection
                 //◇               itself pins nothing.
@@ -212,14 +212,14 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(ProtectionStanding.Protected,
                     protection.Protect(arrangement.Command("adm-1"), arrangement.Protection(1000L, 9000L))
                         .Standing);
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Put the image and represented points on opposite sides of the window for different
                 //◇               offers.
                 //◇   Because:    Using the image's source point would select the wrong membership.
                 Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Frame(1L, 2000L, 1000L, 40)));
                 Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Held(2L, 10L, 2000L, 40)));
                 Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Frame(3L, 9000L, 3000L, 40)));
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Add comparable frames beyond the mark and a frame from another domain.
                 //◇   Because:    Each must be excluded even when its numeric sample point is within the window.
                 Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Frame(4L, 14L, 3200L, 40)));
@@ -228,7 +228,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     CancellationToken.None);
                 Assert.Equal(ProtectionStanding.Selected, selected.Standing);
                 Assert.Equal(new long[] { 2L, 3L }, Sequences(selected.Frames));
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The held frame's separate represented and original observations.
                 //◆   Warrants:   Local sample time carries no UTC claim; image provenance keeps its old point and UTC
                 //◆               bracket.
@@ -247,7 +247,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(2000L, selected.Missing[0].To.ReceiptTick);
                 Assert.Equal(3000L, selected.Missing[1].From.ReceiptTick);
                 Assert.Equal(3500L, selected.Missing[1].To.ReceiptTick);
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       A covered extent with no borrowed frame.
                 //◆   Warrants:   A whole-extent gap rather than a healthy empty result.
                 WindowFrames empty = windows.Select(arrangement.Window(6000L, 7000L), 5L, arrangement.Cut(),
@@ -257,7 +257,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(1, empty.Missing.Length);
                 Assert.Equal(6000L, empty.Missing[0].From.ReceiptTick);
                 Assert.Equal(7000L, empty.Missing[0].To.ReceiptTick);
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       An unestablished extent or ended cut.
                 //◆   Warrants:   Missing frames and extents rather than established emptiness.
                 WindowFrames unestablished = windows.Select(arrangement.UnestablishedWindow(), 5L,
@@ -269,7 +269,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     CancellationToken.None);
                 Assert.Equal(ProtectionStanding.Unresolved, lapsed.Standing);
                 Assert.True(lapsed.Frames.IsDefault);
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       No covering protection before retirement.
                 //◆   Warrants:   Unresolved even when the pool has retained frames.
                 WindowFrames uncovered = windows.Select(arrangement.Window(20000L, 21000L), 5L,
@@ -290,15 +290,13 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 var rules = new FramingRules();
                 arrangement.Pool(rules, out IFrameSink sink, out IFrameProtection protection, out IWindowFrames windows,
                     out IFramePoolRetirement retirement);
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Set four forty-byte frames against a 160-byte bound.
                 //◇   Because:    Double-charging a shared promise would make the fourth offer fail.
                 ActivationSnapshot activation = arrangement.Activation(4, 160L, 400, 100L);
                 Assert.Equal(ProtectionStanding.Protected,
                     protection.Begin(activation, arrangement.Cut()).Standing);
-                //◆ Scope:
-                //◆   Owns:       One retained frame and charge across both windows.
-                //◆   Excludes:   Coverage behavior is held constant by one standing extent.
+                //◆ Scope:        One retained frame and charge across two windows with coverage held constant.
                 Assert.Equal(ProtectionStanding.Protected,
                     protection.Protect(arrangement.Command("adm-1"), arrangement.Protection(1000L, 9000L))
                         .Standing);
@@ -347,19 +345,19 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     protection.Begin(activation, arrangement.Cut()).Standing);
                 Assert.Equal(ProtectionStanding.Protected,
                     protection.Protect(arrangement.Command("adm-1"), arrangement.Protection(1000L, 1L)).Standing);
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Check the ordinary frame's observed name first.
                 //◇   Because:    The next obstruction must affect the actual write path.
                 Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Frame(1L, 11L, 1000L, 40)));
                 Assert.Equal(new string[] { arrangement.FramePath(1L) }, arrangement.FrameFiles());
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       A real Windows oplock is reached by the next open.
                 //◆   Warrants:   The native submission is acting and unreturned. The arrangement owns the hold and
                 //◆               joins its writer before removing inputs.
                 arrangement.HoldFrameWrite(sink, arrangement.Frame(2L, 12L, 2000L, 40));
                 Assert.True(arrangement.AwaitHeldOpen(TimeSpan.FromSeconds(20)),
                     "no real frame open reached the held path, so no native write was in flight");
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Retirement while the native open is held.
                 //◆   Warrants:   Owed until the submitted write actually returns regardless of the caller cut.
                 CaptureAnswer owed = retirement.Finish(arrangement.Cut(), CancellationToken.None);
@@ -457,7 +455,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 }
                 Assert.Equal(new string[] { arrangement.FramePath(17L), arrangement.FramePath(18L),
                     arrangement.FramePath(19L), arrangement.FramePath(20L) }, arrangement.FrameFiles());
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Take the extent after the rolling offers.
                 //◇   Because:    Protection did not determine which files survived eviction.
                 Assert.Equal(ProtectionStanding.Protected,
@@ -488,7 +486,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 var rules = new FramingRules();
                 arrangement.Pool(rules, out IFrameSink sink, out IFrameProtection protection, out IWindowFrames windows,
                     out IFramePoolRetirement retirement);
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Make the byte bound bind before the frame count.
                 //◇   Because:    A duplicated release would make room the byte policy does not allow.
                 ActivationSnapshot activation = arrangement.Activation(10, 160L, 400, 100L);
@@ -498,7 +496,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     Assert.Equal(SinkAnswer.Accepted,
                         sink.Offer(arrangement.Frame(sequence, sequence, sequence * 1000L, 40)));
                 Assert.Equal(4, arrangement.FrameFileCount());
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Keep the original borrowed reference after the extent ends.
                 //◇   Because:    A later promise can then address the exact candidate whose removal becomes owed.
                 Assert.Equal(ProtectionStanding.Protected,
@@ -511,7 +509,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(ProtectionStanding.Released,
                     protection.EndProtection(arrangement.Command("adm-0"), ProtectionStanding.Released)
                         .Standing);
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       An ordinary reader holding the file without delete sharing.
                 //◆   Warrants:   The operating system refuses the actual rolling removal.
                 using (FileStream held = new FileStream(arrangement.FramePath(1L), FileMode.Open,
@@ -521,7 +519,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     Assert.True(File.Exists(arrangement.FramePath(1L)));
                     Assert.False(File.Exists(arrangement.FramePath(5L)));
                     Assert.Equal(4, arrangement.FrameFileCount());
-                    //◆ Meaning:
+                    //◆ BoundInference:
                     //◆   From:       Newly protecting an extent after its frame removal became owed.
                     //◆   Warrants:   Coverage is established, but the frame remains unborrowable and the window is a
                     //◆               whole-extent gap.
@@ -535,10 +533,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     Assert.Equal(1, withoutCandidate.Missing.Length);
                     Assert.Equal(1000L, withoutCandidate.Missing[0].From.ReceiptTick);
                     Assert.Equal(1500L, withoutCandidate.Missing[0].To.ReceiptTick);
-                    //◆ Meaning:
-                    //◆   From:       The owed frame is still visible on disk.
-                    //◆   Warrants:   The gap establishes inability to borrow.
-                    //◆   Excludes:   Claims that no frame was admitted or its bytes are absent.
+                    //◆ BoundInference:
+                    //◆   From:       The admitted frame remains on disk while its removal is owed.
+                    //◆   Warrants:   The gap describes a failed borrow of that frame.
                     Assert.Contains("could not be borrowed", withoutCandidate.Missing[0].Reason);
                     ProtectionAnswer stale = protection.MarkPromised(ImmutableArray.Create(oldestBorrowed));
                     Assert.Equal(ProtectionStanding.Refused, stale.Standing);
@@ -593,10 +590,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(5000L, clipped.Missing[1].To.ReceiptTick);
                 Assert.True(File.Exists(arrangement.FramePath(1L)));
                 Assert.True(File.Exists(arrangement.FramePath(5L)));
-                //◆ Meaning:
-                //◆   From:       The uncovered extents while their frames remain visible on disk.
-                //◆   Warrants:   The frames could not be safely borrowed.
-                //◆   Excludes:   An inference that they were never admitted or their bytes were absent.
+                //◆ BoundInference:
+                //◆   From:       The clipped extents and the admitted frames still on disk.
+                //◆   Warrants:   Outside the standing protection, those frames are present but cannot be borrowed.
                 Assert.Contains("no borrowable frame", clipped.Missing[0].Reason);
                 Assert.Contains("no borrowable frame", clipped.Missing[1].Reason);
                 WindowFrames uncovered = windows.Select(arrangement.Window(8000L, 9000L), 5L,
@@ -629,7 +625,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 for (long sequence = 1L; sequence <= 3L; sequence++)
                     Assert.Equal(SinkAnswer.Accepted,
                         sink.Offer(arrangement.Frame(sequence, sequence, sequence * 1000L, 40)));
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Place the exact-limit span away from sample points.
                 //◇   Because:    It calibrates span admission without changing their coverage.
                 Assert.Equal(ProtectionStanding.Protected,
@@ -673,7 +669,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 var rules = new FramingRules();
                 arrangement.Pool(rules, out IFrameSink sink, out IFrameProtection protection, out IWindowFrames windows,
                     out IFramePoolRetirement retirement);
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Choose independent capacity and declared-length limits.
                 //◇   Because:    Each refusal has one identifiable cause.
                 ActivationSnapshot activation = arrangement.Activation(3, 120L, 400, 100L);
@@ -686,7 +682,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 rules.RefuseWith(QualificationRefusal.Malformed);
                 Assert.Equal(SinkAnswer.Unavailable, sink.Offer(arrangement.Frame(4L, 44L, 4000L, 40)));
                 rules.RefuseWith(QualificationRefusal.None);
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       A directory at the exact next file path.
                 //◆   Warrants:   The actual native write cannot open its file, distinguishing storage from a bound
                 //◆               refusal.
@@ -729,7 +725,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 }
                 Assert.Equal(200L, losses[1].OmittedStageBytes);
                 Assert.Equal(40L, losses[2].OmittedStageBytes);
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The loss extent and accompanying original frame provenance.
                 //◆   Warrants:   The local represented point has no UTC claim, and the image keeps its original point
                 //◆               and UTC bracket.
@@ -764,10 +760,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             var arrangement = new FramePoolArrangement("offer-finish");
             arrangement.Run(() =>
             {
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       A reentrant retirement requested inside the scripted framing port.
-                //◆   Warrants:   The offer still acts at the controlled boundary before native storage.
-                //◆   Excludes:   An operating-system stall or a parallel-thread race.
+                //◆   Warrants:   The offer still acts before native storage. The reentrant retirement call runs on the
+                //◆               offering thread.
                 var rules = new FramingRules();
                 arrangement.Pool(rules, out IFrameSink sink, out IFrameProtection protection, out IWindowFrames windows,
                     out IFramePoolRetirement retirement);

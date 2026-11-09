@@ -14,23 +14,21 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆               Missing boundaries. Domains follow first-encounter order without cross-domain duration.
         //◆ Invariant:    The latest applicable ReceiptTick supplies the image only inside its original clipped window
         //◆               and sample span. Compact source indices keep all covering windows and equal-tick alternatives.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Equal image coordinates or nonidentical candidates within combined precision.
         //◆   Warrants:   Last recorded order renders equal coordinates. Nonidentical candidates within precision
         //◆               disclose image-selection uncertainty separately from timing.
-        //◆   Excludes:   Chronology inferred from array order.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An unrequested separation.
         //◆   Warrants:   Between when it exceeds bound precision. A shorter separation has no established duration and
         //◆               marks the next displayed interval.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Missing or invalid within-window time, or unrepresentable duration.
         //◆   Warrants:   The default timeline. Begin refuses before native work, with the original cut taking
         //◆               precedence.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep compact indices into immutable source graphs and bounded fresh working sets.
-        //◇   Because:    Repeated graph copies per cell would duplicate the accepted observations. The pure computation
-        //◇               returns its output directly.
+        //◇   Because:    Repeated graph copies per cell would duplicate the accepted observations.
         internal static ImmutableArray<TimelineInterval> Represented(ImmutableArray<WindowFact> windows)
         {
             var unrepresentable = default(ImmutableArray<TimelineInterval>);
@@ -250,7 +248,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return ImmutableArray.Create(timeline);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The NotApplicable coordinate.
         //◆   Warrants:   No frame applies. A window's actual From remains a valid coordinate.
         private const long NotApplicable = long.MinValue;
@@ -281,7 +279,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return string.Equals(extent.From.ClockDomain, domain) && string.Equals(extent.To.ClockDomain, domain);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A frame's ReceiptTick relative to the window.
         //◆   Warrants:   Earlier frames can apply at From. At or after To the frame is NotApplicable, with no trailing
         //◆               footage.
@@ -302,7 +300,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return first + second;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Coordinates within allowance.
         //◆   Warrants:   Their ordering and separation duration are unestablished. An arithmetically unrepresentable
         //◆               separation exceeds the allowance.
@@ -314,7 +312,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return high - low <= allowance;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A window To and another window From bound the unrequested span within combined precision.
         //◆   Warrants:   There is no established duration to display.
         private static bool Separated(ImmutableArray<WindowFact> windows, int[] own, int ownCount, long begins, long ends)
@@ -347,7 +345,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return nearest;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The interval duration or its addition to the running total cannot be represented.
         //◆   Warrants:   The timeline must refuse rather than publish invented elapsed time.
         private static bool Overflows(long begins, long ends, long total)
@@ -362,23 +360,22 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆ Invariant:    The conversion rounds half up from represented 100 ns units. Adjust one unit toward the exact
         //◆               running total only when the difference would exceed one unit. The last duration keeps plain
         //◆               rounding, and presentation sums earlier written durations.
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Recorded software H.264 Baseline/NV12 MPEG-4 sink observations.
         //◇   Fact:       The observed product 960x600 at 4 fps and 320x200 at 1/4/10/30 fps, including targeted drift
         //◇               and held-out series, support this model for the observed host. The saved sink rows and freeze
         //◇               evidence preserve the exact inputs and results.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A differing presentation or duration under this conversion.
         //◆   Warrants:   TimingDiffers and verification is unestablished.
-        //◆   Excludes:   Irrecoverable accepted work inferred from the observed timing model.
-        //◆ Meaning:
+        //◆   LeavesOpen: Whether the accepted work is irrecoverable.
+        //◆ BoundInference:
         //◆   From:       An excess decode or frame/sample count that differs from interval count.
         //◆   Warrants:   ExcessSamples for the excess decode, otherwise CountDiffers for a counted mismatch.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A missing or empty timeline, interval or sample, unavailable counted decode, invalid timescale
         //◆               or arithmetic beyond representation.
-        //◆   Warrants:   Unestablished.
-        //◆   Excludes:   Verified timing and a positive contradiction.
+        //◆   Warrants:   Unestablished without verified timing or a positive contradiction.
         internal static TimelineVerdict Compare(ImmutableArray<TimelineInterval> represented, DecodeBackOutcome decoded)
         {
             if (decoded != null && decoded.Status == DecodeBackStatus.ExcessSamples) return TimelineVerdict.ExcessSamples;

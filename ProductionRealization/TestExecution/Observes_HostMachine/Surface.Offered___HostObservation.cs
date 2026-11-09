@@ -12,10 +12,10 @@ namespace Mega.TestExecution.Observes_HostMachine
         //◆   Actor:      HostObservation.
         //◆   Do:         Report each exact identity under the original cut and token, elapsed first. Preserve source
         //◆               time and receipt separately.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       NotPresent.
         //◆   Warrants:   The exact identity is absent now.
-        //◆   Excludes:   An exit, death, exit code, occurrence or cause.
+        //◆   LeavesOpen: An exit, death, exit code, occurrence or cause.
         //◆ Invariant:    Unreadable identity is Unknown. Unreadable code or time never erases an established exit.
         //◆ Duty:
         //◆   Actor:      Caller.
@@ -30,22 +30,23 @@ namespace Mega.TestExecution.Observes_HostMachine
         //◆               Unavailable, including I/O.
         //◆ Invariant:    Machine and owned-process CPU shares use one interval since Previous. An invalid interval is
         //◆               Unavailable.
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Windows GetSystemTimes.
         //◇   Fact:       Windows returns only the calling thread’s primary group when multiple groups are active.
         //◆ Invariant:    Machine and process CPU shares are Unavailable unless one active group is established.
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     A32.
         //◇   Fact:       The free-disk storage query can return late. The final answer remains elapsed first.
         MachineSampleResult SampleMachine(MachineSampleRequest request, CancellationToken cancellation);
 
         //◆ ReadClock [REQ-025]
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A clock reading.
-        //◆   Warrants:   One raw timestamp and persisted receipt, precision, domain and UTC bracket from the same read.
-        //◆   Excludes:   Continuous monitoring between reads or replacement timestamps/domains.
+        //◆   Warrants:   The original raw timestamp and the same reading's persisted receipt, precision, domain
+        //◆               and UTC bracket. No timestamp or domain is substituted.
+        //◆   LeavesOpen: What the clock did between readings.
         //◆ Invariant:    A backwards bracket makes UTC Unavailable while the read’s other facts remain.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Null ReadClock result.
         //◆   Warrants:   No raw reading was established.
         //◆ Duty:

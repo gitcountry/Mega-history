@@ -31,7 +31,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 new BrowserReadSelection(BrowserReadKind.TableRow, " Key \uD800", "", ImmutableArray.Create("Second", "First")),
                 new BrowserReadSelection(BrowserReadKind.TableRow, "", null, default(ImmutableArray<string>)),
                 new BrowserReadSelection(BrowserReadKind.ChildElementCount, null, null, ImmutableArray<string>.Empty),
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Exercise absent, empty and surrogate-bearing attribute names.
                 //◇   Because:    The cases distinguish the name's presence framing from a kind that carries no name.
                 new BrowserReadSelection(BrowserReadKind.Attribute, null, null, ImmutableArray<string>.Empty, ""),
@@ -60,7 +60,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.True(new PayloadCodec(bytes.Length - 1).EncodeExecute(new ExecuteRequest(null, "id", line)).IsDefault);
             }
             byte[] vector = PayloadVectors.ExecuteTimeout;
-            //◇ Assumption:
+            //◇ CiteReliedOnFact:
             //◇   Source:     The independently framed selection tail.
             //◇   Fact:       Presence, kind, key column, row key, columns and attribute name precede the last seven
             //◇               bytes of verification inputs and pattern-flag presence.
@@ -160,7 +160,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         {
             Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x01), ReceiverCut));
             Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x02), ReceiverCut));
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Change the header to the version immediately below and above the current one.
             //◇   Because:    The codec refuses either instead of interpreting a different layout or using defaults.
             Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x04), ReceiverCut));
@@ -198,7 +198,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Null(Codec.DecodeExecute(Of(PayloadVectors.ExecuteNoTimeout), "r9").Line.OperationTimeout);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use an intent sentinel far above the bound and check both directions.
         //◇   Because:    The previous one-past value became legal after an append. 255 currently fits the low byte of
         //◇               the int32 and remains outside the declared range.
@@ -220,7 +220,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(CommandIntent.ReplaceText, Codec.DecodeExecute(carried, "id").Line.Intent);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use the independent literal vectors for the point intent and attribute read.
         //◇   Because:    They distinguish admitted high intents and the exact position of the attribute field. The
         //◇               encoder must match the independent decode control.
@@ -239,7 +239,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.False(carried.IsDefault);
             Assert.Equal(CommandIntent.SetVerificationPoint, Codec.DecodeExecute(carried, "id").Line.Intent);
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Compare ReplaceText and the typing intent with otherwise identical input.
             //◇   Because:    The admitted replacing intent changes only its code and length remains equal. The first
             //◇               code above the bound is refused in both directions.
@@ -257,7 +257,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 "id"));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use a literal with three nondefault verification inputs and corrupt their known offsets.
         //◇   Because:    Both directions must agree on field order, Match range and flag validity. An encoder-derived
         //◇               oracle could share the same bug.
@@ -295,7 +295,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id", undeclared)).IsDefault);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use a literal two-value mixed pattern vector and compare its length with the independent
         //◇               non-pattern base.
         //◇   Because:    The expected-value texts add ten bytes and the flags two. The 12-byte delta leaves no separate
@@ -317,7 +317,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(new[] { true, false }, decoded.ExpectedPatternFlags);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Compare independent probe and attribute vectors, corrupting the probe's known offsets.
         //◇   Because:    Probe texts follow the attribute slot only for probe kinds. A dropped, reordered,
         //◇               unconditional, missing or truncated field changes the expected decode.
@@ -339,7 +339,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Null(older.ProbeValue);
             Assert.Null(older.ProbeText);
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Compare absent and present flags over the same two expected values.
             //◇   Because:    The present case is exactly two bytes longer. The expected-value count controls the flags.
             var twoValues = ImmutableArray.Create("^a$", "b");
@@ -375,10 +375,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id",
                     Flagged(twoValues, wrong))).IsDefault);
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Flip the last presence byte of the literal no-expected-values probe.
-            //◇   Because:    It isolates a present vector with zero positions. Both directions refuse that shape so it
-            //◇               cannot reach record framing.
+            //◇   Because:    Both codec directions refuse a present vector with zero positions.
             var noValues = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null,
                 "#t", "p", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, probe,
                 expectedPatternFlags: ImmutableArray<bool>.Empty);
@@ -387,7 +386,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Null(Codec.DecodeExecute(Changed(PayloadVectors.ExecuteProbeFull,
                 PayloadVectors.ExecuteProbeFull.Length - 1, 0x01), "r9"));
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Compare the selector-count selection with the same-shaped attribute selection.
             //◇   Because:    The new kind changes only the kind code and adds no field.
             var countingLine = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray.Create("3"), null, null, default(ImmutableArray<string>), null, new BrowserReadSelection(BrowserReadKind.SelectorMatchCount, null, null, ImmutableArray<string>.Empty));
@@ -413,13 +412,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.Equal("it's", back.ProbeValue);
                 Assert.Equal(" x", back.ProbeText);
             }
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Pair a sentinel far above the kind bound with its current last admitted value.
             //◇   Because:    The control distinguishes a real range check from refusal of every high value. The older
             //◇               one-past sentinel became legal when a kind was appended.
             var beyond = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, new BrowserReadSelection((BrowserReadKind)UndeclaredKindCode, null, null, ImmutableArray<string>.Empty));
             Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id", beyond)).IsDefault);
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Use the literal vector's recorded kind offset.
             //◇   Because:    The decoder control stays independent of encoder field placement.
             Assert.Null(Codec.DecodeExecute(Changed(PayloadVectors.ExecuteProbeFull,
@@ -441,7 +440,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Null(Codec.DecodeExecute(Of(absent), "id"));
             for (int length = PayloadVectors.ExecuteProbeValueOffset; length < vector.Length; length++)
                 Assert.Null(Codec.DecodeExecute(Cut(vector, length), "id"));
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Change the probe's kind to an older one without changing its bytes.
             //◇   Because:    The displaced probe texts must cause refusal rather than becoming silently ignored fields.
             Assert.Null(Codec.DecodeExecute(Changed(vector, PayloadVectors.ExecuteProbeValueOffset - 20,
@@ -462,10 +461,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.False(decoded.SupportedCompletionFailed);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Vary only the required End witness byte and the frame length.
-        //◇   Because:    Literal 0 and 1 must survive as different answers. Noncanonical, omitted and trailing bytes
-        //◇               must reject instead of defaulting a failure observation.
+        //◇   Because:    Literal 0 and 1 must preserve distinct End requests. Refuse noncanonical, missing and extra
+        //◇               bytes instead of defaulting the failure witness.
         [Fact]
         public void End_CarriesTheCompletionWitnessAsACanonicalFlag_AndRefusesEveryOtherByteOrLength()
         {
@@ -497,7 +496,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Null(Codec.DecodeLineAnswer(Changed(PayloadVectors.LineUnestablished, 2, 0x09)));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Compare an absent observed value with a present empty one.
         //◇   Because:    The wire must distinguish an unset attribute from an observation of empty text.
         [Fact]
@@ -726,9 +725,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         }
 
         //◆ Scope:
-        //◆   Owns:       Refusal of the invalid wire offsets.
+        //◆   Covers:     Refusal of the invalid wire offsets.
         //◆   Excludes:   Which guard rejected them.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep the proof at decoder refusal.
         //◇   Because:    DateTimeOffset already rejects nonminute offsets and offsets outside ±14 hours, so the same
         //◇               invalid bytes cannot isolate ReadMoment's check.

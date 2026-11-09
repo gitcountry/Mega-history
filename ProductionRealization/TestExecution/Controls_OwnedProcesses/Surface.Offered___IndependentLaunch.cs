@@ -15,14 +15,14 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
         //◆               before answering if Create returned, or settle it on the acquisition activity after an earlier
         //◆               bounded answer. Never admit, intervene against or retire the process in any scope. This offer
         //◆               never detaches an owned or adopted process.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The disposition and observed creation fields
         //◆   Warrants:   Apply elapsed first, then cancellation. Launched means creation and exact identity were
         //◆               established within the cut before withdrawal. When a creation returned before the answer after
         //◆               lapse or withdrawal, preserve the observed creation with Expired or Cancelled. While Create
-        //◆               still acts, answer Creation Unknown. Keep the worker unowned and running. Refused for no
-        //◆               configured image or AcquisitionBusy or AcquisitionClosed submits nothing.
-        //◆   Excludes:   A returned launch standing never says the independently launched worker completed.
+        //◆               still acts, answer Creation Unknown. Refused for no configured image, AcquisitionBusy or
+        //◆               AcquisitionClosed submits nothing.
+        //◆   LeavesOpen: Whether the unowned worker is still running or has completed.
         IndependentLaunchResult LaunchIndependent(IndependentLaunchRequest request, CancellationToken cancellation);
     }
 }

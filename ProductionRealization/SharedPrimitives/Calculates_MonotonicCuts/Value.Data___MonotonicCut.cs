@@ -15,7 +15,7 @@ namespace Mega.SharedPrimitives.Calculates_MonotonicCuts
     //◆   Actor:      Internal operation owner.
     //◆   Do:         Stamp its named finite budget, declared beside the operation.
     //◆ Invariant:    An internal cut never extends or replaces its caller’s cut. Each process stamps its own.
-    //◇ Assumption:
+    //◇ CiteReliedOnFact:
     //◇   Source:     A32.
     //◇   Fact:       An uninterruptible storage call may return after the cut. No other native API is exempt.
     public struct MonotonicCut
@@ -49,7 +49,7 @@ namespace Mega.SharedPrimitives.Calculates_MonotonicCuts
         //◆   When:       A timer wakes.
         //◆   Actor:      Operation owner.
         //◆   Do:         Recheck elapsed first against the same cut and rearm after an early wake.
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     System.Threading.Timer.
         //◇   Fact:       Whole milliseconds, at least 1 and at most 4294967294.
         public static TimeSpan ArmInterval(TimeSpan want)

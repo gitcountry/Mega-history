@@ -17,10 +17,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
     //◆   Do:         Validate bindings, sink and frame terms before elapsed/cancellation. Bind before starting
     //◆               delivery; only Started activates ingress. A failed start leaves its binding closed to admission
     //◆               until retirement.
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Delivered
-    //◆   Warrants:   Completed sink offer attempts including throws, nondecreasing while Owed and final on Retired.
-    //◆   Excludes:   Stored evidence, coverage, stop request or join.
+    //◆   Warrants:   Completed sink offer attempts including throws, nondecreasing while Owed and final on Retired. The
+    //◆               count is independent of stored evidence, coverage, a stop request and join.
     //◆ Invariant:    Queue.BeginClosing validates the IFrameStreamControl binding atomically before mutation.
     internal sealed class ScreencastFrameStream : IFrameStreamControl, IFrameIngress, IFrameSubscription
     {
@@ -118,7 +118,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
             if (_queue.Close()) _delivery.Stop();
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Provider work owed
         //◆   Warrants:   A subscription/setup reservation or ingress callback still acts. Waiting candidate or acting
         //◆               selection is delivery work.

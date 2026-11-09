@@ -19,7 +19,7 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Samples_MachineAndOwnProcessResources
 {
     //◆ Scope:
-    //◆   Owns:       One independently owned series, clock, execution identity and scripted ports per case.
+    //◆   Covers:     One independently owned series, clock, execution identity and scripted ports per case.
     //◆   Excludes:   Assertions beyond confirmed cleanup.
     internal sealed class ResourceSeriesUnderTest
     {
@@ -37,7 +37,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             var scope = new OwnedScope(ExecutionId, OwnedScopeKind.Execution);
             HostProcess = new ProcessRef(4120, Moment(11), scope);
             MemberProcess = new ProcessRef(7731, Moment(9), scope);
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Give the host participant the exact identity the port reports as Self.
             //◇   Because:    The case can distinguish a named participant from owned-process custody.
             Host = new ParticipantIdentity(HostProcess.Pid, HostProcess.StartTime, "runtime-host");
@@ -57,9 +57,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal MonotonicCut Cut(TimeSpan bound)
         { return new MonotonicCut(Clock.GetTimestamp(), bound); }
 
-        //◆ Scope:
-        //◆   Owns:       Resolved activation with the cadence the case supplies.
-        //◆   Excludes:   Other valid terms are incidental to resource sampling.
+        //◆ Scope:        A resolved activation with case-supplied sampling cadence and otherwise fixed terms.
         internal ActivationSnapshot Activation(TimeSpan sampleCadence)
         {
             var obligations = ImmutableArray.Create(
@@ -75,7 +73,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 InvalidSettingsReason.None));
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A resolution kind with absent terms.
         //◆   Warrants:   Its kind distinguishes known absent coverage from an unknown resolution.
         internal ActivationSnapshot ActivationWithoutTerms(FrozenPolicyKind kind, InvalidSettingsReason reason)
@@ -91,7 +89,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 ScriptedResourceSource.At(100000L), 1L, "meaning-digest-1");
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Give unavailable and absent fields independently chosen nonzero sentinels.
         //◇   Because:    The case detects normalization, loss of disposition, and derivation of CPU percent from either
         //◇               adjacent span.
@@ -143,7 +141,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 new FactWriteAnswer(FactWriteStatus.Refused, RecordFault.Closed, null));
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Membership with scope members but no readable own host identity.
         //◆   Warrants:   The port has not established the own set needed for a sample.
         internal void MembershipWithoutSelf()
@@ -159,7 +157,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal bool Wake()
         { return ArmedWake().Fire(); }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Confirm all owned wakes ended before proceeding.
         //◇   Because:    A release alone can race closure and exercise the wrong order.
         internal bool WakesFinished(TimeSpan bound)

@@ -19,19 +19,19 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         //◆   Actor:      The caller.
         //◆   Do:         Freeze the first pending decision, resubmit it unchanged on storage retry, and apply
         //◆               NextCommands once after the exact append is confirmed.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       PriorCommand and SessionEndCommand.
-        //◆   Warrants:   They are exact compact probes. During a pending command, PriorCommand is that command's own
-        //◆               prior accepted state or null. During ending it is the selected final or attributed probe, and
-        //◆               SessionEndCommand is the remembered successful end probe.
-        //◆   Excludes:   A sequence-only or inferred session match.
+        //◆   Warrants:   They are exact compact probes, never a sequence-only or inferred session match.
+        //◆               During a pending command, PriorCommand is that command’s own prior accepted state or
+        //◆               null. During ending it is the selected final or attributed probe, and SessionEndCommand
+        //◆               is the remembered successful end probe.
         ExecutionDecision Propose(OutcomeFacts facts, OutcomeCommand pendingCommand, LifecycleFact pendingLifecycle);
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       One accepted Commands fact.
         //◆   Warrants:   The shared policy projection preserves its stage, classification, intent, original
-        //◆               uncertainty, session and observation. A missing admission reference or authored meaning yields
-        //◆               null and contributes no accepted state.
-        //◆   Excludes:   An inferred issuance, result, session or observation.
+        //◆               uncertainty, session and observation, and infers no issuance, result, session or
+        //◆               observation. A missing admission reference or authored meaning yields null and
+        //◆               contributes no accepted state.
         OutcomeCommand ProjectAccepted(CommandFact fact);
     }
 }

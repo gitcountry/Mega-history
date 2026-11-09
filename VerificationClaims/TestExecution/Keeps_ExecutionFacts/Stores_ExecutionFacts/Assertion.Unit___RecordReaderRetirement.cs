@@ -23,10 +23,10 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         //◆ Scope:
-        //◆   Owns:       Observe the same handle report Owed during a positively reached native data read, then Retired
+        //◆   Covers:     Observe the same handle report Owed during a positively reached native data read, then Retired
         //◆               and exclusive reopen in both share modes.
         //◆   Excludes:   A race before native read admission.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Run a same-runtime metadata-only control.
         //◇   Because:    It distinguishes the measured native data-read interval from unrelated thread activity.
         [Fact]

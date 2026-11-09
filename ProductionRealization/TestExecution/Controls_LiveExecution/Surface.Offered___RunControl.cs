@@ -22,10 +22,10 @@ namespace Mega.TestExecution.Controls_LiveExecution
         //◆   Do:         Receive End before other work. Decide normal End or timeout by reading elapsed time against
         //◆               the original execution cut first.
         EndAnswer End(EndRequest request, CancellationToken cancellation);
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Released.
-        //◆   Warrants:   The handoff is bound and all foreground handles and native custody have actually closed.
-        //◆   Excludes:   A terminal or any video standing alone establishes no release.
+        //◆   Warrants:   The handoff is bound and foreground handles and native custody actually closed. A terminal or
+        //◆               video standing alone establishes no release.
         ReleaseAnswer AwaitRelease(AwaitReleaseRequest request, CancellationToken cancellation);
         RunRetireAnswer Retire(RunRetireRequest request, CancellationToken cancellation);
     }

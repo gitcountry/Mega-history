@@ -50,7 +50,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
 
         internal LateUnestablishedReview(FakeTimeProvider clock) { this.clock = clock; }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An unscripted execution.
         //◆   Warrants:   Its read spends no logical time.
         internal void Costs(string executionId, TimeSpan spent) { cost[executionId] = spent; }
@@ -73,11 +73,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
         { throw new NotSupportedException("Final wait never reads evidence bytes"); }
     }
 
-    //◆ Meaning:
-    //◆   From:       AdvancingPause.
-    //◆   Warrants:   Each call advances the logical clock by the requested interval and answers success. The protocol
-    //◆               owns the elapsed check.
-    //◆   Excludes:   A native timer or callback.
+    //◆ BoundInference:
+    //◆   From:       A successful AdvancingPause call.
+    //◆   Warrants:   Only logical time advanced. The protocol still owns the elapsed check.
     internal sealed class AdvancingPause : IPollPause
     {
         private readonly FakeTimeProvider clock;

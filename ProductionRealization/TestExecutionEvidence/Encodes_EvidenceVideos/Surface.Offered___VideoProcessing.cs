@@ -7,18 +7,18 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
 {
     public interface IVideoProcessing
     {
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Verified from ProcessVideo or VerifyExisting.
-        //◆   Warrants:   A verified candidate.
-        //◆   Excludes:   Publication, durable completion and permission to delete accepted inputs.
+        //◆   Warrants:   A verified candidate. This answer records no publication or durable completion and authorizes
+        //◆               no accepted-input deletion.
         //◆ Duty:
         //◆   When:       Before reclaiming accepted inputs.
         //◆   Actor:      The accepting worker.
         //◆   Do:         Publish without replacement and commit Completed before deleting accepted inputs.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Pending from processing.
         //◆   Warrants:   Deferred or unsettled work. Its reason and scratch outcome identify what remains owed.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A definite contradiction in the accepted bytes.
         //◆   Warrants:   Irrecoverable.
         //◆ Invariant:    One attempt acts at a time. A matching execution, activation, job and attempt resumes its
@@ -27,17 +27,17 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
         //◆               terms. Absent terms remain unknown.
         VideoProcessingAnswer ProcessVideo(ProcessVideoRequest request, CancellationToken cancellation);
         //◆ Scope:
-        //◆   Owns:       Verification of already-published output after publication and before a possible Completed
+        //◆   Covers:     Verification of already-published output after publication and before a possible Completed
         //◆               record.
         //◆   Excludes:   Encoding, overwriting the file, inferring a saved digest and requiring reclaimed inputs.
         //◆ Duty:
         //◆   Actor:      The accepting, publication or recovery caller.
         //◆   Do:         Select the exact accepted job and attempt's published candidate. Reuse its execution-relative
         //◆               path and frozen byte limit on retry. The offer uses both from the current request.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A verification of the execution-relative path.
         //◆   Warrants:   The offered verification reads the named bytes and reports the resulting candidate facts.
-        //◆   Excludes:   Historical attribution of same-shaped media to a producer.
+        //◆   LeavesOpen: Whether a particular producer wrote those bytes.
         VideoProcessingAnswer VerifyExisting(VideoVerificationRequest request, CancellationToken cancellation);
     }
 }

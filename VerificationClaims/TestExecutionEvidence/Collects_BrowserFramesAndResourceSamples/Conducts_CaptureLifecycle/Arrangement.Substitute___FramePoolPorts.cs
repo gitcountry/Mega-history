@@ -13,10 +13,10 @@ using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Buffer
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Conducts_CaptureLifecycle
 {
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Scripted selections, promises and retirement.
     //◆   Warrants:   Capture's pool requests and their order.
-    //◆   Excludes:   Physical custody, charging, eviction or real loss tallies.
+    //◆   LeavesOpen: Physical custody, charging, eviction or real loss tallies.
     //◆ Invariant:    Selection pins nothing. Final loss stays missing until the substitute's Finish answers Retired.
     internal sealed class FramePoolPorts : IFrameSink, IFrameProtection, IWindowFrames, IFramePoolRetirement
     {
@@ -62,10 +62,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         internal void RefuseProtect() { _protect = ProtectionStanding.Refused; }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A scripted membership refusal.
         //◆   Warrants:   The substitute promises nothing.
-        //◆   Excludes:   Reachability of the refusal in the real pool.
+        //◆   LeavesOpen: Reachability of the refusal in the real pool.
         internal void RefusePromise() { _promise = ProtectionStanding.Refused; }
 
         internal void AcceptPromise() { _promise = ProtectionStanding.Protected; }

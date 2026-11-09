@@ -21,7 +21,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◆   Do:         Check the peer PID and creation time on each side before exchanging credentials. Send the bounded
     //◆               raw UTF-16LE credential and a one-byte host answer, 1 accepted or 0 refused. Refuse odd or
     //◆               over-bound credentials. A malformed answer frame disconnects.
-    //◇ Assumption:
+    //◇ CiteReliedOnFact:
     //◇   Source:     Named-pipe peer PID and process creation time.
     //◇   Fact:       They identify the connected endpoint as attributed by the provider. Later writer identity is
     //◇               unproven, so credential matching remains an independent check.
@@ -34,7 +34,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◆   Do:         Use counted CancelIoEx on the observing thread. Framework WaitAsync and Delay provide notification
     //◆               on the supplied clock. Keep completion and disposal owned without adding a caller-token callback,
     //◆               event, timer or thread.
-    //◇ Assumption:
+    //◇ CiteReliedOnFact:
     //◇   Source:     PIPE_WAIT byte pipes and PipeStream.EndWrite.
     //◇   Fact:       WriteFile completes only after all bytes or failure. EndWrite exposes the failure and no count, so
     //◇               successful completion transferred the whole frame.
@@ -386,7 +386,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return Ended(TransportStatus.Disconnected).Status;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A wait result for a native operation.
         //◆   Warrants:   Done means its outcome is published, independent of success. Expired leaves it held. A
         //◆               token-ended wait cancels native I/O and disconnects admission.
@@ -428,7 +428,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Count the start call separately until Begin and its post-start check return.
         //◇   Because:    An inline completion cannot release the stream while Begin still uses it.
         //◆ Invariant:    A thrown start leaves no started operation. After a returning start, cancel immediately if
@@ -508,7 +508,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             finally { EndActing(); }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Peer identity lookup returning Unknown.
         //◆   Warrants:   PID or creation time was unreadable, leaving the match unproven.
         private Identity Peer(bool host, ProcessRef expectedPeer, out int pid, out IntPtr exitHandle)

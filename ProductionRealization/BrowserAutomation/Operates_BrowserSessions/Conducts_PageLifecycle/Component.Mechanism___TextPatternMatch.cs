@@ -6,24 +6,24 @@ using System.Text.RegularExpressions;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    //◆ Invariant:    Match the authored pattern against the whole observed value with invariant culture and
-    //◆               case-sensitive defaults. Authored case folding must be explicit.
-    //◇ Reason:
+    //◆ Invariant:    Pass the observed string unchanged to the invariant-culture pattern engine. Case sensitivity is
+    //◆               the default; anchors and case folding come from the authored pattern.
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Use the framework’s static calls.
     //◇   Because:    The mechanism owns no compiled handle or cache. Framework cache state is not a premise.
     internal sealed class TextPatternMatch : ITextPatternMatch
     {
-        //◆ Invariant:    The evaluation ceiling is bounded by the caller’s remaining operation budget.
+        //◆ Invariant:    Cap evaluation at the smaller of the engine ceiling and remaining budget. Under one
+        //◆               millisecond, return Undecided without invoking the engine.
         private static readonly TimeSpan Ceiling = TimeSpan.FromSeconds(1);
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Framework pattern engine
-        //◇   Fact:       A nonpositive timeout is refused, so an expired budget returns Undecided before evaluation.
+        //◇   Fact:       A finite evaluation cannot use a zero timeout.
         private static readonly TimeSpan Least = TimeSpan.FromMilliseconds(1);
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       IsValid
-        //◆   Warrants:   Whether a non-null pattern compiles.
-        //◆   Excludes:   A decision about any observed text.
+        //◆   Warrants:   Whether a non-null pattern compiles. This check decides no observed text.
         public bool IsValid(string pattern)
         {
             if (pattern == null) return false;
@@ -36,10 +36,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             catch (RegexMatchTimeoutException) { return true; }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Matched or NotMatched
         //◆   Warrants:   The engine reached a settled decision.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Undecided
         //◆   Warrants:   Missing value, exhausted budget, engine ceiling or a rejected pattern prevented a decision.
         public TextPatternDecision Decide(string pattern, string observed, TimeSpan remaining)

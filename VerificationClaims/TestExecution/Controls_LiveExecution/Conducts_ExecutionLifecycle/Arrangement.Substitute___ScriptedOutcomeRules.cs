@@ -8,7 +8,7 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
     //◆ Scope:
-    //◆   Owns:       Literal Propose answers and a passive accepted-state projection.
+    //◆   Covers:     Literal Propose answers and a passive accepted-state projection.
     //◆   Excludes:   Policy folding. Folding members throw if reached.
     internal sealed class ScriptedOutcomeRules : IExecutionOutcomeRules
     {
@@ -36,11 +36,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             return _decisions.Count > 0 ? _decisions.Dequeue() : StandingDecision;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       ProjectAccepted on this fake.
         //◆   Warrants:   Accepted fields are mapped without choosing a classification, stage or result. An absent
         //◆               observation uses the admission's own start. Absent admission reference or meaning yields null.
-        //◆   Excludes:   Real policy or cooperation evidence. Those belong to the separate policy and public
+        //◆   LeavesOpen: Real policy or cooperation evidence. Those belong to the separate policy and public
         //◆               cooperation cases.
         public OutcomeCommand ProjectAccepted(CommandFact fact)
         {

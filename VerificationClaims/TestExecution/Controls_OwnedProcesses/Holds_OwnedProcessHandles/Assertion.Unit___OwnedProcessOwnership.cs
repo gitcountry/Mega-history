@@ -11,7 +11,7 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Execute the conflicting call inside the recorded port call.
     //◇   Because:    A script runs inside the port call, so a Retire, ReleaseExited or Intervene it makes is exactly
     //◇               concurrent with that native call. Retirements and releases made by the cases use fresh live cuts.
@@ -203,7 +203,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(launched.Process.Pid, o.Host.Released.Single().Pid);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Script a created capability with no start identity.
         //◇   Because:    Created but unidentified: the native answer carries the exact capability without a start time.
         //◆ Scope:        These cases check logical ownership over controlled native answers; no Windows identity-read
@@ -297,7 +297,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Move the cut or token inside the cleanup call.
         //◇   Because:    The cut lapses or the caller withdraws while this call's own cleanup completes.
         [Fact]
@@ -365,7 +365,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Move the cut during cleanup of the known process refused by closed scope admission.
         //◇   Because:    The cut lapses inside the cleanup of a delivered known process refused by its scope's closure.
         //◇               The follow-up retirement runs under its own fresh, unexpired cut: no further time advance, so
@@ -399,7 +399,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Empty(o.Host.Released);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Move the cut or token while releasing the never-owned pin.
         //◇   Because:    The cut lapses or the caller withdraws while the never-owned pin is released after the
         //◇               registration decision.
@@ -456,7 +456,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Lapse the caller in the first exit wait.
         //◇   Because:    The caller's cut lapses during the first exit wait, after both stops were requested.
         [Fact]

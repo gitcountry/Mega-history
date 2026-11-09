@@ -17,7 +17,7 @@ namespace Mega.ArchitectureChecks
         private static readonly Regex Form = new Regex("^//[◆◇] +\\S", RegexOptions.CultureInvariant);
 
         //◆ Scope:
-        //◆   Owns:       Whole-line comment form and 120 source columns.
+        //◆   Covers:     Whole-line comment form and 120 source columns.
         //◆   Excludes:   Meaning, disabled text and directive messages, which supply no comment trivia.
         internal static IEnumerable<KeyValuePair<TextSpan, string>> Violations(SyntaxTree tree,
             HeaderRequirement header = HeaderRequirement.None)

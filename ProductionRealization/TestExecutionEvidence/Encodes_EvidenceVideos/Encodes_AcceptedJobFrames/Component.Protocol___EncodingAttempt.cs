@@ -36,13 +36,13 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
         //◆ Invariant:    The established phase belongs to the exact held attempt and changes only on an observed
         //◆               qualifying answer. Custody release clears it; an escaped release preserves it.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Resume the exact next phase, including an owed ending.
         //◇   Because:    The native owner reserves a completed answer for the exact operation. Replaying another phase
         //◇               would return Busy and strand that answer.
         private EstablishedPhase _established;
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The established phase of the held attempt.
         //◆   Warrants:   Nothing still owes a complete slice. Written owes finalize. Finalized, from finalize or the
         //◆               owed ending, owes verification. Ending owes exactly Abandon on the same session.
@@ -254,7 +254,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆   Actor:      The entered encoding turn.
         //◆   Do:         Record Ending before submission and ask the exact session to end on this turn. Resume that
         //◆               operation after a lapsed, late or escaped reply.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Request the ending in the current turn.
         //◇   Because:    The live session blocks other jobs until it actually ends.
         private VideoProcessingAnswer EndNow(EncodeJob held, IEncodeSession session, MonotonicCut cut,
@@ -291,7 +291,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             _established = EstablishedPhase.Nothing;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A turn ending before any session or exclusion is held.
         //◆   Warrants:   No slot reservation remains for the deferral.
         private VideoProcessingAnswer EndByCustody(EncodeJob held, IEncodeSession session,
@@ -304,21 +304,21 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆ Duty:
         //◆   Actor:      The entered encoding turn.
         //◆   Do:         Check its cut first, then submit or resume Abandon on the exact session still owed.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A stopped wait, Busy, Expired, Unfinished, absent or escaped ending reply.
         //◆   Warrants:   The exact attempt, session and ending phase remain held.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Abandoned from the owed ending.
         //◆   Warrants:   The session ended. Resolve its own scratch before exposing attempt-ended custody. The job
         //◆               remains pending under the caller's durable identity rules.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Failed from the owed ending.
         //◆   Warrants:   The accepted frames are positively contradicted and the course reports its existing
         //◆               irrecoverable verdict.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Finalized from the owed ending.
         //◆   Warrants:   The ending is discharged. Advance to Finalized and let verification judge the actual bytes.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       StartupFailed on this already-opened ending route.
         //◆   Warrants:   Unavailability rather than evidence of a clean ending.
         private VideoProcessingAnswer EndOwedSession(EncodeJob held, IEncodeSession session, MonotonicCut cut,
@@ -343,12 +343,12 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         }
 
         //◆ Scope:
-        //◆   Owns:       Resolve this ended attempt's own scratch.
+        //◆   Covers:     Resolve this ended attempt's own scratch.
         //◆   Excludes:   Removal of accepted inputs.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Remaining or an escaped scratch removal.
         //◆   Warrants:   Custody remains held.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       RemovalUnconfirmed after the native session ended.
         //◆   Warrants:   The file's absence is unresolved. Discard can release native attempt custody.
         private VideoProcessingAnswer Discard(EncodeJob held, IEncodeSession session, VideoProcessingAnswer answer,
@@ -461,7 +461,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         }
 
         //◆ Scope:
-        //◆   Owns:       Verify the named published output.
+        //◆   Covers:     Verify the named published output.
         //◆   Excludes:   Encoding, capacity admission, raw frame reads and file replacement.
         //◆ Precondition: The exact execution, job, attempt and contained output locator, with representable authored
         //◆               windows. Refuse an unbindable request before native work.
@@ -492,7 +492,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 return Answer(VideoProcessingStatus.Refused, VideoPendingReason.None);
             if (standing == SlotStanding.OtherAttempt || standing == SlotStanding.InCall)
                 return Answer(VideoProcessingStatus.Busy, VideoPendingReason.EncoderBusy);
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       The entered attempt has an unknown acquisition.
             //◆   Warrants:   Uncertain without submitting a decode. Keep that exact attempt because retirement still
             //◆               owes its possibly held exclusion.
@@ -501,7 +501,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 _slot.Retain(asked, session);
                 return Answer(VideoProcessingStatus.Uncertain, VideoPendingReason.None);
             }
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       The entered attempt already holds a session or exclusion.
             //◆   Warrants:   Busy with that custody retained. Verification cannot decode underneath a session or
             //◆               release a hold that another route acquired.
@@ -549,18 +549,16 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         }
 
         //◆ Invariant:    Encoded candidates and already published output use the same qualification rule.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Observed candidate bytes match the represented timeline and fit the frozen byte limit.
         //◆   Warrants:   Verified for the named locator.
-        //◆   Excludes:   Durable completion and permission to delete inputs.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A positive container contradiction, count mismatch, or byte length beyond the frozen maximum.
         //◆   Warrants:   Irrecoverable with the established cause.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A timing contradiction under the observed conversion or other evidence insufficient to
         //◆               qualify.
-        //◆   Warrants:   Uncertain.
-        //◆   Excludes:   Verified and Irrecoverable.
+        //◆   Warrants:   Uncertain, with neither verification nor an irrecoverable verdict.
         private static VideoProcessingAnswer Qualify(ImmutableArray<TimelineInterval> represented,
             DecodeBackOutcome decoded, string locator, long maxVideoBytes)
         {
@@ -583,12 +581,12 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆ Duty:
         //◆   Actor:      EncodingAttempt.
         //◆   Do:         Close new slot admission before asking the native owner to retire.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The native owner joined and this protocol has no entered turn or unresolved exclusion tenure.
         //◆   Warrants:   The prerequisites for Retired are established. A turn in a managed port can still act after
         //◆               the native join, so while it acts the exact attempt remains Owed without releasing its hold or
         //◆               slot.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An Acquire escaped without a token and the native owner joined.
         //◆   Warrants:   Failed with the exact attempt still held. No available observation can establish its exclusion
         //◆               tenure.

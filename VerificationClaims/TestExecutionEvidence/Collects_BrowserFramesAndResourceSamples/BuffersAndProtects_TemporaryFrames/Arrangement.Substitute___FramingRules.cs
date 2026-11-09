@@ -8,7 +8,7 @@ using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames
 {
     //◆ Scope:
-    //◆   Owns:       Script framing and record declared bounds and a copy of the borrowed bytes.
+    //◆   Covers:     Script framing and record declared bounds and a copy of the borrowed bytes.
     //◆   Excludes:   Retaining or mutating the original buffer, or proving the real JPEG grammar.
     internal sealed class FramingRules : IJpegFramingRules
     {
@@ -23,10 +23,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         internal void RefuseWith(QualificationRefusal refusal) { _refusal = refusal; }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The once-only action inside Inspect.
-        //◆   Warrants:   It places a reentrant call before the port returns, on the offering thread.
-        //◆   Excludes:   An operating-system hold or parallel-thread race.
+        //◆   Warrants:   The callback runs synchronously on the offering thread before Inspect returns.
         internal void DuringInspect(Action once) { _insideInspect = once; }
 
         internal byte[] Inspected(int call) { return _inspected[call]; }

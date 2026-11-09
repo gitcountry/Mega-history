@@ -131,7 +131,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(OperationFinishStatus.Finished, new Background<OperationFinishStatus>(() => operation.Finish(Cut(clock, Budget), CancellationToken.None)).Result());
         }
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Hold the provider’s callback after caller Cancel returns.
                 //◇   Because:    A linked source or inline cancellation would block the caller or run the callback on
                 //◇               its thread.
@@ -161,7 +161,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(OperationFinishStatus.Finished, new Background<OperationFinishStatus>(() => operation.Finish(Cut(clock, Budget), CancellationToken.None)).Result());
         }
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Finish under a lapsed cut while delivery remains held.
                 //◇   Because:    Disposal cannot establish the join; the delivery’s actual end must free the slot
                 //◇               without another call.
@@ -231,7 +231,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.True(waiting.Result());
         }
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Make the first timer fire early.
             //◇   Because:    Retire must rearm or it will lack a wake at its actual cut.
         [Fact]

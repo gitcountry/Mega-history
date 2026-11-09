@@ -83,7 +83,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.True(taken.Sample.Image.Length == FrameSamples.SampleBytes && taken.Sample.Width == 100 && taken.Sample.Height == 100, "the decoded sample");
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Separate held image time from receipt.
         //◇   Because:    A wrong loss envelope based on image production can no longer pass.
         [Fact]
@@ -147,7 +147,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal("Ingress|Ordinary|1|2|True|2|0|2|True|120/120|150/150|120/120|150/150|0", FrameSamples.Describe(loss));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Freeze time during the repaint burst after two cadences.
         //◇   Because:    One witnessed missed point can be charged once, independent of repaint count.
         [Fact]
@@ -178,7 +178,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(onePoint, FrameSamples.Describe(Assert.Single(_queue.Losses())));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Let one more cadence pass before the next supersede.
         //◇   Because:    The second charge must carry a genuinely replaced sample, rather than be arithmetic.
         [Fact]
@@ -204,7 +204,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(twoPoints, FrameSamples.Describe(Assert.Single(_queue.Losses())));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Select between the two lags.
         //◇   Because:    A single permanent already-charged flag would hide the later gap.
         [Fact]
@@ -233,7 +233,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
                 FrameSamples.Describe(Assert.Single(_queue.Losses())));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Latch without advancing time.
         //◇   Because:    Only cutoff can make the final candidate due. An ordinary same-session replacement is
         //◇               oversampling; a different session’s lost place still matters.
@@ -265,7 +265,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
                 FrameSamples.Describe(Assert.Single(_queue.Losses())));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Claim late but within the pending interval.
         //◇   Because:    It still serves that point, so a loss would hide real coverage.
         [Fact]
@@ -293,7 +293,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Empty(_queue.Losses());
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Show a multi-cadence lag with only one supersede.
         //◇   Because:    Charging elapsed intervals alone invents losses without samples.
         [Fact]
@@ -444,7 +444,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal("Provider|Ordinary|8|3|False|3|2|3|False|50/50|80/80|300/300|320/320|25", FrameSamples.Describe(loss));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Assert StartUnconfirmed survives as a typed reason.
         //◇   Because:    Stage text is omitted and contributes only a byte count.
         [Fact]
@@ -501,7 +501,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal("Ingress|Cutoff|64|2|True|2|0|1|False|1001/1001|1001/1001|1001/1001|1001/1001|0", FrameSamples.Describe(losses[1]));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Cover early, crossing, partial, unknown and unordered envelopes.
         //◇   Because:    Only a complete extent strictly after cutoff can be dismissed.
         [Fact]

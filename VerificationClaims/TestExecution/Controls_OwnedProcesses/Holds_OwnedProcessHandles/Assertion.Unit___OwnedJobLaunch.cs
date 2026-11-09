@@ -48,7 +48,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.True(ControlledOwnedProcesses.Same(launched.Process, observed.Members.Single()));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Try the duplicate while the first Job is pending and again after it is owned.
         //◇   Because:    The second OwnedJob launch is tried both while the first is still being created (never
         //◇               AcquisitionBusy) and after it is owned; an ordinary None launch into the same scope is the
@@ -452,7 +452,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Single(o.Host.ReleasedJobs);
             Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
         }
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep an ordinary uncontained process in the same scope as the Job tree.
         //◇   Because:    An ordinary None worker of the same scope is the control that never becomes a Job member; each
         //◇               of the three shows exit 137, the kill's code.
@@ -494,7 +494,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(AcquisitionRetirementStatus.Retired, composed.Quiesce());
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Release the real tree and read its exit codes before and after retirement.
         //◇   Because:    The root and descendant each end naturally with exit 29. The assertion verifies those
         //◇               unchanged exits and one Job release; it does not count stop requests on an empty Job.

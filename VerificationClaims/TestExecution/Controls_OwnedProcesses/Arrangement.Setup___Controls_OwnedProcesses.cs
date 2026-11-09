@@ -14,7 +14,7 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses
 {
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Use waitfor /t 60 as the owned image.
     //◇   Because:    waitfor /t 60 waits without children/input, providing one bounded owned process.
     //◆ Duty:
@@ -63,8 +63,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses
             return watched;
         }
 
-        //◆ Scope:        Started by the case itself, outside the box, for adoption by Register; through ShellExecute,
-        //◆               which inherits no handle of this test process into it.
+        //◆ Scope:        Start a child through ShellExecute outside the box for the Register case to adopt.
         internal Process StartForeign()
         {
             var start = new ProcessStartInfo(WaitingImage, string.Join(" ", WaitingArguments())) { UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden };

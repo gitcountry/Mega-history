@@ -95,7 +95,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         }
 
         //◆ Scope:
-        //◆   Owns:       Read a dense real prefix under item and byte limits.
+        //◆   Covers:     Read a dense real prefix under item and byte limits.
         //◆   Excludes:   A heap or memory-residency measurement.
         [Fact]
         public void ReadNext_BoundsFactsAndBytesWithoutWholeHistoryMaterialization()
@@ -155,7 +155,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 var seen = new HashSet<int>();
                 long nextSequence = fits.NextSequence;
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Use a loose item bound with a tight byte allowance.
                 //◇   Because:    A genuine byte cap must stop before the next whole frame even when item capacity
                 //◇               remains.
@@ -417,7 +417,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(ReaderCloseStatus.Retired, corruptClose.Status);
                 Assert.Null(earlyEvidenceReader);
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Use an independent execution for middle-byte damage.
                 //◇   Because:    The control isolates a fresh source from earlier mutations.
                 ExecutionBinding bindingB = arrangement.Bind("second");
@@ -460,7 +460,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         }
 
         //◆ Scope:
-        //◆   Owns:       Confirm OpenCommands reached a real Windows oplock, then check page admission under the
+        //◆   Covers:     Confirm OpenCommands reached a real Windows oplock, then check page admission under the
         //◆               original cut, withdrawal and a fresh cut.
         //◆   Excludes:   The timing of an in-kernel ReadAt. A clock-read ordinal alone cannot establish a native hold.
         [Fact]
@@ -675,7 +675,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep the admission ID fixed-width while varying diagnostic payload length.
         //◇   Because:    The adjacent fit/refusal boundary must vary only the measured encoded payload.
         [Fact]
@@ -784,7 +784,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         }
 
         //◆ Scope:
-        //◆   Owns:       Use the largest window admitted by this fixture's own frozen producer profile.
+        //◆   Covers:     Use the largest window admitted by this fixture's own frozen producer profile.
         //◆   Excludes:   A global maximum inferred from the fixture.
         [Fact]
         public void ReadNext_FitsTheLargestLegalWindowRowWithinItsConfiguredBound()

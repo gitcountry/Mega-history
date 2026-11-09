@@ -48,7 +48,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return value;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       XmlBlank true.
         //◆   Warrants:   The field is empty or entirely the four XML whitespace characters. NBSP remains real text.
         internal static bool XmlBlank(string field)
@@ -62,7 +62,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         }
 
         //◆ Precondition: Nonnegative start and length, with start + length within text.Length.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Copy code units into a local buffer.
         //◇   Because:    The pure Computation kind does not admit Substring.
         internal static string CopyText(string text, int start, int length)

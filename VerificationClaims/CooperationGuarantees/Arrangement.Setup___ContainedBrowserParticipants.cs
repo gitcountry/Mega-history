@@ -40,9 +40,9 @@ namespace Mega.Tests.CooperationGuarantees
     }
 
     //◆ Scope:
-    //◆   Owns:       Uses real public Browser, Processes and Host roots.
-    //◆   Excludes:   Record issuance is scripted.
-    //◇ Reason:
+    //◆   Covers:     The real public Browser, Processes and Host roots.
+    //◆   Excludes:   Durable Record issuance. The fixture supplies scripted authorization.
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Hold the exact root handle.
     //◇   Because:    It preserves the exited process object for observation without keeping the process alive.
     //◆ Duty:
@@ -143,9 +143,10 @@ namespace Mega.Tests.CooperationGuarantees
             return answer;
         }
 
-        //◆ Meaning:
-        //◆   From:       Repeated exact host observations.
-        //◆   Warrants:   Exit is confirmed only by Exited before the watchdog.
+        //◆ BoundInference:
+        //◆   From:       An Exited reading for the requested process.
+        //◆   Warrants:   The host observed exit. The watchdog bounds retries between readings.
+        //◆   LeavesOpen: Whether the last reading returned before the watchdog.
         internal bool ObservedExit(ProcessRef process)
         {
             DateTime deadline = DateTime.UtcNow + Watchdog;
@@ -157,7 +158,7 @@ namespace Mega.Tests.CooperationGuarantees
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A single exact host observation.
         //◆   Warrants:   Only an Exited reading confirms exit.
         internal bool ExitedAtFirstReading(ProcessRef process)
@@ -246,9 +247,9 @@ namespace Mega.Tests.CooperationGuarantees
         private static string BrowserCleanupFacts(BrowserRetireAnswer answer)
         {
             if (answer == null) return "browser retirement answer is unestablished";
-            //◆ Meaning:
-            //◆   From:       First unmet prerequisite and last recorded fault.
-            //◆   Warrants:   Identify the failure branch independently of attempt count.
+            //◆ BoundInference:
+            //◆   From:       The first unmet prerequisite and last recorded fault, when disclosed.
+            //◆   Warrants:   They locate the current blocked duty and the last recorded failure separately.
             var facts = new StringBuilder("browser retirement answered ").Append(answer.Status)
                 .Append("; firstUnmet=").Append(answer.CurrentPrerequisite == null ? "unestablished" : answer.CurrentPrerequisite.FirstUnmet.ToString())
                 .Append("; lastFault=").Append(answer.LastFault == null ? "none" : answer.LastFault.Step.ToString() + "/" + answer.LastFault.Category.ToString())
@@ -265,10 +266,10 @@ namespace Mega.Tests.CooperationGuarantees
                 }
                 facts.Append(']');
             }
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Provider is the first unmet prerequisite.
-            //◆   Warrants:   Names the SDK driver duty. The exact failing branch needs the provider’s internal
-            //◆               disclosure.
+            //◆   Warrants:   The SDK driver duty is still owed.
+            //◆   LeavesOpen: The exact provider branch, which requires the provider's internal disclosure.
             if (answer.CurrentPrerequisite != null && answer.CurrentPrerequisite.FirstUnmet == BrowserRetirementPrerequisite.Provider)
                 facts.Append("; providerPrerequisite=the SDK driver duty (setup, SDK objects, callbacks, disposal,")
                     .Append(" and the exact registered driver's exit by its own released pin or by a relayed Retired")

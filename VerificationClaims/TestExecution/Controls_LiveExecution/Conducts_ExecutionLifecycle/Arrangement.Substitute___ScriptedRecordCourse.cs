@@ -12,10 +12,10 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Recorded write inputs.
     //◆   Warrants:   Exact values submitted to this in-memory owner.
-    //◆   Excludes:   Native I/O or durability.
+    //◆   LeavesOpen: Native I/O or durability.
     internal sealed class ScriptedRecordCourse : IRecordControl, IRecordCommands, IRecordRead
     {
         private readonly List<RecordedCommand> _rows = new List<RecordedCommand>();
@@ -45,15 +45,15 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal int CloseCalls { get; private set; }
         internal int OpenCommandsCalls { get; private set; }
         internal int ReaderCloseCalls { get; set; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Scripted close replies.
         //◆   Warrants:   Separate answers in call order, defaulting to Retired after the script.
-        //◆   Excludes:   OS handles or native retirement.
+        //◆   LeavesOpen: OS handles or native retirement.
         internal Queue<ReaderCloseStatus> ReaderCloses { get; } = new Queue<ReaderCloseStatus>();
         //◆ Invariant:    Vary OpenCommands standing and whether it supplies a reader independently.
         internal RecordReadStatus OpenCommandsStatus { get; set; } = RecordReadStatus.Read;
         internal bool OpenCommandsWithoutReader { get; set; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Recorded readers.
         //◆   Warrants:   Which exact reader was opened or closed, including repeats.
         internal List<object> ReadersIssued { get; } = new List<object>();

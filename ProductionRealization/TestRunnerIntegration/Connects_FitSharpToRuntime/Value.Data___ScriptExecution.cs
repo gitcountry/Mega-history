@@ -7,7 +7,7 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
 {
     //◆ Scope:
-    //◆   Owns:       One immutable per-launch bootstrap acquired by FitSharp Entry.
+    //◆   Covers:     One immutable per-launch bootstrap acquired by FitSharp Entry.
     //◆   Excludes:   Publishing credential material as evidence, logs, command results or StartRuntimeAnswer.
     //◆ Invariant:    The launch vector is exactly endpoint, actual runner PID, actual start UTC ticks and
     //◆               authentication digest at their named positions. Encode PID and ticks as invariant nonnegative
@@ -38,7 +38,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
 
     //◆ Invariant:    Both entries use the same published whole-frame limit for codec and connection, without an
     //◆               environment override.
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Publish the limit through the box.
     //◇   Because:    Both entries must agree while avoiding a dependency on the private codec unit (MEGA003).
     public sealed class ChannelFraming
@@ -101,15 +101,14 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
 
     public enum ScriptRowStatus { Unestablished, Passed, FailedContinue, FailedStop, Neutral, Terminal, Refused, Expired, Cancelled }
 
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       ScriptRowAnswer.Status.
-    //◆   Warrants:   Passed means the typed Passed result. Default, unknown and Unestablished stop. Neutral or
-    //◆               continuation does not imply Passed.
-    //◆   Excludes:   Classifying by message text.
-    //◆ Meaning:
+    //◆   Warrants:   Typed status governs independently of the message. Default, unknown and Unestablished stop.
+    //◆               Neutral and continuation alone do not establish Passed.
+    //◆ BoundInference:
     //◆   From:       ObservedValue on a Passed pure read.
     //◆   Warrants:   The exact observed text, including empty, or null for an unset attribute.
-    //◆   Excludes:   Inferring outcome from a null. Non-passing and non-read rows carry null as well.
+    //◆   LeavesOpen: The outcome of a null-valued row. Non-passing and non-read rows can also carry null.
     public sealed class ScriptRowAnswer
     {
         public ScriptRowAnswer(ScriptRowStatus status, bool continueScript, string message,

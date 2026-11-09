@@ -1,5 +1,4 @@
-//◆ Test-data specimen: a deliberately illegal reach into a unit-internal Port. It is never compiled and no control
-//◆ runs it, so it proves nothing about that reach.
+//◆ Scope: Deliberate unit-internal Port reach. The guard reads this comment, and no test compiles the specimen.
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation;
 namespace Specimen
 {

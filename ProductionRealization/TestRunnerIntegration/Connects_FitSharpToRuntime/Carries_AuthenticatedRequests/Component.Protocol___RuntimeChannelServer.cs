@@ -46,10 +46,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         //◆   Do:         Accept the exact peer and credential under one cut, then start the connection before dispatch.
         //◆               On failed initial setup close admission and retain cleanup. Propagate exceptions after
         //◆               closure. Duplicate Start refuses without closing healthy serving.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An initial serving failure.
         //◆   Warrants:   A transport Refused stays Refused. Other setup failure is Unavailable.
-        //◆   Excludes:   Runner loss or death.
+        //◆   LeavesOpen: Runner loss or death.
         public ServeAnswer StartServing(ServeRequest request, CancellationToken cancellation)
         {
             if (!_standing.TryBegin(request == null ? null : request.ExpectedPeer)) return ServeAnswer.Refused;
@@ -74,7 +74,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         //◆               admission is closed, join the connection before asking run control to retire under the same
         //◆               cut. A later Retire uses a new cut.
         //◆ Scope:
-        //◆   Owns:       Connection quiescence and the run-control retirement observation.
+        //◆   Covers:     Connection quiescence and the run-control retirement observation.
         //◆   Excludes:   Deciding process exit, which belongs to Entry.
         public ServeRetireAnswer Retire(ServeRetireRequest request, CancellationToken cancellation)
         {
@@ -120,7 +120,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         private void OnRequest(ChannelFrame frame, long receiptTimestamp)
         {
             ImmutableArray<byte> payload = Answer(frame, new MonotonicCut(receiptTimestamp, _exchangeBudget));
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Stamp a separate write cut after the actual answer is ready.
             //◇   Because:    Long dispatch may already have spent the receipt cut. The writer needs its own bounded
             //◇               opportunity without extending the operation.
@@ -184,10 +184,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         //◆ Duty:
         //◆   When:       Retire or definitive channel loss.
         //◆   Actor:      Runtime channel server.
-        //◆   Do:         Report Runner/Disconnected once with the relayed invocation and named binding. Use ReadClock
-        //◆               for observed time, or leave it unknown. Close admission even when observation or reporting
-        //◆               throws.
-        //◆ Meaning:
+        //◆   Do:         Claim one loss report and submit Runner/Disconnected with the relayed invocation and binding.
+        //◆               A missing clock reading stays unknown. A thrown observation can prevent submission. Close
+        //◆               admission even if observation or reporting throws.
+        //◆ BoundInference:
         //◆   From:       Timeout or silence.
         //◆   Warrants:   The exchange has no established loss or delivery from this observation alone.
         private void OnLoss(ConnectionLoss loss)
@@ -195,7 +195,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             if (!_standing.TryClaimLoss()) return;
             try
             {
-                //◇ Assumption:
+                //◇ CiteReliedOnFact:
                 //◇   Source:     Native process observation.
                 //◇   Fact:       The broken pipe can precede the process exit signal. A declared Retire need not await
                 //◇               that signal.

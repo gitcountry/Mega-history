@@ -20,15 +20,15 @@ using Xunit;
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsAsLaterWriter
 {
     //◆ Scope:
-    //◆   Owns:       Exercise actual no-replace output and namespace publication, retained-payload copying and eligible
+    //◆   Covers:     Exercise actual no-replace output and namespace publication, retained-payload copying and eligible
     //◆               cleanup.
     //◆   Excludes:   Raw-prefix authentication and the full recovery course.
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Use an isolated case-owned root and zero-bound cuts.
     //◇   Because:    No other case supplies files or timing, and the elapsed state is established at entry.
     public sealed class WorkFilesUnitTest
     {
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Derive the expected private leaf independently from the length-framed job and attempt tuple.
         //◇   Because:    The subject's returned name cannot serve as its own oracle or hide a tuple collision.
         private static string Leaf(string jobId, string attemptId)
@@ -79,10 +79,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                     Healthy(), CancellationToken.None);
                 Assert.Equal(OutputPublicationStanding.AlreadyPresent, answer.Standing);
                 Assert.Equal(Relative("job-7", "attempt-3"), answer.RelativePath);
-                //◆ Meaning:
-                //◆   From:       AlreadyPresent at the same output name.
-                //◆   Warrants:   The existing file remains unchanged.
-                //◆   Excludes:   A verified binding for that file, which still needs independent qualification.
+                //◆ BoundInference:
+                //◆   From:       AlreadyPresent, null Content, and both files' unchanged bytes.
+                //◆   Warrants:   The collision preserves the published file and scratch and supplies no binding.
+                //◆   LeavesOpen: Whether the published bytes qualify.
                 Assert.Null(answer.Content);
                 Assert.Equal(existing, File.ReadAllBytes(root.Published(Leaf("job-7", "attempt-3"))));
                 Assert.Equal(fresh, File.ReadAllBytes(scratch));
@@ -199,7 +199,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use one attempt id for two different jobs and a second differently split tuple.
         //◇   Because:    Each distinct framed tuple needs its own scratch leaf and later no-replace publication.
         [Fact]
@@ -237,10 +237,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Owns:       Check the finite no-long-path-opt-in profile by bracketing the composed path and requiring an
+        //◆   Covers:     Check the finite no-long-path-opt-in profile by bracketing the composed path and requiring an
         //◆               overlong request to refuse before scratch or publication effects.
         //◆   Excludes:   Universal path length or a production deployment floor inferred from this shorter specimen ID.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use a 180-character and 170-character root around the composed file limit of 259.
         //◇   Because:    This fixture adds 84 characters. Production's 64-character execution id consumes more of the
         //◇               path budget.
@@ -278,7 +278,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use a root whose qualified path fits even though its raw spelling does not.
         //◇   Because:    The real submission uses normalized text. Raw length can refuse a supported path or admit a
         //◇               path that grows when qualified.
@@ -313,7 +313,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Retain a native attempt's own scratch path and ask again for the same binding, job and
         //◇               attempt.
         //◇   Because:    The retry must return that exact locator without replacing the file. A different attempt needs
@@ -403,7 +403,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Include a Completed standing without a qualified output and one naming another job.
         //◇   Because:    Neither may authorize removal of this input.
         [Fact]
@@ -486,7 +486,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An eligible input was already absent.
         //◆   Warrants:   The retry observes the same established absence.
         [Fact]
@@ -551,7 +551,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Owns:       Check exact source and destination bytes, the accepted binding and retained source
+        //◆   Covers:     Check exact source and destination bytes, the accepted binding and retained source
         //◆               preservation for a 200 KiB payload.
         //◆   Excludes:   Whether the mechanism used bounded streaming rather than one whole-payload operation.
         [Fact]
@@ -577,7 +577,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         //◆ Scope:        Check the configured destination's finite path profile and pre-effect refusal of an overlong
         //◆               staged file, with a healthy shorter control.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Bracket the composed file while keeping the staged directory within its separate limit.
         //◇   Because:    The fixture's shorter id and relative path add 52 characters. The production 64-character id
         //◇               and digest leaf add 215, giving the supported 44-character destination profile.
@@ -609,7 +609,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Discard the partial copied file before retry.
         //◇   Because:    A stale file would make a healthy retry appear to collide with itself.
         [Fact]
@@ -646,7 +646,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Owns:       Refuse unadmitted rules and pin the admitted JPEG and MP4 identifier literals.
+        //◆   Covers:     Refuse unadmitted rules and pin the admitted JPEG and MP4 identifier literals.
         //◆   Excludes:   Detection of semantic changes that keep the same identifier.
         [Fact]
         public void CopyRetainedArtifact_RefusesUnqualifiedForeignOrEscapingPayloads_AndThenCopiesAHealthyOne()
@@ -741,7 +741,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Arrange the staged payload's own filename as after a lost copy acknowledgement.
         //◇   Because:    The exact accepted bytes converge while differing bytes are refused and preserved.
         [Fact]
@@ -847,7 +847,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Leave a payload absent from an already-present namespace.
         //◇   Because:    No-replace publication must preserve that namespace rather than merging or repairing it.
         [Fact]
@@ -1016,7 +1016,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Owns:       Own one isolated TEMP tree and its named sibling. Report incomplete removal against that case.
+        //◆   Covers:     Own one isolated TEMP tree and its named sibling. Report incomplete removal against that case.
         //◆   Excludes:   Writing to the build output.
         private sealed class OwnedWorkRoot : IDisposable
         {
@@ -1119,7 +1119,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
             internal string WriteAt(string file, byte[] bytes) { return Write(file, bytes); }
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Create exact-length roots inside the case-owned tree.
             //◇   Because:    The path-bound cases can bracket the composed length without naming ambient files.
             internal string CreateRootOfLength(int length)
@@ -1150,10 +1150,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                     "invocation-01", null, null, null, null, null, null, null, 1, "meaning-digest");
             }
 
-            //◇ Assumption:
-            //◇   Source:     Windows file deletion and transient scanner handles.
-            //◇   Fact:       A deletion settles only after the last handle closes, so the arrangement observes physical
-            //◇               absence within its own cleanup bound.
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Retry removal of the owned paths before marking disposal complete.
+            //◇   Because:    A transient refusal can leave the directory present. Report it if it remains after the
+            //◇               cleanup bound.
             public void Dispose()
             {
                 if (_disposed) return;
@@ -1187,7 +1187,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                     + directory, refused);
             }
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Use process TEMP and leave its shared parent in place.
             //◇   Because:    Mutable files under the build output can corrupt a concurrent run's output hash, and
             //◇               deleting the shared TEMP parent would race another case.

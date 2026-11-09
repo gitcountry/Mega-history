@@ -42,7 +42,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep the original pin while observing a second open of the exited process.
         //◇   Because:    The held pin keeps the exited process object, so the same pid still opens to the same start
         //◇               time and observes Exited.
@@ -101,10 +101,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        //◇ Assumption:
-        //◇   Source:     The test’s Windows PID assumption.
-        //◇   Fact:       Use pid 0x7FFFFFFE, which Windows never issues (pids are multiples of four and far below
-        //◇               this), so the open itself is refused with the system's no-such-process answer.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Use PID 0x7FFFFFFE for the absent-open arm.
+        //◇   Because:    The case assumes that PID is unused. It requires Absent, Windows error 87 and no capability.
         [Fact]
         public void Pin_AnswersAbsentWithoutACapability_ForAPidNoProcessHas()
         {
@@ -117,10 +116,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(87, absent.Win32Error);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Compare handle counts across one thousand ObserveSelf calls.
-        //◇   Because:    A leak of one handle per call would add a thousand to the count; other cases running in
-        //◇               parallel move it by far less.
+        //◇   Because:    One leaked handle per call would add 1,000 to the count. The shared-process check allows a
+        //◇               net increase below 500.
         [Fact]
         public void ObserveSelf_MatchesAPinOfThisProcess_AndIssuesNoHandle()
         {
@@ -159,7 +158,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
     }
 
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Record calls around the real Windows host.
     //◇   Because:    The test Job distinguishes a product kill (137) from the child’s own end (23).
     public sealed class NativeOwnedProcessesUnitTest : IDisposable
@@ -221,7 +220,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             host.Release(keeper);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Wait for an independently observed gone or reused PID before re-registering.
         //◇   Because:    After child exit, Job completion and release of all held handles, wait until the PID no longer
         //◇               names it. Re-registering that exact identity must answer AlreadyExited (absent or reused PID),
@@ -256,7 +255,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Empty(processes.ReadMembers(_scope).Members);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Pair a live PID with a different expected start time.
         //◇   Because:    The actual holder’s pin may establish identity but cannot be adopted, stopped or observed for
         //◇               exit.
@@ -280,7 +279,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(OwnedChildSetup.ExitCode, child.Finish().ExitCode);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Compare this host’s exact identity with an earlier birth time and an absent PID.
         //◇   Because:    This test process's own current identity is refused Invalid; an earlier identity of its pid
         //◇               (an hour before its start) answers AlreadyExited with no action on this process; a pid no
@@ -328,7 +327,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.True(recorder.Released.Single().Handle.IsClosed);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Move only the controlled clock after the real Create returns.
         //◇   Because:    The recorder moves only the test clock after the real Create, so the result is ready only
         //◇               after the caller's cut lapsed.
@@ -377,7 +376,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Empty(processes.ReadMembers(_scope).Members);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use query-only and exact-control DACL twins.
         //◇   Because:    Denied terminate rights leave a live child unowned. Exact rights permit adoption and observed
         //◇               retirement.

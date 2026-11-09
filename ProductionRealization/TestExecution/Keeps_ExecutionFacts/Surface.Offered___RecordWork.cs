@@ -31,7 +31,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         FactWriteAnswer CloseRecoveredCapture(CaptureClosure closure, MonotonicCut cut, CancellationToken cancellation);
         FactWriteAnswer DefineRecoveredJob(VideoJob job, MonotonicCut cut, CancellationToken cancellation);
         FactWriteAnswer BindRecoveredHandoff(HandoffFact handoff, MonotonicCut cut, CancellationToken cancellation);
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The Finalize acknowledgment.
         //◆   Warrants:   Its first successful commit returns the post-append Commands prefix. An exact retry may return
         //◆               current Commands. ReadSources owns the stable finalized boundary.
@@ -49,7 +49,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         //◆ Invariant:    Copy exactly the accepted [0, End) pair under the caller-owned stage and validate the result
         //◆               there. Preserve original Binding, SourceId, End, LastSequence and ChainDigest. A newer tail is
         //◆               excluded and a valid older accepted prefix remains eligible. Absent Evidence creates no file.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An existing exact complete stage file.
         //◆   Warrants:   The copy is idempotent. A partial file is neither adopted nor overwritten.
         //◆ Duty:
@@ -57,7 +57,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         //◆   Actor:      The stage owner.
         //◆   Do:         Clear the partial stage before retrying.
         //◆ Scope:
-        //◆   Owns:       Stage the raw pair only.
+        //◆   Covers:     Stage the raw pair only.
         //◆   Excludes:   Configured publication certification.
         SourceRead CopyStablePrefixes(RecordPrefix commands, RecordPrefix evidence, StorageRoot stage,
             MonotonicCut cut, CancellationToken cancellation);

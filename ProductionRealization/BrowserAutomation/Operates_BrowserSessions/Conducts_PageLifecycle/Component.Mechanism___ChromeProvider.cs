@@ -24,7 +24,7 @@ using Microsoft.Playwright;
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
     //◆ Scope:
-    //◆   Owns:       One provider, browser, SDK driver and CDP connection. Open uses B1’s owned launch and this
+    //◆   Covers:     One provider, browser, SDK driver and CDP connection. Open uses B1’s owned launch and this
     //◆               profile’s loopback endpoint. Each page has its own context.
     //◆   Excludes:   An independent SDK launch or transport. B1 owns browser-tree exit, including children it pins
     //◆               separately from session members.
@@ -42,7 +42,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private const int ProcessQueryLimitedInformation = 0x1000;
         //◆ Invariant:    The retained driver pin has wait and creation-time query rights only.
         private const int Synchronize = 0x00100000;
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Zero-time process poll
         //◆   Warrants:   Signal establishes exit; timeout means still running. Any other result is unestablished.
         private const uint ObjectSignalled = 0;
@@ -192,7 +192,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆   Do:         Request each page stop before disconnecting. Only the first Retire can wait for closes under
         //◆               its own cut; an exhausted cut disconnects at once. Relayed exit evidence changes no SDK join
         //◆               obligation.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Leave browser process exit to B1.
         //◇   Because:    A browser-side close would look like a crash to this owner.
         public ProviderCloseOutcome Retire(OwnedScope retiredScope, RetireOwnedResult retired, MonotonicCut cut, CancellationToken cancellation)
@@ -220,7 +220,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
             ResumeDriverHandshake(cut, cancellation);
             DisconnectOwned();
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Latch a relayed exact exit before waiting.
             //◇   Because:    It can satisfy a reservation witness that will never arrive over the ended driver
             //◇               connection.
@@ -254,10 +254,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆   Do:         After classifying Open or Navigate, start at most one contained-member observation for B1. Its
         //◆               own cut fits the caller’s remaining budget and uses no caller token. Retirement admits no new
         //◆               observation.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Member observation
-        //◆   Warrants:   B1 may pin the owned children.
-        //◆   Excludes:   Changing the Open or Navigate result, or a stop based on lapse, refusal or uncertainty.
+        //◆   Warrants:   B1 may pin owned children without changing the Open or Navigate answer. Lapse, refusal and
+        //◆               uncertainty give no stop authority.
         private void ObserveContained(MonotonicCut cut)
         {
             TimeSpan remaining = cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp));
@@ -284,7 +284,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆ Invariant:    Retain a newly created exclusive profile leaf before launch, including failed or withdrawn
         //◆               setup. An existing refused leaf is foreign. Remove only after the Lifetime establishes B1,
         //◆               provider, page-use and operation completion.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Root launch not published
         //◆   Warrants:   No session member is established. Containment can still stand: the root is in the Job or was
         //◆               never created. An observed exit before connection produces Closed and keeps the loss.
@@ -357,7 +357,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return Connect(endpoint, asset, cut, cancellation, out browser, out providerCode);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Renew the console window only when acknowledgement drains retention.
         //◇   Because:    A partly drained window keeps its budget charged. A refused callback remains a disclosed drop
         //◇               without a per-entry renewal mechanism.
@@ -378,7 +378,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     if (each.Sequence > afterSequence) kept.Add(each);
                 }
                 ConsoleWindowCounts counts = _consoleWindow.ReadConsole();
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       Console collection standing
                 //◆   Warrants:   An entered callback establishes collection. An observed loss or disconnect interrupts
                 //◆               it. Drops remain disclosed omissions.
@@ -555,7 +555,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         [DllImport("kernel32.dll", EntryPoint = "CreateDirectoryW", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern bool CreateDirectory(string pathName, IntPtr securityAttributes);
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Windows process creation time
         //◇   Fact:       Read FILETIME from the retained process handle; this matches B1’s exact birth coordinate.
         [DllImport("kernel32.dll", SetLastError = true)]
@@ -703,7 +703,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆   Do:         Restore admission environment immediately after synchronous submission, even on failure.
         //◆               Remove the staging directory unless retained custody owns it; only retirement may resume an
         //◆               unfinished handshake.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use the existing serialized create phase.
         //◇   Because:    Only one provider start can reach driver creation.
         private ProviderStatus StartDriver(string asset, MonotonicCut cut, CancellationToken cancellation, out IPlaywright driver, out string providerCode)
@@ -734,7 +734,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
                 else
                 {
-                    //◇ Reason:
+                    //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Transfer channel custody before synchronous CreateAsync submission.
                     //◇   Because:    Submission may spend the whole cut before any identification step runs.
                     priorOptions = Environment.GetEnvironmentVariable(NodeOptionsVariable);
@@ -784,7 +784,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         //◆ Precondition: Adopt only the uniquely authenticated announcement for this start. PID, image, parentage and
         //◆               timing cannot authenticate it.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       B1 adoption
         //◆   Warrants:   B1 now holds this exact pin. Every other path retains the reached custody phase and owes a
         //◆               truthful exit; unidentified candidates grant no stop authority.
@@ -1084,10 +1084,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Announcement census
-        //◆   Warrants:   An exclusive-create collision discloses another announcer. Unreadable is no count.
-        //◆   Excludes:   Using a fabricated zero or one to release or identify custody.
+        //◆   Warrants:   An exclusive-create collision discloses another announcer. An unreadable census provides no
+        //◆               count for identification or release.
         //◆ Invariant:    Enumeration failure is answered here so an escaping exception cannot strand this started
         //◆               driver.
         private const int Unreadable = -1;
@@ -1155,7 +1155,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return string.IsNullOrEmpty(priorOptions) ? requirement : priorOptions + " " + requirement;
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Staged Playwright distribution
         //◇   Fact:       Resolve the witness and SDK driver beside this assembly. Absence is reported rather than
         //◇               guessed around.
@@ -1225,7 +1225,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         //◆ Invariant:    One custodian sets each phase once: staged channel, pinned announcer, challenge, then
         //◆               authentication. The subject answers once; a new challenge would invalidate the only response.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Authenticated custody
         //◆   Warrants:   The verified unique announcer is this driver. Before authentication the pin warrants only an
         //◆               announcer’s identity.
@@ -1290,7 +1290,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆   Do:         Open one cleanup lease on the first admitted cut even if setup is still acting. Under both the
         //◆               current cut and that lease, resume the reached phase once when setup is quiet and custody is
         //◆               free, before driver disposal. Make no SDK call, new challenge or B1 request.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Resume decision
         //◆   Warrants:   Established keeps the pin; Pending keeps current custody. Refusal or an ended lease releases
         //◆               it and unblocks disposal. A later pass cannot extend the lease.
@@ -1351,12 +1351,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       DriverEnded Done
         //◆   Warrants:   No start, or the exact driver’s observed exit, latched across retries. For registered custody
         //◆               accept exact relayed retirement or the registered pin release. For authenticated unadopted
         //◆               custody require its own pin signal.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Check the relayed exit first.
         //◇   Because:    The scope owner may already have returned the exact pin. NoPin alone establishes no exit.
         private ProviderStatus DriverEnded(OwnedScope retiredScope, RetireOwnedResult retired, MonotonicCut cut, CancellationToken cancellation)
@@ -1390,10 +1390,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆   Do:         Under the current retirement cut, poll the authenticated retained pin once without waiting.
         //◆               Only its signal proves exit. A live, unreadable, unauthenticated, absent or busy pin remains
         //◆               owed. End expired unauthenticated custody before checking the cut so disposal can proceed.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Driver exit from retained pin
-        //◆   Warrants:   The exact pre-challenge handle was authenticated and signalled.
-        //◆   Excludes:   SDK disposal return, or authority to kill, reopen, adopt or register.
+        //◆   Warrants:   The exact pre-challenge handle was authenticated and signalled. SDK disposal return supplies
+        //◆               no exit witness. This observation grants no authority to kill, reopen, adopt or register.
         private ProviderStatus DriverExitedByOwnPin(MonotonicCut cut, CancellationToken cancellation)
         {
             DriverCustody custody;
@@ -1454,11 +1454,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         //◆ Precondition: Require an exact registered driver and matching scope kind and identity, Retired, and an
         //◆               established empty StillOwned.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Exact relayed retirement
-        //◆   Warrants:   B1 observed the adopted driver exit and returned its pin.
-        //◆   Excludes:   Another scope, Owed or a default StillOwned. Retired is the default enum value and alone
-        //◆               proves nothing.
+        //◆   Warrants:   B1 observed the adopted driver exit and returned its pin. A foreign scope, Owed, default
+        //◆               StillOwned or the Retired enum alone cannot establish this fact.
         private static bool ScopeRetiredTheDriver(ProcessRef driver, OwnedScope retiredScope, RetireOwnedResult retired)
         {
             if (driver == null || driver.Scope == null || retiredScope == null || retired == null) return false;
@@ -1478,10 +1477,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             lock (_gate) _driverRelease = outcome;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Read-only driver standing
-        //◆   Warrants:   Diagnostic category from a current bounded read of the exact registered identity.
-        //◆   Excludes:   An exit witness, process authority or a change to retirement standing.
+        //◆   Warrants:   Diagnostic category from a bounded read of the exact registered identity. It provides no exit
+        //◆               witness, authority or change of retirement standing.
         private void RecordDriverStanding(ProcessRef driver, MonotonicCut cut, CancellationToken cancellation)
         {
             string standing = "unread";
@@ -1507,12 +1506,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             lock (_gate) _driverStanding = standing;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Retirement diagnosis
-        //◆   Warrants:   A snapshot of the reached custody phase, pin/identity readings and unjoined work. Released
-        //◆               means channel and pin gone, including after refusal.
-        //◆   Excludes:   A join, authenticated identity or exit established by the text. The handshake secret is
-        //◆               excluded.
+        //◆   Warrants:   Snapshot of the reached custody phase, pin and identity readings, and unjoined work. Released
+        //◆               means channel and pin gone, even after refusal. The text omits the secret and independently
+        //◆               establishes no join, identity or exit.
         internal string ReadRetirementDiagnosis()
         {
             bool cutAdmitted;
@@ -1553,10 +1551,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return task == null ? "none" : task.Status.ToString();
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Pending diagnosis
-        //◆   Warrants:   Snapshot of held tasks grouped by their actual state and submitting member.
-        //◆   Excludes:   The cut-admission bit establishing a task was scheduled.
+        //◆   Warrants:   Snapshot of held tasks grouped by their actual state and submitting member. The cut-admission
+        //◆               bit records admission only.
+        //◆   LeavesOpen: Whether admitted teardown has been scheduled before a task enters the ledger.
         private string PendingLocked()
         {
             if (_pending.Count == 0) return "0";
@@ -1694,7 +1693,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆   Do:         Request SDK connection closes before a peer can be stopped. Run waits and blocking driver
         //◆               disposal on owned work. Defer only the driver while unauthenticated custody still needs its
         //◆               answer; the first zero-cut stop can still request connection closes.
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Pinned Playwright SDK transport
         //◇   Fact:       Close can wait without a bound for driver exit. IsClosed can become true before another close
         //◇               joins.
@@ -1743,10 +1742,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆   Do:         Start both connection closes before the first await. Await both even after failure, then
         //◆               dispose the driver so transport outlives its requests. Keep the first failure and end the
         //◆               attempt ledger before the task completes.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Disposal returned
         //◆   Warrants:   The disposal call ended.
-        //◆   Excludes:   The driver process exited.
+        //◆   LeavesOpen: Whether the driver process exited.
         private async Task TeardownAsync(IBrowser browser, IBrowser late, IPlaywright driver)
         {
             CutPhase("entered");
@@ -1771,7 +1770,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆   Do:         Detach the disconnect handler before CloseAsync. Convert a synchronous throw to the task’s
         //◆               fault; the aggregate attempt owns the wait. Distinguish about-to-call from returned-task
         //◆               diagnostics.
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Playwright CDP connection API
         //◇   Fact:       CloseAsync is the public end of the connection and can raise Disconnected with Chrome still
         //◇               alive. An actual loss between detach and own close cannot be distinguished here.
@@ -1809,10 +1808,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Cut phase
         //◆   Warrants:   The last step entered, under the gate.
-        //◆   Excludes:   Return, settlement or fault of that step.
+        //◆   LeavesOpen: Whether the step returned, settled or faulted.
         private void CutPhase(string phase)
         {
             lock (_gate) _cutPhase = phase;
@@ -1821,10 +1820,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆ Invariant:    Read cut admission and ledger under the same gate. A teardown is counted from admission
         //◆               through its owned task, including the gap before the task is registered. Keep the gate order:
         //◆               provider then CutAttempts; the latter calls nothing.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Quiet
-        //◆   Warrants:   No task, callback, setup or cut attempt acts and the last cut did not throw.
-        //◆   Excludes:   SDK transport internals or the separate exact driver-exit proof.
+        //◆   Warrants:   No task, callback, setup or cut attempt acts and the last cut did not throw. Exact driver exit
+        //◆               requires a separate witness.
+        //◆   LeavesOpen: The SDK transport's internal state.
         private int Acting()
         {
             lock (_gate) return ActingLocked();
@@ -1844,11 +1844,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆ Invariant:    The final Done check re-reads quiet and Open setup under the same gate that closes evidence
         //◆               admission. Previously admitted callbacks stay counted. The loss-only disconnect entry stays
         //◆               admissible.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Evidence admission closed
-        //◆   Warrants:   No further evidence callback is admitted.
-        //◆   Excludes:   Every possible observation after Done. A cast can end on observed driver exit without later
-        //◆               context or page closure being observable.
+        //◆   Warrants:   No further evidence callback is admitted. A loss-only disconnect can still be received.
+        //◆   LeavesOpen: Whether context or page closure will be observable after cast ends through exact driver exit.
         private bool CloseEvidenceAdmission(out int acting)
         {
             lock (_gate)
@@ -1999,7 +1998,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆               detaches its handler first; a previously captured callback can still be genuine. Count the
         //◆               callback through its return.
         //◆ Scope:
-        //◆   Owns:       Receipt and loss only.
+        //◆   Covers:     Receipt and loss only.
         //◆   Excludes:   An inferred cause or any new evidence, effect, resource or task.
         private void OnDisconnected(object sender, IBrowser browser)
         {
@@ -2051,7 +2050,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             lock (_gate) return _losses;
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Pinned Playwright SDK
         //◇   Fact:       PlaywrightException is public, TargetClosedException is internal, and elapsed SDK waits use
         //◇               System.TimeoutException. Fixed type categories carry no exception text or outcome authority.
@@ -2079,7 +2078,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return failure;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Count omitted bytes in bounded surrogate-safe slices.
         //◇   Because:    Framework 4.7.2 offers a character-array slice, not a string slice.
         private static int CountOmittedUtf8(string text, int start)
@@ -2117,11 +2116,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆               in the provider’s separate session stream until acknowledgement, including across operation
         //◆               boundaries. Console memory charges UTF-16 Kind and Message bytes; per-message omissions count
         //◆               UTF-8 bytes.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Page closure
-        //◆   Warrants:   Keep the first closure with receipt unless it is an observed completion of Mega’s own Close. A
-        //◆               crash takes precedence even if a Close event came first.
-        //◆   Excludes:   An arbitrary external closure becoming Mega’s because cleanup was active.
+        //◆   Warrants:   Keep the first closure and receipt unless it is an observed completion of Mega’s own Close. A
+        //◆               crash takes precedence over an earlier Close event. Cleanup in progress does not attribute an
+        //◆               external closure.
         private sealed class SdkPage : IProviderPage
         {
             private readonly ChromeProvider _owner;
@@ -2248,7 +2247,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆   Do:         For replacement, focus, select all, delete and type as key events, one strict dispatch
             //◆               each. Recheck liveness and the original remaining cut/token before every step. The first
             //◆               uncompleted step answers for itself; no later step or replay follows.
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Use the same locator grammar for each strict dispatch.
             //◇   Because:    The prior count did not pin the DOM. Another count would change this course.
             private ProviderOperationOutcome Replaced(string authoredTarget, string value, MonotonicCut cut, CancellationToken cancellation)
@@ -2278,7 +2277,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     if (ended == Ended.Cancelled) return Outcome(ProviderOperationStatus.CompletionUnknown, delivered, "replace:Cancelled-at-" + step);
                     if (call.Status != TaskStatus.RanToCompletion)
                         return Outcome(Classify(call.Exception, cut), delivered, "replace:" + Describe(call.Exception) + "-at-" + step);
-                    //◇ Reason:
+                    //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Record delivery on any completed replacement step.
                     //◇   Because:    Click and selection can themselves change the page before a later step fails.
                     delivered = true;
@@ -2287,7 +2286,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
 
             //◆ Scope:
-            //◆   Owns:       Observe one raw value or one unique scoped table row. Read textContent or native
+            //◆   Covers:     Observe one raw value or one unique scoped table row. Read textContent or native
             //◆               INPUT/SELECT/TEXTAREA value. A getter failure stays unknown.
             //◆   Excludes:   Expected values or treating unread/null as empty or absent.
             //◆ Invariant:    Table rows and cells belong to their closest table/row, with one all-header row, equal
@@ -2573,10 +2572,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
             }
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Opening diagnostics
             //◆   Warrants:   Read the establishment prefix without sealing it. Late attachment is partial.
-            //◆   Excludes:   A later SDK join.
+            //◆   LeavesOpen: Whether later SDK work joins.
             internal ProviderDiagnostics OpeningDiagnostics()
             {
                 DiagnosticsCollection collection;
@@ -2653,11 +2652,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 lock (_owner._gate) return _close;
             }
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Page retirement snapshot
-            //◆   Warrants:   Actual cast, callback, reservation, context and unsettled-task standing, read under the
-            //◆               owner’s gate.
-            //◆   Excludes:   An outcome or join inferred from a flag or task status.
+            //◆   Warrants:   Actual cast, callback, reservation, context and unsettled-task standing under the owner’s
+            //◆               gate. A flag or task standing alone establishes neither operation outcome nor join.
             internal string RetirementStandingLocked()
             {
                 return "cast=" + _castCallbacks.ToString(CultureInfo.InvariantCulture)
@@ -2718,8 +2716,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
             }
 
-            //◆ Invariant:    Keep a reservation owed until ingress accepts its end after actual quiet. The exact
-            //◆               driver-exit route can replace an unavailable context witness, not a join.
             private Ended AwaitCast(MonotonicCut cut, CancellationToken cancellation)
             {
                 while (true)
@@ -2732,11 +2728,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
             }
 
-            //◆ Invariant:    End a quiet reservation once. Exact driver exit can replace a context-closure witness that
-            //◆               cannot arrive on its dead connection. It cannot replace the four independent quiet checks.
+            //◆ Invariant:    End the reservation once after actual quiet, and keep it owed until EndSubscription
+            //◆               returns. Exact driver exit may replace missing context closure, but no quiet check.
             //◆ Invariant:    Detach and close cast admission before ending the reservation. Previously captured
-            //◆               handlers may still enter but cannot enqueue and stay counted. Done still requires the
-            //◆               actual SDK/task and callback join.
+            //◆               handlers stay counted but cannot enqueue. Done requires actual SDK/task and callback join.
             internal bool TryEndCast()
             {
                 lock (_owner._gate)
@@ -2775,7 +2770,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆               gives the settled target-duplicate refusal; one permits one strict dispatch. Check elapsed
             //◆               before interpreting a count. Withdrawal or a count failure leaves completion unknown;
             //◆               timeout proves neither absence nor that no effect was sent.
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Dispatch once without resolving again.
             //◇   Because:    The count cannot pin a changing DOM, and SDK exception text cannot establish a negative.
             private ProviderOperationStatus Resolved(string authoredTarget, MonotonicCut cut, CancellationToken cancellation, out string code)
@@ -2833,11 +2828,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆               cannot make a sample or submit ack. A throwing enqueue instead warrants enqueue-failed
             //◆               with unknown count, since admission may already have happened. Never reread the clock for
             //◆               a loss report or throw into the SDK.
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Late frame after admission closed
             //◆   Warrants:   Trailing, without loss. A refused report cannot be delivered; absent sessionId can prevent
             //◆               ack and further frames.
-            //◇ Assumption:
+            //◇ CiteReliedOnFact:
             //◇   Source:     Playwright CDP events
             //◇   Fact:       Subscription already selects the event name. Ack has no fire-and-forget overload and
             //◇               remains in the ledger.
@@ -2911,7 +2906,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (outcome.Status == ProviderStatus.Done || session == null) return outcome;
                 try
                 {
-                    //◇ Reason:
+                    //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Carry StartUnconfirmed as a typed reason.
                     //◇   Because:    Loss summaries keep omitted byte counts rather than provider stage text; count and
                     //◇               extent remain unknown.
@@ -3095,7 +3090,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 return text.Substring(0, limit);
             }
 
-            //◇ Assumption:
+            //◇ CiteReliedOnFact:
             //◇   Source:     Playwright console API
             //◇   Fact:       Kind arrives as text; keep the established lowercase category mapping.
             private void OnConsole(object sender, IConsoleMessage args)
@@ -3112,7 +3107,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
             //◆ Invariant:    A retained console or page-error callback keeps its exact page session and one sequence
             //◆               under the provider gate. Operation entries do not carry it.
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Charge the provider’s console window.
             //◇   Because:    Renewing that budget at a page’s operation boundary could discard unacknowledged events.
             private void Record(string kind, string text)
@@ -3148,7 +3143,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
             }
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Wait for the owned context’s actual closure event.
             //◇   Because:    A page can close or crash while its context remains open, and the SDK has no context
             //◇               closed-state poll.
@@ -3208,12 +3203,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
             }
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       SDK failure
-            //◆   Warrants:   Report observed loss or closure first, then expiry only from the caller’s original cut,
-            //◆               otherwise CompletionUnknown.
-            //◆   Excludes:   A settled negative from SDK failure or timeout. Acting Failed requires the pre-dispatch
-            //◆               resolution observation. Exception text supplies no facts.
+            //◆   Warrants:   Report observed loss or closure first, then expiry only from the original cut, otherwise
+            //◆               CompletionUnknown. SDK failure or timeout cannot establish a settled negative. Acting
+            //◆               Failed requires pre-dispatch resolution; exception text supplies no facts.
             private ProviderOperationStatus Classify(Exception failure, MonotonicCut cut)
             {
                 ProviderOperationStatus lost = Lost();

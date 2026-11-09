@@ -22,10 +22,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
     internal sealed class CaptureLifecycleArrangement
     {
         private const string ClockDomain = "clock-domain-mi31";
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A held thread that does not join within the bound.
-        //◆   Warrants:   The arrangement reports an unobserved end.
-        //◆   Excludes:   Proof that the work ended.
+        //◆   Warrants:   The arrangement reports unconfirmed thread completion.
         private static readonly TimeSpan HeldJoinBound = TimeSpan.FromSeconds(60);
         private readonly List<Thread> _threads = new List<Thread>();
         private readonly List<ManualResetEventSlim> _gates = new List<ManualResetEventSlim>();
@@ -62,7 +61,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal TimeProvider Clock { get; }
         internal string Domain { get { return ClockDomain; } }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Capture() through the unit factory.
         //◆   Warrants:   The control surface uses the real pending-state owner with controlled ports.
         internal ICaptureControl Capture()
@@ -70,10 +69,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return UnitFactory.Create(Record, Stream, Pool, Pool, Pool, Pool, Series, Rules, Clock);
         }
 
-        //◆ Meaning:
-        //◆   From:       Pending().
-        //◆   Warrants:   The case receives its own separate state owner.
-        //◆   Excludes:   The pending-state instance composed inside Capture().
+        //◆ Scope:        Pending creates a fresh state owner for the case, separate from the one inside Capture.
         internal CapturePending Pending()
         {
             return new CapturePending();
@@ -92,20 +88,19 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 InvalidSettingsReason.None));
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An activation with absent settings.
-        //◆   Warrants:   NoConfiguredCoverage carries no terms or configured obligations.
-        //◆   Excludes:   Release from the per-run resource-series obligation in REQ-016 O75.
+        //◆   Warrants:   NoConfiguredCoverage carries no terms or configured obligations. REQ-016 O75 still
+        //◆               requires a resource series for this run.
         internal ActivationSnapshot NoCoverageActivation()
         {
             return Snapshot(new FrozenPolicyResolution(FrozenPolicyKind.NoConfiguredCoverage, null, null,
                 InvalidSettingsReason.None));
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An activation whose policy could not be resolved.
-        //◆   Warrants:   Coverage is unestablished.
-        //◆   Excludes:   A known empty obligation set.
+        //◆   Warrants:   Coverage is unestablished. Unavailable terms do not establish an empty obligation set.
         internal ActivationSnapshot UnknownCoverageActivation()
         {
             return Snapshot(new FrozenPolicyResolution(FrozenPolicyKind.Invalid, "policy-digest-bad", null,
@@ -145,10 +140,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Moment(12), TimeShape.Point, TimeSpan.FromMilliseconds(1));
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A derived window coordinate.
-        //◆   Warrants:   Only the mathematical coordinate is supplied.
-        //◆   Excludes:   Known source time or UTC.
+        //◆   Warrants:   The fixture supplies the receipt coordinate with source time and UTC unavailable.
         internal ObservationTime Derived(long tick)
         {
             return new ObservationTime(ClockDomain, false, 0L, tick, Disposition.Unavailable,
@@ -179,7 +173,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 sequence);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Supply absent machine values and unavailable process values.
         //◇   Because:    The case distinguishes preserving the sample from normalizing, replacing or dropping it.
         internal ResourceSample UnknownSample(string tickId, long tick)
@@ -225,7 +219,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return new MonotonicCut(Clock.GetTimestamp(), TimeSpan.FromMinutes(2));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use a zero bound for the elapsed-first control.
         //◇   Because:    The cut is already lapsed at its first reading.
         internal MonotonicCut Lapsed()
@@ -243,7 +237,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return gate;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Run the held call on a test thread owned by the arrangement.
         //◇   Because:    A second public call can be observed while the first port is held.
         internal Thread Start(Action body)
@@ -274,7 +268,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 if (primary != null) throw new AggregateException(cleanup, primary);
                 throw new InvalidOperationException(cleanup);
             }
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Rethrow through ExceptionDispatchInfo.
             //◇   Because:    The runner keeps the primary failure's original stack.
             if (primary != null) ExceptionDispatchInfo.Capture(primary).Throw();
@@ -312,10 +306,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return new DateTimeOffset(2026, 10, 31, hour, 15, 0, 0, TimeSpan.FromHours(1));
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The synchronized call journal.
-        //◆   Warrants:   The case can check the order of observed port calls.
-        //◆   Excludes:   A durable effect or an order inferred from counts.
+        //◆   Warrants:   The entries establish the recorded order of port calls.
+        //◆   LeavesOpen: Whether a call had a durable effect.
         internal sealed class Calls
         {
             private readonly object _gate = new object();
@@ -341,10 +335,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 }
             }
 
-            //◆ Meaning:
-            //◆   From:       Before returning true.
-            //◆   Warrants:   Both named calls occurred and the first matching earlier call precedes the first matching
-            //◆               later call.
+            //◆ BoundInference:
+            //◆   From:       A true result from Before.
+            //◆   Warrants:   Both names appear in the journal, and the first earlier match precedes the first later
+            //◆               match.
             internal bool Before(string earlier, string later)
             {
                 lock (_gate)

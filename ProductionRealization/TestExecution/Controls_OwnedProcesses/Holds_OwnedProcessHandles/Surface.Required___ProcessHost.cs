@@ -98,7 +98,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //◆   Do:         Use ReleaseContainment exactly once. Establish Empty first whenever clean exit matters,
         //◆               because kill-on-close can end remaining members without a wait. Later pin observations cannot
         //◆               establish that the Job ended cleanly.
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The tested Windows host
         //◇   Fact:       A Job close that ended a member gave it exit code 0, which can look like a clean exit.
         void ReleaseContainment(ContainmentJob containment);
@@ -115,9 +115,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         internal int Win32Error { get; }
     }
 
-    //◆ Invariant:    A pin is an exact PID and open handle, with a start time when established. Only Create can issue
-    //◆               an unidentified pin. The port alone uses the handle. An acquisition reserves custody before
-    //◆               submission, then its recipient holds the pin until admission or retention. An exclusive native
+    //◆ Invariant:    A pin is an exact PID and open handle, with a start time when established. Only Create and
+    //◆               CreateContained can issue an unidentified pin. Only the port uses the handle. Reserve custody
+    //◆               before submission. The recipient holds the pin until admission or retention. An exclusive native
     //◆               claim stays owed until Release returns. Release an owned pin after observed exit and a
     //◆               never-adopted pin without terminating it.
     internal sealed class PinnedProcess
@@ -128,27 +128,27 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         internal SafeWaitHandle Handle { get; }
     }
 
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Created
     //◆   Warrants:   Creation happened and carries its pin, even without a start time or after lapse or withdrawal.
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Failed, Expired or Cancelled
     //◆   Warrants:   No creation. Failed carries Win32Error or zero for an unestablished cause. A cut stop is decided
     //◆               before submission, elapsed first.
     internal enum NativeLaunchStatus { Created, Failed, Expired, Cancelled }
 
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Pinned
     //◆   Warrants:   The exact identity and retained handle were established.
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Absent
     //◆   Warrants:   The open answered ERROR_INVALID_PARAMETER: no process currently has that PID.
-    //◆   Excludes:   Any earlier process’s exit time or cause.
-    //◆ Meaning:
+    //◆   LeavesOpen: Any earlier process’s exit time or cause.
+    //◆ BoundInference:
     //◆   From:       Unavailable
     //◆   Warrants:   Open failed otherwise, including denied access, or start time could not be read. Win32Error is
     //◆               zero if no error was read.
-    //◆   Excludes:   Any fact about that PID.
+    //◆   LeavesOpen: Any fact about that PID.
     //◆ Invariant:    Only Pinned carries a handle. A stop before open or identity read returns Expired or Cancelled,
     //◆               elapsed first.
     internal enum NativePinStatus { Pinned, Absent, Unavailable, Expired, Cancelled }

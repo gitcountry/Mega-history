@@ -106,10 +106,10 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_JpegFr
             Assert.Equal(overBound ? QualificationRefusal.OverBound : QualificationRefusal.None, Inspect(Bytes(values.ToArray())).Refusal);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Hand-built marker bytes.
         //◆   Warrants:   The case exercises framing and declared dimensions.
-        //◆   Excludes:   Native decodability.
+        //◆   LeavesOpen: Native decodability.
         private static byte[] Declaring(int marker, int width, int height)
         {
             return Bytes(

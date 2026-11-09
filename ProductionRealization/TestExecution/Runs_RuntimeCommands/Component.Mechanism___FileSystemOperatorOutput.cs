@@ -11,10 +11,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     internal sealed class FileSystemOperatorOutput : IOperatorOutputFile
     {
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       These two Windows CreateNew error codes.
-        //◆   Warrants:   A competing destination is established.
-        //◆   Excludes:   Other write failures are indeterminate.
+        //◆   Warrants:   The destination already exists. Other write failures leave destination existence
+        //◆               unestablished.
         private const int ErrorFileExists = 80;
         private const int ErrorAlreadyExists = 183;
 
@@ -73,7 +73,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             finally { lock (_gate) { if (_acting > 0) _acting = _acting - 1; } }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Require a drive-rooted path or a UNC server/share root.
         //◇   Because:    A path can be rooted while still relative to a drive's current directory.
         private static bool FullyQualified(string path)
@@ -124,7 +124,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             try
             {
                 string directory = Path.GetDirectoryName(Path.GetFullPath(path));
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Use a private create-new scratch name.
                 //◇   Because:    It preserves the scratch identity after close.
                 string leaf = "." + Guid.NewGuid().ToString("N").Substring(0, 16) + ".mega-partial";

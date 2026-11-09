@@ -15,27 +15,27 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         //◆   Actor:      Host counter provider.
         //◆   Do:         Return one row per exact requested identity in request order within the original cut and
         //◆               cancellation token.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Alive or Exited.
         //◆   Warrants:   Windows observed that standing for the matched PID and creation time.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Unknown.
         //◆   Warrants:   Exact standing was denied, unsupported, unreadable, or malformed.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       NotPresent.
         //◆   Warrants:   Windows reports an absent PID or the read creation time identifies a different birth.
-        //◆   Excludes:   An established exit, an exit occurrence time or causation.
+        //◆   LeavesOpen: An established exit, an exit occurrence time or causation.
         //◆ Invariant:    Counters never establish standing. An unreadable exit code or time leaves an established exit
         //◆               intact.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       SourceTime and Observed.
-        //◆   Warrants:   Independent exit occurrence when established, and the separate clock finding.
-        //◆   Excludes:   A source tick inferred from wall time, a disconnect, or a last-alive sample.
+        //◆   Warrants:   Independent exit occurrence when established, and the separate clock finding. Neither
+        //◆               supplies a source tick derived from wall time, a disconnect or a last-alive sample.
         ImmutableArray<ProcessCounter> ReadProcesses(ImmutableArray<ProcessRef> processes, MonotonicCut cut, CancellationToken cancellation);
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A raw clock result.
         //◆   Warrants:   The original timestamp, including when the domain or UTC bracket is unestablished.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Null.
         //◆   Warrants:   No raw reading was established.
         RawClock ReadClock();

@@ -3,11 +3,11 @@ using System.Collections.Immutable;
 
 namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 {
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Frame, End, Incomplete and Corrupt.
     //◆   Warrants:   Frame is complete and authenticated. End has no remaining bytes. Incomplete is short of the frame
     //◆               extent. Corrupt fails framing or authentication.
-    //◆   Excludes:   Repair authority from a corrupt frame.
+    //◆               A corrupt frame grants no repair authority.
     internal enum FrameScanOutcome { Frame, End, Incomplete, Corrupt }
 
     //◆ Invariant:    Format belongs to the authenticated head of each stream. New streams write V7. V6 through V3 read
@@ -56,7 +56,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         internal string PayloadDigest { get; }
     }
 
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       A valid decoded head.
     //◆   Warrants:   It states its own binding. The caller compares it to the requested binding.
     internal sealed class StreamHeadDecode
@@ -81,7 +81,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         internal bool UnsupportedFormat { get; }
     }
 
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       A valid Commands preamble.
     //◆   Warrants:   It identifies the row kind, key and proposed terminal without decoding the rest of the body.
     internal sealed class RowIdentityDecode
@@ -128,10 +128,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         internal RecordedCommand Fact { get; }
     }
 
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       A valid Evidence preamble.
     //◆   Warrants:   It establishes a supported family and row key.
-    //◆   Excludes:   A head frame, Commands payload or proposed terminal.
+    //◆               It is never a head frame, a Commands payload or a proposed terminal.
     internal sealed class EvidenceRowDecode
     {
         internal EvidenceRowDecode(bool valid, EvidenceFactKind kind, string identity)

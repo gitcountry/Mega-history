@@ -9,7 +9,7 @@ namespace Mega.TestExecution.Observes_HostMachine
     {
         //◆ Invariant:    Each acquisition supplies a fresh nonempty random GUID with no host, caller, process or time
         //◆               input.
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Process and VM cloning.
         //◇   Fact:       A live clone preserves the already-acquired namespace with its other state.
         Guid Acquire();

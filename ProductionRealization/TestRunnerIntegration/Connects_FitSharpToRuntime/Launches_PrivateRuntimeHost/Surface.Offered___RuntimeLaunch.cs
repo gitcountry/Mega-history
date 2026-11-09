@@ -19,13 +19,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
         //◆ Duty:
         //◆   Actor:      Launch owner.
         //◆   Do:         Close Start admission and observe setup, exact-pin use and cleanup within this call's cut.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Retired.
         //◆   Warrants:   All setup, publication, native/control activity and wake/disposal resources joined.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Owed.
-        //◆   Warrants:   Autonomous cleanup continues.
-        //◆   Excludes:   A reason to block the next-test release gate.
+        //◆   Warrants:   Autonomous cleanup remains owed. This answer does not govern the next-test gate.
         RuntimeLaunchRetireAnswer Retire(MonotonicCut cut, CancellationToken cancellation);
     }
 

@@ -25,10 +25,9 @@ using Mega.TestExecutionReview.Serves_ReviewReads;
 namespace Mega.Tests.CooperationGuarantees
 {
     //◆ Scope:
-    //◆   Owns:       Uses pinned Chrome, real ingress and frame retention, Capture, Record, native video, qualification
-    //◆               and a later writer.
-    //◆   Excludes:   Issues authorization from a substitute, declares the encoder capacity reading, and interposes a
-    //◆               held frame delivery.
+    //◆   Covers:     Pinned Chrome, real ingress and retention, Capture, Record, native video and qualification,
+    //◆               and a later writer. A wrapper holds one real frame delivery.
+    //◆   Excludes:   Durable authorization and measured encoder capacity. The fixture scripts both inputs.
     internal sealed class CapturedFootageParticipants : IDisposable, IHostObservation
     {
         //◆ Precondition: Verify the local Chrome image by SHA-256 before composing any owner.
@@ -60,7 +59,7 @@ namespace Mega.Tests.CooperationGuarantees
             Scope = new OwnedScope("scope-" + course.Binding.ExecutionId, OwnedScopeKind.Execution);
             Stream = new HeldDeliveryFrameStream(browser.Frames);
             Records = course.Records();
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Declare only the encoder admission capacity.
             //◇   Because:    Host load would make admission variable. Framing and qualification still use the
             //◇               production rule.
@@ -89,7 +88,7 @@ namespace Mega.Tests.CooperationGuarantees
 
         internal HeldDeliveryFrameStream Stream { get; }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use a self-repainting data page.
         //◇   Because:    Native screencast traffic continues while a delivery is held.
         internal static string ChangingPage()
@@ -120,7 +119,7 @@ namespace Mega.Tests.CooperationGuarantees
             return new CapturedFootageParticipants(course, profiles, exclusion, owned, realHost, browser);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A reading of the same host clock used to stamp frames.
         //◆   Warrants:   A comparable coordinate for the retained window and loss extent. An unestablished read fails
         //◆               setup.
@@ -326,7 +325,7 @@ namespace Mega.Tests.CooperationGuarantees
     }
 
     //◆ Scope:        Interposes one real frame delivery without altering frame content or forwarded answers.
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Hold a real offer to induce loss.
     //◇   Because:    Read the loss from the producer. Hold duration alone does not establish it.
     internal sealed class HeldDeliveryFrameStream : IFrameStreamControl
@@ -366,12 +365,12 @@ namespace Mega.Tests.CooperationGuarantees
         }
 
         //◆ Invariant:    Once armed, the next real offer is the only one held.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Arm the hold after the window is protected.
         //◇   Because:    The case can then compare the producer loss with that window.
         internal void ArmHold() { Interlocked.Exchange(ref _armed, 1); }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Hold confirmation.
         //◆   Warrants:   An actual delivery is blocked.
         internal bool AwaitHeldDelivery(TimeSpan bound) { return _held.Wait(bound); }

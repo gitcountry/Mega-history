@@ -95,11 +95,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         public TerminalDeliveryStanding Delivery { get; }
         public string ParticipantId { get; }
         public ParticipantIdentity Participant { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Command.
         //◆   Warrants:   It carries this lifecycle fact's positively observed association. Null leaves attribution
         //◆               unknown and preserves the other observations.
-        //◆   Excludes:   Historical absence or a link retrofitted from a later fact.
+        //◆               It is never a historical absence or a link retrofitted from a later fact.
         public CommandReference Command { get; }
         public ObservationTime Observed { get; }
         public ObservationTime Source { get; }

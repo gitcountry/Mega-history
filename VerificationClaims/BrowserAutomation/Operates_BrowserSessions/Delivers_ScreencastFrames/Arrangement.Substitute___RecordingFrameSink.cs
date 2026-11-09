@@ -80,9 +80,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             }
         }
 
-        //◆ Meaning:
-        //◆   From:       AwaitOffers
-        //◆   Warrants:   Return true once at least the requested number of offers entered within the wait bound.
+        //◆ BoundInference:
+        //◆   From:       AwaitOffers returns true
+        //◆   Warrants:   At least the requested number of offers entered.
+        //◆   LeavesOpen: Whether the offers completed.
         internal bool AwaitOffers(int count)
         {
             var elapsed = Stopwatch.StartNew();

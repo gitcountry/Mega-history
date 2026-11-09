@@ -11,7 +11,7 @@ using Mega.TestExecution.Observes_HostMachine;
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Samples_MachineAndOwnProcessResources
 {
     //◆ Scope:
-    //◆   Owns:       Script and record paired membership and resource observations for one series tick.
+    //◆   Covers:     Script and record paired membership and resource observations for one series tick.
     //◆   Excludes:   Real machine counters, processor groups, free disk and process identity.
     internal sealed class ScriptedResourceSource : IHostObservation, IOwnedProcessRead
     {
@@ -42,7 +42,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         //◆               sample.
         internal void HoldReading(int readingNumber) { lock (_custody) { _holdAt = readingNumber; } }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A successful rendezvous wait.
         //◆   Warrants:   The measurement has reached its port and can be held while the case acts.
         internal bool WaitUntilReading(TimeSpan bound) { return _reached.Wait(bound); }
@@ -104,8 +104,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         }
 
         //◆ Scope:
-        //◆   Owns:       Resource measurements.
-        //◆   Excludes:   Process lifecycle calls are unexpected here.
+        //◆   Covers:     Resource measurements.
+        //◆   Excludes:   Process lifecycle observation, which fails the case if called.
         public ObserveProcessesResult ObserveProcesses(ObserveProcessesRequest request, CancellationToken cancellation)
         { throw new InvalidOperationException("the resource series must not observe process lifecycle"); }
 

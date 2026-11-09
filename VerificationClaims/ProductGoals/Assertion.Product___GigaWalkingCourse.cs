@@ -18,19 +18,19 @@ namespace Mega.Tests.ProductGoals
     public sealed class GigaWalkingCourseProductTest
     {
         //◆ Scope:
-        //◆   Owns:       A test-only checkout override.
+        //◆   Covers:     A test-only checkout override.
         //◆   Excludes:   Forwarding the override to the GIGA child.
         private static readonly string GigaCheckoutRoot =
             Environment.GetEnvironmentVariable("GIGA_CHECKOUT_ROOT") ?? @"D:\GW\gp-9213177";
         private const string GigaLauncherRelativePath = @"scripts\giga-fitnesse-vs1.ps1";
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep the outer watchdog larger than GIGA's own child cut.
         //◇   Because:    It includes startup, final oracle and cleanup.
         private const int LauncherBoundMs = 300000;
 
         //◆ Scope:
-        //◆   Owns:       Pinned-wiki business inputs, authored rows and sealed final state.
+        //◆   Covers:     Pinned-wiki business inputs, authored rows and sealed final state.
         //◆   Excludes:   Proving timing idles.
         [Fact]
         public void GigaDrivenWalkingCourse_PassesEveryTranscribedRowAndReleasesSucceeded_AndTheSealedGigaRecordShowsTheCompletedFinalState()
@@ -97,7 +97,7 @@ namespace Mega.Tests.ProductGoals
                 }
                 string endExecutionAnswer = transcript.Answers[expected.Rows.Count + 2];
                 Assert.Contains(endExecutionAnswer, new[] { "Released: Succeeded", "Released: outcome unknown" });
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Require the Slim void answer for Dispose.
                 //◇   Because:    Process exit alone cannot establish that the call returned.
                 string disposeAnswer = transcript.Answers[expected.Rows.Count + 3];
@@ -126,7 +126,7 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Pin the one-based soft confirmation row independently and bound both driver elapsed and
         //◇               recorded extent.
         //◇   Because:    The save committed but confirmation is missing. Tolerate jitter while rejecting instant or
@@ -136,7 +136,7 @@ namespace Mega.Tests.ProductGoals
         private const int SourcePinBoundMs = 10000;
 
         //◆ Scope:
-        //◆   Owns:       Retain public rows, review, resources and qualified video before asserting the single intended
+        //◆   Covers:     Retain public rows, review, resources and qualified video before asserting the single intended
         //◆               missing-confirmation failure.
         //◆   Excludes:   Treating a prerequisite failure as the business red.
         [Fact]
@@ -243,7 +243,7 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Verify checkout HEAD with an owned child and both wiki hashes on disk.
         //◇   Because:    Echoing configured pins would not bind actual source.
         private static void AssertCheckoutPinned()
@@ -276,7 +276,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       Complete source-bound resource paging with a genuine sample and valid interim
+        //◆   Covers:     Complete source-bound resource paging with a genuine sample and valid interim
         //◆               Partial/Capacity.
         //◆   Excludes:   Any CPU threshold, causal diagnosis or guaranteed clock coverage.
         private static void AssertPublishedSeries(string caseRoot, string execution, string activation)
@@ -316,7 +316,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       The one ContinuedFailure job and output across all retained pages, including rule, hash,
+        //◆   Covers:     The one ContinuedFailure job and output across all retained pages, including rule, hash,
         //◆               trigger/window/frame membership and selective reclamation.
         //◆   Excludes:   Independent MP4 box parsing or decoded playback.
         private static void AssertSoftVideoAndCleanup(string caseRoot, string execution)
@@ -403,7 +403,7 @@ namespace Mega.Tests.ProductGoals
                 }
                 Assert.Equal(sha256, recomputedSha256);
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Retain the qualified file beside the transcript outside the cleanup parent.
                 //◇   Because:    An independent reviewer can compare the path and digest to the exact produced bytes.
                 File.Copy(produced, Path.Combine(caseRoot, "soft-failure-video.mp4"), true);
@@ -411,7 +411,7 @@ namespace Mega.Tests.ProductGoals
                     recomputedSha256 + "  " + relativePath + "\n", new UTF8Encoding(false));
 
                 //◆ Scope:
-                //◆   Owns:       The recorded window extent in its observed clock domain.
+                //◆   Covers:     The recorded window extent in its observed clock domain.
                 //◆   Excludes:   Playback duration inferred from source-frame density. CDP delivers changes.
                 JsonElement jobDescriptor = job.GetProperty("job");
                 string jobClockDomain = jobDescriptor.GetProperty("clockDomain").GetString();
@@ -432,7 +432,7 @@ namespace Mega.Tests.ProductGoals
                     Assert.Equal(jobClockDomain, input.GetProperty("rawFrame").GetProperty("represented").GetProperty("clockDomain").GetString());
                 }
                 //◆ Scope:
-                //◆   Owns:       Distinct indexed frame identities.
+                //◆   Covers:     Distinct indexed frame identities.
                 //◆   Excludes:   Proof of cadence or gap-freedom.
                 Assert.Equal(frameIdentities.Count, new HashSet<string>(frameIdentities).Count);
                 Assert.Equal(0, stills.Count);
@@ -462,7 +462,7 @@ namespace Mega.Tests.ProductGoals
                 JsonElement videoItem = CompletenessItem(completeness, "FailureVideo");
                 Assert.Equal("ContinuedFailure", videoItem.GetProperty("triggerClass").GetString());
                 Assert.Equal("Complete", videoItem.GetProperty("standing").GetString());
-                //◇ Assumption:
+                //◇ CiteReliedOnFact:
                 //◇   Source:     Public ReviewOutput.JI64N.
                 //◇   Fact:       The sole ContinuedFailure trigger is the confirmation wait. Expected and present are
                 //◇               canonical quoted Int64, not numeric JSON.
@@ -498,7 +498,7 @@ namespace Mega.Tests.ProductGoals
             return items;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Compare all 39 authored command/target pairs against pinned-wiki expectations across complete
         //◇               pages.
         //◇   Because:    The Slim answers alone could miss a duplicate, missing command, or absent finalization.
@@ -556,7 +556,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       The original binding's verified local publication and configured publication if the overview
+        //◆   Covers:     The original binding's verified local publication and configured publication if the overview
         //◆               names one.
         //◆   Excludes:   GIGA's business-side outcome as publication evidence.
         private static void AssertOverviewPublication(string caseRoot, string executionId, string activationId, string expectedTerminalOutcome)
@@ -596,7 +596,7 @@ namespace Mega.Tests.ProductGoals
             Assert.False(string.IsNullOrEmpty(transcript.FinalWaitText), "the final-wait report file was never written");
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The pinned GIGA oracle writer.
         //◇   Fact:       finalGigaState omits toast, so the sealed state literal applies to each profile.
         private static void AssertSealedOracleRecord(string oracleRecordPath, string runIdentity, string runtimeProfile)
@@ -633,7 +633,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       The explicit environment admitted by the pinned external-runner supervisor for its children.
+        //◆   Covers:     The explicit environment admitted by the pinned external-runner supervisor for its children.
         //◆   Excludes:   Forwarding the whole test-host environment.
         private static Dictionary<string, string> LauncherEnvironment()
         {
@@ -656,7 +656,7 @@ namespace Mega.Tests.ProductGoals
             return environment;
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Windows argument parsing.
         //◇   Fact:       Use quoting the CLR and CommandLineToArgvW invert.
         private static string Quoted(string argument)

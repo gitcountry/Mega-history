@@ -27,14 +27,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 
     public enum FrameLossStage { Provider, Ingress, TemporaryStorage }
     public enum FrameLossGroup { Ordinary, Cutoff }
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       FramingRefused
-    //◆   Warrants:   Consumer representation checks rejected the bytes. Value 4 remains unused.
-    //◆   Excludes:   Capacity or storage failure. Report the stage with flags.
-    //◆ Meaning:
+    //◆   Warrants:   Consumer representation checks rejected the bytes. Distinguish capacity and storage failures with
+    //◆               the stage and flags. Value 4 remains unused.
+    //◆ BoundInference:
     //◆   From:       StartUnconfirmed
-    //◆   Warrants:   Provider could not establish attachment. The provider report leaves source and count unknown.
-    //◆   Excludes:   A counted loss, missing interval, process death or failure trigger.
+    //◆   Warrants:   Provider could not establish attachment; its report supplies neither source nor count. This
+    //◆               establishes no missing interval, process death or failure trigger.
     [Flags]
     public enum FrameLossReason { None = 0, Full = 1, Oversize = 2, Provider = 8, OverBound = 16, WriteFailed = 32, UnorderedCutoff = 64, FramingRefused = 128, StartUnconfirmed = 256 }
     //◆ Invariant:    Loss counts saturate and lose CountComplete on overflow or unknown count. SourceComplete requires
@@ -116,18 +116,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public FrameRetireAnswer(FrameRetireStatus status, long delivered, long discarded, FrameOwedStage owed, ImmutableArray<FrameLoss> losses) { Status = status; Delivered = delivered; Discarded = discarded; Owed = owed; Losses = losses; }
         public FrameRetireStatus Status { get; }
         public long Delivered { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Discarded
         //◆   Warrants:   Counts refused events and candidates actually discarded, including supersedes and cutoff
-        //◆               discards.
-        //◆   Excludes:   Buffered arrival, evidence loss total or coverage.
+        //◆               discards. Buffered arrival alone adds nothing. This count is neither evidence loss total nor
+        //◆               coverage.
         public long Discarded { get; }
         public FrameOwedStage Owed { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Retired loss summaries
-        //◆   Warrants:   Immutable Provider Ordinary, Ingress Ordinary and Ingress Cutoff. Empty establishes no
-        //◆               reported loss.
-        //◆   Excludes:   A default array on an unfinished answer establishing no loss.
+        //◆   Warrants:   Immutable Provider Ordinary, Ingress Ordinary and Ingress Cutoff summaries. Present empty
+        //◆               establishes no reported loss. Default on an unfinished answer leaves the loss result
+        //◆               unestablished.
         public ImmutableArray<FrameLoss> Losses { get; }
     }
 }

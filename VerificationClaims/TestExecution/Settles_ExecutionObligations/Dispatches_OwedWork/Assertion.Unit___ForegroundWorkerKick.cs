@@ -13,7 +13,7 @@ using Mega.TestExecution.Settles_ExecutionObligations;
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
 {
     //◆ Scope:
-    //◆   Owns:       Drive the actual kick and retirement against a single scripted launch port and an owned held-call
+    //◆   Covers:     Drive the actual kick and retirement against a single scripted launch port and an owned held-call
     //◆               arrangement.
     //◆   Excludes:   A real process, independent worker, Record work, dispatch or background completion.
     public sealed class ForegroundWorkerKickTest
@@ -24,7 +24,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         private const int WorkerPid = 7731;
         private const long WorkerBirth = 637000000000000000L;
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hold the admitted launch call at the port and observe its stamped cut.
         //◇   Because:    The kick's answer can return while the call still acts, and neither an invalid initial request
         //◇               nor a second valid request can spend another attempt.
@@ -53,14 +53,14 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 long after = TimeProvider.System.GetTimestamp();
                 Assert.True(arranged.Port.AwaitEntered());
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The literal operator command with no idle argument.
                 //◆   Warrants:   The default-selecting shared-worker form for this root and execution identities.
-                //◆   Excludes:   The worker's subsequent native behavior.
+                //◆   LeavesOpen: The worker's subsequent native behavior.
                 IndependentLaunchRequest sent = arranged.Port.Received;
                 Assert.Equal(new[] { WorkerLaunchTerms.SharedWorkerMode, RootIdentity, ExecutionId, ActivationId },
                     sent.Arguments);
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       The admitted launch request's cut.
                 //◆   Warrants:   The kick owner's configured launch budget stamped at admission, independent of any
                 //◆               ending-pass budget.
@@ -74,7 +74,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 Assert.Equal(KickStatus.Busy, arranged.Kick.Kick(new KickRequest(Binding(), null)).Status);
                 Assert.Equal(1, arranged.Port.Calls);
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Leave the scripted port ready to answer again.
                 //◇   Because:    The one-attempt refusal belongs to the subject rather than an exhausted port.
                 Assert.Equal(KickRetireStatus.Retired,
@@ -86,7 +86,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             });
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Compare literal omitted, zero and nonzero idle commands.
         //◇   Because:    The shared-worker grammar must preserve these distinct frozen terms without using the
         //◇               subject's formatter as oracle.
@@ -102,10 +102,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                     arranged.Port.Received.Arguments);
             });
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       A frozen zero in the kick request.
             //◆   Warrants:   The literal zero idle argument is handed to the worker.
-            //◆   Excludes:   The worker's subsequent census behavior.
+            //◆   LeavesOpen: The worker's subsequent census behavior.
             HeldKickAttempt.Run(arranged =>
             {
                 arranged.Port.Result = Launched();
@@ -126,7 +126,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                     arranged.Port.Received.Arguments);
             });
 
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Give the kick a negative and a sub-millisecond frozen term, then a valid request.
             //◇   Because:    Each invalid value is refused before spending the one attempt. The positive control
             //◇               rejects silent rounding or use of the default.
@@ -160,7 +160,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 Assert.Equal(KickStatus.Closed, arranged.Kick.Kick(new KickRequest(Binding(), null)).Status);
             });
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       An acting launch meets an expired or withdrawn retirement request.
             //◆   Warrants:   The caller's bounded result does not establish end, effect or identity. A later observed
             //◆               end supplies its actual standing.
@@ -176,7 +176,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 Assert.Equal(ObservedEffect.Unknown, acting.Launch);
                 Assert.Null(acting.Worker);
 
-                //◆ Meaning:
+                //◆ BoundInference:
                 //◆   From:       A retirement after the arranged late launch ended.
                 //◆   Warrants:   The ended call's actual effect and worker PID and birth survive even when that
                 //◆               retirement cut is elapsed.
@@ -207,7 +207,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 }
             });
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       The scripted port observes creation but cannot establish the start identity.
             //◆   Warrants:   Created remains observed with no invented identity.
             KickRetireAnswer unidentified = Reported(new IndependentLaunchResult(
@@ -216,7 +216,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(ObservedEffect.Observed, unidentified.Launch);
             Assert.Null(unidentified.Worker);
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       The scripted launch reports actual creation after its original cut ended.
             //◆   Warrants:   The effect follows the observed creation even when the disposition is expired.
             KickRetireAnswer lateCreation = Reported(new IndependentLaunchResult(
@@ -225,7 +225,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(ObservedEffect.Observed, lateCreation.Launch);
             Assert.Equal(WorkerPid, lateCreation.Worker.Pid);
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       Scripted failed, refused or unestablished creation.
             //◆   Warrants:   Failed, attempted none, or unknown effect respectively.
             Assert.Equal(ObservedEffect.Failed, Reported(new IndependentLaunchResult(
@@ -238,7 +238,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 IndependentLaunchDisposition.Unknown, IndependentCreation.Unknown, null, 0, OwnedRefusal.None))
                 .Launch);
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       The launch port throws instead of answering.
             //◆   Warrants:   The launch activity ends with effect unestablished and retirement observes that end.
             HeldKickAttempt.Run(arranged =>

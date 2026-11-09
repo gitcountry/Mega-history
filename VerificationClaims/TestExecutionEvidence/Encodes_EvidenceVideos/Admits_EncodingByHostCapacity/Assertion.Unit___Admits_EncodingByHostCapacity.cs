@@ -12,7 +12,7 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHostCapacity
 {
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Use controlled H1 interval samples and literal expected decisions under the test-design standards.
     //◇   Because:    They discriminate threshold policy independently of the subject's own comparisons. The samples
     //◇               stand in for measured intervals.

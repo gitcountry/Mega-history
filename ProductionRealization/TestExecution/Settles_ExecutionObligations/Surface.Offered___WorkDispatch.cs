@@ -11,13 +11,13 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
     {
         //◆ Kick [REQ-017, REQ-028]
         //◆ Scope:
-        //◆   Owns:       at most one launch attempt for the named execution.
+        //◆   Covers:     at most one launch attempt for the named execution.
         //◆   Excludes:   waiting for the launch, the worker's own work or background completion.
         //◆ Invariant:    the admitted attempt carries one cut of the owner's configured launch budget,
         //◆               stamped once at admission. It is a separately named independent operation: no
         //◆               caller operation cut bounds, extends or restarts it, which is why a kick taken
         //◆               from an already lapsed ending pass still launches.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Busy
         //◆   Warrants:   nothing was admitted and no settlement is claimed; the bounded sweep owns
         //◆               whatever a Busy or unlaunched kick leaves behind.
@@ -27,7 +27,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
     {
         //◆ Retire [REQ-034]
         //◆ Scope:
-        //◆   Owns:       closing admission, then observing the owner's own launch call actually end
+        //◆   Covers:     closing admission, then observing the owner's own launch call actually end
         //◆               within this cut, elapsed first.
         //◆   Excludes:   adopting, killing or waiting for the independent worker, whose own native
         //◆               acquisition tail the process root retires separately.
@@ -39,7 +39,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
     {
         //◆ RunDispatch [REQ-010, REQ-017, REQ-028]
         //◆ Scope:
-        //◆   Owns:       one bounded pass under the request's own cut: the kicked execution first, then
+        //◆   Covers:     one bounded pass under the request's own cut: the kicked execution first, then
         //◆               one bounded forward folder page. Each execution is attempted at most once per
         //◆               invocation, so a Pending attempt yields to the other healthy folders of that
         //◆               page and is retried only by a later invocation.
@@ -55,13 +55,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         //◆               attempts to release Waiter before sweeping. A release that did not end is
         //◆               disclosed as owed native custody and that pass still sweeps, rather than
         //◆               refusing its work.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Idle
-        //◆   Warrants:   this pass reached nothing still owed.
-        //◆   Excludes:   a whole-root idle. Only Idle with TraversalComplete and no Pending establishes
-        //◆               that this root had nothing owed; a queued or Coalesced answer never authorizes
-        //◆               treating the root as drained.
-        //◆ Meaning:
+        //◆   Warrants:   This pass reached nothing still owed. Only Idle with TraversalComplete and no Pending
+        //◆               establishes whole-root idle. Queued and Coalesced answers cannot establish a drain.
+        //◆ BoundInference:
         //◆   From:       this summary's counts and flags
         //◆   Warrants:   Visited counts the folder observations this pass reached, a healthy absence
         //◆               with no readable activation included, and is zero when no folder was reached at
@@ -75,14 +73,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
     public interface IWorkDispatchRetirement
     {
         //◆ Retire [REQ-034]
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Retired
-        //◆   Warrants:   admission is closed, both this dispatcher's own Run and Waiter handles are
-        //◆               actually closed, and no acquisition, enumeration or close of its own remains
-        //◆               acting.
-        //◆   Excludes:   anything still acting, or a release that did not end: that stays Owed with its
-        //◆               fault, never treated as handed back. A handle is never cleared before its
-        //◆               actual close, so a later Retire closes exactly what an earlier one could not.
+        //◆   Warrants:   Admission is closed, both own Run and Waiter handles closed, and no own acquisition,
+        //◆               enumeration or close acts. Acting work or an unobserved close stays Owed with its fault. Keep
+        //◆               its exact handle for a later Retire until actual close.
         //◆ Invariant:    After admission closes, every further acquisition and folder read of that owner
         //◆               is refused, and an acquisition already in flight closes the handle it opened
         //◆               rather than issuing it.

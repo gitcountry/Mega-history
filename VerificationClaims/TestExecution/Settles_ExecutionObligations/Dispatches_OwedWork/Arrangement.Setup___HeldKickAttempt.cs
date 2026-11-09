@@ -10,7 +10,7 @@ using Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork;
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
 {
     //◆ Scope:
-    //◆   Owns:       Own the one arranged launch call, kick and teardown so a failing case cannot leave an unreported
+    //◆   Covers:     Own the one arranged launch call, kick and teardown so a failing case cannot leave an unreported
     //◆               held call.
     //◆   Excludes:   Assertions about the subject.
     internal sealed class HeldKickAttempt

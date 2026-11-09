@@ -6,15 +6,15 @@ using System.Reflection;
 
 namespace Mega.Automation.RunnerIntegration
 {
-    //◇ Assumption:
+    //◇ CiteReliedOnFact:
     //◇   Source:     The supported stage layout.
     //◇   Fact:       One package per Entry under the same stage root. The host image is in its named sibling package.
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Derive the stage from the executing assembly's file location.
     //◇   Because:    The assembly location identifies the package the runner loaded independently of its working
     //◇               directory.
     //◆ Scope:
-    //◆   Owns:       A path derived from this assembly's deployed location.
+    //◆   Covers:     A path derived from this assembly's deployed location.
     //◆   Excludes:   Filesystem probing, file reads, current directory, environment and caller-supplied location.
     internal sealed class FixtureDeployment : IFixtureDeployment
     {
@@ -22,7 +22,7 @@ namespace Mega.Automation.RunnerIntegration
         private const string RuntimeImage = "Mega.TestExecution.Runs_RuntimeCommands.Entry.exe";
 
         //◆ Scope:
-        //◆   Owns:       Location derivation and its absent answer.
+        //◆   Covers:     Location derivation and its absent answer.
         //◆   Excludes:   Checking existence of the image. Native start owns that failure.
         public string HostImage()
         {

@@ -2,21 +2,21 @@
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
     internal enum OperationRegistrationStatus { Registered, Busy, Closed, Foreign, Invalid, Unavailable, Expired, Cancelled }
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       NothingRegistered
     //◆   Warrants:   No protocol registration was current; closure still latches.
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       ClosedBeforeAdmission
     //◆   Warrants:   The current registration never reached provider dispatch and cannot later be admitted.
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       MayHaveStarted
-    //◆   Warrants:   At least one dispatch was admitted. A provider call may still act.
-    //◆   Excludes:   An observed provider stop.
+    //◆   Warrants:   At least one dispatch was admitted. This answer supplies no provider-stop observation.
+    //◆   LeavesOpen: Whether the provider call still acts.
     internal enum OperationStopStatus { NothingRegistered, ClosedBeforeAdmission, MayHaveStarted, Foreign, Invalid }
     internal enum ProviderUseAdmission { Admitted, Closed, Foreign, Expired, Cancelled }
     internal enum OperationFinishStatus { Finished, Owed, Expired, Cancelled }
-    //◆ Invariant:    Compare latched bindings by ASCII-folded ExecutionId, exact root identity and exact ActivationId.
-    //◆ Meaning:
+    //◆ Invariant:    Compare latched ExecutionId ordinally without case and root identity and ActivationId exactly.
+    //◆ BoundInference:
     //◆   From:       Foreign
     //◆   Warrants:   Another well-formed binding. Invalid has separate standing.
     internal enum BindingStanding { Unbound, Owned, Foreign, Invalid }

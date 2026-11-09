@@ -24,21 +24,20 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             WholeDigestMatched = wholeDigestMatched;
         }
         public PayloadReadStatus Status { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Bytes.
         //◆   Warrants:   The caller can use the returned range. A null array leaves the bytes unestablished, distinct
         //◆               from an established empty range.
         public byte[] Bytes { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Actual.
-        //◆   Warrants:   This is the file identity the read observed. Null leaves the observation unestablished.
-        //◆   Excludes:   An echo of the accepted binding.
+        //◆   Warrants:   It carries the observed identity, with no echo of the accepted binding. Null leaves the
+        //◆               observation unestablished.
         public ContentBinding Actual { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       WholeDigestMatched.
-        //◆   Warrants:   A true or false value reports comparison of the verified whole-file digest, including for a
-        //◆               partial transfer. Null leaves the digest comparison unestablished.
-        //◆   Excludes:   The digest of the returned slice.
+        //◆   Warrants:   True or false compares the verified whole-file digest even for a partial transfer. Null leaves
+        //◆               that comparison unestablished.
         public bool? WholeDigestMatched { get; }
     }
 }

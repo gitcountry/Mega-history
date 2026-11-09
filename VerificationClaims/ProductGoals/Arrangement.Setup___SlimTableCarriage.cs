@@ -6,17 +6,17 @@ using System.IO;
 
 namespace Mega.Tests.ProductGoals
 {
-    //◇ Assumption:
+    //◇ CiteReliedOnFact:
     //◇   Source:     Pinned FitSharp 2022.11.13 IdentifierName, ParseList and ComposeList metadata and IL.
     //◇   Fact:       The trimmed member name binds case-insensitively. The table is carried as one argument and
     //◇               composed as an IList result. The binder constructs each declared branch, so an interface parameter
     //◇               cannot supply its own instance.
-    //◇ Assumption:
+    //◇ CiteReliedOnFact:
     //◇   Source:     Pinned FitNesse 5.3.26 table-table reference.
     //◇   Fact:       The fixture-name row is consumed by make. The rows passed to DoTable start at the first authored
     //◇               row.
     //◆ Scope:
-    //◆   Owns:       Authored and parsed table carriage through the pinned runner.
+    //◆   Covers:     Authored and parsed table carriage through the pinned runner.
     //◆   Excludes:   General binder compatibility inferred from source metadata alone.
     internal static class SlimTableCarriage
     {
@@ -42,10 +42,9 @@ namespace Mega.Tests.ProductGoals
             yield return StockRunnerCase.Step("call-table", instance, TableMethod);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Null from the composed answer reader.
-        //◆   Warrants:   The raw answer was a throw, flat list or leaf.
-        //◆   Excludes:   A legitimately empty table.
+        //◆   Warrants:   The reply was absent or rejected as a non-table. A valid empty table yields zero rows.
         internal static string[][] Rows(string answer)
         {
             if (answer == null) return null;

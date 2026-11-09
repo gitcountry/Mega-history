@@ -29,7 +29,7 @@ namespace Mega.Tests.ProductGoals
         private static readonly string OracleSha256 = new string('b', 64);
         private static readonly string ParametersSha256 = new string('c', 64);
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Mix reserved HTTP500 with repeated plain and surrogate-bearing names and a console 500 decoy.
         //◇   Because:    Query must preserve their identities without inventing HTTP evidence from console text.
         [Fact]
@@ -113,7 +113,7 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Mix an incomplete reserved kind with an unpromoted clone kind.
         //◇   Because:    Both must retain their original text and distinct rejection reasons without inventing
         //◇               responses.
@@ -190,7 +190,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       Rendering the archived jenkinsResult standing as an escaped Build/API link while leaving
+        //◆   Covers:     Rendering the archived jenkinsResult standing as an escaped Build/API link while leaving
         //◆               canonical facts unchanged.
         //◆   Excludes:   Learning a later final result or adding a sibling verdict file/link.
         [Fact]
@@ -237,7 +237,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       Rendering the archived, byte-checked MP4 digest and length and a compact download/open note.
+        //◆   Covers:     Rendering the archived, byte-checked MP4 digest and length and a compact download/open note.
         //◆   Excludes:   Independent decode or container qualification. Role, extension, Available and digest do not
         //◆               establish it.
         [Fact]
@@ -337,7 +337,7 @@ namespace Mega.Tests.ProductGoals
             return new JsonObject { ["sha256"] = sha256, ["length"] = length, ["executionId"] = executionId };
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     ReviewRetrieval.Series.
         //◇   Fact:       The literals match its two paged, non-stalled reason texts.
         private const string CapacityPageReason =
@@ -345,7 +345,7 @@ namespace Mega.Tests.ProductGoals
         private const string IoFailurePageReason =
             "a source reader close was not observed; its native custody is retained until retirement";
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use a Partial/Capacity page with a nonempty cursor followed by Found/None with no cursor.
         //◇   Because:    Clean capacity alone cannot establish a complete prefix. Only the latter closes this page
         //◇               chain.
@@ -410,7 +410,7 @@ namespace Mega.Tests.ProductGoals
                 {
                     SeriesPageEnvelope("exec-series-rc", "act-series-rc", "A", null, "Partial", "Capacity",
                         CapacityPageReason, "cursor-rc-A", new JsonArray()),
-                    //◇ Reason:
+                    //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Make each adjacent request/After pair match while reusing the cursor.
                     //◇   Because:    Only remembering seen cursor values rejects this apparent progress.
                     SeriesPageEnvelope("exec-series-rc", "act-series-rc", "A", "cursor-rc-A", "Partial", "Capacity",
@@ -491,7 +491,7 @@ namespace Mega.Tests.ProductGoals
             };
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     ReviewOutput ReviewSource and RecordPrefix.
         //◇   Fact:       End and lastSequence are Int64 text. operationalCommands may be null. The pinTag changes only
         //◇               in the source-pin negative.
@@ -520,7 +520,7 @@ namespace Mega.Tests.ProductGoals
             };
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     ReviewOutput ResourceSample.
         //◇   Fact:       Each measured field carries disposition and unit. The own field may be null and the
         //◇               observation is a complete ObservationTime.
@@ -555,7 +555,7 @@ namespace Mega.Tests.ProductGoals
             };
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use repeated names with different profiles and a same-profile pair at different positions.
         //◇   Because:    Only comparisonKey should pair them. Missing/unselected occurrences stay Unknown, and altered
         //◇               archived overview fields refuse.
@@ -660,7 +660,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       Real shipping Record/Review admitted, issued, Uncertain and Completed phases with the same
+        //◆   Covers:     Real shipping Record/Review admitted, issued, Uncertain and Completed phases with the same
         //◆               command reference. The observed Result represents the row while the earlier Uncertain stays
         //◆               raw. Different same-phase duplicates refuse after a later phase too.
         //◆   Excludes:   Native CLI generation of the healthy admission-only duplicate. That control is source-derived
@@ -716,7 +716,7 @@ namespace Mega.Tests.ProductGoals
                     Assert.Equal(JsonValueKind.Null, retainedUncertain.GetProperty("result").ValueKind);
                 }
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Send Completed first, then two different Admitted phases.
                 //◇   Because:    Duplicate checking must compare the second Admitted with the first, independently of
                 //◇               the representative phase.
@@ -882,7 +882,7 @@ namespace Mega.Tests.ProductGoals
             return new ToolRun(launch, stdout, stderr, commandLine);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Override only the Windows PowerShell 5 child PSModulePath.
         //◇   Because:    The system Modules path lets Microsoft.PowerShell.Utility resolve Get-FileHash even when the
         //◇               test host lacks that path. Other child variables are inherited.
@@ -1065,7 +1065,7 @@ namespace Mega.Tests.ProductGoals
             };
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The ReviewOutput V2 unassigned-diagnostics and timeline shape.
         //◇   Fact:       HTTP diagnostics can be sibling records without a fabricated command.
         private static JsonObject RowsEnvelope(string executionId, string activationId, JsonArray diagnostics,
@@ -1111,7 +1111,7 @@ namespace Mega.Tests.ProductGoals
             };
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     ReviewOutput CommandFact and CommandAdmission.
         //◇   Fact:       Each phase is a command-carried entry using that phase's reference.
         private static JsonObject CommandRowsEnvelope(string executionId, string activationId,
@@ -1251,7 +1251,7 @@ namespace Mega.Tests.ProductGoals
                 "packages");
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Stage the eight restored dependencies beside the standalone tool under the case's work
         //◇               directory.
         //◇   Because:    The child resolves its pinned packages without a shared suite cache.

@@ -7,9 +7,8 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
 {
     public static class UnitFactory
     {
-        //◆ Scope:
-        //◆   Owns:       One qualification and native-tail retirement owner shared by both offers.
-        //◆   Excludes:   Only box composition receives the retirement offer here.
+        //◆ Scope:        Share one qualification and native-tail retirement owner across both offers to box
+        //◆               composition.
         public static void Create(string allowedCandidateRoot, IJpegFramingRules jpeg, TimeProvider time,
             out IRepresentationQualification qualification, out IQualificationRetirement retirement)
         {

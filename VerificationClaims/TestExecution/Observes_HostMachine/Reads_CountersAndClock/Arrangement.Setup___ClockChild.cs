@@ -8,9 +8,9 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 {
-    //◆ Meaning:
-    //◆   From:       Null child result.
-    //◆   Warrants:   The child produced no established domain or failed to complete normally.
+    //◆ BoundInference:
+    //◆   From:       Null from Run.
+    //◆   Warrants:   Normal Job completion, exit code zero and the presence of the domain file were not all observed.
     public static class ClockChildSetup
     {
         private const int Usage = 2;

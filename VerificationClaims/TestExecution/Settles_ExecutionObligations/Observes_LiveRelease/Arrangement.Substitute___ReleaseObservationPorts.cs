@@ -13,7 +13,7 @@ using Mega.TestExecution.Observes_HostMachine;
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRelease
 {
     //◆ Scope:
-    //◆   Owns:       Script the observer's permitted reads with an ordered log. Fail on any other read, write or clock
+    //◆   Covers:     Script the observer's permitted reads with an ordered log. Fail on any other read, write or clock
     //◆               call.
     //◆   Excludes:   Actual Record bytes, file exclusion, digest, process and clock observations. The case is
     //◆               responsible for coherent scripted values.

@@ -123,7 +123,7 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Bound complete-header reading on each socket.
         //◇   Because:    An idle browser preconnect must not delay the real navigation on this single thread.
         private static string Target(TcpClient client)

@@ -48,7 +48,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◆               invalid or missing field, over-bound payload or trailing bytes. Check string and list counts
     //◆               against remaining bytes before allocation.
     //◆ Scope:
-    //◆   Owns:       Typed payloads, including persisted domain-tagged observation time as data.
+    //◆   Covers:     Typed payloads, including persisted domain-tagged observation time as data.
     //◆   Excludes:   Process-local cut, timestamp, token, callback and capability. The frame owns its request ID. The
     //◆               receiving server stamps control cuts from receipt.
     public interface IPayloadCodec
@@ -65,10 +65,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         ImmutableArray<byte> EncodeAwaitRelease(AwaitReleaseRequest request);
         AwaitReleaseRequest DecodeAwaitRelease(ImmutableArray<byte> payload, MonotonicCut cut);
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       ReplyKindOf returning Result for tags 129–132, or Timeout for tag 144, under version 6.
-        //◆   Warrants:   The header classifies as the stated reply kind. Other versions or tags return null.
-        //◆   Excludes:   A valid body or the answer type expected by the outstanding request.
+        //◆   Warrants:   The header carries that reply kind. Other versions or tags return null.
+        //◆   LeavesOpen: Whether the body is valid and matches the outstanding request.
         //◆ Duty:
         //◆   When:       Using a classified reply.
         //◆   Actor:      Recipient.

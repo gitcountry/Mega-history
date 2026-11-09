@@ -5,7 +5,7 @@ using System;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
 
-//◇ Assumption:
+//◇ CiteReliedOnFact:
 //◇   Source:     FitNesse pages that load the stock fixture.
 //◇   Fact:       They bind the Mega.Automation.RunnerIntegration assembly and Mega.Automation.RunnerIntegration.Mega
 //◇               type.
@@ -19,7 +19,7 @@ namespace Mega.Automation.RunnerIntegration
     }
 
     //◆ Scope:
-    //◆   Owns:       The runner scope and next-test gate, plus the owned-process Control and Read capabilities for the
+    //◆   Covers:     The runner scope and next-test gate, plus the owned-process Control and Read capabilities for the
     //◆               runner's lifetime. Each fixture launch uses Read to establish the launching runner's exact Self.
     //◆   Excludes:   Static scope in the box and the owned-process Retirement capability, which could terminate a
     //◆               healthy private host (REQ-034). The launch owner releases its exact host pin after observed exit.
@@ -41,7 +41,7 @@ namespace Mega.Automation.RunnerIntegration
         //◆   By:         RequireOneClock before any participant is constructed. A different or missing reference throws
         //◆               ArgumentException naming the options.
         //◆ Scope:
-        //◆   Owns:       Composition only.
+        //◆   Covers:     Composition only.
         //◆   Excludes:   Environment reads and starting work.
         internal static RunnerComposition Compose(RunnerOptions options)
         {
@@ -51,7 +51,7 @@ namespace Mega.Automation.RunnerIntegration
         }
 
         //◆ Scope:
-        //◆   Owns:       Supplying Entry's deployment adapter.
+        //◆   Covers:     Supplying Entry's deployment adapter.
         //◆   Excludes:   Reading or retaining a location during composition.
         internal static IFixtureDeployment CreateDeployment()
         {
@@ -59,7 +59,7 @@ namespace Mega.Automation.RunnerIntegration
         }
 
         //◆ Invariant:    Each fixture object has its own script execution and shares the supplied runner scope.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Supply the script execution through a static composition factory.
         //◇   Because:    Entry R4 admits the result as an offer from Entry's own composition under CHECKS, Supplied
         //◇               capabilities.

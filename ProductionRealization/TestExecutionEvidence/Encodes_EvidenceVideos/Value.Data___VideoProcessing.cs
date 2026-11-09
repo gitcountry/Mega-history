@@ -17,16 +17,17 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
         public const string Mp4V1RuleId = "mp4-mega-encoder-layout-v1";
     }
 
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       Pending with AttemptEnded.
     //◆   Warrants:   The exact attempt's session ended, scratch absence is established, exclusion was returned, and the
     //◆               unit holds no turn, slot or session for it. The caller may drop that attempt's reservation.
-    //◆   Excludes:   A verified output, an irrecoverable cause, or a verdict on another attempt. Job standing is
-    //◆               authored by the recorded terminal fact.
-    //◆ Meaning:
+    //◆               This answer carries no verified output or irrecoverable cause. Recorded terminal facts own
+    //◆               terminal job standing.
+    //◆   LeavesOpen: The standing of another attempt.
+    //◆ BoundInference:
     //◆   From:       Unconfirmed scratch removal after the session ends.
     //◆   Warrants:   Unknown. The narrower removal remains owed.
-    //◆ Meaning:
+    //◆ BoundInference:
     //◆   From:       NativeTail.
     //◆   Warrants:   The exact possibly acting call remains held.
     //◆ Invariant:    Append new public pending reasons without changing existing ordinals. Do not introduce a switch
@@ -63,13 +64,13 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
         public ExecutionBinding Binding { get; }
         public VideoJob Job { get; }
         public ImmutableArray<WindowFact> Windows { get; }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A present Losses array.
         //◆   Warrants:   Each established Missing gap in the caller's Evidence prefix whose recorded origin is
         //◆               BrowserFrames. Consumers judge which extents reach their own windows. An empty array
         //◆               establishes none of those extents.
-        //◆   Excludes:   Completeness. Unknown-kind and unknown-origin gaps remain in Evidence for conservative
-        //◆               assessment.
+        //◆   LeavesOpen: Whether the extents cover all losses. Unknown-kind and unknown-origin gaps remain in Evidence
+        //◆               for conservative assessment.
         //◆ Precondition:
         //◆   Requires:   An explicitly present Losses array. A default array is refused and cannot stand for unknown
         //◆               gaps.

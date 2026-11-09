@@ -11,9 +11,9 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
     //◆ Scope:
-    //◆   Owns:       Compose immutable job values authored by the case using the frozen product profile.
+    //◆   Covers:     Compose immutable job values authored by the case using the frozen product profile.
     //◆   Excludes:   Writing source files. Actual bytes belong to the owned-roots arrangement.
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Give SourceTick a different value from ReceiptTick.
     //◇   Because:    The cases detect a body that uses the wrong time axis.
     internal static class EncodeJobsTestData
@@ -40,7 +40,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 capture, ImmutableArray<MissingExtent>.Empty, windows);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An attempt with authored Losses.
         //◆   Warrants:   A specimen for attempt-level loss rather than its window's own Missing extents.
         internal static EncodeJob Job(StorageRoot sourceRoot, string executionId, string activationId,
@@ -102,7 +102,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Reconstruct the FailureWindows.Derived bound with SourceKnown false and SourceTick zero.
         //◇   Because:    It exercises the actual producer shape whose only meaningful comparison axis is ReceiptTick.
         internal static ObservationTime DerivedPoint(long tick)

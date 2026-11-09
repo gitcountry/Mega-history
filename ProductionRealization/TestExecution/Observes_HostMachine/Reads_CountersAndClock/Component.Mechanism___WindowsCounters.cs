@@ -15,7 +15,7 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
     //◆ Duty:
     //◆   Actor:      WindowsCounters.
     //◆   Do:         Check the original cut and token before each native submission. Close every opened handle.
-    //◇ Assumption:
+    //◇ CiteReliedOnFact:
     //◇   Source:     A32.
     //◇   Fact:       GetDiskFreeSpaceEx is a storage call and can return after its cut.
     internal sealed class WindowsCounters : IHostCounters
@@ -24,7 +24,7 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         private const uint Synchronize = 0x00100000;
         private const uint WaitObject0 = 0;
         private const uint WaitTimeout = 0x102;
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Windows OpenProcess.
         //◇   Fact:       ERROR_INVALID_PARAMETER establishes that the requested PID is absent.
         private const int ErrorInvalidParameter = 87;
@@ -68,7 +68,7 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             return new CounterSnapshot(cpuReadable, new TimeSpan(idle), new TimeSpan(kernel + user), memoryReadable, inUse, available, diskReadable, freeDisk, ReadClock());
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Windows GetSystemTimes.
         //◇   Fact:       On a multi-group machine, the times cover only the calling thread’s primary group.
         internal static bool CoversTheWholeMachine(ushort activeProcessorGroups) { return activeProcessorGroups == 1; }
@@ -87,10 +87,10 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             return new RawClock(before, timestamp, _time.GetUtcNow(), _domain);
         }
 
-        //◆ Meaning:
-        //◆   From:       Exact process standing.
-        //◆   Warrants:   Matching creation time and a zero wait distinguish Alive from Exited.
-        //◆   Excludes:   Nonpresence or denial as proof of exit.
+        //◆ BoundInference:
+        //◆   From:       The open result, birth check and zero-time wait.
+        //◆   Warrants:   For a matching birth, timeout gives Alive and a signalled handle gives Exited. An absent PID
+        //◆               or a different birth gives NotPresent. Access denial leaves standing Unknown.
         //◆ Duty:
         //◆   When:       An exit is established.
         //◆   Actor:      WindowsCounters.
@@ -106,7 +106,7 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             {
                 using (SafeProcessHandle handle = OpenProcess(QueryLimitedInformation | Synchronize, false, process.Pid))
                 {
-                    //◇ Reason:
+                    //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Read the open error immediately.
                     //◇   Because:    The next clock read or native call can overwrite it.
                     int refusal = Marshal.GetLastWin32Error();
@@ -168,7 +168,7 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested) == CutEnd.None;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Exit-time resolution of zero.
         //◆   Warrants:   No related exit interval can be established.
         private static TimeSpan ExitResolution()

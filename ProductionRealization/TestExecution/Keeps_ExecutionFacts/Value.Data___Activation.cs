@@ -73,11 +73,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             ClockDomain = clockDomain;
             Duration = duration;
         }
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The persisted activation deadline coordinate.
         //◆   Warrants:   It is historical monotonic evidence in ClockDomain, in the 100 ns units of
         //◆               ObservationTime.ReceiptTick.
-        //◆   Excludes:   A process-local timestamp or permission to reconstruct and rearm a live budget.
+        //◆               It is no process-local timestamp and grants no permission to reconstruct and
+        //◆               rearm a live budget.
         public long ArmedMonotonicTick { get; }
         public string ClockDomain { get; }
         public TimeSpan Duration { get; }

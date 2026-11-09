@@ -10,23 +10,22 @@ using Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    //◆ Meaning:
-    //◆   From:       Disposal of this arrangement.
-    //◆   Warrants:   The actual retirement answer even after an assertion failure. A retained timer is a case-local
-    //◆               fake and only explicit delivery can wake it.
-    //◆   Excludes:   An established join merely because disposal was requested.
+    //◆ Duty:
+    //◆   Actor:      The fixture.
+    //◆   Do:         On disposal, record the retirement reply and whether its controlled timers were disposed,
+    //◆               including after an assertion failure.
     internal sealed class LifecycleUnderTest : IDisposable
     {
         internal LifecycleUnderTest()
         {
             Time = new ControlledTime();
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Choose a nonzero raw origin.
             //◇   Because:    A fabricated zero/default cannot match it.
             Time.StartAt(7000L);
             Host = new ScriptedHostFacts(Time);
             Record = new ScriptedRecordCourse(LifecycleValues.Binding());
-            //◇ Reason:
+            //◇ JustifyNonobviousChoice:
             //◇   Choice:     Script the Evidence append port separately from Commands.
             //◇   Because:    A blocked optional append must be distinguishable from a working command course.
             Evidence = new ScriptedEvidenceCourse();
@@ -56,14 +55,14 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal RunRetireAnswer Retirement { get; private set; }
         internal bool TimersDisposedAtExit { get; private set; }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A seeded activation.
         //◆   Warrants:   Standing for a later protocol step.
-        //◆   Excludes:   Proof of activation admission.
+        //◆   LeavesOpen: Proof of activation admission.
         internal ActivationSnapshot SeedActivation(TimeSpan duration, int softFailureMaximum)
         { return SeedActivation(duration, softFailureMaximum, true); }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Acknowledged false when seeding.
         //◆   Warrants:   The proposal alone is retained, as on an unacknowledged activation.
         internal ActivationSnapshot SeedActivation(TimeSpan duration, int softFailureMaximum, bool acknowledged)
@@ -83,10 +82,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Time.TimestampFrequency);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The real Activate with a neutral scripted proposal.
         //◆   Warrants:   The lifecycle's binding and use of the outcome port.
-        //◆   Excludes:   The real outcome rule's policy decision.
+        //◆   LeavesOpen: The real outcome rule's policy decision.
         internal RunActivationAnswer Activate(RunnerPredecessor predecessor)
         {
             Outcomes.Script(LifecycleValues.Decision(ContinuationKind.Continue,
@@ -98,7 +97,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             return answered;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Retained live cut.
         //◆   Warrants:   The value read from standing without reconstructing it from persisted coordinates.
         internal MonotonicCut ExecutionCut()

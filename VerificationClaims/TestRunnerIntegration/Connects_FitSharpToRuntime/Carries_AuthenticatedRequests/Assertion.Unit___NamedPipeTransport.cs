@@ -469,7 +469,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Signal when the clock creates a timer during Connect.
         //◇   Because:    This case reaches the framework delay in Connect's retry pause, which witnesses that setup is
         //◇               still waiting.

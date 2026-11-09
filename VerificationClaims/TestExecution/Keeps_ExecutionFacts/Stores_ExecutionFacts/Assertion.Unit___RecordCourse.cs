@@ -493,7 +493,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         //◆ Scope:
-        //◆   Owns:       Inject a flush refusal at the controlled Record file port and count re-flush versus new
+        //◆   Covers:     Inject a flush refusal at the controlled Record file port and count re-flush versus new
         //◆               append.
         //◆   Excludes:   An operating-system crash or native flush interruption.
         [Fact]
@@ -551,7 +551,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         //◆ Scope:
-        //◆   Owns:       Refuse flush for issuance and result at the controlled port. Check dispatch remains
+        //◆   Covers:     Refuse flush for issuance and result at the controlled port. Check dispatch remains
         //◆               unauthorized until the original prefix is proved durable.
         //◆   Excludes:   A process crash.
         [Fact]
@@ -622,7 +622,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         //◆ Scope:
-        //◆   Owns:       Call Close reentrantly inside a submitted append to test held slot handling.
+        //◆   Covers:     Call Close reentrantly inside a submitted append to test held slot handling.
         //◆   Excludes:   A separately held OS thread or file operation.
         [Fact]
         public void Close_IsRefusedBusyWhileThisCoursesOwnCommandsOperationIsInFlight()
@@ -733,7 +733,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         //◆ Scope:
-        //◆   Owns:       Exercise Record's no-issuance result contract in its own unit.
+        //◆   Covers:     Exercise Record's no-issuance result contract in its own unit.
         //◆   Excludes:   A Browser or authored Line join.
         [Fact]
         public void RecordResult_RecordsResultsWithAndWithoutAnEffectIssuanceAgainstTheirAdmission()
@@ -1050,7 +1050,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         //◆ Scope:
-        //◆   Owns:       Forward the native close while controlling the acknowledgement. Check exact handle retention
+        //◆   Covers:     Forward the native close while controlling the acknowledgement. Check exact handle retention
         //◆               and blocked later probes.
         //◆   Excludes:   A held native close.
         [Fact]
@@ -1355,7 +1355,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         //◆ Scope:
-        //◆   Owns:       Reach overlap reentrantly through the instrumented file port. Control the close
+        //◆   Covers:     Reach overlap reentrantly through the instrumented file port. Control the close
         //◆               acknowledgement and check exact retained custody.
         //◆   Excludes:   A measured kernel stall.
         [Fact]
@@ -2475,7 +2475,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         //◆ Scope:
-        //◆   Owns:       Refuse live open of retained V3 Commands, recover its activation, and refuse recovery of an
+        //◆   Covers:     Refuse live open of retained V3 Commands, recover its activation, and refuse recovery of an
         //◆               unsupported version of the same stream.
         //◆   Excludes:   An authored command write on a retained recovery course.
         [Fact]
@@ -2530,7 +2530,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         //◆ Scope:        Round-trip current meaning fields and reject their codes under a retained-format head.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Relabel the head over a current payload.
         //◇   Because:    This catches reinterpretation of current codes as retained ones. Genuine retained V4
         //◇               payloads have their own hand-authored fixture.
@@ -2591,7 +2591,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Hand-authored retained V4 admission layout.
         //◇   Fact:       The 160-byte fixture has TextContent and no attribute, probe, single-observation, comparison
         //◇               or polarity fields. The current writer did not generate these bytes.
@@ -2639,7 +2639,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
         };
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Hand-authored retained V5 admission layout.
         //◇   Fact:       The 173-byte fixture includes Attribute v, single-observation true, Contains and negated true,
         //◇               with no probe texts. Those nondefault fields distinguish stored meaning from derived defaults.
@@ -2691,12 +2691,12 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
         };
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     M2 native login receipt f1661f9f423960587d60fd6eb6ff193e804401b2,
         //◇               P30C-RETAINED-V6/provenance.json.
         //◇   Fact:       Sequence 2 was chain-authenticated from genesis. Its 1254-byte payload at offset 2000 has
         //◇               SHA-256 76f48a75756b4e5953c035cb63af4b9e925a85ee4854541a1c6903f15b600809.
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     C:/MW/t/q05-m2-login-native2/5e84fc2f.
         //◇   Fact:       The file beneath subdirectories 440cf0c31111051c6724b84228d6b7be718a3f3 and
         //◇               00ef1a8879ab1f2619023ace1 is commands.mrf, 267967 bytes with SHA-256
@@ -2810,7 +2810,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             0x00, 0x00, 0x00, 0x00, 0x00, 0x00
         };
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     The same retained M2 commands.mrf identified with the admission payload.
         //◇   Fact:       These are its first 72 bytes. At payload offset 16 the int32 head code precedes the present,
         //◇               length-framed UTF-16LE version text. This fixture reads only that text.
@@ -2952,7 +2952,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             Assert.False(RecordFactPayloads.DecodeCommand(fiveBytes, 1L, RecordFormat.V7).Valid);
 
             //◆ Scope:
-            //◆   Owns:       Read the retained deployed head's stated version from its actual saved prefix.
+            //◆   Covers:     Read the retained deployed head's stated version from its actual saved prefix.
             //◆   Excludes:   Full replay of the entire deployed Record.
             Assert.Equal("mega-record-frames/v6", StatedFormat(RetainedV6StreamHead));
             Assert.Equal(RecordFactPayloads.RetainedFormatId, StatedFormat(RetainedV6StreamHead));
@@ -3104,7 +3104,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             Assert.False(RecordFactPayloads.DecodeCommand(ImmutableArray.Create(noncanonicalPresence), 1L,
                 RecordFormat.V7).Valid);
 
-            //◆ Meaning:
+            //◆ BoundInference:
             //◆   From:       A well-framed but rule-invalid vector.
             //◆   Warrants:   Record keeps its exact value for the rule owner to judge.
             byte[] allLiteral = (byte[])patternedBytes.Clone();
@@ -3599,7 +3599,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         //◆ Scope:
-        //◆   Owns:       Call Close from the instrumented copy append and check the held slots leave another
+        //◆   Covers:     Call Close from the instrumented copy append and check the held slots leave another
         //◆               execution's work independent.
         //◆   Excludes:   A kernel-held copy.
         [Fact]
@@ -3842,7 +3842,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         //◆ Scope:
-        //◆   Owns:       Contrast all five recovered fact types on ordinary live and real recovery courses. Check exact
+        //◆   Covers:     Contrast all five recovered fact types on ordinary live and real recovery courses. Check exact
         //◆               persisted retries and the first-terminal latch.
         //◆   Excludes:   Physical process death or successor operation.
         [Fact]
@@ -4010,7 +4010,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         //◆ Scope:
-        //◆   Owns:       Use the same inert Participant on the same closed course through live and recovery entries.
+        //◆   Covers:     Use the same inert Participant on the same closed course through live and recovery entries.
         //◆               Only recovery may append it before finalization. Vary one forged field at a time and check
         //◆               exact retry and stable earlier facts.
         //◆   Excludes:   Actual death of a host or worker.
@@ -4978,7 +4978,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       An exact Finalize retry after publication.
         //◆   Warrants:   Its acknowledgment may be current Commands. ReadSources still supplies the unchanged stable
         //◆               finalized boundary.
@@ -5242,7 +5242,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         //◆ Scope:
-        //◆   Owns:       Observe no Evidence append and later closed admission after read-only sealing.
+        //◆   Covers:     Observe no Evidence append and later closed admission after read-only sealing.
         //◆   Excludes:   A directly inspected private handle field.
         [Fact]
         public void Finalize_SealsAnExistingEvidenceStreamThisCourseNeverWrote()
@@ -5267,7 +5267,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Committed, settled.Status);
                 Assert.Equal(evidenceBytes, new FileInfo(arrangement.EvidencePath).Length);
 
-                //◇ Reason:
+                //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Probe the seal with a sample.
                 //◇   Because:    Capture closure leaves samples writable, so its narrower seal cannot account for
                 //◇               this refusal.
@@ -5495,7 +5495,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         //◆ Scope:        Verify that the read-only seal supplies the handoff's accepted prefix and the finalized row's
         //◆               Evidence latch used by publication, without an Evidence append.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Ask for the same handoff with the same prefix before and after sealing.
         //◇   Because:    Before sealing it conflicts on this course, isolating the effect of the accepted extent.
         [Fact]
@@ -5564,7 +5564,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         //◆ Scope:        Reopen an already finalized source. Publish the accepted row's bound pair, test exact retry
         //◆               separately, and refuse foreign, grown, re-chained and absent extents.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use fresh publication identities for the refusing arms after exact acceptance succeeds.
         //◇   Because:    A fresh identity reaches the Evidence check instead of converging on the accepted row.
         //◇               A wrong comparison against the reopened course's absent prefix fails the positive arm
@@ -5601,10 +5601,10 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Null(reopened.Evidence);
 
                 //◆ Scope:
-                //◆   Owns:       Observe a Refused/Closed late sample with unchanged Evidence length.
+                //◆   Covers:     Observe a Refused/Closed late sample with unchanged Evidence length.
                 //◆   Excludes:   Which gate refused. EvidenceReady's no-handle check and WriteEvidenceRow's seal can
                 //◆               both refuse without an append.
-                //◇ Assumption:
+                //◇ CiteReliedOnFact:
                 //◇   Source:     Acquire and AcceptPrefix on the reopened Record course.
                 //◇   Fact:       Acquire establishes Commands only and AcceptPrefix stores extents per stream.
                 //◇               That source trace establishes the course's absent Evidence prefix.
@@ -5723,7 +5723,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         //◆ Scope:
-        //◆   Owns:       Reopen a valid finalized row that bound no Evidence, publish lawful absence, and refuse an
+        //◆   Covers:     Reopen a valid finalized row that bound no Evidence, publish lawful absence, and refuse an
         //◆               invented extent under a fresh identity.
         //◆   Excludes:   A damaged or undecoded finalized row.
         [Fact]

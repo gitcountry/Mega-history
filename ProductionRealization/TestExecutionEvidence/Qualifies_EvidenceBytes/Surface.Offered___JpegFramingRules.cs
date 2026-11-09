@@ -11,12 +11,12 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
         //◆ Duty:
         //◆   Actor:      The framing rule.
         //◆   Do:         Borrow the bytes synchronously without retaining or mutating them.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A framing answer of None.
         //◆   Warrants:   The inspected framing and declared bounds were accepted. An absent frame header leaves
         //◆               DimensionsKnown false.
-        //◆   Excludes:   Decodability or dimensions that were never declared.
-        //◆ Meaning:
+        //◆   LeavesOpen: Decodability and any dimensions the inspected headers do not declare.
+        //◆ BoundInference:
         //◆   From:       The bounded marker read.
         //◆   Warrants:   Empty bytes or missing terminal EOI (FF D9) are Truncated. Missing initial SOI (FF D8) is
         //◆               Malformed. A frame header before the first SOS (SOF0–SOF15 except DHT, JPG and DAC) exceeding

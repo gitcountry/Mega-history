@@ -292,10 +292,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(PendingWorkReason.PublishOwed, Assert.Single(publishOwed.Pending));
         }
 
-        //◆ Meaning:
-        //◆   From:       Published evidence after Failed or Interrupted automation.
-        //◆   Warrants:   The result may still be inspectable.
-        //◆   Excludes:   Automation success.
+        //◆ BoundInference:
+        //◆   From:       The Failed and Interrupted terminal controls.
+        //◆   Warrants:   Either terminal outcome can coexist with Published readiness.
         [Fact]
         public void Derive_CanPublishEvidenceForFailedOrInterruptedAutomation()
         {

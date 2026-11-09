@@ -50,7 +50,7 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
         //◆   Actor:      RepresentationQualification.
         //◆   Do:         Submit the bounded byte array to framing. If framing accepts and the original cut and
         //◆               cancellation permit, submit that same array once to native decode.
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Share the one byte array with both ports.
         //◇   Because:    Framing only borrows it. An unfinished decode can retain it while native work still acts.
         private QualificationResult Jpeg(CandidateRead read, QualificationRequest request, CancellationToken cancellation)

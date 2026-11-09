@@ -12,17 +12,17 @@ using Mega.Tests.TestFacilities.Controls_FileOplocks;
 namespace Mega.Tests.ProductGoals
 {
     //◆ Scope:
-    //◆   Owns:       An oplock over one actually produced frame and exact owned worker intervention only after a
+    //◆   Covers:     An oplock over one actually produced frame and exact owned worker intervention only after a
     //◆               witnessed conflicting open. The report carries each phase while the child runs.
     //◆   Excludes:   Naming the opener, its thread or component. A missing break before the bound authorizes no
     //◆               interruption.
-    //◇ Reason:
+    //◇ JustifyNonobviousChoice:
     //◇   Choice:     Identify the worker by mode and exact subject in addition to image.
     //◇   Because:    The live host runs the same image. The intervention owner keeps its exact handles and rechecks
     //◇               birth.
     internal sealed class HeldPayloadWorkerInterruption : IDisposable
     {
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     TemporaryFrames' staged layout.
         //◇   Fact:       A produced frame is under the lowercase execution's frames folder one level below the
         //◇               configured root, never loose in the root.
@@ -61,7 +61,7 @@ namespace Mega.Tests.ProductGoals
             _interrupt = interrupt;
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Arm a hold on the latest produced frame before the failure window.
         //◇   Because:    An early frame may precede the lead-in and a later frame may follow the end. The report names
         //◇               the exact path and execution folder for the public job-membership oracle. Run, test and
@@ -125,7 +125,7 @@ namespace Mega.Tests.ProductGoals
             return Configured("MEGA_DATA_ROOT");
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Derive the sibling runtime image from the deployed runner package.
         //◇   Because:    It gives the exact image check shared with the fixture. Image alone still cannot distinguish
         //◇               host from worker.
@@ -165,7 +165,7 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◇ Assumption:
+        //◇ CiteReliedOnFact:
         //◇   Source:     Capture's zero-padded admission sequence in frame names.
         //◇   Fact:       Ordinal filename order identifies the latest frame. Retry an unreadable listing.
         private bool Carrying()

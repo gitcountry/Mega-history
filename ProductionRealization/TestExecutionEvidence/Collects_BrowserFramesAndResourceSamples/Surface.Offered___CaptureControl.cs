@@ -17,7 +17,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         //◆   Actor:      Capture.
         //◆   Do:         Start resource sampling once for this execution and start frames only for frozen video or
         //◆               still obligations. Use executionCut for source lifetime and cut for request admission.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       The capture start answer.
         //◆   Warrants:   Started means all requested sources run. Degraded leaves startup or frozen terms
         //◆               unestablished. Missing execution or repeat start is Refused. Expired or Cancelled means
@@ -40,9 +40,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         //◆               already owned lifecycle fact and use its own observation. Admit it after stop until
         //◆               retirement, and refuse retired or never-started capture.
         //◆ Scope:
-        //◆   Owns:       A window referencing the cause's identity.
+        //◆   Covers:     A window referencing the cause's identity.
         //◆   Excludes:   The original lifecycle fact and any authored command.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       A repeat of the same cause while capture runs.
         //◆   Warrants:   Owed retains its unsettled original. Recorded returns the accepted window without rebuilding,
         //◆               borrowing or appending. Only an established non-append may be resubmitted, and success
@@ -58,8 +58,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         //◆   Do:         Join sources and commit CaptureClosed. Keep unestablished gaps or member losses Owed and retry
         //◆               the existing pass with the same terminal. Permit cleanup only after confirmed custody end.
         //◆ Scope:
-        //◆   Owns:       Capture closure.
-        //◆   Excludes:   Recovery owns job formation.
+        //◆   Covers:     Capture closure.
+        //◆   Excludes:   Job formation, owned by Recovery.
         CaptureAnswer RetireCapture(TerminalSnapshot terminal, ObservationTime sourceCutoff, MonotonicCut cut,
             CancellationToken cancellation);
     }

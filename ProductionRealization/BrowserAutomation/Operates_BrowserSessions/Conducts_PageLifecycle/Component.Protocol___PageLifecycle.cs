@@ -130,10 +130,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return _chrome.ReadSessionDiagnostics(request.AfterSequence);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Unread diagnostics
-        //◆   Warrants:   Unchanged cursor and unestablished events.
-        //◆   Excludes:   An empty or complete observation.
+        //◆   Warrants:   The cursor stays unchanged and events are unestablished. A returned empty array cannot
+        //◆               establish observation or coverage.
         private static SessionDiagnosticsReading Unread(SessionDiagnosticsReadingStatus status, long afterSequence)
         {
             return new SessionDiagnosticsReading(status, default(ImmutableArray<SessionDiagnosticEvent>), afterSequence,
@@ -309,7 +309,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     //◆               ObservedComparison alone pairs and applies per-cell polarity.
                     ImmutableArray<TextPatternDecision> decisions = Decide(request, observed.Details, expected,
                         cut, cancellation, out undecided);
-                    //◇ Reason:
+                    //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Read the closing clock again after pattern evaluation.
                     //◇   Because:    External work can cross the cut. A failed reread leaves the observation time
                     //◇               unestablished; it cannot reuse the earlier time.
@@ -596,10 +596,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return new SessionEndAnswer(status, null, answer.Started, answer.DeliveryObserved, answer.CompletionObserved, answer.Observed, answer.Refusal, answer.IssueAnswer, answer.Issued, answer.EndedByLoss, answer.Diagnostics, answer.DiagnosticsCollection, answer.BudgetExpired);
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       Unconcluded effect
-        //◆   Warrants:   Preserve budget-expired fact for the caller’s deadline rule.
-        //◆   Excludes:   An objective conclusion.
+        //◆   Warrants:   Preserve BudgetExpired for the caller’s deadline rule. No objective conclusion stands.
         private EffectFacts Effect(Course course, EffectStatus status, ObservationTime ended, bool budgetExpired = false)
         {
             FinishDiagnostics(course);
@@ -748,10 +747,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return read != null && read.Kind == BrowserReadKind.SelectorMatchCount;
         }
 
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       CountEstablished
-        //◆   Warrants:   One genuinely observed text cell in exactly one detail, with the canonical count spelling.
-        //◆   Excludes:   Missing, absent, unread or extra cells as zero.
+        //◆   Warrants:   Exactly one detail and one genuinely observed cell with canonical count spelling. Missing,
+        //◆               absent, unread or extra cells never establish zero.
         private static bool CountEstablished(ImmutableArray<CommandDetail> details, BrowserReadSelection read)
         {
             if (!Counting(read) || !ObservedComparison.Qualified(details, read)) return false;
@@ -795,10 +794,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆ Invariant:    Use the one pairing and evaluate only flagged positions with text. Each call spends remaining
         //◆               original budget, checked elapsed-first around evaluation. Unasked or late results remain
         //◆               Undecided and cannot satisfy either polarity.
-        //◆ Meaning:
+        //◆ BoundInference:
         //◆   From:       anyUnestablished
-        //◆   Warrants:   A requested pattern decision could not be established.
-        //◆   Excludes:   A flagged unread cell as an evaluated pattern; it keeps the ordinary unread law.
+        //◆   Warrants:   A requested pattern decision could not be established. A flagged unread cell is not evaluated
+        //◆               and keeps the ordinary unread law.
         private ImmutableArray<TextPatternDecision> Decide(PerformRequest request,
             ImmutableArray<CommandDetail> observed, ImmutableArray<string> expected, MonotonicCut cut,
             CancellationToken cancellation, out bool undecided)
@@ -853,7 +852,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 || read.Kind == BrowserReadKind.TextProbePartial);
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Check XML whitespace explicitly.
         //◇   Because:    Char.IsWhiteSpace would discard real predicate input such as U+00A0.
         private static bool Blank(string probe)

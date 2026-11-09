@@ -9,7 +9,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 {
     public sealed class ExactChildProcessToolTest
     {
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Check both the owned Job and reported identity.
         //◇   Because:    Cleanup must account for the specific started process and leave no live Job member.
         [Fact]
