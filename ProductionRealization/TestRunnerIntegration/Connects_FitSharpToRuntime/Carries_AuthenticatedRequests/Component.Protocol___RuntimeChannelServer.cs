@@ -88,16 +88,33 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         }
 
         //◆ Duty:
-        //◆   When:       A timeout notice is offered for a request ID.
+        //◆   When:       A timeout notice is offered for an invocation and its execution binding.
         //◆   Actor:      Runtime channel server.
-        //◆   Do:         Give it a fresh write cut and offer it as the first answer for that exact ID without waiting
-        //◆               for dispatch or storage. Wake outside the state lock only if it won. Apply the same envelope
-        //◆               bound and Undelivered rule.
+        //◆   Do:         Find the open request that validly dispatched that exact operation, give the notice a fresh
+        //◆               write cut and offer it as the first answer for that same dispatch's frame ID, without
+        //◆               waiting for dispatch or storage. Wake outside the state lock only if it won. Apply the same
+        //◆               envelope bound and Undelivered rule.
+        //◆ Precondition: The notice's operation identity is the caller's invocation and binding, never a frame ID.
+        //◆ Meaning:
+        //◆   From:       NoOutstanding.
+        //◆   Warrants:   No open request dispatches that operation now, or another answer already won it.
+        //◆   Excludes:   Delivery, non-delivery or a terminal's durability.
         public ScriptStopAnswer AnswerTimeout(ScriptStopRequest request)
         {
             var cut = new MonotonicCut(_time.GetTimestamp(), _exchangeBudget);
-            ChannelReply reply = Reply(request.RequestId, _codec.EncodeTimeout(request.Notice));
-            AnswerAdmission admitted = _requests.TryAnswerFirst(request.RequestId, reply, cut);
+            string frameId;
+            long dispatch;
+            //◇ Reason:
+            //◇   Choice:     Resolve the dispatch, encode outside the state lock, then admit against that same
+            //◇               admission. Read the closure latch only when nothing resolved.
+            //◇   Because:    The reply's frame ID and envelope bound are known only after resolution, and the answer
+            //◇               must not be encoded under the state lock. The admission identity, not the frame-ID
+            //◇               string the peer may repeat, is what keeps a later request from taking this answer.
+            //◇               Closure is latched, so a true reading after a failed resolution still means gone.
+            if (!_requests.TryResolveDispatch(request.RequestId, request.Binding, out frameId, out dispatch))
+                return _requests.IsClosed ? ScriptStopAnswer.ChannelGone : ScriptStopAnswer.NoOutstanding;
+            ChannelReply reply = Reply(frameId, _codec.EncodeTimeout(request.Notice));
+            AnswerAdmission admitted = _requests.TryAnswerDispatchFirst(dispatch, reply, cut);
             if (admitted == AnswerAdmission.First)
             {
                 _connection.NotifyReplyQueued();
@@ -117,6 +134,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         //◆ Invariant:    Preserve typed predecessor and authored-line fields. The first Refused or Failed activation
         //◆               answer is replayed as the same answer without dispatching later Activate. Execute, End and
         //◆               AwaitRelease remain available for the failed binding's exit.
+        //◆ Invariant:    A valid decode names on the open request the operation identity that frame dispatches, before
+        //◆               its callee is reached: Activate's invocation, which is known before any binding is
+        //◆               published, and the exact decoded binding otherwise. A refused, replayed, Observe or unknown
+        //◆               frame names nothing, so no stop is associated with it.
         private void OnRequest(ChannelFrame frame, long receiptTimestamp)
         {
             ImmutableArray<byte> payload = Answer(frame, new MonotonicCut(receiptTimestamp, _exchangeBudget));
@@ -160,6 +181,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                     RunActivationRequest activation = _codec.DecodeActivate(frame.Payload, cut);
                     if (activation == null) return _codec.EncodeActivationAnswer(_standing.CloseActivation(new RunActivationAnswer(RunActivationStatus.Refused, null, null, RefusalExplanation.Invalid)));
                     _standing.Relayed(activation.InvocationId);
+                    _requests.ScopeDispatch(frame.RequestId, activation.InvocationId, null);
                     RunActivationAnswer activated = _run.Activate(activation, this, CancellationToken.None);
                     if (activated != null && activated.Binding != null) _standing.Named(activated.Binding);
                     if (activated != null && (activated.Status == RunActivationStatus.Refused || activated.Status == RunActivationStatus.Failed)) activated = _standing.CloseActivation(activated);
@@ -167,14 +189,17 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                 case ChannelFrameKind.Execute:
                     ExecuteRequest line = _codec.DecodeExecute(frame.Payload, frame.RequestId);
                     if (line == null) return _codec.EncodeLineAnswer(new LineAnswer(LineStatus.Refused, "malformed Execute payload", ContinuationKind.Stop, null, TerminalPersistence.NotApplicable));
+                    _requests.ScopeDispatch(frame.RequestId, null, line.Binding);
                     return _codec.EncodeLineAnswer(_run.Execute(line, CancellationToken.None));
                 case ChannelFrameKind.End:
                     EndRequest end = _codec.DecodeEnd(frame.Payload, frame.RequestId, cut);
                     if (end == null) return _codec.EncodeEndAnswer(new EndAnswer(EndStatus.Refused, null, true, ImmutableArray<ReleaseBlocker>.Empty, null));
+                    _requests.ScopeDispatch(frame.RequestId, null, end.Binding);
                     return _codec.EncodeEndAnswer(_run.End(end, CancellationToken.None));
                 case ChannelFrameKind.AwaitRelease:
                     AwaitReleaseRequest release = _codec.DecodeAwaitRelease(frame.Payload, cut);
                     if (release == null) return _codec.EncodeReleaseAnswer(new ReleaseAnswer(ReleaseStatus.Refused, ImmutableArray<ReleaseBlocker>.Empty, null));
+                    _requests.ScopeDispatch(frame.RequestId, null, release.Binding);
                     return _codec.EncodeReleaseAnswer(_run.AwaitRelease(release, CancellationToken.None));
                 default:
                     return ImmutableArray<byte>.Empty;
