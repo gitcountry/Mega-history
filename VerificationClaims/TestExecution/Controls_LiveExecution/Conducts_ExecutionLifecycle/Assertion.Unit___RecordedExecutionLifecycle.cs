@@ -2115,11 +2115,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
         //◆ Meaning:
         //◆   From:       One stop request reaching the scripted Enqueued port before its ending pass.
-        //◆   Warrants:   Lapse observation, observed stop standing and unconfirmed terminal are carried. The handoff
-        //◆               records the scripted port standing.
+        //◆   Warrants:   The invocation, lapse observation, observed stop standing and unconfirmed terminal are
+        //◆               carried. An admitted notice leaves the durable handoff's delivery standing None.
         //◆   Excludes:   Runner receipt, first-answer arbitration or actual transport correlation.
         [Fact]
-        public void Deadline_AnswersRunnerTimeoutOnceWithKnownPersistenceAndRecordsItsDelivery()
+        public void Deadline_AnswersRunnerTimeoutOnceWithKnownPersistence_AndRecordsNoEstablishedDelivery()
         {
             using (LifecycleUnderTest arranged = new LifecycleUnderTest())
             {
@@ -2137,7 +2137,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.True(arranged.Time.TimerAt(0).Fire());
 
                 ScriptStopRequest notified = Assert.Single(arranged.Host.StopRequests);
-                Assert.Equal(arranged.Activation.InvocationId, notified.RequestId);
+                Assert.Equal(arranged.Activation.InvocationId, notified.InvocationId);
                 Assert.Equal(StopStanding.Observed, notified.Notice.Stop);
                 Assert.Equal(TerminalPersistence.Unconfirmed, notified.Notice.Persistence);
                 Assert.Null(notified.Notice.Terminal);
@@ -2150,7 +2150,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
                 Assert.Equal(ReleaseStatus.Released, released.Status);
                 HandoffFact handoff = Assert.Single(arranged.Record.Handoffs);
-                Assert.Equal(TerminalDeliveryStanding.Delivered, handoff.Delivery);
+                Assert.Equal(TerminalDeliveryStanding.None, handoff.Delivery);
                 Assert.NotNull(handoff.Capture);
                 Assert.Equal("capture-closed", handoff.Capture.Identity);
                 Assert.Single(arranged.Host.StopRequests);
@@ -2164,6 +2164,45 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(arranged.Activation.Policy.Terms.Admission.WorkerIdleBound,
                     arranged.Host.Kicked.WorkerIdleBound);
                 Assert.Equal(1, arranged.Host.PolicyReads);
+            }
+        }
+
+        //◆ Meaning:
+        //◆   From:       The durable handoff after a lapsed deadline whose stop port gave each of its answers.
+        //◆   Warrants:   Only a gone channel establishes Undeliverable. An unmatched notice establishes nothing, the
+        //◆               same as an admitted one.
+        //◆   Excludes:   Delivered from any of them, and any claim about what the runner received.
+        [Fact]
+        public void Deadline_WhoseNoticeFoundNoOutstandingRequest_StillRecordsNoEstablishedDelivery_AndOnlyAGoneChannelIsUndeliverable()
+        {
+            Assert.Equal(TerminalDeliveryStanding.None, DeliveryRecordedAfterTheDeadline(ScriptStopAnswer.NoOutstanding));
+            Assert.Equal(TerminalDeliveryStanding.Undeliverable,
+                DeliveryRecordedAfterTheDeadline(ScriptStopAnswer.ChannelGone));
+        }
+
+        //◆ Scope:
+        //◆   Owns:       One lapsed deadline against the given stop answer, through release, reading the delivery
+        //◆               standing the real record course stored on the handoff.
+        //◆   Excludes:   The notice's own contents, which the adjacent Enqueued case owns.
+        private static TerminalDeliveryStanding DeliveryRecordedAfterTheDeadline(ScriptStopAnswer answered)
+        {
+            using (LifecycleUnderTest arranged = new LifecycleUnderTest())
+            {
+                arranged.Host.StopAnswer = answered;
+                arranged.Host.Policy = LifecycleValues.AdmissionPolicy(TimeSpan.FromMilliseconds(250));
+                Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
+                arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                    LifecycleValues.Summary(0, false, 0),
+                    LifecycleValues.Proposal(TerminalOutcome.Failed, 0, 1000, BasisKind.Lifecycle, "deadline"));
+                arranged.Cleanup.Intervention = BrowserInterveneStatus.NothingOutstanding;
+                arranged.Time.Advance(ExecutionDuration);
+                Assert.True(arranged.Time.TimerAt(0).Fire());
+                Assert.Single(arranged.Host.StopRequests);
+                arranged.Cleanup.Closure = LifecycleValues.CaptureClosed(1100);
+                Assert.Equal(ReleaseStatus.Released, arranged.Subject.AwaitRelease(new AwaitReleaseRequest(
+                    arranged.Activation.Binding, null, arranged.CallerCut(CallerBound)),
+                    CancellationToken.None).Status);
+                return Assert.Single(arranged.Record.Handoffs).Delivery;
             }
         }
 

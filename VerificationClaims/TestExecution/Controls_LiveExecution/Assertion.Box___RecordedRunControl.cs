@@ -455,7 +455,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                     Assert.Equal(0, world.Commands.BoundHandoffCount);
 
                     Assert.Equal(world.Binding.ExecutionId, notice.Binding.ExecutionId);
-                    Assert.Equal("invocation-1", notice.RequestId);
+                    Assert.Equal("invocation-1", notice.InvocationId);
                     Assert.NotNull(notice.Notice);
                     Assert.NotNull(notice.Notice.Lapsed);
                     Assert.Equal(TerminalPersistence.Unconfirmed, notice.Notice.Persistence);

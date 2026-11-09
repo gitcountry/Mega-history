@@ -94,7 +94,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         //◆               write cut and offer it as the first answer for that same dispatch's frame ID, without
         //◆               waiting for dispatch or storage. Wake outside the state lock only if it won. Apply the same
         //◆               envelope bound and Undelivered rule.
-        //◆ Precondition: The notice's operation identity is the caller's invocation and binding, never a frame ID.
         //◆ Meaning:
         //◆   From:       NoOutstanding.
         //◆   Warrants:   No open request dispatches that operation now, or another answer already won it.
@@ -111,7 +110,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             //◇               must not be encoded under the state lock. The admission identity, not the frame-ID
             //◇               string the peer may repeat, is what keeps a later request from taking this answer.
             //◇               Closure is latched, so a true reading after a failed resolution still means gone.
-            if (!_requests.TryResolveDispatch(request.RequestId, request.Binding, out frameId, out dispatch))
+            if (!_requests.TryResolveDispatch(request.InvocationId, request.Binding, out frameId, out dispatch))
                 return _requests.IsClosed ? ScriptStopAnswer.ChannelGone : ScriptStopAnswer.NoOutstanding;
             ChannelReply reply = Reply(frameId, _codec.EncodeTimeout(request.Notice));
             AnswerAdmission admitted = _requests.TryAnswerDispatchFirst(dispatch, reply, cut);

@@ -1395,6 +1395,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //◆   Actor:      Lifecycle.
         //◆   Do:         Send the runner's timeout answer without waiting on blocked dispatch or record I/O. Report
         //◆               only terminal durability actually known at that instant.
+        //◆ Meaning:
+        //◆   From:       The stop port's answer.
+        //◆   Warrants:   ChannelGone establishes that this answer is Undeliverable. Enqueued and NoOutstanding
+        //◆               establish no delivery at all, so the standing stays None.
+        //◆   Excludes:   Delivered from an admitted answer, from a completed transport write or from the absence of
+        //◆               an outstanding request. Only an actual runner acknowledgement could witness that, and this
+        //◆               exchange has no such route.
         private void AnswerRunnerTimeout(ActivationSnapshot activation, BrowserInterveneAnswer intervened,
             ObservationTime observed)
         {
@@ -1408,7 +1415,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 ScriptStopAnswer answered = stop.AnswerTimeout(new ScriptStopRequest(activation.Binding,
                     activation.InvocationId, notice));
                 _state.RetainDeliveryStanding(answered == ScriptStopAnswer.ChannelGone
-                    ? TerminalDeliveryStanding.Undeliverable : TerminalDeliveryStanding.Delivered);
+                    ? TerminalDeliveryStanding.Undeliverable : TerminalDeliveryStanding.None);
             }
             catch (Exception error) { RememberFault(CategoryOf(error), LifecycleFaultStep.Delivery); }
         }
