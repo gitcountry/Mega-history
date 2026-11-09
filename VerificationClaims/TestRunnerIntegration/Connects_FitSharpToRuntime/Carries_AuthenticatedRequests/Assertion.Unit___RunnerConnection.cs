@@ -1,4 +1,4 @@
-//◆ Checks reader/dispatcher/writer startup, loss handling and joined Stop over controlled transport.
+//◆ Scope:        Checks reader/dispatcher/writer startup, loss handling and joined Stop over controlled transport.
 //◆ Best-known arts: controlled interleavings; real outstanding-request state.
 //◇ Minimal sufficiency: fake time moves between events; no native connection claim.
 using System;
@@ -16,7 +16,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
 {
     public sealed class RunnerConnectionUnitTest
     {
-        //◆ Answered (0), id "r1", payload 5A: the harness server's own answer, written out by hand.
+        //◇ Assumption:
+        //◇   Source:     Hand-written harness reply.
+        //◇   Fact:       Answered (0), ID r1 and payload 5A.
         private static readonly byte[] AnsweredR1 = { 0x00, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x31, 0x00, 0x01, 0x00, 0x00, 0x00, 0x5A };
         private static readonly byte[] AnsweredR2 = { 0x00, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x32, 0x00, 0x01, 0x00, 0x00, 0x00, 0x5A };
         private static readonly byte[] AnsweredR3 = { 0x00, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x33, 0x00, 0x01, 0x00, 0x00, 0x00, 0x5A };
@@ -506,11 +508,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             internal readonly long Receipt;
         }
 
-        //◆ The controlled server answers payload 5A only after dispatch admission, using the receipt's ExchangeBudget
-        //◆ cut.
-        //◆ First answer triggers NotifyReplyQueued; Dispose releases holds and joins without masking the case's primary
-        //◆ error.
-        //◆ Each case asserts its own join, not just Dispose return.
+        //◆ Invariant:    The controlled server queues 5A only after dispatch admission with its receipt-derived
+        //◆               exchange cut. First answer wakes the writer. Cleanup releases holds and joins while preserving
+        //◆               the primary failure.
+
+        //◇ Reason:
+        //◇   Choice:     Assert each case's own join.
+        //◇   Because:    Dispose alone cannot witness the product stop result.
         private sealed class Harness : IDisposable
         {
             internal static readonly TimeSpan ExchangeBudget = TimeSpan.FromSeconds(7);
@@ -548,7 +552,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 return new MonotonicCut(Clock.GetTimestamp(), TimeSpan.Zero);
             }
 
-            //◆ A Stop whose cut never lapses on the unmoved clock, bounded by the watchdog token instead.
+            //◇ Reason:
+            //◇   Choice:     Bound a Stop with the watchdog token.
+            //◇   Because:    The controlled clock is unmoved, so its cut cannot lapse.
             internal ConnectionStop StopWithin()
             {
                 using (var watchdog = new CancellationTokenSource(ScriptedTransport.Watchdog))
@@ -557,8 +563,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 }
             }
 
-            //◆ Repeats a lapsed-cut Stop until it names acting (activities that are still ending are named
-            //◆  first), bounded by the watchdog.
+            //◇ Reason:
+            //◇   Choice:     Observe repeated lapsed-cut stops under a watchdog.
+            //◇   Because:    An activity that is still ending can be named ahead of the particular acting work under
+            //◇               test.
             internal ConnectionStop StopUntil(ConnectionActivity acting)
             {
                 ConnectionStop stop = Subject.Stop(Lapsed(), CancellationToken.None);

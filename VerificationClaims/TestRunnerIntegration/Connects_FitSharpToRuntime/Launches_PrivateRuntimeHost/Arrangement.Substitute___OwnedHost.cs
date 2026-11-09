@@ -1,4 +1,4 @@
-//◆ Supplies scope-specific process identities and cleanup facts to private-host launch cases.
+//◆ Scope:        Supplies scope-specific process identities and cleanup facts to private-host launch cases.
 //◆ Best-known arts: coherent neighbor substitute; exact identity separation.
 //◇ Minimal sufficiency: models only the public owned-process contract.
 using System;

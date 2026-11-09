@@ -1,4 +1,4 @@
-//◆ Checks the presented launch credential against its authentication digest.
+//◆ Scope:        Checks the presented launch credential against its authentication digest.
 //◆ Best-known arts: one-way credential verification; explicit input validation.
 //◇ Minimal sufficiency: checks the launch digest; no credential store.
 using System.Collections.Immutable;
@@ -8,9 +8,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
 {
     internal static class CredentialDigest
     {
-        //◆ ValueDigest.Of([credential]), case-sensitive. A digest that is not 64 lowercase hexadecimal
-        //◆  characters is refused before any comparison; a well-formed one is compared over all 64 characters with one
-        //◆  accumulator, no early mismatch return.
+        //◆ Invariant:    Compare the exact case-sensitive ValueDigest.Of([credential]) against a well-formed digest.
+        //◆               Accumulate differences over all 64 positions without early mismatch return.
         internal static bool Matches(string credential, string authenticationDigest)
         {
             if (credential == null || !Shaped(authenticationDigest)) return false;
@@ -21,7 +20,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return difference == 0;
         }
 
-        //◆ The digest's only valid shape: exactly 64 lowercase hexadecimal characters.
+        //◆ Precondition: A digest is exactly 64 lowercase hexadecimal characters.
         internal static bool Shaped(string digest)
         {
             if (digest == null || digest.Length != 64) return false;

@@ -1,4 +1,4 @@
-//◆ Encodes and decodes typed runtime channel requests and replies.
+//◆ Scope:        Encodes and decodes typed runtime channel requests and replies.
 //◆ Best-known arts: explicit wire schema; bounded decoding.
 //◇ Minimal sufficiency: one channel schema; no general serialization framework.
 using System;
@@ -14,24 +14,13 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
-    //◆ Each field is written in IPayloadCodec's fixed version-6 order by its own statement here, never by
-    //◆  reflection or constructor order.
-    //◆ Version 6 is this channel's whole grammar, and both sides speak exactly it: a frame opens with this
-    //◆  version byte and its message tag, and a peer that states another version is refused at the head rather
-    //◆  than read. Against version 5 it adds exactly one thing, at the end of the Execute line: one presence
-    //◆  flag, and when present exactly one canonical flag byte per expected value, saying which of those values
-    //◆  is a pattern rather than a literal. The expected values already carry the one authoritative count, so
-    //◆  no count is serialized beside the flags and a vector of any other length is not representable here at
-    //◆  all. A line stating no pattern carries one false byte more than version 5's and nothing else.
-    //◆  The read selection's kind bound reaches BrowserReadKind.SelectorMatchCount and carries the two probe
-    //◆  texts only when its own kind is a probe kind; the Execute intent bound reaches CommandIntent.ReplaceText;
-    //◆  the Match code reaches MatchRule.EqualsAsciiIgnoreCase. Every other field and order is version 5's
-    //◆  unchanged, the whole reply direction included: a pattern verdict travels as the line answer's existing
-    //◆  observed value and matched cell, so no answer field was added for it.
-    //◆ Every enum this schema carries is written and read within its own declared range, so a sender cannot put a
-    //◆  code on the wire that its receiver must refuse, and a received code outside the range is no request at all.
-    //◇ No claim of compatibility with any build speaking version 5 is made or implied: both sides of this
-    //◇ channel are deployed together, and an earlier version is refused at the head rather than reinterpreted.
+    //◆ Invariant:    Write and read IPayloadCodec's version-6 order. Refuse other versions at the header and validate
+    //◆               each enum against the same declared range in both directions.
+
+    //◇ Reason:
+    //◇   Choice:     An explicit read and write for each field.
+    //◇   Because:    Reordering a value's constructor cannot change the wire, and a malformed or older peer cannot be
+    //◇               silently read under this schema.
     internal sealed class PayloadCodec : IPayloadCodec
     {
         private const byte Version = 6;
@@ -212,9 +201,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                 {
                     if (!Head(r, EndTag)) return null;
                     ExecutionBinding binding = ReadBinding(s, r);
-                    //◆ Read as this wire's canonical flag and before the exact-length check, so a noncanonical
-                    //◆  byte, an omitted field and a trailing byte are each no End request at all. A sender that
-                    //◆  stated nothing is never read as a sender that observed no failure.
+                    //◆ Duty:
+                    //◆   Actor:      End decoder.
+                    //◆   Do:         Require the canonical supported-completion flag and exact payload length. A
+                    //◆               missing flag must never default to no observed failure.
                     bool supportedCompletionFailed = ReadFlag(r);
                     if (s.Position != s.Length) return null;
                     return new EndRequest(binding, requestId, cut, supportedCompletionFailed);
@@ -481,7 +471,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             catch (ArgumentException) { return null; }
         }
 
-        //◆ a copy of a received payload within the ceiling, or null (missing or over the ceiling).
+        //◆ Meaning:
+        //◆   From:       The bounded payload copy.
+        //◆   Warrants:   Null means the payload was missing or over the ceiling.
         private byte[] Bytes(ImmutableArray<byte> payload)
         {
             if (payload.IsDefault || payload.Length > _ceiling) return null;
@@ -490,8 +482,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return bytes;
         }
 
-        //◆ refuses (ArgumentException, caught by the encoder) a write that would take the payload
-        //◆  past the ceiling, before anything is written.
+        //◆ Invariant:    A write exceeding the ceiling throws ArgumentException before writing the field. The encoder
+        //◆               catches it.
         private void Need(MemoryStream s, long bytes)
         {
             if (s.Length + bytes > _ceiling) throw new ArgumentException("payload");
@@ -515,9 +507,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             w.Write(value ? (byte)1 : (byte)0);
         }
 
-        //◆ The two probe texts are written only for the two probe kinds, after the attribute name. An absent
-        //◆  side of a probe selection is refused here rather than written as a null the reader would have to
-        //◆  interpret, because a probe with one side is no predicate.
+        //◆ Invariant:    Probe kinds write two present texts after the attribute name. The encoder refuses a probe
+        //◆               missing either side.
         private void WriteReadSelection(MemoryStream s, BinaryWriter w, BrowserReadSelection value)
         {
             WriteFlag(s, w, value != null);
@@ -554,13 +545,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return kind == BrowserReadKind.TextProbeFull || kind == BrowserReadKind.TextProbePartial;
         }
 
-        //◆ One presence flag, then -- only when present -- exactly one flag per expected value. The expected
-        //◆  values already carry the one authoritative count, so no count is serialized beside them: a vector
-        //◆  whose length would disagree with them is not representable on this wire at all. A sender refuses to
-        //◆  write a vector of any other length rather than writing a shape its receiver must reject.
-        //◆ A line with NO expected value can therefore state no vector at all: a present one there would be a
-        //◆  vector of no positions, which marks nothing, so it is refused here rather than carried as presence
-        //◆  with an empty body.
+        //◆ Invariant:    Write one presence flag and, when present, exactly one flag per expected value. Use the
+        //◆               expected-values count, with no second count. Refuse a present vector with zero expected values
+        //◆               or a mismatched length.
         private void WritePatternFlags(MemoryStream s, BinaryWriter w, ImmutableArray<string> expected,
             ImmutableArray<bool> flags)
         {
@@ -571,13 +558,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             for (int at = 0; at < flags.Length; at++) WriteFlag(s, w, flags[at]);
         }
 
-        //◆ The mirror: absent, or exactly as many canonical flag bytes as there are expected values. A
-        //◆  noncanonical byte is refused by ReadFlag itself, and a truncated tail by the reader, so a damaged
-        //◆  vector is no request rather than a short or defaulted one.
-        //◆ Presence with no expected value is refused for the same reason the writer refuses it: it would make
-        //◆  an empty, nondefault vector, which is a shape that marks nothing and that the record cannot frame at
-        //◆  all. Refusing it here is what keeps the one shape out of the system rather than letting a request
-        //◆  that no sender of this codec could have produced be admitted and then recorded unreadably.
+        //◆ Invariant:    Read the absent flag or exactly the canonical flags demanded by the expected-values count.
+        //◆               Refuse a truncated vector or presence with zero expected values.
+
+        //◇ Reason:
+        //◇   Choice:     Reject an empty but present flags vector in both directions.
+        //◇   Because:    It marks no expected-value position and the record cannot frame it.
         private static ImmutableArray<bool> ReadPatternFlags(BinaryReader r, ImmutableArray<string> expected)
         {
             if (!ReadFlag(r)) return default(ImmutableArray<bool>);
@@ -600,8 +586,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             w.Write(value);
         }
 
-        //◆ refuses (ArgumentException, caught by the encoder) a value outside 0..last, the same declared
-        //◆  range ReadEnum admits, so no encoded enum is one the receiver must refuse.
+        //◆ Invariant:    The encoder rejects enum values outside the same 0..last range the decoder admits.
         private void WriteEnum(MemoryStream s, BinaryWriter w, int value, int last)
         {
             if (value < 0 || value > last) throw new ArgumentException("enum");
@@ -615,7 +600,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return value == 1;
         }
 
-        //◆ an enum's int32 within 0..last declared member; every enum read here is contiguous from 0.
+        //◆ Precondition: The admitted enum values are contiguous from 0 to the declared last value.
         private static int ReadEnum(BinaryReader r, int last)
         {
             int value = r.ReadInt32();
