@@ -244,11 +244,13 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         private AcquisitionStart Begin(Course course)
         {
             bool create = false;
+            AcquisitionStart started;
             lock (_gate)
             {
                 if (_closed) return new AcquisitionStart(AcquisitionStartStatus.Closed, null);
                 if (_course != null) return new AcquisitionStart(AcquisitionStartStatus.Busy, null);
                 course.Number = ++_numbers;
+                started = new AcquisitionStart(AcquisitionStartStatus.Started, new AcquisitionTicket(course.Number));
                 _course = course;
                 if (_activity == null && !_creating)
                 {
@@ -284,7 +286,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                     Monitor.PulseAll(_gate);
                 }
             }
-            return new AcquisitionStart(AcquisitionStartStatus.Started, new AcquisitionTicket(course.Number));
+            return started;
         }
 
         //◆ Invariant:    Outside the monitor run one admitted acquisition. Keep the slot busy until delivery or
