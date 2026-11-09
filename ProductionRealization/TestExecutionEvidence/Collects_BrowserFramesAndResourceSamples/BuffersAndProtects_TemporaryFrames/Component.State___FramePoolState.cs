@@ -1,5 +1,4 @@
-//◆ Scope:        Keep unique charge, bounded protections, promised retention, owed removals and one loss tally under a
-//◆               monitor.
+//◆ Scope:        Track unique frame charges, bounded extents, promises, owed removals and loss tallies under one lock.
 //◆ Best-known arts: explicit state invariants; bounded memory; unique ownership; reclaim only what is established.
 //◇ Minimal sufficiency: pending optional claims and two totals share the existing frame custody.
 using System;

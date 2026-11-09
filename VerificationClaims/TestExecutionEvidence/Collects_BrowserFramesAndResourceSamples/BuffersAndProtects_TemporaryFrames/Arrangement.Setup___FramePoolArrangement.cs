@@ -1,5 +1,4 @@
-//◆ Scope:        Owns one isolated frame root, the pools and the held native write on it, and their confirmed end and
-//◆               removal.
+//◆ Scope:        Own an isolated frame root, its pools and held write, and confirm their end before cleanup.
 //◆ Best-known arts: per-case resource isolation; join before release; retain inputs on unconfirmed custody.
 //◇ Minimal sufficiency: one owned base directory and plain value builders replace a shared fixture or donor.
 using System;
