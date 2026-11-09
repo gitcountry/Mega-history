@@ -5,7 +5,6 @@ using System;
 
 namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◆ Invariant:    Each call builds new instances and forwards no operation.
     public static class UnitFactory
     {
         //◆ Scope:        the owned processes with their native host Mechanism, one registry, the one acquisition slot

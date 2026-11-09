@@ -12,12 +12,10 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◆ Invariant:    Defaults: Create/new identity; Pin/StartOf+Pinned; Terminate/Exited; ObserveExit/StillRunning;
-    //◆               RequestKill/submitted. AwaitExit uses OnTerminate or Exited; ObserveSelf uses SelfPid/SelfStart.
-    //◆               Scripts act inside the recorded call. Records are locked snapshots because acquisition activity
-    //◆               and callers overlap. Contained defaults: new Job/root; Observed/Partial lists only held pins; stop
-    //◆               submitted; terminate Empty. ReleaseContainment records the exact Job; no default native effects
-    //◆               occur.
+    //◆ Invariant:    Default scripted Create and Pin issue inert identities. Terminate and AwaitExit report Exited
+    //◆               unless overridden, ObserveExit reports StillRunning, and RequestKill reports submission.
+    //◆               Membership reports only held pins and Partial coverage. Read locked call snapshots when
+    //◆               acquisition overlaps a caller. No defaults establish native effects.
     internal sealed class ScriptedProcessHost : IProcessHost
     {
         internal sealed class Call

@@ -28,8 +28,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         private const string FirstJobFile = "first-job.txt";
         private static readonly TimeSpan Published = TimeSpan.FromSeconds(10);
 
-        //◆ Invariant:    This test executable by its fixed assembly name in the folder it runs from; a child started
-        //◆               from it runs from the same folder.
         internal static string Executable
         {
             get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles.exe"); }
@@ -83,9 +81,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return File.Exists(Path.Combine(treeRoot, FirstJobFile));
         }
 
-        //◆ Duty:
-        //◆   Actor:      The child arrangement
-        //◆   Do:         Writes the release file of a tree's grandchild, for cleanup when its tree worker cannot.
         internal static void ReleaseGrandchild(string treeRoot)
         {
             string folder = GrandchildOf(treeRoot);
@@ -179,7 +174,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return 0;
         }
 
-        //◆ Invariant:    Writes NAME=value for each named variable as this child sees it, or NAME (unset) without "=".
         private static int EnvironmentProbe(string[] args)
         {
             var lines = new List<string>();
@@ -216,8 +210,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return hex.ToString();
         }
 
-        //◆ Scope:        Launcher implements the action variants below; reports come from actual host/protocol calls,
-        //◆               not scripted answers.
         //◇ Reason:
         //◇   Choice:     Put hidden-drive and stdio changes in the owned launcher.
         //◇   Because:    Hidden-drive and stdio mutations occur only in this owned launcher, never the shared test
@@ -446,8 +438,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return new NativeLaunchSpec(Executable, arguments, ImmutableArray.Create(entries), StdioInheritance.Disabled);
         }
 
-        //◆ Invariant:    The creation's status, then how the created probe ended as observed through its pin (polled
-        //◆               for at most the watchdog), then its exit code; the pin is released after.
         private static string Ended(NativeProcessHost host, NativeLaunchOutcome created, MonotonicCut cut)
         {
             if (created.Process == null) return created.Status + " none " + created.Win32Error.ToString(CultureInfo.InvariantCulture);
@@ -826,8 +816,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return true;
         }
 
-        //◆ Invariant:    The isolated output is <root>\out-x\bin\ (shared bin) or <root>\out-x\bin\<project>\ (one
-        //◆               folder per project).
         private static string IsolatedOutput()
         {
             string output = System.IO.Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory).TrimEnd('\\');

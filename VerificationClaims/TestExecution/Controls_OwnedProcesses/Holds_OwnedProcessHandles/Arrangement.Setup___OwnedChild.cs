@@ -46,7 +46,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         internal DateTimeOffset IndependentStartTime { get; }
         internal string Root { get { return _root.Path; } }
 
-        //◆ Scope:        The test assembly's own entry when it runs as a child; each mode is a separate arrangement.
         private static int Main(string[] args)
         {
             if (args.Length == 2 && args[0] == "owned-child") return ChildRoot.PublishThenAwaitRelease(args[1], ExitCode);

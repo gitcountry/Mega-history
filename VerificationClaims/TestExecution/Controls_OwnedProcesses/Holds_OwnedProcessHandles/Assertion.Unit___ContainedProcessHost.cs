@@ -65,10 +65,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
 
         //◇ Reason:
-        //◇   Choice:     Use a real grandchild pin and a post-termination accounting reading.
-        //◇   Because:    Pin the real grandchild exactly and account for Partial coverage. Empty requires a post-kill
-        //◇               zero-active reading with a nondecreasing cumulative process count, both kill exit codes, and
-        //◇               release of every pin and Job.
+        //◇   Choice:     Observe the real grandchild pin and the Job’s post-stop accounting.
+        //◇   Because:    An accepted stop or closed handle cannot establish the Job was empty.
         [Fact]
         public void CreateContained_PinsTheRealGrandchildExactly_AndTerminationIsReadEmptyBeforeAnyRelease()
         {
@@ -104,11 +102,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.True(root.Handle.IsClosed && grandchild.Handle.IsClosed && job.Handle.IsClosed);
         }
 
-        //◇ Reason:
-        //◇   Choice:     Let the contained tree end normally before cleanup.
-        //◇   Because:    Healthy progress: released, the root and its grandchild end by themselves (exit 29); a later
-        //◇               membership round, which kills nothing, then reads no active process and no lower cumulative
-        //◇               count.
         [Fact]
         public void CreateContained_HealthyTreeEndsByItself_IsReadEmptyWithoutAKill_AndEveryPinLeavesThroughThePort()
         {
@@ -225,10 +218,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
 
         //◇ Reason:
-        //◇   Choice:     Stop after the closing accounting read on an already-empty Job.
-        //◇   Because:    On an already-empty Job, reading 4 is after the closing read: stop must retain that read but
-        //◇               never answer Observed. The healthy twin answers Observed/Partial from the same real-empty
-        //◇               condition.
+        //◇   Choice:     End the cut after the closing accounting read.
+        //◇   Because:    A returned-late reading is kept but cannot establish an in-time observation.
         [Fact]
         public void ObserveMembers_AClosingReadingReturnedAfterTheCut_AnswersTheStopKeepingIt_WhileItsTimelyTwinIsObserved()
         {
@@ -260,9 +251,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
 
         //◇ Reason:
-        //◇   Choice:     Stop after the termination accounting read on an empty Job.
-        //◇   Because:    On an already-empty Job, reading 3 follows the termination read: stop keeps Last, never
-        //◇               classifies it Empty. The healthy twin returns Empty from that same real reading.
+        //◇   Choice:     End the cut after reading zero active processes.
+        //◇   Because:    A late zero survives in Last without establishing Empty.
         [Fact]
         public void TerminateContainment_AReadingReturnedAfterTheCut_AnswersTheStopKeepingIt_WhileItsTimelyTwinIsEmpty()
         {
@@ -440,7 +430,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             if (problems.Count > 0) throw new InvalidOperationException("cleanup refused: " + string.Join("; ", problems));
         }
 
-        //◆ Invariant:    The contained root's first-act test: its immediate Job lists it and not this host.
         private static bool OnlyItsOwnJob(int[] listed, int root, int self)
         {
             return listed.Contains(root) && !listed.Contains(self);

@@ -53,10 +53,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        //◇ Reason:
-        //◇   Choice:     Use two scope kinds with the same ID as a positive isolation control.
-        //◇   Because:    The exactly permitted twin is in the same case: after Execution "x" is retired, SharedWorker
-        //◇               "x" keeps its member and still admits a new launch.
         [Fact]
         public void Retire_DoesNotTouchAnotherScopeKind_WithTheSameTextId()
         {

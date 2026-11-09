@@ -93,9 +93,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses
             Assert.True(ControlsOwnedProcessesSetup.Ends(watched));
         }
 
-        //◇ Reason:
-        //◇   Choice:     Include a never-used box as the healthy retirement control.
-        //◇   Because:    Control: a box never used retires the same way.
         [Fact]
         public void Retirement_JoinsTheAcquisitionActivity_LeavesTheMemberToItsScope_AndClosesLaunches()
         {
