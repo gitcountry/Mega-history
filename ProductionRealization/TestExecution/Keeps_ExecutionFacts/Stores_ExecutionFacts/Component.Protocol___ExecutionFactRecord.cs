@@ -870,7 +870,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     //◆ Invariant:    Publication compares against both extents latched from the finalized row,
                     //◆               including its lawful null Evidence. A reopened course's lazy Evidence prefix is
                     //◆               not authority.
-                    RecordPrefix evidence = _state.FinalizedEvidence;
+                    RecordPrefix evidence = _state.Prefix(RecordStream.Evidence);
                     if (evidence == null
                         ? publication.Evidence != null
                         : !SamePrefix(evidence, publication.Evidence))
