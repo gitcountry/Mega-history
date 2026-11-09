@@ -1,4 +1,4 @@
-//◆ Compose the execution record ports and the shared pure outcome rule.
+//◆ Scope:        Compose the execution record ports and the shared pure outcome rule.
 //◆ Best-known arts: composition root; capability segregation; single writer per append stream.
 //◇ Minimal sufficiency: two append files and one pure rule replace four retired storage and publication platforms.
 using System;
@@ -22,10 +22,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
 
     public static class ExecutionFactsBox
     {
-        //◆ The row bound is derived from frozen legal fact fields, including diagnostics, never just window frame
-        //◆ count.
-        //◆ The record ports and the pure outcome rule come from their own units' factories; this box adds no
-        //◆  behaviour of its own and opens no file.
+        //◆ Invariant:    The row limit is derived from all frozen legal fact fields, including diagnostics.
+        //◆               Construction opens no file.
         public static ExecutionFactsOffer Create(TimeProvider time, long maximumRowBytes)
         {
             IRecordControl control;
