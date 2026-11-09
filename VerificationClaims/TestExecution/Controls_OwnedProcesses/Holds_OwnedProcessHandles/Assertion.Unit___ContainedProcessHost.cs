@@ -1,4 +1,4 @@
-//◆ Checks exact descendants and observed-empty termination in fresh Windows Jobs.
+//◆ Scope:        Checks exact descendants and observed-empty termination in fresh Windows Jobs.
 //◆ Best-known arts: native containment tests; positive calibration.
 //◇ Minimal sufficiency: watchdog Job nesting is disclosed; no Chrome or Pair claim.
 using System;
@@ -14,8 +14,10 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◆ Every pin and containment a case receives leaves through the port (Release, ReleaseContainment);
-    //◆  Dispose does the same for whatever a failed case left, after writing every release file.
+    //◆ Duty:
+    //◆   Actor:      The test arrangement
+    //◆   Do:         Every pin and containment a case receives leaves through the port (Release, ReleaseContainment);
+    //◆               Dispose does the same for whatever a failed case left, after writing every release file.
     public sealed class ContainedProcessHostUnitTest : IDisposable
     {
         private const int KillExitCode = 137;
@@ -26,9 +28,12 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         private readonly List<PinnedProcess> _pins = new List<PinnedProcess>();
         private readonly List<ContainmentJob> _jobs = new List<ContainmentJob>();
 
-        //◇ First managed act must find the child, not this host, in its immediate Job; uncontained Create is the
-        //◇ control.
-        //◆ Membership before the first instruction rests on CreateProcess's Job-list attribute, not this observation.
+        //◇ Reason:
+        //◇   Choice:     Compare the child’s first managed observation with an uncontained launch.
+        //◇   Because:    First managed act must find the child, not this host, in its immediate Job; uncontained Create
+        //◇               is the control.
+        //◆ Invariant:    Membership before the first instruction rests on CreateProcess's Job-list attribute, not this
+        //◆               observation.
         [Fact]
         public void CreateContained_RootIsListedByItsFreshJobAtItsFirstAct_WhereAnUncontainedCreateIsNot()
         {
@@ -59,9 +64,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             host.ReleaseContainment(Untrack(job));
         }
 
-        //◇ Pin the real grandchild exactly and account for Partial coverage. Empty requires a post-kill zero-active
-        //◇ reading
-        //◇ with a nondecreasing cumulative process count, both kill exit codes, and release of every pin and Job.
+        //◇ Reason:
+        //◇   Choice:     Use a real grandchild pin and a post-termination accounting reading.
+        //◇   Because:    Pin the real grandchild exactly and account for Partial coverage. Empty requires a post-kill
+        //◇               zero-active reading with a nondecreasing cumulative process count, both kill exit codes, and
+        //◇               release of every pin and Job.
         [Fact]
         public void CreateContained_PinsTheRealGrandchildExactly_AndTerminationIsReadEmptyBeforeAnyRelease()
         {
@@ -97,8 +104,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.True(root.Handle.IsClosed && grandchild.Handle.IsClosed && job.Handle.IsClosed);
         }
 
-        //◇ Healthy progress: released, the root and its grandchild end by themselves (exit 29); a later
-        //◇  membership round, which kills nothing, then reads no active process and no lower cumulative count.
+        //◇ Reason:
+        //◇   Choice:     Let the contained tree end normally before cleanup.
+        //◇   Because:    Healthy progress: released, the root and its grandchild end by themselves (exit 29); a later
+        //◇               membership round, which kills nothing, then reads no active process and no lower cumulative
+        //◇               count.
         [Fact]
         public void CreateContained_HealthyTreeEndsByItself_IsReadEmptyWithoutAKill_AndEveryPinLeavesThroughThePort()
         {
@@ -127,9 +137,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.True(root.Handle.IsClosed && grandchild.Handle.IsClosed && job.Handle.IsClosed);
         }
 
-        //◇ Readings 1-3 cover entry/open/listing; 4-6 pin the first member. Reading 7 stops at the second member's
-        //◇ open.
-        //◇ The first exact pin remains open/owed until Release; the incomplete round must answer Expired/Unknown.
+        //◇ Reason:
+        //◇   Choice:     Place the cut stop at the second listed member.
+        //◇   Because:    Readings 1-3 cover entry/open/listing; 4-6 pin the first member. Reading 7 stops at the second
+        //◇               member's open. The first exact pin remains open/owed until Release; the incomplete round must
+        //◇               answer Expired/Unknown.
         [Fact]
         public void ObserveMembers_LapseAtTheSecondMember_ReturnsTheFirstPinOwed_AndDisclosesUnknown()
         {
@@ -171,8 +183,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             host.ReleaseContainment(Untrack(job));
         }
 
-        //◇ Reading 3 precedes the second listing query. Stopping there must return Listed 0/Unknown and no new pin.
-        //◇ The healthy twin lists every member, so an unchecked extra query cannot pass as the stopped course.
+        //◇ Reason:
+        //◇   Choice:     Stop at the read before the second listing query.
+        //◇   Because:    Reading 3 precedes the second listing query. Stopping there must return Listed 0/Unknown and
+        //◇               no new pin. The healthy twin lists every member, so an unchecked extra query cannot pass as
+        //◇               the stopped course.
         [Fact]
         public void ObserveMembers_StopBeforeALaterListingQuery_SubmitsNoFurtherQuery_AndCountsNoListing()
         {
@@ -209,9 +224,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             host.ReleaseContainment(Untrack(job));
         }
 
-        //◇ On an already-empty Job, reading 4 is after the closing read: stop must retain that read but never answer
-        //◇ Observed.
-        //◇ The healthy twin answers Observed/Partial from the same real-empty condition.
+        //◇ Reason:
+        //◇   Choice:     Stop after the closing accounting read on an already-empty Job.
+        //◇   Because:    On an already-empty Job, reading 4 is after the closing read: stop must retain that read but
+        //◇               never answer Observed. The healthy twin answers Observed/Partial from the same real-empty
+        //◇               condition.
         [Fact]
         public void ObserveMembers_AClosingReadingReturnedAfterTheCut_AnswersTheStopKeepingIt_WhileItsTimelyTwinIsObserved()
         {
@@ -242,8 +259,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             host.ReleaseContainment(Untrack(job));
         }
 
-        //◇ On an already-empty Job, reading 3 follows the termination read: stop keeps Last, never classifies it Empty.
-        //◇ The healthy twin returns Empty from that same real reading.
+        //◇ Reason:
+        //◇   Choice:     Stop after the termination accounting read on an empty Job.
+        //◇   Because:    On an already-empty Job, reading 3 follows the termination read: stop keeps Last, never
+        //◇               classifies it Empty. The healthy twin returns Empty from that same real reading.
         [Fact]
         public void TerminateContainment_AReadingReturnedAfterTheCut_AnswersTheStopKeepingIt_WhileItsTimelyTwinIsEmpty()
         {
@@ -272,8 +291,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             host.ReleaseContainment(Untrack(job));
         }
 
-        //◆ A contained tree that ended by itself (exit 29 for root and grandchild), observed with no
-        //◆  active process and nothing listed, its Job still held; every pin so far is tracked for Release.
+        //◆ Invariant:    A contained tree that ended by itself (exit 29 for root and grandchild), observed with no
+        //◆               active process and nothing listed, its Job still held; every pin so far is tracked for
+        //◆               Release.
         private ContainmentJob EndedTreeJob(NativeProcessHost host)
         {
             ChildRoot tree = Root("tree-");
@@ -292,10 +312,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return job;
         }
 
-        //◇ Readings 3/4 are after Job creation/before limits and after Job-list setup/before CreateProcess
-        //◇ respectively.
-        //◇ Lapse/withdrawal must free setup without a capability or first child act; 300 repetitions expose handle
-        //◇ growth.
+        //◇ Reason:
+        //◇   Choice:     Exercise both cut boundaries around Job creation and submission.
+        //◇   Because:    Readings 3/4 are after Job creation/before limits and after Job-list setup/before
+        //◇               CreateProcess respectively. Lapse/withdrawal must free setup without a capability or first
+        //◇               child act; 300 repetitions expose handle growth.
         [Fact]
         public void CreateContained_LapseOrWithdrawalAfterTheJobExists_IssuesNothing_ClosesTheJob_AndRunsNothing()
         {
@@ -336,10 +357,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             foreach (ChildRoot root in roots) Assert.False(LaunchedChild.FirstJobRecorded(root.Path), "a lapsed setup ran its child: " + root.Path);
         }
 
-        //◆ Shows only refusal without a capability: unsupported stdio and a malformed environment answer
-        //◆  Failed before any Job exists, and a missing image answers Failed with its OS error; none issues a
-        //◆  Containment or Process. A missing image fails uncontained too, so this case does not discriminate a
-        //◆  fallback; no-fallback rests on the contained course calling no uncontained creation (code-read).
+        //◆ Invariant:    Shows only refusal without a capability: unsupported stdio and a malformed environment answer
+        //◆               Failed before any Job exists, and a missing image answers Failed with its OS error; none
+        //◆               issues a Containment or Process. A missing image fails uncontained too, so this case does not
+        //◆               discriminate a fallback; no-fallback rests on the contained course calling no uncontained
+        //◆               creation (code-read).
         [Fact]
         public void CreateContained_RefusedRequestsAndAFailedCreation_AnswerFailedWithNoCapability()
         {
@@ -359,9 +381,12 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(2, missing.Win32Error);
         }
 
-        //◇ Partial failure: a lapse at the fifth reading after the stamp (the check before the start-time
-        //◇  read) leaves the root Created but unidentified; both capabilities are still issued, the root is still
-        //◇  listed by its own fresh Job at its first act, and the Job is still killable to an observed Empty.
+        //◇ Reason:
+        //◇   Choice:     Lapse before reading the start identity of a created contained root.
+        //◇   Because:    Partial failure: a lapse at the fifth reading after the stamp (the check before the start-time
+        //◇               read) leaves the root Created but unidentified; both capabilities are still issued, the root
+        //◇               is still listed by its own fresh Job at its first act, and the Job is still killable to an
+        //◇               observed Empty.
         [Fact]
         public void CreateContained_LapseBeforeTheStartTimeRead_StillIssuesBothCapabilitiesOwed()
         {
@@ -415,14 +440,16 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             if (problems.Count > 0) throw new InvalidOperationException("cleanup refused: " + string.Join("; ", problems));
         }
 
-        //◆ The contained root's first-act test: its immediate Job lists it and not this host.
+        //◆ Invariant:    The contained root's first-act test: its immediate Job lists it and not this host.
         private static bool OnlyItsOwnJob(int[] listed, int root, int self)
         {
             return listed.Contains(root) && !listed.Contains(self);
         }
 
-        //◆ Ends a scripted lapse or withdrawal once its own call returned, so it can never reach a later
-        //◆  call (BUILD-PLAYBOOK.md, Test design standards S5).
+        //◆ Duty:
+        //◆   Actor:      The test arrangement
+        //◆   Do:         Ends a scripted lapse or withdrawal once its own call returned, so it can never reach a later
+        //◆               call (BUILD-PLAYBOOK.md, Test design standards S5).
         private static void Unscript(SteppingClock clock)
         {
             clock.LapseAt(long.MaxValue);
@@ -464,8 +491,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Null(launch.Process);
         }
 
-        //◆ Polls one membership round until the real grandchild is pinned, bounded by this test's
-        //◆  watchdog. The deciding round's pins are tracked; earlier rounds' pins leave through Release at once.
+        //◆ Duty:
+        //◆   Actor:      The test arrangement
+        //◆   Do:         Polls one membership round until the real grandchild is pinned, bounded by this test's
+        //◆               watchdog. The deciding round's pins are tracked; earlier rounds' pins leave through Release at
+        //◆               once.
         private NativeMembership AwaitPinned(NativeProcessHost host, ContainmentJob job, PinnedProcess root, int grandPid)
         {
             var waited = Stopwatch.StartNew();
@@ -484,8 +514,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        //◆ Membership rounds holding every tracked pin, until one reads no active process; any new pin
-        //◆  is tracked so it leaves through Release with the rest.
+        //◆ Duty:
+        //◆   Actor:      The test arrangement
+        //◆   Do:         Membership rounds holding every tracked pin, until one reads no active process; any new pin is
+        //◆               tracked so it leaves through Release with the rest.
         private NativeMembership AwaitNoneActive(NativeProcessHost host, ContainmentJob job)
         {
             var waited = Stopwatch.StartNew();
@@ -499,7 +531,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        //◆ Polls the pin's own exit, bounded by this test's watchdog; never kills.
+        //◆ Duty:
+        //◆   Actor:      The test arrangement
+        //◆   Do:         Polls the pin's own exit, bounded by this test's watchdog; never kills.
         private static NativeExitOutcome AwaitExit(NativeProcessHost host, PinnedProcess pin)
         {
             NativeExitOutcome observed = Poll(host, pin);

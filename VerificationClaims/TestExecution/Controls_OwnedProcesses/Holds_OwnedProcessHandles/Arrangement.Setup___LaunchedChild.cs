@@ -1,4 +1,4 @@
-//◆ Owns compiled worker, descendant, launcher, inheritance, console and PID-holder probes.
+//◆ Scope:        Owns compiled worker, descendant, launcher, inheritance, console and PID-holder probes.
 //◆ Best-known arts: isolated process probes; observed native effects.
 //◇ Minimal sufficiency: each child mode serves one case; no scripted product outcome.
 using System;
@@ -18,9 +18,9 @@ using Mega.Tests.TestFacilities.Controls_TestTime;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◆ Workers publish exact identity, await release and exit 29; probes reset the known event; launchers report real
-    //◆ calls.
-    //◆ Tree workers record their immediate Job before spawning, then publish and release/join their own grandchild.
+    //◆ Scope:        Workers publish exact identity, await release and exit 29; probes reset the known event; launchers
+    //◆               report real calls. Tree workers record their immediate Job before spawning, then publish and
+    //◆               release/join their own grandchild.
     internal static class LaunchedChild
     {
         internal const int WorkerExitCode = 29;
@@ -28,8 +28,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         private const string FirstJobFile = "first-job.txt";
         private static readonly TimeSpan Published = TimeSpan.FromSeconds(10);
 
-        //◆ This test executable by its fixed assembly name in the folder it runs from; a child started from
-        //◆  it runs from the same folder.
+        //◆ Invariant:    This test executable by its fixed assembly name in the folder it runs from; a child started
+        //◆               from it runs from the same folder.
         internal static string Executable
         {
             get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles.exe"); }
@@ -52,7 +52,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return new NativeLaunchSpec(Executable, ImmutableArray.Create("worker", workerRoot), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled);
         }
 
-        //◆ The tree worker's root must exist; its grandchild folder is created by the tree worker itself.
+        //◆ Precondition: The tree worker's root must exist; its grandchild folder is created by the tree worker itself.
         internal static NativeLaunchSpec TreeWorkerSpec(string treeRoot)
         {
             return new NativeLaunchSpec(Executable, ImmutableArray.Create("tree-worker", treeRoot), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled);
@@ -63,9 +63,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return Path.Combine(treeRoot, GrandchildFolder);
         }
 
-        //◆ The tree worker's first-act record, waited for at most the publication bound: the pids its
-        //◆  immediate Job listed at that act; empty when that Job's list could not be read (no Job); null when no
-        //◆  record appeared.
+        //◆ Invariant:    The tree worker's first-act record, waited for at most the publication bound: the pids its
+        //◆               immediate Job listed at that act; empty when that Job's list could not be read (no Job); null
+        //◆               when no record appeared.
         internal static int[] ReadFirstJobPids(string treeRoot)
         {
             string path = Path.Combine(treeRoot, FirstJobFile);
@@ -83,7 +83,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return File.Exists(Path.Combine(treeRoot, FirstJobFile));
         }
 
-        //◆ Writes the release file of a tree's grandchild, for cleanup when its tree worker cannot.
+        //◆ Duty:
+        //◆   Actor:      The child arrangement
+        //◆   Do:         Writes the release file of a tree's grandchild, for cleanup when its tree worker cannot.
         internal static void ReleaseGrandchild(string treeRoot)
         {
             string folder = GrandchildOf(treeRoot);
@@ -91,9 +93,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             if (Directory.Exists(folder) && !File.Exists(release)) File.WriteAllText(release, "release");
         }
 
-        //◆ The pid list of the Job this process is immediately in (JobObjectBasicProcessIdList through a
-        //◆  null Job handle): "pids <p1,p2,...>", or "none <error>" when it cannot be read. The buffer grows while the
-        //◆  assigned count exceeds what was listed, at most eight times.
+        //◆ Invariant:    The pid list of the Job this process is immediately in (JobObjectBasicProcessIdList through a
+        //◆               null Job handle): "pids <p1,p2,...>", or "none <error>" when it cannot be read. The buffer
+        //◆               grows while the assigned count exceeds what was listed, at most eight times.
         private static string ImmediateJobPids()
         {
             int capacity = 64;
@@ -141,8 +143,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return code;
         }
 
-        //◆ Runs a launcher action as the root of a fresh Controls_TestProcesses kill-on-close Job and
-        //◆  returns the facility's own account of every member; the report is read separately.
+        //◆ Duty:
+        //◆   Actor:      The child arrangement
+        //◆   Do:         Runs a launcher action as the root of a fresh Controls_TestProcesses kill-on-close Job and
+        //◆               returns the facility's own account of every member; the report is read separately.
         internal static JobLaunchResult RunLauncher(ChildRoot root, string action, string workerRoot)
         {
             string command = ChildRoot.Quote(Executable) + " launcher " + action + " " + ChildRoot.Quote(ReportOf(root)) + " " + ChildRoot.Quote(workerRoot);
@@ -175,7 +179,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return 0;
         }
 
-        //◆ Writes NAME=value for each named variable as this child sees it, or NAME (unset) without "=".
+        //◆ Invariant:    Writes NAME=value for each named variable as this child sees it, or NAME (unset) without "=".
         private static int EnvironmentProbe(string[] args)
         {
             var lines = new List<string>();
@@ -188,8 +192,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return 0;
         }
 
-        //◆ Writes each argument after the result path as this child received it, one per line, each as its
-        //◆  UTF-16 code units in hexadecimal, so quotes, spaces, backslashes and empty arguments survive the file.
+        //◆ Invariant:    Writes each argument after the result path as this child received it, one per line, each as
+        //◆               its UTF-16 code units in hexadecimal, so quotes, spaces, backslashes and empty arguments
+        //◆               survive the file.
         private static int ArgumentProbe(string[] args)
         {
             var lines = new List<string>();
@@ -211,9 +216,12 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return hex.ToString();
         }
 
-        //◆ Launcher implements the action variants below; reports come from actual host/protocol calls, not scripted
-        //◆ answers.
-        //◇ Hidden-drive and stdio mutations occur only in this owned launcher, never the shared test host.
+        //◆ Scope:        Launcher implements the action variants below; reports come from actual host/protocol calls,
+        //◆               not scripted answers.
+        //◇ Reason:
+        //◇   Choice:     Put hidden-drive and stdio changes in the owned launcher.
+        //◇   Because:    Hidden-drive and stdio mutations occur only in this owned launcher, never the shared test
+        //◇               host.
         private static int Launcher(string action, string reportPath, string workerRoot)
         {
             var lines = new List<string>();
@@ -319,10 +327,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return 0;
         }
 
-        //◆ The console probe: cmd.exe, a console image. It writes before-out.txt, echoes mega-stdio-out to
-        //◆  its standard output (a refused write's message discarded), writes before-err.txt, then echoes
-        //◆  mega-stdio-err to its standard error as its last command, so its observed end follows both attempted
-        //◆  writes. The probe root may hold no character cmd would parse as syntax.
+        //◆ Invariant:    The console probe: cmd.exe, a console image. It writes before-out.txt, echoes mega-stdio-out
+        //◆               to its standard output (a refused write's message discarded), writes before-err.txt, then
+        //◆               echoes mega-stdio-err to its standard error as its last command, so its observed end follows
+        //◆               both attempted writes. The probe root may hold no character cmd would parse as syntax.
         internal static string ConsoleProbe
         {
             get { return Path.Combine(Environment.SystemDirectory, "cmd.exe"); }
@@ -335,10 +343,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return ImmutableArray.Create("/d", "/c", script);
         }
 
-        //◆ The pipes are made this launcher's standard handles only inside this launcher process, which
-        //◆  ends with the case; the shared test host's own handles are only its parent's and are never touched. The
-        //◆  launcher's write ends are closed (and its previous handles restored) only after the probe ended, so each
-        //◆  pipe's drain then reads everything any writer sent and sees whether a writer is still left.
+        //◆ Invariant:    The pipes are made this launcher's standard handles only inside this launcher process, which
+        //◆               ends with the case; the shared test host's own handles are only its parent's and are never
+        //◆               touched. The launcher's write ends are closed (and its previous handles restored) only after
+        //◆               the probe ended, so each pipe's drain then reads everything any writer sent and sees whether a
+        //◆               writer is still left.
         private static void StandardHandleCase(string course, string probeRoot, MonotonicCut cut, List<string> lines)
         {
             lines.Add("console=" + (AttachConsole(AttachParentProcess) ? "attached" : "none " + Marshal.GetLastWin32Error().ToString(CultureInfo.InvariantCulture)));
@@ -390,9 +399,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             lines.Add("beforeErr=" + File.Exists(Path.Combine(probeRoot, "before-err.txt")));
         }
 
-        //◆ How a process this launcher no longer holds ended: Exited when a handle opened on its pid reads
-        //◆  its own start time and is signalled within bound; Gone when no process has that pid any more; otherwise
-        //◆  Running, Other (the pid now names another process) or Unestablished.
+        //◆ Invariant:    How a process this launcher no longer holds ended: Exited when a handle opened on its pid
+        //◆               reads its own start time and is signalled within bound; Gone when no process has that pid any
+        //◆               more; otherwise Running, Other (the pid now names another process) or Unestablished.
         private static string EndOf(int pid, DateTimeOffset start, TimeSpan bound)
         {
             using (Microsoft.Win32.SafeHandles.SafeWaitHandle process = OpenProcess(0x00100000 | 0x1000, false, pid))
@@ -405,10 +414,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        //◆ Who holds a pid now, read by this test alone (an open with SYNCHRONIZE and
-        //◆  PROCESS_QUERY_LIMITED_INFORMATION, closed at once): "absent" when the open is refused with
-        //◆  ERROR_INVALID_PARAMETER, "same" or "other" by the start time read through the opened handle against the
-        //◆  given one, "unread <error>" otherwise.
+        //◆ Invariant:    Who holds a pid now, read by this test alone (an open with SYNCHRONIZE and
+        //◆               PROCESS_QUERY_LIMITED_INFORMATION, closed at once): "absent" when the open is refused with
+        //◆               ERROR_INVALID_PARAMETER, "same" or "other" by the start time read through the opened handle
+        //◆               against the given one, "unread <error>" otherwise.
         internal static string PidHolder(int pid, DateTimeOffset start)
         {
             using (Microsoft.Win32.SafeHandles.SafeWaitHandle process = OpenProcess(0x00100000 | 0x1000, false, pid))
@@ -437,8 +446,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return new NativeLaunchSpec(Executable, arguments, ImmutableArray.Create(entries), StdioInheritance.Disabled);
         }
 
-        //◆ The creation's status, then how the created probe ended as observed through its pin (polled for
-        //◆  at most the watchdog), then its exit code; the pin is released after.
+        //◆ Invariant:    The creation's status, then how the created probe ended as observed through its pin (polled
+        //◆               for at most the watchdog), then its exit code; the pin is released after.
         private static string Ended(NativeProcessHost host, NativeLaunchOutcome created, MonotonicCut cut)
         {
             if (created.Process == null) return created.Status + " none " + created.Win32Error.ToString(CultureInfo.InvariantCulture);
@@ -468,20 +477,23 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool ResetEvent(IntPtr handle);
 
-        //◇ A null Job handle reads the Job the calling process is immediately in.
+        //◇ Assumption:
+        //◇   Source:     The Windows Job query used by the arrangement.
+        //◇   Fact:       A null Job handle reads the Job the calling process is immediately in.
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool QueryInformationJobObject(IntPtr job, int informationClass, IntPtr information, uint length, IntPtr returned);
 
-        //◆ A handle on a live process a case arranged, with SYNCHRONIZE and
-        //◆  PROCESS_QUERY_LIMITED_INFORMATION only: a kill through it is refused for lack of PROCESS_TERMINATE, a real
-        //◆  refused kill. Invalid when the open is refused; the case owns and closes it.
+        //◆ Invariant:    A handle on a live process a case arranged, with SYNCHRONIZE and
+        //◆               PROCESS_QUERY_LIMITED_INFORMATION only: a kill through it is refused for lack of
+        //◆               PROCESS_TERMINATE, a real refused kill. Invalid when the open is refused; the case owns and
+        //◆               closes it.
         internal static Microsoft.Win32.SafeHandles.SafeWaitHandle OpenWithoutTerminate(int pid)
         {
             return OpenProcess(0x00100000 | 0x1000, false, pid);
         }
 
-        //◆ The exit code read through such a handle once its process was observed exited within bound;
-        //◆  null when it was not, or when the wait or the read was refused.
+        //◆ Invariant:    The exit code read through such a handle once its process was observed exited within bound;
+        //◆               null when it was not, or when the wait or the read was refused.
         internal static int? ExitCodeWithin(Microsoft.Win32.SafeHandles.SafeWaitHandle process, TimeSpan bound)
         {
             if (WaitForSingleObject(process, (uint)bound.TotalMilliseconds) != 0) return null;
@@ -499,8 +511,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         private static extern bool GetExitCodeProcess(Microsoft.Win32.SafeHandles.SafeWaitHandle process, out uint exitCode);
     }
 
-    //◆ Reads hidden =X: entries from the raw block, encoding whole NAME=value strings as sorted ordinal Hex values.
-    //◆ Only an owned launcher sets =Q:=Q:\mega-b1; the shared host's environment is read-only.
+    //◆ Duty:
+    //◆   Actor:      The child arrangement
+    //◆   Do:         Reads hidden =X: entries from the raw block, encoding whole NAME=value strings as sorted ordinal
+    //◆               Hex values. Only an owned launcher sets =Q:=Q:\mega-b1; the shared host's environment is
+    //◆               read-only.
     internal static class HiddenEnvironment
     {
         private const string MarkerName = "=Q:";
@@ -546,9 +561,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         private static extern bool SetEnvironmentVariable(string name, string value);
     }
 
-    //◆ The calibrated inheritable-handle witness: an inheritable manual-reset event of this process, armed
-    //◆  before a launch. Only a child that inherited this very handle can reset it, so a still-armed event after the
-    //◆  child ran shows the handle was not inherited, by identity rather than by handle value.
+    //◆ Invariant:    The calibrated inheritable-handle witness: an inheritable manual-reset event of this process,
+    //◆               armed before a launch. Only a child that inherited this very handle can reset it, so a still-armed
+    //◆               event after the child ran shows the handle was not inherited, by identity rather than by handle
+    //◆               value.
     internal sealed class InheritanceWitness : IDisposable
     {
         private readonly IntPtr _event = JobLaunch.CreateInheritableEvent();
@@ -580,8 +596,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         private static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
     }
 
-    //◆ Owns one inheritable launcher stdout/stderr pipe; Restore reinstates the old handle and closes its writer once.
-    //◆ Bounded Drain returns escaped ASCII plus writer status closed/open or unread<error>; it never implies a join.
+    //◆ Scope:        Owns one inheritable launcher stdout/stderr pipe; Restore reinstates the old handle and closes its
+    //◆               writer once. Bounded Drain returns escaped ASCII plus writer status closed/open or unread<error>;
+    //◆               it never implies a join.
     internal sealed class StandardPipe : IDisposable
     {
         internal const int Output = -11;
@@ -688,9 +705,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         private static extern bool CloseHandle(IntPtr handle);
     }
 
-    //◆ One unique directory beneath this test assembly's isolated build output, owned by one case and
-    //◆  removed on disposal; a refused removal is reported, never ignored, and a later Dispose tries again. Anything
-    //◆  left there also fails the acceptance run, which hashes every file under out-x\bin before and after.
+    //◆ Invariant:    One unique directory beneath this test assembly's isolated build output, owned by one case and
+    //◆               removed on disposal; a refused removal is reported, never ignored, and a later Dispose tries
+    //◆               again. Anything left there also fails the acceptance run, which hashes every file under out-x\bin
+    //◆               before and after.
     internal sealed class ChildRoot : IDisposable
     {
         private const string PidFile = "pid.txt";
@@ -746,8 +764,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return TryReadPublished(root, out pid, out start);
         }
 
-        //◆ Child side. The pid and this process's own start time (System.Diagnostics, UTC ticks) appear at
-        //◆  once by rename. The wait for the release file is bounded, so a forgotten child still ends by itself (70).
+        //◆ Duty:
+        //◆   Actor:      The child arrangement
+        //◆   Do:         Child side. The pid and this process's own start time (System.Diagnostics, UTC ticks) appear
+        //◆               at once by rename. The wait for the release file is bounded, so a forgotten child still ends
+        //◆               by itself (70).
         internal static int PublishThenAwaitRelease(string root, int exitCode)
         {
             DateTime started;
@@ -770,8 +791,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return exitCode;
         }
 
-        //◇ Windows finishes deleting a file only when its last handle closes (a scanner can hold one for a
-        //◇  moment), so removal is retried for at most 2 s.
+        //◇ Reason:
+        //◇   Choice:     Retry directory removal for up to two seconds.
+        //◇   Because:    Windows finishes deleting a file only when its last handle closes (a scanner can hold one for
+        //◇               a moment), so removal is retried for at most 2 s.
         public void Dispose()
         {
             if (_disposed) return;
@@ -803,8 +826,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return true;
         }
 
-        //◆ The isolated output is <root>\out-x\bin\ (shared bin) or <root>\out-x\bin\<project>\ (one folder
-        //◆  per project).
+        //◆ Invariant:    The isolated output is <root>\out-x\bin\ (shared bin) or <root>\out-x\bin\<project>\ (one
+        //◆               folder per project).
         private static string IsolatedOutput()
         {
             string output = System.IO.Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory).TrimEnd('\\');

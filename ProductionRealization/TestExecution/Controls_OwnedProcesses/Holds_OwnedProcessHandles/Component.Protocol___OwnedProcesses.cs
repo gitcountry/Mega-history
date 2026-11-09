@@ -1,4 +1,4 @@
-//◆ Sequences owned acquisition and retirement over the ledger and native host.
+//◆ Scope:        Sequences owned acquisition and retirement over the ledger and native host.
 //◆ Best-known arts: ports and adapters; explicit resource tenure.
 //◇ Minimal sufficiency: one ledger and native owner; no independent tracking service.
 using System;
@@ -9,29 +9,24 @@ using Mega.SharedPrimitives.Derives_ObservationTiming;
 
 namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◆ Implements IOwnedProcessControl, IOwnedProcessRead and IIndependentLaunch; outcomes, refusals and
-    //◆  snapshot meanings live there and on their result and request types. Internal invariants this
-    //◆  contract cannot state:
-    //◆  - an acquisition is reserved before its native call, so retirement never settles while an
-    //◆    unpublished result may still arrive; Owed counts an in-flight acquisition even before its
-    //◆    ProcessRef is known;
-    //◆  - Create, Pin, CreateContained and each membership round run on this box's one acquisition slot,
-    //◆    never the caller's thread; only a delivered result is admitted or published, here, after its own
-    //◆    cut check;
-    //◆  - an answer using a delivered native result is classified after its last native call returns
-    //◆    (an unpublished process's cleanup, a never-owned pin's Release): elapsed first, then cancellation;
-    //◆    later memory-only ledger steps never resample that classification;
-    //◆  - a created process with no start identity is never admitted or published: it takes the same
-    //◆    bounded exact-handle cleanup, else stays retained in its reserved entry, owed by its scope,
-    //◆    claimable by handle, never by pid;
-    //◆  - retirement claims each entry exclusively, finishes native use and Release, then settles that
-    //◆    entry;
-    //◆  - self is observed through the port for reads only, and Register refuses self's own pid; a failed
-    //◆    observation never establishes exit.
-    //◆ Excludes: deciding when a run ends or what process loss means.
+    //◆ Scope:        Implements IOwnedProcessControl, IOwnedProcessRead and IIndependentLaunch; outcomes, refusals and
+    //◆               snapshot meanings live there and on their result and request types. Internal invariants this
+    //◆               contract cannot state: - an acquisition is reserved before its native call, so retirement never
+    //◆               settles while an unpublished result may still arrive; Owed counts an in-flight acquisition even
+    //◆               before its ProcessRef is known; - Create, Pin, CreateContained and each membership round run on
+    //◆               this box's one acquisition slot, never the caller's thread; only a delivered result is admitted or
+    //◆               published, here, after its own cut check; - an answer using a delivered native result is
+    //◆               classified after its last native call returns (an unpublished process's cleanup, a never-owned
+    //◆               pin's Release): elapsed first, then cancellation; later memory-only ledger steps never resample
+    //◆               that classification; - a created process with no start identity is never admitted or published: it
+    //◆               takes the same bounded exact-handle cleanup, else stays retained in its reserved entry, owed by
+    //◆               its scope, claimable by handle, never by pid; - retirement claims each entry exclusively, finishes
+    //◆               native use and Release, then settles that entry; - self is observed through the port for reads
+    //◆               only, and Register refuses self's own pid; a failed observation never establishes exit. Excludes:
+    //◆               deciding when a run ends or what process loss means.
     internal sealed class OwnedProcesses : IOwnedProcessControl, IOwnedProcessRead, IIndependentLaunch
     {
-        //◆ 1601-01-01T00:00:00Z, the FILETIME epoch, in UtcTicks.
+        //◆ Invariant:    1601-01-01T00:00:00Z, the FILETIME epoch, in UtcTicks.
         private const long FileTimeEpochTicks = 504911232000000000;
         private readonly IProcessHost _host;
         private readonly IAcquisitionSlot _slot;
@@ -40,8 +35,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         private readonly TimeProvider _time;
         private readonly string _independentImage;
 
-        //◆ the composed form: the slot, the cleanup activity and this Protocol share the one registry;
-        //◆  independentImage null means every independent launch is Refused.
+        //◆ Invariant:    the composed form: the slot, the cleanup activity and this Protocol share the one registry;
+        //◆               independentImage null means every independent launch is Refused.
         internal OwnedProcesses(IProcessHost host, IAcquisitionSlot slot, IScopeCleanup cleanup, OwnedProcessRegistry registry, TimeProvider time, string independentImage)
         {
             _host = host;
@@ -52,10 +47,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             _independentImage = independentImage;
         }
 
-        //◆ Refused with InvalidImage when no image is configured, and Refused with Invalid for a missing
-        //◆  request or argument list or a null argument; both before any native call. A lapse or withdrawal found
-        //◆  before Create answers without calling it. The process is created with stdio disabled and the parent's
-        //◆  environment, and its ProcessRef carries no scope.
+        //◆ Invariant:    Refused with InvalidImage when no image is configured, and Refused with Invalid for a missing
+        //◆               request or argument list or a null argument; both before any native call. A lapse or
+        //◆               withdrawal found before Create answers without calling it. The process is created with stdio
+        //◆               disabled and the parent's environment, and its ProcessRef carries no scope.
         public IndependentLaunchResult LaunchIndependent(IndependentLaunchRequest request, CancellationToken cancellation)
         {
             if (_independentImage == null) return Independent(IndependentLaunchDisposition.Refused, IndependentCreation.NotCreated, null, 0, OwnedRefusal.InvalidImage);
@@ -93,15 +88,18 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             if (started == null) return Independent(Decided(end, IndependentLaunchDisposition.Unknown), IndependentCreation.CreatedIdentityUnknown, null, 0, OwnedRefusal.None);
             return Independent(Decided(end, IndependentLaunchDisposition.Launched), IndependentCreation.Created, new ProcessRef(pid, started.Value, null), 0, OwnedRefusal.None);
         }
-        //◆ No unobserved created process is forgotten, including when unpublished cleanup throws. That
-        //◆  cleanup's bound is private to this owner, not a product configuration knob.
-        //◆ Order: refusals, the elapsed-first check, the reservation, Create on the slot, its delivery,
-        //◆  then admission of an identified process under a passing check. Anything else delivered (unidentified, late,
-        //◆  withdrawn, or refused by a closed scope) takes the slot's unpublished cleanup and is retained when no exit
-        //◆  was observed; the reservation ends only after that. A delivered port exception is thrown unchanged; the
-        //◆  slot settled its reservation before delivery (IAcquisitionSlot.Await). An undelivered Create is the slot's
-        //◆  to settle: Expired, Cancelled, or Unknown when root retirement closed the slot first. An OwnedJob launch
-        //◆  continues in LaunchContained after the first check, never through Create.
+        //◆ Duty:
+        //◆   Actor:      The owned-process protocol
+        //◆   Do:         No unobserved created process is forgotten, including when unpublished cleanup throws. That
+        //◆               cleanup's bound is private to this owner, not a product configuration knob. Order: refusals,
+        //◆               the elapsed-first check, the reservation, Create on the slot, its delivery, then admission of
+        //◆               an identified process under a passing check. Anything else delivered (unidentified, late,
+        //◆               withdrawn, or refused by a closed scope) takes the slot's unpublished cleanup and is retained
+        //◆               when no exit was observed; the reservation ends only after that. A delivered port exception is
+        //◆               thrown unchanged; the slot settled its reservation before delivery (IAcquisitionSlot.Await).
+        //◆               An undelivered Create is the slot's to settle: Expired, Cancelled, or Unknown when root
+        //◆               retirement closed the slot first. An OwnedJob launch continues in LaunchContained after the
+        //◆               first check, never through Create.
         public LaunchResult Launch(LaunchRequest request, CancellationToken cancellation)
         {
             OwnedRefusal refused = LaunchRefusal(request);
@@ -152,12 +150,15 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return new LaunchResult(status, retained, 0, status == LaunchStatus.Refused ? OwnedRefusal.RetiredScope : OwnedRefusal.None);
         }
 
-        //◆ The OwnedJob course, after Launch's refusals and first check: the contained reservation (a
-        //◆  second OwnedJob pending or owned in the scope is Refused Invalid, a closed scope RetiredScope, both with
-        //◆  nothing reserved or created), CreateContained on the slot, its delivery, then admission of an identified
-        //◆  root with its Job under a passing check. Anything else created (unidentified, late, withdrawn, or refused
-        //◆  by a closed scope) takes the slot's unpublished contained cleanup, and whatever it did not release stays
-        //◆  owned by the scope; nothing created settles the reservation with no Job. Never an uncontained creation.
+        //◆ Duty:
+        //◆   Actor:      The owned-process protocol
+        //◆   Do:         The OwnedJob course, after Launch's refusals and first check: the contained reservation (a
+        //◆               second OwnedJob pending or owned in the scope is Refused Invalid, a closed scope RetiredScope,
+        //◆               both with nothing reserved or created), CreateContained on the slot, its delivery, then
+        //◆               admission of an identified root with its Job under a passing check. Anything else created
+        //◆               (unidentified, late, withdrawn, or refused by a closed scope) takes the slot's unpublished
+        //◆               contained cleanup, and whatever it did not release stays owned by the scope; nothing created
+        //◆               settles the reservation with no Job. Never an uncontained creation.
         private LaunchResult LaunchContained(LaunchRequest request, CancellationToken cancellation)
         {
             bool duplicate;
@@ -204,30 +205,34 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return new LaunchResult(status, retained, 0, status == LaunchStatus.Refused ? OwnedRefusal.RetiredScope : OwnedRefusal.None);
         }
 
-        //◆ Self comes from the port at each read and carries the read's scope; members from the ledger.
+        //◆ Invariant:    Self comes from the port at each read and carries the read's scope; members from the ledger.
         public OwnedMembers ReadMembers(OwnedScope scope)
         {
             NativeSelf self = _host.ObserveSelf();
             ProcessRef observed = self.Status == NativeSelfStatus.Observed ? new ProcessRef(self.Pid, self.StartTime, scope) : null;
             return new OwnedMembers(observed, _registry.Members(scope));
         }
-        //◆ One nonblocking exit observation of the held pin under this request's own cut and token. Only an
-        //◆  explicit StillRunning admits, and Registered only for an admitted exact process; Exited answers
-        //◆  AlreadyExited; Failed, Expired or Cancelled from the port never become adoption.
-        //◆ The expected identity (pid plus start time) is a previously established one, so AlreadyExited
-        //◆  also answers that it is no longer running when the delivered Pin found the pid Absent (no process has it)
-        //◆  or pinned it with a different start time (a process now holding a pid holds it for its whole life, so the
-        //◆  expected one ended). That process is never adopted, killed or registered: its temporary pin is released.
-        //◆  No exit time, code or cause is stated, and one absent process says nothing about any other. A Pin refused
-        //◆  for another reason (access denied included), an unread start time or self unobservable stays Unavailable.
-        //◆ Order: refusals, the elapsed-first check, the reservation (a closed scope is never pinned), Pin
-        //◆  on the slot, its delivery, then the decision: no capability (AlreadyExited when Absent, else
-        //◆  Unavailable), self unobservable (Unavailable), no start time (Unavailable), a start time other than the
-        //◆  expected one (AlreadyExited), this host process's own identity (Invalid), else the one exit observation.
-        //◆  Every answer is then classified elapsed first, so a finding returned after the cut lapsed or the caller
-        //◆  withdrew answers Expired or Cancelled. A delivered pin that is not admitted is released before the
-        //◆  reservation ends; a Release that throws leaves the reservation owed. An undelivered Pin is the slot's to
-        //◆  release: Expired, Cancelled, or Unavailable when root retirement closed the slot first.
+        //◆ Duty:
+        //◆   Actor:      The owned-process protocol
+        //◆   Do:         One nonblocking exit observation of the held pin under this request's own cut and token. Only
+        //◆               an explicit StillRunning admits, and Registered only for an admitted exact process; Exited
+        //◆               answers AlreadyExited; Failed, Expired or Cancelled from the port never become adoption. The
+        //◆               expected identity (pid plus start time) is a previously established one, so AlreadyExited also
+        //◆               answers that it is no longer running when the delivered Pin found the pid Absent (no process
+        //◆               has it) or pinned it with a different start time (a process now holding a pid holds it for its
+        //◆               whole life, so the expected one ended). That process is never adopted, killed or registered:
+        //◆               its temporary pin is released. No exit time, code or cause is stated, and one absent process
+        //◆               says nothing about any other. A Pin refused for another reason (access denied included), an
+        //◆               unread start time or self unobservable stays Unavailable. Order: refusals, the elapsed-first
+        //◆               check, the reservation (a closed scope is never pinned), Pin on the slot, its delivery, then
+        //◆               the decision: no capability (AlreadyExited when Absent, else Unavailable), self unobservable
+        //◆               (Unavailable), no start time (Unavailable), a start time other than the expected one
+        //◆               (AlreadyExited), this host process's own identity (Invalid), else the one exit observation.
+        //◆               Every answer is then classified elapsed first, so a finding returned after the cut lapsed or
+        //◆               the caller withdrew answers Expired or Cancelled. A delivered pin that is not admitted is
+        //◆               released before the reservation ends; a Release that throws leaves the reservation owed. An
+        //◆               undelivered Pin is the slot's to release: Expired, Cancelled, or Unavailable when root
+        //◆               retirement closed the slot first.
         public RegisterResult Register(RegisterRequest request, CancellationToken cancellation)
         {
             if (request == null || !ValidScope(request.Scope) || request.Pid <= 0 || request.ExpectedStartTime.UtcTicks < FileTimeEpochTicks) return new RegisterResult(RegisterStatus.Refused, null, OwnedRefusal.Invalid);
@@ -298,9 +303,12 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return new RegisterResult(status, null, status == RegisterStatus.Refused ? refusal : OwnedRefusal.None);
         }
 
-        //◆ Kill through every exact matching entry's retained capability, each claimed exclusively and
-        //◆  returned unreleased; Observed only when every one answered Exited, Failed when any failed, else Unknown.
-        //◆  No matching entry is Refused Foreign; matching entries held by another operation are Unknown, untouched.
+        //◆ Duty:
+        //◆   Actor:      The owned-process protocol
+        //◆   Do:         Kill through every exact matching entry's retained capability, each claimed exclusively and
+        //◆               returned unreleased; Observed only when every one answered Exited, Failed when any failed,
+        //◆               else Unknown. No matching entry is Refused Foreign; matching entries held by another operation
+        //◆               are Unknown, untouched.
         public InterveneResult Intervene(InterveneRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Process == null || !ValidScope(request.Process.Scope)) return Intervention(InterventionStatus.Refused, null, OwnedRefusal.Invalid);
@@ -346,12 +354,14 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return Intervention(status, status == InterventionStatus.Observed ? exited : null, OwnedRefusal.None);
         }
 
-        //◆ Order: refusal of an invalid request; then, whatever the caller's cut or token, closing the
-        //◆  scope's admission and claiming its entries (registry), and handing those claims and the scope to the
-        //◆  cleanup activity as one irrevocable request (IScopeCleanup.Request); only then the caller's bounded wait
-        //◆  (AwaitSettled), and the ledger read deciding Retired or Owed with the established references, elapsed
-        //◆  first, then cancellation. Every stop, exit observation and Release is the cleanup activity's, under its
-        //◆  own budgets; this call never kills.
+        //◆ Duty:
+        //◆   Actor:      The owned-process protocol
+        //◆   Do:         Order: refusal of an invalid request; then, whatever the caller's cut or token, closing the
+        //◆               scope's admission and claiming its entries (registry), and handing those claims and the scope
+        //◆               to the cleanup activity as one irrevocable request (IScopeCleanup.Request); only then the
+        //◆               caller's bounded wait (AwaitSettled), and the ledger read deciding Retired or Owed with the
+        //◆               established references, elapsed first, then cancellation. Every stop, exit observation and
+        //◆               Release is the cleanup activity's, under its own budgets; this call never kills.
         public RetireOwnedResult Retire(RetireOwnedRequest request, CancellationToken cancellation)
         {
             if (request == null || !ValidScope(request.Scope)) return new RetireOwnedResult(RetireOwnedStatus.Unavailable, ImmutableArray<ProcessRef>.Empty);
@@ -365,14 +375,18 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return ledger;
         }
 
-        //◆ Order: refusal of an invalid scope, the elapsed-first check, then the scope's containment
-        //◆  (ClaimObservation), each with no native call: a closed scope is Refused RetiredScope, a scope in which no
-        //◆  OwnedJob launch was ever reserved NoContainment, one with no Job owned now Unknown, one whose Job another
-        //◆  native use holds Refused AcquisitionBusy. Otherwise one ObserveMembers round on the slot with the claim's
-        //◆  held pins. Only a delivered round admits, and only under a passing check after it (elapsed first), its new
-        //◆  pins becoming ordinary exact members; a round delivered after the check failed, or lost, keeps its pins
-        //◆  owned and never admitted, and nothing stops the Job or a member. A busy or closed slot is Refused
-        //◆  AcquisitionBusy or AcquisitionClosed with the claim returned. Members come from the ledger at the answer.
+        //◆ Duty:
+        //◆   Actor:      The owned-process protocol
+        //◆   Do:         Order: refusal of an invalid scope, the elapsed-first check, then the scope's containment
+        //◆               (ClaimObservation), each with no native call: a closed scope is Refused RetiredScope, a scope
+        //◆               in which no OwnedJob launch was ever reserved NoContainment, one with no Job owned now
+        //◆               Unknown, one whose Job another native use holds Refused AcquisitionBusy. Otherwise one
+        //◆               ObserveMembers round on the slot with the claim's held pins. Only a delivered round admits,
+        //◆               and only under a passing check after it (elapsed first), its new pins becoming ordinary exact
+        //◆               members; a round delivered after the check failed, or lost, keeps its pins owned and never
+        //◆               admitted, and nothing stops the Job or a member. A busy or closed slot is Refused
+        //◆               AcquisitionBusy or AcquisitionClosed with the claim returned. Members come from the ledger at
+        //◆               the answer.
         public ContainedMembersResult ObserveContainedMembers(OwnedScope scope, MonotonicCut cut, CancellationToken cancellation)
         {
             if (!ValidScope(scope)) return new ContainedMembersResult(ContainedMembersStatus.Refused, ImmutableArray<ProcessRef>.Empty, ContainedMembersCoverage.Unknown, 0, OwnedRefusal.Invalid, ObservedAt(null));
@@ -409,11 +423,13 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return Contained(scope, Decided(admission, Established(round)), round, OwnedRefusal.None);
         }
 
-        //◆ Protocol: claim the exact existing pins without closing the scope. For each claim, ObserveExit
-        //◆  once under the caller's original cut; only Exited permits Release. Finish every claim even on
-        //◆  expiry/failure; an unestablished observation/release remains owned and Owed. Released only after all
-        //◆  matching pins returned; NoPin only when none existed. Never Terminate or create a released-process
-        //◆  tombstone. Final answer uses elapsed-first Decide again.
+        //◆ Duty:
+        //◆   Actor:      The owned-process protocol
+        //◆   Do:         Protocol: claim the exact existing pins without closing the scope. For each claim, ObserveExit
+        //◆               once under the caller's original cut; only Exited permits Release. Finish every claim even on
+        //◆               expiry/failure; an unestablished observation/release remains owned and Owed. Released only
+        //◆               after all matching pins returned; NoPin only when none existed. Never Terminate or create a
+        //◆               released-process tombstone. Final answer uses elapsed-first Decide again.
         public ExitPinRelease ReleaseExited(ProcessRef process, MonotonicCut cut, CancellationToken cancellation)
         {
             CutEnd before = Ended(cut, cancellation);
@@ -483,7 +499,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return OwnedRefusal.None;
         }
 
-        //◆ A drive path (letter, colon, backslash) or a UNC path (two backslashes), with no quote or NUL.
+        //◆ Invariant:    A drive path (letter, colon, backslash) or a UNC path (two backslashes), with no quote or NUL.
         private static bool FullPath(string image)
         {
             if (string.IsNullOrEmpty(image) || Holds(image, '"') || Holds(image, '\0')) return false;
@@ -525,7 +541,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return outcome.Status == NativeLaunchStatus.Cancelled ? LaunchStatus.Cancelled : LaunchStatus.Expired;
         }
 
-        //◆ How a caller lost its handoff, as the cut end it classifies: closure ended no cut.
+        //◆ Invariant:    How a caller lost its handoff, as the cut end it classifies: closure ended no cut.
         private static CutEnd Lost(HandoffStatus status)
         {
             if (status == HandoffStatus.Lapsed) return CutEnd.Expired;
@@ -565,8 +581,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return end == CutEnd.Withdrawn ? ContainedMembersStatus.Cancelled : established;
         }
 
-        //◆ Members from the ledger at the answer; Partial coverage only with Observed; the round's error
-        //◆  only with Failed; its answer time only when a round ran, else Unavailable.
+        //◆ Invariant:    Members from the ledger at the answer; Partial coverage only with Observed; the round's error
+        //◆               only with Failed; its answer time only when a round ran, else Unavailable.
         private ContainedMembersResult Contained(OwnedScope scope, ContainedMembersStatus status, NativeMembership round, OwnedRefusal refusal)
         {
             bool partial = status == ContainedMembersStatus.Observed && round != null && round.Coverage == MembershipCoverage.Partial;
@@ -581,7 +597,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 : new ObservationTime("", false, 0, 0, Disposition.Observed, round.ObservedUtc, round.ObservedUtc, TimeShape.Point, TimeSpan.FromTicks(1));
         }
 
-        //◆ An observed exit is a UTC point at the port's observation instant; anything else is Unavailable.
+        //◆ Invariant:    An observed exit is a UTC point at the port's observation instant; anything else is
+        //◆               Unavailable.
         private static InterveneResult Intervention(InterventionStatus status, NativeExitOutcome exited, OwnedRefusal refusal)
         {
             ObservationTime observed = exited == null

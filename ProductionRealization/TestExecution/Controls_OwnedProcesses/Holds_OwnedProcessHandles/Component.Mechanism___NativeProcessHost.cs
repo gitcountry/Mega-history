@@ -1,4 +1,4 @@
-//◆ Creates contained processes and pins native identities through handle release.
+//◆ Scope:        Creates contained processes and pins native identities through handle release.
 //◆ Best-known arts: Windows Job Objects; handle-based identity; least privilege.
 //◇ Minimal sufficiency: CreateProcess with inheritance disabled; no Process.Start shortcut.
 using System;
@@ -12,18 +12,21 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◆ Admit every native submission under the original cut/token, elapsed first; always close owned handles.
-    //◆ Synchronous creation, identity, termination and Job calls may return late; only waits are cut-bounded.
-    //◆ Pin and Self use creation FILETIME in UTC, exact to 100 ns; PID alone never establishes identity.
-    //◆ ObserveMembers requires a timely closing reading; late results retain actual readings and acquired pins.
-    //◆ Containment is Empty only after a timely accounting read. Successful termination alone proves no exit.
-    //◆ Kill uses the retained handle and code 137; Exited needs signalled handle and an admitted exit-code read.
-    //◆ Failed/late stop keeps custody for a later observation under a fresh cut.
-    //◆ Stop and OwnedPipes are unsupported: refuse before native submission; no inherited standard handles.
-    //◆ A root created before identity-read admission ends remains Created with null StartTime and retained handle.
-    //◆ Each temporary handle/pin closes on fault before transfer; a created contained root instead keeps its Job.
-    //◆ Reserve the keeper before the creation effect: late failure stores exact custody without allocation or lock.
-    //◆ An unfilled reservation is in flight/Owed, never settled; SettleUnissued alone releases unpublished roots.
+    //◆ Duty:
+    //◆   Actor:      The native process host
+    //◆   Do:         Admit every native submission under the original cut/token, elapsed first; always close owned
+    //◆               handles. Synchronous creation, identity, termination and Job calls may return late; only waits are
+    //◆               cut-bounded. Pin and Self use creation FILETIME in UTC, exact to 100 ns; PID alone never
+    //◆               establishes identity. ObserveMembers requires a timely closing reading; late results retain actual
+    //◆               readings and acquired pins. Containment is Empty only after a timely accounting read. Successful
+    //◆               termination alone proves no exit. Kill uses the retained handle and code 137; Exited needs
+    //◆               signalled handle and an admitted exit-code read. Failed/late stop keeps custody for a later
+    //◆               observation under a fresh cut. Stop and OwnedPipes are unsupported: refuse before native
+    //◆               submission; no inherited standard handles. A root created before identity-read admission ends
+    //◆               remains Created with null StartTime and retained handle. Each temporary handle/pin closes on fault
+    //◆               before transfer; a created contained root instead keeps its Job. Reserve the keeper before the
+    //◆               creation effect: late failure stores exact custody without allocation or lock. An unfilled
+    //◆               reservation is in flight/Owed, never settled; SettleUnissued alone releases unpublished roots.
     internal sealed class NativeProcessHost : IProcessHost
     {
         private const uint KillExitCode = 137;
@@ -37,17 +40,20 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         private const uint LongestWait = 0xFFFFFFFE;
         private const int ErrorInvalidHandle = 6;
         private const int ErrorNotSupported = 50;
-        //◆ Failed with this Win32Error is this host's own failure: a native call failed and no error code
-        //◆  is established for it, so no OS cause is claimed. Zero is never an observed Win32 failure code.
+        //◆ Invariant:    Failed with this Win32Error is this host's own failure: a native call failed and no error code
+        //◆               is established for it, so no OS cause is claimed. Zero is never an observed Win32 failure
+        //◆               code.
         private const int NoEstablishedCode = 0;
         private const int ErrorInvalidParameter = 87;
         private const int ErrorMoreData = 234;
-        //◆ StdioInheritance.Disabled, for Create and CreateContained alike: bInheritHandles is false and
-        //◆  STARTF_USESTDHANDLES is set with all three standard handles null, so the created process receives no
-        //◆  standard handle of this process. The creation flags, and so the child's console attachment and its
-        //◆  containment, are unchanged by it.
-        //◇ Without the flag Windows hands a console child this process's standard handles whatever bInheritHandles
-        //◇  says.
+        //◆ Invariant:    StdioInheritance.Disabled, for Create and CreateContained alike: bInheritHandles is false and
+        //◆               STARTF_USESTDHANDLES is set with all three standard handles null, so the created process
+        //◆               receives no standard handle of this process. The creation flags, and so the child's console
+        //◆               attachment and its containment, are unchanged by it.
+        //◇ Reason:
+        //◇   Choice:     Set the startup-info standard handles flag even when handle inheritance is disabled.
+        //◇   Because:    Without it, Windows gives a console child the parent’s standard handles even when
+        //◇               bInheritHandles is false.
         private const int UseStdHandles = 0x00000100;
         private const uint ExtendedStartupInfoPresent = 0x00080000;
         private const uint KillOnJobClose = 0x00002000;
@@ -55,7 +61,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         private const int JobBasicProcessIdList = 3;
         private const int JobExtendedLimits = 9;
         private const int ProcThreadAttributeJobList = 0x0002000D;
-        //◆ The pause between two accounting readings while TerminateContainment awaits emptiness.
+        //◆ Scope:        The pause between two accounting readings while TerminateContainment awaits emptiness.
         private static readonly TimeSpan EmptinessPoll = TimeSpan.FromMilliseconds(10);
         private const int KeptFilled = 1;
         private const int KeptVacant = 2;
@@ -116,7 +122,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
             finally
             {
-                //◆ The transfer: no allocation, no call but IntPtr's inequality and Volatile.Write.
+                //◆ Invariant:    The transfer: no allocation, no call but IntPtr's inequality and Volatile.Write.
                 if (issued == null && (handle != null || created.hProcess != IntPtr.Zero))
                 {
                     keeper.Handle = handle;
@@ -127,20 +133,23 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
         }
 
-        //◆ The fault course of a created process that was never issued (an allocation failure between its
-        //◆  creation and its answer) leaves its exact handle (the wrapper, else the raw handle) in this host's kept
-        //◆  list, unclaimed, neither killed nor closed, since only the caller's course knows whether it was an owned or
-        //◆  an independent creation; SettleUnissued is its only exit. KeepUnissued places a process exactly there,
-        //◆  through the same Reserve and fill as that fault course.
-        //◇ KeepUnissued is internal rather than private only so the unit's own test can place a real process on this
-        //◇  course (the allocation fault itself is not forced).
+        //◆ Invariant:    The fault course of a created process that was never issued (an allocation failure between its
+        //◆               creation and its answer) leaves its exact handle (the wrapper, else the raw handle) in this
+        //◆               host's kept list, unclaimed, neither killed nor closed, since only the caller's course knows
+        //◆               whether it was an owned or an independent creation; SettleUnissued is its only exit.
+        //◆               KeepUnissued places a process exactly there, through the same Reserve and fill as that fault
+        //◆               course.
+        //◇ Reason:
+        //◇   Choice:     Keep KeepUnissued internal.
+        //◇   Because:    The owning unit test can place a real process on the exact fault path without forcing an
+        //◇               allocation failure.
         internal void KeepUnissued(SafeWaitHandle handle, IntPtr rawProcess)
         {
             KeepUnissued(handle, rawProcess, null);
         }
 
-        //◆ The same for a contained root: job is the root's Job, kept with it and closed only by the
-        //◆  settlement that read it empty after the root's observed exit, never by Release.
+        //◆ Invariant:    The same for a contained root: job is the root's Job, kept with it and closed only by the
+        //◆               settlement that read it empty after the root's observed exit, never by Release.
         internal void KeepUnissued(SafeWaitHandle handle, IntPtr rawProcess, SafeWaitHandle job)
         {
             KeptProcess keeper = Reserve();
@@ -155,9 +164,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             Volatile.Write(ref keeper.State, KeptFilled);
         }
 
-        //◆ The keeper registered before a creation effect: allocated and added to the kept list under its
-        //◆  lock (vacated records purged first), so the fault course needs neither. A failure here is thrown before
-        //◆  any effect.
+        //◆ Invariant:    The keeper registered before a creation effect: allocated and added to the kept list under its
+        //◆               lock (vacated records purged first), so the fault course needs neither. A failure here is
+        //◆               thrown before any effect.
         private KeptProcess Reserve()
         {
             var keeper = new KeptProcess();
@@ -169,7 +178,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return keeper;
         }
 
-        //◆ Under the list's lock: removes every vacated record, allocating nothing.
+        //◆ Duty:
+        //◆   Actor:      The native process host
+        //◆   Do:         Under the list's lock: removes every vacated record, allocating nothing.
         private void Purge()
         {
             for (int at = _kept.Count - 1; at >= 0; at--)
@@ -209,11 +220,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return new UnissuedSettlement(still == 0 ? UnissuedStatus.Settled : UnissuedStatus.Owed, still);
         }
 
-        //◆ A kept uncontained process ends as KilledAndExited. A kept contained root ends only when its
-        //◆  Job, terminated, was read empty within the cut (TerminateContainment) and then, behind its own check, a
-        //◆  wait on the root's kept handle for the cut's remaining time observed it signalled (a Job read empty can
-        //◆  precede its root's signal, and a kill of a dying root is refused, so no instant poll decides it); anything
-        //◆  less keeps both.
+        //◆ Invariant:    A kept uncontained process ends as KilledAndExited. A kept contained root ends only when its
+        //◆               Job, terminated, was read empty within the cut (TerminateContainment) and then, behind its own
+        //◆               check, a wait on the root's kept handle for the cut's remaining time observed it signalled (a
+        //◆               Job read empty can precede its root's signal, and a kill of a dying root is refused, so no
+        //◆               instant poll decides it); anything less keeps both.
         private bool KeptEnded(KeptProcess process, MonotonicCut cut, CancellationToken cancellation)
         {
             if (process.Job == null) return KilledAndExited(process.Handle, process.Raw, cut, cancellation);
@@ -222,10 +233,12 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return Signalled(process.Handle, process.Raw, cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp)), cancellation);
         }
 
-        //◆ One kill through the kept handle, then (behind its own check) one wait for the exit: for the
-        //◆  cut's remaining time when the kill was accepted, an instant poll when it was refused (the process may have
-        //◆  ended by itself). True only when the process object was observed signalled; nothing is submitted once the
-        //◆  cut or the token ended.
+        //◆ Duty:
+        //◆   Actor:      The native process host
+        //◆   Do:         One kill through the kept handle, then (behind its own check) one wait for the exit: for the
+        //◆               cut's remaining time when the kill was accepted, an instant poll when it was refused (the
+        //◆               process may have ended by itself). True only when the process object was observed signalled;
+        //◆               nothing is submitted once the cut or the token ended.
         private bool KilledAndExited(SafeWaitHandle handle, IntPtr rawProcess, MonotonicCut cut, CancellationToken cancellation)
         {
             if (Ended(cut, cancellation) != CutEnd.None) return false;
@@ -235,8 +248,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return Signalled(handle, rawProcess, remaining, cancellation);
         }
 
-        //◆ One wait on the kept handle (the wrapper, else the raw handle) for at most remaining; true only
-        //◆  when the process object was observed signalled.
+        //◆ Duty:
+        //◆   Actor:      The native process host
+        //◆   Do:         One wait on the kept handle (the wrapper, else the raw handle) for at most remaining; true
+        //◆               only when the process object was observed signalled.
         private static bool Signalled(SafeWaitHandle handle, IntPtr rawProcess, TimeSpan remaining, CancellationToken cancellation)
         {
             if (handle != null) return WaitForExit(handle, remaining, cancellation) == WaitObject0;
@@ -244,8 +259,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return WaitForRawObject(rawProcess, milliseconds >= LongestWait ? LongestWait : (uint)milliseconds) == WaitObject0;
         }
 
-        //◆ Removes a kept process from the list, then closes its one handle and, for a contained root, its
-        //◆  Job (closes that cannot throw).
+        //◆ Duty:
+        //◆   Actor:      The native process host
+        //◆   Do:         Removes a kept process from the list, then closes its one handle and, for a contained root,
+        //◆               its Job (closes that cannot throw).
         private void Drop(KeptProcess process)
         {
             lock (_keptGate)
@@ -264,11 +281,12 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 
         private enum KeptClaim { Unclaimed, Released, Stopping }
 
-        //◆ A keeper record: registered empty (the default zero State) before a creation effect, then either filled
-        //◆  (KeptFilled) with the created process this host could not issue (its only handle, the wrapper or, when none
-        //◆  could be made, the raw handle; its Job when it is a contained root, else null) or vacated (KeptVacant).
-        //◆  Fields, not properties, so the fault course fills it with plain stores; State is written last with
-        //◆  Volatile.Write and read with Volatile.Read. Claim is the course that claimed a filled record, if any.
+        //◆ Invariant:    A keeper record: registered empty (the default zero State) before a creation effect, then
+        //◆               either filled (KeptFilled) with the created process this host could not issue (its only
+        //◆               handle, the wrapper or, when none could be made, the raw handle; its Job when it is a
+        //◆               contained root, else null) or vacated (KeptVacant). Fields, not properties, so the fault
+        //◆               course fills it with plain stores; State is written last with Volatile.Write and read with
+        //◆               Volatile.Read. Claim is the course that claimed a filled record, if any.
         private sealed class KeptProcess
         {
             internal SafeWaitHandle Handle;
@@ -278,13 +296,15 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             internal KeptClaim Claim;
         }
 
-        //◆ SYNCHRONIZE for the exit poll and wait, PROCESS_QUERY_LIMITED_INFORMATION for the start time and
-        //◆  exit code, PROCESS_TERMINATE for Kill through the retained handle (IProcessHost.Pin's control rights);
-        //◆  nothing else, never inheritable.
-        //◆ A lapse or withdrawal found by the check before the start-time read also answers Expired or
-        //◆  Cancelled, after the opened handle is closed. The opened handle has one temporary owner here until the
-        //◆  answer carrying it is issued: a fault before that (an allocation failure) closes it, the raw handle
-        //◆  itself when no wrapper exists, and never terminates the target.
+        //◆ Duty:
+        //◆   Actor:      The native process host
+        //◆   Do:         SYNCHRONIZE for the exit poll and wait, PROCESS_QUERY_LIMITED_INFORMATION for the start time
+        //◆               and exit code, PROCESS_TERMINATE for Kill through the retained handle (IProcessHost.Pin's
+        //◆               control rights); nothing else, never inheritable. A lapse or withdrawal found by the check
+        //◆               before the start-time read also answers Expired or Cancelled, after the opened handle is
+        //◆               closed. The opened handle has one temporary owner here until the answer carrying it is issued:
+        //◆               a fault before that (an allocation failure) closes it, the raw handle itself when no wrapper
+        //◆               exists, and never terminates the target.
         public NativePin Pin(int pid, MonotonicCut cut, CancellationToken cancellation)
         {
             CutEnd end = Ended(cut, cancellation);
@@ -339,7 +359,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return end != CutEnd.None ? Stopped(end) : Outcome(NativeExitStatus.StillRunning, 0);
         }
 
-        //◆ Zero timeout: an instant poll of the process object's signalled state, never a wait.
+        //◆ Invariant:    Zero timeout: an instant poll of the process object's signalled state, never a wait.
         public NativeExitOutcome ObserveExit(PinnedProcess process, MonotonicCut cut, CancellationToken cancellation)
         {
             return Observe(process, cut, cancellation);
@@ -356,7 +376,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return already.Status == NativeExitStatus.StillRunning ? Outcome(NativeExitStatus.Failed, refused) : already;
         }
 
-        //◆ Checks: the wait, then the exit-code read after an observed signal.
+        //◆ Duty:
+        //◆   Actor:      The native process host
+        //◆   Do:         Checks: the wait, then the exit-code read after an observed signal.
         public NativeExitOutcome AwaitExit(PinnedProcess process, MonotonicCut cut, CancellationToken cancellation)
         {
             CutEnd end = Ended(cut, cancellation);
@@ -374,7 +396,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             process.Handle.Dispose();
         }
 
-        //◆ The current-process pseudo handle needs no close and issues nothing owed to Release.
+        //◆ Invariant:    The current-process pseudo handle needs no close and issues nothing owed to Release.
         public NativeSelf ObserveSelf()
         {
             int pid = GetCurrentProcessId();
@@ -383,16 +405,19 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return new NativeSelf(NativeSelfStatus.Observed, pid, StartTimeFrom(creation), 0);
         }
 
-        //◆ The Job is created unnamed with default security (a non-inheritable handle), gets kill-on-close
-        //◆  and no breakaway limit before any process exists, and reaches CreateProcess only as its Job-list attribute
-        //◆  (PROC_THREAD_ATTRIBUTE_JOB_LIST, Windows 10 / Server 2016 or later). Until both capabilities are issued
-        //◆  the Job is this call's own temporary: every course that created no root closes it.
-        //◆ A fault after the root was created (an allocation failure before both capabilities were issued)
-        //◆  fills the keeper registered before the effect with the root's exact handle (the wrapper, else the raw
-        //◆  handle) and its Job, unclaimed, neither killed nor closed here, so no handle is left to a finalizer and no
-        //◆  root's end goes unobserved; the fault is then thrown. created is written by CreateProcessInJob itself (a
-        //◆  blittable out struct, pinned, not copied back), so the root's raw handle is in this frame even when
-        //◆  StartInJob's later frees fail.
+        //◆ Duty:
+        //◆   Actor:      The native process host
+        //◆   Do:         The Job is created unnamed with default security (a non-inheritable handle), gets
+        //◆               kill-on-close and no breakaway limit before any process exists, and reaches CreateProcess only
+        //◆               as its Job-list attribute (PROC_THREAD_ATTRIBUTE_JOB_LIST, Windows 10 / Server 2016 or later).
+        //◆               Until both capabilities are issued the Job is this call's own temporary: every course that
+        //◆               created no root closes it. A fault after the root was created (an allocation failure before
+        //◆               both capabilities were issued) fills the keeper registered before the effect with the root's
+        //◆               exact handle (the wrapper, else the raw handle) and its Job, unclaimed, neither killed nor
+        //◆               closed here, so no handle is left to a finalizer and no root's end goes unobserved; the fault
+        //◆               is then thrown. created is written by CreateProcessInJob itself (a blittable out struct,
+        //◆               pinned, not copied back), so the root's raw handle is in this frame even when StartInJob's
+        //◆               later frees fail.
         public NativeContainedLaunch CreateContained(NativeLaunchSpec spec, MonotonicCut cut, CancellationToken cancellation)
         {
             NativeContainedLaunch stopped = ContainedNotSubmitted(Ended(cut, cancellation));
@@ -439,7 +464,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
             finally
             {
-                //◆ The transfer: no allocation, no call but IntPtr's inequality and Volatile.Write.
+                //◆ Invariant:    The transfer: no allocation, no call but IntPtr's inequality and Volatile.Write.
                 if (issued == null && (process != null || created.hProcess != IntPtr.Zero))
                 {
                     keeper.Handle = process;
@@ -455,8 +480,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
         }
 
-        //◆ A listed pid equal to an open held pin's pid is that same process, since the held handle keeps
-        //◆  its pid from reuse; a held pin is never opened again, re-pinned or released here.
+        //◆ Invariant:    A listed pid equal to an open held pin's pid is that same process, since the held handle keeps
+        //◆               its pid from reuse; a held pin is never opened again, re-pinned or released here.
         public NativeMembership ObserveMembers(ContainmentJob containment, ImmutableArray<PinnedProcess> held, MonotonicCut cut, CancellationToken cancellation)
         {
             CutEnd end = Ended(cut, cancellation);
@@ -526,10 +551,13 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
         }
 
-        //◆ Readings are taken only after TerminateJobObject succeeded; a refused termination answers
-        //◆  Failed with its error and takes no reading. Every answer after a native call is classified after that call
-        //◆  returned, elapsed first: a reading of no active process that returned after the cut lapsed or the caller
-        //◆  withdrew answers the stop, keeping that real reading as Last, never Empty.
+        //◆ Duty:
+        //◆   Actor:      The native process host
+        //◆   Do:         Readings are taken only after TerminateJobObject succeeded; a refused termination answers
+        //◆               Failed with its error and takes no reading. Every answer after a native call is classified
+        //◆               after that call returned, elapsed first: a reading of no active process that returned after
+        //◆               the cut lapsed or the caller withdrew answers the stop, keeping that real reading as Last,
+        //◆               never Empty.
         public NativeContainmentEnd TerminateContainment(ContainmentJob containment, MonotonicCut cut, CancellationToken cancellation)
         {
             CutEnd end = Ended(cut, cancellation);
@@ -566,11 +594,13 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             containment.Handle.Dispose();
         }
 
-        //◆ The Job-list attribute is formatted in this process's memory, holding the Job handle referenced
-        //◆  until CreateProcess returned. After that setup, and immediately before CreateProcess, the caller's original
-        //◆  cut and token are checked again (elapsed first); when either has ended, nothing is created, the stop is
-        //◆  returned in beforeCreation and the setup is freed. No standard handle is given, as for Create
-        //◆  (UseStdHandles).
+        //◆ Duty:
+        //◆   Actor:      The native process host
+        //◆   Do:         The Job-list attribute is formatted in this process's memory, holding the Job handle
+        //◆               referenced until CreateProcess returned. After that setup, and immediately before
+        //◆               CreateProcess, the caller's original cut and token are checked again (elapsed first); when
+        //◆               either has ended, nothing is created, the stop is returned in beforeCreation and the setup is
+        //◆               freed. No standard handle is given, as for Create (UseStdHandles).
         private bool StartInJob(SafeWaitHandle job, string image, StringBuilder commandLine, string environment, MonotonicCut cut, CancellationToken cancellation, out ProcessInformation created, out int error, out CutEnd beforeCreation)
         {
             created = default(ProcessInformation);
@@ -625,10 +655,13 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 
         private enum MemberRead { Pinned, Gone, Outside, Unestablished, Stopped }
 
-        //◆ One listed pid: open with Pin's control rights, confirm membership of this Job through that
-        //◆  handle, then read the start time through it; each step behind its own check. ERROR_INVALID_PARAMETER from
-        //◆  the open means no process has that pid now (Gone). Anything not pinned is closed here, the raw handle too
-        //◆  when its wrapper cannot be made; a pin returned is owed by the caller from that return.
+        //◆ Duty:
+        //◆   Actor:      The native process host
+        //◆   Do:         One listed pid: open with Pin's control rights, confirm membership of this Job through that
+        //◆               handle, then read the start time through it; each step behind its own check.
+        //◆               ERROR_INVALID_PARAMETER from the open means no process has that pid now (Gone). Anything not
+        //◆               pinned is closed here, the raw handle too when its wrapper cannot be made; a pin returned is
+        //◆               owed by the caller from that return.
         private MemberRead PinMember(SafeWaitHandle job, int pid, MonotonicCut cut, CancellationToken cancellation, out PinnedProcess pin)
         {
             pin = null;
@@ -679,7 +712,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return false;
         }
 
-        //◆ Null with the Win32 error when the reading is refused.
+        //◆ Invariant:    Null with the Win32 error when the reading is refused.
         private static JobAccounting Accounting(SafeWaitHandle job, out int error)
         {
             var accounting = new BasicAccountingInformation();
@@ -692,12 +725,15 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return new JobAccounting(unchecked((int)accounting.TotalProcesses), unchecked((int)accounting.ActiveProcesses));
         }
 
-        //◆ One complete listing of the Job's own pids: two counts, then the identifiers. The first query
-        //◆  has room for one identifier (a Job holding only its root); each later one is sized from the assigned count
-        //◆  the previous query reported, at most eight queries. The caller's check admits the first query; each later
-        //◆  query is admitted by its own check of the original cut and token, elapsed first, and a stop there answers
-        //◆  null with the stop in stopped (no partial listing is returned). Null with the Win32 error otherwise
-        //◆  (ERROR_MORE_DATA when the listing never fitted).
+        //◆ Duty:
+        //◆   Actor:      The native process host
+        //◆   Do:         One complete listing of the Job's own pids: two counts, then the identifiers. The first query
+        //◆               has room for one identifier (a Job holding only its root); each later one is sized from the
+        //◆               assigned count the previous query reported, at most eight queries. The caller's check admits
+        //◆               the first query; each later query is admitted by its own check of the original cut and token,
+        //◆               elapsed first, and a stop there answers null with the stop in stopped (no partial listing is
+        //◆               returned). Null with the Win32 error otherwise (ERROR_MORE_DATA when the listing never
+        //◆               fitted).
         private int[] ProcessIds(SafeWaitHandle job, MonotonicCut cut, CancellationToken cancellation, out int error, out CutEnd stopped)
         {
             int capacity = 1;
@@ -742,11 +778,16 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return null;
         }
 
-        //◆ At most the poll interval and never past the cut's remaining time, waking early on the caller's
-        //◆  withdrawal: one wait on a fresh unnamed event nothing signals, never on the Job. The interval is only a
-        //◆  native polling cadence; every decision still reads the cut's own clock. The next reading decides.
-        //◇ The Job's signalled state belongs to its end-of-job time limit and, once set, would turn the pause into a
-        //◇  busy loop.
+        //◆ Duty:
+        //◆   Actor:      The native process host
+        //◆   Do:         At most the poll interval and never past the cut's remaining time, waking early on the
+        //◆               caller's withdrawal: one wait on a fresh unnamed event nothing signals, never on the Job. The
+        //◆               interval is only a native polling cadence; every decision still reads the cut's own clock. The
+        //◆               next reading decides.
+        //◇ Reason:
+        //◇   Choice:     Pause on an idle event.
+        //◇   Because:    The Job’s signalled state belongs to its end-of-job time limit and can turn a pause into a
+        //◇               spin once set.
         private static void Pause(TimeSpan remaining, CancellationToken cancellation)
         {
             using (var idle = new ManualResetEvent(false)) WaitForExit(idle.SafeWaitHandle, remaining < EmptinessPoll ? remaining : EmptinessPoll, cancellation);
@@ -778,7 +819,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return end == CutEnd.Expired ? ContainmentEndStatus.Expired : ContainmentEndStatus.Cancelled;
         }
 
-        //◆ An answer of a round that did not run to its end: coverage Unknown.
+        //◆ Invariant:    An answer of a round that did not run to its end: coverage Unknown.
         private NativeMembership Membership(NativeMembershipStatus status, ImmutableArray<PinnedProcess> pinned, int listed, int held, int gone, int outside, int unestablished, JobAccounting before, JobAccounting after, int error)
         {
             return new NativeMembership(status, pinned, listed, held, gone, outside, unestablished, before, after, MembershipCoverage.Unknown, error, _time.GetUtcNow());
@@ -804,8 +845,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return Outcome(NativeExitStatus.Exited, unchecked((int)code));
         }
 
-        //◆ One wait on the process object (or, for Pause, its idle event) and, when the token can be
-        //◆  cancelled, its wait handle; both are referenced for the wait's duration so neither closes under it.
+        //◆ Duty:
+        //◆   Actor:      The native process host
+        //◆   Do:         One wait on the process object (or, for Pause, its idle event) and, when the token can be
+        //◆               cancelled, its wait handle; both are referenced for the wait's duration so neither closes
+        //◆               under it.
         private static uint WaitForExit(SafeWaitHandle process, TimeSpan remaining, CancellationToken cancellation)
         {
             double milliseconds = Math.Ceiling(remaining.TotalMilliseconds);
@@ -864,9 +908,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return new DateTimeOffset(DateTime.FromFileTimeUtc(creation), TimeSpan.Zero);
         }
 
-        //◆ The image is argument zero, always quoted (a path holds no quote). Each argument is quoted so
-        //◆  that CommandLineToArgvW and the C runtime read it back exactly; null when an argument is null or holds a
-        //◆  NUL.
+        //◆ Invariant:    The image is argument zero, always quoted (a path holds no quote). Each argument is quoted so
+        //◆               that CommandLineToArgvW and the C runtime read it back exactly; null when an argument is null
+        //◆               or holds a NUL.
         private static StringBuilder CommandLine(string image, ImmutableArray<string> arguments)
         {
             if (image.IndexOf('"') >= 0 || image.IndexOf('\0') >= 0) return null;
@@ -910,8 +954,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             line.Append('"');
         }
 
-        //◆ The port's environment rule, pure: a default array, a missing or malformed entry, or two names
-        //◆  equal ignoring case are invalid. An empty array means the parent's environment unchanged, with no read.
+        //◆ Invariant:    The port's environment rule, pure: a default array, a missing or malformed entry, or two names
+        //◆               equal ignoring case are invalid. An empty array means the parent's environment unchanged, with
+        //◆               no read.
         private static bool ValidEnvironment(ImmutableArray<EnvironmentEntry> entries)
         {
             if (entries.IsDefault) return false;
@@ -924,11 +969,15 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return true;
         }
 
-        //◆ One native read of this process's raw environment block, every entry included, hidden ones too
-        //◆  (names starting with '=', such as the per-drive =X: directories, which the managed API omits). Null when
-        //◆  the read fails: a failure of unknown cause; no last error is read.
-        //◇ GetEnvironmentStringsW promises no last-error value, and on .NET Framework a prior call's last error can
-        //◇  still be in place.
+        //◆ Duty:
+        //◆   Actor:      The native process host
+        //◆   Do:         One native read of this process's raw environment block, every entry included, hidden ones too
+        //◆               (names starting with '=', such as the per-drive =X: directories, which the managed API omits).
+        //◆               Null when the read fails: a failure of unknown cause; no last error is read.
+        //◇ Reason:
+        //◇   Choice:     Report unknown cause when GetEnvironmentStringsW is refused.
+        //◇   Because:    The operation promises no last-error value, and on .NET Framework a previous call’s error can
+        //◇               remain.
         private static List<KeyValuePair<string, string>> ReadEnvironment()
         {
             IntPtr block = GetEnvironmentStrings();
@@ -950,8 +999,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return entries;
         }
 
-        //◆ The inherited entries with the explicit ones added or replacing by case-insensitive name, sorted
-        //◆  by name without regard to case, each NAME=value and NUL-terminated, the block ending in one more NUL.
+        //◆ Invariant:    The inherited entries with the explicit ones added or replacing by case-insensitive name,
+        //◆               sorted by name without regard to case, each NAME=value and NUL-terminated, the block ending in
+        //◆               one more NUL.
         private static string Overlaid(List<KeyValuePair<string, string>> inherited, ImmutableArray<EnvironmentEntry> entries)
         {
             var merged = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -1026,7 +1076,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         [DllImport("kernel32.dll", EntryPoint = "CreateProcessW", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern bool CreateProcessInJob(string applicationName, StringBuilder commandLine, IntPtr processAttributes, IntPtr threadAttributes, bool inheritHandles, uint creationFlags, IntPtr environment, string currentDirectory, ref StartupInfoEx startupInfo, out ProcessInformation processInformation);
 
-        //◆ The name argument is always null: the Job is never named, so no other process can open it.
+        //◆ Invariant:    The name argument is always null: the Job is never named, so no other process can open it.
         [DllImport("kernel32.dll", EntryPoint = "CreateJobObjectW", SetLastError = true)]
         private static extern SafeWaitHandle CreateJobObject(IntPtr securityAttributes, IntPtr name);
 
