@@ -25,6 +25,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private readonly object _custody = new object();
         private long _receipt = 500000000L;
         private int _holdAt = -1;
+        private bool _holdNextClockRead;
 
         internal OwnedMembers Members { get; set; }
         internal bool MembersFail { get; set; }
@@ -46,6 +47,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         //◆   From:       A successful rendezvous wait.
         //◆   Warrants:   The measurement has reached its port and can be held while the case acts.
         internal bool WaitUntilReading(TimeSpan bound) { return _reached.Wait(bound); }
+
+        internal void HoldNextClockRead() { lock (_custody) { _holdNextClockRead = true; } }
 
         internal void ReleaseReading() { _released.Set(); }
 
@@ -95,11 +98,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 }
                 else answer = _answers[_requests.Count - 1];
             }
-            if (hold)
-            {
-                _reached.Set();
-                if (!_released.Wait(TimeSpan.FromSeconds(30))) HeldReadingExpired = true;
-            }
+            if (hold) WaitForReadingRelease();
             return answer;
         }
 
@@ -113,12 +112,24 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         //◆               counter and is foreign to the injected series clock.
         public ClockReading ReadClock()
         {
+            bool hold;
+            ClockReading reading;
             lock (_custody)
             {
                 ClockReads++;
                 _receipt += 1000L;
-                return new ClockReading(_receipt, At(_receipt));
+                reading = new ClockReading(_receipt, At(_receipt));
+                hold = _holdNextClockRead;
+                _holdNextClockRead = false;
             }
+            if (hold) WaitForReadingRelease();
+            return reading;
+        }
+
+        private void WaitForReadingRelease()
+        {
+            _reached.Set();
+            if (!_released.Wait(TimeSpan.FromSeconds(30))) HeldReadingExpired = true;
         }
     }
 }
