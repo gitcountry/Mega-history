@@ -9,11 +9,15 @@ using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using System.Threading;
+using System.Threading.Tasks;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecution.Settles_ExecutionObligations;
+using Mega.Tests.TestFacilities.Controls_FileOplocks;
 using Xunit;
 
 namespace Mega.Tests.ProductGoals
@@ -396,6 +400,85 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
                 Assert.Equal(0, run.Launch.ExitCode);
             });
+        }
+
+        //◆ Scope:
+        //◆   Covers:     First and last page reads across two matching censuses, then normal worker exit at zero idle.
+        //◆   Excludes:   An elapsed-time threshold and recovery of an activated execution.
+        [Fact]
+        public void SharedWorker_CompletesASecondMatchingCensusBeforeExit_WhenIdleBoundIsZero()
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                var root = new StorageRoot(command.DataRoot);
+                string firstPath = CensusCommands(root, "mega-census-a");
+                string lastPath = CensusCommands(root, "mega-census-z");
+                for (int folder = 0; folder < 63; folder++)
+                    Directory.CreateDirectory(Path.Combine(command.DataRoot, "mega-census-m" + folder));
+
+                FileOpenOplock first = null;
+                FileOpenOplock last = null;
+                Task<CommandRun> worker = null;
+                try
+                {
+                    first = FileOpenOplock.Open(firstPath);
+                    last = FileOpenOplock.Open(lastPath);
+                    worker = Task.Factory.StartNew(() => command.Run(command.CompleteEnvironment(), 60000,
+                        "--mega-shared-worker", command.DataRoot, "mega-census-absent", "a1", "0"),
+                        TaskCreationOptions.LongRunning);
+                    for (int census = 1; census <= 2; census++)
+                    {
+                        Assert.True(CensusOpenPrecedesExit(first, worker), "worker exited before first page of census " + census);
+                        if (census > 1) last = FileOpenOplock.Open(lastPath);
+                        first.Close();
+                        Assert.True(CensusOpenPrecedesExit(last, worker), "worker exited before last page of census " + census);
+                        first = FileOpenOplock.Open(firstPath);
+                        last.Close();
+                    }
+                    Assert.False(CensusOpenPrecedesExit(first, worker), "worker began an unnecessary third census");
+                }
+                finally
+                {
+                    first?.Close();
+                    last?.Close();
+                    if (worker != null)
+                    {
+                        CommandRun ended = worker.GetAwaiter().GetResult();
+                        Assert.True(ended.Launch.CleanupConfirmed && ended.Launch.LiveMembers == 0, ended.Describe());
+                    }
+                }
+            });
+        }
+
+        private static string CensusCommands(StorageRoot root, string executionId)
+        {
+            var time = TimeProvider.System;
+            var cut = new MonotonicCut(time.GetTimestamp(), TimeSpan.FromSeconds(10));
+            var binding = new ExecutionBinding(root, executionId, "census-activation");
+            ExecutionFactsOffer facts = ExecutionFactsBox.Create(time, 1048576L);
+            RecordOpenAnswer opened = facts.Control.Open(binding, RecordOpenPurpose.Live, cut, CancellationToken.None);
+            RecordCloseAnswer closed = facts.Control.Close(cut, CancellationToken.None);
+            Assert.Equal(RecordOpenStatus.Opened, opened.Status);
+            Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
+            Assert.Null(opened.Activation);
+            string path = Assert.Single(Directory.GetFiles(Path.Combine(root.Identity, executionId)));
+            Assert.Equal(opened.Commands.End, new FileInfo(path).Length);
+            return path;
+        }
+
+        private static bool CensusOpenPrecedesExit(FileOpenOplock marker, Task<CommandRun> worker)
+        {
+            Stopwatch watchdog = Stopwatch.StartNew();
+            while (watchdog.Elapsed < TimeSpan.FromSeconds(10))
+            {
+                if (marker.WaitBreak(TimeSpan.FromMilliseconds(20))) return true;
+                if (!worker.IsCompleted) continue;
+                CommandRun ended = worker.GetAwaiter().GetResult();
+                Assert.True(ended.Launch.NormalCompletion && ended.Launch.SingleProcess && ended.Launch.ExitCode == 0,
+                    ended.Describe());
+                return marker.WaitBreak(TimeSpan.Zero);
+            }
+            throw new InvalidOperationException("Neither the census marker nor a clean worker exit was observed.");
         }
 
         //◆ Scope:

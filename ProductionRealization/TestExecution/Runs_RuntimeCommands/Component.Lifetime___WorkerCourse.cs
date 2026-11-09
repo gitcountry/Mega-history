@@ -156,6 +156,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             {
                 _quietSince = new MonotonicCut(_time.GetTimestamp(), _idleBound);
                 _quiet = true;
+                if (_idleBound == TimeSpan.Zero) return false;
             }
             return _quietSince.Lapsed(_time.GetElapsedTime(_quietSince.EntryTimestamp));
         }
