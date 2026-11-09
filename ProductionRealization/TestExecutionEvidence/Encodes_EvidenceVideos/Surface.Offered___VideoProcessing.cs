@@ -1,4 +1,4 @@
-//◆ Encode and verify one ordinary selected frame set without a record or catalog capability.
+//◆ Scope:        Encode and verify one ordinary selected frame set without a record or catalog capability.
 //◆ Best-known arts: interface segregation; exact content binding; owned asynchronous native lifetime.
 //◇ Minimal sufficiency: one actual attempt slot replaces retained-job registries and estimated managed-memory gates.
 using System.Threading;
@@ -7,20 +7,37 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
 {
     public interface IVideoProcessing
     {
-        //◆ Verified certifies the candidate only; Worker must publish no-replace and commit Completed before input
-        //◆ deletion.
-        //◆ Pending follows retired work or retains its exact native tail; definite invalid bytes are Irrecoverable.
-        //◆ One attempt acts at a time. A repeated request naming the exact same execution, activation, job and
-        //◆  attempt resumes that one attempt on its own retained inputs and scratch locator, which no later request
-        //◆  switches; other work is refused while it acts. Resources are decided from a fresh measured machine
-        //◆  observation against this request's own frozen Admission terms, whose absence stays unknown.
+        //◆ Meaning:
+        //◆   From:       Verified from ProcessVideo or VerifyExisting.
+        //◆   Warrants:   A verified candidate.
+        //◆   Excludes:   Publication, durable completion and permission to delete accepted inputs.
+        //◆ Duty:
+        //◆   When:       Before reclaiming accepted inputs.
+        //◆   Actor:      The accepting worker.
+        //◆   Do:         Publish without replacement and commit Completed before deleting accepted inputs.
+        //◆ Meaning:
+        //◆   From:       Pending from processing.
+        //◆   Warrants:   Deferred or unsettled work. Its reason and scratch outcome identify what remains owed.
+        //◆ Meaning:
+        //◆   From:       A definite contradiction in the accepted bytes.
+        //◆   Warrants:   Irrecoverable.
+        //◆ Invariant:    One attempt acts at a time. A matching execution, activation, job and attempt resumes its
+        //◆               retained inputs and scratch locator. Other work waits while the attempt acts.
+        //◆ Precondition: Fresh measured machine observations are judged against this execution's own frozen admission
+        //◆               terms. Absent terms remain unknown.
         VideoProcessingAnswer ProcessVideo(ProcessVideoRequest request, CancellationToken cancellation);
-        //◆ After a crash between no-replace publication and Completed, verify that exact existing output;
-        //◆ do not encode, overwrite, infer a saved digest, or require reclaimed raw input bytes to still exist.
-        //◆ OutputRelativePath is execution-relative. The accepting, publication or recovery caller selects
-        //◆  its own exact accepted job and attempt's candidate; this operation reads the bytes that path names and
-        //◆  authenticates no historical producer, so a same-shaped output of other work is never qualified here.
-        //◆ Neither operation's Verified is a Completed, a publication, or permission to delete an input.
+        //◆ Scope:
+        //◆   Owns:       Verification of already-published output after publication and before a possible Completed
+        //◆               record.
+        //◆   Excludes:   Encoding, overwriting the file, inferring a saved digest and requiring reclaimed inputs.
+        //◆ Duty:
+        //◆   Actor:      The accepting, publication or recovery caller.
+        //◆   Do:         Select the exact accepted job and attempt's published candidate. Reuse its execution-relative
+        //◆               path and frozen byte limit on retry. The offer uses both from the current request.
+        //◆ Meaning:
+        //◆   From:       A verification of the execution-relative path.
+        //◆   Warrants:   The offered verification reads the named bytes and reports the resulting candidate facts.
+        //◆   Excludes:   Historical attribution of same-shaped media to a producer.
         VideoProcessingAnswer VerifyExisting(VideoVerificationRequest request, CancellationToken cancellation);
     }
 }

@@ -1,4 +1,4 @@
-//◆ Owns the fresh source and scratch directories one encoder case addresses, and removes only them.
+//◆ Scope:        Owns the fresh source and scratch directories one encoder case addresses, and removes only them.
 //◆ Best-known arts: per-case filesystem isolation; owner-driven cleanup; absolute process-local paths.
 //◇ Minimal sufficiency: two owned roots and plain file writes; no generic media or fixture platform.
 using System;
@@ -18,14 +18,10 @@ using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    //◆ Under the process TEMP directory with a fresh GUID name, so concurrent cases and runs never share a
-    //◆  path; only this owned directory is ever removed. The names stay short because the encoder refuses a locator
-    //◆  that is not a full path and the owner thread writes real files under them.
-    //◆ `Source` is the storage root a job's execution folder hangs under; `Scratch` is the configured scratch
-    //◆  root. They are siblings, never nested, so a case can tell a source refusal from a scratch refusal.
+    //◆ Invariant:    The case owns one GUID-named process-TEMP tree with source and scratch as sibling roots. Separate
+    //◆               roots distinguish source refusal from scratch refusal. Cleanup stays within the owned tree.
     internal sealed class OwnedEncoderRootsSetup : IDisposable
     {
-        //◆ A real-time bound for owned retirement only, kept separate from any product cut a case drives.
         private static readonly TimeSpan RetirementBound = TimeSpan.FromSeconds(30);
         private readonly List<MediaFoundationEncoder> _owned = new List<MediaFoundationEncoder>(4);
         private readonly List<TimeProvider> _clocks = new List<TimeProvider>(4);
@@ -45,27 +41,21 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             SourceRoot = new StorageRoot(Source);
         }
 
-        //◆ The one directory this case owns; both roots are inside it and nothing above it is ever touched.
         internal string Owned { get; }
         internal string Source { get; }
         internal string Scratch { get; }
         internal StorageRoot SourceRoot { get; }
 
-        //◆ A full path under the owned directory that nothing has created yet, so a case can observe an
-        //◆  actual creation rather than a pre-existing name.
         internal string UncreatedUnderOwned(string stem)
         {
             return System.IO.Path.Combine(Owned, stem + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
         }
 
-        //◆ A full path under the configured scratch root, created only when a case or the subject writes it.
         internal string ScratchLocator(string name)
         {
             return System.IO.Path.Combine(Scratch, name);
         }
 
-        //◆ Writes an actual case-owned file and returns its full path; the directory is created first so the
-        //◆  write itself is never the thing under test.
         internal string WriteOwnedFile(string fullPath, byte[] bytes)
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(fullPath));
@@ -73,17 +63,15 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return fullPath;
         }
 
-        //◆ A full path inside one execution's own folder of the owned source root, which is where this
-        //◆  component resolves an execution-relative published locator and an accepted frame's own name.
         internal string InExecution(string executionId, string relativePath)
         {
             return System.IO.Path.Combine(Source, executionId.ToLowerInvariant(), relativePath);
         }
 
-        //◆ Writes an actual fresh JPEG the case owns and returns its exact bytes, so the case binds the
-        //◆  frame to the bytes it wrote and the encoder decodes a real image rather than a donated specimen.
-        //◆ Two flat quadrants of distinct colour, which is enough for a real encoder to accept and enough
-        //◆  for an independent decode to tell one frame from another without this arrangement asserting anything.
+        //◇ Reason:
+        //◇   Choice:     Write a case-owned JPEG with distinct flat color quadrants.
+        //◇   Because:    Independent decoding can distinguish the frames, and the binding comes from the bytes actually
+        //◇               written.
         internal byte[] WriteOwnedJpeg(string fullPath, int width, int height, Color left, Color right)
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(fullPath));
@@ -108,13 +96,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return File.ReadAllBytes(fullPath);
         }
 
-        //◆ Writes an actual case-owned JPEG whose file is EXACTLY `totalBytes` long and returns those bytes, so
-        //◆  a case can address the frozen capture byte bound itself and the one byte beyond it.
-        //◆ The shortfall is carried by JPEG comment segments placed directly after SOI, each at most the
-        //◆  format's own 65533-byte payload. A decoder skips them, so the file stays a decodable image of the
-        //◆  drawn quadrants rather than an image with trailing bytes a provider may or may not tolerate.
-        //◆ Refuses rather than approximating: the drawn image must already fit, and the shortfall must leave
-        //◆  every segment its own four-byte minimum, so no case is handed a file of the wrong length.
+        //◇ Reason:
+        //◇   Choice:     Fill the exact byte shortfall with legal JPEG comment segments immediately after SOI.
+        //◇   Because:    A decoder skips the comments. Trailing padding depends on provider tolerance. Refuse an
+        //◇               oversized drawing or a shortfall that cannot cover the four-byte segment minimum.
         internal byte[] WriteOwnedJpegOfExactly(string fullPath, int totalBytes, int width, int height,
             Color left, Color right)
         {
@@ -147,8 +132,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return padded;
         }
 
-        //◆ The case's own independent length and lowercase SHA-256 of actual bytes, computed here and never
-        //◆  taken from the subject, so a returned binding is compared with a separately established fact.
+        //◆ Invariant:    Compute exact length and lowercase SHA-256 independently from the case's actual bytes.
         internal static string Digest(byte[] bytes)
         {
             using (var sha = SHA256.Create())
@@ -160,7 +144,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ A determinate answer about one exact name: present as a file, present as a directory, or absent.
         internal static bool FilePresent(string fullPath)
         {
             return File.Exists(fullPath);
@@ -171,12 +154,13 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return Directory.Exists(fullPath);
         }
 
-        //◆ Hands out an encoder this arrangement then OWNS, so its native owner thread is ended on every
-        //◆  path out of the case, an assertion failure included. Deleting a directory is not a thread join.
-        //◆ A case that lets this encoder start its owner thread must give it a real-time provider: the
-        //◆  retirement below is bounded by a cut stamped on this very provider, and a manual clock that nothing
-        //◆  advances would leave that bound unreachable. A case that only drives refusals may pass its manual
-        //◆  clock, because such an owner never starts a thread and retires without waiting at all.
+        //◆ Precondition:
+        //◆   Requires:   A real-time provider when the case starts the native thread. A manual clock is sufficient for
+        //◆               pre-native refusals.
+        //◆   By:         The case.
+        //◇ Reason:
+        //◇   Choice:     Use the encoder's own clock for its cleanup cut.
+        //◇   Because:    An unadvanced manual clock cannot bound a join of a started owner.
         internal MediaFoundationEncoder OwnedEncoder(TimeProvider time, IJpegFramingRules jpeg, string scratchRoot = null)
         {
             var encoder = new MediaFoundationEncoder(SourceRoot, scratchRoot ?? Scratch, jpeg, time);
@@ -185,9 +169,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return encoder;
         }
 
-        //◆ Hands out an independent Media Foundation decoder this arrangement then OWNS, so its own platform
-        //◆  startup, reader and media types are released on every path out of the case and every result of that
-        //◆  release is observed. An oracle's own native resources are native custody like any other.
+        //◆ Invariant:    The arrangement owns independent decoders and observes their release and platform shutdown on
+        //◆               every path.
         internal IndependentNv12Decoder OwnedDecoder()
         {
             var decoder = new IndependentNv12Decoder();
@@ -195,23 +178,21 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return decoder;
         }
 
-        //◆ Registers a thread this case started, so cleanup actually observes its end. The case must have
-        //◆  stopped it before settling; this only joins and reports. A thread that does not join is RECORDED and
-        //◆  stays registered, because a background flag is not retirement and an unjoined thread is live custody.
+        //◆ Duty:
+        //◆   Actor:      The case.
+        //◆   Do:         Stop each registered thread before settling. The arrangement joins it or reports it still
+        //◆               registered as live custody.
         internal void OwnedThread(Thread thread, string what)
         {
             _threads.Add(thread);
             _threadNames.Add(what);
         }
 
-        //◆ Attempts to end every owned native thread with its own bounded cut, independently of the product
-        //◆  cut a case was exercising. A retirement that does not answer Retired, or that throws, is RECORDED and
-        //◆  its owner STAYS REGISTERED: unsettled native custody remains observable and is retried by the next
-        //◆  attempt, so nothing is released on the strength of an answer that was never Retired.
-        //◆ Every independent decoder's own releases and platform shutdown are attempted too, and every
-        //◆  registered thread is actually joined within the same bound, so no owned native resource and no owned
-        //◆  thread is left on the strength of an unobserved outcome.
-        //◆ Idempotent, so Settle calls it and Dispose calls it again as the failure-safe net.
+        //◆ Duty:
+        //◆   Actor:      The arrangement.
+        //◆   Do:         Retire each encoder on an independent cleanup cut and join each registered thread. Attempt
+        //◆               every decoder release and shutdown. Keep and report owners with unconfirmed retirement so a
+        //◆               later pass can observe them.
         internal void RetireOwned()
         {
             for (int i = _decoders.Count - 1; i >= 0; i--)
@@ -224,9 +205,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     continue;
                 }
                 for (int f = 0; f < faults.Length; f++) _cleanupFaults.Add(faults[f]);
-                //◆ A decoder that still holds native custody it could not establish as released STAYS
-                //◆  registered, so the owned directory is kept and the unresolved custody keeps reporting
-                //◆  itself. Returning fault text is not the same as having let the resource go.
                 if (_decoders[i].Unsettled())
                     _cleanupFaults.Add("independent decoder " + i + " still holds unresolved native custody");
                 else _decoders.RemoveAt(i);
@@ -260,16 +238,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ The case's own cleanup boundary, called with whatever its body threw, so the primary fault and
-        //◆  the cleanup evidence are reported TOGETHER and neither hides the other:
-        //◆  - retirement is attempted and joined first, because deleting a directory is not a thread join and
-        //◆    never stands in for one;
-        //◆  - the owned directory is removed only once no owner holds unsettled custody. Removing it under a
-        //◆    retained handle would either fail or destroy the evidence, so unsettled custody is reported and
-        //◆    the directory is deliberately kept;
-        //◆  - a primary fault is rethrown with its own stack when cleanup settled, aggregated with the cleanup
-        //◆    evidence when it did not, and cleanup alone is thrown when the body succeeded.
-        //◆ Nothing here turns an unconfirmed custody or a failed removal into a pass.
+        //◆ Duty:
+        //◆   Actor:      The case cleanup boundary.
+        //◆   Do:         Attempt retirement and joins before directory removal. Keep the owned tree while native
+        //◆               custody is unsettled. Rethrow a primary fault with its stack if cleanup settles, aggregate it
+        //◆               with unsettled cleanup otherwise, and report cleanup alone when the case body succeeded.
         internal void Settle(Exception primary)
         {
             _settled = true;
@@ -301,10 +274,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             throw cleanup;
         }
 
-        //◆ The failure-safe net, not the reporting boundary: it attempts retirement again so no owner thread
-        //◆  is left admitted when a case left early, and it keeps the owned directory whenever custody is still
-        //◆  unsettled. It throws only when no case boundary settled at all, because then nothing else would
-        //◆  report the evidence; otherwise Settle has already reported and this must not throw over it.
+        //◆ Duty:
+        //◆   Actor:      Dispose.
+        //◆   Do:         Retry retirement and keep the tree if custody is unresolved. Report failures when Settle never
+        //◆               ran, leaving an already reported primary and cleanup intact.
         public void Dispose()
         {
             RetireOwned();

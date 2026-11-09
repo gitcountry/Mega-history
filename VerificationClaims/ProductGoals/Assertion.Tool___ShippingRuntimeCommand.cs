@@ -1,4 +1,4 @@
-//◆ Checks real test-root ownership and preservation of setup, primary and cleanup failures.
+//◆ Scope:        Checks real test-root ownership and preservation of setup, primary and cleanup failures.
 //◆ Best-known arts: adversarial teardown; exclusive native acquisition.
 //◇ Minimal sufficiency: The arrangement test needs no Mega workflow.
 using System;

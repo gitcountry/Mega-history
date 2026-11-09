@@ -1,4 +1,4 @@
-//◆ Immutable counts from one bounded browser-diagnostic window, never a network-completeness claim.
+//◆ Scope:        Immutable counts from one bounded browser-diagnostic window, never a network-completeness claim.
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
     internal sealed class ConsoleWindowCounts

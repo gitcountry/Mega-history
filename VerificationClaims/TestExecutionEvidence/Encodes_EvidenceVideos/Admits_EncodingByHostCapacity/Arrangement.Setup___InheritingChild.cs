@@ -1,4 +1,4 @@
-//◆ Owns an idle compiled child that inherits every currently inheritable parent handle.
+//◆ Scope:        Owns an idle compiled child that inherits every currently inheritable parent handle.
 //◆ Best-known arts: native positive calibration; exact-process cleanup.
 //◇ Minimal sufficiency: needed to expose inheritance; the explicit-handle-list launcher cannot.
 using System;
@@ -8,9 +8,11 @@ using System.Threading;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHostCapacity
 {
-    //◇ Framework Process.Start inherits all inheritable handles; the explicit-handle-list facility cannot test this
-    //◇ trap.
-    //◆ A known-inheriting control calibrates the probe; 60 s child watchdog and exact-object kill bound cleanup.
+    //◇ Reason:
+    //◇   Choice:     Launch the idle child with Framework Process.Start.
+    //◇   Because:    It inherits every inheritable handle, which the explicit-handle-list launcher cannot probe.
+    //◆ Invariant:    A known inheritable handle calibrates the probe. A 60 s child watchdog and exact-object kill bound
+    //◆               cleanup.
     internal sealed class InheritingChildSetup : IDisposable
     {
         private static readonly TimeSpan Wait = TimeSpan.FromSeconds(30);
@@ -44,7 +46,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_Encodin
 
         internal bool Alive { get { return !_child.HasExited; } }
 
-        //◆ Orders the exit and returns the child's exit code once it ended within the bound.
+        //◆ Meaning:
+        //◆   From:       The exit order completes within the bound.
+        //◆   Warrants:   The child's exit code.
         internal int Exit()
         {
             Order();

@@ -1,4 +1,4 @@
-//◆ Reports this process as runner and launched host, without launching or pinning anything.
+//◆ Scope:        Reports this process as runner and launched host, without launching or pinning anything.
 //◆ Best-known arts: consumer-local identity substitute.
 //◇ Minimal sufficiency: exit release has no pin to release; no process-start claim.
 using System;
@@ -9,9 +9,8 @@ using Mega.TestExecution.Controls_OwnedProcesses;
 
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 {
-    //◆ Launch answers Launched with this process and records the request; ReleaseExited answers NoPin and
-    //◆  Retire answers Retired (nothing is owned). Register, Intervene and ObserveContainedMembers are never reached by
-    //◆  the fixture side and fail the case if they are.
+    //◆ Invariant:    Launch records the request and names this process. ReleaseExited returns NoPin and Retire returns
+    //◆               Retired. An unexpected Register, Intervene or ObserveContainedMembers fails the case.
     internal sealed class OwnProcessHost : IOwnedProcessControl, IOwnedProcessRead
     {
         private readonly ProcessRef _self;

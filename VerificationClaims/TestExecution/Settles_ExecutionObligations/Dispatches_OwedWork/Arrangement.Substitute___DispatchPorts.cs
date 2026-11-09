@@ -1,4 +1,4 @@
-//◆ Scripts the record read, the recovery and the folder/exclusion ports one dispatch pass receives.
+//◆ Scope:        Scripts the record read, the recovery and the folder/exclusion ports one dispatch pass receives.
 //◆ Best-known arts: recording test double; deterministic rendezvous rather than timing.
 //◇ Minimal sufficiency: one scripted answer per execution and one bounded hold; no record, worker or OS model.
 using System;
@@ -13,9 +13,9 @@ using Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork;
 
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
 {
-    //◆ A scripted reader, not a record: it decodes nothing and proves no durable fact. It answers the exact
-    //◆ ActivationRead a case registered for an observed name, so a case can establish a validated binding, a
-    //◆ healthy absence and an untrusted read without writing record bytes.
+    //◆ Scope:
+    //◆   Owns:       Return the exact scripted activation answer for an observed name.
+    //◆   Excludes:   Record decoding and durable facts.
     internal sealed class ScriptedRecordRead : IRecordRead
     {
         private readonly object _gate = new object();
@@ -25,7 +25,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
 
         internal IReadOnlyList<string> Asked { get { lock (_gate) return _asked.ToArray(); } }
 
-        //◆ The validated binding this reader hands back for that name; the folder name itself never becomes one.
         internal void Validates(string observed, ExecutionBinding binding)
         {
             lock (_gate)
@@ -51,8 +50,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             }
         }
 
-        //◆ Unreached by a dispatch pass: verified by inspection of RunDispatch, which reads only
-        //◆ DiscoverActivation, not a claim about timing. A call here would be an accidental new dependency.
         public ActivationRead ReadActivation(StorageRoot readRoot, ExecutionBinding binding, MonotonicCut cut,
             CancellationToken cancellation)
         { throw new NotSupportedException("a dispatch pass reads no activation by binding"); }
@@ -76,12 +73,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             close = null; throw new NotSupportedException("a dispatch pass opens no evidence reader"); }
     }
 
-    //◆ A scripted recovery, not a reconciliation: nothing is opened, recovered or published here, so no case
-    //◆ using it claims actual recovery. It records the exact bindings it was asked for, answers the scripted
-    //◆ answers of that execution in order, and can hold one call open until the case releases it.
+    //◆ Scope:
+    //◆   Owns:       Record exact reconciliation bindings, return the scripted answers in order and hold one call when
+    //◆               requested.
+    //◆   Excludes:   Opening, recovering or publishing a real execution.
     internal sealed class ScriptedRecovery : IRecovery
     {
-        //◆ Every hold ends: a case that fails before releasing cannot leave a dispatch pass blocked for ever.
         private static readonly TimeSpan HoldBound = TimeSpan.FromSeconds(30);
         private readonly ManualResetEventSlim _release = new ManualResetEventSlim(true);
         private readonly ManualResetEventSlim _entered = new ManualResetEventSlim(false);
@@ -103,7 +100,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             }
         }
 
-        //◆ Queued in call order, so one execution can answer Pending once and settle on a later invocation.
         internal void Answers(string executionId, ReconcileStatus status, bool nativeCustodyOwed)
         {
             lock (_gate)
@@ -119,9 +115,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             }
         }
 
-        //◆ An answer that also NAMES its own owed obligation, which is the shape a real reconcile gives an
-        //◆ obligation it cannot advance. The named set is the structural signal a pass classifies on, so a
-        //◆ case establishes it here rather than relying on a status or a reason text alone.
+        //◆ Meaning:
+        //◆   From:       A scripted answer names its owed obligation.
+        //◆   Warrants:   The dispatcher can classify the structural obligation alongside the answer standing. Reason
+        //◆               text alone does not supply it.
         internal void Owes(string executionId, ReconcileStatus status, ReconcilePending owed,
             bool nativeCustodyOwed)
         {
@@ -141,8 +138,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
 
         internal void Hold() { _release.Reset(); }
         internal void Release() { _release.Set(); }
-        //◆ Waits until a reconcile call actually entered this port, so a case never asserts about a pass that
-        //◆ has not reached it; false means it never arrived.
+        //◆ Meaning:
+        //◆   From:       The port-entry wait succeeds.
+        //◆   Warrants:   A reconcile call actually entered the substitute.
         internal bool AwaitEntered() { return _entered.Wait(HoldBound); }
 
         public ReconcileAnswer ReconcileExecution(ReconcileRequest request, CancellationToken cancellation)
@@ -162,8 +160,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             return answer;
         }
 
-        //◆ Unreached by a dispatch pass: verified by inspection of RunDispatch, which asks only for a
-        //◆ reconcile. Retained bindings and recovery retirement belong to the process root, not to this pass.
         public ImmutableArray<ExecutionBinding> ReadRetainedBindings()
         { throw new NotSupportedException("a dispatch pass reads no retained bindings"); }
 
@@ -171,9 +167,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         { throw new NotSupportedException("a dispatch pass never retires recovery"); }
     }
 
-    //◆ Scripts the two own-unit ports a dispatch pass receives, so a case can establish an exact page profile
-    //◆ and an exact exclusion standing. It performs no file operation: the real native exclusion and the real
-    //◆ folder enumeration are proved against real files in this unit's DispatchFiles cases.
+    //◆ Scope:
+    //◆   Owns:       Script the dispatcher's folder page and exclusion answers.
+    //◆   Excludes:   Filesystem work, native exclusion and actual folder enumeration, which the DispatchFiles cases
+    //◆               exercise.
     internal sealed class ScriptedDispatchFiles : IDispatchFolders, IWorkerExclusion
     {
         private readonly object _gate = new object();
@@ -186,11 +183,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
 
         internal WorkerExclusionStanding Run { get; set; }
         internal WorkerExclusionStanding Waiter { get; set; }
-        //◆ The answer this port gives when the dispatcher releases its queued place, so a case can establish a
-        //◆ release that did not end and observe what the pass discloses about it.
         internal ReaderCloseStatus WaiterClose { get; set; }
         internal int Reads { get { lock (_gate) return _cursors.Count; } }
-        //◆ Counted so a case can establish that a pass does not give its Run place back.
         internal int RunCloses { get { lock (_gate) return _runCloses; } }
         internal int WaiterCloses { get { lock (_gate) return _waiterCloses; } }
         internal IReadOnlyList<string> Cursors { get { lock (_gate) return _cursors.ToArray(); } }
@@ -241,12 +235,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         }
     }
 
-    //◆ A neutral clock: GetTimestamp only ever reads its current reading, and the one other thing a case may
-    //◆  do to it is Advance, an explicit jump stated in real elapsed time. It schedules no lapse at any read
-    //◆  ordinal itself, so an incidental extra read anywhere can never move a fault to the wrong step.
-    //◇ Minimal sufficiency: one neutral reading plus one explicit advance; reimplemented locally rather than
-    //◇ referenced from this root's other existing stepping clocks, so this unit imports no other unit's test
-    //◇ fixture just for a clock.
+    //◇ Reason:
+    //◇   Choice:     Use neutral timestamp reads and only an explicit Advance to lapse time.
+    //◇   Because:    Incidental extra reads cannot move the case's intended expiry to a different operation.
     internal sealed class AdvanceableDispatchClock : TimeProvider
     {
         private readonly object _gate = new object();
@@ -256,8 +247,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
 
         public override long GetTimestamp() { lock (_gate) return _now; }
 
-        //◆ Jumps this reading forward by a real amount of elapsed time, named here rather than counted: the
-        //◆  caller states WHEN it means by calling this, never by which numbered read happens to occur.
         internal void Advance(TimeSpan by) { lock (_gate) _now += by.Ticks; }
 
         public override DateTimeOffset GetUtcNow() { return new DateTimeOffset(2026, 11, 6, 0, 0, 0, TimeSpan.Zero); }
@@ -266,14 +255,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         { throw new NotSupportedException("this clock creates no timer"); }
     }
 
-    //◆ A scripted recovery that first asks the SAME cut its request actually carries whether it has genuinely
-    //◆  lapsed against the one clock it was given, and answers Expired only when that real measurement says
-    //◆  so -- never a canned Expired under a cut this clock can still show healthy. Every asked cut is
-    //◆  recorded, so a case can verify the SAME cut WorkDispatch received is what reached this port.
-    //◇ BeforeCutReading is the one narrow hook a case uses to place its own scenario knowledge (which named
-    //◇ execution, if any, is where a real lapse belongs) immediately before this port measures the cut; the
-    //◇ measurement itself and the Expired/Settled answer it produces remain this substitute's own, genuine
-    //◇ and unscripted.
+    //◆ Invariant:    Record the exact request cut and evaluate it against the supplied clock. This substitute answers
+    //◆               Expired only when that cut actually lapses.
+    //◇ Reason:
+    //◇   Choice:     Invoke the before-read hook with the current execution identity.
+    //◇   Because:    The case places expiry by scenario rather than by clock-read ordinal. The substitute still
+    //◇               measures the actual cut.
     internal sealed class CutHonoringRecovery : IRecovery
     {
         private readonly object _gate = new object();
@@ -286,7 +273,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
 
         internal IReadOnlyList<MonotonicCut> Asked { get { lock (_gate) return _asked.ToArray(); } }
 
-        //◆ Invoked with the execution id this call is actually about, before this port reads the clock at all.
         internal Action<string> BeforeCutReading { get; set; }
 
         internal void Answers(string executionId, ReconcileStatus status)
@@ -316,7 +302,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             }
         }
 
-        //◆ Unreached by a dispatch pass, same as ScriptedRecovery above.
         public ImmutableArray<ExecutionBinding> ReadRetainedBindings()
         { throw new NotSupportedException("a dispatch pass reads no retained bindings"); }
 

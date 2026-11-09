@@ -1,4 +1,4 @@
-//◆ Exercises ROOT_JENKINS_COURSE_RULING66: 3 real stock runners, 10 scripts, T10's real HTTP 200-vs-500.
+//◆ Scope:        Exercises ROOT_JENKINS_COURSE_RULING66: 3 real stock runners, 10 scripts, T10's real HTTP 200-vs-500.
 //◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
 //◇ Minimal sufficiency: reuses StockRunnerCase/SlimSteps/JobLaunch and the pinned evidence tool fully.
 using System;
@@ -34,9 +34,11 @@ namespace Mega.Tests.ProductGoals
             internal List<JenkinsCourseRead> Reads;
         }
 
-        //◆ Real10scripts/18invocations/3runners; per-run direct artifacts bind exact repeated test occurrences after
-        //◆ reporting and cleanup. One intended T10 red is distinguished from any process/evidence/cleanup failure
-        //◆ by its exact "COURSE_ASSERTION_FAILURE:" message prefix; every other assertion message never uses it.
+        //◆ Scope:
+        //◆   Owns:       Eighteen occurrences of ten scripts across three real stock runners. The direct artifacts bind
+        //◆               repeated occurrences. A real T10 diagnostic mismatch gets the distinct
+        //◆               COURSE_ASSERTION_FAILURE prefix.
+        //◆   Excludes:   Company workload coverage or treating infrastructure failure as the intended red.
         [Fact]
         public void ThreeStockRunners_ExerciseTheDeclaredLocalCourse_AndRetainExactRunEvidence()
         {
@@ -57,8 +59,9 @@ namespace Mega.Tests.ProductGoals
                 var iteration = new Dictionary<string, int>(StringComparer.Ordinal);
                 var occurrences = new List<ScriptOccurrence>();
 
-                //◇ ROOT_JENKINS_COURSE_RULING66's own declared per-runner order, registered runner by runner:
-                //◇ T02/T05 trade places between runner1/runner2 by stimulus; every other script is fixed.
+                //◇ Assumption:
+                //◇   Source:     ROOT_JENKINS_COURSE_RULING66.
+                //◇   Fact:       T02 and T05 trade between runner1 and runner2. The other declared order is fixed.
                 ScriptOccurrence t01 = Register(occurrences, iteration, BuildT01(steps1, "runner1", runner1.Page));
                 ScriptOccurrence t02 = green ? Register(occurrences, iteration, BuildT02(steps1, "runner1", runner1.Page)) : null;
                 ScriptOccurrence t03 = green ? Register(occurrences, iteration, BuildT03(steps1, "runner1", runner1.Page)) : null;
@@ -87,10 +90,10 @@ namespace Mega.Tests.ProductGoals
                 Task task3 = Task.Run(() => { slim3 = runner3.Run(steps3.ToArray()); done3 = DateTime.UtcNow; });
                 Task.WaitAll(task1, task2, task3);
 
-                //◇ Actual overlap: each later birth precedes an earlier runner's own completion.
-                //◇ RunnerCreatedTicks is already CLR-epoch UTC ticks (Process.StartTime / GetProcessTimes
-                //◇ converted once via FromFileTimeUtc at the producer -- a second FromFileTimeUtc here would
-                //◇ treat that CLR tick count as a raw 1601-epoch FILETIME and misdate it ~1600 years forward.
+                //◇ Reason:
+                //◇   Choice:     Compare each later runner birth with an earlier completion in existing UTC ticks.
+                //◇   Because:    The intervals must genuinely overlap. RunnerCreatedTicks is already CLR-epoch UTC and
+                //◇               must not be converted from FILETIME again.
                 DateTime born1 = new DateTime(slim1.RunnerCreatedTicks, DateTimeKind.Utc);
                 DateTime born2 = new DateTime(slim2.RunnerCreatedTicks, DateTimeKind.Utc);
                 DateTime born3 = new DateTime(slim3.RunnerCreatedTicks, DateTimeKind.Utc);
@@ -101,11 +104,10 @@ namespace Mega.Tests.ProductGoals
                 bool runner3Clean = slim3.Launch.NormalCompletion && slim3.Drained && slim3.RunnerExit == "0";
                 bool allClean = runner1Clean && runner2Clean && runner3Clean;
 
-                //◇ Each occurrence's own real runner id (which trades places by stimulus for T02/T05) selects the
-                //◇ SlimRun it actually ran under; never a fixed runner1/runner2/runner3 assumption here.
-                //◇ Every array below grew by exactly 2 new "Passed: " entries at its front (SetOperationTimeout,
-                //◇ ResetOperationTimeout); the pre-existing EstablishSession row they now flank, and every entry
-                //◇ after it, is unchanged -- never a retrofit of a prior row.
+                //◇ Reason:
+                //◇   Choice:     Select the real runner for each occurrence from its observed ID.
+                //◇   Because:    T02/T05 trade places by stimulus. Startup timeout setting/reset are separate authored
+                //◇               replies.
                 CheckLifecycleAndRows(SlimRunFor(t01, slim1, slim2, slim3), t01, new[] { "Passed: ", "Passed: ", "Passed: ", "Passed: " });
                 CheckLifecycleAndRows(SlimRunFor(t02, slim1, slim2, slim3), t02, new[] { "Passed: ", "Passed: ", "Passed: ", "Passed: ", "Passed: ", "Passed: " });
                 CheckLifecycleAndRows(SlimRunFor(t06, slim1, slim2, slim3), t06, new[] { "Passed: ", "Passed: ", "Passed: ", "Passed: ", "Neutral: ", "Passed: ", "Passed: " });
@@ -126,14 +128,9 @@ namespace Mega.Tests.ProductGoals
                     CheckLifecycleAndRows(SlimRunFor(t05, slim1, slim2, slim3), t05, new[] { "Passed: ", "Passed: ", "Passed: ", "Passed: ", "Passed: " });
                 }
 
-                //◇ Every occurrence's own real --mega-review locate+rows read, retained as its canonical
-                //◇ reads[] export; T09/T10 reuse this same fetched timeline for their own oracle, never a
-                //◇ second redundant exec. A read failure stays this occurrence's own infra problem.
-                //◇ The same occurrence also carries its own real overview export and ResourceSeries page(s)
-                //◇ into this SAME reads[]: the artifact tool already renders a per-test dossier process/
-                //◇ resources from reads[], so this is the producer-side export gap, not a tool change. A real
-                //◇ Pending/Partial overview or a genuinely empty series is disclosed exactly as read, never
-                //◇ forced toward Published or a fabricated nonzero sample.
+                //◆ Scope:        Retain each occurrence's exact locate, timeline, overview and resource series in its
+                //◆               canonical reads. T09 and T10 reuse that read. Disclose actual pending, partial or
+                //◆               empty resource observations.
                 string manifestRoot = runner1.NewFile("jenkins-evidence-manifest-root");
                 Directory.CreateDirectory(manifestRoot);
                 foreach (ScriptOccurrence occ in occurrences)
@@ -152,7 +149,9 @@ namespace Mega.Tests.ProductGoals
                     catch (Exception failure) { occ.Problems.Add(occ.TestName + " real review read failed: " + failure.Message); }
                 }
 
-                //◇ The UTF-8 Slim wire carries Unicode scalars; isolated surrogates have no wire representation.
+                //◇ Assumption:
+                //◇   Source:     Pinned Slim's UTF-8 transport.
+                //◇   Fact:       Unicode scalars cross. An isolated surrogate has no wire representation.
                 const string nonAsciiGroup = "jenkins-café-résumé-雪-\U0001F642";
                 if (t09.Problems.Count == 0)
                 {
@@ -166,7 +165,9 @@ namespace Mega.Tests.ProductGoals
                     catch (Exception failure) { t09.Problems.Add("T09 round-trip check failed: " + failure.Message); }
                 }
 
-                //◇ T10: the real captured HTTP diagnostic decides pass/fail, never console text or an invented status.
+                //◇ Reason:
+                //◇   Choice:     Base T10 on the captured HTTP diagnostic.
+                //◇   Because:    The console decoy and a navigation status do not establish the HTTP response.
                 int retained5xx = -1;
                 bool httpMismatch = false;
                 if (t10.Problems.Count == 0)
@@ -186,8 +187,6 @@ namespace Mega.Tests.ProductGoals
                             t10.ActivationId, Path.Combine(manifestRoot, OccurrenceId(t10), "copied"),
                             new List<JenkinsCourseRead>(), copiedRoot);
                         Assert.Equal(DiagnosticRows(t10.Timeline), DiagnosticRows(copiedTimeline));
-                        //◇ Only infra (coverage) problems join t10.Problems; the real 200-vs-500 mismatch itself
-                        //◇ is tracked separately so the one intended red never shares AssertNoProblems' message.
                         if (!coverageHealthy)
                             t10.Problems.Add("T10 HTTP coverage is Unknown (no healthy mega.http.collection.v1 end marker observed); never promoted to a clean 200");
                         else
@@ -280,21 +279,20 @@ namespace Mega.Tests.ProductGoals
                 string manifestPath = Path.Combine(manifestRoot, "input.json");
                 File.WriteAllText(manifestPath, manifest.ToJsonString(), new System.Text.UTF8Encoding(false));
 
-                //◇ Artifact reporting has its own finite test watchdog, separate from product operation budgets.
                 CommandRun report = JenkinsCourseReport.Run(env.ToolPath, manifestPath, env.Workspace, env.JsonLibraryDirectory,
                     env.JsonCompatibilityFile, manifestRoot, runner1.CompleteEnvironment(), 60000);
                 Assert.True(report.Launch.NormalCompletion && report.Launch.ExitCode == 0,
                     "the real Invoke-JenkinsEvidence.ps1 -Mode Report did not succeed: " + report.Describe());
 
-                //◇ Every real lifecycle/row/round-trip claim; T10's own intended red stays last and distinguishable.
                 Assert.True(allClean, "a stock-runner process did not complete/drain cleanly");
                 Assert.True(overlapProved, "the three stock-runner processes' real lifetimes did not actually overlap: born1="
                     + born1.ToString("o") + " born2=" + born2.ToString("o") + " born3=" + born3.ToString("o") + " done1="
                     + done1.ToString("o") + " done2=" + done2.ToString("o") + " done3=" + done3.ToString("o"));
                 AssertNoProblems(t01); AssertNoProblems(t02); AssertNoProblems(t05); AssertNoProblems(t06); AssertNoProblems(t09);
                 if (green) { AssertNoProblems(t03); AssertNoProblems(t04); AssertNoProblems(t07); AssertNoProblems(t08); AssertNoProblems(t02b); AssertNoProblems(t04b); }
-                //◇ Infra (lifecycle/read/coverage) first, never COURSE_ASSERTION_FAILURE-prefixed; only once that is
-                //◇ clean does the real 200-vs-500 mismatch get its own distinguishable, exactly-prefixed assertion.
+                //◇ Reason:
+                //◇   Choice:     Check infrastructure first and assert the intended red separately.
+                //◇   Because:    Only the observed 200/500 mismatch may carry the dedicated assertion prefix.
                 AssertNoProblems(t10);
                 if (!green)
                     Assert.True(retained5xx == 0,
@@ -428,10 +426,10 @@ namespace Mega.Tests.ProductGoals
             return occ;
         }
 
-        //◆ Exports the authored Unicode source group through a separate public read. The test name itself needs
-        //◆  HTML, URL and non-ASCII escaping (including an astral code point), so the course produces an escaped
-        //◆  name for the shipping report. This Fact does not read the name back: the campaign's exact-name query
-        //◆  and the owed TransferAcceptance Jenkins case are its oracle.
+        //◆ Scope:
+        //◆   Owns:       Export the exact authored Unicode source group. Exercise a name requiring HTML and URL
+        //◆               escaping and containing an astral code point.
+        //◆   Excludes:   Reading that name back in this Fact. The campaign's exact-name query owns that oracle.
         private static ScriptOccurrence BuildT09(List<string> steps, string runnerId, string page)
         {
             ScriptOccurrence occ = NewScript(steps, "T09", "Jenkins.Script.T09 escaped <&\"'> %2F#? café 雪 \U0001F642", runnerId);
@@ -442,9 +440,10 @@ namespace Mega.Tests.ProductGoals
             return occ;
         }
 
-        //◆ The one real HTTP navigation target; the row itself always answers Passed (Chrome renders a 500
-        //◆ page normally), so the actual 200-vs-500 discrimination happens later against the real captured
-        //◆ mega.http.response.v1 diagnostic, never this row's own status.
+        //◇ Assumption:
+        //◇   Source:     The real HTTP navigation target.
+        //◇   Fact:       Chrome can render both responses as Passed navigation. The captured mega.http.response.v1
+        //◇               diagnostic distinguishes 200 and 500.
         private static ScriptOccurrence BuildT10(List<string> steps, string runnerId, string probeUrl)
         {
             ScriptOccurrence occ = NewScript(steps, "T10", "Jenkins.Assertion.Http200AndConsole500", runnerId);
@@ -480,8 +479,6 @@ namespace Mega.Tests.ProductGoals
             return answer != null && answer.StartsWith(SlimException, StringComparison.Ordinal);
         }
 
-        //◆ The whole first line of the ArgumentException a Slim exception answer carries (FitSharp prints
-        //◆ "<type>: <message>" then the stack on the next line); null for any other answer.
         private static string ExceptionMessage(string answer)
         {
             const string Marker = "System.ArgumentException: ";
@@ -513,7 +510,6 @@ namespace Mega.Tests.ProductGoals
             throw new InvalidOperationException("no settled VerifyProperty row was found for execution " + executionId);
         }
 
-        //◆ Read the execution's time-based diagnostics and require the unrelated console control.
         private static int CountRetained5xxResponses(List<JsonElement> timeline, string probeUrl,
             DateTime runnerBorn, DateTime runnerDone, out bool coverageHealthy)
         {

@@ -1,4 +1,4 @@
-//◆ Controls the frame pool's four roles and refuses a final loss read before its own retirement answered.
+//◆ Scope:        Controls four frame-pool roles and records attempts to read final losses before retirement.
 //◆ Best-known arts: one-collaborator protocol substitute; recorded interaction; contract-faithful refusal.
 //◇ Minimal sufficiency: scripted selections and standings; no file, charge, eviction or real custody here.
 using System;
@@ -13,11 +13,11 @@ using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Buffer
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Conducts_CaptureLifecycle
 {
-    //◆ Keeps the pool contract a capture depends on: a selection borrows and pins nothing, a promise names
-    //◆  exactly the accepted membership, and ReadLosses stays missing until this pool's own Finish actually
-    //◆  answered Retired. A read before that is retained as a violation for the case to assert, not hidden.
-    //◆ This substitute establishes only what capture asked of the pool and in which order. Real charge,
-    //◆  eviction, native custody and loss tallies are the pool owner's own claims.
+    //◆ Meaning:
+    //◆   From:       Scripted selections, promises and retirement.
+    //◆   Warrants:   Capture's pool requests and their order.
+    //◆   Excludes:   Physical custody, charging, eviction or real loss tallies.
+    //◆ Invariant:    Selection pins nothing. Final loss stays missing until the substitute's Finish answers Retired.
     internal sealed class FramePoolPorts : IFrameSink, IFrameProtection, IWindowFrames, IFramePoolRetirement
     {
         private readonly CaptureLifecycleArrangement.Calls _journal;
@@ -56,34 +56,30 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal int BeginCalls { get; private set; }
         internal int FinishCalls { get; private set; }
         internal int OfferCalls { get; private set; }
-        //◆ True once a caller read the final losses before this pool answered Retired, which the retirement
-        //◆  contract forbids: the case asserts it stayed false.
         internal bool ReadLossesTooEarly { get; private set; }
 
         internal void RefuseBegin() { _begin = ProtectionStanding.Refused; }
 
         internal void RefuseProtect() { _protect = ProtectionStanding.Refused; }
 
-        //◆ The pool's own all-or-nothing refusal of a membership: it promises nothing and says so. This is the
-        //◆  declared answer of the real port, which refuses a membership naming a frame it does not retain or
-        //◆  whose own removal is owed; the case states what the caller must then do, not that it is reachable.
+        //◆ Meaning:
+        //◆   From:       A scripted membership refusal.
+        //◆   Warrants:   The substitute promises nothing.
+        //◆   Excludes:   Reachability of the refusal in the real pool.
         internal void RefusePromise() { _promise = ProtectionStanding.Refused; }
 
         internal void AcceptPromise() { _promise = ProtectionStanding.Protected; }
 
-        //◆ The pool's own answer for a command holding no active extent: Refused, which the contract states is
-        //◆  not an ending. Every later ending of this substitute answers that until a case accepts again.
+        //◆ Invariant:    A Refused ending establishes no end and stays refused until reset by the case.
         internal void RefuseEnding() { _refuseEnding = true; }
 
         internal void AcceptEnding() { _refuseEnding = false; }
 
-        //◆ The answer every later Select gives, as this pool's own four-field answer; null means Unresolved
-        //◆  with a missing membership and missing extents, exactly as the contract states it.
+        //◆ Invariant:    A null scripted selection answers Unresolved with unestablished membership and extents.
         internal void AnswerSelect(WindowFrames selection) { _selection = selection; }
 
-        //◆ Runs `other` once inside the `call`-th Select, before it answers: another capture operation arriving at
-        //◆  exactly that step. If `other` dropped an extent, this Select answers Unresolved, as the real pool does
-        //◆  when that was the only standing extent covering the window.
+        //◆ Invariant:    The selected call runs the interleaving before answering. It answers Unresolved if the
+        //◆               interleaving drops an extent.
         internal void InterleaveAtSelect(int call, Action other)
         {
             _interleaveAt = call;

@@ -1,4 +1,4 @@
-//◆ Exposes one bounded pause before a permitted runtime re-ask.
+//◆ Scope:        Exposes one bounded pause before a permitted runtime re-ask.
 //◆ Best-known arts: cooperative waiting; bounded backoff.
 //◇ Minimal sufficiency: wait only; retry eligibility remains the fixture protocol's.
 using System.Threading;
@@ -8,9 +8,14 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
 {
     internal interface IRetryPause
     {
-        //◆ returns once one bounded interval has elapsed on the supplied clock, the cut has lapsed or the
-        //◆  caller withdrew, whichever comes first; it decides nothing and never extends the cut, and the caller checks
-        //◆  elapsed time again before its next ask.
+        //◆ Duty:
+        //◆   Actor:      Retry pause.
+        //◆   Do:         Wait on the supplied clock until the first of one bounded interval, cut lapse or caller
+        //◆               withdrawal.
+        //◆ Duty:
+        //◆   When:       After the pause returns.
+        //◆   Actor:      Retry caller.
+        //◆   Do:         Check elapsed time again before re-asking under the same cut.
         void Pause(MonotonicCut cut, CancellationToken cancellation);
     }
 }

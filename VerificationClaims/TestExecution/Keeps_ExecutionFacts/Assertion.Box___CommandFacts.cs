@@ -1,4 +1,4 @@
-//◆ Proves durable command, issuance and first-terminal convergence through the public Box API only.
+//◆ Scope:        Proves durable command, issuance and first-terminal convergence through the public Box API only.
 //◆ Best-known arts: idempotency testing; causal failure controls; product-aware value arrangement.
 //◇ Minimal sufficiency: one owned course per case; frozen-field mutation loops replace a test per field.
 using System;
@@ -16,7 +16,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
 {
     public sealed class CommandFactsTest
     {
-        //◆ Vary each frozen field, including Activated; only operation cut and current readings are excluded.
+        //◆ Scope:        Vary frozen activation fields independently, including Activated. Operation cut and current
+        //◆               readings do not enter canonical identity.
         [Fact]
         public void Activate_ConvergesForExactFrozenSnapshotAndConflictsForChangedMeaning()
         {
@@ -96,7 +97,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ Include selector kind, key, order and null/empty distinctions; expected bytes are independently authored.
+        //◆ Scope:        Vary frozen selector kind, keys and order, including null versus empty, against independent
+        //◆               authored values.
         [Fact]
         public void Admit_ConvergesForExactRequestAndConflictsForChangedTypedMeaning()
         {
@@ -188,16 +190,14 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                         mutation.Key + " expected Conflict but was " + answer.Write.Status);
                 }
 
-                //◆ A different admission identity is an independent command, never a conflict of the baseline row.
                 CommandAdmission separate = arrangement.Admission("adm-2", 1L);
                 Assert.Equal(FactWriteStatus.Committed,
                     offer.Commands.Admit(separate, arrangement.Cut(), CancellationToken.None).Write.Status);
             }
         }
 
-        //◆ Creation through the public Box factory, one real pure-Outcome Failed proposal persisted by the real
-        //◆  Record in one frame, then a bounded public read and an observed close/reopen on a fresh course over
-        //◆  the same root -- the one join a field-by-field Activate/Admit proof cannot establish by itself.
+        //◆ Scope:        Persist an actual pure Outcome proposal through the public Box, then recover its accepted
+        //◆               facts.
         [Fact]
         public void Create_PersistsARealOutcomeProposedFailureAndReopensThroughAFreshCourse()
         {
@@ -215,8 +215,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Committed, admitted.Write.Status);
                 Assert.Equal(CommandStage.Admitted, admitted.Command.Stage);
 
-                //◆ The real pure rule, not a hand-authored terminal, decides this admitted Blocking command's own
-                //◆  failure is immediately terminal.
                 var pending = new OutcomeCommand(admission.Reference, admission.Meaning.Intent,
                     admission.Classification, CommandStage.Completed, ObjectiveResultKind.Failed,
                     UncertaintyKind.None, null, arrangement.Observed(52345670L));
@@ -236,12 +234,9 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(TerminalOutcome.Failed, completed.Terminal.Outcome);
                 Assert.Equal("adm-1", completed.Terminal.Basis.FactId);
 
-                //◆ Every opened stream must close; an unopened Evidence stream is vacuously closed.
                 RecordCloseAnswer closed = first.Control.Close(arrangement.Cut(), CancellationToken.None);
                 Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
 
-                //◆ A fresh course from the same public factory over the same root recovers the accepted activation
-                //◆  and the latched terminal without reopening the first course's own handles.
                 ExecutionFactsOffer second = arrangement.Offer();
                 RecordOpenAnswer reopened = second.Control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None);
@@ -274,7 +269,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ A completion with no proposed terminal, independently built, for cases that commit no course terminal.
         private static ObjectiveResult Succeeded(ObservationTime observed)
         {
             var observations = new CommandObservations(null, ImmutableArray<CommandDetail>.Empty,
@@ -283,7 +277,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             return new ObjectiveResult(ObjectiveResultKind.Succeeded, observations);
         }
 
-        //◆ A minimal independently built observation set for an uncertain fact, naming its own session or none.
         private static CommandObservations Observations(ObservationTime observed, ObservedSession session)
         {
             return new CommandObservations(null, ImmutableArray<CommandDetail>.Empty,
@@ -291,7 +284,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 ImmutableArray<ResultPoll>.Empty, session, null, false, false, null, observed);
         }
 
-        //◆ A minimal real Evidence reading, used only to obtain a genuine accepted Evidence prefix for Handoff.
         private static ResourceSample MinimalSample(BoxArrangement arrangement, string tickId)
         {
             var zeroCpu = new Measured<double>(Disposition.Observed, 1.0);
@@ -301,8 +293,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 ImmutableArray<ProcessResources>.Empty, arrangement.Observed(600000L));
         }
 
-        //◆ Every accepted Commands fact of one execution, read through the public bounded reader, with the real
-        //◆  reader's own close answer observed -- the same durability proof `CaptureFactsTest.ReadEvidence` uses.
         private static ImmutableArray<RecordedCommand> ReadCommands(BoxArrangement arrangement,
             ExecutionFactsOffer offer, ExecutionBinding binding)
         {
@@ -318,7 +308,10 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             return page.Facts;
         }
 
-        //◆ Lose the reply after landing; reopening/retrying cannot yield a second FreshIssued dispatch permission.
+        //◆ Scope:
+        //◆   Owns:       Retry an already landed issuance after ordinary reopen and check that dispatch permission does
+        //◆               not recur.
+        //◆   Excludes:   A real process crash.
         [Fact]
         public void Issue_PermitsDispatchOnlyForFreshIssuedNeverExistingOrUncertain()
         {
@@ -341,20 +334,17 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Committed, fresh.Write.Status);
                 Assert.Equal("attempt-1", fresh.Issuance.AttemptId);
 
-                //◆ Exact retry of the same attempt converges on the accepted issuance, never a second permission.
                 IssueAnswer retried = first.Commands.Issue(admission.Reference, operation, "attempt-1",
                     EffectReason.First, "first dispatch", arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(IssueStatus.ExistingIssuance, retried.Status);
                 Assert.Equal(FactWriteStatus.Existing, retried.Write.Status);
                 Assert.Equal("attempt-1", retried.Issuance.AttemptId);
 
-                //◆ A changed attempt id for the same documented operation still receives the original issuance.
                 IssueAnswer changedAttempt = first.Commands.Issue(admission.Reference, operation, "attempt-2",
                     EffectReason.First, "retry after lost reply", arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(IssueStatus.ExistingIssuance, changedAttempt.Status);
                 Assert.Equal("attempt-1", changedAttempt.Issuance.AttemptId);
 
-                //◆ A fresh course recovered over the same root through replay still answers from the same issuance.
                 Assert.True(first.Control.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
                 ExecutionFactsOffer second = arrangement.Offer();
                 Assert.Equal(RecordOpenStatus.Opened, second.Control.Open(arrangement.Binding,
@@ -364,7 +354,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(IssueStatus.ExistingIssuance, reopened.Status);
                 Assert.Equal("attempt-1", reopened.Issuance.AttemptId);
 
-                //◆ Once a result lands, Issue answers from that accepted result and still never re-permits dispatch.
                 second.Commands.RecordResult(admission.Reference, "attempt-1",
                     arrangement.LocallyFailed("rejected before dispatch"), ContinuationKind.Stop, 0, null,
                     arrangement.Cut(), CancellationToken.None);
@@ -373,8 +362,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(IssueStatus.ExistingResult, afterResult.Status);
                 Assert.Equal(ObjectiveResultKind.Failed, afterResult.ExistingResult.Kind);
 
-                //◆ A never-issued command left as a retained unknown denies a fresh effect too: it may in fact have
-                //◆  completed, so nothing new is authorized for it either.
+                //◆ Invariant:    Retained uncertainty without recorded issuance still denies a fresh effect.
                 CommandAdmission unstarted = arrangement.Admission("adm-2", 2L);
                 second.Commands.Admit(unstarted, arrangement.Cut(), CancellationToken.None);
                 CommandObservations observations = Observations(arrangement.Observed(91111111L), null);
@@ -388,8 +376,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(IssueStatus.Uncertain, uncertain.Status);
                 Assert.Null(uncertain.Issuance);
 
-                //◆ Close and reopen once more: the accepted issuance is read back from disk through a fresh
-                //◆  course, never merely echoed by the in-memory course that answered FreshIssued.
                 Assert.True(second.Control.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
                 ExecutionFactsOffer third = arrangement.Offer();
                 Assert.Equal(RecordOpenStatus.Opened, third.Control.Open(arrangement.Binding,
@@ -403,7 +389,9 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ Crash before/after durable acknowledgment; no accepted terminal exists without its supporting fact.
+        //◆ Scope:
+        //◆   Owns:       Check the supporting result and first terminal persist together and survive ordinary reopen.
+        //◆   Excludes:   A killed writer or a native flush interruption.
         [Fact]
         public void RecordResult_CommitsTheFactAndFirstTerminalAtomically()
         {
@@ -414,7 +402,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     CancellationToken.None);
                 offer.Commands.Activate(arrangement.Snapshot(), arrangement.Cut(), CancellationToken.None);
 
-                //◆ A completion that proposes no terminal commits its own fact alone; nothing is latched for it.
                 CommandAdmission benign = arrangement.Admission("adm-1", 1L,
                     classification: EffectiveClassification.ContinuationPermitted);
                 CommandWriteAnswer admitted = offer.Commands.Admit(benign, arrangement.Cut(), CancellationToken.None);
@@ -426,9 +413,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(CommandStage.Completed, benignCompleted.Command.Stage);
                 Assert.Null(benignCompleted.Terminal);
 
-                //◆ The real pure rule decides this admitted Blocking command's own failure is immediately terminal,
-                //◆  and the one call that commits the completed fact is the same call that latches its terminal: no
-                //◆  reader can observe the fact without its terminal, or the terminal without its fact.
+                //◆ Invariant:    Use the actual pure outcome policy to elect the proposal from a blocking command's
+                //◆               recorded failure.
                 CommandAdmission blocking = arrangement.Admission("adm-2", 2L);
                 offer.Commands.Admit(blocking, arrangement.Cut(), CancellationToken.None);
                 ExecutionDecision decision = offer.Outcome.Propose(
@@ -448,13 +434,10 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(TerminalOutcome.Failed, completed.Terminal.Outcome);
                 Assert.Equal("adm-2", completed.Terminal.Basis.FactId);
 
-                //◆ The latch is immediately visible to every later operation; no second write establishes it.
                 CommandWriteAnswer laterAdmit = offer.Commands.Admit(arrangement.Admission("adm-3", 3L),
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal("adm-2", laterAdmit.Terminal.Basis.FactId);
 
-                //◆ Close and reopen: the completed fact and its latched terminal are read back from disk, never
-                //◆  merely the in-memory answer the writing course already held.
                 Assert.True(offer.Control.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
                 ExecutionFactsOffer reopened = arrangement.Offer();
                 Assert.Equal(RecordOpenStatus.Opened, reopened.Control.Open(arrangement.Binding,
@@ -470,7 +453,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ Differentiate provider loss, transport loss, generic unavailable and an unstarted operation.
+        //◆ Scope:        Keep provider loss, transport loss, unavailable and unstarted outcomes distinct.
         [Fact]
         public void RecordUncertainty_PreservesActualLossAndNeverFabricatesCompletion()
         {
@@ -512,8 +495,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     Assert.Null(answer.Command.Result);
                 }
 
-                //◆ An admitted command nobody ever dispatched can still have its unknown recorded truthfully: it may
-                //◆  have completed through no observed attempt, so no completion is fabricated for it either.
                 CommandAdmission unstarted = arrangement.Admission("adm-unstarted", sequence);
                 offer.Commands.Admit(unstarted, arrangement.Cut(), CancellationToken.None);
                 CommandObservations unstartedObservations = Observations(arrangement.Observed(89999999L), null);
@@ -525,8 +506,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Null(unstartedAnswer.Command.Result);
                 Assert.Equal(UncertaintyKind.CompletionUnobserved, unstartedAnswer.Command.Uncertainty);
 
-                //◆ Close and reopen: every recorded unknown is read back from disk with its own kind and session
-                //◆  intact -- an in-memory Assert.Same on the returned object alone cannot prove serialization.
                 Assert.True(offer.Control.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
                 ExecutionFactsOffer reopened = arrangement.Offer();
                 Assert.Equal(RecordOpenStatus.Opened, reopened.Control.Open(arrangement.Binding,
@@ -549,7 +528,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ Later evidence/status cannot replace the first accepted automation terminal.
+        //◆ Invariant:    Later facts do not replace the first accepted automation terminal.
         [Fact]
         public void RecordResult_KeepsFirstTerminalAcrossRetriesConflictsAndLaterFacts()
         {
@@ -576,14 +555,12 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Committed, firstCompleted.Write.Status);
                 Assert.Equal("adm-1", firstCompleted.Terminal.Basis.FactId);
 
-                //◆ An exact retry of the settled result converges and still names the original terminal.
                 CommandWriteAnswer retried = offer.Commands.RecordResult(first.Reference, null, firstResult,
                     firstDecision.Continuation, 0, firstDecision.Terminal, arrangement.Cut(),
                     CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Existing, retried.Write.Status);
                 Assert.Equal("adm-1", retried.Terminal.Basis.FactId);
 
-                //◆ A changed result under the same admission conflicts and still never displaces the terminal.
                 ObjectiveResult changedResult = arrangement.LocallyFailed("a different reported failure");
                 CommandWriteAnswer conflicted = offer.Commands.RecordResult(first.Reference, null, changedResult,
                     firstDecision.Continuation, 0, firstDecision.Terminal, arrangement.Cut(),
@@ -591,8 +568,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Conflict, conflicted.Write.Status);
                 Assert.Equal("adm-1", conflicted.Terminal.Basis.FactId);
 
-                //◆ A later command whose own completion would independently elect its OWN terminal still cannot
-                //◆  replace the one already latched: first-writer-wins across the whole course, not per command.
                 CommandAdmission second = arrangement.Admission("adm-2", 2L);
                 offer.Commands.Admit(second, arrangement.Cut(), CancellationToken.None);
                 ExecutionDecision secondDecision = offer.Outcome.Propose(
@@ -609,9 +584,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Committed, secondCompleted.Write.Status);
                 Assert.Equal("adm-1", secondCompleted.Terminal.Basis.FactId);
 
-                //◆ Close and reopen: each fact's own row still names the terminal IT proposed (adm-2's row names
-                //◆  "adm-2"), while the course's actually accepted terminal, rebuilt by replay on a fresh course,
-                //◆  stays the first one -- two different persisted quantities, neither a live-answer echo.
+                //◆ Invariant:    Later rows preserve their own proposed terminal while the course still reports the
+                //◆               first accepted terminal.
                 Assert.True(offer.Control.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
                 ExecutionFactsOffer reopened = arrangement.Offer();
                 Assert.Equal(RecordOpenStatus.Opened, reopened.Control.Open(arrangement.Binding,
@@ -631,7 +605,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ Prove healthy exact retries and changed-value refusals after terminal and after closure.
+        //◆ Scope:        Exercise exact convergence, changed-value conflict and new-key refusal across recording
+        //◆               closure.
         [Fact]
         public void CloseRecording_RefusesNewCommandsButConvergesEstablishedRetries()
         {
@@ -662,30 +637,25 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Committed, closed.Status);
 
-                //◆ Exact retry still converges after closure.
                 FactWriteAnswer retried = offer.Commands.CloseRecording(closure, arrangement.Cut(),
                     CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Existing, retried.Status);
 
-                //◆ A changed closure under the same identity conflicts rather than silently sealing a second meaning.
                 var changed = new RecordingClosure("closure-1", completed.Terminal.Basis,
                     arrangement.Observed(51333333L));
                 FactWriteAnswer conflicted = offer.Commands.CloseRecording(changed, arrangement.Cut(),
                     CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Conflict, conflicted.Status);
 
-                //◆ An exact retry of an already accepted live fact still converges: closure forbids only NEW keys.
                 CommandWriteAnswer existingRetry = offer.Commands.Admit(arrangement.Admission("adm-1", 1L),
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Existing, existingRetry.Write.Status);
 
-                //◆ A brand-new command is refused once the recording is closed.
                 CommandWriteAnswer refusedNew = offer.Commands.Admit(arrangement.Admission("adm-2", 2L),
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Refused, refusedNew.Write.Status);
                 Assert.Equal(RecordFault.Closed, refusedNew.Write.Fault);
 
-                //◆ Close and reopen: the accepted closure and its named terminal basis are read back from disk.
                 Assert.True(offer.Control.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
                 ExecutionFactsOffer reopened = arrangement.Offer();
                 Assert.Equal(RecordOpenStatus.Opened, reopened.Control.Open(arrangement.Binding,
@@ -699,7 +669,9 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ A changed source prefix/binding conflicts; no writer release is inferred from a proposed handoff.
+        //◆ Scope:
+        //◆   Owns:       Vary the accepted Evidence prefix and check handoff convergence after reopen.
+        //◆   Excludes:   Writer release inferred from a handoff.
         [Fact]
         public void BindHandoff_UsesExactAcceptedPrefixesWithoutCircularDigest()
         {
@@ -725,16 +697,12 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 TerminalBasis basis = completed.Terminal.Basis;
                 var host = new ParticipantIdentity(4120, arrangement.Moment(1), "runtime-host");
 
-                //◆ A real accepted Evidence prefix, established through the public Capture surface, never fabricated.
                 FactWriteAnswer sampled = offer.Capture.RecordSample(MinimalSample(arrangement, "tick-1"),
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Committed, sampled.Status);
                 RecordPrefix accepted = sampled.Prefix;
                 Assert.NotNull(accepted);
 
-                //◆ A changed binding/digest/extent is refused for naming a foreign source, BEFORE any handoff is
-                //◆  accepted under this identity: the check is against the real accepted Evidence, never an
-                //◆  empty slot that would pass anything.
                 var wrongPrefix = new RecordPrefix(accepted.Binding, accepted.Stream, accepted.SourceId,
                     accepted.End + 1, accepted.LastSequence, "digest-wrong");
                 var wrongHandoff = new HandoffFact("handoff-1", basis, ObservedEffect.None,
@@ -745,7 +713,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Conflict, refused.Status);
                 Assert.Equal(RecordFault.ForeignBinding, refused.Fault);
 
-                //◆ The correct accepted prefix is bound, and an exact retry converges on it.
                 var handoff = new HandoffFact("handoff-1", basis, ObservedEffect.None,
                     TerminalDeliveryStanding.Delivered, null, accepted, RecordFault.None, host,
                     arrangement.Observed(81333333L));
@@ -756,12 +723,10 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Existing, retried.Status);
 
-                //◆ Accepting the handoff implies no writer release: this course is still the live writer afterward.
                 CommandWriteAnswer stillWriting = offer.Commands.Admit(arrangement.Admission("adm-2", 2L),
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Committed, stillWriting.Write.Status);
 
-                //◆ Close and reopen: the accepted handoff's exact Evidence prefix is read back from disk.
                 Assert.True(offer.Control.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
                 ExecutionFactsOffer reopened = arrangement.Offer();
                 Assert.Equal(RecordOpenStatus.Opened, reopened.Control.Open(arrangement.Binding,

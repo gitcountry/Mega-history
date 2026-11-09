@@ -1,4 +1,4 @@
-//◆ Tests capture promises and session observations through the public Box boundary.
+//◆ Scope:        Tests capture promises and session observations through the public Box boundary.
 //◆ Best-known arts: public contract testing; independent interval oracle; field-by-field readback.
 //◇ Minimal sufficiency: Canonical windows need no duplicate frame catalog or batch platform.
 using System.Collections.Generic;
@@ -16,7 +16,9 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
 {
     public sealed class CaptureFactsTest
     {
-        //◆ Preserve exact promised frame metadata and uncertain retry; Capture proves actual flush and containment.
+        //◆ Scope:
+        //◆   Owns:       Round-trip promised frame metadata and exact retry.
+        //◆   Excludes:   The capture owner's actual frame flush and containment.
         [Fact]
         public void RecordWindow_PreservesTheAcceptedFramePromiseAndExactProvenance()
         {
@@ -34,14 +36,12 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     .Single(f => f.Kind == EvidenceFactKind.Window && f.Window.WindowId == "win-1").Window;
                 AssertWindow(baseline, read);
 
-                //◇ An independently rebuilt retry, not the same instance, so Existing cannot rest on reference
-                //◇ identity.
+                //◆ Invariant:    The exact retry is a separately rebuilt value.
                 WindowFact retry = Window(arrangement, "win-1");
                 Assert.NotSame(baseline, retry);
                 Assert.Equal(FactWriteStatus.Existing,
                     offer.Capture.RecordWindow(retry, arrangement.Cut(), CancellationToken.None).Status);
 
-                //◆ A command named for a foreign execution is refused, never attributed by convenience.
                 FactWriteAnswer foreign = offer.Capture.RecordWindow(Window(arrangement, "win-1",
                     commandExecutionId: "other-execution"), arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Refused, foreign.Status);
@@ -69,7 +69,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ Include null/gap distinctions and boundary process identity; do not infer resource attribution.
+        //◆ Scope:        Round-trip resource dispositions, boundary process identity and unassigned observations.
         [Fact]
         public void RecordSample_PreservesCpuMemoryProcessAndMissingReadingFacts()
         {
@@ -112,7 +112,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ A gap remains distinguishable from an observed empty interval or a qualified artifact.
+        //◆ Invariant:    A gap is distinct from an observed empty interval or qualified artifact.
         [Fact]
         public void RecordGap_PreservesDeclaredCoverageLossWithoutFalseVideoSuccess()
         {
@@ -126,7 +126,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Committed,
                     offer.Capture.RecordGap(baseline, arrangement.Cut(), CancellationToken.None).Status);
 
-                //◇ The accepted fact is the Gap family alone; it is never read back as a Window, Still or Artifact.
                 RecordedEvidence recorded = ReadEvidence(arrangement, offer, arrangement.Binding)
                     .Single(f => f.Kind == EvidenceFactKind.Gap && f.Gap.Identity == "gap-1");
                 Assert.Equal(EvidenceFactKind.Gap, recorded.Kind);
@@ -151,13 +150,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ A gap whose origin is outside the declared set would encode a code no reader can decode back into a
-        //◆ source, so this boundary refuses it rather than writing it or quietly dropping it to unestablished. An
-        //◆ absent origin is a different thing entirely: it is the row's own honest statement that its source was
-        //◆ never established, and it stays writable and durable, which is what keeps a disclosure of a refusal
-        //◆ recordable instead of refusable in turn.
-        //◇ The two cases differ in that one argument alone, so a guard that outlawed uncertainty along with the
-        //◇ invalid value, or admitted both, would show here.
+        //◆ Scope:        Reject a closed-set origin code the reader cannot decode. Preserve explicit unestablished
+        //◆               origin.
         [Fact]
         public void RecordGap_RefusesAnOriginOutsideTheDeclaredSet_AndKeepsAnUnestablishedOneWritable()
         {
@@ -177,7 +171,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Committed,
                     offer.Capture.RecordGap(unestablished, arrangement.Cut(), CancellationToken.None).Status);
 
-                //◇ Read back at its own locator: the unestablished origin is durable and is not a stated source.
                 RecordedEvidence[] rows = ReadEvidence(arrangement, offer, arrangement.Binding)
                     .Where(f => f.Kind == EvidenceFactKind.Gap).ToArray();
                 Assert.Single(rows);
@@ -186,7 +179,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ No job formation before capture closes; inconsistent second closure is a conflict.
+        //◆ Invariant:    Capture closure is required before defining a job, and a changed closure conflicts.
         [Fact]
         public void CloseCapture_LatchesItsFinalBoundaryAndConvergesExactRetry()
         {
@@ -199,7 +192,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 offer.Capture.RecordStill(Still(arrangement, "still-1"), arrangement.Cut(), CancellationToken.None);
                 offer.Capture.RecordGap(Gap(arrangement, "gap-1"), arrangement.Cut(), CancellationToken.None);
 
-                //◆ A closure naming an identity this record never recorded is refused rather than sealed over.
                 FactWriteAnswer unresolved = offer.Capture.CloseCapture(Closure(arrangement, "close-missing",
                     windowIds: ImmutableArray.Create("win-bogus")), arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Refused, unresolved.Status);
@@ -222,7 +214,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Conflict, differing.Status);
 
-                //◆ Window and Still are sealed by the accepted closure; the resource/gap family stays writable.
+                //◆ Invariant:    The closure seals new windows and stills but leaves resource samples and generic gaps
+                //◆               writable.
                 FactWriteAnswer sealedWindow = offer.Capture.RecordWindow(Window(arrangement, "win-after"),
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Refused, sealedWindow.Status);
@@ -237,7 +230,9 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ Record preserves the supplied job; actual500-unit union and unique membership belong to Capture/Worker.
+        //◆ Scope:
+        //◆   Owns:       Preserve the supplied job definition.
+        //◆   Excludes:   Capture and Worker computation of the window union.
         [Fact]
         public void DefineRecoveredJob_PreservesCanonicalClosedWindowIdsWithoutASecondFrameCatalog()
         {
@@ -250,7 +245,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 offer.Capture.RecordWindow(Window(arrangement, "win-2"), arrangement.Cut(), CancellationToken.None);
 
                 offer = OpenRecovery(arrangement, offer);
-                //◆ No job formation before capture closes.
                 FactWriteAnswer early = offer.Work.DefineRecoveredJob(Job(arrangement, "job-1",
                     ImmutableArray.Create("win-1", "win-2")), arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Refused, early.Status);
@@ -268,7 +262,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     .Single(f => f.Kind == EvidenceFactKind.Job && f.Job.JobId == "job-1").Job;
                 Assert.Equal<string>(baseline.WindowIds, read.WindowIds);
 
-                //◆ No invented membership: a window this record never closed cannot be unioned by naming it.
                 FactWriteAnswer unresolved = offer.Work.DefineRecoveredJob(
                     Job(arrangement, "job-2", ImmutableArray.Create("win-bogus")), arrangement.Cut(),
                     CancellationToken.None);
@@ -283,7 +276,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ Compare independently authored job fields; cross-execution media separation belongs to Capture/Product.
         [Fact]
         public void DefineRecoveredJob_PreservesProfileClockExtentAndWindowOrderAcrossReadback()
         {
@@ -298,7 +290,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     windowIds: ImmutableArray.Create("win-1", "win-2")), arrangement.Cut(), CancellationToken.None);
 
                 offer = OpenRecovery(arrangement, offer);
-                //◇ Window order is the producer's own union order, deliberately not win-1-first.
+                //◆ Invariant:    Use deliberate producer order to distinguish it from a sort by window identity.
                 VideoJob baseline = new VideoJob("job-X", "profile-A", "clock-A", 100L, 200L,
                     ImmutableArray.Create("win-2", "win-1"));
                 Assert.Equal(FactWriteStatus.Committed,
@@ -340,7 +332,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ Reopen actual accepted facts; the same JobId/meaning converges and a changed definition conflicts.
+        //◆ Scope:        Reopen accepted bytes and test exact and changed job-definition retries.
         [Fact]
         public void DefineRecoveredJob_ConvergesAfterLostReplyWithoutDuplicatingQueuedWork()
         {
@@ -359,8 +351,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 RecordCloseAnswer closed = first.Control.Close(arrangement.Cut(), CancellationToken.None);
                 Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
 
-                //◇ A fresh course over the same root stands in for a lost reply: the caller retries against a
-                //◇  reopened writer rather than the one that actually accepted the row.
                 ExecutionFactsOffer second = arrangement.Offer();
                 Assert.Equal(RecordOpenStatus.Opened, second.Control.Open(arrangement.Binding,
                     RecordOpenPurpose.Recovery, arrangement.Cut(), CancellationToken.None).Status);
@@ -389,7 +379,9 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             return recovery;
         }
 
-        //◆ Record preserves retained intent; Worker proves actual bytes survive completed-video cleanup.
+        //◆ Scope:
+        //◆   Owns:       Check Record's retained intent.
+        //◆   Excludes:   Whether Worker retains actual completed-video bytes.
         [Fact]
         public void RecordStill_PreservesRetainedDispositionAcrossRetryAndReadback()
         {
@@ -424,9 +416,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ Preserve exact observed execution/session/receipt-time coverage; never attribute a command to it.
-        //◇ Surviving home of the CommandFacts SessionDiagnostics stub (owed since mi31-record-command237),
-        //◇ proving IRecordCapture.RecordSessionDiagnostics per ROOT-SESSION-DIAGNOSTICS-BACKEND18.md.
+        //◆ Scope:        Check durable execution-wide diagnostic readings without inventing command attribution.
         [Fact]
         public void RecordSessionDiagnostics_PreservesUnknownActivityAndExactSessionWithoutCommandAttribution()
         {
@@ -436,7 +426,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(RecordOpenStatus.Opened, offer.Control.Open(arrangement.Binding,
                     RecordOpenPurpose.Live, arrangement.Cut(), CancellationToken.None).Status);
 
-                //◆ A reading with a real session and real cumulative execution-wide totals, never this batch's own.
                 UnassignedDiagnostics baseline = Diagnostics(arrangement, "diag-1",
                     new ObservedSession("session-1", 1), 1200L, 30L, 4096L, true, 4);
                 Assert.Equal(FactWriteStatus.Committed,
@@ -453,8 +442,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(baseline.CountsExact, read.CountsExact);
                 Assert.Equal(baseline.CallbacksActing, read.CallbacksActing);
 
-                //◇ A null Session and zero events is still a real, durable reading, never an unestablished
-                //◇  placeholder: the five cumulative fields still report their own exact, zero, totals.
+                //◆ Invariant:    Zero observed events and a null session can carry an established reading.
                 UnassignedDiagnostics empty = Diagnostics(arrangement, "diag-2", null, 0L, 0L, 0L, true, 0);
                 Assert.Equal(FactWriteStatus.Committed,
                     offer.Capture.RecordSessionDiagnostics(empty, arrangement.Cut(), CancellationToken.None)
@@ -466,8 +454,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(0L, emptyRead.Received);
                 Assert.True(emptyRead.CountsExact);
 
-                //◇ An independently rebuilt retry, not the same instance, so Existing cannot rest on reference
-                //◇  identity.
                 UnassignedDiagnostics retry = Diagnostics(arrangement, "diag-1", new ObservedSession("session-1", 1),
                     1200L, 30L, 4096L, true, 4);
                 Assert.NotSame(baseline, retry);
@@ -475,7 +461,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     offer.Capture.RecordSessionDiagnostics(retry, arrangement.Cut(), CancellationToken.None)
                         .Status);
 
-                //◆ A changed cumulative count under the same identity conflicts rather than overwriting a total.
                 FactWriteAnswer changed = offer.Capture.RecordSessionDiagnostics(
                     Diagnostics(arrangement, "diag-1", new ObservedSession("session-1", 1), 1300L, 30L, 4096L, true,
                         4), arrangement.Cut(), CancellationToken.None);
@@ -608,8 +593,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             Assert.Equal(expected.Own[1].IoReadBytes.Disposition, actual.Own[1].IoReadBytes.Disposition);
         }
 
-        //◆ origin defaults to the source this gap's own producer observes; a case states another value, or an
-        //◆  explicitly unestablished one, exactly as its producer would.
         private static GapFact Gap(BoxArrangement arrangement, string identity, GapKind kind = GapKind.Missing,
             string commandExecutionId = null, EvidenceSourceKind? origin = EvidenceSourceKind.ResourceSeries)
         {
@@ -628,8 +611,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             Assert.NotNull(actual);
             Assert.Equal(expected.Identity, actual.Identity);
             Assert.Equal(expected.Source, actual.Source);
-            //◆ The typed origin survives the append and the read back at its locator, distinctly from the raw
-            //◆ Source text beside it, so a consumer reads the producer's own value and not that text.
+            //◆ Invariant:    Typed origin survives independently of the raw source string.
             Assert.Equal(expected.Origin, actual.Origin);
             Assert.Equal(expected.Kind, actual.Kind);
             Assert.Equal(expected.Reason, actual.Reason);
@@ -651,8 +633,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             return new VideoJob(jobId, "profile-1", "clock-1", 1000L, 2000L, windowIds);
         }
 
-        //◆ Every accepted Evidence fact of one execution, read through the public bounded reader, with the real
-        //◆  reader's own close answer observed.
         private static ImmutableArray<RecordedEvidence> ReadEvidence(BoxArrangement arrangement,
             ExecutionFactsOffer offer, ExecutionBinding binding)
         {

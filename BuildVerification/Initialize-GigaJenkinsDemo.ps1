@@ -152,9 +152,7 @@ function Resolve-GigaRoot(){
  if($LASTEXITCODE -ne 0 -or [string]$head -cne $pinnedCommit -or -not(Test-Path -LiteralPath $launcher -PathType Leaf)){throw 'GigaRoot HEAD/launcher does not match the pinned GIGA checkout'}
  return (Resolve-Path -LiteralPath $GigaRoot).Path
 }
-# Derives the one real declared Microsoft.Playwright version from the actual owners (Resolve-DeclaredPackages),
-# rather than a second hardcoded version string: zero or more than one distinct declared version is an
-# unresolved pin and is refused, never guessed or defaulted to a prior release.
+# Use the one Playwright version declared by the actual projects. Missing or conflicting pins refuse.
 function Resolve-PlaywrightPackageRoot(){
  $versions=@(Resolve-DeclaredPackages $root | Where-Object{$_.Id -eq 'Microsoft.Playwright'} | Select-Object -ExpandProperty Version -Unique)
  if($versions.Count -eq 0){throw 'Microsoft.Playwright is not declared by any real project; refusing to guess a version'}
@@ -208,13 +206,7 @@ function Resolve-Browsers([string]$browsersPath){
  }
  if(-not(Test-Path -LiteralPath $chrome -PathType Leaf) -or (Sha $chrome) -ne $pin){throw 'published chromium does not match the pinned image hash; no waiver'}
 }
-# Every PackageReference a real production or test project under ProductionRealization/VerificationClaims
-# actually declares, plus the shared test-only set every test project receives through Mega.Skeleton.targets'
-# own conditional ItemGroup: a real PackageReference source, read here rather than retyped into a second
-# catalogue. An Update-style reference, a VersionOverride or a non-literal (floating/wildcard) Version is an
-# unresolved pin shape and is refused rather than guessed; two owners declaring the same id at genuinely
-# different explicit versions are both kept (Resolve-DeclaredPackages' caller restores each id/version pair
-# that is not already covered by the single combined scratch project).
+# Read project and shared test PackageReferences directly. Keep distinct explicit pins and refuse unresolved shapes.
 function Resolve-DeclaredPackages([string]$repoRoot){
  $pairs=New-Object System.Collections.Generic.List[object]
  $refused=New-Object System.Collections.Generic.List[string]

@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Shared build settings for every skeleton project under ProductionRealization and VerificationClaims. A project declares only its assembly name, its sources (by folder) and
-     the projects it uses; everything else, the boundary guard included, comes from here. An isolated declaration/rehearsal build, not adopted product packaging.
-     SDK route (round 97): the pinned .NET SDK (global.json, 10.0.302) evaluates every project through explicit standard Sdk.props and
-     Sdk.targets imports below, after the output roots are set, so the project files keep their declarations and restore/intermediate
-     files go to the fresh out folder. Framework 4.7.2 reference assemblies come from the installed targeting pack, never a package. -->
+<!-- Shared guard and SDK wiring. Set fresh output paths before the SDK imports.
+     Framework 4.7.2 references come from the installed targeting pack. -->
 <Project ToolsVersion="Current" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup>
     <MegaDeclarationsRoot>$(MSBuildThisFileDirectory)</MegaDeclarationsRoot>
@@ -36,12 +33,7 @@
     <DisableSystemTextJsonSourceGenerator>true</DisableSystemTextJsonSourceGenerator>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
-    <!-- Name the browser SDK's driver platform instead of letting its own targets infer it. They read the resolved
-         RuntimeIdentifier and, when it is not one of their recognised strings, copy every platform's node binary.
-         A net472 Exe/WinExe here resolves win-x86, which is not recognised, so the fallback measurably copied
-         565.9 MB into the shipping Entry folder and one test folder instead of this host's 100.3 MB. Windows is the
-         only host this route supports. A project that never starts a driver overrides this with none before the
-         import; the condition keeps that choice. -->
+    <!-- Unknown SDK platform identifiers such as win-x86 copy every driver. Stage Windows only where needed. -->
     <PlaywrightPlatform Condition="'$(PlaywrightPlatform)' == ''">win</PlaywrightPlatform>
     <!-- Project references stay the dependency truth: no SDK-implicit framework assemblies (System.Data, System.Xml, ...) beyond the
          explicit System and System.Core below, and no transitive project references a project file did not declare. -->
@@ -92,7 +84,7 @@
     <CompilerVisibleProperty Include="MegaSourceRoot" />
     <CompilerVisibleProperty Include="MegaTestRoot" />
   </ItemGroup>
-  <!-- Rehearsal 87 (P1): test projects receive these same pinned packages through restore instead (one binding per assembly). -->
+  <!-- Test projects restore these pinned packages with one binding per assembly. -->
   <ItemGroup Condition="'$(MegaIsTest)' != 'true'">
     <Reference Include="Microsoft.Bcl.TimeProvider">
       <HintPath>$(MegaTimeProviderReference)</HintPath>
@@ -118,10 +110,8 @@
     </Reference>
   </ItemGroup>
 
-  <!-- Rehearsal 87 profile P1 (scratch only): test arrangements execute, so their runtime comes from pinned PackageReferences restored
-       from the existing global package folder as the only source (no network, no install). NuGet's normal closure decides the runtime
-       set; the declaration's compile-only xUnit HintPaths are replaced by the same packages for test projects. Production projects keep
-       the compile-only, Private=false profile of their three package References above; their ProjectReferences are copy-local (below). -->
+  <!-- Test runtime dependencies come from pinned PackageReferences in the local package folder.
+       Production keeps the compile-only package references above. -->
   <PropertyGroup Condition="'$(MegaIsTest)' == 'true'">
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <!-- A normal owned .config prevents the SDK testhost's unrelated global redirects from deciding this assembly's runtime.

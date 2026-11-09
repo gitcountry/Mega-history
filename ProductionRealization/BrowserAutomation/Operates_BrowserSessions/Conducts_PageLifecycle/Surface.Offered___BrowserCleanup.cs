@@ -1,4 +1,4 @@
-//◆ Close browser admission and observe actual cleanup progress.
+//◆ Scope:        Close browser admission and observe actual cleanup progress.
 //◆ Best-known arts: monotone shutdown; resource ownership.
 //◇ Minimal sufficiency: one cleanup course retains late work without a retry service.
 using System.Threading;
@@ -10,16 +10,25 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
     internal interface IBrowserCleanup
     {
-        //◆ Retains the exact context before any setup/effect. False once closed or for a conflicting
-        //◆  context. A root retirement sees this duty even if a later observation or first request throws.
+        //◆ Meaning:
+        //◆   From:       RetainContext
+        //◆   Warrants:   Keep the exact duty before setup or effect, visible to root retirement even if a later request
+        //◆               fails. False means admission closed or a conflicting context.
         bool Admit(ExecutionBinding binding, OwnedScope scope);
-        //◆ Closes admission and requests every independent stop, failure isolated, before returning.
-        //◆  Starts one retained activity regardless of any caller cut/token. Conflicting context throws first.
-        //◆  Answers the first activity-attempt ticket including this request; finishing that attempt unsettled may
-        //◆  end this caller's wait as Owed while the activity continues autonomously.
+        //◆ Duty:
+        //◆   Actor:      Cleanup owner
+        //◆   Do:         Refuse conflicting context first. Close admission and request every independent stop with
+        //◆               isolated failures. Start one retained activity regardless of caller cut or token.
+        //◆ Meaning:
+        //◆   From:       Attempt ticket
+        //◆   Warrants:   First activity attempt including this request. An unsettled attempt may end this caller’s wait
+        //◆               as Owed while the activity continues.
         long Request(ExecutionBinding binding, OwnedScope scope);
-        //◆ Calls B1 once under this caller's original cut/token, then observes the owned activity.
-        //◆  Already-joined Retired wins; otherwise elapsed precedes cancellation. Cleanup never uses this token.
+        //◆ Duty:
+        //◆   Actor:      Cleanup owner
+        //◆   Do:         Call B1 once with the caller’s original cut and token, then observe the owned activity. Report
+        //◆               an actual join first, else lapse before cancellation. The caller’s token cannot cancel
+        //◆               cleanup.
         BrowserRetireAnswer Await(long ticket, MonotonicCut cut, CancellationToken cancellation);
     }
 }

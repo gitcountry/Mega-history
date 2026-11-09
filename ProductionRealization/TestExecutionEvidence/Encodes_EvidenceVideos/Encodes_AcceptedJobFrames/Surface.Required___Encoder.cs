@@ -1,4 +1,4 @@
-//◆ Own the exact native encode/decode attempt, scratch access and bounded physical retirement.
+//◆ Scope:        Own the exact native encode/decode attempt, scratch access and bounded physical retirement.
 //◆ Best-known arts: explicit resource ownership; immutable verification hold; callback and thread join.
 //◇ Minimal sufficiency: one native attempt and scoped files replace catalog reads or a managed-memory estimate system.
 using System;
@@ -11,36 +11,41 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 {
     internal interface IEncoder
     {
-        //◆ A lapsed wait retains the same acting job and late answer; another job is Busy until actual retirement.
+        //◆ Meaning:
+        //◆   From:       A lapsed Begin wait.
+        //◆   Warrants:   The same acting job and its late answer remain held. Another job is Busy until actual
+        //◆               retirement.
         EncodeOutcome Begin(EncodeJob job, MonotonicCut cut, CancellationToken cancellation, out IEncodeSession session);
-        //◆ Establishes, and promises, only what reading the named bytes can establish:
-        //◆  - the target's root is the configured source root, its execution is an admitted contained name, and
-        //◆    its activation, merged job and attempt are all named;
-        //◆  - the resolved file lies strictly inside the configured scope for its Location (VideoDecodeTarget
-        //◆    states the two locator representations). Absolute, drive-relative, rooted-relative, stream and
-        //◆    traversal forms are refused before any path is built, and no process current directory is consulted;
-        //◆  - write/delete denial binds hashing, container parsing and native decode to ONE held content, across
-        //◆    every resumption of an unfinished verification, so it never hashes A and decodes B;
-        //◆  - the whole admitted tuple - root, folded execution, activation, job, attempt, location, resolved path
-        //◆    and expected count - owns the retained work. The same path under another tuple can neither borrow
-        //◆    pending work nor receive a completed answer.
-        //◆ Caller obligation: select the exact candidate of the accepted job and attempt - scratch from that
-        //◆  job's own retained ScratchLocator, publication from the publication or recovery course's own selected
-        //◆  output path. A retry must not rebind either to a new path.
-        //◆ Expressly NOT promised: that the returned bytes were historically produced by the named job and
-        //◆  attempt. Two same-shaped videos of one execution are indistinguishable to a reader of bytes, so a
-        //◆  mistaken or hostile same-execution relabelling is not detected here. The answer reports observed
-        //◆  bytes, binding, count and timing; it commits no completion and permits no input deletion. End-to-end
-        //◆  job and publication attribution stays with the accepting, publication and recovery owners.
+        //◆ Precondition: The configured source root, a contained execution name, and the exact activation, merged job,
+        //◆               attempt and locator form required by VideoDecodeTarget.
+        //◆ Duty:
+        //◆   Actor:      The caller.
+        //◆   Do:         Select the exact accepted job and attempt's candidate. Use its retained scratch locator or the
+        //◆               publication or recovery owner's selected output path, and reuse that path on retry.
+        //◆ Invariant:    Write and delete denial binds hashing, container parsing and native decode to one held content
+        //◆               across retries. Retained work belongs to the configured root, folded execution, activation,
+        //◆               job, attempt, location, resolved path and expected count. A different tuple cannot inherit
+        //◆               work or delivery.
+        //◆ Meaning:
+        //◆   From:       A verification of the named file.
+        //◆   Warrants:   The binding, count and timing observed for those bytes.
+        //◆   Excludes:   Historical producer attribution, durable completion and permission to delete inputs. Candidate
+        //◆               attribution belongs to the accepting, publication and recovery owners.
         DecodeBackOutcome DecodeBack(VideoDecodeTarget target, int expectedFrames, MonotonicCut cut,
             CancellationToken cancellation);
         CleanupOutcome RemoveScratch(string scratchLocator, MonotonicCut cut, CancellationToken cancellation);
         void PrepareScratchRoot(MonotonicCut cut, CancellationToken cancellation);
-        //◆ Retired requires native calls, callbacks and context teardown complete AND the actual owner thread joined.
-        //◆ Owed retains all custody and exclusion; no closing flag or cancellation substitutes for join.
-        //◆ This is the FULL-OWNER end, distinct from a job session's own terminal answer: it closes
-        //◆  admission for good and is not a way to recycle the retired instance. It is also what a caller must
-        //◆  reach when it will not drive an unfinished live session to its own terminal answer.
+        //◆ Meaning:
+        //◆   From:       Retired.
+        //◆   Warrants:   The native calls, callbacks and context teardown completed and the actual owner thread joined.
+        //◆               Admission is closed for the life of this owner.
+        //◆ Meaning:
+        //◆   From:       Owed.
+        //◆   Warrants:   The exact native custody and exclusion remain held. A closing flag or cancellation does not
+        //◆               establish a join.
+        //◆ Duty:
+        //◆   Actor:      The caller.
+        //◆   Do:         Retire the full owner if the live session will not be driven to an observed terminal answer.
         EncoderRetirement Retire(MonotonicCut cut, CancellationToken cancellation);
     }
 
@@ -52,32 +57,38 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         internal EncoderRetirementStatus Status { get; }
         internal EncodeJob Acting { get; }
     }
-    //◆ Terminal promise of one JOB session, and the caller obligation that goes with it.
-    //◆ A returned Finalized, Abandoned, Failed or StartupFailed is an ENDED job session: this session's
-    //◆  writer, sample and frame resources are released and the native owner's live-session slot is free, so the
-    //◆  same owner may admit a DISTINCT job without a full-owner Retire.
-    //◆ An escaped or uncertain cleanup never answers one of those clean terminal facts. It throws, or stays
-    //◆  Unfinished, and keeps its custody; a retained uncertainty is observable and is not cleared by observing
-    //◆  it. Nothing but an actual terminal answer ends a session.
-    //◆ The owner's idle thread and platform context stay owned after a job ends, until a full-owner Retire
-    //◆  joins them. That idle context is not active encoding and does not by itself hold the encoder exclusion
-    //◆  once a job has actually finalized.
-    //◆ Caller obligation: a live session that stops being resumed must be driven to an actual terminal
-    //◆  answer through Abandon, or its native owner must be fully retired. An expired cut, a cancelled token or a
-    //◆  dropped reference is not cleanup and ends nothing.
+    //◆ Meaning:
+    //◆   From:       Finalized, Abandoned or Failed from a job session.
+    //◆   Warrants:   The session's writer, sample and frame resources were released and its live-session slot is free.
+    //◆               A distinct job can enter this owner before full-owner retirement.
+    //◆ Meaning:
+    //◆   From:       StartupFailed before a session action enters the native queue.
+    //◆   Warrants:   No session ending is established. The caller still owes a terminal answer or full retirement.
+    //◆ Meaning:
+    //◆   From:       Escaped or uncertain cleanup.
+    //◆   Warrants:   The session keeps custody. Cleanup uncertainty can escape or leave Unfinished, and observing it
+    //◆               does not discharge it.
+    //◆ Invariant:    The idle owner thread and context stay owned until full Retire. After actual session finalization
+    //◆               that idle context by itself carries no encoder exclusion.
+    //◆ Duty:
+    //◆   When:       When the caller stops resuming a live session.
+    //◆   Actor:      The live-session caller.
+    //◆   Do:         Drive Abandon to an actual terminal answer or fully retire the native owner. Expiry, cancellation
+    //◆               and dropping the reference cannot discharge cleanup.
     internal interface IEncodeSession
     {
         EncodeSlice EncodeFor(TimeSpan slice, MonotonicCut cut, CancellationToken cancellation);
         EncodeOutcome Finalize(MonotonicCut cut, CancellationToken cancellation);
         EncodeOutcome Abandon(MonotonicCut cut, CancellationToken cancellation);
     }
-    //◆ Unresumable is this SESSION's own observation about itself and nothing else: a fault it already
-    //◆  established refuses every later slice and every finalize of it, so this exact session can produce no
-    //◆  more output, whatever the cause was. It is NOT in the ENDED list above: the session is still live, still
-    //◆  holds this owner's live-session slot, and its ending is still owed through Abandon.
-    //◆ It states nothing about the accepted media, claims no irrecoverable transformation, and promises nothing
-    //◆  about a later attempt of the same job on a fresh session. Unavailable keeps its own meaning: a refusal
-    //◆  this session did not latch, which the SAME session may still get past.
+    //◆ Meaning:
+    //◆   From:       Unresumable.
+    //◆   Warrants:   This session rejects further slices and finalization because it latched a fault. Its live slot
+    //◆               stays held and Abandon remains owed.
+    //◆   Excludes:   A verdict on accepted media or on a fresh attempt.
+    //◆ Meaning:
+    //◆   From:       Unavailable.
+    //◆   Warrants:   An unlatched refusal that the same session may get past.
     internal enum EncodeStatus { Started, Finalized, Abandoned, Failed, StartupFailed, Expired, Unfinished, Busy, Unavailable, Unresumable }
 
     internal sealed class EncodeSlice
@@ -97,15 +108,30 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         internal string NativeCall { get; }
         internal int? NativeHResult { get; }
     }
-    //◆ Decoded: a completed read, at most the expected frames, with its samples and timescale
-    //◆  established. Undecodable: a positive container contradiction, or an actually read container that
-    //◆  counted zero samples - never a synthetic zero-frame answer. Unavailable: no content verdict; a
-    //◆  read, materialization or provider/resource failure, including a failed owner thread that leaves the
-    //◆  file unread. Expired: the cut or token had already ended before any read. ExcessSamples: the file
-    //◆  holds more samples than expected. Unfinished: the cut lapsed while the read acted, or its reply
-    //◆  arrived after the cut ended; only the independently established binding is kept, nothing else. Busy:
-    //◆  no admitted answer from this attempt, because another key's work or session is held, or this owner is closing.
-    //◆  It promises no time at which this instance becomes free.
+    //◆ Meaning:
+    //◆   From:       Decoded.
+    //◆   Warrants:   A completed read established at most the expected frame count, its samples and timescale.
+    //◆ Meaning:
+    //◆   From:       Undecodable.
+    //◆   Warrants:   The container positively contradicts the rule, or an actual read counted zero samples.
+    //◆ Meaning:
+    //◆   From:       Unavailable.
+    //◆   Warrants:   A read, materialization, provider or resource failure, including a failed owner-thread start. No
+    //◆               content verdict follows.
+    //◆ Meaning:
+    //◆   From:       Expired.
+    //◆   Warrants:   The cut or token ended before a read.
+    //◆ Meaning:
+    //◆   From:       ExcessSamples.
+    //◆   Warrants:   The held file contained more samples than expected.
+    //◆ Meaning:
+    //◆   From:       Unfinished.
+    //◆   Warrants:   The cut lapsed while work acted or before its answer arrived. Any established binding is kept with
+    //◆               the exact internal verification. This answer carries no binding or content verdict.
+    //◆ Meaning:
+    //◆   From:       Busy.
+    //◆   Warrants:   Another key's work or session remains held, or the owner is closing. This answer establishes no
+    //◆               time at which admission will reopen.
     internal enum DecodeBackStatus { Decoded, Undecodable, Unavailable, Expired, ExcessSamples, Unfinished, Busy }
     internal sealed class DecodedSample
     {
@@ -121,12 +147,16 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         internal ContentBinding Binding { get; }
         internal ImmutableArray<DecodedSample> Samples { get; }
         internal long TimescaleHz { get; }
-        //◆ What actually failed, when something did, and nothing beyond it. For a Media Foundation call
-        //◆  these are that call's own name and its HRESULT. For the owner's own file access - which is not a
-        //◆  native call - they are the file operation that did not complete, named after the prefix
-        //◆  "managed file I/O: ", carrying that exception's own HResult; a sharing refusal on the read open
-        //◆  therefore arrives against that operation with HResult 0x80070020, whose low word is Win32 32.
-        //◆ Both are null when the answer rests on no failure at all, which is an absence and not an unknown.
+        //◆ Meaning:
+        //◆   From:       A Media Foundation failure.
+        //◆   Warrants:   The actual call name and HRESULT.
+        //◆ Meaning:
+        //◆   From:       A managed file operation failed.
+        //◆   Warrants:   The operation name starts with "managed file I/O: " and reports the exception's own HResult. A
+        //◆               sharing refusal on read open carries 0x80070020, whose low word is Win32 32.
+        //◆ Meaning:
+        //◆   From:       An answer established without a failed operation.
+        //◆   Warrants:   Both cause fields are null, recording absence of an operation failure.
         internal string NativeCall { get; }
         internal int? NativeHResult { get; }
     }

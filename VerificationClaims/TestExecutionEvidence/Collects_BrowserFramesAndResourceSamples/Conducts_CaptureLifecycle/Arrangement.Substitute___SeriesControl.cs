@@ -1,4 +1,4 @@
-//◆ Controls the resource series' start, stop request and retirement, and keeps the admission it was handed.
+//◆ Scope:        Controls series start, stop and retirement and keeps the admission port capture supplies.
 //◆ Best-known arts: one-collaborator protocol substitute; producer-supplied sink; recorded interaction.
 //◇ Minimal sufficiency: the captured admission port replaces a cadence activity, thread or sampler of its own.
 using System.Collections.Generic;
@@ -11,11 +11,10 @@ using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sample
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Conducts_CaptureLifecycle
 {
-    //◆ Retains the exact activation it was started with and the admission port capture handed it, so a case
-    //◆  drives one inline sample exactly as the real sampler would and can state that the series was started
-    //◆  for a run whose settings froze no coverage at all. Its own cadence stays its owner's business.
-    //◆ This substitute establishes only what capture asked of the series and what it did with a scripted stop
-    //◆  or final gap. Real cadence, readings and missed intervals are the sampler owner's own claims.
+    //◆ Meaning:
+    //◆   From:       Retained series requests, admission and scripted gaps.
+    //◆   Warrants:   The case can offer one inline sample and observe capture's handling of stop and retirement.
+    //◆   Excludes:   Real cadence, sampling or missed intervals.
     internal sealed class SeriesControl : ISeriesControl
     {
         private readonly CaptureLifecycleArrangement.Calls _journal;
@@ -38,8 +37,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         internal void RefuseStart() { _start = CaptureStanding.Refused; }
 
-        //◆ The gap the stop REQUEST hands back. It must not reach the record: the one appended series gap is
-        //◆  the final frozen snapshot retirement hands back, so a case scripts both and asserts which appeared.
+        //◇ Reason:
+        //◇   Choice:     Script different stop and retirement gaps.
+        //◇   Because:    The case can distinguish the provisional stop response from the final gap capture records.
         internal void AnswerStopGap(GapFact gap) { _stopGap = gap; }
 
         internal void AnswerRetireGap(GapFact gap) { _retireGap = gap; }

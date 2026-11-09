@@ -1,4 +1,4 @@
-//◆ Construct read-only review and the pure evidence assessment on the current fact sources.
+//◆ Scope:        Construct read-only review and the pure evidence assessment on the current fact sources.
 //◆ Best-known arts: explicit composition; least authority.
 //◇ Minimal sufficiency: no publication store, generic query engine or duplicated policy owner.
 using System;
@@ -26,7 +26,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
     }
     public static class ReviewReadsBox
     {
-        //◆ Worker receives the pure assessment without constructing any native review-read or pause owner.
+        //◆ Scope:        Give Worker the pure assessment without constructing native review-read or pause owners.
         public static IEvidenceCompleteness CreateCompleteness()
         {
             IEvidenceCompleteness completeness;
@@ -34,10 +34,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
             Derives_ExecutionReadiness.UnitFactory.Create(out completeness, out readiness);
             return completeness;
         }
-        //◆ One read-only composition over the record's own reader: the pure assessments are built once and handed to
-        //◆ every owner that needs them, the review read is built before the two owners that observe through it, and
-        //◆ each unit's own retirement is carried out so a caller can join all three without knowing who owns what.
-        //◆ This wiring opens no file and starts no activity of its own.
+        //◆ Scope:
+        //◆   Owns:       Compose reads over Record's reader and carry the three unit retirements to the caller.
+        //◆   Excludes:   File I/O and active work during construction.
         public static ReviewReadsOffer Create(StorageRoot readRoot, IRecordRead record, ReviewReadLimits limits, TimeProvider time)
         {
             IEvidenceCompleteness completeness;

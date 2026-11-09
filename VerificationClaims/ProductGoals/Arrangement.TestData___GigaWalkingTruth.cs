@@ -1,9 +1,11 @@
-//◆ Holds independently transcribed pinned-wiki business truth and exact source identity.
+//◆ Scope:        Holds independently transcribed pinned-wiki business truth and exact source identity.
 using System.Collections.Generic;
 
 namespace Mega.Tests.ProductGoals
 {
-    //◆ Expected business values come only from the pinned wikis, never from runtime output or GIGA's oracle.
+    //◇ Assumption:
+    //◇   Source:     Pinned wiki business records.
+    //◇   Fact:       Expected values are independent of runtime answers and GIGA's oracle.
     internal static class GigaWalkingTruth
     {
         internal const string Wiki = @"fitnesse-vs1\FitNesseRoot\GigaVs1Suite\WalkingGreen.wiki";
@@ -14,9 +16,13 @@ namespace Mega.Tests.ProductGoals
         internal const string SoftWikiSha256 = "def620d8d7102b5749ef14a65a8255f30e6ae967fa338324a984e5097ab6aed3";
         internal const string SoftRuntimeProfile = "soft";
 
-        //◆ GIGA's oracle release marker identifies sealed business records; launcher-only commits do not move it.
+        //◇ Assumption:
+        //◇   Source:     GIGA oracle release marker.
+        //◇   Fact:       It identifies sealed business records and is unaffected by launcher-only commits.
         internal const string RuntimeCoordinate = "74afd976bc2f299d6394742f1335360ef1566902";
-        //◆ The checkout pin separately binds the accepted launcher and its runtime sources.
+        //◇ Assumption:
+        //◇   Source:     The checkout pin.
+        //◇   Fact:       It separately binds the accepted launcher and runtime sources.
         internal const string CheckoutCoordinate = "9213177f4e096bd604d2dab1864c7af5d51f0516";
         internal const string ScenarioId = "vs1-walking";
         internal const string ScenarioVersion = "1";
@@ -31,7 +37,9 @@ namespace Mega.Tests.ProductGoals
         internal const string Code = "REG";
         internal const string Hours = "7.5";
 
-        //◇ Save/grid/decoy counts distinguish a real Quick Entry effect from a neighbouring Save control.
+        //◇ Reason:
+        //◇   Choice:     Keep Save, grid and decoy counts distinct.
+        //◇   Because:    The oracle can distinguish a Quick Entry effect from the neighboring Save control.
         internal const string SessionState = "Logged out";
         internal const string Completion = "Completed";
         internal const string VisibleSaveLabels = "2";
@@ -40,12 +48,15 @@ namespace Mega.Tests.ProductGoals
         internal const string SaveAttempts = "1";
         internal const string SaveEffects = "1";
         internal const string DecoySaves = "0";
-        //◆ WalkingSoft.wiki's own literal expected toast: the real confirmation (Toast, above) never
-        //◆  arrives for this profile, so this mismatch text is what the wiki itself accepts.
+        //◇ Assumption:
+        //◇   Source:     WalkingSoft.wiki.
+        //◇   Fact:       Its expected toast text represents the accepted mismatch when the real confirmation is absent.
         internal const string SoftToast = "Draft stored; confirmation unavailable";
 
-        //◆ Compare the sealed finalGigaStateFields in envelope order; exclude the fixture-authored timeline.
-        //◇ Text is quoted and counts bare, matching the sealed record's JSON rendering.
+        //◇ Assumption:
+        //◇   Source:     Sealed finalGigaStateFields.
+        //◇   Fact:       Compare envelope order and exact JSON value shapes. The fixture-authored timeline is outside
+        //◇               this oracle.
         internal static List<KeyValuePair<string, string>> FinalState()
         {
             return new List<KeyValuePair<string, string>>

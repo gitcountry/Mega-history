@@ -1,4 +1,4 @@
-//◆ Proves native writer exclusion across a lost acquisition answer and a retired writer's later append.
+//◆ Scope:        Proves native writer exclusion across a lost acquisition answer and a retired writer's later append.
 //◆ Best-known arts: causal resource rendezvous; real-owner integration.
 //◇ Minimal sufficiency: One Commands lifetime replaces grant epochs and a separate authority ledger.
 using System;
@@ -18,13 +18,10 @@ namespace Mega.Tests.CooperationGuarantees
         private static readonly TimeSpan NativeQuiet = TimeSpan.FromMilliseconds(500);
         private static readonly TimeSpan ActivityJoinBound = TimeSpan.FromSeconds(120);
 
-        //◆ Reach an actual native Commands acquisition, held inside the kernel by a real oplock, and lose its answer:
-        //◆  the caller withdraws while that open is held. The returned handle is released as the operation's own
-        //◆  cleanup, the withdrawal stays the one answer, and the lost reply grants no writer authority. The same
-        //◆  course reconciles with nothing owed, a healthy contender then acquires and appends, and once that writer
-        //◆  has actually retired it cannot append again.
-        //◇ A held write on an already open handle needs a production fault hook, so the open is the native witness.
-        //◇ A lapsed cut reaches the same check after the late return as this withdrawal does.
+        //◆ Scope:        Uses a real file oplock to hold native Commands acquisition past the caller’s withdrawal.
+        //◇ Reason:
+        //◇   Choice:     Hold the native open.
+        //◇   Because:    An already-open write would need a production fault hook.
         [Fact]
         public void WriterHandoff_LostAcquisitionAnswerHoldsNoExclusionAndARetiredWriterCannotAppend()
         {
@@ -41,8 +38,6 @@ namespace Mega.Tests.CooperationGuarantees
                 RecordCloseAnswer authorClosed = author.Control.Close(course.Cut(), CancellationToken.None);
                 Assert.True(authorClosed.CommandsClosed && authorClosed.EvidenceClosed);
 
-                //◆ The exact source is the one file of the published prefix's own length under this case's owned
-                //◆  root, never a file name; a real oplock is granted only while no other handle holds it.
                 long accepted = authored.Write.Prefix.End;
                 string commandsPath = Assert.Single(Directory.GetFiles(course.RootPath, "*",
                     SearchOption.AllDirectories).Where(path => new FileInfo(path).Length == accepted));
@@ -60,15 +55,15 @@ namespace Mega.Tests.CooperationGuarantees
                         Assert.True(hold.WaitBreak(NativeBreakBound), "no real open reached " + commandsPath);
                         Assert.False(opening.Wait(NativeQuiet), "the held Commands open already returned");
 
-                        //◆ The semantic rendezvous: that unreturned acquisition still occupies this course's Commands
-                        //◆  slot, so an append beside it is refused Busy. This attributes the kernel's hold to it.
+                        //◆ Meaning:
+                        //◆   From:       The positively observed kernel-held open.
+                        //◆   Warrants:   The unreturned acquisition occupies the Commands reservation.
                         CommandWriteAnswer beside = subject.Commands.Admit(
                             course.Admission("adm-beside", 2L, BrowserReadKind.TextContent), course.Cut(),
                             CancellationToken.None);
                         Assert.Equal(FactWriteStatus.Refused, beside.Write.Status);
                         Assert.Equal(RecordFault.Busy, beside.Write.Fault);
 
-                        //◆ The caller withdraws while its native open is still inside the kernel, then it returns.
                         withdrawn.Cancel();
                         hold.Close();
                         Assert.True(opening.Wait(ActivityJoinBound), "the released Commands open did not return");
@@ -80,14 +75,13 @@ namespace Mega.Tests.CooperationGuarantees
                     }
                 }
 
-                //◆ The withdrawal is the one answer, with no fault from releasing the handle it acquired late, and
-                //◆  nothing acquired is handed back: no prefix and no activation.
                 Assert.Equal(RecordOpenStatus.Cancelled, lost.Status);
                 Assert.Equal(RecordFault.None, lost.Fault);
                 Assert.Null(lost.Commands);
                 Assert.Null(lost.Activation);
 
-                //◆ A lost reply grants no writer authority: this course refuses an append and no byte lands.
+                //◆ Invariant:    A lost acquisition reply grants no writer authority. The attempted append leaves the
+                //◆               source unchanged.
                 CommandWriteAnswer unopened = subject.Commands.Admit(
                     course.Admission("adm-after-lost", 2L, BrowserReadKind.TextContent), course.Cut(),
                     CancellationToken.None);
@@ -95,13 +89,13 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(RecordFault.Closed, unopened.Write.Fault);
                 Assert.Equal(accepted, new FileInfo(commandsPath).Length);
 
-                //◆ The same owned course reconciles with nothing owed: the late handle was never its custody.
                 RecordCloseAnswer reconciled = subject.Control.Close(course.Cut(), CancellationToken.None);
                 Assert.True(reconciled.CommandsClosed && reconciled.EvidenceClosed);
                 Assert.Equal(RecordFault.None, reconciled.Fault);
 
-                //◆ The release is observed by the real exclusion itself: a contender acquires the same file, recovers
-                //◆  every accepted fact and appends a new one, which a handle still held by anyone would refuse Busy.
+                //◆ Meaning:
+                //◆   From:       A separate contender acquiring the same Commands file.
+                //◆   Warrants:   The real exclusion was released. The lost reply alone cannot establish release.
                 ExecutionFactsOffer contender = course.Records();
                 RecordOpenAnswer acquired = course.Open(contender);
                 Assert.Equal(RecordOpenStatus.Opened, acquired.Status);
@@ -116,7 +110,8 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.True(retired.CommandsClosed && retired.EvidenceClosed);
                 Assert.Equal(RecordFault.None, retired.Fault);
 
-                //◆ After its actual release that writer cannot append again, and the source keeps exactly its bytes.
+                //◆ Invariant:    A retired writer cannot append again, and its rejected write leaves the exact source
+                //◆               bytes unchanged.
                 long released = progressed.Write.Prefix.End;
                 CommandWriteAnswer stale = contender.Commands.Admit(
                     course.Admission("adm-stale", 3L, BrowserReadKind.TextContent), course.Cut(),

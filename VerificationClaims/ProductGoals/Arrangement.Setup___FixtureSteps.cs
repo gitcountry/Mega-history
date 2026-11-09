@@ -1,4 +1,4 @@
-//◆ Runs authored fixture steps in one fresh process and records their actual answers.
+//◆ Scope:        Runs authored fixture steps in one fresh process and records their actual answers.
 //◆ Best-known arts: consumer-driven testing; isolated process state.
 //◇ Minimal sufficiency: One literal step grammar needs no test execution framework.
 using System;
@@ -8,11 +8,9 @@ using Fixture = global::Mega.Automation.RunnerIntegration.Mega;
 
 namespace Mega.Tests.ProductGoals
 {
-    //◆ Steps: one per line, the action then its arguments in ChildText form. Report, written whole (beside,
-    //◆  then renamed) after the last step: per step "ok <value>" or "threw <exception kind> <ParamName> <message>".
-    //◆  Actions: new (a fixture becomes current), begin (8 arguments), begin-duration (9), row (5), end, dispose,
-    //◆  acknowledged, text, execution, finalization, and set-env (name, value; null removes), which changes only this
-    //◆  child process's own environment between steps.
+    //◆ Invariant:    A step line contains an action and ChildText arguments. The fixture becomes current on new.
+    //◆               set-env affects only this child and null removes. Atomically publish one ok value or threw
+    //◆               kind/ParamName/message per step after all steps.
     internal static class FixtureSteps
     {
         internal static int Run(string stepsPath, string reportPath)
@@ -59,8 +57,8 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ The exception's exact type when it is one the fixture is expected to throw, otherwise "other";
-        //◆  a derived type is never reported as its base.
+        //◆ Invariant:    The report records an expected exact exception type or other. A derived type never stands for
+        //◆               its base.
         private static string Kind(Exception failure)
         {
             if (failure is ArgumentNullException || failure is ArgumentOutOfRangeException) return "other";

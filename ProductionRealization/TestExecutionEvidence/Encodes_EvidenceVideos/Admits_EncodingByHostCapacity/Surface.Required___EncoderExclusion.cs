@@ -1,4 +1,4 @@
-//◆ Own the configured native encoder exclusion until its actual work retires.
+//◆ Scope:        Own the configured native encoder exclusion until its actual work retires.
 //◆ Best-known arts: linear resource ownership; explicit acquire and release.
 //◇ Minimal sufficiency: one existing exclusion replaces a scheduler lease or distributed lock service.
 using System.Threading;
@@ -9,8 +9,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHos
     internal interface IEncoderExclusion
     {
         ExclusionAnswer TryAcquire(string scope, MonotonicCut cut, CancellationToken cancellation);
-        //◆ the exit of the hold TryAcquire issued, on this same port: closes the handle only for the very
-        //◆  Held answer it returned (reference identity), never by scope name alone.
+        //◆ Precondition:
+        //◆   Requires:   The exact Held answer that this same TryAcquire port issued. Scope name alone grants no
+        //◆               release authority.
+        //◆   By:         The release caller.
         void Release(ExclusionAnswer held);
     }
 }

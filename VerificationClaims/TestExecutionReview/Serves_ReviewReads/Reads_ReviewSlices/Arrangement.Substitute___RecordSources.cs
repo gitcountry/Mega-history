@@ -1,4 +1,4 @@
-//◆ Controlled source and assessment ports that count the byte and page work one rows read actually asks for.
+//◆ Scope:        Supply counted Record readers and controlled assessment answers for review cases.
 //◆ Best-known arts: counting test double; forward-only reader protocol.
 //◇ Minimal sufficiency: these are managed source-bound ports; actual native file custody is proved at its own scope.
 using System;
@@ -12,10 +12,8 @@ using Mega.TestExecutionReview.Serves_ReviewReads;
 
 namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 {
-    //◆ A fixed Commands/Evidence pair served through forward-only readers, following the producer's own protocol:
-    //◆ a page stops at the asked fact count or the asked byte budget, refuses when the first fact alone exceeds that
-    //◆ budget, and reports the actual next sequence rather than a served count. It records what was asked and
-    //◆ refuses a stacked open, so unbounded or overlapping reads cannot pass unnoticed.
+    //◆ Scope:        Serve a fixed prefix pair through counted forward-only readers. Bound each page by facts and bytes
+    //◆               and refuse stacked opens.
     internal sealed class CountedRecordSource : IRecordRead
     {
         private readonly RecordPrefix commands;
@@ -34,14 +32,10 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         private int commandExpiries;
         private int open;
 
-        //◆ factBytes is the legal recorded extent assigned to every fact here, independent of anything the read
-        //◆ computes. owedCommandCloses is how many times the Commands reader answers Owed before its modelled tail
-        //◆ has ended; a managed stand-in for a close that has not joined, not evidence about a real file handle.
-        //◆ commandExpiries is how many times a Commands page that has already served facts answers Expired, so a
-        //◆ transient cut end over an established prefix can be exercised and then retried. oversizedSequence names
-        //◆ the one fact whose recorded extent no small source page can fit; negative means none.
-        //◆ finalized/finalizedCommands state a source the reader must select THROUGH its finalized boundary, which
-        //◆  is the only selection a publication report can belong to. Both null is a live pair, exactly as before.
+        //◆ Scope:
+        //◆   Owns:       Assign independent recorded byte extents and model Owed close, transient expiry and configured
+        //◆               source no-fit. Supply an explicit finalized pair when the case needs publication.
+        //◆   Excludes:   Native handle custody.
         internal CountedRecordSource(RecordPrefix commands, RecordPrefix evidence,
             ImmutableArray<RecordedCommand> commandFacts, ImmutableArray<RecordedEvidence> evidenceFacts,
             long factBytes, int owedCommandCloses, RecordReadStatus sourceStatus, RecordFault sourceFault,
@@ -106,8 +100,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return RecordReadStatus.Read;
         }
 
-        //◆ When Evidence is unreadable the producer may still hand back a live handle with the failing status; the
-        //◆ read must keep that handle's custody either way.
+        //◆ Invariant:    A failing Evidence open may still return a handle whose custody the caller must retain.
         public RecordReadStatus OpenEvidence(StorageRoot readRoot, RecordPrefix prefix, out IEvidenceFactReader reader, out RecordFault fault, out ReaderCloseAnswer close, MonotonicCut cut, CancellationToken cancellation)
         {
             fault = RecordFault.None;
@@ -130,22 +123,23 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             this.Closes = this.Closes + 1;
             if (this.open > 0) this.open = this.open - 1;
         }
-        //◆ The legal recorded extent of one fact. The named sequence is deliberately far larger than any source page
-        //◆ these scenarios configure, which is how the producer's first-fact byte refusal is reached.
+        //◆ Meaning:
+        //◆   From:       The named oversized sequence.
+        //◆   Warrants:   Its recorded extent cannot fit the case's small source page.
         private long Extent(long sequence)
         {
             return sequence == this.oversizedSequence ? this.factBytes * 1024 : this.factBytes;
         }
-        //◆ Consumed once per expiry so a later read over the same prefix proceeds: a cut end is transient, and the
-        //◆ resume position a bound page handed back must still be usable on a fresh budget.
+        //◆ Invariant:    Consume one scripted expiry so a retry over the same prefix can proceed.
         private bool TakeExpiry()
         {
             if (this.commandExpiries <= 0) return false;
             this.commandExpiries = this.commandExpiries - 1;
             return true;
         }
-        //◆ The reader's own close answer: Owed until its modelled tail has ended, Retired from then on. The handle
-        //◆ stays usable, so a later retry is answered by the same reader.
+        //◆ Meaning:
+        //◆   From:       Owed from the close substitute.
+        //◆   Warrants:   The model keeps this handle for a later close attempt until it answers Retired.
         private ReaderCloseAnswer AnswerCommandClose()
         {
             this.CommandCloseAttempts = this.CommandCloseAttempts + 1;
@@ -167,7 +161,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             public CommandPage ReadNext(int maximumFacts, long maximumBytes, MonotonicCut cut, CancellationToken cancellation)
             {
                 this.owner.NoteAsked(maximumFacts, maximumBytes);
-                //◆ An expiry only after facts were served, so the page it ends is one with folded rows.
+                //◆ Invariant:    The scripted expiry occurs only after facts were served.
                 if (this.served > 0 && this.owner.TakeExpiry())
                     return new CommandPage(RecordReadStatus.Expired, RecordFault.None, this.prefix, this.Next(), ImmutableArray.Create<RecordedCommand>());
                 if (this.served >= this.facts.Length)
@@ -184,13 +178,10 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 }
                 return new CommandPage(RecordReadStatus.Read, RecordFault.None, this.prefix, this.Next(), ImmutableArray.Create(page.ToArray()));
             }
-            //◆ The actual next sequence after the last served fact, as the producer reports it, never a served count.
             private long Next()
             {
                 return this.served == 0 ? 0 : this.facts[this.served - 1].Sequence + 1;
             }
-            //◆ How many facts fit this asked page by their own recorded extents; none when the first alone exceeds
-            //◆ the asked bytes, which is the producer's own capacity refusal.
             private int Fitting(int maximumFacts, long maximumBytes)
             {
                 int taken = 0;
@@ -268,8 +259,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         }
     }
 
-    //◆ The sibling unit's pure assessments are not this unit's responsibility: a rows read must never consult them,
-    //◆ so being asked at all is a failure.
+    //◆ Invariant:    A rows read reaching either assessment port fails the case.
     internal sealed class UnconsultedAssessments : IEvidenceCompleteness, IReadinessRules
     {
         public CompletenessAssessment Assess(CompletenessFacts facts)
@@ -278,9 +268,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         { throw new NotSupportedException("a rows read derives no readiness"); }
     }
 
-    //◆ An overview read must consult the sibling unit's pure assessments, so this port retains exactly the facts it
-    //◆ was handed and answers a recognizable value. What the fold supplied is then this unit's own claim, while how
-    //◆ those facts classify stays the claim of the unit that owns the classification.
+    //◆ Scope:
+    //◆   Owns:       Capture the actual inputs from the overview fold and return recognizable values.
+    //◆   Excludes:   Classification owned by the assessment unit.
     internal sealed class RecordedAssessments : IEvidenceCompleteness, IReadinessRules
     {
         private CompletenessFacts assessed;
@@ -293,8 +283,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         public int Assessments { get { return this.assessments; } }
         public int Derivations { get { return this.derivations; } }
 
-        //◆ Established echoes the caller's own sources-complete answer rather than inventing one, so a read that left
-        //◆ it unknown cannot come back established.
+        //◆ Invariant:    Echo the supplied source completeness so an unknown does not appear established.
         public CompletenessAssessment Assess(CompletenessFacts facts)
         {
             this.assessed = facts;
@@ -303,8 +292,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 ImmutableArray.Create<CoverageItem>(), facts == null ? null : facts.SourcesComplete);
         }
 
-        //◆ The pending jobs are echoed back, so the caller's own latest-standing projection is observable in the
-        //◆ answer it publishes instead of being hidden inside a classification this port does not own.
+        //◆ Invariant:    Echo pending jobs to make the fold's latest-standing projection visible.
         public Readiness Derive(ReadinessFacts facts)
         {
             this.derived = facts;

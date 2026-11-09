@@ -1,4 +1,4 @@
-//◆ Construct page lifecycle with its provider, state and actual activity owners.
+//◆ Scope:        Construct page lifecycle with its provider, state and activity owners.
 //◆ Best-known arts: explicit composition; dependency inversion.
 //◇ Minimal sufficiency: each part owns provider work, state or a necessary activity join.
 using System;
@@ -9,10 +9,9 @@ using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    //◆ Each call builds new instances and forwards no operation.
+        //◆ Invariant:    Each call builds a fresh inert composition.
     public static class UnitFactory
     {
-        //◆ the page lifecycle with its own Chrome provider Mechanism, offered as sessions and effects.
         public static void Create(IOwnedProcessControl processes, IHostObservation observation, IFrameIngress ingress, IFrameSubscription subscription, IEffectAuthorization effectAuthorization, BrowserLaunchTerms launch, TimeProvider time, out IBrowserSessions sessions, out IBrowserEffects effects, out IBrowserRetirement retirement)
         {
             var table = new PageTable();

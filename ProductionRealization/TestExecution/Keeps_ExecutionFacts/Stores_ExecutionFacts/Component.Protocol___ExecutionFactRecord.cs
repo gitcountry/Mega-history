@@ -1,4 +1,4 @@
-//◆ Preserve typed execution facts in two independent append courses and latch the first proposed terminal.
+//◆ Scope:        Preserve typed facts in independent append streams and latch the first proposed terminal.
 //◆ Best-known arts: append-only log; single-writer exclusion; atomic first-writer-wins terminal.
 //◇ Minimal sufficiency: ordinary owned file handles replace grants, catalogs and a transaction framework.
 using System;
@@ -23,24 +23,17 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         private readonly TimeProvider _time;
         private readonly long _maximumRowBytes;
         private IRecordFile _commandsFile;
-        //◆ Null until an actual Evidence operation establishes it, and null again after retirement. A course that
-        //◆  records no Evidence therefore holds no second handle and owes no second close.
+        //◆ Invariant:    Evidence owns no handle or close obligation before an actual Evidence operation acquires it.
         private IRecordFile _evidenceFile;
-        //◆ The purpose this course's own accepted Open was given, so a later Evidence acquisition opens under that
-        //◆  exact purpose rather than inventing one for a recovery course.
+        //◆ Invariant:    Lazy Evidence acquisition uses this tenure's accepted Open purpose.
         private RecordOpenPurpose _purpose;
-        //◆ The binding this course's own accepted Open established, immutable for its whole tenure. Evidence reads it
-        //◆  instead of the Commands stream's prefix field, so establishing Evidence touches no Commands state, and an
-        //◆  Evidence fact that names a command is judged against it without any Commands read or row lookup.
-        //◇ Published, like the prefixes and handles, before the atomic exchange that marks this course open.
+        //◆ Invariant:    The accepted binding is immutable for this tenure and is published before Opened. Evidence can
+        //◆               validate command ownership from it without Commands I/O.
         private ExecutionBinding _binding;
-        //◆ The format this course's Evidence stream states, set alongside the Evidence handle by the acquisition
-        //◆  that established it. Every Evidence append and every Evidence row read back at its locator uses it.
+        //◆ Invariant:    Evidence append and locator readback use the stream's stated format.
         private RecordFormat _evidenceFormat = RecordFactPayloads.WriteFormat;
-        //◆ The format this course's Commands stream states, set alongside the Commands handle by the accepted Open
-        //◆  that established it. A command row read back at its own locator is decoded by it, because the command
-        //◆  meaning's layout differs between formats. Appends need no such choice: only a live course appends a
-        //◆  command fact, and the Live gate below admits only a stream stating the format this cut writes.
+        //◆ Invariant:    Commands locator readback uses the stated format. Authored command writes require the current
+        //◆               format and live admission.
         private RecordFormat _commandsFormat = RecordFactPayloads.WriteFormat;
 
         internal ExecutionFactRecord(IRecordFiles files, IRecordRetirement retirement, RecordCourseState state,
@@ -53,13 +46,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             _maximumRowBytes = maximumRowBytes;
         }
 
-        //◆ Acquire Commands under its own slot and establish that one stream's authenticated prefix: a new stream
-        //◆  receives its own head frame, an existing one is replayed so every accepted fact, the accepted activation
-        //◆  and the latched terminal are restored before any new append. A torn or damaged stream refuses the open and
-        //◆  leaves the bytes untouched; repair is owed and never happens here.
-        //◆ Open never touches Evidence: it opens no second handle and writes no second head; the first actual
-        //◆  Evidence operation establishes it under the Evidence slot. An unreachable or damaged Evidence stream
-        //◆  therefore cannot refuse an open, and ordinary Commands never waits for Evidence I/O.
+        //◆ Invariant:    Open authenticates Commands and restores accepted locators, activation and terminal before
+        //◆               append. New Commands gets a head. Exclusive recovery can repair only an authenticated torn
+        //◆               tail. Evidence acquisition stays lazy and independent.
         public RecordOpenAnswer Open(ExecutionBinding binding, RecordOpenPurpose purpose, MonotonicCut cut,
             CancellationToken cancellation)
         {
@@ -72,12 +61,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             finally { _state.EndOperation(RecordStream.Commands); }
         }
 
-        //◆ Retire through the one retirement course: Evidence and every acting native operation end before Commands
-        //◆  exclusion is released, and the course is only marked retired once both files actually closed.
-        //◆ Close takes both slots, so an Evidence operation still acting refuses this close Busy and releases nothing,
-        //◆  and an Evidence handle whose end this course has not observed keeps it from reporting itself retired. An
-        //◆  Evidence stream that was never established has no handle to close and is closed vacuously: that is an
-        //◆  absent obligation, not a hidden one.
+        //◆ Invariant:    Close needs both slots and ends actual Evidence and owed custody before releasing Commands
+        //◆               exclusion. Busy releases nothing. A never-established Evidence handle owes no close.
         public RecordCloseAnswer Close(MonotonicCut cut, CancellationToken cancellation)
         {
             if (!_state.TryBegin(RecordStream.Commands))
@@ -88,8 +73,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     return new RecordCloseAnswer(false, false, RecordFault.Busy);
                 try
                 {
-                    //◆ Owned cleanup first: this course cannot report itself retired, or release Commands
-                    //◆  exclusion, while a handle it already asked to close is still held.
                     ReaderCloseAnswer owed = Drain(cut, cancellation);
                     if (owed.Status != ReaderCloseStatus.Retired)
                         return new RecordCloseAnswer(false, false, owed.Fault);
@@ -137,16 +120,18 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     ContinuationKind.Continue, 0, command.Revision);
                 FactWriteAnswer write = WriteRow(CommandFactKind.Admission, command.Reference.AdmissionId,
                     RecordFactPayloads.BuildCommand(CommandFactKind.Admission, fact, null), null, cut, cancellation);
-                //◆ Existing means this retry's canonical payload equals the accepted row's byte for byte, so the fact
-                //◆  just rebuilt from the caller's own request is that accepted admission; no row has to be read back.
+                //◆ Meaning:
+                //◆   From:       Existing after an exact admission retry.
+                //◆   Warrants:   The canonical digest matches the accepted row, so the rebuilt value can answer without
+                //◆               another read.
                 return new CommandWriteAnswer(write, Settled(write) ? fact : null, _state.Terminal);
             }
             finally { _state.EndOperation(RecordStream.Commands); }
         }
 
-        //◆ FreshIssued is returned only for a durably flushed first issuance of this exact admission under the
-        //◆  caller's original cut. An already issued attempt, an already recorded result, an uncertain append and a
-        //◆  lapsed cut all answer without dispatch permission, so no second external effect can follow.
+        //◆ Meaning:
+        //◆   From:       FreshIssued.
+        //◆   Warrants:   The first exact issuance was durably flushed and permits this attempt only.
         public IssueAnswer Issue(CommandReference command, OperationBinding operation, string attemptId,
             EffectReason reason, string justification,
             MonotonicCut cut, CancellationToken cancellation)
@@ -164,20 +149,13 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     return Unissued(FactWriteStatus.Refused, RecordFault.PrerequisiteMissing);
                 FileIoStanding standing;
                 RecordFault fault;
-                //◆ Authority is established before any accepted fact is borrowed: the admission row this course holds
-                //◆  must name the supplied execution, sequence and admission, and the supplied operation must be the
-                //◆  one that admission authored, bound to this course's own root, execution and activation. A foreign
-                //◆  or changed reference, operation or operation binding is refused here, so it
-                //◆  can never read a valid course's issuance or result out of a row it does not own.
+                //◆ Precondition: Match this execution, accepted admission, and operation before returning any
+                //◆               established fact.
                 CommandFact admitted = Materialize(rows.Admission, cut, cancellation, out standing, out fault);
                 if (admitted == null)
                     return Unissued(WriteStatusOf(standing, fault), fault);
                 if (!Names(admitted, command, operation) || !BindsThisCourse(operation.Binding))
                     return Unissued(FactWriteStatus.Refused, RecordFault.ForeignBinding);
-                //◆ Only then is an already settled attempt answered from its own accepted row, so the caller receives
-                //◆  the exact issuance or result that was committed. A changed attemptId is a legitimate retry of the
-                //◆  same documented operation: it still receives the original accepted issuance or result and never a
-                //◆  second FreshIssued.
                 if (rows.Result != null)
                 {
                     CommandFact settled = Materialize(rows.Result, cut, cancellation, out standing, out fault);
@@ -192,8 +170,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     return new IssueAnswer(IssueStatus.ExistingIssuance, issuedEarlier.Issuance, null,
                         Answer(FactWriteStatus.Existing, RecordFault.None));
                 }
-                //◆ A retained unknown with no recorded issuance still denies a fresh effect: the command may in fact
-                //◆  have completed, so nothing new is authorized and the answer names that standing.
+                //◆ Meaning:
+                //◆   From:       Retained uncertainty without recorded issuance.
+                //◆   Warrants:   It denies fresh issuance because actual dispatch may remain unknown.
                 if (rows.Uncertainty != null)
                     return new IssueAnswer(IssueStatus.Uncertain, null, null,
                         Answer(FactWriteStatus.Existing, RecordFault.None));
@@ -213,9 +192,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             finally { _state.EndOperation(RecordStream.Commands); }
         }
 
-        //◆ The completed fact and the terminal this fact proposes land in one frame, so no accepted terminal can exist
-        //◆  without its supporting fact. The accepted terminal stays the first latched one; a later proposal is
-        //◆  preserved as that fact's own proposal and never replaces it.
+        //◆ Invariant:    A result and its proposed terminal occupy one frame. The first accepted terminal remains the
+        //◆               latch.
         public CommandWriteAnswer RecordResult(CommandReference command, string attemptId, ObjectiveResult result,
             ContinuationKind continuation,
             int softFailureCount,
@@ -233,8 +211,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 FactWriteAnswer ready = Ready(cut, cancellation);
                 if (ready != null) return new CommandWriteAnswer(ready, null, _state.Terminal);
                 CommandRows rows = _state.Command(command.AdmissionId);
-                //◆ An admission is always required: a result for a command this course never admitted has nothing to
-                //◆  name. An issuance is required only when one was recorded.
                 if (rows == null || rows.Admission == null)
                     return Rejected(FactWriteStatus.Refused, RecordFault.PrerequisiteMissing);
                 FileIoStanding standing;
@@ -242,13 +218,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 RecordRow source = rows.Issuance ?? rows.Admission;
                 CommandFact accepted = Materialize(source, cut, cancellation, out standing, out fault);
                 if (accepted == null) return Rejected(WriteStatusOf(standing, fault), fault);
-                //◆ The accepted row must name this exact command and the attempt must name the issuance actually
-                //◆  recorded; the same law governs a retained unknown, so the two cannot drift.
-                //◇ A null issuance says no state-changing effect issuance was recorded. It does not say nothing was
-                //◇ performed: a read-only verification or wait performs real provider reads and polls with no
-                //◇ attempt (Surface.Offered___BrowserEffects.cs, and PageLifecycle.Valid requires Attempt null for
-                //◇ those intents), and a pure settings command or a definite pre-dispatch failure has none either.
-                //◇ Whatever observations the caller supplies are stored exactly as given.
+                //◆ Precondition: Use the exact admitted command and recorded attempt if any. The terminal proposal must
+                //◆               name this command's result basis.
                 FactWriteAnswer named = NamesAttempt(accepted, rows, command, attemptId);
                 if (named != null) return new CommandWriteAnswer(named, null, _state.Terminal);
                 var fact = new CommandFact(accepted.Admission, CommandStage.Completed,
@@ -263,11 +234,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             finally { _state.EndOperation(RecordStream.Commands); }
         }
 
-        //◆ A retained unknown occupies its own slot, never the completed-result slot, so a later observed result for
-        //◆  the same command is a second accepted fact rather than a conflict. A result already accepted is the
-        //◆  command's settled outcome, so an uncertainty cannot be recorded after it.
-        //◆ Record keeps the raw unknown exactly as given: the typed uncertainty kind, the supplied observations and
-        //◆  the caller's own continuation and soft-failure count. It classifies nothing and counts nothing.
+        //◆ Invariant:    Uncertainty has its own slot. A later observed result can coexist, and a retained unknown
+        //◆               authorizes no replay.
         public CommandWriteAnswer RecordUncertainty(CommandReference command,
             string attemptId,
             UncertaintyKind uncertainty,
@@ -291,9 +259,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 CommandRows rows = _state.Command(command.AdmissionId);
                 if (rows == null || rows.Admission == null)
                     return Rejected(FactWriteStatus.Refused, RecordFault.PrerequisiteMissing);
-                //◆ The completed result is immutable, so a new unknown cannot be recorded against a command whose
-                //◆  outcome this course already accepted. An unknown already in its own slot still converges on an
-                //◆  exact retry, so a reply lost after the result landed is answered from the row, never conflicted.
+                //◆ Invariant:    A new uncertainty cannot replace an accepted result. An exact retry of an existing
+                //◆               uncertainty still converges.
                 if (rows.Uncertainty == null && rows.Result != null)
                     return Rejected(FactWriteStatus.Conflict, RecordFault.Invalid);
                 FileIoStanding standing;
@@ -315,18 +282,15 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             finally { _state.EndOperation(RecordStream.Commands); }
         }
 
-        //◆ A lifecycle fact is keyed by its own identity, not by a command, so it needs no admission. When it does
-        //◆  name a command, that command must be one this course admitted and the reference must match exactly, so a
-        //◆  lifecycle observation cannot be attributed to a foreign command.
+        //◆ Invariant:    Lifecycle keys use their own identity. A supplied command reference must name an actual
+        //◆               accepted admission.
         public FactWriteAnswer RecordLifecycle(LifecycleFact fact, TerminalProposal terminal,
             MonotonicCut cut, CancellationToken cancellation)
         {
             return RecordLifecycle(fact, terminal, false, cut, cancellation);
         }
 
-        //◆ The live and the recovery entry share this one body. Only the recovery entry may pass an operational
-        //◆  observation, and only the closed-recording gate reads it: every other law here judges both entries
-        //◆  identically, so a live caller cannot reach the post-closure exception whatever fact it supplies.
+        //◆ Precondition: Only the recovery entry may supply an operational Participant shape.
         private FactWriteAnswer RecordLifecycle(LifecycleFact fact, TerminalProposal terminal, bool operational,
             MonotonicCut cut, CancellationToken cancellation)
         {
@@ -359,8 +323,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
 
-        //◆ After closure no new live recording key is accepted, while an exact retry of an already accepted key
-        //◆  still converges on its established fact and the handoff this closure hands over stays appendable.
+        //◆ Invariant:    Recording closure refuses new live keys and preserves exact convergence for accepted keys.
         public FactWriteAnswer CloseRecording(RecordingClosure closure,
             MonotonicCut cut,
             CancellationToken cancellation)
@@ -378,13 +341,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             finally { _state.EndOperation(RecordStream.Commands); }
         }
 
-        //◆ The handoff binds the Evidence prefix this course actually accepted, so a supplied prefix must match it
-        //◆  exactly and a changed one conflicts. A course that has not established Evidence has accepted no Evidence
-        //◆  prefix, so any supplied one conflicts and the handoff legitimately owes until Evidence exists. An absent
-        //◆  Evidence prefix is admitted only as the caller's declared degradation, carried in the fact's own
-        //◆  EvidenceFault. The answer returns the Commands prefix as it stands
-        //◆  after this row landed, which is why no Commands digest is ever inside the row that produces it.
-        //◆ Accepting a handoff states nothing about writer release: only ReadReleasedHandoff witnesses that.
+        //◆ Invariant:    Handoff binds the accepted Evidence extent. Null requires an honest Evidence fault or the
+        //◆               lawful absent shape, as applicable. A recorded handoff does not establish writer release.
         public FactWriteAnswer BindHandoff(HandoffFact handoff, MonotonicCut cut, CancellationToken cancellation)
         {
             if (handoff == null || string.IsNullOrEmpty(handoff.Identity) || handoff.Terminal == null)
@@ -396,9 +354,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             {
                 FactWriteAnswer ready = Ready(cut, cancellation);
                 if (ready != null) return ready;
-                //◆ An accepted handoff converges on its own row before a supplied Evidence prefix is judged: a
-                //◆  course that has not established Evidence has accepted no prefix, so only a new key is judged
-                //◆  against one.
+                //◆ Invariant:    An exact handoff retry converges before judging the presently held Evidence extent.
                 if (AcceptedRow(CommandFactKind.Handoff, handoff.Identity) == null && handoff.Evidence != null
                     && !SamePrefix(_state.Prefix(RecordStream.Evidence), handoff.Evidence))
                     return Answer(FactWriteStatus.Conflict, RecordFault.ForeignBinding);
@@ -408,14 +364,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             finally { _state.EndOperation(RecordStream.Commands); }
         }
 
-        //◆ Preserve one window promise exactly as its producer bound it: the frames it names, in its order, with its
-        //◆  own trigger class, obligation, profile digest, times, clamping and declared missing extents. Record
-        //◆  serializes the supplied immutable fact and promises nothing else: it forms no second frame catalogue,
-        //◆  recalculates no frame union, and opens, decodes or verifies no media behind the declared relative paths,
-        //◆  whose bytes the caller owns and has already flushed.
-        //◆ A frame set too large for one row is answered Capacity, and encoding stops near the bound rather than
-        //◆  running to the caller's frame count to discover that. Splitting or re-cadencing an oversized window is
-        //◆  the capture owner's decision, never Record's.
+        //◆ Scope:
+        //◆   Owns:       Preserve the supplied window, frame order and declared bounds.
+        //◆   Excludes:   Media verification, frame union, re-cadencing or a second catalogue.
+        //◆ Precondition: A window must fit one legal row. Oversize yields Capacity; the capture owner decides any
+        //◆               split.
         public FactWriteAnswer RecordWindow(WindowFact window, MonotonicCut cut, CancellationToken cancellation)
         {
             if (window == null || string.IsNullOrEmpty(window.WindowId))
@@ -435,8 +388,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             finally { _state.EndOperation(RecordStream.Evidence); }
         }
 
-        //◆ One promised still, kept whole: its command, obligation and the single frame it names, with that frame's
-        //◆  own content binding, session, observed times, representation and sequence exactly as supplied.
+        //◆ Invariant:    Preserve the supplied still, its command, obligation and one frame as recorded.
         public FactWriteAnswer RecordStill(StillFact still, MonotonicCut cut, CancellationToken cancellation)
         {
             if (still == null || string.IsNullOrEmpty(still.StillId))
@@ -455,11 +407,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             finally { _state.EndOperation(RecordStream.Evidence); }
         }
 
-        //◆ The required resource series, kept exactly as the sampler observed it: each measured quantity carries its
-        //◆  own disposition and the number actually supplied, the machine's busy and capacity spans stay two separate
-        //◆  quantities, and every own process keeps its exact pid and birth moment. Nothing is derived or defaulted.
-        //◆ This is the operation that establishes Evidence when it is the first to need it, under the Evidence slot
-        //◆  alone, so it neither borrows the Commands slot nor waits for it.
+        //◆ Invariant:    Resource measurements preserve their own dispositions and supplied quantities. Busy and
+        //◆               capacity remain distinct. Process identity includes PID and birth.
         public FactWriteAnswer RecordSample(ResourceSample sample, MonotonicCut cut, CancellationToken cancellation)
         {
             if (sample == null || string.IsNullOrEmpty(sample.TickId))
@@ -475,19 +424,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             finally { _state.EndOperation(RecordStream.Evidence); }
         }
 
-        //◆ An observed degradation, recorded so a consumer keeps its missing or degraded truth rather than reading an
-        //◆  absence as completeness. Record classifies nothing: the typed kind, the raw reason, the missing extent and
-        //◆  the obligation are stored exactly as given, and nothing invents an owner for an unassigned gap.
-        //◆ A gap that does name a command must name one of this execution: that is judged against the immutable
-        //◆  binding this course's own open established, folded as the filesystem folds the execution identity. A
-        //◆  foreign execution is refused rather than stored, because the caller supplying a reference is not what
-        //◆  makes the attribution lawful. A null reference stays null and is never replaced by a current command.
-        //◆ A stated origin must be one of the closed set, because a value outside it would encode a code no reader
-        //◆  can decode back into a source. An absent origin is lawful and is NOT refused: it is this row's own
-        //◆  honest statement that its source was never established, which is what keeps a permanent-refusal
-        //◆  disclosure of an invalid row writable rather than permanently refused in turn.
-        //◇ The checks read one immutable field and one closed value, so they need no Commands read, no admission map
-        //◇ lookup and no lock: Evidence still never waits on Commands I/O.
+        //◆ Invariant:    A Gap preserves its supplied kind, reason, extent and obligation without classifying opaque
+        //◆               source text or inventing a command. A stated command must belong to the immutable execution
+        //◆               binding. Origin may be absent or a declared source.
+        //◇ Reason:
+        //◇   Choice:     Validate Gap attribution against the course binding.
+        //◇   Because:    The Evidence slot can refuse foreign execution without a Commands read or admission lookup.
         public FactWriteAnswer RecordGap(GapFact gap, MonotonicCut cut, CancellationToken cancellation)
         {
             if (gap == null || string.IsNullOrEmpty(gap.Identity) || !StatedOrigin(gap.Origin))
@@ -506,23 +448,15 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             finally { _state.EndOperation(RecordStream.Evidence); }
         }
 
-        //◆ Absent, or one declared EvidenceSourceKind. Out of range is refused at this boundary rather than written
-        //◆  as a code, and is never quietly folded to the unestablished value: dropping a producer's own statement
-        //◆  would hide the defect that produced it.
         private static bool StatedOrigin(EvidenceSourceKind? origin)
         {
             return !origin.HasValue || (origin.Value >= EvidenceSourceKind.BrowserFrames
                 && origin.Value <= EvidenceSourceKind.FailureVideo);
         }
 
-        //◆ Activity nobody could attribute to a command, kept exactly as observed, in its own independent Evidence
-        //◆  slot: never the mandatory Commands course, and never a command owner invented for it. Like the resource
-        //◆  series and the generic gap, this stays writable while this writer is live and is not sealed by an
-        //◆  accepted capture closure, because none of the three is a frame-producing promise that closure seals.
-        //◇ This carries no command reference at all, so it needs no ThisExecution check: there is nothing foreign
-        //◇ to attribute, by the same shape the Commands-side diagnostic fact already had.
-        //◇ Received, Dropped, DroppedBytes and CallbacksActing are counts: a negative value is refused before
-        //◇  anything is appended, never silently accepted or clamped.
+        //◆ Invariant:    Session diagnostics belongs to Evidence and carries no command. Capture closure leaves
+        //◆               diagnostics, resource samples and ordinary gaps writable. Negative diagnostic counts are
+        //◆               refused.
         public FactWriteAnswer RecordSessionDiagnostics(UnassignedDiagnostics diagnostics, MonotonicCut cut,
             CancellationToken cancellation)
         {
@@ -542,15 +476,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             finally { _state.EndOperation(RecordStream.Evidence); }
         }
 
-        //◆ Seal the capture by binding the exact window, still and gap sets the caller supplied. Every identity named
-        //◆  must be one this course actually recorded, checked against the Evidence stream's own accepted row keys
-        //◆  alone: a name this course never recorded is refused rather than sealed over. Nothing is added, removed,
-        //◆  reordered or deduplicated, and no membership is recalculated, because the frame union and the closed job
-        //◆  set belong to the capture and media owners.
-        //◆ An accepted closure is an immutable snapshot of what its producer declared. It seals new window and still
-        //◆  promises and a second differing closure, all refused Closed, while an exact retry of an already accepted
-        //◆  key still converges on its established fact. It does not seal the resource series or the generic gap
-        //◆  family: both stay writable while this writer is live, and neither amends the snapshot.
+        //◆ Invariant:    Capture closure keeps its supplied window, still and gap sets exactly. Every identity must
+        //◆               already be accepted. The immutable seal refuses new frame-producing promises and a differing
+        //◆               closure, while exact retries and later resource or generic gap observations remain eligible.
         public FactWriteAnswer CloseCapture(CaptureClosure closure, MonotonicCut cut, CancellationToken cancellation)
         {
             if (closure == null || string.IsNullOrEmpty(closure.Identity))
@@ -571,9 +499,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             finally { _state.EndOperation(RecordStream.Evidence); }
         }
 
-        //◆ Every identity in a supplied set names a fact this course actually accepted on the Evidence stream. The
-        //◆  check reads this stream's own row keys, which a replay restores, so it needs no payload and no rescan
-        //◆  from the stream's genesis. A default set names nothing and is admitted as naming nothing.
         private bool Recorded(EvidenceFactKind kind, ImmutableArray<string> identities)
         {
             if (identities.IsDefault) return true;
@@ -586,21 +511,13 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return true;
         }
 
-        //◆ Persist one canonical job definition verbatim, after the capture it unions has closed: the persisted
-        //◆  definition itself is what makes the background video owed, so no separate pending marker is written.
-        //◆ Every job member must belong to the exact accepted capture closure. A failed closure read preserves
-        //◆ its fault and admits no job.
-        //◇ Record validates required shape and its own relationships only. Canonical identity, grouping, clock
-        //◇  domain, profile and tick extent are IWindowUnion.Merge's own pure decision, never revalidated here
-        //◇  -- a second opinion that could disagree with the producer would be worse than none -- and Record
-        //◇  forms no frame catalogue, copy or identity of its own.
+        //◆ Invariant:    Persist one supplied canonical job definition after capture closure. Its declared membership
+        //◆               stays in the supplied order and Record does not recompute the union.
         private FactWriteAnswer DefineJob(VideoJob job, MonotonicCut cut, CancellationToken cancellation)
         {
             if (job == null || string.IsNullOrEmpty(job.JobId))
                 return Answer(FactWriteStatus.Refused, RecordFault.Invalid);
-            //◆ A job's meaning is the windows it unions, and every job the merge returns is formed from closed
-            //◆  windows, so a definition naming none has no canonical membership for Record to persist. A default
-            //◆  and an empty set are both refused here and neither is silently read as the other.
+            //◆ Precondition: Every job window must be in this execution's accepted closed capture.
             if (job.WindowIds.IsDefault || job.WindowIds.Length == 0)
                 return Answer(FactWriteStatus.Refused, RecordFault.Invalid);
             if (!_state.TryBegin(RecordStream.Evidence)) return Answer(FactWriteStatus.Refused, RecordFault.Busy);
@@ -637,13 +554,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             finally { _state.EndOperation(RecordStream.Evidence); }
         }
 
-        //◆ Preserve one observation of a defined job's own work, verbatim. Exactly one terminal observation is
-        //◆  accepted per job: the same frozen terminal converges, a differing one conflicts even from another
-        //◆  attempt, and a job whose terminal slot is still empty can be settled later by a real attempt. Pending
-        //◆  and Processing are not terminal, so a deferred or failed attempt closes nothing by invention, and an
-        //◆  earlier attempt's observation is never rewritten when a later one progresses.
-        //◇ Record preserves the producer's standing and reported output; it decides no qualification and verifies
-        //◇ no bytes. Neither a deferral nor an absence of observations proves a death or an encoder start.
+        //◆ Invariant:    Each nonterminal progress observation has its own key. A job has one terminal slot across
+        //◆               attempts, so a differing terminal conflicts.
         public FactWriteAnswer RecordProgress(JobProgress progress, MonotonicCut cut, CancellationToken cancellation)
         {
             if (progress == null || string.IsNullOrEmpty(progress.JobId))
@@ -663,11 +575,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             finally { _state.EndOperation(RecordStream.Evidence); }
         }
 
-        //◆ Retain the producer's qualified output once under its own identity, with its reported bytes and
-        //◆  provenance exactly as given. A still carries no video job, so an absent JobId is lawful and none is
-        //◆  invented; a supplied one must name a job this record defined.
-        //◇ Accepting this fact retains a report. Record decodes and verifies no image or video, so acceptance is
-        //◇ never a claim that the named bytes were checked here.
+        //◆ Invariant:    Preserve qualified output and its content and source bindings under its own key. A named job
+        //◆               must already be defined. A still can name no job.
         public FactWriteAnswer RecordArtifact(QualifiedArtifact artifact,
             MonotonicCut cut,
             CancellationToken cancellation)
@@ -691,12 +600,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             finally { _state.EndOperation(RecordStream.Evidence); }
         }
 
-        //◆ Preserve one input frame's established absence, with its own raw reason. The named job must already
-        //◆  hold an accepted terminal standing of Completed, because an irrecoverable job never produced the
-        //◆  output that stands in for the frame.
-        //◇ The worker owns the deletion, the completed-output qualification and the retained-still exclusion.
-        //◇ Accepting this observation is not permission to delete anything, and Record rebuilds no catalogue of
-        //◇ removed frames to second-guess the frame the worker selected.
+        //◆ Precondition: A new frame absence must be established and name a completed job. Existing facts retain their
+        //◆               original absence or failure meaning.
         public FactWriteAnswer RecordAbsence(InputAbsence absence, MonotonicCut cut, CancellationToken cancellation)
         {
             if (absence == null || string.IsNullOrEmpty(absence.FrameId)
@@ -717,8 +622,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 if (settled == null) return Answer(WriteStatusOf(standing, fault), fault);
                 if (settled.JobProgress == null || settled.JobProgress.Standing != JobStanding.Completed)
                     return Answer(FactWriteStatus.Refused, RecordFault.PrerequisiteMissing);
-                //◇ Checked only for a key that does NOT yet stand, so an accepted row — including a historical
-                //◇ one of another disposition — still reaches the unchanged convergence and conflict law below.
                 if (absence.Absence != Disposition.Absent
                     && _state.EvidenceRow(EvidenceKey(EvidenceFactKind.InputAbsence, absence.FrameId)) == null)
                     return Answer(FactWriteStatus.Refused, RecordFault.Invalid);
@@ -728,13 +631,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             finally { _state.EndOperation(RecordStream.Evidence); }
         }
 
-        //◆ Read one accepted Evidence row back at its own locator and authenticate it against that row's canonical
-        //◆  identity: two bounded reads of known extents, never a walk from the stream's genesis and never a
-        //◆  retained copy of the fact.
-        //◆ Precondition: this course holds the Evidence write handle. Its one caller enters through EvidenceReady,
-        //◆  which refuses a finalized course holding none and otherwise returns only once Establish has set it.
-        //◇ An accepted Evidence locator alone does NOT imply that handle: a read-only seal folds this stream's rows
-        //◇ and accepts its prefix while acquiring no writer, so the caller's own gate is the guarantee here.
+        //◆ Invariant:    Authenticate an accepted Evidence row at its own locator and decode it under the stream's
+        //◆               stated format.
         private RecordedEvidence MaterializeEvidence(RecordRow row, MonotonicCut cut, CancellationToken cancellation,
             out FileIoStanding standing, out RecordFault fault)
         {
@@ -754,14 +652,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return decoded.Fact;
         }
 
-        //◆ The one authority every recovered fact passes: this course's own accepted open both named the recovery
-        //◆  purpose and took the same single-writer exclusion every open takes, which the operating system grants
-        //◆  only once no other writer holds the stream. That pair is the verified end of live ownership. An ordinary
-        //◆  live course is refused here, because a writer guessing at its own owner's end is exactly what may not
-        //◆  propose a recovered closure or terminal. Null when this course holds that authority.
-        //◇ Opened is the fence the accepted open publishes last, after the purpose and the binding, so reading it
-        //◇ true is what makes this course's own purpose visible. Nothing is inferred from a timeout, a heartbeat, a
-        //◇ process probe or an absent reply, and no repair is implied: this permits appending facts, nothing else.
+        //◆ Precondition: Recovered writes require the tenure's accepted recovery purpose and actual single-writer
+        //◆               exclusion.
+        //◆ Meaning:
+        //◆   From:       Accepted recovery authority.
+        //◆   Warrants:   This tenure owns writer exclusion at the accepted binding.
+        //◆   Excludes:   Authority inferred from a timeout, heartbeat or missing reply.
         private FactWriteAnswer Recovering()
         {
             if (!_state.Opened) return Answer(FactWriteStatus.Refused, RecordFault.Closed);
@@ -770,15 +666,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return null;
         }
 
-        //◆ The recovery course's own observation of the previous owner's ended life, with the terminal that
-        //◆  observation proposes. A recovered fact is not a second kind of fact: it is stored, keyed and judged as
-        //◆  the lifecycle fact it is, so an exact retry answers Existing from the original bytes, a changed meaning
-        //◆  under that identity conflicts, and the first latched terminal stays latched however a later proposal
-        //◆  arrives. The proposal is preserved as this fact's own, never as a replacement of an accepted one.
-        //◆ An inert Participant observation of this recovery course is also appendable after the recording closed
-        //◆  and before it is finalized, because it names who was present and elects, ends and commands nothing. Its
-        //◆  whole shape is validated here, not its kind tag alone, so no closure, effect, command or terminal claim
-        //◆  rides a nominally safe fact through the closed gate; any other fact stays refused there as it is today.
+        //◆ Invariant:    A recovered lifecycle observation retains its own proposal. Exact retry converges, changed
+        //◆               payload conflicts, and the accepted first terminal remains latched.
         public FactWriteAnswer RecordRecoveredLifecycle(LifecycleFact fact, TerminalProposal terminal,
             MonotonicCut cut, CancellationToken cancellation)
         {
@@ -787,14 +676,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 cancellation);
         }
 
-        //◆ The whole shape an operational Participant observation must hold: the runtime host or the shared video
-        //◆  worker it actually identified, that process's own positive identity and real birth, and no second claim
-        //◆  of any kind -- no proposed terminal, command attribution, effect, terminal delivery, own closure or
-        //◆  session. An absence has no occurrence source: a not-present finding carries none at all, because an
-        //◆  unknown tick still leaves a UTC bracket that would claim when the process went. Any other value leaves
-        //◆  an ordinary lifecycle fact, which a closed recording refuses.
-        //◇ Read as the fourth exception's precondition, stated in code rather than promised in a comment: with only
-        //◇ the Kind tag checked, a caller could smuggle a closure or effect claim past the closure gate.
+        //◆ Precondition: An operational Participant names the runtime host or shared video worker with its own
+        //◆               identity, exit or absence. It carries no command, effect, delivery, own closure, terminal or
+        //◆               session. An absence carries no source coordinate.
         private static bool InertParticipantObservation(LifecycleFact fact, TerminalProposal terminal)
         {
             if (fact == null || terminal != null || fact.Kind != LifecycleFactKind.Participant) return false;
@@ -816,9 +700,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return fact.Observation != BoundaryObservationKind.ProcessNotPresent || fact.Source == null;
         }
 
-        //◆ Seal a capture whose own producer never closed it. Every window, still and gap identity supplied must be
-        //◆  one this record actually accepted, exactly as a live closure requires, so a recovery course cannot seal
-        //◆  over a name that was never recorded. Record reconstructs no membership: the sets are the caller's.
         public FactWriteAnswer CloseRecoveredCapture(CaptureClosure closure,
             MonotonicCut cut,
             CancellationToken cancellation)
@@ -827,8 +708,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return recovering ?? CloseCapture(closure, cut, cancellation);
         }
 
-        //◆ Close a recording whose own writer stopped before closing it. An already accepted closure still converges
-        //◆  on its established fact, and the handoff a closure hands over stays appendable after it.
         public FactWriteAnswer CloseRecoveredRecording(RecordingClosure closure, MonotonicCut cut,
             CancellationToken cancellation)
         {
@@ -836,19 +715,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return recovering ?? CloseRecording(closure, cut, cancellation);
         }
 
-        //◆ Persist a reconstructed job definition verbatim, after the capture it unions has actually closed, which a
-        //◆  recovered closure satisfies exactly as a live one does. The canonical identity, the grouping, the clock
-        //◆  domain, the profile and the tick extent stay the pure merge rule's: recovery is not permission to form a
-        //◆  second opinion about which windows belong together, so Record validates the supplied job against its own
-        //◆  accepted window rows and appends it, deriving no union of its own.
         public FactWriteAnswer DefineRecoveredJob(VideoJob job, MonotonicCut cut, CancellationToken cancellation)
         {
             FactWriteAnswer recovering = Recovering();
             return recovering ?? DefineJob(job, cut, cancellation);
         }
 
-        //◆ Hand over a recording the previous owner left unhanded. The bound Evidence prefix must be the one this
-        //◆  recovery course itself accepted, so a prefix from another tenure conflicts rather than being adopted.
         public FactWriteAnswer BindRecoveredHandoff(HandoffFact handoff,
             MonotonicCut cut,
             CancellationToken cancellation)
@@ -857,16 +729,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return recovering ?? BindHandoff(handoff, cut, cancellation);
         }
 
-        //◆ Bind this record's own stable Evidence prefix and close the Evidence stream against every later append,
-        //◆  so the extent a finalized fact names stays that stream's end. The answer's own Prefix is the
-        //◆  submission's acknowledgement, not necessarily the stable boundary (an exact retry's Existing answer
-        //◆  may carry a later Publication-grown Commands extent); a reader binds to ReadSources().FinalizedCommands
-        //◆  instead.
-        //◆ Finalizing proposes no terminal: the accepted outcome is whatever the facts already elected, and this
-        //◆  row only names that basis. Evidence completeness is separate from automation failure, so Degraded/Owed
-        //◆  leaves the accepted terminal untouched and Complete never retroactively succeeds a failed execution.
-        //◆ Both slots are taken because this operation reads and seals Evidence while appending to Commands: no
-        //◆  concurrent Evidence append can extend the prefix being bound, and the seal is written where it is read.
+        //◆ Invariant:    Finalize holds both slots and fixes the stable Evidence extent against later appends. The
+        //◆               acknowledgment is the current Commands prefix; readers bind to ReadSources.FinalizedCommands.
+        //◆ Invariant:    Finalize names the accepted terminal basis without proposing another outcome. Evidence
+        //◆               completeness remains independent of automation outcome.
         public FactWriteAnswer Finalize(FinalizedFact finalized, MonotonicCut cut, CancellationToken cancellation)
         {
             if (finalized == null || string.IsNullOrEmpty(finalized.Identity) || finalized.Terminal == null
@@ -880,9 +746,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 {
                     FactWriteAnswer ready = Ready(cut, cancellation);
                     if (ready != null) return ready;
-                    //◆ The Evidence stream's own standing is read but no stream is brought into being here:
-                    //◆  finalizing never writes an Evidence byte to find out what this execution recorded, and an
-                    //◆  unproved Evidence flush must be settled before its extent may be bound as durable.
+                    //◆ Invariant:    Settle any unproved Evidence flush without creating a stream before binding a
+                    //◆               durable extent.
                     if (_state.Unestablished(RecordStream.Evidence))
                         return Answer(FactWriteStatus.Unavailable, RecordFault.Unestablished);
                     if (_evidenceFile != null)
@@ -890,10 +755,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                         FactWriteAnswer settled = Settle(RecordStream.Evidence, _evidenceFile, cut, cancellation);
                         if (settled != null) return settled;
                     }
-                    //◆ An accepted finalization converges on its own row before its prerequisites are judged again,
-                    //◆  so a lost reply to an exact retry is answered from the row rather than re-litigated. That
-                    //◆  convergence stands ahead of the seal read below, so an accepted boundary is answered from
-                    //◆  the row alone and never reopens an origin Evidence stream that may since have gone.
+                    //◆ Invariant:    Exact Finalize retry answers from the accepted row before any seal read, including
+                    //◆               when the origin Evidence was removed afterward.
                     if (AcceptedRow(CommandFactKind.Finalized, finalized.Identity) == null)
                     {
                         FactWriteAnswer bound = SealExistingEvidence(finalized.Evidence, cut, cancellation);
@@ -909,19 +772,14 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             finally { _state.EndOperation(RecordStream.Commands); }
         }
 
-        //◆ What this record can prove before accepting a finalization: the live recording is closed, an accepted
-        //◆  terminal exists and this fact names that exact basis; the supplied Evidence prefix matches the one this
-        //◆  course accepted -- a changed extent conflicts, and a course holding no Evidence prefix admits only an
-        //◆  absent supplied one (an execution that recorded no Evidence binds no boundary; a fresh course instead
-        //◆  reaches that prefix through the read-only seal below). Complete is refused unless an Evidence prefix
-        //◆  and an accepted capture closure both exist.
-        //◇ Not the completeness rule itself: which obligations a policy required and whether they were met is
-        //◇  IEvidenceCompleteness's own pure decision. This refuses only what the record's own bytes contradict --
-        //◇  Complete over a nonexistent stream, or over promises never sealed; Owed/Degraded pass through unchanged.
+        //◆ Precondition: Finalization requires closed recording, the exact accepted terminal basis and matching
+        //◆               accepted Evidence or lawful absence. Complete additionally requires an Evidence prefix and
+        //◆               accepted capture closure.
+        //◆ Scope:
+        //◆   Owns:       Refuse a Finalized fact contradicted by the Record's bytes.
+        //◆   Excludes:   The separate pure coverage policy decision.
         private FactWriteAnswer Finalizable(FinalizedFact finalized)
         {
-            //◆ One finalized boundary per record. An exact retry never reaches here, so this is a second DIFFERING
-            //◆  finalization, which would leave a reader two answers about where this record stably ends.
             if (_state.Finalized) return Answer(FactWriteStatus.Refused, RecordFault.Closed);
             if (!_state.RecordingClosed) return Answer(FactWriteStatus.Refused, RecordFault.PrerequisiteMissing);
             TerminalSnapshot accepted = _state.Terminal;
@@ -930,8 +788,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             if (finalized.Terminal.Kind != accepted.Basis.Kind
                 || !string.Equals(finalized.Terminal.FactId, accepted.Basis.FactId))
                 return Answer(FactWriteStatus.Refused, RecordFault.ForeignBinding);
-            //◇ Not a redundant second check of the supplied extent: the accepted row's Evidence latch is filled from
-            //◇  this same course prefix, so proving them equal here is what makes that latch the row's own extent.
+            //◆ Invariant:    The supplied Evidence extent must match the accepted course extent before that extent can
+            //◆               populate the finalized latch.
             RecordPrefix evidence = _state.Prefix(RecordStream.Evidence);
             if (evidence == null
                 ? finalized.Evidence != null
@@ -943,18 +801,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return null;
         }
 
-        //◆ A fresh course may have to seal an Evidence stream it never wrote (a previous owner released it, so
-        //◆  there is no reason to append, and establishing one just to find out is forbidden). The boundary is
-        //◆  therefore READ, never written: one drained acquisition denying writers, one bounded authenticating
-        //◆  walk accepting this stream's own rows and prefix, immediate release on every path, and null when
-        //◆  there is nothing to bind this way (every existing answer stands).
-        //◆ The supplied extent must be the stream's WHOLE current physical extent before the walk runs -- a
-        //◆  shorter or longer file conflicts rather than sealing a prefix short of later committed Evidence.
-        //◆  This is a fresh seal's own latest-extent law, distinct from a handoff read's historical prefix.
-        //◆  Nothing is created or repaired: no truncate, a torn tail stays torn, an absent file is this
-        //◆  answer's own refusal rather than an invented empty one.
-        //◇ A close request is not an ended custody: a release that did not retire blocks the seal, keeping the
-        //◇  handle owed until the next attempt's own drain observes its end.
+        //◆ Scope:        Authenticate the whole current Evidence extent through a drained read-only acquisition denying
+        //◆               writers. It creates no file, appends no bytes and repairs no torn tail.
+        //◆ Precondition: The supplied extent must equal the whole current physical extent. A historical shorter prefix
+        //◆               cannot seal later committed Evidence.
+        //◆ Invariant:    A release that remains owed blocks the seal and retains the exact handle for a later drain.
         private FactWriteAnswer SealExistingEvidence(RecordPrefix supplied, MonotonicCut cut,
             CancellationToken cancellation)
         {
@@ -991,14 +842,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return null;
         }
 
-        //◆ Where a copy of this finalized record stands, kept under its own identity. Local readiness and a
-        //◆  configured copy's outcome are therefore two separate accepted facts: a later failed configured copy is
-        //◆  its own row and erases nothing about the verified local one, and neither can overwrite the other. An
-        //◆  exact retry converges on its row and a changed meaning under an accepted identity conflicts.
-        //◆ A publication names the stable finalized boundary, not this stream's growing end, which is why these rows
-        //◆  are the operational tail a reader sees after FinalizedCommands rather than part of it.
-        //◇ Accepting this fact records a report of a copy. Record performs no copy, reads no destination and
-        //◇ verifies no bytes there, so acceptance is never a claim that the named destination holds anything.
+        //◆ Invariant:    Keep publication reports by their own identities and scopes. A configured copy cannot replace
+        //◆               local standing.
+        //◆ Scope:
+        //◆   Owns:       Record a reported publication.
+        //◆   Excludes:   Copying or verifying destination bytes.
         public FactWriteAnswer RecordPublication(PublicationFact publication,
             MonotonicCut cut,
             CancellationToken cancellation)
@@ -1014,16 +862,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 if (ready != null) return ready;
                 if (AcceptedRow(CommandFactKind.Publication, publication.Identity) == null)
                 {
-                    //◆ There is nothing to publish until this record is finalized: a published pair whose Commands
-                    //◆  extent nobody has fixed would name bytes that are still growing.
                     if (!_state.Finalized) return Answer(FactWriteStatus.Refused, RecordFault.PrerequisiteMissing);
                     if (!SamePrefix(_state.FinalizedCommands, publication.Commands))
                         return Answer(FactWriteStatus.Conflict, RecordFault.ForeignBinding);
-                    //◆ The Evidence extent compared is the FINALIZED ROW's own, exactly as the Commands extent above
-                    //◆  is, because that stable pair is what a publication names. A course that reopened an already
-                    //◆  finalized record holds no Evidence prefix of its own, and reading one there refused the
-                    //◆  record's own bound extent as foreign. A foreign, grown, truncated or re-chained extent still
-                    //◆  conflicts, and a row that bound no Evidence still admits only an absent one.
+                    //◆ Invariant:    Publication compares against both extents latched from the finalized row,
+                    //◆               including its lawful null Evidence. A reopened course's lazy Evidence prefix is
+                    //◆               not authority.
                     RecordPrefix evidence = _state.FinalizedEvidence;
                     if (evidence == null
                         ? publication.Evidence != null
@@ -1036,14 +880,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             finally { _state.EndOperation(RecordStream.Commands); }
         }
 
-        //◆ Copy the supplied accepted prefixes into this binding's own two stream files beneath a caller-owned
-        //◆  stage, then answer with the pair re-validated from that copy. Both streams are copied under this
-        //◆  course's own slots, so a close while the copy acts is refused rather than reporting retirement, and
-        //◆  another execution's course is untouched.
-        //◆ Each copied stream's own head frame still states the origin it was written for, so only the read root
-        //◆  differs from the supplied prefixes. Nothing is reserialized, no whole stream is held in memory, and the
-        //◆  authenticated walk is one forward pass per file rather than a scan from genesis per frame.
-        //◇ It decides no artifact membership and copies no retained payload.
+        //◆ Scope:
+        //◆   Owns:       Copy one binding's accepted pair at a caller-owned stage and revalidate the exact bytes. Hold
+        //◆               both course slots while the copy acts.
+        //◆   Excludes:   Artifact membership and payload copying.
         public SourceRead CopyStablePrefixes(RecordPrefix commands, RecordPrefix evidence, StorageRoot stage,
             MonotonicCut cut, CancellationToken cancellation)
         {
@@ -1062,8 +902,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     RecordPrefix copiedCommands = Staged(commands, RecordStream.Commands, stage, cut, cancellation,
                         out status, out fault);
                     if (copiedCommands == null) return new SourceRead(status, fault, null, null, null, null);
-                    //◆ Absent Evidence stays absent: no second file is created so that a later reader cannot find
-                    //◆  an empty healthy stream where this execution never had one.
                     if (evidence == null)
                         return new SourceRead(RecordReadStatus.Read, RecordFault.Missing, copiedCommands, null, null,
                             null);
@@ -1071,11 +909,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                         out status, out fault);
                     if (copiedEvidence == null)
                         return new SourceRead(status, fault, copiedCommands, null, null, null);
-                    //◇ Finalized stays null here even for a finalized execution: this answer is the raw pair this
-                    //◇ copy proved, and the bracketing validation binds each prefix to a fixed extent rather than
-                    //◇ decoding bodies. A consumer that needs the finalized boundary of the copy reads it with
-                    //◇ ReadSources at the stage root, which is one walk that already decodes it; re-deriving it here
-                    //◇ would be a second pass over the same bytes for an answer this operation does not promise.
+                    //◆ Meaning:
+                    //◆   From:       A successful raw copy.
+                    //◆   Warrants:   It proves the requested extents at the stage. A caller needing Finalized derives
+                    //◆               it through ReadSources at that root.
                     return new SourceRead(RecordReadStatus.Read, RecordFault.None, copiedCommands, copiedEvidence,
                         null, null);
                 }
@@ -1084,10 +921,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             finally { _state.EndOperation(RecordStream.Commands); }
         }
 
-        //◆ The scope a staged copy is allowed to touch: a Commands prefix bound to a real origin, an Evidence
-        //◆  prefix only of its own stream and own execution/activation when one is supplied, and a named stage that
-        //◆  is not the origin root the prefixes were accepted under. No root is defaulted, inferred from a working
-        //◆  directory or adopted.
+        //◆ Precondition: Commands and optional Evidence must belong to one accepted original binding. The caller names
+        //◆               a stage distinct from the origin.
         private static bool Stageable(RecordPrefix commands, RecordPrefix evidence, StorageRoot stage)
         {
             if (stage == null || string.IsNullOrEmpty(stage.Identity)) return false;
@@ -1103,10 +938,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 && string.Equals(evidence.Binding.ActivationId, commands.Binding.ActivationId);
         }
 
-        //◆ One stream's staged copy: validate the supplied prefix against its real origin through the ordinary
-        //◆  binding path, copy exactly [0,End) frame by frame when the stage file is new, and re-validate the copy
-        //◆  at the stage root. A stage file already holding exactly this prefix is reused untouched; one holding
-        //◆  anything else is never adopted. Null with its own status and fault on every refusal.
+        //◆ Invariant:    Validate the supplied prefix at the origin, copy exactly its bytes and verify the result at
+        //◆               the stage. An existing exact file is reused untouched.
         private RecordPrefix Staged(RecordPrefix prefix, RecordStream stream, StorageRoot stage, MonotonicCut cut,
             CancellationToken cancellation, out RecordReadStatus status, out RecordFault fault)
         {
@@ -1129,9 +962,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 {
                     if (opened.Length != 0 && opened.Length != prefix.End)
                     {
-                        //◆ A stage file of another extent is someone else's or a partial attempt. It is refused
-                        //◆  rather than extended or truncated, so no copy is ever grown onto foreign bytes; the
-                        //◆  caller that owns the stage removes it before retrying.
+                        //◆ Duty:
+                        //◆   Actor:      The stage owner.
+                        //◆   Do:         Remove the incomplete or foreign stage before retrying. Record neither extends
+                        //◆               nor truncates it.
                         fault = RecordFault.ForeignBinding;
                         status = RecordReadStatus.Changed;
                         return null;
@@ -1142,8 +976,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 finally { Release(destination, cut, cancellation); }
             }
             finally { Release(source, cut, cancellation); }
-            //◆ The answer is derived from the copy itself, at the stage root, so an identical existing stage file
-            //◆  and a freshly written one are proved the same way and neither is taken on trust.
             IRecordFile verifying;
             RecordFault verifyFault;
             RecordReadStatus verified = Bind(stage, prefix, stream, cut, cancellation, out verifying,
@@ -1160,12 +992,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return prefix;
         }
 
-        //◆ Copy exactly [0,End) one frame at a time: read that frame's fixed head, then its declared payload and
-        //◆  digest, and submit the whole frame. The caller's original cut governs every submission, and a frame is
-        //◆  never split across submissions, so the stage file only ever holds complete frames. A newer origin tail
-        //◆  beyond End is never read.
-        //◇ Frame boundaries here are geometric only; the bracketing Bind calls before and after this copy are what
-        //◇  authenticate the chain, never a per-frame check inside this loop.
+        //◆ Invariant:    Copy exactly [0, End) one frame at a time under the original cut. Never stage a newer source
+        //◆               tail.
         private bool Transcribe(IRecordFile source, IRecordFile destination, long end, MonotonicCut cut,
             CancellationToken cancellation, out RecordReadStatus status, out RecordFault fault)
         {
@@ -1207,8 +1035,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return false;
         }
 
-        //◆ One frame's bytes as they stood in the source: its fixed head followed by the exact payload and digest
-        //◆  that head declared, with nothing re-encoded.
         private static ImmutableArray<byte> Framed(ImmutableArray<byte> head, ImmutableArray<byte> tail)
         {
             byte[] frame = new byte[head.Length + tail.Length];
@@ -1217,8 +1043,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return ImmutableArray.Create(frame);
         }
 
-        //◆ A stopped read keeps its own meaning: a lapsed cut or a withdrawn caller carries no fault, an actual
-        //◆  failure carries one.
+        //◆ Invariant:    Expiry and withdrawal remain distinct and carry no additional read fault. File failure keeps
+        //◆               its own fault.
         private static RecordReadStatus StoppedRead(FileReadAnswer read, out RecordFault fault)
         {
             if (read.Standing == FileIoStanding.Expired) { fault = RecordFault.None; return RecordReadStatus.Expired; }
@@ -1237,24 +1063,17 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return ReadHeader(readRoot, binding, binding.ExecutionId, cut, cancellation);
         }
 
-        //◆ Read the existing execution header, never create it: the stream's own head frame states the binding, so a
-        //◆  caller holding only a folder identity learns the exact activation it must address.
+        //◆ Invariant:    Discover the authenticated binding for the requested execution folder without creating a
+        //◆               header. The source retains its original provenance.
         public ActivationRead DiscoverActivation(StorageRoot root, string executionId, MonotonicCut cut,
             CancellationToken cancellation)
         {
             return ReadHeader(root, null, executionId, cut, cancellation);
         }
 
-        //◆ One combined answer over two streams: a usable Commands prefix with absent Evidence is Read/Missing/null,
-        //◆  Evidence damage keeps that Commands prefix with Incomplete or Unavailable and a damage fault, and a
-        //◆  Commands failure carries its own status with a null Commands prefix.
-        //◆ Finalized and FinalizedCommands both come from that same Commands walk, and are both null for a source
-        //◆  that was never finalized, so neither is ever invented. FinalizedCommands ends exactly after the
-        //◆  finalized frame, which is why it differs from the current Commands prefix once an operational
-        //◆  Publication tail has been appended: the stable boundary a consumer binds to does not move when that
-        //◆  tail grows.
-        //◆ An execution that recorded no Evidence has no Evidence file, so Read/Missing/null is what lazy absence
-        //◆  reads as here. It is the truthful absence of a source, never an empty healthy one.
+        //◆ Invariant:    The combined read preserves valid Commands beside missing or damaged Evidence and
+        //◆               distinguishes absence from an empty source. The same Commands walk derives the Finalized fact
+        //◆               and its stable post-row extent, independent of later operational tail.
         public SourceRead ReadSources(StorageRoot readRoot,
             ExecutionBinding binding,
             MonotonicCut cut,
@@ -1280,8 +1099,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             if (evidence != null)
                 return new SourceRead(RecordReadStatus.Read, RecordFault.None, commands, evidence, finalized,
                     boundary, evidenceClose);
-            //◆ A lapsed cut or a withdrawn caller is this read's own end, not a statement about Evidence, so it keeps
-            //◆  its elapsed-first meaning rather than being reported as Evidence absence or damage.
             if (evidenceStanding == FileIoStanding.Expired || evidenceStanding == FileIoStanding.Cancelled)
                 return new SourceRead(ReadStatusOf(evidenceStanding, evidenceFault), evidenceFault, commands, null,
                     finalized, boundary, evidenceClose);
@@ -1294,11 +1111,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return new SourceRead(RecordReadStatus.Unavailable, evidenceFault, commands, null, finalized, boundary, evidenceClose);
         }
 
-        //◆ Witness an actual writer release at the original location. The probe opens the origin's own Commands file
-        //◆  denying writers, which Windows refuses while any writer holds it, so Busy means a writer is still there
-        //◆  and success means none is. A copied root is refused by the port itself, and no returned flag, accepted
-        //◆  handoff or readable file is ever treated as release proof.
-        //◆ WriterExcluded with PrerequisiteMissing means the writer is provably gone and no handoff was bound.
+        //◆ Meaning:
+        //◆   From:       WriterExcluded at the original Commands path.
+        //◆   Warrants:   Actual deny-writer exclusion was acquired. PrerequisiteMissing means that verified prefix
+        //◆               carries no handoff.
+        //◆   Excludes:   Release inferred from a report or copied bytes.
         public ReleaseRead ReadReleasedHandoff(ExecutionBinding binding, RecordPrefix commands,
             MonotonicCut cut, CancellationToken cancellation)
         {
@@ -1370,9 +1187,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             RecordPrefix commandsPrefix = Scan(commandsFile, binding, RecordStream.Commands, commandsOpen.Length,
                 -1, true, cut, cancellation, out standing, out fault, out facts, out trusted,
                 out bool unsupportedFormat);
-            //◆ Only an exclusive recovery open may drop a torn tail, and only the one the walk itself proved. A live
-            //◆  open answers exactly as it always has: Repaired leaves the walk's own standing and fault untouched
-            //◆  for every stop it may not repair, including every stop of a live course.
+            //◆ Invariant:    Only the exclusive recovery course may repair a proven torn tail. Other stops retain their
+            //◆               existing standing.
             if (commandsPrefix == null)
             {
                 FileIoStanding repairStanding;
@@ -1386,10 +1202,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                         unsupportedFormat);
                 }
             }
-            //◆ A live course records onto this stream, so it requires the format this cut writes: a retained older
-            //◆  stream is completed by recovery instead, which reads and appends in that stream's own shape. The
-            //◆  refusal happens before any append and releases the exclusion this attempt took, so the retained
-            //◆  bytes are left exactly as they are and no other writer is locked out by the refused attempt.
+            //◆ Invariant:    Live append requires the current Commands format. Recovery may open a retained stream and
+            //◆               must extend it in its own shape.
             if (purpose == RecordOpenPurpose.Live && facts.Format != RecordFactPayloads.WriteFormat)
             {
                 Release(commandsFile, cut, cancellation);
@@ -1405,14 +1219,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 null);
         }
 
-        //◆ Establish Evidence on its first actual Evidence operation, under the Evidence slot the caller already
-        //◆  holds: open this execution's own second file, give a new stream its head frame or replay an existing one,
-        //◆  and accept that authenticated prefix. Null when Evidence is now established, otherwise this one
-        //◆  operation's own refusal.
-        //◆ The caller's original cut and withdrawal govern the acquisition, and a handle this attempt acquired stays
-        //◆  owned until a close actually retires it, so a failed partial acquisition is cleanup and not a leak. The
-        //◆  failure belongs to this operation alone: no whole-course standing is set, so the same course keeps
-        //◆  recording Commands and a later attempt may still establish Evidence.
+        //◆ Invariant:    The first actual Evidence operation establishes Evidence under its own slot with the accepted
+        //◆               binding and purpose. Failure there leaves Commands independent.
         private FactWriteAnswer Establish(MonotonicCut cut, CancellationToken cancellation)
         {
             if (_evidenceFile != null) return null;
@@ -1429,9 +1237,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             RecordPrefix trusted;
             RecordPrefix prefix = Scan(file, binding, RecordStream.Evidence, opened.Length, -1, true, cut,
                 cancellation, out standing, out fault, out stated, out trusted, out _);
-            //◆ The lazy Evidence acquisition takes the same repair as the Commands open, under the same purpose and
-            //◆  the same single-writer exclusion over this execution's own second file, because it is the same
-            //◆  acquiring walk of a stream this course exclusively owns.
             if (prefix == null)
             {
                 FileIoStanding repairStanding;
@@ -1444,25 +1249,20 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     return Answer(WriteStatusOf(repairStanding, repairFault), repairFault);
                 }
             }
-            //◆ This stream's own format, taken from the head this acquisition read or appended, and published with
-            //◆  the handle it belongs to: a retained older Evidence stream is extended in its own shape.
             _evidenceFormat = stated.Format;
             _evidenceFile = file;
             _state.AcceptPrefix(prefix);
             return null;
         }
 
-        //◆ Drop one proven torn tail on behalf of the walk that proved it, and answer with the exact prefix that walk
-        //◆  retained. Four conditions gate it: this course's own open named the recovery purpose, which the operating
-        //◆  system granted only because no other writer holds the stream; the walk stopped on a torn tail; that walk
-        //◆  retained an authenticated extent; and the port's own coherence check agrees the file is still exactly the
-        //◆  length the walk read. Nothing else is repaired, and nothing is read again: the retained prefix was
-        //◆  authenticated frame by frame on the way to it, and the truncate's own answer states the file now ends
-        //◆  there, so a second pass would re-establish what is already established.
-        //◆ A refusal keeps the walk's own stop exactly as it was, so a live course, complete committed damage, a
-        //◆  foreign header and a read failure all answer precisely as they did before any repair existed.
-        //◆ A native truncate that did not return Completed with a proved flush at that exact end is never reported
-        //◆  as a settled repair: its own standing and fault are answered, and the bytes are left as they are.
+        //◆ Precondition: Repair needs recovery purpose, exclusive ownership, an authenticated retained prefix, a proven
+        //◆               torn tail and the same observed file length.
+        //◆ Meaning:
+        //◆   From:       A settled repair.
+        //◆   Warrants:   Native truncate and through-flush reached the exact retained end. The previous authenticated
+        //◆               walk still supplies that prefix.
+        //◆ Invariant:    Live refusal, complete damage, foreign binding and read failure never authorize repair. Failed
+        //◆               repair keeps its own standing.
         private RecordPrefix Repaired(IRecordFile file, RecordOpenPurpose purpose, long observedLength,
             RecordPrefix trusted, RecordFault stopped, MonotonicCut cut, CancellationToken cancellation,
             out FileIoStanding standing, out RecordFault fault)
@@ -1489,17 +1289,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return trusted;
         }
 
-        //◆ Establish one stream's authenticated prefix. A zero-length stream receives its own head frame; an existing
-        //◆  stream is read forward from its genesis chain, frame by frame, with no rescan per frame. limit is the fixed
-        //◆  end a reader binds to, or negative to read to the stream's current end. fold accepts each row's locator
-        //◆  into this course's own memory, which only an acquiring open does. Rows are decoded by the stream they
-        //◆  belong to; the head frame's own stated stream must be the one being read.
-        //◆ trusted is this walk's own last fully authenticated extent, and is non-null ONLY when the walk stopped on
-        //◆  a torn tail of a stream it was reading to its current end, after that stream's own head frame had already
-        //◆  established its identity. Complete committed damage, a sequence that does not follow, a head naming
-        //◆  another binding, a reader's fixed bound and any read failure all leave it null, because none of them
-        //◆  establishes an unacknowledged tail. facts is set alongside it, so an acquiring caller that repairs has
-        //◆  the facts of the retained prefix without walking it again.
+        //◆ Invariant:    Walk the stream forward from its genesis chain to the requested bound or current end. Only
+        //◆               acquiring open folds accepted locators. The authenticated head must name the expected stream.
+        //◆ Meaning:
+        //◆   From:       A trusted retained extent on a stopped scan.
+        //◆   Warrants:   The walk reached a torn tail after authenticating the head while scanning to the current end.
+        //◆   Excludes:   Complete corruption, foreign binding, read failure or a fixed reader bound.
         private RecordPrefix Scan(IRecordFile file, ExecutionBinding binding, RecordStream stream, long length,
             long limit, bool fold, MonotonicCut cut, CancellationToken cancellation,
             out FileIoStanding standing, out RecordFault fault, out ScanFacts facts, out RecordPrefix trusted,
@@ -1515,9 +1310,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             FinalizedFact finalized = null;
             RecordPrefix finalizedCommands = null;
             RecordPrefix finalizedEvidence = null;
-            //◆ A new stream genuinely has neither yet; the carrier is non-null so callers read that absence rather
-            //◆  than dereference it. AppendHead's own failure leaves facts null, which those same callers already
-            //◆  treat as "the prefix itself was not established", never as "the activation happened to be absent".
             if (length == 0 && limit < 0)
             {
                 RecordPrefix head = AppendHead(file, binding, stream, cut, cancellation, out standing, out fault);
@@ -1581,9 +1373,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     RowIdentityDecode stated = RecordFactPayloads.DecodeRowIdentity(frame.Payload);
                     if (!stated.Valid) { standing = FileIoStanding.Failed; fault = RecordFault.Corrupt; return null; }
                     var row = new RecordRow(at, scan.PayloadLength, frame.Sequence, frame.PayloadDigest);
-                    //◆ Only the activation row's body is decoded, because Open must answer with it. Every other row
-                    //◆  contributes its locator alone, so replaying a long stream never materialises its result or
-                    //◆  diagnostic payloads.
+                    //◆ Invariant:    Decode the activation body when needed for the Open answer. Other ordinary rows
+                    //◆               contribute locators without materializing result or diagnostic bodies.
                     if (stated.Kind == CommandFactKind.Activation)
                     {
                         RecordedCommandDecode decoded = RecordFactPayloads.DecodeCommand(frame.Payload,
@@ -1599,13 +1390,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                         { standing = FileIoStanding.Failed; fault = RecordFault.Corrupt; return null; }
                         handoff = release.Fact.Handoff;
                     }
-                    //◆ The finalized row's body is decoded for the same reason the activation's is: a read must
-                    //◆  answer with it. Its own extent is this walk's position immediately after this frame, which
-                    //◆  is the stable boundary a later operational Publication row does not move, and it is taken
-                    //◆  here rather than by a second pass. The Evidence extent comes from that same decoded body,
-                    //◆  so a null one restored here can only be a row that bound no Evidence: DecodeCommand holds a
-                    //◆  Finalized payload Valid only when the fact, its identity and its terminal are all present,
-                    //◆  and the refusal below ends the whole walk as Corrupt without latching either extent.
+                    //◆ Invariant:    Decode Finalized during the walk. Its own Evidence and post-frame Commands extent
+                    //◆               remain the stable pair even when an operational tail follows.
                     else if (stated.Kind == CommandFactKind.Finalized)
                     {
                         RecordedCommandDecode settled = RecordFactPayloads.DecodeCommand(frame.Payload,
@@ -1625,9 +1411,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 }
                 else
                 {
-                    //◆ Evidence rows have their own preamble and their own code band, so they are decoded by the
-                    //◆  Evidence reader and never by the Commands one: a Commands payload found here, and any
-                    //◆  Evidence family this cut does not write, are damage rather than a silently skipped frame.
                     EvidenceRowDecode stated = RecordFactPayloads.DecodeEvidenceIdentity(frame.Payload);
                     if (!stated.Valid) { standing = FileIoStanding.Failed; fault = RecordFault.Corrupt; return null; }
                     string key = stated.Kind == EvidenceFactKind.JobProgress
@@ -1648,14 +1431,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return new RecordPrefix(bound, stream, sourceId, at, lastSequence, chain);
         }
 
-        //◆ The extent a stopped walk may hand to its own acquiring caller as repairable, and nothing else. Four
-        //◆  things must all hold: the stop was a torn tail rather than complete committed damage, this walk was
-        //◆  reading a stream to its current end rather than binding a reader to a fixed extent, the stream's own head
-        //◆  frame had already established the identity being read, and at least that head frame is retained.
-        //◇ Incomplete means the head declared more bytes than the file holds, so those bytes were never
-        //◇ acknowledged. Corrupt means every declared byte is present and the framing or chain digest still does not
-        //◇ hold, which is committed damage: it is deliberately absent here, as are a foreign header and a read
-        //◇ failure, because dropping bytes on any of those would destroy a record nobody has explained.
+        //◆ Invariant:    Repair eligibility requires a torn tail in a current-end walk after an authenticated retained
+        //◆               head. Corruption, foreign identity and read failure cannot qualify.
         private static RecordPrefix Retained(FrameScanOutcome outcome, long limit, ExecutionBinding bound,
             RecordStream stream, string sourceId, long at, long lastSequence, string chain)
         {
@@ -1664,9 +1441,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 : null;
         }
 
-        //◆ One activation slot, one slot set per command, and one key space for the families keyed by their own
-        //◆  identity. A fact's own kind decides which, so no identity is held in two registries.
-        //◇ Written out per family rather than formatted from the enum, because a Protocol resolves no enum text.
         private static string IdentityKey(CommandFactKind kind, string identity)
         {
             if (kind == CommandFactKind.Lifecycle) return "lifecycle|" + identity;
@@ -1676,9 +1450,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return "recordingClosed|" + identity;
         }
 
-        //◆ The Evidence families this cut records, each under its own key in the same identity key space. A family
-        //◆  this cut does not record has no key at all rather than silently sharing a neighbour's, so a later
-        //◆  window, still, job or artifact cannot converge against something it is not.
         private static string EvidenceKey(EvidenceFactKind kind, string identity)
         {
             if (kind == EvidenceFactKind.ResourceSample) return "sample|" + identity;
@@ -1693,12 +1464,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return null;
         }
 
-        //◆ One terminal slot per job, keyed by the job itself, and every nonterminal observation keyed by its own
-        //◆  canonical payload, so two genuine observations stay distinct without assuming their clocks differ and an
-        //◆  exact retry converges on its row. The frame identity's leading mark says which, so a replay reproduces
-        //◆  the same key from the identity and the frame digest it already has, reading no body.
-        //◇ No key is ever split back, and every prefix in this space is pairwise non-prefix, so a raw id may carry
-        //◇ any punctuation or non-ASCII and still cannot collide with another family or class.
+        //◆ Invariant:    Terminal progress is keyed by job. Nonterminal progress is keyed by its own observation and
+        //◆               canonical payload.
         private static string ProgressKey(string identity, string payloadDigest)
         {
             return identity != null && identity.Length > 0 && identity[0] == 't'
@@ -1706,17 +1473,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 : "progress|n" + payloadDigest;
         }
 
-        //◆ What an accepted capture closure actually seals: new frame-producing promises, and the closure's own
-        //◆  immutable value. Nothing else.
-        //◇ Resource series and gap are deliberately absent: a gap is generic (plain-string source, nullable
-        //◇  command/window) so it also carries a missing resource sample, which REQ-016/O75 requires to stay an
-        //◇  explicit gap while this writer is live -- sealing the family would suppress that, and telling
-        //◇  capture gaps from resource gaps needs a classifier this unit must not invent. A later gap therefore
-        //◇  never amends the closure's own GapIds snapshot; required-evidence completeness is a separate
-        //◇  obligation no closure marker here infers.
-        //◇ Job is absent for the opposite reason: a definition is required to FOLLOW the closure, so the seal
-        //◇  admits it rather than blocking it. Session diagnostics is absent like the resource series: it
-        //◇  carries no window and no frame, so a capture closure has no promise of its own to seal there.
+        //◆ Invariant:    CaptureClosed seals new window and still promises and its own immutable closure. Jobs follow
+        //◆               it. Resource samples, generic gaps and session diagnostics remain eligible.
+        //◇ Reason:
+        //◇   Choice:     Keep later gaps outside the seal.
+        //◇   Because:    They may disclose lost required resource observations under REQ-016/O75 without changing the
+        //◇               accepted GapIds or implying completeness.
         private static bool Captured(EvidenceFactKind kind)
         {
             return kind == EvidenceFactKind.Window || kind == EvidenceFactKind.Still
@@ -1734,19 +1496,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return kind == CommandFactKind.Uncertainty ? rows.Uncertainty : rows.Result;
         }
 
-        //◆ Accept one Evidence row's locator under its own key, and latch the capture seal from the accepted
-        //◆  CaptureClosed row itself, so the seal is derived from the rows rather than kept beside them and a replay
-        //◆  of an already closed capture restores it before any new append is judged.
         private void AcceptEvidenceRow(EvidenceFactKind kind, string key, RecordRow row)
         {
             _state.AcceptEvidenceRow(key, row);
             if (kind == EvidenceFactKind.CaptureClosed) _state.MarkCaptureClosed(row);
         }
 
-        //◆ finalizedCommands is the accepted row's own post-append Commands extent and finalizedEvidence is the
-        //◆  Evidence extent that same row names; both are consulted only for a finalized row. Latching them here,
-        //◆  where the row is accepted, is what makes it impossible to accept a finalized row without the two extents
-        //◆  a reader and a publication will be told, whether this tenure appended it or a replay restored it.
         private void AcceptRow(CommandFactKind kind, string identity, RecordRow row,
             RecordPrefix finalizedCommands, RecordPrefix finalizedEvidence)
         {
@@ -1758,9 +1513,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 _state.MarkFinalized(finalizedCommands, finalizedEvidence);
         }
 
-        //◆ Read one accepted row back at its own locator and authenticate it against that row's canonical identity:
-        //◆  two bounded reads of known extents, never a scan from the stream's genesis and never a second pass per
-        //◆  earlier row. A row that does not authenticate yields no value and its fault, never a fabricated fact.
         private CommandFact Materialize(RecordRow row, MonotonicCut cut, CancellationToken cancellation,
             out FileIoStanding standing, out RecordFault fault)
         {
@@ -1801,35 +1553,27 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 frame.ChainDigest);
         }
 
-        //◆ Converge or conflict on the canonical payload of an already accepted key; otherwise append one frame and
-        //◆  acknowledge only after a durable flush. A same-tenure uncertain completed prefix is re-flushed first, so
-        //◆  no answer of Existing rests on an unproved flush.
+        //◆ Invariant:    An accepted key converges or conflicts on canonical payload. A new key appends one frame and
+        //◆               observes the flush before acknowledgment.
         private FactWriteAnswer WriteRow(CommandFactKind kind, string identity, ImmutableArray<byte> payload,
             TerminalSnapshot terminal, MonotonicCut cut, CancellationToken cancellation)
         {
             return WriteRow(kind, identity, payload, terminal, false, cut, cancellation);
         }
 
-        //◆ operational is true only for a fact the recovery entry itself validated as an inert Participant
-        //◆  observation; every other submission reaches this through the overload above and cannot set it.
         private FactWriteAnswer WriteRow(CommandFactKind kind, string identity, ImmutableArray<byte> payload,
             TerminalSnapshot terminal, bool operational, MonotonicCut cut, CancellationToken cancellation)
         {
             string digest = RecordFraming.PayloadDigest(payload);
             RecordRow accepted = AcceptedRow(kind, identity);
-            //◇ Ready already settled any unproved flush of this tenure, so Existing here rests on a proved prefix.
             if (accepted != null)
                 return string.Equals(accepted.PayloadDigest, digest)
                     ? new FactWriteAnswer(FactWriteStatus.Existing, RecordFault.None,
                         _state.Prefix(RecordStream.Commands))
                     : Answer(FactWriteStatus.Conflict, RecordFault.Invalid);
-            //◆ A closed recording forbids a new live recording fact, and a second differing closure, so no authored
-            //◆  admission reopens. The handoff, the finalization and the publication reports are not live recording
-            //◆  facts: they are the ending and the operational tail a closed recording exists to produce, and each
-            //◆  is written after it, so all three stay appendable.
-            //◆ The fourth and narrowest exception is an operational Participant observation, whose inert shape the
-            //◆  recovery entry validated: it records who was present without recording live work. It stops at the
-            //◆  finalized boundary like every other new row, so no append follows the stable end of this record.
+            //◆ Invariant:    Closing recording forbids new live facts and a differing closure. Handoff, Finalized and
+            //◆               Publication remain eligible. A validated inert recovery Participant is eligible only
+            //◆               before Finalized.
             if (_state.RecordingClosed && kind != CommandFactKind.Handoff
                 && kind != CommandFactKind.Finalized && kind != CommandFactKind.Publication
                 && (!operational || _state.Finalized))
@@ -1837,23 +1581,14 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             RecordRow row;
             FactWriteAnswer appended = AppendRow(RecordStream.Commands, _commandsFile, payload, digest, terminal, cut,
                 cancellation, out row);
-            //◆ The prefix read here is this stream's own state after the submission landed, which AppendRow accepts
-            //◆  whether or not the flush proved durable. That is deliberately the same extent an uncertain retry
-            //◆  re-flushes, so a finalized row and the boundary it establishes can never disagree.
-            //◆ The Evidence prefix is read only for a Finalized row, which is appended only by Finalize -- the one
-            //◆  Commands operation that also holds the Evidence slot -- so this cross-stream read never happens
-            //◆  outside that slot, and every other kind passes the null its own latch never consults.
+            //◆ Invariant:    Latch the finalized row's exact post-append Commands and accepted Evidence extents
+            //◆               together, including known-end unproved flush. Only Finalize reads both under both slots.
             if (row != null)
                 AcceptRow(kind, identity, row, _state.Prefix(RecordStream.Commands),
                     kind == CommandFactKind.Finalized ? _state.Prefix(RecordStream.Evidence) : null);
             return appended;
         }
 
-        //◆ The same convergence and durability law on the Evidence stream, against the Evidence slot's own accepted
-        //◆  prefix: an exact retry of an accepted fact converges, a changed one conflicts, and only a proved flush is
-        //◆  acknowledged. The Commands recording closure is not consulted, because it closes the Commands course; the
-        //◆  Evidence stream's own seal is the accepted capture closure, checked here after convergence so a retry of
-        //◆  an already accepted key still converges across that seal.
         private FactWriteAnswer WriteEvidenceRow(EvidenceFactKind kind, string identity,
             ImmutableArray<byte> payload, MonotonicCut cut, CancellationToken cancellation)
         {
@@ -1868,10 +1603,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     ? new FactWriteAnswer(FactWriteStatus.Existing, RecordFault.None,
                         _state.Prefix(RecordStream.Evidence))
                     : Answer(FactWriteStatus.Conflict, RecordFault.Invalid);
-            //◆ An accepted finalized fact binds this stream's extent as the stable Evidence prefix, so no new
-            //◆  Evidence row of any family may land after it: growing the stream would leave the finalized boundary
-            //◆  naming something that is no longer this stream's end. An exact retry of an already accepted key
-            //◆  still converges above, so the seal refuses new facts rather than established ones.
+            //◆ Invariant:    Finalized forbids every new Evidence family while exact accepted keys retain convergence.
             if (_state.Finalized) return Answer(FactWriteStatus.Refused, RecordFault.Closed);
             if (_state.CaptureClosed && Captured(kind)) return Answer(FactWriteStatus.Refused, RecordFault.Closed);
             RecordRow row;
@@ -1881,16 +1613,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return appended;
         }
 
-        //◆ One durability law for both streams, each against its own file and its own accepted prefix: refuse a row
-        //◆  this format cannot frame, append one frame at that stream's end, and acknowledge only a proved flush.
-        //◆ The submission completed at a known end, so this row and the terminal it carries occupy their place in the
-        //◆  stream whether or not the flush proved durable. Accepting them together keeps the fact and its first
-        //◆  terminal atomic, keeps the prefix equal to the bytes actually in the stream, and means a retry re-flushes
-        //◆  this same prefix instead of appending a second copy at a sequence that would break the chain. Only the
-        //◆  answer distinguishes proved durability, and the returned row is this stream's own locator for the caller
-        //◆  to accept under its own key.
-        //◆ Prefix, uncertain end and unestablished standing are all per stream, so one stream's lost append never
-        //◆  refuses the other's.
+        //◆ Invariant:    A known-end append accepts the row and proposed terminal together even if durability is
+        //◆               uncertain. Retry reflushes the same extent without another append. Unknown-end and pending
+        //◆               flush state are per stream.
         private FactWriteAnswer AppendRow(RecordStream stream, IRecordFile file, ImmutableArray<byte> payload,
             string digest, TerminalSnapshot terminal, MonotonicCut cut, CancellationToken cancellation,
             out RecordRow row)
@@ -1921,8 +1646,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 return Answer(FactWriteStatus.Uncertain, flushed.Fault);
             }
             _state.ClearUncertain(stream);
-            //◆ The answer carries this stream's prefix as it stands after the row landed, which is how a handoff binds
-            //◆  an after-state without any row containing a digest of itself.
             return new FactWriteAnswer(FactWriteStatus.Committed, RecordFault.None, _state.Prefix(stream));
         }
 
@@ -1937,10 +1660,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return null;
         }
 
-        //◆ The one gate every Commands operation passes before it may answer anything: the course is open, its stream
-        //◆  end is established, and this tenure holds no unproved flush. Settling here, rather than inside the append
-        //◆  path, is why no operation can acknowledge an accepted row while its durability is still unproved: the
-        //◆  offered contract acknowledges flushed bytes only, and that includes an Existing answered from a row.
+        //◆ Precondition: Commands requires open tenure and an established stream end. Settle any unproved flush before
+        //◆               acknowledging Existing.
         private FactWriteAnswer Ready(MonotonicCut cut, CancellationToken cancellation)
         {
             if (!_state.Opened) return Answer(FactWriteStatus.Refused, RecordFault.Closed);
@@ -1949,15 +1670,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return Settle(RecordStream.Commands, _commandsFile, cut, cancellation);
         }
 
-        //◆ The same gate for every Evidence operation, reading only Evidence's own standing: the course is open and
-        //◆  admits this operation, Evidence's own stream end is established, Evidence is acquired if this is the
-        //◆  first operation to need it, and this tenure holds no unproved Evidence flush. A closed course refuses
-        //◆  before any new native custody is taken, which is why a lapsed or retired course cannot leave a second
-        //◆  handle behind.
-        //◆ A finalized record refuses to ACQUIRE Evidence at all: the finalized answer states this execution's
-        //◆  Evidence boundary, so establishing the stream now would write a head frame into the very empty source
-        //◆  that answer says is absent. An operation on a tenure that already holds the stream still reaches its own
-        //◆  convergence below, where the seal refuses a new fact and an accepted key is answered from its row.
+        //◆ Precondition: Evidence requires open tenure, its own established stream end and settled unproved flush.
+        //◆               Acquire it lazily before use.
+        //◆ Invariant:    A finalized tenure with no Evidence handle cannot acquire one. A tenure already holding it can
+        //◆               still converge an accepted key.
         private FactWriteAnswer EvidenceReady(MonotonicCut cut, CancellationToken cancellation)
         {
             if (!_state.Opened) return Answer(FactWriteStatus.Refused, RecordFault.Closed);
@@ -1993,8 +1709,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return new ActivationRead(RecordReadStatus.Read, RecordFault.None, facts.Activation, prefix);
         }
 
-        //◆ facts carries what this one read pass decoded, so a caller that must answer with the finalized fact and
-        //◆  its own stable boundary has both from the same walk; null whenever the prefix was not established.
         private RecordPrefix ReadPrefix(StorageRoot readRoot, ExecutionBinding binding, RecordStream stream,
             MonotonicCut cut, CancellationToken cancellation, out FileIoStanding standing, out RecordFault fault,
             out ScanFacts facts, out ReaderCloseAnswer close)
@@ -2013,8 +1727,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return prefix;
         }
 
-        //◆ Bind a reader to the exact fixed prefix it was given: a stream whose authenticated prefix at that end does
-        //◆  not match the supplied source identity, sequence or chain digest is Changed, never silently read.
+        //◆ Precondition: Bind only the exact authenticated fixed prefix. A changed source identity, sequence or digest
+        //◆               is Changed.
         private RecordReadStatus Bind(StorageRoot readRoot, RecordPrefix prefix, RecordStream stream,
             MonotonicCut cut, CancellationToken cancellation, out IRecordFile file, out RecordFault bindFault, out ReaderCloseAnswer close)
         {
@@ -2061,9 +1775,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return RecordReadStatus.Read;
         }
 
-        //◆ A close request is not an ended custody. The port answers Retired only once this exact handle is actually
-        //◆  released, so an Owed answer means it is still held: the course retains that handle instead of dropping it
-        //◆  and acquires no new native custody until its own cleanup observes the end.
+        //◆ Duty:
+        //◆   Actor:      The Record course.
+        //◆   Do:         Retain the exact handle while close is owed and drain it before acquiring another native
+        //◆               probe.
         private ReaderCloseAnswer Release(IRecordFile file, MonotonicCut cut, CancellationToken cancellation)
         {
             if (file == null) return new ReaderCloseAnswer(ReaderCloseStatus.Retired, RecordFault.None);
@@ -2072,17 +1787,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return answer;
         }
 
-        //◆ Owned cleanup of every handle whose end this course has not observed, from either stream. It is driven by
-        //◆  the next operation that would acquire new native custody, or by Close, and by nothing else: there is no
-        //◆  autonomous or background progress here. Until it observes an end, no new custody is taken and nothing is
-        //◆  released on top of an unended handle.
-        //◇ The ordinary Commands write gate does not drain, which is why an owed Evidence or read probe handle cannot
-        //◇ stop an ordinary Commands append on a course whose own Commands handle was never asked to close.
+        //◆ Duty:
+        //◆   Actor:      The Record course.
+        //◆   Do:         Retry actual close for retained handles from either stream. Unobserved custody stays owed.
         private ReaderCloseAnswer Drain(MonotonicCut cut, CancellationToken cancellation)
         {
-            //◆ The gate comes first, before the owed set is even looked at: while another cleanup of this course is
-            //◆  closing a handle whose end nobody has observed, no caller may read the emptied set as "nothing owed",
-            //◆  report itself retired, or go on to acquire new native custody.
             if (!_state.TryBeginCleanup()) return new ReaderCloseAnswer(ReaderCloseStatus.Owed, RecordFault.Busy);
             try
             {
@@ -2092,9 +1801,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 {
                     ReaderCloseAnswer answer = taken[i].Close(cut, cancellation);
                     if (answer.Status == ReaderCloseStatus.Retired) continue;
-                    //◆ Retained one at a time into the live set, so a handle another operation retained meanwhile is
-                    //◆  never overwritten by this cleanup's own view of it. Each close above happens outside the
-                    //◆  set's gate: native work is never done while holding it.
                     _state.RetainOwed(taken[i]);
                     owed = answer;
                 }
@@ -2103,8 +1809,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             finally { _state.EndCleanup(); }
         }
 
-        //◆ The head frame's stated identity is the record's own: a supplied binding must agree with it on execution
-        //◆  identity, folded as the filesystem folds ASCII letter case, and exactly on activation identity and root.
+        //◆ Precondition: A supplied binding must match the head's execution with ASCII case aliasing, and activation
+        //◆               and origin root exactly.
         private static ExecutionBinding Named(StreamHeadDecode stated, ExecutionBinding binding, out bool agrees)
         {
             var bound = new ExecutionBinding(new StorageRoot(stated.RootIdentity), stated.ExecutionId,
@@ -2116,8 +1822,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return binding;
         }
 
-        //◆ One law for both outcome families: the accepted row must name this exact command, and attemptId must name
-        //◆  the stored effect issuance when one was recorded or be absent when none was. Null when it holds.
         private static FactWriteAnswer NamesAttempt(CommandFact accepted, CommandRows rows, CommandReference command,
             string attemptId)
         {
@@ -2131,8 +1835,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 : Answer(FactWriteStatus.Refused, RecordFault.PrerequisiteMissing);
         }
 
-        //◆ The terminal a fact proposes, identified by the fact that elected it and revised at that fact's own
-        //◆  revision, so an exact retry rebuilds the identical payload.
+        //◆ Invariant:    A terminal proposal keeps its originating fact identity and revision so exact retry rebuilds
+        //◆               the same payload.
         private static TerminalSnapshot Proposed(TerminalProposal terminal, long revision)
         {
             return terminal == null ? null
@@ -2140,8 +1844,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     revision, terminal.Observed, terminal.Basis);
         }
 
-        //◆ Two prefixes name the same accepted source only when stream, source identity, extent, sequence and chain
-        //◆  digest all agree.
+        //◆ Invariant:    Stable prefix comparison uses stream, source identity, extent, sequence and chain digest.
         private static bool SamePrefix(RecordPrefix accepted, RecordPrefix supplied)
         {
             return accepted != null && supplied != null && accepted.Stream == supplied.Stream
@@ -2158,16 +1861,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return Rejected(fault) ? ReleaseReadStatus.Refused : ReleaseReadStatus.Unavailable;
         }
 
-        //◆ A supplied reference belongs to this course's execution, folded exactly as the record folds an execution
-        //◆  identity everywhere else. An empty identity names nothing and is not this execution.
         private bool ThisExecution(CommandReference command)
         {
             return !string.IsNullOrEmpty(command.ExecutionId) && _binding != null
                 && string.Equals(command.ExecutionId, _binding.ExecutionId, StringComparison.OrdinalIgnoreCase);
         }
 
-        //◆ The operation's own execution binding is this course's, under the same law as the head frame's identity:
-        //◆  execution identity folded, activation identity and root exact. An operation bound elsewhere is refused.
         private bool BindsThisCourse(ExecutionBinding binding)
         {
             ExecutionBinding own = _binding;
@@ -2177,8 +1876,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 && string.Equals(binding.Root.Identity, own.Root.Identity);
         }
 
-        //◆ One command is the same command only when its execution, admission identity and sequence all agree; an
-        //◆  admission identity alone names nothing, because it is unique within its execution, not across executions.
+        //◆ Precondition: Exact command identity includes execution, admission identity and sequence.
         private static bool SameCommand(CommandReference accepted, CommandReference supplied)
         {
             return string.Equals(accepted.ExecutionId, supplied.ExecutionId)
@@ -2237,14 +1935,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return new RecordOpenAnswer(status, fault, null, null, null, unsupportedFormat);
         }
 
-        //◆ The one category these mappings share: whether a fault rejects what the caller named, or reports an
-        //◆  inability to reach something that may be perfectly well formed. Invalid and ForeignBinding reject the
-        //◆  request's own identity, Corrupt and IncompleteTail reject the source's bytes, and Capacity, Closed and
-        //◆  PrerequisiteMissing reject the operation in this course's present state. IoFailure, Missing and
-        //◆  Unestablished are the opposite: nothing the caller named is wrong, the answer is simply not available.
-        //◆  Busy is neither; it names a live competing holder and each vocabulary that can say so says so itself.
-        //◇ This is a classification of the twelve declared RecordFault values only. It is not a general fault
-        //◇ framework, and it never turns an ordinary I/O failure into a refusal.
+        //◆ Meaning:
+        //◆   From:       A rejection.
+        //◆   Warrants:   The requested identity, source bytes or operation state is invalid. I/O failure, missing data
+        //◆               and unknown standing instead mean unavailable. Busy identifies a competing holder separately.
         private static bool Rejected(RecordFault fault)
         {
             return fault == RecordFault.Invalid || fault == RecordFault.ForeignBinding
@@ -2253,9 +1947,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 || fault == RecordFault.PrerequisiteMissing;
         }
 
-        //◆ Open receives both a native open failure and a parsed source failure, and RecordOpenStatus has no member
-        //◆  for damaged or torn bytes, so every rejection of the source is Refused and the fault carries which one it
-        //◆  was. A genuine I/O failure or an unestablished end stays Unavailable.
         private static RecordOpenStatus OpenStatusOf(FileIoStanding standing, RecordFault fault)
         {
             if (standing == FileIoStanding.Expired) return RecordOpenStatus.Expired;
@@ -2264,9 +1955,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return Rejected(fault) ? RecordOpenStatus.Refused : RecordOpenStatus.Unavailable;
         }
 
-        //◆ Reading keeps the finer members its own offered surface declares: a torn tail is Incomplete, an absent
-        //◆  record is Absent, and a complete damaged source is Unavailable carrying Corrupt, which is the form
-        //◆  IRecordRead states for damage. Other rejections of the request are Refused.
         private static RecordReadStatus ReadStatusOf(FileIoStanding standing, RecordFault fault)
         {
             if (standing == FileIoStanding.Expired) return RecordReadStatus.Expired;
@@ -2277,8 +1965,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return Rejected(fault) ? RecordReadStatus.Refused : RecordReadStatus.Unavailable;
         }
 
-        //◆ FactWriteStatus has no member for damaged or torn bytes either, so a write that cannot proceed because the
-        //◆  source or the request is rejected is Refused with its own fault, never a generic unavailable answer.
         private static FactWriteStatus WriteStatusOf(FileIoStanding standing, RecordFault fault)
         {
             if (standing == FileIoStanding.Expired) return FactWriteStatus.Expired;
@@ -2291,8 +1977,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return outcome == FrameScanOutcome.Incomplete ? RecordFault.IncompleteTail : RecordFault.Corrupt;
         }
 
-        //◆ Keep the stopped operation's own standing: a lapsed cut or a withdrawn caller carries no fault, while an
-        //◆  actual failure carries one. The caller maps that pair into its own vocabulary.
         private static FileIoStanding ReadStop(FileReadAnswer read, out RecordFault fault)
         {
             if (read.Standing == FileIoStanding.Expired || read.Standing == FileIoStanding.Cancelled)
@@ -2304,9 +1988,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return FileIoStanding.Failed;
         }
 
-        //◆ One forward-only pass over a fixed authenticated prefix, bounded per call by facts and bytes. Each frame is
-        //◆  read and decoded once, in increasing offset order, so no page rescans an earlier one and no payload is
-        //◆  retained beyond the page that returns it.
+        //◆ Invariant:    Read forward over the exact Commands prefix under each ask's fact and byte limits.
         private sealed class CommandReader : ICommandFactReader
         {
             private readonly IRecordFile _file;
@@ -2315,9 +1997,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             private long _at;
             private string _chain;
             private long _sequence;
-            //◆ The format this pass decodes rows by, taken from this stream's own head frame once this walk has
-            //◆  authenticated it, and null until then. Nullable so that no row can be decoded by a default format
-            //◆  that nothing stated, across the page boundary this reader resumes over.
             private RecordFormat? _format;
 
             internal CommandReader(IRecordFile file, RecordPrefix prefix, long maximumRowBytes)
@@ -2365,9 +2044,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     bytes = bytes + frameBytes;
                     if (frame.Sequence == 0)
                     {
-                        //◆ The head states the shape of every row this pass goes on to decode, so it is read here
-                        //◆  rather than skipped. A head this cut does not establish damages the read: the rows
-                        //◆  after it would otherwise be decoded by a format nothing stated.
+                        //◆ Invariant:    Authenticate the stated stream format before decoding any row body.
                         StreamHeadDecode stated = RecordFactPayloads.DecodeStreamHead(frame.Payload);
                         if (!stated.Valid) return Damaged(FrameScanOutcome.Corrupt, page, held);
                         _format = stated.Format;
@@ -2418,11 +2095,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ One forward-only pass over a fixed authenticated Evidence prefix, bounded per call by facts and bytes. Each
-        //◆  frame is read and decoded once, in increasing offset order, so no page rescans an earlier one and no
-        //◆  payload is retained beyond the page that returns it.
-        //◆ A frame whose family this cut cannot decode is disclosed as damage with its own fault, never as the clean
-        //◆  end of an empty healthy source. The families beyond the resource series and its gaps stay owed.
+        //◆ Invariant:    Read forward over the exact Evidence prefix under each ask's fact and byte limits.
         private sealed class EvidenceReader : IEvidenceFactReader
         {
             private readonly IRecordFile _file;
@@ -2431,9 +2104,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             private long _at;
             private string _chain;
             private long _sequence;
-            //◆ The format this pass decodes rows by, taken from this stream's own head frame once this walk has
-            //◆  authenticated it, and null until then. Nullable so that no row can be decoded by a default format
-            //◆  that nothing stated, across the page boundary this reader resumes over.
             private RecordFormat? _format;
 
             internal EvidenceReader(IRecordFile file, RecordPrefix prefix, long maximumRowBytes)
@@ -2481,9 +2151,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     bytes = bytes + frameBytes;
                     if (frame.Sequence == 0)
                     {
-                        //◆ The head states the shape of every row this pass goes on to decode, so it is read here
-                        //◆  rather than skipped. A head this cut does not establish damages the read: the rows
-                        //◆  after it would otherwise be decoded by a format nothing stated.
+                        //◆ Invariant:    Authenticate the stated Evidence format before decoding any row body.
                         StreamHeadDecode stated = RecordFactPayloads.DecodeStreamHead(frame.Payload);
                         if (!stated.Valid) return Damaged(FrameScanOutcome.Corrupt, page, held);
                         _format = stated.Format;

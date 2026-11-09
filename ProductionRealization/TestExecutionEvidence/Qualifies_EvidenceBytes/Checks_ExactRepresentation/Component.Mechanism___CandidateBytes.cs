@@ -1,4 +1,4 @@
-//◆ Owns one bounded candidate snapshot and its handle until the actual read returns.
+//◆ Scope:        Owns one bounded candidate snapshot and its handle until the actual read returns.
 //◆ Best-known arts: bounded streaming; exact resource ownership.
 //◇ Minimal sufficiency: one rooted local file only; no handle crosses the port.
 using System;
@@ -8,21 +8,6 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
 {
-    //◆ a read proceeds in steps of at most StepBytes. Before opening, before each step and before the
-    //◆  final end-of-file read it checks the original cut and cancellation, elapsed first: Expired, or Unavailable
-    //◆  when withdrawn; once either has ended nothing further is submitted, and an open handle is closed before the
-    //◆  answer.
-    //◆ a locator is read only when it is a fully qualified path strictly beneath the allowed root
-    //◆  (lexical containment; a reparse point inside the root is not resolved), else Unavailable. The file is opened
-    //◆  sharing read access only, so no writer can change it while it is read: a holder whose access or sharing
-    //◆  excludes that (a writer already open) answers Changed, since stable exact bytes could not be held; a missing,
-    //◆  denied or failed open or read (a locked byte range included) answers Unavailable, never empty bytes. The
-    //◆  length is read from the open handle and compared with the ceiling before any buffer exists (OverBound).
-    //◆  Bytes that end early or continue past that length answer Changed.
-    //◇ Under the exclusion those two branches are unreachable; they stay as a fail-closed guard. On local NTFS,
-    //◇  while the handle is held, opening for write (which truncation and a writable mapped view need), delete and
-    //◇  rename are refused, and a writable mapped view made before the read makes the open answer Changed; other
-    //◇  file systems and redirectors are unobserved.
     internal sealed class CandidateBytes : ICandidateBytes
     {
         internal const int StepBytes = 64 * 1024;
@@ -38,12 +23,28 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             _time = time;
         }
 
+        //◆ Scope:
+        //◆   Owns:       One fully qualified locator lexically beneath the allowed root.
+        //◆   Excludes:   Resolution of reparse points inside the root.
+        //◆ Duty:
+        //◆   Actor:      The candidate reader.
+        //◆   Do:         Check the original cut and cancellation, elapsed first, before opening, each bounded read and
+        //◆               the end-of-file probe. Close any acquired handle before answering.
         public CandidateRead Read(string locator, long byteCeiling, MonotonicCut cut, CancellationToken cancellation)
         {
             if (byteCeiling < 0) return Answer(CandidateReadStatus.Unavailable);
             return Located(locator, byteCeiling, cut, cancellation);
         }
 
+        //◆ Meaning:
+        //◆   From:       A sharing or lock violation on open, or bytes that end early or extend past the held length.
+        //◆   Warrants:   Changed because stable exact bytes could not be established.
+        //◆   Excludes:   Other open failures and read failures, including a locked range, which answer Unavailable
+        //◆               without bytes.
+        //◇ Assumption:
+        //◇   Source:     Observed local NTFS behavior with read sharing only.
+        //◇   Fact:       The held handle denies writing, writable mapping, deletion and rename. An existing writable
+        //◇               mapping prevents the stable open. Other file systems and redirectors remain unobserved.
         private CandidateRead Located(string locator, long ceiling, MonotonicCut cut, CancellationToken cancellation)
         {
             string path = Contained(locator);
@@ -76,6 +77,9 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             }
         }
 
+        //◆ Meaning:
+        //◆   From:       The held length exceeds the caller's byte ceiling.
+        //◆   Warrants:   OverBound before a candidate buffer is allocated.
         private CandidateRead Drain(FileStream stream, long ceiling, MonotonicCut cut, CancellationToken cancellation)
         {
             long length = stream.Length;

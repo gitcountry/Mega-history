@@ -1,4 +1,4 @@
-//◆ Checks real pipes, exact peer identity, credentials, framing, held work and Close.
+//◆ Scope:        Checks real pipes, exact peer identity, credentials, framing, held work and Close.
 //◆ Best-known arts: native integration tests; independent raw peer process.
 //◇ Minimal sufficiency: system clock and owned peer; no production codec as wire oracle.
 using System;
@@ -469,8 +469,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             }
         }
 
-        //◆ A manually moved clock that signals once any timer was created on it: here, the transport's
-        //◆  Connect retry pause (its framework Delay), which proves the setup is counted and waiting.
+        //◇ Reason:
+        //◇   Choice:     Signal when the clock creates a timer during Connect.
+        //◇   Because:    This case reaches the framework delay in Connect's retry pause, which witnesses that setup is
+        //◇               still waiting.
         private sealed class TimerSignallingClock : Microsoft.Extensions.Time.Testing.FakeTimeProvider
         {
             internal readonly ManualResetEventSlim TimerArmed = new ManualResetEventSlim(false);
