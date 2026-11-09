@@ -1724,7 +1724,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             int kept = 0;
             for (int i = 0; i < answer.Pending.Length; i++)
                 if (answer.Pending[i] != ReconcilePending.NativeCustodyOwed) owed[kept++] = answer.Pending[i];
-            return new ReconcileAnswer(answer.Status, ImmutableArray.Create(owed, 0, kept), false, answer.Reason);
+            return new ReconcileAnswer(answer.Status, Exact(owed, kept), false, answer.Reason);
         }
 
         //◆ The exact closure this recovery authors: its own deterministic identity and the same observation
