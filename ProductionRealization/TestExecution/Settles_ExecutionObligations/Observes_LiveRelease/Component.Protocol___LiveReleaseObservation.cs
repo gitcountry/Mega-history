@@ -32,13 +32,14 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Observes_LiveRelease
         //◆               validate and exclude its writer. An alive or unreadable host prevents discharge.
         private SettlementAnswer ReadDischarge(SettlementRequest request, CancellationToken cancellation)
         {
-            SourceRead source = _record.ReadSources(request.Execution.Root, request.Execution, request.Cut,
-                cancellation);
-            if (source == null) return Answer(SettlementStatus.Unavailable);
-            if (source.Status == RecordReadStatus.Expired) return Answer(SettlementStatus.Expired);
-            if (source.Status == RecordReadStatus.Cancelled) return Answer(SettlementStatus.Cancelled);
-            if (source.Commands == null
-                || (source.Status != RecordReadStatus.Read && source.Status != RecordReadStatus.End))
+            ActivationRead activation = _record.ReadActivation(request.Execution.Root, request.Execution,
+                request.Cut, cancellation);
+            if (activation == null) return Answer(SettlementStatus.Unavailable);
+            if (activation.Status == RecordReadStatus.Expired) return Answer(SettlementStatus.Expired);
+            if (activation.Status == RecordReadStatus.Cancelled) return Answer(SettlementStatus.Cancelled);
+            if (activation.Status == RecordReadStatus.NoActivation)
+                return Blocked(SettlementStatus.Owed, SettlementBlocker.HandoffNotBound);
+            if (activation.Status != RecordReadStatus.Read || activation.Commands == null)
                 return Answer(SettlementStatus.Unavailable);
 
             ProcessState host;
@@ -47,7 +48,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Observes_LiveRelease
             if (host == ProcessState.Alive)
                 return Blocked(SettlementStatus.Owed, SettlementBlocker.OriginalHostMayStillWrite);
 
-            ReleaseRead release = _record.ReadReleasedHandoff(request.Execution, source.Commands, request.Cut,
+            ReleaseRead release = _record.ReadReleasedHandoff(request.Execution, activation.Commands, request.Cut,
                 cancellation);
             if (release == null) return Answer(SettlementStatus.Unavailable);
             if (release.Status == ReleaseReadStatus.Expired) return Answer(SettlementStatus.Expired);

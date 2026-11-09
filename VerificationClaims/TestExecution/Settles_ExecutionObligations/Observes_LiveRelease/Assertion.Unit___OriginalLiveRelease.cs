@@ -39,6 +39,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             ProcessRef host = Host(HostPid, HostBirth);
             var ports = new ScriptedReleasePorts();
             ports.SourceCommands = bound;
+            ports.ActivationStatus = RecordReadStatus.Read;
+            ports.Activation = Activated(binding);
             ports.BoundHandoff = Handoff(TerminalId, Evidence(binding));
             ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.Exited));
             ILiveHandoff subject = UnitFactory.Create(ports, ports);
@@ -50,7 +52,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
                 Assert.Equal(SettlementStatus.Owed, held.Status);
                 Assert.Equal(SettlementBasis.None, held.Basis);
                 Assert.Equal(SettlementBlocker.OriginWriterBusy, Assert.Single(held.Blockers));
-                Assert.Equal(new[] { "sources", "host", "release" }, ports.Calls);
+                Assert.Equal(new[] { "activation", "host", "release" }, ports.Calls);
                 Assert.Same(bound, Assert.Single(ports.RereadExtents));
                 Assert.Same(binding, Assert.Single(ports.RereadBindings));
                 Assert.Same(binding.Root, Assert.Single(ports.ReadRoots));
@@ -67,7 +69,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
                 Assert.Equal(SettlementStatus.Settled, settled.Status);
                 Assert.Equal(SettlementBasis.Discharged, settled.Basis);
                 Assert.Empty(settled.Blockers);
-                Assert.Equal(new[] { "sources", "host", "release" }, ports.Calls);
+                Assert.Equal(new[] { "activation", "host", "release" }, ports.Calls);
 
                 ports.Calls.Clear();
                 ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.Alive));
@@ -75,7 +77,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
                 Assert.Equal(SettlementStatus.Owed, live.Status);
                 Assert.Equal(SettlementBasis.None, live.Basis);
                 Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(live.Blockers));
-                Assert.Equal(new[] { "sources", "host" }, ports.Calls);
+                Assert.Equal(new[] { "activation", "host" }, ports.Calls);
 
                 //◇ Reason:
                 //◇   Choice:     Report the same PID with a different birth identity.
@@ -87,7 +89,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
                 Assert.Equal(SettlementStatus.Unavailable, reused.Status);
                 Assert.Equal(SettlementBasis.None, reused.Basis);
                 Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(reused.Blockers));
-                Assert.Equal(new[] { "sources", "host" }, ports.Calls);
+                Assert.Equal(new[] { "activation", "host" }, ports.Calls);
 
                 //◆ Meaning:
                 //◆   From:       The origin refuses the stale extent after it changes between reads.
@@ -178,6 +180,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             ProcessRef host = Host(HostPid, HostBirth);
             var ports = new ScriptedReleasePorts();
             ports.SourceCommands = Commands(binding);
+            ports.ActivationStatus = RecordReadStatus.Read;
+            ports.Activation = Activated(binding);
             ports.BoundHandoff = Handoff(TerminalId, Evidence(binding));
             ILiveHandoff subject = UnitFactory.Create(ports, ports);
             var request = new SettlementRequest(binding, TerminalId, true, host, Cut());
@@ -190,7 +194,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
                 Assert.Equal(SettlementStatus.Owed, busy.Status);
                 Assert.Equal(SettlementBasis.None, busy.Basis);
                 Assert.Equal(SettlementBlocker.OriginWriterBusy, Assert.Single(busy.Blockers));
-                Assert.Equal(new[] { "sources", "host", "release" }, ports.Calls);
+                Assert.Equal(new[] { "activation", "host", "release" }, ports.Calls);
             }
 
             ports.Calls.Clear();
@@ -198,14 +202,14 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             SettlementAnswer live = subject.ReadSettlement(request, CancellationToken.None);
             Assert.Equal(SettlementStatus.Owed, live.Status);
             Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(live.Blockers));
-            Assert.Equal(new[] { "sources", "host" }, ports.Calls);
+            Assert.Equal(new[] { "activation", "host" }, ports.Calls);
 
             ports.Calls.Clear();
             ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.Unknown));
             SettlementAnswer unknown = subject.ReadSettlement(request, CancellationToken.None);
             Assert.Equal(SettlementStatus.Unavailable, unknown.Status);
             Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(unknown.Blockers));
-            Assert.Equal(new[] { "sources", "host" }, ports.Calls);
+            Assert.Equal(new[] { "activation", "host" }, ports.Calls);
 
             //◇ Reason:
             //◇   Choice:     Finish on the same gone host with the origin's writer excluded.
@@ -229,7 +233,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             ProcessRef host = Host(HostPid, HostBirth);
             var ports = new ScriptedReleasePorts();
             ports.SourceCommands = Commands(binding);
-            ports.SourceEvidence = Evidence(binding);
+            ports.ActivationStatus = RecordReadStatus.Read;
+            ports.Activation = Activated(binding);
             ports.BoundHandoff = Handoff(TerminalId, Evidence(binding));
             ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.Alive));
             ILiveHandoff subject = UnitFactory.Create(ports, ports);
@@ -247,7 +252,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             Assert.Equal(SettlementStatus.Owed, refused.Status);
             Assert.Equal(SettlementBasis.None, refused.Basis);
             Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(refused.Blockers));
-            Assert.Equal(new[] { "sources", "host", "release" }, ports.Calls);
+            Assert.Equal(new[] { "activation", "host", "release" }, ports.Calls);
 
             //◆ Meaning:
             //◆   From:       The exact origin excludes its writer and supplies the accepted handoff while the host is
@@ -308,10 +313,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(live.Blockers));
             Assert.Equal(new[] { "host" }, ports.Calls);
 
-            //◆ Meaning:
-            //◆   From:       An acknowledged activation or an expected terminal identity.
-            //◆   Warrants:   The ordinary discharge route applies, starting with the source pair regardless of the
-            //◆               activation shortcut's possible answer.
+            ports.SourceCommands = Commands(binding);
             ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.Exited));
             SettlementRequest[] expecting =
             {
@@ -322,10 +324,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             {
                 ports.Calls.Clear();
                 SettlementAnswer answer = subject.ReadSettlement(expected, CancellationToken.None);
-                Assert.NotEqual(SettlementStatus.Settled, answer.Status);
-                Assert.NotEqual(SettlementBasis.NeverActivated, answer.Basis);
-                Assert.Equal("sources", ports.Calls[0]);
-                Assert.DoesNotContain("activation", ports.Calls);
+                Assert.Equal(SettlementStatus.Owed, answer.Status);
+                Assert.Equal(SettlementBasis.None, answer.Basis);
+                Assert.Equal(SettlementBlocker.HandoffNotBound, Assert.Single(answer.Blockers));
+                Assert.Equal(new[] { "activation" }, ports.Calls);
             }
 
             ports.Calls.Clear();
@@ -347,41 +349,48 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             ExecutionBinding binding = Binding();
             ProcessRef host = Host(HostPid, HostBirth);
             var ports = new ScriptedReleasePorts();
-            ports.SourceCommands = Commands(binding);
+            ports.ActivationStatus = RecordReadStatus.Read;
             ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.Exited));
             ILiveHandoff subject = UnitFactory.Create(ports, ports);
             var request = new SettlementRequest(binding, TerminalId, true, host, Cut());
 
-            ports.SourceStatus = RecordReadStatus.Unavailable;
-            ports.SourceFault = RecordFault.Corrupt;
+            Assert.Equal(SettlementStatus.Unavailable,
+                subject.ReadSettlement(request, CancellationToken.None).Status);
+            Assert.Equal(new[] { "activation" }, ports.Calls);
+
+            ports.Calls.Clear();
+            ports.ActivationStatus = RecordReadStatus.Unavailable;
+            ports.ActivationFault = RecordFault.Corrupt;
             SettlementAnswer damaged = subject.ReadSettlement(request, CancellationToken.None);
             Assert.Equal(SettlementStatus.Unavailable, damaged.Status);
             Assert.Equal(SettlementBasis.None, damaged.Basis);
             Assert.Empty(damaged.Blockers);
-            Assert.Equal(new[] { "sources" }, ports.Calls);
+            Assert.Equal(new[] { "activation" }, ports.Calls);
 
             ports.Calls.Clear();
-            ports.SourceStatus = RecordReadStatus.Incomplete;
-            ports.SourceFault = RecordFault.IncompleteTail;
+            ports.ActivationStatus = RecordReadStatus.Incomplete;
+            ports.ActivationFault = RecordFault.IncompleteTail;
             Assert.Equal(SettlementStatus.Unavailable,
                 subject.ReadSettlement(request, CancellationToken.None).Status);
-            Assert.Equal(new[] { "sources" }, ports.Calls);
+            Assert.Equal(new[] { "activation" }, ports.Calls);
 
             ports.Calls.Clear();
-            ports.SourceStatus = RecordReadStatus.Read;
-            ports.SourceFault = RecordFault.None;
+            ports.ActivationStatus = RecordReadStatus.Read;
+            ports.ActivationFault = RecordFault.None;
+            ports.Activation = Activated(binding);
+            ports.SourceCommands = Commands(binding);
             ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.Unknown));
             SettlementAnswer unknown = subject.ReadSettlement(request, CancellationToken.None);
             Assert.Equal(SettlementStatus.Unavailable, unknown.Status);
             Assert.Equal(SettlementBasis.None, unknown.Basis);
             Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(unknown.Blockers));
-            Assert.Equal(new[] { "sources", "host" }, ports.Calls);
+            Assert.Equal(new[] { "activation", "host" }, ports.Calls);
 
             ports.Calls.Clear();
             ports.HostStatus = ReadingStatus.Unavailable;
             Assert.Equal(SettlementStatus.Unavailable,
                 subject.ReadSettlement(request, CancellationToken.None).Status);
-            Assert.Equal(new[] { "sources", "host" }, ports.Calls);
+            Assert.Equal(new[] { "activation", "host" }, ports.Calls);
 
             ports.HostStatus = ReadingStatus.Found;
             ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.Exited));
@@ -404,10 +413,18 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             Assert.Empty(settled.Blockers);
 
             //◆ Scope:        Preserve each port's elapsed-first stop without inventing an observation or release.
-            ports.SourceStatus = RecordReadStatus.Expired;
+            ports.Calls.Clear();
+            ports.ActivationStatus = RecordReadStatus.Expired;
             Assert.Equal(SettlementStatus.Expired,
                 subject.ReadSettlement(request, CancellationToken.None).Status);
-            ports.SourceStatus = RecordReadStatus.Read;
+            Assert.Equal(new[] { "activation" }, ports.Calls);
+
+            ports.Calls.Clear();
+            ports.ActivationStatus = RecordReadStatus.Cancelled;
+            Assert.Equal(SettlementStatus.Cancelled,
+                subject.ReadSettlement(request, CancellationToken.None).Status);
+            Assert.Equal(new[] { "activation" }, ports.Calls);
+            ports.ActivationStatus = RecordReadStatus.Read;
             ports.HostStatus = ReadingStatus.Cancelled;
             Assert.Equal(SettlementStatus.Cancelled,
                 subject.ReadSettlement(request, CancellationToken.None).Status);
@@ -422,6 +439,36 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             Assert.Equal(SettlementStatus.Owed, nameless.Status);
             Assert.Equal(SettlementBasis.None, nameless.Basis);
             Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(nameless.Blockers));
+        }
+
+        [Fact]
+        public void ReadSettlement_DischargesWithinTheOriginalCut_WithoutReadingEvidence()
+        {
+            ExecutionBinding binding = Binding();
+            ProcessRef host = Host(HostPid, HostBirth);
+            RecordPrefix commands = Commands(binding);
+            var ports = new ScriptedReleasePorts
+            {
+                ActivationStatus = RecordReadStatus.Read,
+                Activation = Activated(binding),
+                SourceCommands = commands,
+                Standings = ImmutableArray.Create(Standing(host, ProcessState.Exited)),
+                ReleaseStatus = ReleaseReadStatus.WriterExcluded,
+                BoundHandoff = Handoff(TerminalId, Evidence(binding))
+            };
+            ILiveHandoff subject = UnitFactory.Create(ports, ports);
+            var request = new SettlementRequest(binding, TerminalId, true, host, Cut());
+            using (var cancellation = new CancellationTokenSource())
+            {
+                SettlementAnswer answer = subject.ReadSettlement(request, cancellation.Token);
+                Assert.Equal(SettlementStatus.Settled, answer.Status);
+                Assert.Equal(SettlementBasis.Discharged, answer.Basis);
+                Assert.Empty(answer.Blockers);
+                Assert.Equal(new[] { "activation", "host", "release" }, ports.Calls);
+                Assert.Same(commands, Assert.Single(ports.RereadExtents));
+                Assert.All(ports.Cuts, seen => Assert.Equal(request.Cut, seen));
+                Assert.All(ports.Tokens, seen => Assert.Equal(cancellation.Token, seen));
+            }
         }
 
         private static ExecutionBinding Binding()

@@ -8,14 +8,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
     public interface ILiveHandoff
     {
         //◆ ReadSettlement [REQ-017, REQ-034]
-        //◆ Meaning:
-        //◆   From:       Discharged
-        //◆   Warrants:   all of a valid handoff read at the origin with a durable terminal basis whose identity
-        //◆               is positively the expected one, the origin's own writer exclusion on the exact Commands
-        //◆               prefix this answer bound, and the exact original host (PID and birth) observed
-        //◆               positively Exited or NotPresent.
-        //◆   Excludes:   Unknown or Alive is insufficient, and the exclusion is one transient origin
-        //◆               observation, never a lease: no answer promises the origin can never be written again.
+        //◆ BoundInference:
+        //◆   From:       Discharged.
+        //◆   Warrants:   A valid origin handoff with the exact durable terminal identity expected, writer
+        //◆               exclusion on the bound Commands prefix, and the exact original host (PID and birth)
+        //◆               positively Exited or NotPresent. The observation does not open the Evidence stream.
+        //◆   LeavesOpen: Future origin writes. The exclusion is a transient observation, never a lease.
         //◆ Meaning:
         //◆   From:       NeverActivated
         //◆   Warrants:   additionally no activation expectation at all, an actually observed Exited host and a
