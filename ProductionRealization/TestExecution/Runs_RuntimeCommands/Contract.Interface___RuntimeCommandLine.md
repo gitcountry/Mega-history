@@ -115,8 +115,7 @@ Follow `after` if the answer is partial. In the matching `answer.index`
 entry, take `--artifact` from `identity`, `--role` from `role`,
 `--representation` from `artifact.representation`, and `--rule` from
 `artifact.qualificationRule`. Take `--length` and `--sha256` from
-`artifact.content.length` and `artifact.content.sha256`. Use
-`--role AdmittedStill` to find a still by the same route.
+`artifact.content.length` and `artifact.content.sha256`.
 
 Read DataRoot is a physical location. Record discovers and validates the original
 logical binding from its own header, then checks requested execution/activation.
