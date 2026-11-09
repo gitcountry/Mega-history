@@ -259,7 +259,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                     ending = ProtectionStanding.Selected;
                     return new CaptureAnswer(CaptureStanding.Recorded, null, RecordFault.None, null);
                 }
-                if (wrote == null || Landed(wrote) || wrote.Status == FactWriteStatus.Uncertain)
+                if (!Unwritten(wrote))
                     return new CaptureAnswer(CaptureStanding.Owed, null, RecordFault.Unestablished,
                         "this boundary window's append or custody is unestablished");
 
@@ -650,7 +650,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 unknown = true;
                 return "the record's evidence slot was busy, so this window stays owed for its retry";
             }
-            if (wrote != null && wrote.Status == FactWriteStatus.Uncertain)
+            if (!Unwritten(wrote))
             {
                 unknown = true;
                 return null;
@@ -724,7 +724,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 unknown = true;
                 return "the record's evidence slot was busy, so this still stays owed for its retry";
             }
-            if (wrote != null && wrote.Status == FactWriteStatus.Uncertain)
+            if (!Unwritten(wrote))
             {
                 unknown = true;
                 return null;
@@ -805,8 +805,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                     {
                         if (!_state.TryCountOwedWindowSubmission(window)) continue;
                         FactWriteAnswer wrote = _record.RecordWindow(window, windowCut, cancellation);
-                        //◆ Invariant:    A boundary submission without an answer retains custody.
-                        if ((!boundary || wrote != null) && Unwritten(wrote))
+                        if (Unwritten(wrote))
                             _state.CountOwedWindowUnwritten(window);
                         if (Landed(wrote) && Promised(window.Frames))
                         {
@@ -1286,7 +1285,18 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆               establish that result.
         private static bool Unwritten(FactWriteAnswer wrote)
         {
-            return !Landed(wrote) && (wrote == null || wrote.Status != FactWriteStatus.Uncertain);
+            if (wrote == null) return false;
+            switch (wrote.Status)
+            {
+                case FactWriteStatus.Conflict:
+                case FactWriteStatus.Refused:
+                case FactWriteStatus.Unavailable:
+                case FactWriteStatus.Expired:
+                case FactWriteStatus.Cancelled:
+                    return true;
+                default:
+                    return false;
+            }
         }
 
         //◆ Invariant:    Elapsed wins over cancellation when both have ended.
