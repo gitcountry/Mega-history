@@ -62,7 +62,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
             if (timer != null) timer.Dispose();
             if (Joined(cut, cancellation)) return new RunRetireAnswer(RunRetireStatus.Retired);
-            return new RunRetireAnswer(cancellation.IsCancellationRequested
+            CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp, _time.GetTimestamp()),
+                cancellation.IsCancellationRequested);
+            return new RunRetireAnswer(end == CutEnd.Withdrawn
                 ? RunRetireStatus.Cancelled : RunRetireStatus.Owed);
         }
 

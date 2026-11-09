@@ -56,8 +56,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 
         //◆ Duty:
         //◆   Actor:      Deadline owner.
-        //◆   Do:         Dispose the timer once and wait for admitted callbacks. Retired confirms the join. Otherwise
-        //◆               custody remains owed, with Cancelled when withdrawal is set and Owed otherwise.
+        //◆   Do:         Dispose the timer once and wait for admitted callbacks. An unfinished join retains custody.
+        //◆               Answer Cancelled only for withdrawal on a still-live cut.
         public RunRetireAnswer Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             ITimer timer;
@@ -69,7 +69,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
             if (timer != null) timer.Dispose();
             if (Joined(cut, cancellation)) return new RunRetireAnswer(RunRetireStatus.Retired);
-            return new RunRetireAnswer(cancellation.IsCancellationRequested
+            CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp, _time.GetTimestamp()),
+                cancellation.IsCancellationRequested);
+            return new RunRetireAnswer(end == CutEnd.Withdrawn
                 ? RunRetireStatus.Cancelled : RunRetireStatus.Owed);
         }
 
