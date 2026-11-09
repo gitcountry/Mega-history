@@ -1434,6 +1434,36 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
+        //◆   Owns:       With no terminal standing in this fold, no closure and no handoff is authored and the
+        //◆               course is kept, even on the arm that would otherwise end a tenure.
+        //◇ Reason:
+        //◇   Choice:     Fold one admitted command and no cause at all, so the policy elects nothing.
+        //◇   Because:    The ending needs the durable terminal and the durable activation, and the boundary
+        //◇               needs this writer's own handoff. Neither exists here, so the fix must not fire.
+        [Fact]
+        public void ReconcileExecution_AuthorsNoEndingAndKeepsItsTenure_WhenNoTerminalStandsForThisExecution()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            Settling(read);
+            read.ScriptCommandRows(CommandRows(
+                CommandRow(1, Accepted("admission-1", 1, CommandStage.Completed, CommandIntent.EnterText,
+                    Session("session-1", 1), ObjectiveResultKind.Failed))), RecordReadStatus.End);
+            ExecutionBinding binding = Binding("exec-01", "activation-01");
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
+                new ScriptedOutcomePolicy(), Assessed(), new ScriptedVideo(), new ScriptedWorkFiles());
+            ReconcileAnswer owed = recovery.ReconcileExecution(Request(binding), CancellationToken.None);
+            Assert.Equal(ReconcileStatus.Pending, owed.Status);
+            Assert.Contains(ReconcilePending.JobsPending, owed.Pending);
+            Assert.Empty(offers.Created[0].Closures);
+            Assert.Empty(offers.Created[0].Handoffs);
+            Assert.Equal(0, offers.Created[0].Closes);
+            Assert.Single(offers.Created);
+            Assert.Single(recovery.ReadRetainedBindings());
+            Assert.True(owed.NativeCustodyOwed);
+        }
+
+        //◆ Scope:
         //◆   Owns:       A live writer's own handoff in this prefix is left untouched and the course is kept.
         //◇ Reason:
         //◇   Choice:     Fold a handoff under the live writer's own digest identity.
