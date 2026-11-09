@@ -23,7 +23,7 @@ namespace Mega.Tests.ProductGoals
         //◆   Excludes:   The number of physical encoding attempts and independently decoded sample timing. Native
         //◆               encoder cases own decoded overlap behavior.
         [Fact]
-        public void FailureFootage_ContainsTheClosedWindowUnionOnceAndPreservesRetainedStills()
+        public void FailureFootage_RecordsOneAcceptedUnionJobAndVerifiesItsOutputBindingAndRetainedStills()
         {
             var runnerCase = StockRunnerCase.OwnStage();
             File.AppendAllText(new Uri(runnerCase.Page).LocalPath,
