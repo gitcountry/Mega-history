@@ -1,6 +1,8 @@
-//◆ Scope: Answers the host image this fixture package's own deployment supplies.
+//◆ Scope: Supplies this fixture package's own host image and optional per-test Login setting.
 //◆ Best-known arts: least authority; platform adapter behind a port.
-//◇ Minimal sufficiency: one own-location answer; no location input, probing or search path.
+//◇ Minimal sufficiency: fixed deployment inputs with no caller-supplied path.
+using System;
+
 namespace Mega.Automation.RunnerIntegration
 {
     //◆ Scope:
@@ -13,5 +15,13 @@ namespace Mega.Automation.RunnerIntegration
     internal interface IFixtureDeployment
     {
         string HostImage();
+
+        //◆ BoundInference:
+        //◆   From:       A true result.
+        //◆   Warrants:   An exact bounded duration, or null when the sibling file is absent.
+        //◆ Duty:
+        //◆   Actor:      Fixture entry.
+        //◆   Do:         Read once before launch and refuse Begin on false.
+        bool TryReadLoginStepTimeout(out TimeSpan? timeout);
     }
 }

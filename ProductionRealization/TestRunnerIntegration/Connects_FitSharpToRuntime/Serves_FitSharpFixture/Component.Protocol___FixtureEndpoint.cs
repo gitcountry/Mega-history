@@ -28,6 +28,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private ProcessRef _runner;
         private bool _activateAttempted;
         private ExecutionBinding _activated;
+        private TimeSpan? _loginStepTimeout;
         private RowStopOrigin _rowStop;
         private ScriptRowStatus _stoppingStatus;
         private long _rowCalls;
@@ -238,6 +239,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                             message = "the runtime answered activated without naming its execution";
                             break;
                         }
+                        _loginStepTimeout = request.LoginStepTimeout;
                         _activated = named;
                         _gate.RecordActivationAcknowledged(named);
                         return new ScriptActivateAnswer(ScriptActivateStatus.Activated, named.ExecutionId, null);
@@ -337,7 +339,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆               vocabulary owns the toolbar wait's fixed operation timeout.
         private ScriptRowAnswer ExecuteLoginCourse(ScriptRowRequest request, CancellationToken cancellation)
         {
-            ImmutableArray<LoginCourseStep> steps = CompanyRowVocabulary.TranslateLoginCourse(request);
+            ImmutableArray<LoginCourseStep> steps = CompanyRowVocabulary.TranslateLoginCourse(request, _loginStepTimeout);
             ScriptRowAnswer result = null;
             for (int at = 0; at < steps.Length; at++)
             {
