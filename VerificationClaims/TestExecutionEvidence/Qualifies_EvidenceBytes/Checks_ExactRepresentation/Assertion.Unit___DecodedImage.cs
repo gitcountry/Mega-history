@@ -118,6 +118,20 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(Ample), CancellationToken.None));
         }
 
+        //◇ Reason:
+        //◇   Choice:     Ask a started decoder to decode again after its retirement observation lapsed.
+        //◇   Because:    Expired reports only that this observation could not establish the join. A decoder that still
+        //◇               admitted work would start native decode after retirement already answered.
+        [Fact]
+        public void Retire_ClosesAdmission_ForAStartedDecoder_EvenWhenItsOwnCutHasLapsed()
+        {
+            var decoder = new DecodedImage(TimeProvider.System);
+            Assert.Equal(ImageDecodeStatus.Decoded, decoder.Decode(ImageSamples.Jpeg(16, 12), Cut(Ample), CancellationToken.None).Status);
+            Assert.Equal(DecodeRetirement.Expired, decoder.Retire(Cut(TimeSpan.Zero), CancellationToken.None));
+            Assert.Equal(ImageDecodeStatus.Unavailable, decoder.Decode(ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
+            Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(Ample), CancellationToken.None));
+        }
+
         //◆ Meaning:
         //◆   From:       Repeated retirement requests to the same healthy started decoder, before and after an observed
         //◆               join.

@@ -300,6 +300,34 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
+        //◆ Meaning:
+        //◆   From:       Qualified from the warm call and Unavailable from the next one.
+        //◆   Warrants:   Only measured native facts establish Qualified, so the second answer witnesses that no decode
+        //◆               was submitted after retirement returned.
+        //◇ Reason:
+        //◇   Choice:     Warm the real decoder first, then retire it at the existing after-read seam with a lapsed cut.
+        //◇   Because:    A started owner is what makes that retirement answer Expired, which is the one standing that
+        //◇               could leave decoder admission open while this qualification is already past its entry check.
+        [Fact]
+        public void Qualify_SubmitsNoDecode_WhenALapsedRetirementOfTheStartedDecoderLandsAfterTheRead()
+        {
+            using (var root = new OwnedCandidateRoot())
+            {
+                var clock = new UndeliveredTimerClock();
+                var read = new ForwardingCandidateBytes(new CandidateBytes(root.Path, clock));
+                byte[] jpeg = ImageSamples.Jpeg(64, 40);
+                var qualification = new RepresentationQualification(read, new DecodedImage(clock), new ScriptedJpegFraming(), clock);
+                AssertAnswer(QualificationStatus.Qualified, QualificationRefusal.None, qualification.QualifyRepresentation(Request(root, "warm.jpg", jpeg, clock), CancellationToken.None));
+                QualificationRetirement retired = QualificationRetirement.Retired;
+                read.AfterRead = () => retired = qualification.Retire(new MonotonicCut(clock.GetTimestamp(), TimeSpan.Zero), CancellationToken.None);
+                AssertAnswer(QualificationStatus.Unavailable, QualificationRefusal.None, qualification.QualifyRepresentation(Request(root, "lapsed.jpg", jpeg, clock), CancellationToken.None));
+                Assert.Equal(QualificationRetirement.Expired, retired);
+                Assert.Equal(2, read.Calls);
+                read.AfterRead = null;
+                Assert.Equal(QualificationRetirement.Retired, qualification.Retire(Cut(clock), CancellationToken.None));
+            }
+        }
+
         [Fact]
         public void Qualify_RefusesANullRequest_AsACallerDefect()
         {

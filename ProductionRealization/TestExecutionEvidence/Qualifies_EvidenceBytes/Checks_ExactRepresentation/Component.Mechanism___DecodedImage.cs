@@ -78,12 +78,14 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             }
         }
 
+        //◆ Duty:
+        //◆   When:       Before this call reads its own cut.
+        //◆   Actor:      The decoder's retirement operation.
+        //◆   Do:         Close admission and wake the owner, so a lapsed or withdrawn observation describes only the
+        //◆               join and custody. IDecodedImage owns that admission promise.
         //◆ Meaning:
         //◆   From:       Retirement of an owner that never started.
-        //◆   Warrants:   Retired and closed admission regardless of the caller's cut.
-        //◆ Meaning:
-        //◆   From:       Retirement of a started owner with an elapsed cut at entry.
-        //◆   Warrants:   Expired without closing admission.
+        //◆   Warrants:   Retired regardless of the caller's cut.
         //◆ Duty:
         //◆   Actor:      The decoder's retirement operation.
         //◆   Do:         Report Owed if the wait to join lapses or is withdrawn. After an observed join, recheck this
@@ -94,11 +96,9 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             Thread owner;
             lock (_gate)
             {
-                if (_owner == null)
-                {
-                    _retiring = true;
-                    return DecodeRetirement.Retired;
-                }
+                _retiring = true;
+                Monitor.PulseAll(_gate);
+                if (_owner == null) return DecodeRetirement.Retired;
                 CutEnd admitted = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
                 if (admitted == CutEnd.Expired) return DecodeRetirement.Expired;
                 if (_joined)
@@ -107,8 +107,6 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
                     return _strandedToken == IntPtr.Zero ? DecodeRetirement.Retired : DecodeRetirement.Failed;
                 }
                 owner = _owner;
-                _retiring = true;
-                Monitor.PulseAll(_gate);
             }
             while (true)
             {
