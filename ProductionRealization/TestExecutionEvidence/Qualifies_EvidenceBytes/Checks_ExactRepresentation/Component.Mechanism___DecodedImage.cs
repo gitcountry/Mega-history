@@ -72,7 +72,12 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
                         if (remaining <= TimeSpan.Zero || cancellation.IsCancellationRequested) return Facts(ImageDecodeStatus.Unfinished);
                         Monitor.Wait(_gate, Bounded(remaining));
                     }
-                    _held = null;
+                    //◆ Duty:
+                    //◆   Actor:      A decode caller leaving with its own facts.
+                    //◆   Do:         Release the slot only while it still holds this call's work. A newer admitted
+                    //◆               decode owns it by then, and clearing that would let a third caller past the
+                    //◆               one-outstanding-decode gate on Surface.Required___DecodedImage.
+                    if (ReferenceEquals(_held, work)) _held = null;
                     return work.Result;
                 }
             }
