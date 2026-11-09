@@ -134,6 +134,93 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
         }
 
         //◆ Scope:
+        //◆   Owns:       A native page that stops before reading (here, Unavailable) carries its own tentative,
+        //◆               unexamined AfterFolder. Discovery must keep the last name actually passed through
+        //◆               DiscoverActivation instead, then a healthy retry over that preserved key must still reach
+        //◆               the tentative name rather than skip it forever.
+        //◆   Excludes:   Expiry of an individual header read, covered above.
+        [Fact]
+        public void LocateExecutions_PreservesTheLastCommittedKeyWhenANativePageStopsBeforeReadingAndRetryReachesTheSkippedName()
+        {
+            FolderPage committed = new FolderPage(RecordReadStatus.Read,
+                ImmutableArray.Create("exec-a"), "exec-a", false, ImmutableArray<string>.Empty);
+            //◆ Invariant:    "exec-z" here is a tentative native candidate never offered to DiscoverActivation; its
+            //◆               presence in Names, not just AfterFolder, proves the branch stops before examining it.
+            FolderPage uncommittedStop = new FolderPage(RecordReadStatus.Unavailable,
+                ImmutableArray.Create("exec-z"), "exec-z", false, ImmutableArray<string>.Empty);
+            //◆ Invariant:    "exec-zz" (not an earlier name like "exec-c") keeps this page in the ordinal order a
+            //◆               healthy native page actually returns after "exec-z".
+            FolderPage retryPage = new FolderPage(RecordReadStatus.Read,
+                ImmutableArray.Create("exec-z", "exec-zz"), "exec-zz", true, ImmutableArray<string>.Empty);
+            CountedExecutionFolders folders = new CountedExecutionFolders(committed, uncommittedStop, retryPage);
+
+            CannedActivationRecord record = new CannedActivationRecord();
+            record.Set("exec-a", new ActivationRead(RecordReadStatus.Read, RecordFault.None,
+                Activation("exec-a", "run-1", "test-1", "attempt-1"), null));
+            record.Set("exec-z", new ActivationRead(RecordReadStatus.Read, RecordFault.None,
+                Activation("exec-z", "run-1", "test-1", "attempt-2"), null));
+            record.Set("exec-zz", new ActivationRead(RecordReadStatus.Read, RecordFault.None,
+                Activation("exec-zz", "run-1", "test-1", "attempt-3"), null));
+
+            CannedReadiness review = new CannedReadiness();
+            Readiness ready = new Readiness(ReadinessKind.Published, ImmutableArray<PendingWorkReason>.Empty,
+                ImmutableArray<PendingJob>.Empty, ReadinessUnavailable.None, null, null);
+            review.Set("exec-a", ready);
+            review.Set("exec-z", ready);
+            review.Set("exec-zz", ready);
+
+            ReviewReadLimits limits = new ReviewReadLimits(2, 16, 64, 65536, 16, 4096);
+            ExecutionDiscovery discovery = new ExecutionDiscovery(Root(), folders, record, review, limits);
+            ExecutionSelector anyAttempt = new ExecutionSelector(null, new ExternalReferences("run-1", "test-1", null));
+
+            LocateAnswer firstAnswer = discovery.LocateExecutions(
+                new LocateRequest(Root(), anyAttempt, 10, 65536, null, Cut()), CancellationToken.None);
+            Assert.Equal(LocateStatus.Unavailable, firstAnswer.Status);
+            Assert.Equal(1, firstAnswer.Items.Length);
+            Assert.Equal("exec-a", firstAnswer.Items[0].Binding.ExecutionId);
+            //◆ Invariant:    The emitted cursor is the last committed name, never the uncommitted page's own
+            //◆               tentative "exec-z".
+            Assert.NotNull(firstAnswer.After);
+            Assert.Equal("exec-a", firstAnswer.After.AfterFolder);
+            Assert.Equal(1, record.DiscoverCalls);
+
+            LocateAnswer retried = discovery.LocateExecutions(
+                new LocateRequest(Root(), anyAttempt, 10, 65536, firstAnswer.After, Cut()), CancellationToken.None);
+            Assert.Equal(LocateStatus.Page, retried.Status);
+            Assert.Equal(2, retried.Items.Length);
+            Assert.Equal("exec-z", retried.Items[0].Binding.ExecutionId);
+            Assert.Equal("exec-zz", retried.Items[1].Binding.ExecutionId);
+            Assert.True(retried.TraversalComplete);
+            Assert.Equal(3, record.DiscoverCalls);
+        }
+
+        //◆ Scope:
+        //◆   Owns:       No name has yet been committed to the cursor when the very first header read expires.
+        //◆   Excludes:   Expiry after at least one name is already committed, covered above.
+        [Fact]
+        public void LocateExecutions_EmitsNoContinuationWhenExpiryPrecedesAnyCommittedName()
+        {
+            FolderPage first = new FolderPage(RecordReadStatus.Read,
+                ImmutableArray.Create("exec-a"), "exec-a", true, ImmutableArray<string>.Empty);
+            CountedExecutionFolders folders = new CountedExecutionFolders(first);
+
+            CannedActivationRecord record = new CannedActivationRecord();
+            record.Set("exec-a", new ActivationRead(RecordReadStatus.Expired, RecordFault.None, null, null));
+
+            CannedReadiness review = new CannedReadiness();
+            ReviewReadLimits limits = new ReviewReadLimits(2, 16, 64, 65536, 16, 4096);
+            ExecutionDiscovery discovery = new ExecutionDiscovery(Root(), folders, record, review, limits);
+            ExecutionSelector anyAttempt = new ExecutionSelector(null, new ExternalReferences("run-1", "test-1", null));
+
+            LocateAnswer answer = discovery.LocateExecutions(
+                new LocateRequest(Root(), anyAttempt, 10, 65536, null, Cut()), CancellationToken.None);
+
+            Assert.Equal(LocateStatus.Expired, answer.Status);
+            Assert.Equal(0, answer.Items.Length);
+            Assert.Null(answer.After);
+        }
+
+        //◆ Scope:
         //◆   Owns:       Through the native folder mechanism, omit private leading-dot folders and retain an invalid
         //◆               ordinary name.
         //◆   Excludes:   A protocol retry from that invalid name.

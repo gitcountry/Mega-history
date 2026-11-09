@@ -37,9 +37,11 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
         //◆ Invariant:    Unreadable folders are disclosed and skipped.
         public LocateAnswer LocateExecutions(LocateRequest request, CancellationToken cancellation)
         {
+            //◆ Precondition: AfterFolder is an observed folder name kept for ordinal ordering, never an execution ID
+            //◆               or path authority, so admission requires only a nonempty key.
             if (request == null || request.Root == null || request.Selector == null
                 || request.MaximumItems <= 0 || request.MaximumBytes <= 0 || !PositiveLimits()
-                || (request.After != null && !LawfulFolderKey(request.After.AfterFolder)))
+                || (request.After != null && string.IsNullOrEmpty(request.After.AfterFolder)))
                 return NoAnswer(LocateStatus.Refused, null);
 
             string afterFolder = request.After == null ? null : request.After.AfterFolder;
@@ -64,9 +66,12 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
                     for (int u = 0; u < page.Unreadable.Length; u++) unreadable.Add(page.Unreadable[u]);
                     cleanSoFar = false;
                 }
-                if (page.Status == RecordReadStatus.Expired) { stop = LocateStatus.Expired; afterFolder = page.AfterFolder; break; }
-                if (page.Status == RecordReadStatus.Cancelled) { stop = LocateStatus.Cancelled; afterFolder = page.AfterFolder; break; }
-                if (page.Status != RecordReadStatus.Read) { stop = LocateStatus.Unavailable; afterFolder = page.AfterFolder; break; }
+                //◆ Invariant:    A native page that did not read stays at the last committed key. Its own
+                //◆               AfterFolder is a tentative enumeration position never passed through
+                //◆               DiscoverActivation, so adopting it here would advance past an unexamined header.
+                if (page.Status == RecordReadStatus.Expired) { stop = LocateStatus.Expired; break; }
+                if (page.Status == RecordReadStatus.Cancelled) { stop = LocateStatus.Cancelled; break; }
+                if (page.Status != RecordReadStatus.Read) { stop = LocateStatus.Unavailable; break; }
 
                 //◆ Invariant:    Traversal is complete only when the native page is complete and every returned name
                 //◆               was examined.
@@ -115,7 +120,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             }
 
             if (stop == LocateStatus.Page && !cleanSoFar) stop = LocateStatus.Partial;
-            LocateContinuation after = reachedEnd ? null : new LocateContinuation(afterFolder, cleanSoFar);
+            //◆ Invariant:    No committed name means no continuation. An empty AfterFolder can never form a valid
+            //◆               wire token, so the honest restart is the original request repeated, not a broken cursor.
+            LocateContinuation after = reachedEnd || string.IsNullOrEmpty(afterFolder)
+                ? null : new LocateContinuation(afterFolder, cleanSoFar);
             return new LocateAnswer(stop, ImmutableArray.Create(matched.ToArray()), reachedEnd, after,
                 ImmutableArray.Create(unreadable.ToArray()));
         }
@@ -123,21 +131,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
         private bool PositiveLimits()
         {
             return this.limits.SourcePageFacts > 0 && this.limits.SourcePageBytes > 0;
-        }
-
-        //◆ Precondition: This guard requires a nonempty ASCII key containing only letters, digits, hyphen or
-        //◆               underscore.
-        private static bool LawfulFolderKey(string name)
-        {
-            if (string.IsNullOrEmpty(name)) return false;
-            for (int i = 0; i < name.Length; i++)
-            {
-                char unit = name[i];
-                bool ordinary = (unit >= '0' && unit <= '9') || (unit >= 'a' && unit <= 'z')
-                    || (unit >= 'A' && unit <= 'Z') || unit == '-' || unit == '_';
-                if (!ordinary) return false;
-            }
-            return true;
         }
 
         //◆ Meaning:
