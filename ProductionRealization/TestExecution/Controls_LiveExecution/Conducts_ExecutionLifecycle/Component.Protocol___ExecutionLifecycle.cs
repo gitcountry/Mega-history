@@ -1358,12 +1358,15 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //◆   Do:         Latch the first observed or unestablished admission cutoff, request all source stops and
         //◆               retain the original ending cause. Later closes cannot restamp the cutoff or replace an elected
         //◆               cause.
+        //◆ Invariant:    Only the close that actually performed the latch offers the runner's timeout answer, so one
+        //◆               lapse is reported once however it is discovered. Every End reaches this and the retained
+        //◆               cut stays lapsed once it has lapsed, so an ungated offer would repeat on every later End.
         private void CloseAdmissionAndStopSources(ActivationSnapshot activation, MonotonicCut cut,
             CancellationToken cancellation)
         {
             ClockReading reading = ReadClockQuietly();
             ObservationTime observed = reading != null ? reading.Observed : null;
-            _state.CloseAdmission(observed);
+            bool firstClose = _state.CloseAdmission(observed);
             ObservationTime cutoff = _state.ReadAdmissionClosure();
             MonotonicCut? retainedCut = LiveExecutionCut();
             bool lapsed = reading != null && retainedCut.HasValue
@@ -1373,7 +1376,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             RequestDeadlineStopQuietly();
             if (cutoff != null)
                 _state.RetainEndingCause(EndingCause(activation, lapsed, cutoff));
-            if (lapsed) AnswerRunnerTimeout(activation, intervened, cutoff);
+            if (lapsed && firstClose) AnswerRunnerTimeout(activation, intervened, cutoff);
         }
 
         //◆ Invariant:    A wake follows an actual lapse of the original cut. End independently reads that same cut. The
@@ -1391,6 +1394,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //◆   Actor:      Lifecycle.
         //◆   Do:         Send the runner's timeout answer without waiting on blocked dispatch or record I/O. Report
         //◆               only terminal durability actually known at that instant.
+        //◆ Meaning:
+        //◆   From:       The stop port's answer.
+        //◆   Warrants:   ChannelGone establishes that this answer is Undeliverable. Enqueued and NoOutstanding
+        //◆               establish no delivery at all, so the standing stays None.
+        //◆   Excludes:   Delivered from an admitted answer, from a completed transport write or from the absence of
+        //◆               an outstanding request. Only an actual runner acknowledgement could witness that, and this
+        //◆               exchange has no such route.
         private void AnswerRunnerTimeout(ActivationSnapshot activation, BrowserInterveneAnswer intervened,
             ObservationTime observed)
         {
@@ -1404,7 +1414,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 ScriptStopAnswer answered = stop.AnswerTimeout(new ScriptStopRequest(activation.Binding,
                     activation.InvocationId, notice));
                 _state.RetainDeliveryStanding(answered == ScriptStopAnswer.ChannelGone
-                    ? TerminalDeliveryStanding.Undeliverable : TerminalDeliveryStanding.Delivered);
+                    ? TerminalDeliveryStanding.Undeliverable : TerminalDeliveryStanding.None);
             }
             catch (Exception error) { RememberFault(CategoryOf(error), LifecycleFaultStep.Delivery); }
         }

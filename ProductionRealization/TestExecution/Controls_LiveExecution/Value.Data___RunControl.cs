@@ -343,16 +343,18 @@ namespace Mega.TestExecution.Controls_LiveExecution
         public LifecycleFaultObservation LastFault { get; }
     }
 
+    //◆ Invariant:    The invocation and binding name the owning operation, never a channel frame ID. The channel
+    //◆               resolves the exact dispatched frame from that identity.
     public sealed class ScriptStopRequest
     {
         public ScriptStopRequest(ExecutionBinding binding,
-            string requestId,
+            string invocationId,
             TimeoutNotice notice) { Binding = binding;
-            RequestId = requestId;
+            InvocationId = invocationId;
             Notice = notice;
             }
         public ExecutionBinding Binding { get; }
-        public string RequestId { get; }
+        public string InvocationId { get; }
         public TimeoutNotice Notice { get; }
     }
 
@@ -374,6 +376,18 @@ namespace Mega.TestExecution.Controls_LiveExecution
         public TerminalSnapshot Terminal { get; }
     }
 
+    //◆ Meaning:
+    //◆   From:       Enqueued.
+    //◆   Warrants:   The notice won first-answer admission on the named operation's own dispatched frame.
+    //◆   Excludes:   A transport write, runner receipt or any established terminal delivery.
+    //◆ Meaning:
+    //◆   From:       NoOutstanding.
+    //◆   Warrants:   No script operation of that identity is dispatching now — the runner may be idle or already in
+    //◆               its own cleanup — or another answer already won it.
+    //◆   Excludes:   Established delivery and established non-delivery alike.
+    //◆ Meaning:
+    //◆   From:       ChannelGone.
+    //◆   Warrants:   Admission closed after peer-channel loss, so this answer is undeliverable.
     public enum ScriptStopAnswer { Enqueued, NoOutstanding, ChannelGone }
     public sealed class RunRetireRequest
     {

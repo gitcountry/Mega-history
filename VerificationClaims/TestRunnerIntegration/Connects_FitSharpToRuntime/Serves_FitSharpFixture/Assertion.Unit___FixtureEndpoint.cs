@@ -1442,6 +1442,90 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal("t-1", held.ReportedTerminalIdentity);
         }
 
+        //◆ Meaning:
+        //◆   From:       A typed timeout answering End, and a typed timeout answering AwaitRelease after an Owed End
+        //◆               that reported its terminal.
+        //◆   Warrants:   Each leaves the release unknown as ReleaseOwed, in the runtime deadline's own words, and
+        //◆               asks nothing again. The AwaitRelease branch keeps the terminal End already reported.
+        //◆   Excludes:   Any release, any invented outcome on the End branch, and the undecodable timeout body, whose
+        //◆               classification belongs to the malformed-answer branch.
+        [Fact]
+        public void EndExecution_WhoseEndOrReleaseATypedDeadlineAnswers_KeepsTheReleaseUnknown_AndPreservesOnlyAnAlreadyReportedTerminal()
+        {
+            var endTimedOut = new Case();
+            endTimedOut.Activated();
+            endTimedOut.Channel.Queue(frame => Reply(frame, endTimedOut.Codec.EncodeTimeout(
+                new TimeoutNotice(null, StopStanding.Requested, TerminalPersistence.Unconfirmed, null))));
+            ScriptEndAnswer first = endTimedOut.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
+            Assert.Equal(ScriptEndStatus.ReleaseOwed, first.Status);
+            Assert.False(first.OutcomeKnown);
+            Assert.Equal("the execution deadline answered End; the release is unknown", first.Message);
+            Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.End, ChannelFrameKind.Retire }, endTimedOut.Kinds());
+            Assert.Equal(PredecessorStanding.Unreleased, endTimedOut.Gate.Read().Standing);
+
+            var releaseTimedOut = new Case();
+            releaseTimedOut.Activated();
+            releaseTimedOut.Answer(new EndAnswer(EndStatus.Owed, Terminal(), true, ImmutableArray<ReleaseBlocker>.Empty, null));
+            releaseTimedOut.Channel.Queue(frame => Reply(frame, releaseTimedOut.Codec.EncodeTimeout(
+                new TimeoutNotice(null, StopStanding.Requested, TerminalPersistence.Unconfirmed, null))));
+            ScriptEndAnswer second = releaseTimedOut.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
+            Assert.Equal(ScriptEndStatus.ReleaseOwed, second.Status);
+            Assert.True(second.OutcomeKnown);
+            Assert.Equal(TerminalOutcome.Failed, second.Outcome);
+            Assert.Equal("the execution deadline answered AwaitRelease; the release is unknown", second.Message);
+            Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.End, ChannelFrameKind.AwaitRelease, ChannelFrameKind.Retire }, releaseTimedOut.Kinds());
+            Assert.Equal(0, releaseTimedOut.Pause.Pauses);
+            RunnerPredecessor timedOutHeld = releaseTimedOut.Gate.Read();
+            Assert.Equal(PredecessorStanding.Unreleased, timedOutHeld.Standing);
+            Assert.Equal("t-1", timedOutHeld.ReportedTerminalIdentity);
+        }
+
+        //◆ Meaning:
+        //◆   From:       A Timeout-tagged End answer, then a Timeout-tagged release answer, whose own body does not
+        //◆               decode.
+        //◆   Warrants:   Each takes the existing malformed-answer exit in its own words, so the release stays
+        //◆               unknown as ReleaseOwed and no deadline is named. The release branch still carries the
+        //◆               terminal End already reported.
+        //◆   Excludes:   Any release, any invented outcome on the End branch, and the valid typed notice, which the
+        //◆               adjacent case owns.
+        //◇ Reason:
+        //◇   Choice:     Record a real notice and declare only its body undecodable.
+        //◇   Because:    The stimulus is a Timeout header whose strict read refuses, which is exactly what the real
+        //◇               codec answers for a header-only or truncated notice. Only the body may vary; a payload
+        //◇               that also loses its kind would meet an earlier branch and prove nothing.
+        [Fact]
+        public void EndExecution_WhoseEndOrReleaseCarriesAnUndecodableTimeoutBody_TakesTheMalformedAnswerExit_AndNamesNoDeadline()
+        {
+            var endHeaderOnly = new Case();
+            endHeaderOnly.Activated();
+            endHeaderOnly.Channel.Queue(frame => Reply(frame, endHeaderOnly.Codec.EncodeTimeout(
+                new TimeoutNotice(null, StopStanding.Requested, TerminalPersistence.Unconfirmed, null))));
+            endHeaderOnly.Codec.TimeoutBodyUndecodable = true;
+            ScriptEndAnswer first = endHeaderOnly.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
+            Assert.Equal(ScriptEndStatus.ReleaseOwed, first.Status);
+            Assert.False(first.OutcomeKnown);
+            Assert.Equal("malformed End answer; the release is unknown", first.Message);
+            Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.End, ChannelFrameKind.Retire }, endHeaderOnly.Kinds());
+            Assert.Equal(PredecessorStanding.Unreleased, endHeaderOnly.Gate.Read().Standing);
+
+            var releaseHeaderOnly = new Case();
+            releaseHeaderOnly.Activated();
+            releaseHeaderOnly.Answer(new EndAnswer(EndStatus.Owed, Terminal(), true, ImmutableArray<ReleaseBlocker>.Empty, null));
+            releaseHeaderOnly.Channel.Queue(frame => Reply(frame, releaseHeaderOnly.Codec.EncodeTimeout(
+                new TimeoutNotice(null, StopStanding.Requested, TerminalPersistence.Unconfirmed, null))));
+            releaseHeaderOnly.Codec.TimeoutBodyUndecodable = true;
+            ScriptEndAnswer second = releaseHeaderOnly.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
+            Assert.Equal(ScriptEndStatus.ReleaseOwed, second.Status);
+            Assert.True(second.OutcomeKnown);
+            Assert.Equal(TerminalOutcome.Failed, second.Outcome);
+            Assert.Equal("malformed AwaitRelease answer; the release is unknown", second.Message);
+            Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.End, ChannelFrameKind.AwaitRelease, ChannelFrameKind.Retire }, releaseHeaderOnly.Kinds());
+            Assert.Equal(0, releaseHeaderOnly.Pause.Pauses);
+            RunnerPredecessor stillHeld = releaseHeaderOnly.Gate.Read();
+            Assert.Equal(PredecessorStanding.Unreleased, stillHeld.Standing);
+            Assert.Equal("t-1", stillHeld.ReportedTerminalIdentity);
+        }
+
         [Fact]
         public void EndExecution_OnALostTransport_AnswersRuntimeGone_AndTheGateStaysClosed()
         {

@@ -69,13 +69,18 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //◆ Invariant:    The first admission closure fixes the cutoff even when its reading is unestablished. Read and
         //◆               update it with its phase under the admission gate. Reaching Released never licenses a later
         //◆               replacement.
-        internal void CloseAdmission(ObservationTime observed)
+        //◆ Meaning:
+        //◆   From:       True.
+        //◆   Warrants:   This call performed the closure, so it alone owns whatever the first closure licenses once.
+        //◆   Excludes:   Every later call, which finds the latch already closed and changes nothing.
+        internal bool CloseAdmission(ObservationTime observed)
         {
             lock (_runnerLossGate)
             {
-                if (ReadPhase() >= LifecyclePhase.Ending) return;
+                if (ReadPhase() >= LifecyclePhase.Ending) return false;
                 _admissionClosure = observed;
                 AdvancePhase(LifecyclePhase.Ending);
+                return true;
             }
         }
         internal LifecyclePhase ReadPhase()
