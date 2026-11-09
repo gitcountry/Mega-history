@@ -2436,7 +2436,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var successor = new ScriptedProcessRead();
             host.ScriptAdvancing();
             successor.ScriptSelf(5151, new DateTimeOffset(2026, 11, 1, 13, 30, 0, TimeSpan.Zero));
-            video.ScriptEncode(ScriptedVideo.Verified("C:\data\exec-01\.video-scratch\job-1-b.mp4",
+            video.ScriptEncode(ScriptedVideo.Verified(@"C:\data\exec-01\.video-scratch\job-1-b.mp4",
                 new ContentBinding(2048, "sha-256-of-the-encoded-output")));
             Settling(read, ArtifactRow(4, StandingVideoArtifact, "job-1", "Mp4", VideoRules.Mp4V1RuleId,
                 "videos/job-1-attempt-of-the-lost-worker.mp4"));
@@ -2486,7 +2486,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var successor = new ScriptedProcessRead();
             host.ScriptAdvancing();
             successor.ScriptSelf(5151, new DateTimeOffset(2026, 11, 1, 13, 30, 0, TimeSpan.Zero));
-            video.ScriptEncode(ScriptedVideo.Verified("C:\data\exec-01\.video-scratch\job-1-b.mp4",
+            video.ScriptEncode(ScriptedVideo.Verified(@"C:\data\exec-01\.video-scratch\job-1-b.mp4",
                 new ContentBinding(2048, "sha-256-of-the-encoded-output")));
             Settling(read);
             IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
