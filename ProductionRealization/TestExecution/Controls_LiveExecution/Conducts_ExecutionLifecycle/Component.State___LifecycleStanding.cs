@@ -28,6 +28,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         private CommandOutcomeSummary _commands = new CommandOutcomeSummary(0, false, 0);
         private OutcomeCommand _lastAcceptedCommand;
         private TerminalSnapshot _acceptedTerminal;
+        private int _handoffAcknowledged;
         private PendingCommandCommit _pending;
         //◆ Invariant:    An optional diagnostics write has its own slot. It cannot gate a command reply or terminal
         //◆               election, and a command write cannot displace it.
@@ -117,6 +118,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (acknowledged == null) return false;
             if (!Installs(pending, acknowledged.Status)) return false;
             InstallAccepted(pending, null);
+            if (pending.Kind == PendingCommandKind.Handoff)
+                Interlocked.Exchange(ref _handoffAcknowledged, Held);
             //◆ Invariant:    An accepted boundary write advances only its own original loss sequence.
             if (pending.BoundarySequence > 0) AdvanceBoundaryCursor(pending.BoundarySequence);
             lock (_runnerLossGate)
@@ -284,6 +287,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         { Interlocked.Exchange(ref _activationAcknowledged, Held); }
         internal bool IsActivationAcknowledged()
         { return Interlocked.CompareExchange(ref _activationAcknowledged, Free, Free) == Held; }
+        internal bool IsHandoffAcknowledged()
+        { return Interlocked.CompareExchange(ref _handoffAcknowledged, Free, Free) == Held; }
         //◆ BoundInference:
         //◆   From:       Absent live origin.
         //◆   Warrants:   This instance has no original cut and supplies no fallback.
