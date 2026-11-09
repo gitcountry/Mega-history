@@ -16,7 +16,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
             CleanupNotObserved,
             HandoffNotBound,
             OriginalHostMayStillWrite,
-            NativeCustodyOwed }
+            NativeCustodyOwed,
+            OriginWriterBusy }
 
     public enum ReconcileStatus { Settled, Pending, Busy, Refused, Unavailable, Expired, Cancelled }
 

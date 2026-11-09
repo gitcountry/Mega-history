@@ -184,9 +184,16 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
         internal static RunnerPredecessor UnreleasedPredecessor()
         {
+            return UnreleasedPredecessor("terminal-previous", Process(2222));
+        }
+
+        //◆ Invariant:    The same unreleased predecessor with a caller-chosen reported terminal identity and
+        //◆               host, so a case can state an absent one of either.
+        internal static RunnerPredecessor UnreleasedPredecessor(string reportedTerminalIdentity, ProcessRef host)
+        {
             return new RunnerPredecessor(PredecessorStanding.Unreleased, "invocation-0",
-                new ExecutionBinding(Root(), "exec-previous", "activation-previous"), "terminal-previous", true,
-                Process(2222));
+                new ExecutionBinding(Root(), "exec-previous", "activation-previous"), reportedTerminalIdentity,
+                true, host);
         }
     }
 }

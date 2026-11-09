@@ -85,7 +85,8 @@ namespace Mega.TestExecution.Controls_LiveExecution
             Uncertain,
             Unavailable,
             Expired,
-            Cancelled }
+            Cancelled,
+            PredecessorWriterBusy }
 
     public sealed class RunActivationAnswer
     {

@@ -10,6 +10,16 @@ namespace Mega.TestExecution.Controls_LiveExecution
     {
         //◆ Precondition: Settle the runner's predecessor before acquiring this execution. An accepted activation cannot
         //◆               restart on another host.
+        //◆ Meaning:
+        //◆   From:       PredecessorWriterBusy.
+        //◆   Warrants:   The predecessor's exact origin writer is held now, after that host was observed gone,
+        //◆               so this one refusal is worth asking again.
+        //◆   Excludes:   A handoff, a release or a promise of one. It carries no binding, policy or refusal
+        //◆               payload, and only an actually settled predecessor is admitted.
+        //◆ Duty:
+        //◆   Actor:      The caller.
+        //◆   Do:         Ask again under its own original cut. This owner samples the settlement once per
+        //◆               activation, answers before acquiring anything, and waits on nothing.
         RunActivationAnswer Activate(RunActivationRequest request, IScriptStop stop, CancellationToken cancellation);
         //◆ Duty:
         //◆   Actor:      Run control.

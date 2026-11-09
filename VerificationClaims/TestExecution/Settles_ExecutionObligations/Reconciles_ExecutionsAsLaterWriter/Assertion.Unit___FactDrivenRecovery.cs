@@ -133,7 +133,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             ReconcileAnswer again = recovery.ReconcileExecution(
                 Request(Binding("exec-01", "activation-01")), CancellationToken.None);
             Assert.Equal(ReconcileStatus.Settled, again.Status);
-            Assert.Empty(offers.Created[0].Appends);
+            //◆ Invariant:    Pinning the whole sequence keeps this case's own guarantee that nothing of the
+            //◆               exact retry was appended a second time.
+            Assert.Equal(Ending(), offers.Created[0].Appends);
             Assert.Empty(offers.Created[0].Finalized);
             Assert.Empty(offers.Created[0].Publications);
             Assert.Empty(offers.Created[0].DefinedJobs);
@@ -158,7 +160,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 new ScriptedOutcomePolicy(), Assessed(), video, files);
             ExecutionBinding binding = Binding("exec-01", "activation-01");
             Reached(recovery, Request(binding));
-            Assert.Equal(new[] { "artifact:video/job-1.mp4", "progress:job-1/Completed" },
+            Assert.Equal(Ending("artifact:video/job-1.mp4", "progress:job-1/Completed"),
                 offers.Created[0].Appends);
             Assert.Empty(files.Removed);
 
@@ -170,7 +172,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Reached(Recovery(after, new RecoveryCustody(), afterRead, Union(), new ScriptedOutcomePolicy(),
                 Assessed(), new ScriptedVideo(), afterFiles), Request(binding));
             Assert.Equal(new[] { "frame-a" }, afterFiles.Removed);
-            Assert.Equal(new[] { "absence:frame-a" }, after.Created[0].Appends);
+            Assert.Equal(Ending("absence:frame-a"), after.Created[0].Appends);
         }
 
         [Fact]
@@ -193,7 +195,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Reached(recovery, Request(Binding("exec-01", "activation-01")));
 
             Assert.Equal(new[] { "frame-a" }, files.Removed);
-            Assert.Equal(new[] { "absence:frame-a" }, Assert.Single(offers.Created).Appends);
+            Assert.Equal(Ending("absence:frame-a"), Assert.Single(offers.Created).Appends);
             Assert.Equal(ReconcileStatus.Settled, recovery.Retire(Healthy(), CancellationToken.None).Status);
         }
 
@@ -227,6 +229,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(EvidenceCompleteness.Degraded, bound.Completeness);
             Assert.Equal(RecordStream.Evidence, bound.Evidence.Stream);
             Assert.Equal(new[] { "recording-closed:recovered-recording-closed-exec-01",
+                "handoff:recovered-handoff-exec-01",
                 "finalized:recovered-finalized-exec-01",
                 "publication:Local/Verified", "publication:Configured/Verified" }, offers.Created[0].Appends);
             Assert.Equal(new[] { Destination }, files.Published);
@@ -358,6 +361,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Request(Binding("exec-01", "activation-01")), CancellationToken.None).Status);
             Assert.Equal(new[] { "videos/job-1.mp4", "stills/still-1.jpg" }, files.Staged);
             Assert.Equal(new[] { "recording-closed:recovered-recording-closed-exec-01",
+                "handoff:recovered-handoff-exec-01",
                 "finalized:recovered-finalized-exec-01",
                 "publication:Local/Verified", "publication:Configured/Verified" }, offers.Created[0].Appends);
             Assert.Equal(new[] { Destination }, files.Published);
@@ -387,6 +391,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                     unusable + " answered " + answer.Status + ": " + answer.Reason);
                 Assert.Equal(new[] { "videos/job-1.mp4", "stills/still-1.jpg" }, files.Staged);
                 Assert.Equal(new[] { "recording-closed:recovered-recording-closed-exec-01",
+                    "handoff:recovered-handoff-exec-01",
                     "finalized:recovered-finalized-exec-01" }, offers.Created[0].Appends);
                 Assert.Empty(offers.Created[0].Publications);
                 Assert.Empty(files.Published);
@@ -416,7 +421,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.True(read.NamespaceReads > 0, "the namespace must be established by its own public read");
             Assert.Equal(new[] { "videos/job-1.mp4", "stills/still-1.jpg" }, files.Verified);
             Assert.Empty(files.Staged);
-            Assert.Equal(new[] { "publication:Configured/Verified" }, offers.Created[0].Appends);
+            Assert.Equal(Handed("publication:Configured/Verified"), offers.Created[0].Appends);
             Assert.Single(files.RemovedStages);
         }
 
@@ -500,7 +505,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(new[] { "videos/job-1.mp4", "stills/still-1.jpg" }, files.Staged);
             Assert.Empty(video.Encodes);
             Assert.Equal(2, files.Published.Count);
-            Assert.Equal(new[] { "publication:Configured/Verified" }, offers.Created[0].Appends);
+            Assert.Equal(Handed("publication:Configured/Verified"), offers.Created[0].Appends);
             //◆ Invariant:    The rebuild in this case is one bounded step; the origin prefix pair is folded once, not
             //◆               on every configured probe.
             Assert.True(read.NamespaceReads <= 3,
@@ -528,7 +533,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Empty(files.Verified);
             Assert.Empty(files.Staged);
             Assert.Empty(files.Published);
-            Assert.Equal(new[] { "publication:Configured/Verified" }, offers.Created[0].Appends);
+            Assert.Equal(Handed("publication:Configured/Verified"), offers.Created[0].Appends);
         }
 
         [Fact]
@@ -596,7 +601,14 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(), Assessed(),
                 new ScriptedWorkFiles(), cleanup, encoder, qualifier);
             Reached(recovery, Request(Binding("exec-01", "activation-01")));
-            ScriptedCourse course = Assert.Single(offers.Created);
+            //◆ Meaning:
+            //◆   From:       Two courses, the first of them already closed.
+            //◆   Warrants:   This pass reached its releasable branch and gave its own course back, and the
+            //◆               media attempt it still holds crossed to a replacement constructed unopened.
+            //◆               The course retirement must close is that replacement, not the one taken here.
+            Assert.Equal(2, offers.Created.Count);
+            Assert.Equal(1, offers.Created[0].Closes);
+            ScriptedCourse course = offers.Created[1];
             course.ScriptClose(ScriptedCourse.StillHeld(RecordFault.Busy));
 
             ReconcileAnswer owed = recovery.Retire(Healthy(), CancellationToken.None);
@@ -1312,8 +1324,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(asked.AttemptId, Assert.Single(files.Scratches));
             Assert.Contains(asked.AttemptId, asked.ScratchLocator);
             Assert.Equal(new[] { "job-1/" + asked.AttemptId }, files.PublishedOutputs);
-            Assert.Equal(new[] { "artifact:videos/job-1-" + asked.AttemptId + ".mp4",
-                "progress:job-1/Completed" }, offers.Created[0].Appends);
+            Assert.Equal(Ending("artifact:videos/job-1-" + asked.AttemptId + ".mp4",
+                "progress:job-1/Completed"), offers.Created[0].Appends);
             QualifiedArtifact recorded = Assert.Single(offers.Created[0].Artifacts);
             Assert.Equal("sha-256-of-the-encoded-output", recorded.Content.Sha256);
             Assert.Equal(VideoRules.Mp4V1RuleId, recorded.QualificationRule);
@@ -1348,8 +1360,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Reached(recovery, Request(Binding("exec-01", "activation-01")));
             ProcessVideoRequest asked = Assert.Single(video.Encodes);
             Assert.Equal("job-1", asked.Job.JobId);
-            Assert.Equal(new[] { "artifact:videos/job-1-" + asked.AttemptId + ".mp4",
-                "progress:job-1/Completed" }, offers.Created[0].Appends);
+            Assert.Equal(Ending("artifact:videos/job-1-" + asked.AttemptId + ".mp4",
+                "progress:job-1/Completed"), offers.Created[0].Appends);
             MissingExtent selected = Assert.Single(asked.Losses);
             Assert.Equal("gap-clock-browserframes-missing", selected.From.ClockDomain);
             Assert.Equal(100L, selected.From.ReceiptTick);
@@ -1357,8 +1369,270 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Covers:     Check a scripted retained tail reuses the exact attempt key and scratch without an append.
+        //◆   Owns:       A pass owing only accepted materialization gives its record course back, keeps no
+        //◆               retained binding and discloses no custody, and the next pass takes a fresh course.
+        //◆   Excludes:   Any media claim. This arrangement establishes no self identity, so it names no attempt.
+        //◇ Reason:
+        //◇   Choice:     Follow the released row with an owed read cursor, an unacknowledged closure and a held
+        //◇               completion pair.
+        //◇   Because:    The first is the custody predicate refusing. The other two answer something that is
+        //◇               not a materialization arm, which is the earlier guard. No boundary is taken in any.
+        [Fact]
+        public void ReconcileExecution_GivesItsCourseBackAtThePassBoundary_WhenOnlyAcceptedMaterializationIsStillOwed()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var processes = new ScriptedProcessRead();
+            processes.ScriptNoSelf();
+            Settling(read);
+            ExecutionBinding binding = Binding("exec-01", "activation-01");
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
+                new ScriptedOutcomePolicy(), Assessed(), new ScriptedVideo(), new ScriptedWorkFiles(),
+                new ScriptedQualifier(), processes, new ScriptedHostObservation());
+            ReconcileAnswer released = recovery.ReconcileExecution(Request(binding), CancellationToken.None);
+            Assert.Equal(ReconcileStatus.Pending, released.Status);
+            Assert.Contains(ReconcilePending.JobsPending, released.Pending);
+            Assert.Equal(new[] { "recording-closed:recovered-recording-closed-exec-01",
+                "handoff:recovered-handoff-exec-01" }, offers.Created[0].Appends);
+            Assert.Equal(1, offers.Created[0].Closes);
+            Assert.Empty(recovery.ReadRetainedBindings());
+            Assert.False(released.NativeCustodyOwed);
+            Assert.DoesNotContain(ReconcilePending.NativeCustodyOwed, released.Pending);
+            ReconcileAnswer next = recovery.ReconcileExecution(Request(binding), CancellationToken.None);
+            Assert.Equal(ReconcileStatus.Pending, next.Status);
+            Assert.Equal(2, offers.Created.Count);
+            Assert.Equal(1, offers.Created[1].Opens);
+
+            var owedCursor = new RecordCourseOffers();
+            var cursorRead = new ScriptedRecordRead();
+            Settling(cursorRead);
+            cursorRead.ScriptClose(ScriptedEvidenceCursor.Unreturned(RecordFault.Busy));
+            IRecovery holding = Recovery(owedCursor, new RecoveryCustody(), cursorRead, Union(),
+                new ScriptedOutcomePolicy(), Assessed(), new ScriptedVideo(), new ScriptedWorkFiles());
+            ReconcileAnswer kept = holding.ReconcileExecution(Request(binding), CancellationToken.None);
+            Assert.Equal(ReconcileStatus.Pending, kept.Status);
+            Assert.Contains(ReconcilePending.JobsPending, kept.Pending);
+            Assert.Equal(0, owedCursor.Created[0].Closes);
+            Assert.True(kept.NativeCustodyOwed);
+            Assert.Single(holding.ReadRetainedBindings());
+
+            var unacknowledged = new RecordCourseOffers();
+            var closureRead = new ScriptedRecordRead();
+            Settling(closureRead);
+            unacknowledged.ScriptClosureAnswers(ScriptedCourse.Unacknowledged());
+            IRecovery uncertain = Recovery(unacknowledged, new RecoveryCustody(), closureRead, Union(),
+                new ScriptedOutcomePolicy(), Assessed(), new ScriptedVideo(), new ScriptedWorkFiles());
+            ReconcileAnswer owing = uncertain.ReconcileExecution(Request(binding), CancellationToken.None);
+            Assert.NotEqual(ReconcileStatus.Settled, owing.Status);
+            Assert.Equal(0, unacknowledged.Created[0].Closes);
+            Assert.Single(uncertain.ReadRetainedBindings());
+
+            var heldPair = new RecordCourseOffers();
+            var heldRead = new ScriptedRecordRead();
+            var video = new ScriptedVideo();
+            Settling(heldRead);
+            video.ScriptEncode(ScriptedVideo.Verified("C:\\data\\exec-01\\.video-scratch\\job-1-a.mp4",
+                new ContentBinding(2048, "sha-256-of-the-held-output")));
+            heldPair.ScriptArtifactAnswers(ScriptedCourse.Unacknowledged());
+            IRecovery holdingPair = Recovery(heldPair, new RecoveryCustody(), heldRead, Union(),
+                new ScriptedOutcomePolicy(), Assessed(), video, new ScriptedWorkFiles());
+            ReconcileAnswer pair = holdingPair.ReconcileExecution(Request(binding), CancellationToken.None);
+            Assert.NotEqual(ReconcileStatus.Settled, pair.Status);
+            Assert.Equal(0, heldPair.Created[0].Closes);
+            Assert.Single(holdingPair.ReadRetainedBindings());
+        }
+
+        //◆ Scope:
+        //◆   Owns:       With no terminal standing in this fold, no closure and no handoff is authored and the
+        //◆               course is kept, even on the arm that would otherwise end a tenure.
+        //◇ Reason:
+        //◇   Choice:     Fold one admitted command and no cause at all, so the policy elects nothing.
+        //◇   Because:    The ending needs the durable terminal and the durable activation, and the boundary
+        //◇               needs this writer's own handoff. Neither exists here, so the fix must not fire.
+        [Fact]
+        public void ReconcileExecution_AuthorsNoEndingAndKeepsItsTenure_WhenNoTerminalStandsForThisExecution()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            Settling(read);
+            read.ScriptCommandRows(CommandRows(
+                CommandRow(1, Accepted("admission-1", 1, CommandStage.Completed, CommandIntent.EnterText,
+                    Session("session-1", 1), ObjectiveResultKind.Failed))), RecordReadStatus.End);
+            ExecutionBinding binding = Binding("exec-01", "activation-01");
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
+                new ScriptedOutcomePolicy(), Assessed(), new ScriptedVideo(), new ScriptedWorkFiles());
+            ReconcileAnswer owed = recovery.ReconcileExecution(Request(binding), CancellationToken.None);
+            Assert.Equal(ReconcileStatus.Pending, owed.Status);
+            Assert.Contains(ReconcilePending.JobsPending, owed.Pending);
+            Assert.Empty(offers.Created[0].Closures);
+            Assert.Empty(offers.Created[0].Handoffs);
+            Assert.Equal(0, offers.Created[0].Closes);
+            Assert.Single(offers.Created);
+            Assert.Single(recovery.ReadRetainedBindings());
+            Assert.True(owed.NativeCustodyOwed);
+        }
+
+        //◆ Scope:
+        //◆   Owns:       A live writer's own handoff in this prefix is left untouched and the course is kept.
+        //◇ Reason:
+        //◇   Choice:     Fold a handoff under the live writer's own digest identity.
+        //◇   Because:    Without the recovered-identity restriction every ordinary pending video in the root
+        //◇               would close and replay its own Commands prefix on every pass.
+        [Fact]
+        public void ReconcileExecution_KeepsItsTenure_WhenTheHandoffStandingInThisPrefixIsAnotherWritersLiveOne()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            ExecutionBinding binding = Binding("exec-01", "activation-01");
+            Settling(read);
+            read.ScriptCommandRows(CommandRows(
+                CommandRow(1, Accepted("admission-1", 1, CommandStage.Completed, CommandIntent.EnterText,
+                    Session("session-1", 1), ObjectiveResultKind.Failed)),
+                LifecycleRow(2, "cause-1", null, Latched("term-1", "cause-1")),
+                ClosureRow(3, "closure-of-its-own-producer"),
+                HandoffRow(4, "digest-of-its-own-activation-and-purpose")), RecordReadStatus.End);
+            offers.ScriptRecordingAlreadyClosed();
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
+                new ScriptedOutcomePolicy(), Assessed(), new ScriptedVideo(), new ScriptedWorkFiles());
+            ReconcileAnswer kept = recovery.ReconcileExecution(Request(binding), CancellationToken.None);
+            Assert.Equal(ReconcileStatus.Pending, kept.Status);
+            Assert.Contains(ReconcilePending.JobsPending, kept.Pending);
+            Assert.Empty(offers.Created[0].Handoffs);
+            Assert.Equal(0, offers.Created[0].Closes);
+            Assert.Single(offers.Created);
+            Assert.Single(recovery.ReadRetainedBindings());
+            Assert.True(kept.NativeCustodyOwed);
+        }
+
+        //◆ Scope:
+        //◆   Owns:       Unestablished job membership keeps the course even though the handoff is bound.
+        //◇ Reason:
+        //◇   Choice:     Script a union that establishes no membership.
+        //◇   Because:    The boundary follows the arm this pass took, not the owed name that arm shares with
+        //◇               the releasing ones.
+        [Fact]
+        public void ReconcileExecution_KeepsItsTenure_WhenItsOwnClosedJobMembershipIsNotEstablished()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var union = new ScriptedWindowUnion();
+            union.ScriptJobs(default(ImmutableArray<VideoJob>));
+            Settling(read);
+            ExecutionBinding binding = Binding("exec-01", "activation-01");
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, union,
+                new ScriptedOutcomePolicy(), Assessed(), new ScriptedVideo(), new ScriptedWorkFiles());
+            ReconcileAnswer unresolved = recovery.ReconcileExecution(Request(binding), CancellationToken.None);
+            Assert.Equal(ReconcileStatus.Pending, unresolved.Status);
+            Assert.Contains(ReconcilePending.JobsPending, unresolved.Pending);
+            Assert.Contains("membership is not established", unresolved.Reason);
+            Assert.Single(offers.Created[0].Handoffs);
+            Assert.Equal(0, offers.Created[0].Closes);
+            Assert.Single(recovery.ReadRetainedBindings());
+            Assert.True(unresolved.NativeCustodyOwed);
+        }
+
+        //◆ Scope:
+        //◆   Owns:       A close that observed one stream leaves the course held and owing it, the next pass
+        //◆               resumes that close before any ordinary work, and both-closed clears the entry.
+        //◇ Reason:
+        //◇   Choice:     Script a partial close and then a both-closed one.
+        //◇   Because:    A half-closed course may have lost Evidence while Commands stayed writable, so no
+        //◇               ordinary arm may run on it first.
+        [Fact]
+        public void ReconcileExecution_ResumesItsOwnOwedBoundaryClose_BeforeAnyOrdinaryWorkOnThatCourse()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var processes = new ScriptedProcessRead();
+            processes.ScriptNoSelf();
+            offers.ScriptClose(ScriptedCourse.StillHeld(RecordFault.Busy));
+            Settling(read);
+            ExecutionBinding binding = Binding("exec-01", "activation-01");
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
+                new ScriptedOutcomePolicy(), Assessed(), new ScriptedVideo(), new ScriptedWorkFiles(),
+                new ScriptedQualifier(), processes, new ScriptedHostObservation());
+            ReconcileAnswer partial = recovery.ReconcileExecution(Request(binding), CancellationToken.None);
+            Assert.Equal(ReconcileStatus.Pending, partial.Status);
+            Assert.Equal(1, offers.Created[0].Closes);
+            Assert.True(partial.NativeCustodyOwed);
+            Assert.Single(recovery.ReadRetainedBindings());
+
+            ReconcileAnswer resumed = recovery.ReconcileExecution(Request(binding), CancellationToken.None);
+            Assert.Equal(ReconcileStatus.Pending, resumed.Status);
+            Assert.Equal(2, offers.Created[0].Closes);
+            Assert.Single(offers.Created);
+            Assert.Equal(new[] { "recording-closed:recovered-recording-closed-exec-01",
+                "handoff:recovered-handoff-exec-01" }, offers.Created[0].Appends);
+            Assert.True(resumed.NativeCustodyOwed);
+
+            offers.Created[0].ScriptClose(ScriptedCourse.BothClosed());
+            ReconcileAnswer observed = recovery.ReconcileExecution(Request(binding), CancellationToken.None);
+            Assert.Equal(ReconcileStatus.Pending, observed.Status);
+            Assert.Equal(3, offers.Created[0].Closes);
+            Assert.Empty(observed.Pending);
+            Assert.False(observed.NativeCustodyOwed);
+            Assert.Contains("close is now observed", observed.Reason);
+            Assert.Empty(recovery.ReadRetainedBindings());
+            recovery.ReconcileExecution(Request(binding), CancellationToken.None);
+            Assert.Equal(2, offers.Created.Count);
+            Assert.Equal(1, offers.Created[1].Opens);
+        }
+
+        //◆ Scope:
+        //◆   Owns:       A fold of the exact closure under this writer's own key and observation discharges the
+        //◆               remembered one; a closure under any other key discharges nothing.
+        //◇ Reason:
+        //◇   Choice:     Lose the first closure's acknowledgement, then fold a foreign key before the real one.
+        //◇   Because:    Only a matching identity and instant may clear the slot that would otherwise veto
+        //◇               this course's own boundary for ever.
+        [Fact]
+        public void ReconcileExecution_DischargesItsRememberedClosure_WhenALaterFoldProvesThatExactClosure()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var processes = new ScriptedProcessRead();
+            processes.ScriptNoSelf();
+            offers.ScriptClosureAnswers(ScriptedCourse.Unacknowledged());
+            Settling(read);
+            ExecutionBinding binding = Binding("exec-01", "activation-01");
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
+                new ScriptedOutcomePolicy(), Assessed(), new ScriptedVideo(), new ScriptedWorkFiles(),
+                new ScriptedQualifier(), processes, new ScriptedHostObservation());
+            ReconcileAnswer lost = recovery.ReconcileExecution(Request(binding), CancellationToken.None);
+            Assert.NotEqual(ReconcileStatus.Settled, lost.Status);
+            RecordingClosure authored = Assert.Single(offers.Created[0].Closures);
+            Assert.Equal(0, offers.Created[0].Closes);
+
+            read.ScriptCommandRows(CommandRows(
+                CommandRow(1, Accepted("admission-1", 1, CommandStage.Completed, CommandIntent.EnterText,
+                    Session("session-1", 1), ObjectiveResultKind.Failed)),
+                LifecycleRow(2, "cause-1", null, Latched("term-1", "cause-1")),
+                ClosureRow(3, "closure-of-another-writer", authored.Observed)), RecordReadStatus.End);
+            recovery.ReconcileExecution(Request(binding), CancellationToken.None);
+            Assert.Equal(0, offers.Created[0].Closes);
+            Assert.Single(recovery.ReadRetainedBindings());
+
+            read.ScriptCommandRows(CommandRows(
+                CommandRow(1, Accepted("admission-1", 1, CommandStage.Completed, CommandIntent.EnterText,
+                    Session("session-1", 1), ObjectiveResultKind.Failed)),
+                LifecycleRow(2, "cause-1", null, Latched("term-1", "cause-1")),
+                ClosureRow(3, "recovered-recording-closed-exec-01", authored.Observed)), RecordReadStatus.End);
+            ReconcileAnswer discharged = recovery.ReconcileExecution(Request(binding), CancellationToken.None);
+            Assert.Equal(ReconcileStatus.Pending, discharged.Status);
+            Assert.Contains(ReconcilePending.JobsPending, discharged.Pending);
+            Assert.Equal(1, offers.Created[0].Closes);
+            Assert.Empty(recovery.ReadRetainedBindings());
+            Assert.Single(offers.Created[0].Closures);
+        }
+
+        //◆ Scope:
+        //◆   Owns:       Check a scripted retained tail reuses the exact attempt key and scratch across this
+        //◆               course's own tenure boundary, appending nothing of that job.
         //◆   Excludes:   Continued work by a retained native session.
+        //◇ Reason:
+        //◇   Choice:     Let the first pass give its course back and the second open a fresh one.
+        //◇   Because:    The attempt travels with the entry, so one native session stands and the scratch is
+        //◇               named once.
         [Fact]
         public void ReconcileExecution_ReusesItsOwnAttemptAndScratch_WhileThatAttemptMayStillBeActing()
         {
@@ -1377,7 +1651,28 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(video.Encodes[0].AttemptId, video.Encodes[1].AttemptId);
             Assert.Equal(video.Encodes[0].ScratchLocator, video.Encodes[1].ScratchLocator);
             Assert.Single(files.Scratches);
-            Assert.Empty(offers.Created[0].Appends);
+            //◆ Meaning:
+            //◆   From:       One course taken at the start and one replacement per releasing pass.
+            //◆   Warrants:   Each pass reached the same releasable branch and gave its own course back,
+            //◆               and the retained attempt crossed each boundary on a course constructed
+            //◆               unopened. The third course is that last replacement, still unopened.
+            //◆   Excludes:   A second course for one pass, and any reopening of a course already closed.
+            Assert.Equal(1, offers.Created[0].Closes);
+            Assert.Equal(3, offers.Created.Count);
+            Assert.Equal(1, offers.Created[1].Opens);
+            Assert.Equal(1, offers.Created[1].Closes);
+            Assert.Equal(0, offers.Created[2].Opens);
+            Assert.Empty(offers.Created[2].Appends);
+            //◇ Reason:
+            //◇   Choice:     Expect the ending pair on both courses.
+            //◇   Because:    This home's record read is a static script, so the second tenure folds nothing the
+            //◇               first one wrote and is asked for that pair again.
+            Assert.Equal(new[] { "recording-closed:recovered-recording-closed-exec-01",
+                "handoff:recovered-handoff-exec-01" }, offers.Created[0].Appends);
+            Assert.Equal(new[] { "recording-closed:recovered-recording-closed-exec-01",
+                "handoff:recovered-handoff-exec-01" }, offers.Created[1].Appends);
+            Assert.Empty(offers.Created[0].Progress);
+            Assert.Empty(offers.Created[1].Progress);
             Assert.Contains("native tail", first.Reason);
             Assert.Contains("native tail", again.Reason);
         }
@@ -1415,8 +1710,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 + owed.Status + " with \"" + owed.Reason + "\"");
             Assert.Equal("job-1", video.Encodes[0].Job.JobId);
             Assert.Equal("job-2", video.Encodes[1].Job.JobId);
-            Assert.Equal(new[] { "artifact:videos/job-2-" + video.Encodes[1].AttemptId + ".mp4",
-                "progress:job-2/Completed" }, offers.Created[0].Appends);
+            Assert.Equal(Ending("artifact:videos/job-2-" + video.Encodes[1].AttemptId + ".mp4",
+                "progress:job-2/Completed"), offers.Created[0].Appends);
             JobProgress completed = Assert.Single(offers.Created[0].Progress);
             Assert.Equal("job-2", completed.JobId);
             Assert.Equal(JobStanding.Completed, completed.Standing);
@@ -1456,7 +1751,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 + " attempt slot: " + video.Encodes.Count + " encode(s), the pass answered " + kept.Status
                 + " with \"" + kept.Reason + "\"");
             Assert.Equal("job-1", video.Encodes[0].Job.JobId);
-            Assert.Empty(offers.Created[0].Appends);
+            //◆ Invariant:    The ending is all that was appended: no media row of the held job and none of
+            //◆               the waiting sibling.
+            Assert.Equal(Ending(), offers.Created[0].Appends);
             Assert.Empty(offers.Created[0].Progress);
             Assert.Empty(offers.Created[0].Artifacts);
         }
@@ -1478,7 +1775,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 .ReconcileExecution(Request(Binding("exec-01", "activation-01")), CancellationToken.None);
             Assert.Empty(video.Encodes);
             Assert.Empty(files.Scratches);
-            Assert.Empty(offers.Created[0].Appends);
+            //◆ Invariant:    The ending needs the durable terminal alone, so it stands even where this
+            //◆               worker could name no attempt. Nothing of the media arm was appended.
+            Assert.Equal(Ending(), offers.Created[0].Appends);
             Assert.Contains("process identity is not established", owed.Reason);
         }
 
@@ -1501,7 +1800,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                     new ScriptedOutcomePolicy(), Assessed(), video, files)
                 .ReconcileExecution(Request(Binding("exec-01", "activation-01")), CancellationToken.None);
             Assert.Single(video.Verifications);
-            Assert.Empty(offers.Created[0].Appends);
+            //◆ Invariant:    No artifact and no completion row joins the ending on a disproved binding.
+            Assert.Equal(Ending(), offers.Created[0].Appends);
             Assert.Empty(offers.Created[0].Progress);
             Assert.Empty(files.Removed);
             Assert.Contains("do not match the length and digest", owed.Reason);
@@ -1671,7 +1971,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assessed(), video, files), Request(Binding("exec-01", "activation-01")));
             Assert.Single(video.Verifications);
             Assert.Equal(new[] { "frame-a", "frame-b" }, files.Removed);
-            Assert.Equal(new[] { "absence:frame-a", "absence:frame-b" }, confirmed.Created[0].Appends);
+            Assert.Equal(Ending("absence:frame-a", "absence:frame-b"), confirmed.Created[0].Appends);
 
             var unknown = new RecordCourseOffers();
             var unknownRead = new ScriptedRecordRead();
@@ -1699,7 +1999,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 .ReconcileExecution(Request(Binding("exec-01", "activation-01")), CancellationToken.None);
             Assert.Equal(ReconcileStatus.Pending, answer.Status);
             Assert.Empty(files.Removed);
-            Assert.Empty(offers.Created[0].Appends);
+            //◆ Invariant:    An unknown job set withholds every reclamation and finalization row, and the
+            //◆               ending is still the one thing this pass appended.
+            Assert.Equal(Ending(), offers.Created[0].Appends);
         }
 
         [Fact]
@@ -2845,6 +3147,32 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             return ImmutableArray.Create(rows);
         }
 
+        //◇ Reason:
+        //◇   Choice:     Name the approved ending once and prepend it to each expected sequence.
+        //◇   Because:    Every Settling prefix latches a terminal and carries no closure or handoff, so
+        //◇               that pair is the first thing such a pass appends, before any arm that defers.
+        //◇               Spelling the two rows out at each site would bury the rows a case is about.
+        private static string[] Ending(params string[] then)
+        {
+            var rows = new string[then.Length + 2];
+            rows[0] = "recording-closed:recovered-recording-closed-exec-01";
+            rows[1] = "handoff:recovered-handoff-exec-01";
+            for (int i = 0; i < then.Length; i++) rows[i + 2] = then[i];
+            return rows;
+        }
+
+        //◆ Meaning:
+        //◆   From:       A prefix that already holds this writer's own accepted closure.
+        //◆   Warrants:   Only the handoff is authored. The closure arm proves the exact row under its own
+        //◆               key and reuses it verbatim rather than appending a second one.
+        private static string[] Handed(params string[] then)
+        {
+            var rows = new string[then.Length + 1];
+            rows[0] = "handoff:recovered-handoff-exec-01";
+            for (int i = 0; i < then.Length; i++) rows[i + 1] = then[i];
+            return rows;
+        }
+
         //◆ Scope:        Arrange an accepted execution prefix ready to settle, with its promised frames and its own
         //◆               durable terminal.
         private static void Settling(ScriptedRecordRead read, params RecordedEvidence[] extra)
@@ -2961,6 +3289,25 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 PublishedBytes(), "source-digest", null);
             return new RecordedEvidence(sequence, EvidenceFactKind.QualifiedArtifact, null, null, null, null, null,
                 null, null, artifact, null);
+        }
+
+        private static RecordedCommand HandoffRow(long sequence, string identity)
+        {
+            var handoff = new HandoffFact(identity, new TerminalBasis(BasisKind.Lifecycle, "cause-1"),
+                ObservedEffect.Observed, TerminalDeliveryStanding.Delivered, null, null, RecordFault.Missing,
+                new ParticipantIdentity(4242, new DateTimeOffset(2026, 11, 1, 12, 0, 0, TimeSpan.Zero),
+                    "runtime-host"),
+                null);
+            return new RecordedCommand(sequence, CommandFactKind.Handoff, null, null, null, null, null, handoff,
+                null, null, null);
+        }
+
+        private static RecordedCommand ClosureRow(long sequence, string identity, ObservationTime observed)
+        {
+            var closure = new RecordingClosure(identity, new TerminalBasis(BasisKind.Lifecycle, "cause-1"),
+                observed);
+            return new RecordedCommand(sequence, CommandFactKind.RecordingClosed, null, null, null, null, closure,
+                null, null, null, null);
         }
 
         private static RecordedCommand ClosureRow(long sequence, string identity)
