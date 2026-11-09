@@ -22,9 +22,15 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //◆               stays reserved until host settlement.
         AcquisitionStart BeginCreateContained(Reservation reservation, NativeLaunchSpec spec, MonotonicCut cut, CancellationToken cancellation);
 
-        //◆ Invariant:    BeginObserve uses the caller’s claimed Job and held pins. Only delivery returns the claim to
-        //◆               the caller. For a lost, faulted or never-submitted round, the slot returns the claim. Keep any
-        //◆               issued late pins owned but unadmitted. Do not stop the Job or its members.
+        //◆ Invariant:    BeginObserve uses the claimed Job and held pins. Never stop the Job or its members.
+        //◆ Duty:
+        //◆   When:       Delivery succeeds, or Begin refuses or throws before a round starts.
+        //◆   Actor:      Caller.
+        //◆   Do:         Finish the observation claim in the registry.
+        //◆ Duty:
+        //◆   When:       A started round is lost, faults, or never submits native work.
+        //◆   Actor:      Acquisition slot.
+        //◆   Do:         Finish the claim without admission. Keep issued late pins owned but unadmitted.
         AcquisitionStart BeginObserve(OwnedScope scope, ContainmentJob job, ImmutableArray<PinnedProcess> held, MonotonicCut cut, CancellationToken cancellation);
 
         //◆ Duty:
