@@ -1,4 +1,4 @@
-//◆ Owns one isolated physical read root holding real execution folders, and its confirmed removal.
+//◆ Scope:        Owns one isolated physical read root holding real execution folders, and its confirmed removal.
 //◆ Best-known arts: per-case resource isolation; owner-driven confirmed cleanup.
 //◇ Minimal sufficiency: the assertion home holds no native call, so real folders and their root live here.
 using System;
@@ -15,11 +15,11 @@ using Mega.TestExecutionReview.Serves_ReviewReads;
 
 namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 {
-    //◆ Real folders only: no Record writer is wired at this scope, so each execution's own header answer is
-    //◆  supplied through the controlled IRecordRead substitute beside this root, never read from disk here.
-    //◆ A case that composes a real ReviewReadsOffer over this root also owns that offer's own retirements:
-    //◆  register them here immediately after composition, and this owner's existing unconditional cleanup
-    //◆  path attempts every one of them, alongside the folder removal it already owns.
+    //◆ Scope:        Create real folders, with headers supplied by a separate Record substitute.
+    //◆ Duty:
+    //◆   When:       The case composes ReviewReadsOffer.
+    //◆   Actor:      The case.
+    //◆   Do:         Register the retirements returned by its composed offer so cleanup attempts each one.
     internal sealed class LocateWaitRoot : IDisposable
     {
         private readonly string owned;
@@ -38,26 +38,23 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 
         internal void RetainOwnedInputs() { this.retainOwnedInputs = true; }
 
-        //◆ The exact retirements one composed offer actually returned; a case may register more than one
-        //◆  composition (for instance a second offer composed over a different root) and every one registered
-        //◆  is attempted on cleanup, regardless of which one a later assertion fails on.
+        //◆ Invariant:    Cleanup attempts all registered retirements, including when multiple offers were composed and
+        //◆               a later assertion fails.
         internal void RegisterRetirements(IEnumerable<IReviewRetirement> offered)
         {
             this.retirements.AddRange(offered);
         }
 
-        //◆ One real, empty execution folder directly under the physical root, exactly as the native enumeration
-        //◆  will see it: this call creates no file and writes no header.
+        //◆ Scope:        Create one empty execution folder directly under the physical root.
         internal void Folder(string executionId)
         {
             Directory.CreateDirectory(Path.Combine(this.owned, executionId));
         }
 
-        //◆ One real payload file, at the exact physical location the real QualifiedPayloadFiles mechanism
-        //◆  resolves (owned root, lowercase execution id, accepted relative path), holding exactly the supplied
-        //◆  bytes. Returns the real length and real SHA-256 of what was actually written, for a case to bind
-        //◆  into its own accepted artifact; a case that wants a declared/actual mismatch adjusts that binding
-        //◆  itself afterward, never this write.
+        //◆ Meaning:
+        //◆   From:       The returned content binding.
+        //◆   Warrants:   Its length and SHA-256 come from the payload actually written. A mismatch case must alter its
+        //◆               claimed binding separately.
         internal ContentBinding WriteArtifact(string executionId, string relativePath, byte[] bytes)
         {
             string folder = Path.Combine(this.owned, executionId.ToLowerInvariant());
@@ -99,8 +96,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         {
             if (this.cleaned) return;
             List<string> failures = new List<string>();
-            //◆ Every registered retirement is attempted, win or lose; the owned root is removed only below,
-            //◆  and only once every attempt here is actually confirmed.
             MonotonicCut cut = new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30));
             foreach (IReviewRetirement retirement in this.retirements)
             {
@@ -115,8 +110,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                     failures.Add("a registered retirement did not answer Retired, owned root retained at " + this.owned + ": "
                         + (closed == null ? "null" : closed.Status.ToString()));
             }
-            //◆ The owned root is deleted only when retirement confirmed cleanly too: a retirement failure must
-            //◆  not delete the root a failure diagnostic still needs to name.
+            //◆ Invariant:    Remove the owned root only after retirement is confirmed. Preserve it as a diagnostic if
+            //◆               retirement fails.
             if (!this.retainOwnedInputs && failures.Count == 0)
             {
                 try { Directory.Delete(this.owned, true); }

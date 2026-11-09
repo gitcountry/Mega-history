@@ -1,4 +1,4 @@
-//◆ Project bounded views from one selected fact-prefix pair.
+//◆ Scope:        Project bounded views from one selected fact-prefix pair.
 //◆ Best-known arts: sequential folds; least authority; immutable selection.
 //◇ Minimal sufficiency: no bundle store, history copies, generic uses or genesis scan for every returned row.
 using System;
@@ -14,18 +14,17 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 {
     internal sealed class ReviewRetrieval : IReviewRead, IReviewRetirement
     {
-        //◆ The two read streams, as a continuation names them. The Evidence fold always starts at sequence zero,
-        //◆ which is inclusive, so a continuation that reaches Evidence never skips its first fact.
+        //◆ Invariant:    A continuation entering Evidence starts at sequence zero, inclusively.
         private const int CommandsStream = 0;
         private const int EvidenceStream = 1;
-        //◆ A continuation names its own view, so a rows position can never bind to a failure-items or series read.
+        //◆ Invariant:    A continuation belongs to one view. A rows position cannot bind to failure items or series.
         private const int RowsView = 0;
         private const int FailuresView = 1;
         private const int SeriesView = 2;
-        //◆ An artifact lookup returns no page and mints no continuation, so its fold names no paging view at all.
+        //◆ Scope:        Artifact lookup returns one answer without a page or continuation.
         private const int NoPagedView = -1;
-        //◆ FORMAT-JSON-V2: the overview carries the first bounded failure page of at most twenty rows, and its own
-        //◆ total and continuation disclose the rest; a full page never means the complete case.
+        //◆ Invariant:    The overview includes a failure page of at most twenty items. Its total and continuation
+        //◆               disclose additional items.
         private const int OverviewFailurePage = 20;
 
         private readonly StorageRoot readRoot;
@@ -46,8 +45,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             this.completeness = completeness;
             this.readiness = readiness;
             this.limits = limits;
-            //◆ The owed overview read needs the injected pure assessments, so a missing port is refused at
-            //◆ construction rather than discovered by one operation.
             if (this.readRoot == null) throw new ArgumentNullException("readRoot");
             if (this.record == null) throw new ArgumentNullException("record");
             if (this.payloads == null) throw new ArgumentNullException("payloads");
@@ -136,8 +133,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         }
         public ReviewEvidenceAnswer ReadEvidence(ReviewEvidenceRequest request, CancellationToken cancellation)
         {
-            //◆ A negative offset or a nonpositive byte bound is refused before anything is admitted or allocated,
-            //◆ and both travel as the Int64 the request states: no narrowing cast and no second coordinate space.
+            //◆ Precondition: The offset is a nonnegative Int64 and the byte bound is a positive Int64. Both are checked
+            //◆               before admission.
             if (request == null || request.Artifact == null || request.Artifact.Binding == null
                 || string.IsNullOrEmpty(request.Artifact.Identity) || request.Offset < 0L || request.MaximumBytes <= 0L)
                 return NoEvidence(PayloadReadStatus.Refused, ReviewFault.Invalid,
@@ -154,18 +151,20 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 this.admission.Leave();
             }
         }
-        //◆ Retirement is owned cleanup. Admission closes first, so no further read can start; then every retained
-        //◆ handle is asked again outside the admission owner's critical section; then the payload owner. Retired
-        //◆ requires admission closed and that actual custody joined, and the number of handles is bounded by the
-        //◆ admitted slots. The cut travels to each collaborator, but an owned reader close deliberately runs after a
-        //◆ lapsed cut and answers only Retired or Owed, so this loop obtains no deadline of its own; native
-        //◆ completion may still stall under the accepted platform limit.
+        //◆ Duty:
+        //◆   Actor:      ReviewRetrieval.
+        //◆   Do:         Close admission, retry retained readers outside the admission gate, then ask the payload owner
+        //◆               to retire.
+        //◆ Meaning:
+        //◆   From:       Retired.
+        //◆   Warrants:   Admission is closed and the actual custody joined.
+        //◇ Assumption:
+        //◇   Source:     The native read and close boundary.
+        //◇   Fact:       An uncancellable close can overrun the caller's cut. Retirement still owns the close.
         public ReaderCloseAnswer Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             this.admission.CloseAdmission();
             RecordFault owedFault = RecordFault.None;
-            //◆ Backwards, so releasing a drained handle cannot skip one still to be asked. Every retained handle is
-            //◆ asked on every retirement: none is left unasked because an earlier one was still owed.
             for (int i = this.admission.OwedCommandReaderCount() - 1; i >= 0; i--)
             {
                 ICommandFactReader owed = this.admission.OwedCommandReaderAt(i);
@@ -186,7 +185,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             bool drained = this.admission.IsDrained();
             if (payload == null) return new ReaderCloseAnswer(ReaderCloseStatus.Owed, RecordFault.Unestablished);
             if (payload.Status == ReaderCloseStatus.Retired && drained) return payload;
-            //◆ The payload owner answers under its own law; anything short of a joined custody here is owed.
             if (payload.Status != ReaderCloseStatus.Retired && payload.Status != ReaderCloseStatus.Owed) return payload;
             return new ReaderCloseAnswer(ReaderCloseStatus.Owed, owedFault == RecordFault.None ? payload.Fault : owedFault);
         }
@@ -201,8 +199,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 return Empty(ReviewStatus.Unavailable, ReviewFault.Unknown,
                     "the record returned no source answer", null, request.Filter);
             ReviewSource source = Selected(sources);
-            //◆ Damage reported beside a readable Commands prefix keeps the Commands rows: it is reported as the
-            //◆ fold's stop reason below, never as an empty healthy Evidence source.
+            //◆ Invariant:    Source damage can coexist with a usable Commands prefix. Keep those Commands rows and
+            //◆               disclose the Evidence fault.
             if (!CommandsUsable(sources, source))
                 return Empty(SourceStatus(sources.Status), SourceFault(sources.Status, sources.Fault),
                     "the bound source is not readable: " + sources.Status, source, request.Filter);
@@ -233,8 +231,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             if (sources.Status != RecordReadStatus.Read) page.Stop(sources.Status, sources.Fault);
             else if (Continues(page) && source.Evidence != null)
             {
-                //◆ Commands ended exactly as the page filled: name the head of Evidence rather than open a reader
-                //◆ only to discover the first sequence it would refuse to fold.
+                //◆ Invariant:    If Commands ends as the page fills, the continuation starts at Evidence without
+                //◆               opening it.
                 if (page.Full) page.Truncate(EvidenceStream, 0, 0);
                 else FoldEvidence(source, request, page,
                     resumeStream == EvidenceStream ? resumeSequence : 0,
@@ -251,16 +249,16 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             {
                 if (opened != RecordReadStatus.Read) { page.Stop(opened, RecordFault.Unestablished); return; }
                 if (reader == null) { page.Stop(RecordReadStatus.Unavailable, RecordFault.Unestablished); return; }
-                //◆ pending/pendingOrdinal is the first item not yet examined, so exhausting the byte budget, the cut
-                //◆ or the caller's patience names a position that never re-delivers an item. progress is the
-                //◆ reader's own forward position, which a continuation's resume point must not be mistaken for.
+                //◆ Meaning:
+                //◆   From:       Pending position.
+                //◆   Warrants:   This names the first item not yet examined. Reader progress is a separate forward
+                //◆               position.
                 long pending = resume;
                 long pendingOrdinal = resumeOrdinal;
                 long progress = -1;
-                //◆ The frozen soft-failure allowance a command classification needs, taken from the Activation row
-                //◆ this same forward pass already delivers. One local immutable reference per read: no cache, and no
-                //◆ second activation read merely because a continuation skipped that row's output.
-                //◇ Trap: this holds only because every page walks the prefix from genesis.
+                //◇ Reason:
+                //◇   Choice:     Read frozen soft-failure settings before the output skip.
+                //◇   Because:    The Commands replay reaches the original Activation row even on a continuation.
                 int frozenMaximum = 0;
                 bool frozenKnown = false;
                 while (true)
@@ -276,31 +274,31 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     if (!page.OfferBudget(out facts, out bytes)) { page.Truncate(CommandsStream, pending, pendingOrdinal); return; }
                     CommandPage next = reader.ReadNext(facts, bytes, request.Cut, cancellation);
                     if (next == null) { page.Stop(RecordReadStatus.Unavailable, RecordFault.Unestablished); return; }
-                    //◆ The Commands source was actually read, so the timeline is established for the examined span
-                    //◆ rather than unknown.
                     if (next.Status == RecordReadStatus.End) { page.NoteCommandsFolded(); return; }
                     if (next.Status != RecordReadStatus.Read)
                     {
-                        //◆ A source page that could not fit one fact. A reduced remainder is this page's own byte
-                        //◆ allowance running out: after actual progress the rows stand and the cursor advances
-                        //◆ strictly past them, and with no progress the caller's bound is itself below one fact. A
-                        //◆ full configured page that cannot hold one fact is the configured page's own no-fit.
+                        //◆ Meaning:
+                        //◆   From:       A source page cannot fit its next fact.
+                        //◆   Warrants:   A reduced remaining allowance can stop the current page after usable progress.
+                        //◆               A full source ask refusing that fact is the configured source page's own
+                        //◆               no-fit.
                         if (next.Fault == RecordFault.Capacity && bytes < this.limits.SourcePageBytes)
                         {
                             if (page.HasRows) { page.Truncate(CommandsStream, pending, pendingOrdinal); return; }
                             page.NoteCallerByteBound();
                         }
                         page.Stop(next.Status, next.Fault);
-                        //◆ A cut that ended or a withdrawal over an established prefix loses no resume position:
-                        //◆ the rows already folded keep their exact continuation for a fresh budget.
+                        //◆ Invariant:    Expiry or withdrawal over an established prefix preserves already folded rows
+                        //◆               and the position for a fresh cut.
                         if (page.HasRows && (next.Status == RecordReadStatus.Expired || next.Status == RecordReadStatus.Cancelled))
                             page.Truncate(CommandsStream, pending, pendingOrdinal);
                         return;
                     }
                     if (next.Facts.IsDefaultOrEmpty)
                     {
-                        //◆ Only End ends a stream. A read page carrying no facts is an unestablished answer, so it
-                        //◆ is charged into nothing and never reported as a complete read.
+                        //◆ Meaning:
+                        //◆   From:       An empty Read page.
+                        //◆   Warrants:   The stream end is unestablished. Only End establishes it.
                         page.Stop(RecordReadStatus.Unavailable, RecordFault.Unestablished);
                         if (page.HasRows) page.Truncate(CommandsStream, pending, pendingOrdinal);
                         return;
@@ -311,20 +309,17 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     {
                         RecordedCommand fact = next.Facts[i];
                         if (fact == null) continue;
-                        //◆ Captured before the output skip and before the sequence filter: the frozen settings are a
-                        //◆ source fact this classification needs, not a row this page returns.
                         if (fact.Kind == CommandFactKind.Activation && fact.Activation != null && fact.Activation.Settings != null)
                         {
                             frozenMaximum = fact.Activation.Settings.SoftFailureMaximum;
                             frozenKnown = true;
                         }
                         if (fact.Sequence < resume) continue;
-                        //◆ This ask reached new ground, so this is where it is charged.
                         if (!delivered) { delivered = true; page.ChargeBudget(bytes); }
                         if (!Within(request.Filter, fact.Sequence)) continue;
                         if (!Project(fact, request.Filter, page, fact.Sequence == resume ? resumeOrdinal : 0, frozenMaximum, frozenKnown)) return;
                     }
-                    //◆ A reader that does not move forward is refused rather than folded again.
+                    //◆ Precondition: A reader must advance before another page can be folded.
                     if (next.NextSequence <= progress) { page.Stop(RecordReadStatus.Unavailable, RecordFault.Unestablished); return; }
                     progress = next.NextSequence;
                     if (progress > pending) { pending = progress; pendingOrdinal = 0; }
@@ -338,8 +333,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     if (closed == null || closed.Status != ReaderCloseStatus.Retired)
                     {
                         page.NoteCustodyOwed();
-                        //◆ The handle itself is retained, not a count: retirement must be able to ask this exact
-                        //◆ reader again when its native tail ends.
+                        //◆ Duty:
+                        //◆   Actor:      ReviewRetrieval.
+                        //◆   Do:         Retain the exact reader when its close remains owed.
                         this.admission.RetainOwedReader(reader);
                     }
                 }
@@ -418,13 +414,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             }
         }
 
-        //◆ FORMAT-JSON-V2: Final selects the accepted Finalized row's exact Commands prefix and that row's fixed
-        //◆ Evidence prefix; a live view labels itself nonfinal over one actual observed pair.
-        //◆ The finalized selection also carries the record's own current Commands prefix as its operational bound,
-        //◆  because the operational tail the record appends after that boundary -- the publication reports this
-        //◆  execution exists to produce -- lies past it and is otherwise unreachable to every reader. The stable
-        //◆  pair above is unchanged by this, so no returned row, continuation or source check moves.
-        //◆ A nonfinal view already binds the current prefix, so it states no separate operational bound.
+        //◆ Invariant:    A final selection uses the accepted Finalized Commands and Evidence pair. Its current Commands
+        //◆               prefix is a separate operational bound. A nonfinal selection uses the observed pair and has no
+        //◆               separate operational bound.
         private static ReviewSource Selected(SourceRead sources)
         {
             FinalizedFact finalized = sources.Finalized;
@@ -433,15 +425,16 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return new ReviewSource(sources.Commands, sources.Evidence, false);
         }
 
-        //◆ A nonpositive bound is no bound: a default filter selects the whole fixed prefix.
+        //◆ Meaning:
+        //◆   From:       A nonpositive bound in this filter.
+        //◆   Warrants:   It leaves that dimension unconstrained.
         private static bool Within(ReviewFilter filter, long sequence)
         {
             if (filter.FromSequence > 0 && sequence < filter.FromSequence) return false;
             return !(filter.ToSequence > 0 && sequence > filter.ToSequence);
         }
 
-        //◆ No second reader is opened while the previous close is unobserved, the fold overflowed, the page already
-        //◆ names its continuation or the source already stopped it.
+        //◆ Invariant:    Open no second reader while a prior close is owed or the page already stopped.
         private static bool Continues(Page page)
         {
             return !page.Overflowed && !page.Truncated && !page.CustodyOwed && page.Stopped == RecordReadStatus.Read;
@@ -453,13 +446,11 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 || kind == CommandFactKind.Uncertainty || kind == CommandFactKind.Lifecycle;
         }
 
-        //◆ Timeline keeps the command aggregate and the original lifecycle and unassigned-diagnostic rows exactly as
-        //◆ the record returned them; the source and overview facts of the same stream are not timeline rows. One
-        //◆ command row can also qualify as one derived trigger, and each of those is admitted on its own ordinal, so
-        //◆ a page of one item delivers the timeline row and the next page the trigger.
+        //◆ Invariant:    Timeline keeps the command aggregate and original lifecycle and diagnostics rows. A qualifying
+        //◆               command's derived trigger is a separate item, so a one-item page can split the pair.
         private static bool Project(RecordedCommand fact, ReviewFilter filter, Page page, long from, int frozenMaximum, bool frozenKnown)
         {
-            //◆ A gaps-only selection asks for the Gaps group alone, in both streams.
+            //◆ Invariant:    GapsOnly selects only the Gaps group in both streams.
             if (filter.GapsOnly) return true;
             long ordinal = 0;
             if (IsTimelineKind(fact.Kind))
@@ -484,10 +475,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return true;
         }
 
-        //◆ Only a Result row with an actual Failed or WaitExpired conclusion qualifies, and its class comes from the
-        //◆ recorded effective classification: Blocking blocks, and ContinuationPermitted is compared against the
-        //◆ frozen soft-failure maximum. Neutral and an unrecorded classification are never guessed, and a missing
-        //◆ frozen maximum yields no trigger and no default allowance: it is disclosed instead.
+        //◆ Invariant:    Only an actual Failed or WaitExpired result can qualify. Blocking qualifies directly.
+        //◆               ContinuationPermitted uses the frozen maximum. Neutral and unknown classifications are not
+        //◆               inferred. A missing maximum leaves the trigger class unestablished and disclosed.
         private static TriggerClass? ResultTriggerClass(RecordedCommand fact, int frozenMaximum, bool frozenKnown,
             out bool unclassified)
         {
@@ -502,11 +492,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return command.SoftFailureCount > frozenMaximum ? TriggerClass.ContinuationThreshold : TriggerClass.ContinuedFailure;
         }
 
-        //◆ A recorded deadline is the execution timeout. A boundary observation is an original loss only when its
-        //◆ explicit boundary and observation both confirm one and no own-closure context is recorded; an own
-        //◆ closure, an unknown, ambiguous or identity-only observation, and an encoder or shared-worker exit are
-        //◆ each not a confirmed source loss. Cleanup, normal end, intervention and ended live ownership are
-        //◆ timeline facts, not original losses, and nothing is inferred from the order of timestamps.
+        //◆ Invariant:    A recorded deadline gives execution timeout. Original boundary loss requires a confirmed
+        //◆               disconnect or exit at a qualifying boundary without own closure. Cleanup, normal end,
+        //◆               intervention, ended live ownership, uncertain observations and worker or encoder exit remain
+        //◆               timeline context without an inferred loss.
         private static TriggerClass? LifecycleTriggerClass(LifecycleFact lifecycle)
         {
             if (lifecycle == null) return null;
@@ -522,28 +511,28 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return TriggerClass.InterruptionOrBoundaryLoss;
         }
 
-        //◆ Origin comes from IRecordCapture.RecordGap's caller obligation: a recorded Gap is one actual observed
-        //◆ source or evidence-loss observation, appended once. Derived per-window shortage lives in
-        //◆ WindowFact.Missing and unmet required coverage in the readiness assessment; neither is a source here.
-        //◆ Unknown and Withdrawn establish no original degradation, and origin is never read off Kind alone.
+        //◆ Meaning:
+        //◆   From:       A qualifying recorded Gap.
+        //◆   Warrants:   It supplies an actual source or evidence-loss observation. Its origin is established
+        //◆               independently of Kind.
+        //◆   Excludes:   Derived window shortage or unmet coverage. Unknown and Withdrawn alone establish no
+        //◆               degradation.
         private static TriggerClass? GapTriggerClass(GapFact gap)
         {
             if (gap.Kind != GapKind.Missing && gap.Kind != GapKind.Unavailable && gap.Kind != GapKind.Truncated) return null;
             return TriggerClass.EvidenceDegradation;
         }
 
-        //◆ Only a known unfulfillable processing standing is an evidence-processing loss. Pending and Processing are
-        //◆ deferrals, Completed is none, and a worker exit on its own is ordinary shutdown.
+        //◆ Invariant:    Only irrecoverable processing contributes an evidence-processing loss. Pending and Processing
+        //◆               are deferrals. Completed and a worker exit alone contribute none.
         private static TriggerClass? JobTriggerClass(JobProgress progress)
         {
             if (progress.Standing != JobStanding.Irrecoverable) return null;
             return TriggerClass.EvidenceDegradation;
         }
 
-        //◆ The derived view of a qualifying command row. Its identity is the source coordinate; the recorded
-        //◆ CommandReference, Lifecycle identity and actual observation time are preserved exactly, a missing
-        //◆ observation stays null rather than borrowing the admission's own start time, and every relation this row
-        //◆ does not record stays unestablished.
+        //◆ Invariant:    A trigger preserves the source coordinate, recorded command reference or lifecycle identity,
+        //◆               and actual observation time. Missing links and time stay unestablished.
         private static TriggerFact CommandTrigger(RecordedCommand fact, TriggerClass derived)
         {
             string identity = ReviewSelection.SourceAddress(CommandsStream, fact.Sequence);
@@ -559,8 +548,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 
         private static bool ProjectEvidence(RecordedEvidence fact, ReviewFilter filter, Page page, long from)
         {
-            //◆ The three kinds that can carry more than one item are routed before the single-item skip, so a
-            //◆ continuation can resume inside one of them.
             if (fact.Kind == EvidenceFactKind.Window) return ProjectWindow(fact.Window, fact.Sequence, filter, page, from);
             if (fact.Kind == EvidenceFactKind.Gap) return ProjectGap(fact.Gap, fact.Sequence, filter, page, from);
             if (fact.Kind == EvidenceFactKind.JobProgress) return ProjectJobProgress(fact.JobProgress, fact.Sequence, filter, page, from);
@@ -569,15 +556,12 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             if (fact.Kind == EvidenceFactKind.QualifiedArtifact) return ProjectArtifact(fact.Artifact, fact.Sequence, filter, page);
             if (fact.Kind == EvidenceFactKind.Job)
                 return fact.Job == null || page.AddJob(EvidenceStream, fact.Sequence, fact.Job.JobId, fact.Job, null);
-            //◆ Moved here from the retired Commands kind: an original session diagnostics row is one timeline
-            //◆  item, keyed by its own Evidence sequence, never a Commands one.
             if (fact.Kind == EvidenceFactKind.SessionDiagnostics)
                 return ProjectSessionDiagnostics(fact.SessionDiagnostics, fact.Sequence, filter, page);
             return true;
         }
 
-        //◆ A session diagnostics row's own single timeline item, admitted on the Evidence stream's own ordinal
-        //◆  zero: the row carries no window, no trigger and no second addressable member.
+        //◆ Invariant:    Session diagnostics occupies one Evidence timeline item at its own sequence and ordinal zero.
         private static bool ProjectSessionDiagnostics(UnassignedDiagnostics diagnostics, long sequence,
             ReviewFilter filter, Page page)
         {
@@ -587,8 +571,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return true;
         }
 
-        //◆ The gap row, then its derived degradation trigger on its own ordinal. Gap.Identity and a recorded
-        //◆ WindowId are preserved as the explicit recorded keys they are; nothing else is linked.
+        //◆ Invariant:    A gap and its derived trigger occupy separate ordinals. Keep only their recorded identity and
+        //◆               window link.
         private static bool ProjectGap(GapFact gap, long sequence, ReviewFilter filter, Page page, long from)
         {
             if (gap == null) return true;
@@ -630,11 +614,11 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return true;
         }
 
-        //◆ A window's own frames are the promised unqualified raw-input metadata of the evidence index, never an
-        //◆ authority to fetch bytes. Each frame is one addressable item of this fact, so a window wider than the
-        //◆ page spans continuations and only the frames this page admits are ever materialized. The recorded
-        //◆ WindowId is a window link only, not a trigger identity, and WindowFact.Missing is a derived shortage, so
-        //◆ no window fact yields a trigger row.
+        //◆ Meaning:
+        //◆   From:       A window's raw frame metadata.
+        //◆   Warrants:   Each frame is one index item and the page may continue within a window. Only admitted frames
+        //◆               are materialized. WindowId links the window.
+        //◆   Excludes:   Byte authority, trigger identity or a trigger inferred from WindowFact.Missing.
         private static bool ProjectWindow(WindowFact window, long sequence, ReviewFilter filter, Page page, long from)
         {
             if (window == null || window.Frames.IsDefault || filter.GapsOnly) return true;
@@ -652,9 +636,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return true;
         }
 
-        //◆ An admitted still's recorded frame is raw metadata: its accepted bytes arrive as their own qualified
-        //◆ artifact fact, never as a fallback from this row. Its window, job and trigger links stay unestablished:
-        //◆ one forward fold has not read them, and not having read a link is not a recorded absence of one.
+        //◆ Meaning:
+        //◆   From:       An admitted still's recorded frame.
+        //◆   Warrants:   It carries raw metadata. Accepted bytes arrive as a separate qualified artifact. Unread
+        //◆               window, job and trigger links stay unknown.
         private static bool ProjectStill(StillFact still, long sequence, ReviewFilter filter, Page page)
         {
             if (still == null) return true;
@@ -665,9 +650,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return true;
         }
 
-        //◆ The recorded JobId is the artifact's own fact: present it names an encoded video output, absent it is an
-        //◆ accepted still. Availability stays Unknown because a rows read never stats or fetches a payload. JobIds
-        //◆ is read straight off this fact, so an empty one is the record's own absence of a job, not an unread link.
+        //◆ Meaning:
+        //◆   From:       The recorded artifact's JobId.
+        //◆   Warrants:   Present names a video output. Absent identifies a still. Rows leaves physical availability
+        //◆               unknown because it does not open the payload.
         private static bool ProjectArtifact(QualifiedArtifact artifact, long sequence, ReviewFilter filter, Page page)
         {
             if (artifact == null) return true;
@@ -692,9 +678,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             else if (ReviewSelection.UnknownTrigger(filter, trigger)) page.NoteUnknown();
         }
 
-        //◆ A gap row carries one recorded window member, so only that dimension applies to it: the recorded id is
-        //◆ compared, a different recorded id is a known nonmatch excluded uncounted, and no recorded id at all is an
-        //◆ unknown applicable member, excluded and counted. Every other dimension leaves this group as context.
+        //◆ Invariant:    Gap filtering applies only to its own recorded window. A missing window is counted as an
+        //◆               applicable unknown. A different known window is excluded without a count.
         private static void KeepGap(GapFact gap, ReviewFilter filter, Page page)
         {
             if (filter.WindowIds.IsDefaultOrEmpty) { page.AddGap(gap); return; }
@@ -702,8 +687,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             if (ReviewSelection.Selects(filter.WindowIds, gap.WindowId)) page.AddGap(gap);
         }
 
-        //◆ A timeline row carries its own recorded session, so only that dimension applies to it, under the same
-        //◆ three-way rule. Nothing is borrowed from another row or from the order of timestamps.
+        //◆ Invariant:    The session filter uses only this timeline row's own session.
         private static void KeepTimeline(RecordedCommand fact, ReviewFilter filter, Page page)
         {
             TimelineEntry entry = new TimelineEntry(fact.Sequence, RecordStream.Commands, fact.Command,
@@ -714,8 +698,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             if (ReviewSelection.Selects(filter.SessionIds, session.SessionId)) page.AddTimeline(entry);
         }
 
-        //◆ The Evidence-stream counterpart: a session diagnostics row's own timeline entry, under the exact same
-        //◆  session rule, keyed by its own Evidence sequence rather than a Commands one.
         private static void KeepEvidenceTimeline(UnassignedDiagnostics diagnostics, long sequence,
             ReviewFilter filter, Page page)
         {
@@ -726,9 +708,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             if (ReviewSelection.Selects(filter.SessionIds, session.SessionId)) page.AddTimeline(entry);
         }
 
-        //◆ The session this row itself recorded, by its kind: a lifecycle row's own session, otherwise the
-        //◆ command's own result observations. A session diagnostics row's own session is read directly by
-        //◆ KeepEvidenceTimeline, since that family now lives on the Evidence stream, never here.
+        //◆ Invariant:    Use the lifecycle row's own session or the command row's result observations. Evidence session
+        //◆               diagnostics supplies its session directly.
         private static ObservedSession OwnSession(RecordedCommand fact)
         {
             if (fact.Kind == CommandFactKind.Lifecycle)
@@ -736,18 +717,18 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return fact.Command == null || fact.Command.Observations == null ? null : fact.Command.Observations.Session;
         }
 
-        //◆ Empty is an established absence of command attribution; a null reference is unknown attribution and stays
-        //◆ an uninitialised array.
+        //◆ Meaning:
+        //◆   From:       Command attribution array.
+        //◆   Warrants:   Empty means established absence. A null reference leaves the array uninitialised.
         private static ImmutableArray<CommandReference> Attribution(CommandReference command)
         {
             return command == null ? default(ImmutableArray<CommandReference>) : ImmutableArray.Create(command);
         }
 
-        //◆ Every group this read did not establish is left uninitialised and named in the reason; an unestablished
-        //◆ group is never an empty one, and a known absent source is never an unread one.
+        //◆ Invariant:    Leave an unestablished group uninitialised and name it in the reason. A known absent source is
+        //◆               distinct from an unread one.
         private const string UnreadCommands = "the Commands source was not read here, so the timeline group is unestablished";
-        //◆ Timeline is no longer named here: Evidence alone failing to fold never withholds a Commands-sourced
-        //◆  timeline row this page actually read, so this text covers only the groups evidenceKnown alone gates.
+        //◆ Invariant:    An unread Evidence group cannot withhold timeline rows already established from Commands.
         private const string UnreadEvidence = "the Evidence source exists but was not read here, so the index, job and gap groups are unestablished";
         private const string UnclassifiedTrigger = "a continuation-permitted failure was reached with no frozen soft-failure maximum recorded, so its trigger class stays unknown: no allowance is assumed";
         private const string NoRows = "the retained metadata fold passed the configured maximum: no partial rows are returned, and the continuation names the exact item that could not be charged";
@@ -756,23 +737,15 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 
         private static ReviewSlice Build(ReviewSource source, ReviewFilter filter, Page page)
         {
-            //◆ A bound source page that exhausted its own capacity is capacity exhaustion too, so it answers like
-            //◆ the fold's own: no usable partial rows. It differs in one way only, and that way matters: the same
-            //◆ configured source page would refuse the same fact again, so there is no safe position to hand back.
+            //◆ Meaning:
+            //◆   From:       A configured source page could not fit the next fact.
+            //◆   Warrants:   The read establishes no usable partial rows or safe continuation.
             bool sourceCapacity = !page.Overflowed && page.StopFault == RecordFault.Capacity;
             bool nothingEstablished = page.Overflowed || sourceCapacity;
             bool evidenceKnown = !nothingEstablished && (source.Evidence == null || page.EvidenceFolded);
-            //◆ Triggers derive from both streams, so the group holds what the streams this page actually read
-            //◆ yielded; the unread-source lines above say which stream's triggers are not in it.
             bool triggersKnown = !nothingEstablished && (page.CommandsFolded || page.EvidenceFolded);
-            //◆ Timeline now derives from both streams too, exactly like Triggers: Commands supplies admission/
-            //◆  issuance/result/uncertainty/lifecycle rows and Evidence supplies session diagnostics rows, and
-            //◆  either stream's own completed fold already means page.Timeline() holds only rows that stream
-            //◆  genuinely established. Requiring BOTH folds complete before returning ANY of them would discard
-            //◆  rows this exact page actually read: a resumed page that folds only Evidence, with Commands
-            //◆  already delivered on an earlier page, must still return its own genuinely-folded Evidence rows.
-            //◆  What the whole PAIR establishes stays a separate question, answered by status/reason below, never
-            //◆  by withholding rows one stream actually produced.
+            //◆ Invariant:    Timeline and Triggers can use facts established by either stream. Preserve those rows when
+            //◆               the other stream is unestablished and disclose the pair's standing separately.
             bool timelineKnown = triggersKnown;
             string reason = null;
             if (!nothingEstablished)
@@ -799,9 +772,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             { status = ReviewStatus.Partial; fault = ReviewFault.None; }
             else
             { status = ReviewStatus.Found; fault = ReviewFault.None; }
-            //◆ Overflowed still returns where to resume, so a fold budget smaller than one fact's items can never
-            //◆ make a position permanently unreadable; the source no-fit case above gets none at all, because
-            //◆ handing one back would promise progress the same configured page cannot make.
+            //◆ Meaning:
+            //◆   From:       Fold-entry overflow.
+            //◆   Warrants:   A continuation can preserve the next item. Configured source no-fit cannot offer an
+            //◆               advancing position.
             string after = page.Truncated && !sourceCapacity
                 ? ReviewSelection.EncodeAfter(RowsView, source, filter, page.CursorStream, page.CursorSequence, page.CursorOrdinal)
                 : null;
@@ -819,7 +793,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return tail == null ? head : head + "; " + tail;
         }
 
-        //◆ No source was folded, so no group is established and there is nothing to continue from.
+        //◆ Meaning:
+        //◆   From:       No source folded.
+        //◆   Warrants:   The answer establishes no groups or continuation.
         private static ReviewSlice Empty(ReviewStatus status, ReviewFault fault, string reason, ReviewSource source, ReviewFilter filter)
         {
             return new ReviewSlice(status, fault, reason, source, filter,
@@ -859,7 +835,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             }
         }
 
-        //◆ Whether every configured bound this unit reads by is a usable positive one.
         private bool PositiveLimits()
         {
             return this.limits.MaximumFoldEntries > 0 && this.limits.MaximumPageItems > 0
@@ -867,8 +842,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 && this.limits.SourcePageBytes > 0;
         }
 
-        //◆ Damage reported beside a readable Commands prefix keeps what Commands holds; the fold's own stop reason
-        //◆ and the sources-complete input carry that damage into the assessment.
         private static bool CommandsUsable(SourceRead sources, ReviewSource source)
         {
             return source.Commands != null
@@ -876,8 +849,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     || sources.Status == RecordReadStatus.Unavailable);
         }
 
-        //◆ Whether the whole fixed pair was actually read: true only for an undamaged source read, false for one
-        //◆ this read saw damaged, and unknown when its own standing is not one of those.
+        //◆ Meaning:
+        //◆   From:       SourcesComplete.
+        //◆   Warrants:   True is an undamaged complete source read. False discloses observed damage. Other standings
+        //◆               remain unknown.
         private static bool? SourcesComplete(RecordReadStatus status)
         {
             if (status == RecordReadStatus.Read) return true;
@@ -886,9 +861,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return null;
         }
 
-        //◆ One bounded fold over the two fixed prefixes, retaining one entry per recorded entity and counting the
-        //◆ rest in constant space. The whole pair is read once under the caller's own cut: no page is replayed, no
-        //◆ row read is called in a loop and no history is rebuilt, so this is the only pass an overview costs.
+        //◆ Scope:        Sweep the fixed pair once for an overview, keeping bounded per-entity facts and constant-space
+        //◆               category tallies.
         private ReviewAnswer Overview(OpenReviewRequest request, CancellationToken cancellation)
         {
             if (!PositiveLimits())
@@ -906,22 +880,22 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 
             int page = OverviewFailurePage < this.limits.MaximumPageItems
                 ? OverviewFailurePage : this.limits.MaximumPageItems;
-            //◆ An overview derives a real assessment, so it retains the bounded per-entity facts that assessment
-            //◆ reads, charged against the entry budget. It resumes at the beginning, so it replays no prefix.
             OverviewFold fold = new OverviewFold(this.limits.MaximumFoldEntries, true, page, FailuresView, null,
                 CommandsStream, 0);
             Sweep sweep = new Sweep(this.limits.MaximumPageBytes, this.limits.SourcePageFacts,
                 this.limits.SourcePageBytes, CommandsStream, 0);
             SweepSource(source, sources, request.Cut, fold, sweep, cancellation);
 
-            //◆ Capacity exhaustion answers Unavailable with nothing established: a partial fold cannot carry a
-            //◆ truthful total or a truthful coverage assessment, so none is offered.
+            //◆ Meaning:
+            //◆   From:       Fold-entry capacity exhausted.
+            //◆   Warrants:   The overview establishes no partial total or coverage assessment.
             if (fold.Overflowed)
                 return NoOverview(ReviewStatus.Unavailable, ReviewFault.Capacity,
                     "the retained per-entity metadata passed the configured maximum; no overview is returned",
                     source, null);
-            //◆ Either capacity end leaves the fold short of the pair's end, so no count it holds is the source's
-            //◆ own total and no coverage it assessed is the execution's. Neither is offered as a partial one.
+            //◆ Meaning:
+            //◆   From:       Source capacity exhausted.
+            //◆   Warrants:   A short fold establishes no complete total or coverage assessment.
             if (sweep.BudgetExhausted || sweep.StopFault == RecordFault.Capacity)
                 return NoOverview(ReviewStatus.Unavailable, ReviewFault.Capacity,
                     sweep.BudgetExhausted
@@ -963,17 +937,17 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return new ReviewAnswer(status, fault, reason, readiness, overview, failures, source.Final);
         }
 
-        //◆ Read both fixed prefixes once, Commands then Evidence, each through its own reader whose close is
-        //◆ observed, with one bounded source page held at a time and never two readers open at once.
+        //◆ Invariant:    Walk Commands then Evidence with one bounded page and one reader at a time. Observe a reader's
+        //◆               close before the next opens.
         private void SweepSource(ReviewSource source, SourceRead sources, MonotonicCut cut, OverviewFold fold,
             Sweep sweep, CancellationToken cancellation)
         {
             SweepCommands(source, cut, fold, sweep, cancellation);
-            //◆ An absent Evidence prefix is a recorded absence and needs no reader; one this fold never reached is
-            //◆ unread. Neither is reported as a stream that was read, which is what readiness is told.
+            //◆ Meaning:
+            //◆   From:       Evidence prefix absent or not reached.
+            //◆   Warrants:   Absence is a recorded source standing. An unreached stream remains unread.
             if (source.Evidence == null) { sweep.NoteEvidenceAbsent(); return; }
             if (!sweep.Continues || fold.Overflowed) { sweep.NoteEvidenceUnread(); return; }
-            //◆ Damage the source read already reported is this fold's own stop reason for Evidence.
             if (sources.Status != RecordReadStatus.Read)
             {
                 sweep.StopEvidence(sources.Status, sources.Fault);
@@ -982,24 +956,11 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             SweepEvidence(source, cut, fold, sweep, cancellation);
         }
 
-        //◆ This one fold walks to the operational bound when the selection states one, so the operational tail a
-        //◆  finalized record exists to produce is actually reached instead of ending at the stable boundary. It is
-        //◆  the same single walk, widened by that tail alone -- never a second traversal of the history.
-        //◇ Nothing the tail can hold contaminates a fixed claim, by the record's own closure gate: after a closed
-        //◇  recording only Handoff, Finalized and Publication are appendable, and a second differing Finalized is
-        //◇  refused, so the only rows past the boundary are the operational reports themselves. None of those is a
-        //◇  timeline kind, so Gather returns before CountTimeline, NoteCommand, CountTrigger and NoteFailure: the
-        //◇  timeline count, command coverage, trigger count and every failure item's own (stream, sequence)
-        //◇  identity are structurally unreachable for them. Both writers pass no terminal on those rows, so no
-        //◇  terminal is folded either, and the Evidence bound this sweep uses is untouched, so the series keeps
-        //◇  its own identities and counts.
-        //◇ What the wider bound can newly establish is those operational rows' own declared facts, which is more
-        //◇  than the two reports themselves: a handoff states the capture closure it hands over and its own
-        //◇  foreground cleanup, a finalization states its remaining cleanup, and the reports state publication
-        //◇  standing. So handoff, capture closure, cleanup and both publication scopes can all become known
-        //◇  here. Each is the operational fact its own row actually declares, which is exactly what a closed
-        //◇  recording exists to produce; none is a timeline, failure or series fact, so the paragraph above
-        //◇  holds unchanged for every fixed identity and count.
+        //◇ Reason:
+        //◇   Choice:     Use the current Commands prefix as the operational bound for the same forward fold.
+        //◇   Because:    Handoff, finalization and publication can establish operational facts after the stable
+        //◇               boundary. The Record closure gate keeps those rows from changing timeline, command coverage,
+        //◇               triggers or failure identities. Evidence remains fixed.
         private void SweepCommands(ReviewSource source, MonotonicCut cut, OverviewFold fold, Sweep sweep,
             CancellationToken cancellation)
         {
@@ -1040,8 +1001,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                                 frozenKnown = true;
                             }
                         }
-                        //◆ This ask reached new ground, so this is where it is charged. Every fact is still gathered:
-                        //◆ a total counts the whole pair, while the page materializes only what follows the resume.
                         if (!delivered && fact.Sequence >= resume) { delivered = true; sweep.ChargeBudget(bytes); }
                         if (!Gather(fact, fold, frozenMaximum, frozenKnown, source)) return;
                     }
@@ -1116,15 +1075,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             }
         }
 
-        //◆ One Commands row's own contribution: its retained entity, its category tally and any failure it records.
-        //◆ The source and overview facts of this stream are singletons, held once each, not per-entity entries.
-        //◆ A publication report is folded only when it names the exact stable finalized pair this read selected.
-        //◆  The writer already refuses one that does not (RecordPublication compares the record's own
-        //◆  FinalizedCommands), so on a sound record every accepted row passes this. It is checked here too
-        //◆  because the row's own stated prefix is payload rather than something the frame walk authenticates,
-        //◆  and this read now walks past the stable boundary to reach these rows: a report naming a foreign or
-        //◆  stale prefix must never be folded into a Verified standing for THIS selection. A nonfinal selection
-        //◆  has no finalized boundary of its own, so no publication report can belong to it.
+        //◆ Invariant:    A publication report belongs only to the exact stable finalized Commands and Evidence pair.
+        //◆               The frame authenticates the report bytes. Its nested prefix claims still need to be checked
+        //◆               against the selection.
         private static bool Gather(RecordedCommand fact, OverviewFold fold, int frozenMaximum, bool frozenKnown,
             ReviewSource selected)
         {
@@ -1135,7 +1088,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 && SamePrefix(fact.Publication.Commands, selected.Commands))
                 fold.NotePublication(fact.Publication);
             if (!IsTimelineKind(fact.Kind)) return !fold.Overflowed;
-            //◆ The same timeline kinds a rows read returns, so the count and the rows cannot disagree.
             fold.CountTimeline();
             if (fact.Kind == CommandFactKind.Lifecycle)
             {
@@ -1153,8 +1105,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return true;
         }
 
-        //◆ Only the stages that actually conclude a command carry the caller's continuation and soft-failure count;
-        //◆ an admitted or issued row records neither, so neither is reported as zero.
+        //◆ Invariant:    Only command result or uncertainty establishes continuation and soft-failure count. An
+        //◆               admission or issuance leaves these values unknown.
         private static CommandCoverage CoverageOf(RecordedCommand fact)
         {
             CommandFact command = fact.Command;
@@ -1171,8 +1123,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 observations == null ? null : observations.Observed);
         }
 
-        //◆ A supported command failure the record itself concluded, timed by its own result observation or not at
-        //◆ all. Derived coverage shortfalls are not failure items: they travel in the coverage assessment.
+        //◆ Meaning:
+        //◆   From:       A supported command failure.
+        //◆   Warrants:   The failure item uses the actual result time if established. Derived shortfalls stay in
+        //◆               coverage.
         private static FailureItem FailureOf(RecordedCommand fact)
         {
             CommandFact command = fact.Command;
@@ -1184,8 +1138,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 command.Observations == null ? null : command.Observations.Observed);
         }
 
-        //◆ One Evidence row's own contribution. A window retains one entry with its own frame counts, so a wide
-        //◆ window costs one entry and its frames are counted in constant space.
+        //◆ Invariant:    One window uses one retained entry. Its frames are counted in constant space.
         private static bool GatherEvidence(RecordedEvidence fact, OverviewFold fold)
         {
             if (fact.Kind == EvidenceFactKind.CaptureClosed) { fold.NoteCaptureClosed(fact.CaptureClosed); return true; }
@@ -1222,8 +1175,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 if (progress == null) return true;
                 if (!fold.NoteProgress(progress)) return false;
                 if (JobTriggerClass(progress).HasValue) fold.CountTrigger();
-                //◆ Settled, not merely observed: the record keys a progress row by one terminal slot per job, so a
-                //◆ job cannot record both Irrecoverable and Completed and no later row can supersede this one.
+                //◆ Invariant:    Record's one terminal job slot prevents a later terminal row from superseding the
+                //◆               accepted standing.
                 if (progress.Standing == JobStanding.Irrecoverable)
                     fold.NoteFailure(EvidenceStream, fact.Sequence, new FailureItem(null, null,
                         "job-irrecoverable", progress.Reason, progress.Observed));
@@ -1236,15 +1189,17 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 if (!fold.NoteGap(gap)) return false;
                 fold.NoteSeriesGap(EvidenceStream, fact.Sequence, gap);
                 if (GapTriggerClass(gap).HasValue) fold.CountTrigger();
-                //◆ A gap against a required obligation is an observed shortfall of promised evidence; an optional
-                //◆ one is recorded but is not a failure of this execution.
+                //◆ Meaning:
+                //◆   From:       A recorded required gap.
+                //◆   Warrants:   It is a shortfall of promised evidence. Optional gaps remain observations without
+                //◆               becoming failure items.
                 if (gap.Obligation != null && gap.Obligation.Requirement == EvidenceRequirement.Required)
                     fold.NoteFailure(EvidenceStream, fact.Sequence, new FailureItem(gap.Command, null,
                         "required-evidence-gap", gap.Reason, gap.Observed));
                 return true;
             }
-            //◆ Charged against this row's own Evidence sequence; the compact coverage note carries that same
-            //◆  sequence and the observer's own scalars, never the full diagnostics array.
+            //◆ Invariant:    The compact diagnostics row carries the observer's own scalars and the original Evidence
+            //◆               sequence.
             if (fact.Kind == EvidenceFactKind.SessionDiagnostics)
             {
                 fold.CountTimeline();
@@ -1259,9 +1214,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return true;
         }
 
-        //◆ Frame counts are the window's own. The recorded bounds and the recorded cause reference travel verbatim:
-        //◆ this read establishes no association and no timing the source did not record, and an omitted reference
-        //◆ or bound stays unestablished rather than becoming a match or a derived span.
+        //◆ Invariant:    Preserve window bounds, frame counts and recorded cause. Omission remains unestablished.
         private static WindowCoverage CoverageOf(WindowFact window)
         {
             return new WindowCoverage(window.WindowId, window.Command, window.Obligation,
@@ -1269,26 +1222,22 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 default(ImmutableArray<string>), window.LifecycleFactIdentity);
         }
 
-        //◆ Readiness comes from the pure port over the facts this fold actually read, never from a verdict computed
-        //◆ here. A fold that could not run supplies its source standing alone, which is what the port needs to
-        //◆ report an unavailable reading rather than an absent execution.
+        //◆ Scope:        Pass actual fold or source standing to the readiness owner without classifying it in the
+        //◆               retrieval protocol.
         private Readiness Standing(SourceRead sources, ReviewSource source, OverviewFold fold, Sweep sweep)
         {
             RecordReadStatus commandsStatus = sweep == null ? sources.Status : sweep.CommandsStatus;
             RecordFault commandsFault = sweep == null ? sources.Fault : sweep.CommandsFault;
             RecordReadStatus evidenceStatus = sweep == null ? sources.Status : sweep.EvidenceStatus;
             RecordFault evidenceFault = sweep == null ? sources.Fault : sweep.EvidenceFault;
-            //◆ The assessment reads its fact lists directly, so a missing array is a caller defect, not an unknown.
-            //◆ A fold that could not run therefore supplies no facts and lets the unresolved policy and the
-            //◆ sources-complete input carry the unknown, which is how that port already reports it.
+            //◆ Invariant:    Supply empty fact collections when no fold ran. Unresolved policy and source standing
+            //◆               carry unknown coverage.
             CompletenessFacts coverage = fold == null
                 ? new CompletenessFacts(null, ImmutableArray.Create<CommandCoverage>(),
                     ImmutableArray.Create<LifecycleFact>(), ImmutableArray.Create<UnassignedDiagnosticCoverage>(),
                     ImmutableArray.Create<WindowCoverage>(), ImmutableArray.Create<StillFact>(),
                     ImmutableArray.Create<VideoJob>(), ImmutableArray.Create<JobProgress>(),
                     ImmutableArray.Create<QualifiedArtifact>(), ImmutableArray.Create<GapFact>(),
-                    //◆ A fold that never ran read no activation, so the frozen allowance is unestablished, not a
-                    //◆ guessed default.
                     null, null, SourcesComplete(sources.Status), ObservedEffect.Unknown, null, finalized: false)
                 : fold.Coverage(SourcesComplete(sources.Status));
             CompletenessAssessment assessed = this.completeness.Assess(coverage);
@@ -1301,16 +1250,13 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 fold == null ? null : fold.Finalized, fold == null ? null : fold.LocalPublication,
                 fold == null ? null : fold.ConfiguredPublication,
                 fold == null ? ObservedEffect.Unknown : fold.Cleanup,
-                //◆ The root this read was actually served from, so the readiness owner can tell a portable copy
-                //◆ from the origin itself. It is this unit's own configured read root, not anything a caller of
-                //◆ one operation states, and it is never compared with a folder name or a request field.
+                //◆ Invariant:    Readiness receives the configured physical root of this read so it can distinguish the
+                //◆               origin from a copy.
                 this.readRoot));
         }
 
-        //◆ The same one bounded fold, with the caller's own page window over the failure items it finds. The total
-        //◆ is the whole fixed source's own count, so a later page still discloses how much remains. Reaching the
-        //◆ resume position replays the discarded prefix one bounded source page at a time and spends none of this
-        //◆ page's allowance, so a pair longer than one allowance still pages to its end.
+        //◆ Invariant:    Failure paging replays the discarded prefix in bounded source pages. The replay spends none of
+        //◆               the allowance for new ground. A whole fold establishes the total.
         private ReviewFailureItemsPage Failures(ReadReviewFailureItemsRequest request, CancellationToken cancellation)
         {
             if (!PositiveLimits())
@@ -1324,8 +1270,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             if (!CommandsUsable(sources, source))
                 return NoFailures(SourceStatus(sources.Status), SourceFault(sources.Status, sources.Fault),
                     "the bound source is not readable: " + sources.Status, source);
-            //◆ The caller's own selection must still be this exact source: a changed or replaced original never
-            //◆ floats a failure page forward onto newer data.
+            //◆ Precondition: The selected pair must still be the exact original pair.
             if (!SamePair(request.Source, source))
                 return NoFailures(ReviewStatus.Unavailable, ReviewFault.Changed,
                     "the selected source is no longer the bound original pair", source);
@@ -1349,20 +1294,17 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 ? request.MaximumItems : this.limits.MaximumPageItems;
             long bytes = request.MaximumBytes < this.limits.MaximumPageBytes
                 ? request.MaximumBytes : this.limits.MaximumPageBytes;
-            //◆ This answer is items, a total and a continuation. None of the three is derived from a retained
-            //◆ entity, so this fold retains none and charges no entry: the per-row classification is the same
-            //◆ shared path, and an overview's entry budget is not spent by a read that needs no coverage.
+            //◆ Scope:        Return failure items, total and continuation without retaining per-entity coverage facts.
             OverviewFold fold = new OverviewFold(0, false, page, FailuresView, null, skipStream, skipSequence);
             Sweep sweep = new Sweep(bytes, this.limits.SourcePageFacts, this.limits.SourcePageBytes,
                 skipStream, skipSequence);
             SweepSource(source, sources, request.Cut, fold, sweep, cancellation);
 
-            //◆ A fold that did not reach the end of the pair cannot state a total, so the total is unknown rather
-            //◆ than a count of what it happened to see.
+            //◆ Meaning:
+            //◆   From:       A short failure fold.
+            //◆   Warrants:   The total is unestablished.
             bool whole = !sweep.BudgetExhausted && sweep.Stopped == RecordReadStatus.Read && !sweep.CustodyOwed;
-            //◆ A short call that reached no ground past its own resume position took no item and has no later
-            //◆ address, so it offers no continuation: any it could name is this same prefix again. It decides
-            //◆ that and nothing else; why the call was short is classified below from the actual source answer.
+            //◆ Invariant:    A short call with no new ground returns no continuation.
             bool stalled = !whole && !fold.HasAfter && !sweep.Advanced;
             ReviewFault fault = ReviewFault.None;
             string reason = null;
@@ -1385,17 +1327,20 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 reason = "the bound source reported damage beside its readable Commands prefix: " + sources.Status;
             }
 
-            //◆ Nothing taken and nowhere to go establishes no page at all, so none is offered as an empty one. A
-            //◆ lapsed or cancelled cut keeps its own timing standing, as the overview already reports it; every
-            //◆ other cause, an unjoined reader close and source damage included, keeps its own fault here.
+            //◆ Meaning:
+            //◆   From:       No item and no position.
+            //◆   Warrants:   The answer establishes no page and preserves the actual shortfall reason, including cut,
+            //◆               custody or damage.
             if (stalled)
                 return NoFailures(
                     sweep.Stopped == RecordReadStatus.Expired || sweep.Stopped == RecordReadStatus.Cancelled
                         ? SourceStatus(sweep.Stopped) : ReviewStatus.Unavailable,
                     fault, reason + "; no item and no further position are offered", source);
 
-            //◆ A full page names its own first untaken item. A page cut short names the next unscanned address
-            //◆ instead, which is how a caller still advances past a prefix longer than one page allowance.
+            //◆ Meaning:
+            //◆   From:       After.
+            //◆   Warrants:   A full page names its first untaken item. A short advancing fold names the next unscanned
+            //◆               address.
             string after = fold.HasAfter
                 ? ReviewSelection.EncodeAfter(FailuresView, source, null, fold.AfterStream, fold.AfterSequence, 0)
                 : whole ? null
@@ -1405,10 +1350,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 reason, source, whole ? (long?)fold.FailureTotal : null, fold.FailurePage(), after);
         }
 
-        //◆ The same one bounded fold and the same keyset law a failure page uses, over the recorded resource
-        //◆ series and the observed gaps of the one fixed pair. Reaching the resume replays the discarded prefix
-        //◆ one bounded source page at a time and spends none of this page's own allowance, so a long series pages
-        //◆ to its end. Samples and gaps share one item bound and one position, in source order.
+        //◆ Invariant:    Series uses the failure page's continuation and replay law. Samples and gaps share one bound
+        //◆               in source order.
         private SeriesAnswer Series(ReadSeriesRequest request, CancellationToken cancellation)
         {
             if (!PositiveLimits())
@@ -1486,17 +1429,15 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 source, fold.SamplePage(), fold.SeriesGapPage(), after);
         }
 
-        //◆ One forward pass over the same fixed pair for the one artifact identity this read names, then the owned
-        //◆ range read. The accepted record is the only authority for which bytes are this artifact's: nothing is
-        //◆ requalified, no raw frame stands in, and this read writes nothing. A damaged or lapsed scan submits no
-        //◆ native read at all, so no file is opened after the caller's cut was spent.
+        //◆ Scope:
+        //◆   Owns:       Find one accepted artifact in the fixed pair and delegate its bounded range to the file owner.
+        //◆   Excludes:   Requalification, raw frame substitution and writes.
+        //◆ Precondition: A damaged or lapsed scan submits no payload read.
         private ReviewEvidenceAnswer Evidence(ReviewEvidenceRequest request, CancellationToken cancellation)
         {
             if (!PositiveLimits())
                 return NoEvidence(PayloadReadStatus.Refused, ReviewFault.Invalid,
                     "the configured review read limits are not positive");
-            //◆ A raw video input frame is the producer's own scratch, never an accepted payload: it is visibly
-            //◆ unqualified and no file is opened for it, so it can never stand in for missing footage.
             if (request.Artifact.Role == ArtifactRole.VideoInput)
                 return NoEvidence(PayloadReadStatus.Unqualified, ReviewFault.None,
                     "a raw video input frame is never served as qualified evidence");
@@ -1510,8 +1451,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 return NoEvidence(PayloadStatus(sources.Status), SourceFault(sources.Status, sources.Fault),
                     "the bound source is not readable: " + sources.Status);
 
-            //◆ The whole pair is charged exactly as an overview charges it: this read replays no prefix, so every
-            //◆ ask is its own new ground and a history past the page bound refuses rather than guessing.
+            //◆ Invariant:    Artifact lookup has no replay. Each ask uses the page byte allowance, and exhaustion
+            //◆               refuses the lookup.
             OverviewFold fold = new OverviewFold(0, false, 0, NoPagedView, request.Artifact.Identity,
                 CommandsStream, 0);
             Sweep sweep = new Sweep(this.limits.MaximumPageBytes, this.limits.SourcePageFacts,
@@ -1531,9 +1472,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 return NoEvidence(PayloadStatus(sweep.Stopped), SourceFault(sweep.Stopped, sweep.StopFault),
                     "the fold stopped on the bound source: " + sweep.Stopped);
 
-            //◆ Absent is only the actual answer that a wholly readable pair recorded no such identity. Every
-            //◆ damaged, lapsed or exhausted scan above answered its own cause, so no I/O failure arrives here as
-            //◆ an absent or healthy empty artifact.
+            //◆ Meaning:
+            //◆   From:       Absent artifact.
+            //◆   Warrants:   A wholly readable selected pair recorded no such identity.
+            //◆   Excludes:   A failed or cut-short source read.
             QualifiedArtifact accepted = fold.FoundArtifact;
             if (accepted == null)
                 return NoEvidence(PayloadReadStatus.Absent, ReviewFault.Missing,
@@ -1542,9 +1484,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 || accepted.Content == null || string.IsNullOrEmpty(accepted.Content.Sha256))
                 return NoEvidence(PayloadReadStatus.Unqualified, ReviewFault.None,
                     "that recorded artifact carries no admitted qualification rule, own path and content binding");
-            //◆ The caller's own binding must be the one this source accepted for that artifact, by actual length
-            //◆ and actual SHA-256. An artifact's SourceDigest binds the frames it was encoded from, and is never
-            //◆ accepted here in place of the output's own content digest.
+            //◆ Precondition: The requested length and SHA-256 must match the accepted output binding. The digest of
+            //◆               encoded input frames cannot stand for output content.
             if (!SameContent(request.Artifact.Content, accepted.Content))
                 return NoEvidence(PayloadReadStatus.Changed, ReviewFault.Changed,
                     "the requested content binding is not the one this source accepted for that artifact");
@@ -1557,14 +1498,13 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             if (read == null)
                 return NoEvidence(PayloadReadStatus.Unavailable, ReviewFault.Unknown,
                     "the payload owner returned no read answer");
-            //◆ Only what the owner actually established travels out: its own observed binding, its own whole-file
-            //◆ knowledge and the caller's own offset. A null byte array stays unknown, never an established empty.
+            //◆ Invariant:    Return only bytes, observed binding and digest comparison actually established by the
+            //◆               payload owner. Null bytes differ from an established empty array.
             return new ReviewEvidenceAnswer(read.Status, PayloadFault(read.Status),
                 read.Bytes == null ? default(ImmutableArray<byte>) : ImmutableArray.Create(read.Bytes),
                 read.Actual, request.Offset, read.WholeDigestMatched, null);
         }
 
-        //◆ Exact accepted content identity: both the actual byte length and the actual digest, never one alone.
         private static bool SameContent(ContentBinding requested, ContentBinding accepted)
         {
             if (requested == null || accepted == null) return false;
@@ -1581,8 +1521,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return PayloadReadStatus.Unavailable;
         }
 
-        //◆ An Unqualified or lapsed answer is a classification of what was found, not a fault of this read, so it
-        //◆ carries none; only an actual loss or damage names one.
+        //◆ Meaning:
+        //◆   From:       Unqualified or lapsed payload answer.
+        //◆   Warrants:   The status carries the reason without an additional read fault.
         private static ReviewFault PayloadFault(PayloadReadStatus status)
         {
             switch (status)
@@ -1595,7 +1536,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             }
         }
 
-        //◆ Both prefixes of the caller's own selection must be the exact ones this read just bound.
+        //◆ Precondition: Both selected prefixes must match the pair bound by this read.
         private static bool SamePair(ReviewSource selected, ReviewSource bound)
         {
             return selected.Final == bound.Final && SamePrefix(selected.Commands, bound.Commands)
@@ -1623,8 +1564,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 default(ImmutableArray<FailureItem>), null);
         }
 
-        //◆ Nothing established is nothing offered: unknown item sets rather than established empty ones, and no
-        //◆ continuation, so a caller can never read a refusal as an exhausted series or an empty artifact.
+        //◆ Meaning:
+        //◆   From:       A refusal before any page is established.
+        //◆   Warrants:   Items are unknown and no continuation is offered.
+        //◆   Excludes:   An exhausted series or empty artifact.
         private static SeriesAnswer NoSeries(ReviewStatus status, ReviewFault fault, string reason,
             ReviewSource source)
         {
@@ -1637,10 +1580,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return new ReviewEvidenceAnswer(status, fault, default(ImmutableArray<byte>), null, 0L, null, reason);
         }
 
-        //◆ One overview call's retained per-entity coverage, its constant-space tallies and its bounded failure
-        //◆ page. One entry per distinct recorded identity, so repeating one entity's history cannot exhaust the
-        //◆ entry budget while genuinely distinct entities still do. Per call on its caller's own thread, so it
-        //◆ holds no lock and nothing survives the call.
+        //◆ Invariant:    Charge one retained entry per distinct recorded entity. Category tallies and the failure page
+        //◆               stay bounded for this call.
         private sealed class OverviewFold
         {
             private readonly Dictionary<string, int> commandSlots = new Dictionary<string, int>();
@@ -1665,11 +1606,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             private readonly long maximumEntries;
             private readonly bool retainsEntities;
             private readonly int maximumPage;
-            //◆ Which view's page this one fold is filling. One call serves exactly one view, so the page bound and
-            //◆ the keyset position below are shared rather than duplicated per item kind.
             private readonly int pageView;
-            //◆ One artifact identity an evidence read is looking for, matched in the same forward pass. Constant
-            //◆ space and never a retained catalogue: only the one actually asked for is kept.
             private readonly string wantedArtifact;
             private readonly List<ResourceSample> samplePage = new List<ResourceSample>();
             private readonly List<GapFact> seriesGapPage = new List<GapFact>();
@@ -1695,10 +1632,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             private ObservedEffect cleanup;
             private bool overflowed;
 
-            //◆ The skip is the source address of the first failure item this call should hand back, so one fold
-            //◆ serves both the overview's first page and any later failure page without a second read.
-            //◆ A caller that retains no entity needs none of the nine collections and charges no entry; it still
-            //◆ counts and pages failures through the very same per-row classification.
+            //◆ Invariant:    The failure skip is the first item address wanted. The same fold supplies overview and
+            //◆               later failure pages. Failure-only reads retain no entities.
             public OverviewFold(long maximumEntries, bool retainsEntities, int maximumPage, int pageView,
                 string wantedArtifact, int skipStream, long skipSequence)
             {
@@ -1709,7 +1644,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 this.wantedArtifact = wantedArtifact;
                 this.skipStream = skipStream;
                 this.skipSequence = skipSequence;
-                //◆ Nothing recorded yet is unknown, never an observed absence of cleanup.
                 this.cleanup = ObservedEffect.Unknown;
             }
 
@@ -1727,8 +1661,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             public PublicationFact ConfiguredPublication { get { return this.configuredPublication; } }
             public ObservedEffect Cleanup { get { return this.cleanup; } }
 
-            //◆ A new identity charges one entry; one already held is replaced in place and charges nothing. An
-            //◆ entity with no recorded identity is not retained at all.
+            //◆ Invariant:    An existing entity replaces its entry without another charge. An unestablished identity is
+            //◆               never retained.
             private bool Charged()
             {
                 this.entries = this.entries + 1;
@@ -1796,7 +1730,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 return true;
             }
 
-            //◆ A job names the windows it covers, so that explicit recorded key is the only thing linking them.
+            //◆ Precondition: Link a job to a window only by the recorded window key.
             public bool NoteJob(VideoJob job)
             {
                 if (!this.retainsEntities) return true;
@@ -1815,8 +1749,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     string windowId = job.WindowIds[i];
                     int window;
                     if (string.IsNullOrEmpty(windowId) || !this.windowSlots.TryGetValue(windowId, out window)) continue;
-                    //◆ Linking a job replaces the retained entry, so every field it already held -- the recorded
-                    //◆ cause reference included -- is carried over rather than silently dropped to unestablished.
+                    //◆ Invariant:    Replacing a retained entry when linking a job preserves its recorded bounds and
+                    //◆               cause.
                     WindowCoverage held = this.windowList[window];
                     this.windowList[window] = new WindowCoverage(held.WindowId, held.Command, held.Obligation,
                         held.SelectedFrames, held.From, held.To, WithJob(held.JobIds, job.JobId),
@@ -1825,7 +1759,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 return true;
             }
 
-            //◆ Appended only when that job is not already named, so a repeated definition adds no duplicate link.
             private static ImmutableArray<string> WithJob(ImmutableArray<string> held, string jobId)
             {
                 if (held.IsDefault) return ImmutableArray.Create(jobId);
@@ -1836,7 +1769,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 return ImmutableArray.Create(joined.ToArray());
             }
 
-            //◆ The latest progress each job recorded, so a long progress history keeps one entry per job.
             public bool NoteProgress(JobProgress progress)
             {
                 if (!this.retainsEntities) return true;
@@ -1873,20 +1805,16 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 return true;
             }
 
-            //◆ Category tallies, each one counter whatever the history's length.
             public void CountTimeline() { this.timelineRows = this.timelineRows + 1; }
             public void CountIndex(long rows) { this.indexRows = this.indexRows + rows; }
             public void CountTrigger() { this.triggerRows = this.triggerRows + 1; }
             public void CountResourceSample() { this.resourceSamples = this.resourceSamples + 1; }
 
-            //◆ Two regions, deliberately different. Every failure the scan classifies is counted, including the
-            //◆ replayed prefix before the resume, which is why the total is the whole fixed source's own and a full
-            //◆ page never means the complete case. Only addresses at or after the resume are materialized, bounded
-            //◆ by this page's own item bound; the first one it could not take is its continuation.
+            //◆ Invariant:    Count every classified failure, including replay. Materialize only bounded items at or
+            //◆               after the resume position, with the first untaken item as After.
             public void NoteFailure(int stream, long sequence, FailureItem item)
             {
                 if (item == null) return;
-                //◆ The total is the whole pair's whatever view is paging, because the overview reports it.
                 this.failureTotal = this.failureTotal + 1;
                 if (this.pageView != FailuresView) return;
                 if (Skipped(stream, sequence)) return;
@@ -1894,9 +1822,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 NoteUntaken(stream, sequence);
             }
 
-            //◆ The series page holds the two recorded kinds a series read returns, under one shared item bound and
-            //◆ one shared keyset position, so a sample and a gap at the same address can never both be dropped or
-            //◆ both be taken twice. The order within the page is source order, which is the order they were read.
+            //◆ Invariant:    Samples and gaps share one item bound and source-ordered position.
             public void NoteSeriesSample(int stream, long sequence, ResourceSample sample)
             {
                 if (sample == null || this.pageView != SeriesView || Skipped(stream, sequence)) return;
@@ -1925,8 +1851,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 this.afterSequence = sequence;
             }
 
-            //◆ Only the one identity an evidence read actually asked for, retained once. A repeated append of the
-            //◆ same identity replaces it, exactly as the record's own last-write-wins row key does.
             public void NoteWantedArtifact(QualifiedArtifact artifact)
             {
                 if (artifact == null || this.wantedArtifact == null) return;
@@ -1943,7 +1867,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             }
 
             public void NoteActivation(ActivationSnapshot fact) { if (fact != null) this.activation = fact; }
-            //◆ The record latches the first terminal; a later row carries that same latch at its own revision.
+            //◆ Invariant:    The first terminal latch survives later rows carrying its own later revision.
             public void NoteTerminal(TerminalSnapshot fact) { if (fact != null) this.terminal = fact; }
             public void NoteHandoff(HandoffFact fact)
             {
@@ -1959,7 +1883,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 this.finalized = fact;
                 if (fact.RemainingCleanup != ObservedEffect.Unknown) this.cleanup = fact.RemainingCleanup;
             }
-            //◆ The last fact per scope in record order; a configured copy never overwrites the local one.
+            //◆ Invariant:    The last publication fact is selected separately per scope. Configured never overwrites
+            //◆               local.
             public void NotePublication(PublicationFact fact)
             {
                 if (fact == null) return;
@@ -1969,8 +1894,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 
             public CompletenessFacts Coverage(bool? sourcesComplete)
             {
-                //◆ The actual recorded activation's own frozen setting, carried through unchanged; null when the
-                //◆ activation or its settings were never read, never an invented default threshold.
                 int? frozenSoftFailureMaximum = this.activation == null || this.activation.Settings == null
                     ? null : (int?)this.activation.Settings.SoftFailureMaximum;
                 return new CompletenessFacts(this.activation == null ? null : this.activation.Policy,
@@ -1987,9 +1910,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     this.cleanup, frozenSoftFailureMaximum, this.finalized != null);
             }
 
-            //◆ A job whose latest recorded standing is still owed. An irrecoverable one is not pending: it is
-            //◆ settled, and it is disclosed as a failure item instead.
-            //◆ A completed evidence read establishes membership independently of the reader closing.
+            //◆ Invariant:    An irrecoverable job is settled and belongs in failures. A completed Evidence read
+            //◆               establishes job membership independently of a later close answer.
             public ImmutableArray<PendingJob> PendingJobs(bool evidenceComplete)
             {
                 List<PendingJob> pending = new List<PendingJob>();
@@ -2022,9 +1944,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             }
         }
 
-        //◆ One call's byte budget, per-stream standing and reader custody for a whole-source fold. The per-stream
-        //◆ standing is what readiness needs; the budget and custody are this Protocol's own native bookkeeping and
-        //◆ deliberately stay out of the coverage owner.
+        //◆ Scope:        Track one fold's source standings, byte budget and reader custody.
         private sealed class Sweep
         {
             private readonly int sourcePageFacts;
@@ -2050,8 +1970,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 this.sourcePageBytes = sourcePageBytes;
                 this.skipStream = skipStream;
                 this.skipSequence = skipSequence;
-                //◆ The frontier starts at the resume position, so only ground actually scanned beyond it can raise
-                //◆ it, and a call that reached no new ground is visibly unable to continue.
                 this.frontierStream = skipStream;
                 this.frontierSequence = skipSequence;
                 this.commandsStatus = RecordReadStatus.Read;
@@ -2061,8 +1979,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 
             public int FrontierStream { get { return this.frontierStream; } }
             public long FrontierSequence { get { return this.frontierSequence; } }
-            //◆ Whether this call scanned past its own resume position. False means no continuation it could offer
-            //◆ would name later ground, so offering one would replay the same prefix forever.
+            //◆ Invariant:    Offer no further position when the scan did not advance beyond its own resume point.
             public bool Advanced
             {
                 get
@@ -2072,16 +1989,16 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 }
             }
 
-            //◆ Where new ground begins in one stream: the resume sequence in the stream the position names, the
-            //◆ whole of a later stream, and none of an earlier one, which is replayed prefix in its entirety.
+            //◆ Meaning:
+            //◆   From:       New ground.
+            //◆   Warrants:   It starts at the resume sequence in its own stream. Earlier streams are replay. Later
+            //◆               streams are new ground.
             public long Resume(int stream)
             {
                 if (stream == this.skipStream) return this.skipSequence;
                 return stream < this.skipStream ? long.MaxValue : 0;
             }
 
-            //◆ The next unscanned address this call reached, raised only forwards. A reader reports it directly, so
-            //◆ nothing is derived by arithmetic over the two streams.
             public void NoteFrontier(int stream, long next)
             {
                 if (stream < this.frontierStream) return;
@@ -2089,8 +2006,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 this.frontierStream = stream;
                 this.frontierSequence = next;
             }
-            //◆ Commands ending moves the frontier to the start of Evidence, so a budget spent exactly at the
-            //◆ boundary still continues into the stream it never opened.
             public void NoteCommandsEnded() { NoteFrontier(EvidenceStream, 0); }
 
             public bool BudgetExhausted { get { return this.budgetExhausted; } }
@@ -2105,10 +2020,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 
             public void NoteCustodyOwed() { this.custodyOwed = true; }
 
-            //◆ The same offer-then-charge law a resumed rows page already uses, so one allowance rule serves both
-            //◆ reads. Nothing is debited here: the allowance bounds this page's own new ground, and replaying the
-            //◆ discarded prefix to reach the resume position costs one bounded source page at a time and no
-            //◆ allowance at all. A whole-source fold resumes at the beginning, so every one of its asks is charged.
+            //◆ Invariant:    Replay is bounded by source page size and the original cut. Only newly scanned ground
+            //◆               spends the page allowance.
             public bool OfferBudget(out int facts, out long bytes)
             {
                 facts = this.sourcePageFacts;
@@ -2122,8 +2035,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 }
                 return true;
             }
-            //◆ What is charged is the allowance offered to the reader for one ask: a true upper bound on what that
-            //◆ ask could deliver, reserved in advance. It is not a measurement of bytes actually read.
+            //◆ Meaning:
+            //◆   From:       The allowance charged to an ask.
+            //◆   Warrants:   It is a reservation of the bytes that may be returned.
+            //◆   Excludes:   A measurement of bytes actually read.
             public void ChargeBudget(long bytes) { this.remainingBytes = this.remainingBytes - bytes; }
 
             public void StopCommands(RecordReadStatus status, RecordFault fault)
@@ -2138,8 +2053,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 this.evidenceFault = fault;
                 Stop(status, fault);
             }
-            //◆ A lazily absent Evidence prefix is a recorded absence, not a stream that was read; a prefix this fold
-            //◆ never reached is unestablished. Neither changes the stop reason, which the Commands stream already set.
             public void NoteEvidenceAbsent()
             {
                 this.evidenceStatus = RecordReadStatus.Absent;
@@ -2158,9 +2071,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             }
         }
 
-        //◆ One call's retained metadata, its bounds and the keyset position of the first item it did not take. Every
-        //◆ item is admitted before anything is materialized for it, so no page exceeds its row bound and no fact is
-        //◆ split in a way that repeats or loses a row.
+        //◆ Invariant:    Admit before materialization so pages respect the row bound and each within-fact position can
+        //◆               resume without repetition or loss.
         private sealed class Page
         {
             private readonly List<TimelineEntry> timeline = new List<TimelineEntry>();
@@ -2208,7 +2120,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             public bool TriggerUnclassified { get { return this.triggerUnclassified; } }
             public bool CallerByteBound { get { return this.callerByteBound; } }
             public bool Full { get { return this.rows >= this.maximumRows; } }
-            //◆ Whether this page folded anything worth keeping a resume position for.
             public bool HasRows { get { return this.rows > 0; } }
             public long UnknownExcluded { get { return this.unknownExcluded; } }
             public int CursorStream { get { return this.cursorStream; } }
@@ -2235,10 +2146,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 this.stopped = status;
                 this.stopFault = fault;
             }
-            //◆ The ask: at most the configured source page, and at most what this page's own byte allowance still
-            //◆ permits. Nothing is debited here. The allowance bounds the admitted page, so it is charged only once
-            //◆ an ask has reached a fact at or after the resume point; replaying the discarded prefix to get there
-            //◆ costs one bounded source page at a time under the one original cut, and no allowance at all.
             public bool OfferBudget(out int facts, out long bytes)
             {
                 facts = this.sourcePageFacts;
@@ -2255,13 +2162,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             {
                 this.remainingBytes = this.remainingBytes - bytes;
             }
-            //◆ The reduced remainder this page could still offer was below one fact, so the refusal is the caller's
-            //◆ own byte bound rather than the configured source page failing to hold a fact.
             public void NoteCallerByteBound() { this.callerByteBound = true; }
-            //◆ One item is admitted only if the page still has a row and the retained fold still has an entry; the
-            //◆ refusal names that exact item as the continuation, so every page examines at least one item and the
-            //◆ read always advances. Excluded candidates are charged too, so a small returned page cannot hide a
-            //◆ large retained fold.
+            //◆ Invariant:    Charge excluded candidates against the fold. A full page or fold records the refused
+            //◆               item's exact position for continuation.
             public bool Admits(int stream, long sequence, long ordinal)
             {
                 if (this.Full) { this.Truncate(stream, sequence, ordinal); return false; }
@@ -2278,8 +2181,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             public void AddIndex(IndexEntry entry) { this.index.Add(entry); this.rows = this.rows + 1; }
             public void AddTrigger(TriggerFact entry) { this.triggers.Add(entry); this.rows = this.rows + 1; }
             public void AddGap(GapFact entry) { this.gaps.Add(entry); this.rows = this.rows + 1; }
-            //◆ One forward fold pairs a job with the progress that names it; progress without a job in this page's
-            //◆ own span keeps a null job rather than inventing one.
+            //◆ Invariant:    Progress without a job in the page's own span leaves that job unknown.
             public bool AddJob(int stream, long sequence, string jobId, VideoJob job, JobProgress progress)
             {
                 int slot;

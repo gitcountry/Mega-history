@@ -1,4 +1,4 @@
-//◆ Configured read concurrency, source page and output bounds without logical object-size charging.
+//◆ Scope:        Configured read concurrency, source page and output bounds without logical object-size charging.
 
 namespace Mega.TestExecutionReview.Serves_ReviewReads
 {
@@ -22,8 +22,11 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         public int MaximumConcurrentReads { get; }
         public int MaximumFoldEntries { get; }
         public int MaximumPageItems { get; }
-        //◆ Bounds one admitted page's own source reads. Replaying a fixed prefix to reach a continuation is not
-        //◆ charged against it, so this bound cannot cap how far a course can page.
+        //◆ Meaning:
+        //◆   From:       MaximumPageBytes.
+        //◆   Warrants:   This bounds newly scanned ground for one admitted page. A replay to reach a fixed continuation
+        //◆               remains under the original cut and spends no page allowance.
+        //◆   Excludes:   A cap on how far the course may page.
         public long MaximumPageBytes { get; }
         public int SourcePageFacts { get; }
         public long SourcePageBytes { get; }
