@@ -870,7 +870,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             PendingJob pending = Assert.Single(assessments.Derived.PendingJobs);
             Assert.Equal(job.JobId, pending.JobId);
             Assert.Equal(JobStanding.Pending, pending.Standing);
-            Assert.Equal("accepted; no progress recorded", pending.Reason);
+            Assert.Equal("accepted; no progress recorded (no encode outcome or delay reason)", pending.Reason);
             Assert.Equal(evidenceCloseOwed ? 1 : 2, source.Closes);
             Assert.Equal(ReaderCloseStatus.Retired, retirement.Retire(cut, CancellationToken.None).Status);
             Assert.Equal(2, source.Closes);

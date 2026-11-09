@@ -1931,7 +1931,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     foreach (VideoJob job in this.jobList)
                     {
                         if (!this.progressSlots.ContainsKey(job.JobId))
-                            pending.Add(new PendingJob(job.JobId, JobStanding.Pending, "accepted; no progress recorded"));
+                            pending.Add(new PendingJob(job.JobId, JobStanding.Pending,
+                                "accepted; no progress recorded (no encode outcome or delay reason)"));
                     }
                 }
                 return ImmutableArray.Create(pending.ToArray());
