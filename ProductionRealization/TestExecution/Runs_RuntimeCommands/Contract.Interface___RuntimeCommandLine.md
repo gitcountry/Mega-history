@@ -109,6 +109,15 @@ raw VideoInput bytes never become a fallback. Output uses CreateNew, preserves
 existing files and is advertised only after actual Written and retirement.
 It does not create the selected output directory or repair unsafe paths.
 
+To find the exact reference for a video, use `--mega-review rows` with the
+same execution and activation, `--role VideoOutput` and `--format json`.
+Follow `after` if the answer is partial. In the matching `answer.index`
+entry, take `--artifact` from `identity`, `--role` from `role`,
+`--representation` from `artifact.representation`, and `--rule` from
+`artifact.qualificationRule`. Take `--length` and `--sha256` from
+`artifact.content.length` and `artifact.content.sha256`. Use
+`--role AdmittedStill` to find a still by the same route.
+
 Read DataRoot is a physical location. Record discovers and validates the original
 logical binding from its own header, then checks requested execution/activation.
 Portable-copy reads retain original source identity/digests without rewriting
