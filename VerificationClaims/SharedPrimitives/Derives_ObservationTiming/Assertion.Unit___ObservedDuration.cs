@@ -1,4 +1,4 @@
-//◆ Tests exact tick conversion and duration between observations.
+//◆ Scope:        Tests exact tick conversion and duration between observations.
 //◆ Best-known arts: independent oracle; arithmetic boundary testing.
 //◇ Minimal sufficiency: Literal integer results need no timing fixture.
 using System;
@@ -7,8 +7,6 @@ using Xunit;
 
 namespace Mega.Tests.SharedPrimitives.Derives_ObservationTiming
 {
-    //◇ Every expected conversion is a literal computed outside Mega with arbitrary-precision integers (floor of
-    //◇  timestamp * 10^7 / frequency).
     public sealed class ObservedDurationUnitTest
     {
         private const long Max = long.MaxValue;

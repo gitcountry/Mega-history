@@ -1,4 +1,4 @@
-//◆ Reads Windows process, resource and clock observations with exact identities.
+//◆ Scope:        Reads Windows process, resource and clock observations with exact identities.
 //◆ Best-known arts: least privilege; native resource ownership.
 //◇ Minimal sufficiency: query-only observations; no process-control service.
 using System;
@@ -12,18 +12,21 @@ using Mega.TestExecution.Controls_OwnedProcesses;
 
 namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 {
-    //◆ every native submission is preceded by a check against the original cut and token; once either has
-    //◆  ended nothing further is submitted, an opened process handle is still closed, and a process whose standing was
-    //◆  not established is Unknown (ReadProcess owns the whole standing mapping).
-    //◆  GetDiskFreeSpaceEx is the one storage call and may return late. Processes are opened with exactly
-    //◆  PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE: never terminate, write or read-memory rights.
+    //◆ Duty:
+    //◆   Actor:      WindowsCounters.
+    //◆   Do:         Check the original cut and token before each native submission. Close every opened handle.
+    //◇ Assumption:
+    //◇   Source:     A32.
+    //◇   Fact:       GetDiskFreeSpaceEx is a storage call and can return after its cut.
     internal sealed class WindowsCounters : IHostCounters
     {
         private const uint QueryLimitedInformation = 0x1000;
         private const uint Synchronize = 0x00100000;
         private const uint WaitObject0 = 0;
         private const uint WaitTimeout = 0x102;
-        //◇ ERROR_INVALID_PARAMETER: the one refusal that means no process has the requested pid.
+        //◇ Assumption:
+        //◇   Source:     Windows OpenProcess.
+        //◇   Fact:       ERROR_INVALID_PARAMETER establishes that the requested PID is absent.
         private const int ErrorInvalidParameter = 87;
         private const long FileTimeEpochTicks = 504911232000000000L;
         private const string DomainPrefix = "mega-clock-";
@@ -31,9 +34,7 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         private readonly TimeProvider _time;
         private readonly string _domain;
 
-        //◆ the producing clock context (HostMachineOptions): every reading of time is in the domain
-        //◆  "mega-clock-" and the context's namespace. An unacquired (empty) context fails construction, so the
-        //◆  process does not start observing.
+        //◆ Precondition: Supply the acquired, nonempty producing-clock context.
         internal WindowsCounters(TimeProvider time, Guid context)
         {
             if (context == Guid.Empty) throw new ArgumentException("the producing clock context was not acquired", nameof(context));
@@ -67,9 +68,9 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             return new CounterSnapshot(cpuReadable, new TimeSpan(idle), new TimeSpan(kernel + user), memoryReadable, inUse, available, diskReadable, freeDisk, ReadClock());
         }
 
-        //◇ GetSystemTimes covers every logical processor only when the host has one active processor
-        //◇  group; with more it covers the calling thread's primary group alone, and 0 is a failed group read. Only
-        //◇  one group makes its processor times the whole machine's.
+        //◇ Assumption:
+        //◇   Source:     Windows GetSystemTimes.
+        //◇   Fact:       On a multi-group machine, the times cover only the calling thread’s primary group.
         internal static bool CoversTheWholeMachine(ushort activeProcessorGroups) { return activeProcessorGroups == 1; }
 
         public ImmutableArray<ProcessCounter> ReadProcesses(ImmutableArray<ProcessRef> processes, MonotonicCut cut, CancellationToken cancellation)
@@ -79,8 +80,6 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             return rows.MoveToImmutable();
         }
 
-        //◆ a reading of the producing clock: UTC before and after its timestamp, in this context's domain.
-        //◆  It submits no native call.
         public RawClock ReadClock()
         {
             DateTimeOffset before = _time.GetUtcNow();
@@ -88,13 +87,14 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             return new RawClock(before, timestamp, _time.GetUtcNow(), _domain);
         }
 
-        //◆ the exact process: opened with the one fixed mask for a positive pid, its creation time equal to
-        //◆  the reference's start time, then a zero wait decides Alive (timeout) or Exited (signalled). NotPresent is
-        //◆  an open Windows refused because no process has that pid, or a creation time read successfully that names
-        //◆  another birth: both state only that nothing holds the requested identity now, never an exit. Anything
-        //◆  denied, unsupported, unreadable or malformed, and anything the cut or token stopped before the identity was
-        //◆  confirmed, is Unknown.
-        //◆  Exit code and exit time are read only for an established exit; resource values are read independently.
+        //◆ Meaning:
+        //◆   From:       Exact process standing.
+        //◆   Warrants:   Matching creation time and a zero wait distinguish Alive from Exited.
+        //◆   Excludes:   Nonpresence or denial as proof of exit.
+        //◆ Duty:
+        //◆   When:       An exit is established.
+        //◆   Actor:      WindowsCounters.
+        //◆   Do:         Read exit time and code independently of resource values.
         private ProcessCounter ReadProcess(ProcessRef process, MonotonicCut cut, CancellationToken cancellation)
         {
             ProcessState state = ProcessState.Unknown;
@@ -106,10 +106,9 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             {
                 using (SafeProcessHandle handle = OpenProcess(QueryLimitedInformation | Synchronize, false, process.Pid))
                 {
-                    //◆ the refused open's error is read in the statement after it, before this reader's own
-                    //◆  clock read or any other native call can replace it; classifying it submits nothing further, so
-                    //◆  it needs no further admission. The reading's own elapsed-first classification stays the
-                    //◆  protocol's (HostObservation).
+                    //◇ Reason:
+                    //◇   Choice:     Read the open error immediately.
+                    //◇   Because:    The next clock read or native call can overwrite it.
                     int refusal = Marshal.GetLastWin32Error();
                     if (handle.IsInvalid)
                     {
@@ -120,9 +119,8 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
                         uint wait = WaitForSingleObject(handle, 0);
                         if (Open(cut, cancellation) && GetProcessTimes(handle, out creation, out exit, out kernel, out user))
                         {
-                            //◆ another birth on this pid is the requested identity's nonpresence, and the
-                            //◆  processor times just read belong to that other process: they are discarded, not
-                            //◆  reported as this identity's.
+                            //◆ Invariant:    Counters read for another creation time never belong to the requested
+                            //◆               process.
                             if (creation != expectedCreation) { state = ProcessState.NotPresent; kernel = 0; user = 0; }
                             else
                             {
@@ -165,14 +163,14 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             return new ProcessCounter(standing, processorReadable, new TimeSpan(kernel + user), memoryReadable, privateBytes, ioReadable, ioRead, ioWrite);
         }
 
-        //◆ true while neither the cut nor the token has ended: a further native call may be submitted.
         private bool Open(MonotonicCut cut, CancellationToken cancellation)
         {
             return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested) == CutEnd.None;
         }
 
-        //◆ the system time's update interval, the resolution at which Windows records an exit time; zero
-        //◆  when unreadable (the exit time is then not related).
+        //◆ Meaning:
+        //◆   From:       Exit-time resolution of zero.
+        //◆   Warrants:   No related exit interval can be established.
         private static TimeSpan ExitResolution()
         {
             uint adjustment, increment;
