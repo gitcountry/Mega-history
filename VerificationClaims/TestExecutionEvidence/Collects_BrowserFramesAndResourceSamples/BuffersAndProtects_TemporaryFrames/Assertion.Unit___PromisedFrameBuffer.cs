@@ -383,6 +383,58 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         }
 
         [Fact]
+        public void FailedFlush_ReleasesTheHandleAndLeavesUnpromisedFilesForLaterCleanup()
+        {
+            var arrangement = new FramePoolArrangement("failed-flush");
+            arrangement.Run(() =>
+            {
+                const int bytes = 40;
+                arrangement.Pool(new FramingRules(), out IFrameSink sink, out IFrameProtection protection,
+                    out IWindowFrames windows, out IFramePoolRetirement retirement);
+                ActivationSnapshot activation = arrangement.Activation(3, 3L * bytes, 3, 100L);
+                Assert.Equal(ProtectionStanding.Protected, protection.Begin(activation, arrangement.Cut()).Standing);
+                Assert.Equal(ProtectionStanding.Protected,
+                    protection.Protect(arrangement.Command("adm-1"), arrangement.Protection(1000L, 2000L)).Standing);
+                Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Frame(1L, 11L, 1000L, bytes)));
+                WindowFrames first = windows.Select(arrangement.Window(1000L, 1000L), 1L, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(1L, Assert.Single(first.Frames).Sequence);
+                Assert.Equal(ProtectionStanding.Protected, protection.MarkPromised(first.Frames).Standing);
+
+                string faulted = arrangement.FramePath(2L);
+                File.WriteAllBytes(faulted, Array.Empty<byte>());
+                FrameOffer second = arrangement.Frame(2L, 12L, 2000L, bytes);
+                using (var holder = new FileStream(faulted, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    holder.Lock(0, bytes);
+                    try { Assert.Equal(SinkAnswer.Unavailable, sink.Offer(second)); }
+                    finally { holder.Unlock(0, bytes); }
+                }
+
+                using (new FileStream(faulted, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+                Assert.Equal(SinkAnswer.Unavailable, sink.Offer(second));
+                Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Frame(3L, 13L, 3000L, bytes)));
+                WindowFrames retained = windows.Select(arrangement.Window(1000L, 3000L), 3L, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(new long[] { 1L, 3L }, Sequences(retained.Frames));
+
+                Assert.True(retirement.ReadLosses().IsDefault);
+                Assert.Equal(CaptureStanding.Retired, retirement.Finish(arrangement.Cut(), CancellationToken.None)
+                    .Standing);
+                FrameLoss loss = Assert.Single(retirement.ReadLosses());
+                Assert.Equal(FrameLossReason.WriteFailed, loss.Reasons);
+                Assert.Equal(1L, loss.KnownCount);
+                Assert.Equal(2000L, loss.FirstSource.ReceiptTick);
+                Assert.True(File.Exists(faulted));
+
+                ITemporaryFrameCleanup cleanup = UnitFactory.CreateCleanup(arrangement.Root, arrangement.Clock);
+                Assert.Equal(CaptureStanding.Retired, cleanup.RemoveUnpromisedFrames(activation, first.Frames,
+                    arrangement.Cut(), CancellationToken.None).Standing);
+                Assert.Equal(new string[] { arrangement.FramePath(1L) }, arrangement.FrameFiles());
+            });
+        }
+
+        [Fact]
         public void OptionalClaims_ChargeSharedFramesOnceAndReleaseOnlyUnpromisedCustody()
         {
             var arrangement = new FramePoolArrangement("optional-claims");
