@@ -110,8 +110,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆   Warrants:   The named arm is still owed.
         //◆ Meaning:
         //◆   From:       Unavailable with a named owed set.
-        //◆   Warrants:   This pass cannot advance the arm. In ROOT-HOST392/393 the complete exclusive fold lacks the
-        //◆               producer's prerequisite fact.
+        //◆   Warrants:   This pass cannot advance the arm. ROOT-HOST392/393 remain blocked across later passes
+        //◆               until the producer supplies the prerequisite missing from the complete exclusive fold.
         //◆   Excludes:   A permanent verdict or classification from reason text alone.
         //◇ Reason:
         //◇   Choice:     Use bounded per-pass scans of accepted folds.
@@ -2538,8 +2538,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
 
         //◆ Duty:
         //◆   Actor:      Recovery retirement.
-        //◆   Do:         Close admission, ask both media owners to retire, and retry each owed cursor under the
-        //◆               original cut. Release custody only on the owner's observed close, outside the state gate.
+        //◆   Do:         Close admission, ask both media owners to retire, and retry owed cursor closes under the
+        //◆               original cut. Ask owners to close outside the state gate. Release only on observed close.
+        //◆ Duty:
+        //◆   When:       Media retirement remains outstanding and neither owner reports Failed.
+        //◆   Actor:      Recovery retirement.
+        //◆   Do:         Keep record streams held while retrying owed cursor closes.
         //◆ Duty:
         //◆   When:       Both dependent media owners report Retired.
         //◆   Actor:      Recovery retirement.
