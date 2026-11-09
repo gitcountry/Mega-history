@@ -841,6 +841,87 @@ namespace Mega.Tests.CooperationGuarantees
             });
         }
 
+        //◆ Scope:
+        //◆   Covers:     The named compatibility limit at the real record. An older accepted nonterminal progress
+        //◆               row that names no output keeps the ordinary encode arm, so reading artifacts for a job is
+        //◆               confined to a prefix carrying no progress at all. The older row survives verbatim.
+        //◆   Excludes:   The artifact-only prefix itself, which this file cannot construct through public surfaces;
+        //◆               the attempt-03 freeze records that limit and its alternatives.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Append the older row through a second real producer course after the rebuild.
+        //◇   Because:    A nonterminal progress row needs its own Job row, and Recovery is what derives Job rows, so
+        //◇               the row cannot precede the rebuild. It names no output and no source digest, so it needs no
+        //◇               derivation this assembly cannot reach.
+        [Fact]
+        public void Recovery_StillEncodesItsOwnJob_WhenAnOlderAcceptedProgressRowNamesNoOutput()
+        {
+            new ReadSelectionRecordCourse("RecoveryEncodesPastOutputlessProgress").Run(course =>
+            {
+                ExecutionFactsOffer facts = course.Records();
+                WriteClosedCapture(course, facts, Overlapping(course, WindowId, 100L, 600L));
+
+                IRecovery rebuild = Worker(course, facts);
+                Owed(rebuild, course);
+                VideoJob job = Assert.Single(PersistedJobs(course, facts));
+                Assert.Equal(ReconcileStatus.Settled,
+                    rebuild.Retire(course.Cut(), CancellationToken.None).Status);
+                Assert.Empty(rebuild.ReadRetainedBindings());
+
+                ExecutionFactsOffer older = course.Records();
+                RecordOpenAnswer reopened = course.Open(older);
+                Assert.True(reopened.Status == RecordOpenStatus.Opened,
+                    "the second real producer course answered " + reopened.Status + "/" + reopened.Fault);
+                var outputless = new JobProgress(job.JobId, "attempt-of-an-older-writer",
+                    JobStanding.Processing, null, null, "an older writer recorded progress without an output",
+                    null, course.Observed(650L));
+                Committed("outputless nonterminal progress",
+                    older.Work.RecordProgress(outputless, course.Cut(), CancellationToken.None));
+                Departed(course, older);
+
+                JobProgress stale = Assert.Single(PersistedProgress(course, facts));
+                Assert.Null(stale.Output);
+                Assert.Equal(JobStanding.Processing, stale.Standing);
+                Assert.Empty(PersistedArtifacts(course, facts));
+
+                var encoder = new ControlledEncoder(new byte[] { 7, 7, 7, 7, 7, 7, 7, 7 });
+                IRecovery later = Spine(course, facts, encoder);
+                try
+                {
+                    JobProgress completion = null;
+                    for (int pass = 0; pass < HeldPasses && completion == null; pass++)
+                    {
+                        Reconciled(later, course, ReconcileStatus.Pending);
+                        foreach (JobProgress row in PersistedProgress(course, facts))
+                            if (row.Standing == JobStanding.Completed) completion = row;
+                    }
+                    //◆ Invariant:    The ordinary encode arm actually ran: the controlled encoder wrote one output,
+                    //◆               no existing output was verified, and the job reached its terminal on what it
+                    //◆               encoded rather than on anything already standing.
+                    Assert.NotNull(completion);
+                    Assert.Single(encoder.Wrote);
+                    Assert.Equal(0, encoder.Verifications);
+                    QualifiedArtifact produced = Assert.Single(PersistedArtifacts(course, facts));
+                    Assert.Equal(job.JobId, produced.JobId);
+                    Assert.NotNull(completion.Output);
+                    Assert.Equal(produced.ArtifactId, completion.Output.ArtifactId);
+                    Assert.NotEqual(stale.AttemptId, completion.AttemptId);
+                    Assert.True(File.Exists(Published(course, produced.RelativePath)),
+                        "the encoded output must stand at its own published relative path");
+                    //◆ Invariant:    The older accepted row is preserved, not rewritten or replaced.
+                    JobProgress[] rows = PersistedProgress(course, facts);
+                    Assert.Equal(2, rows.Length);
+                    Assert.Contains(rows, row => row.Standing == JobStanding.Processing
+                        && row.Output == null
+                        && string.Equals(row.AttemptId, stale.AttemptId, StringComparison.Ordinal));
+                }
+                finally
+                {
+                    Assert.Equal(ReconcileStatus.Settled,
+                        later.Retire(course.Cut(), CancellationToken.None).Status);
+                }
+            });
+        }
+
         [Fact]
         public void Recovery_PreservesUnconfirmedScratchRemovalInTheRecordedFailureReview()
         {
