@@ -211,6 +211,42 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(ReadinessKind.FinalizationFailed, finalizationFailed.Kind);
         }
 
+        //◆ Scope:        Contrast NoConfiguredCoverage, a known policy outcome, with genuinely failed or unavailable
+        //◆               policy resolution on both the Running and established local-publication paths.
+        [Fact]
+        public void Derive_TreatsNoConfiguredCoverageAsAKnownPolicyDistinctFromUnavailableOrInvalidResolution()
+        {
+            //◆ Invariant:    A genuine NoConfiguredCoverage resolution carries no terms, digest or invalid reason:
+            //◆               the deployed settings file is positively absent, not unread or malformed.
+            FrozenPolicyResolution noCoverage = new FrozenPolicyResolution(FrozenPolicyKind.NoConfiguredCoverage,
+                null, null, InvalidSettingsReason.None);
+            ActivationSnapshot noCoverageActivation = new ActivationSnapshot(null, "inv-1", null, null, noCoverage,
+                null, null, null, At(1), 1, "digest-1");
+
+            Readiness running = _subject.Derive(Facts(activation: noCoverageActivation, terminal: null));
+            Assert.Equal(ReadinessKind.Running, running.Kind);
+            Assert.Equal(ReadinessUnavailable.None, running.Unavailable);
+
+            Readiness published = _subject.Derive(Facts(activation: noCoverageActivation,
+                terminal: Terminal(TerminalOutcome.Succeeded), handoff: Handoff(), captureClosed: Capture(),
+                finalized: Finalized(),
+                localPublication: Publication(PublicationScope.Local, PublicationStanding.Verified)));
+            Assert.Equal(ReadinessKind.Published, published.Kind);
+
+            //◆ Invariant:    Invalid and Unavailable policy kinds remain genuine resolution failures, unaffected by
+            //◆               the known-absence exclusion above.
+            Readiness invalid = _subject.Derive(Facts(activation: Activation(FrozenPolicyKind.Invalid), terminal: null));
+            Assert.Equal(ReadinessKind.Unavailable, invalid.Kind);
+            Assert.Equal(ReadinessUnavailable.PolicyResolutionFailed, invalid.Unavailable);
+
+            Readiness unavailablePolicy = _subject.Derive(Facts(activation: Activation(FrozenPolicyKind.Unavailable),
+                terminal: Terminal(TerminalOutcome.Succeeded), handoff: Handoff(), captureClosed: Capture(),
+                finalized: Finalized(),
+                localPublication: Publication(PublicationScope.Local, PublicationStanding.Verified)));
+            Assert.Equal(ReadinessKind.Unavailable, unavailablePolicy.Kind);
+            Assert.Equal(ReadinessUnavailable.PolicyResolutionFailed, unavailablePolicy.Unavailable);
+        }
+
         //◆ Scope:        Distinguish unused absence and lost source facts even beside a verified publication.
         [Fact]
         public void Derive_PreservesMissingCorruptChangingAndAcceptanceUnknownSources()
