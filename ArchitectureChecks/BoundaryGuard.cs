@@ -558,7 +558,9 @@ namespace Mega.ArchitectureChecks
             return place;
         }
 
-        //◆ Invariant:    Only the build’s generated assembly-attribute fragments may lie outside the production tree.
+        //◆ Scope:
+        //◆   Owns:       Assembly-attribute syntax for outside-root fragments.
+        //◆   Excludes:   Exact fragment provenance, which the verified build checks.
         private static bool IsAttributeFragment(SyntaxTree tree)
         {
             var unit = tree.GetRoot() as CompilationUnitSyntax;
