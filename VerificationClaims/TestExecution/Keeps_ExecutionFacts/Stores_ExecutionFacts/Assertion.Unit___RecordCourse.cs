@@ -6315,6 +6315,244 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
+        //◆ The one member of that same family nobody wrote: the producer finalized its own record and then departed
+        //◆ before its first publication row, so a fresh course reopens an ALREADY finalized record. Open establishes
+        //◆ Commands only, so that course holds no Evidence prefix of its own, and the only Evidence extent its
+        //◆ publication may name is the one the accepted finalized row itself bound. Every other extent -- foreign,
+        //◆ grown, re-chained or absent -- still conflicts, and the exact direct retry still converges on its row.
+        //◇ Each refusing arm carries a FRESH publication identity, so it is judged by the Evidence law rather than
+        //◇ converging on the accepted row first. Those arms discriminate only once the acceptance above passes: on a
+        //◇ build where the reopened course compares against its own absent prefix, every one of them conflicts.
+        [Fact]
+        public void Publication_BindsTheFinalizedRowsOwnEvidenceExtentAndRefusesEveryOther_OnAReopenedFinalizedRecord()
+        {
+            using (var arrangement = new RecordCourseArrangement("publication-reopened-finalized"))
+            {
+                TerminalBasis basis;
+                RecordPrefix evidence = StagedOriginal(arrangement, "BH", true, out basis);
+                long evidenceBytes = new FileInfo(arrangement.EvidencePath).Length;
+
+                //◆ The finalizing tenure: it closes the recovered recording, binds that Evidence extent into its own
+                //◆ finalized row, publishes NOTHING, and departs with both streams observed closed.
+                arrangement.Course(out IRecordControl finalizing, out IRecordCommands finalizingCommands,
+                    out IRecordCapture finalizingCapture, out IRecordWork finalizingWork,
+                    out IRecordRead finalizingRead);
+                Assert.Equal(RecordOpenStatus.Opened, finalizing.Open(arrangement.Binding,
+                    RecordOpenPurpose.Recovery, arrangement.Cut(), CancellationToken.None).Status);
+                Assert.Equal(FactWriteStatus.Committed, finalizingWork.CloseRecoveredRecording(
+                    new RecordingClosure("closure-BH", basis, arrangement.Observed(312345690L)), arrangement.Cut(),
+                    CancellationToken.None).Status);
+                Assert.Equal(FactWriteStatus.Committed, finalizingWork.Finalize(arrangement.Finalized("final-BH",
+                    basis, evidence, EvidenceCompleteness.Complete), arrangement.Cut(),
+                    CancellationToken.None).Status);
+                RecordCloseAnswer departed = finalizing.Close(arrangement.Cut(), CancellationToken.None);
+                Assert.True(departed.CommandsClosed);
+                Assert.True(departed.EvidenceClosed);
+
+                //◆ The course under test: the crash state's own reopen, which is answered with no Evidence prefix.
+                arrangement.Course(out IRecordControl fresh, out IRecordCommands freshCommands,
+                    out IRecordCapture freshCapture, out IRecordWork freshWork, out IRecordRead freshRead);
+                RecordOpenAnswer reopened = fresh.Open(arrangement.Binding, RecordOpenPurpose.Recovery,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordOpenStatus.Opened, reopened.Status);
+                Assert.Null(reopened.Evidence);
+
+                //◆ Independently read: the finalized row stands and bound exactly the staged Evidence extent, and no
+                //◆ row of any kind follows it, so this record holds no publication of either scope yet.
+                SourceRead before = freshRead.ReadSources(arrangement.Root, arrangement.Binding, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, before.Status);
+                Assert.Equal("final-BH", before.Finalized.Identity);
+                Assert.Equal(evidence.End, before.Finalized.Evidence.End);
+                Assert.Equal(evidence.LastSequence, before.Finalized.Evidence.LastSequence);
+                Assert.Equal(evidence.ChainDigest, before.Finalized.Evidence.ChainDigest);
+                Assert.Equal(5L, before.FinalizedCommands.LastSequence);
+                Assert.Equal(before.FinalizedCommands.End, before.Commands.End);
+                Assert.Equal(before.FinalizedCommands.LastSequence, before.Commands.LastSequence);
+
+                //◆ The decisive step: the publication names the pair the finalized row itself bound, and is accepted
+                //◆ without establishing an Evidence stream or writing one Evidence byte to reach that answer.
+                PublicationFact local = arrangement.Publication("pub-BH", before.FinalizedCommands, evidence,
+                    PublicationScope.Local, PublicationStanding.Verified, null);
+                FactWriteAnswer published = freshWork.RecordPublication(local, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, published.Status);
+                Assert.Equal(evidenceBytes, new FileInfo(arrangement.EvidencePath).Length);
+
+                //◆ The exact direct retry converges on its own accepted row and appends nothing.
+                long afterLocal = new FileInfo(arrangement.CommandsPath).Length;
+                Assert.Equal(FactWriteStatus.Existing, freshWork.RecordPublication(local, arrangement.Cut(),
+                    CancellationToken.None).Status);
+                Assert.Equal(afterLocal, new FileInfo(arrangement.CommandsPath).Length);
+
+                //◆ A grown extent: the same source, sequence and chain, one byte further on.
+                FactWriteAnswer grown = freshWork.RecordPublication(arrangement.Publication("pub-BH-grown",
+                    before.FinalizedCommands, new RecordPrefix(arrangement.Binding, RecordStream.Evidence,
+                        evidence.SourceId, evidence.End + 1L, evidence.LastSequence, evidence.ChainDigest),
+                    PublicationScope.Local, PublicationStanding.Verified, null), arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Conflict, grown.Status);
+                Assert.Equal(RecordFault.ForeignBinding, grown.Fault);
+
+                //◆ A foreign source at the very same extent.
+                FactWriteAnswer foreign = freshWork.RecordPublication(arrangement.Publication("pub-BH-foreign",
+                    before.FinalizedCommands, new RecordPrefix(arrangement.Binding, RecordStream.Evidence,
+                        "another-executions-source", evidence.End, evidence.LastSequence, evidence.ChainDigest),
+                    PublicationScope.Local, PublicationStanding.Verified, null), arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Conflict, foreign.Status);
+                Assert.Equal(RecordFault.ForeignBinding, foreign.Fault);
+
+                //◆ A re-chained extent: the same end and sequence over a different chain digest.
+                FactWriteAnswer rechained = freshWork.RecordPublication(arrangement.Publication("pub-BH-rechained",
+                    before.FinalizedCommands, new RecordPrefix(arrangement.Binding, RecordStream.Evidence,
+                        evidence.SourceId, evidence.End, evidence.LastSequence, "a-different-chain-digest"),
+                    PublicationScope.Local, PublicationStanding.Verified, null), arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Conflict, rechained.Status);
+                Assert.Equal(RecordFault.ForeignBinding, rechained.Fault);
+
+                //◆ And absence, where the accepted row bound a real extent, conflicts rather than reading as a
+                //◆ weaker but admissible claim about the same execution.
+                FactWriteAnswer absent = freshWork.RecordPublication(arrangement.Publication("pub-BH-absent",
+                    before.FinalizedCommands, null, PublicationScope.Local, PublicationStanding.Verified, null),
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Conflict, absent.Status);
+                Assert.Equal(RecordFault.ForeignBinding, absent.Fault);
+
+                //◆ The Commands side's own law is untouched: a wrong Commands extent beside the right Evidence one
+                //◆ still conflicts. No refusing arm above appended a byte.
+                FactWriteAnswer wrongCommands = freshWork.RecordPublication(arrangement.Publication(
+                    "pub-BH-commands", new RecordPrefix(arrangement.Binding, RecordStream.Commands,
+                        before.FinalizedCommands.SourceId, before.FinalizedCommands.End + 1L,
+                        before.FinalizedCommands.LastSequence, before.FinalizedCommands.ChainDigest), evidence,
+                    PublicationScope.Local, PublicationStanding.Verified, null), arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Conflict, wrongCommands.Status);
+                Assert.Equal(RecordFault.ForeignBinding, wrongCommands.Fault);
+                Assert.Equal(afterLocal, new FileInfo(arrangement.CommandsPath).Length);
+
+                //◆ The configured copy's own report is a second accepted row over that same pair.
+                Assert.Equal(FactWriteStatus.Committed, freshWork.RecordPublication(arrangement.Publication(
+                    "pub-BH-configured", before.FinalizedCommands, evidence, PublicationScope.Configured,
+                    PublicationStanding.Verified, null), arrangement.Cut(), CancellationToken.None).Status);
+                Assert.Equal(evidenceBytes, new FileInfo(arrangement.EvidencePath).Length);
+
+                RecordCloseAnswer closed = fresh.Close(arrangement.Cut(), CancellationToken.None);
+                Assert.True(closed.CommandsClosed);
+                Assert.True(closed.EvidenceClosed);
+
+                //◆ Both rows really persisted, each naming the finalized row's own pair and nothing else: the five
+                //◆ rows before them are this record's own course, so exactly two publications stand.
+                SourceRead after = freshRead.ReadSources(arrangement.Root, arrangement.Binding, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, after.Status);
+                Assert.Equal(before.FinalizedCommands.End, after.FinalizedCommands.End);
+                Assert.Equal(7L, after.Commands.LastSequence);
+                Assert.Equal(RecordReadStatus.Read, freshRead.OpenCommands(arrangement.Root, after.Commands,
+                    out ICommandFactReader reader, arrangement.Cut(), CancellationToken.None));
+                arrangement.Retain(reader);
+                CommandPage page = reader.ReadNext(20, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, page.Status);
+                Assert.Equal(7, page.Facts.Length);
+                Assert.Equal(CommandFactKind.Finalized, page.Facts[4].Kind);
+                Assert.Equal(CommandFactKind.Publication, page.Facts[5].Kind);
+                PublicationFact readLocal = page.Facts[5].Publication;
+                Assert.Equal("pub-BH", readLocal.Identity);
+                Assert.Equal(PublicationScope.Local, readLocal.Scope);
+                Assert.Equal(local.Destination, readLocal.Destination);
+                Assert.Equal(PublicationStanding.Verified, readLocal.Standing);
+                Assert.Equal(before.FinalizedCommands.End, readLocal.Commands.End);
+                Assert.Equal(evidence.End, readLocal.Evidence.End);
+                Assert.Equal(evidence.LastSequence, readLocal.Evidence.LastSequence);
+                Assert.Equal(evidence.ChainDigest, readLocal.Evidence.ChainDigest);
+                Assert.Equal(CommandFactKind.Publication, page.Facts[6].Kind);
+                PublicationFact readConfigured = page.Facts[6].Publication;
+                Assert.Equal("pub-BH-configured", readConfigured.Identity);
+                Assert.Equal(PublicationScope.Configured, readConfigured.Scope);
+                Assert.Equal(PublicationStanding.Verified, readConfigured.Standing);
+                Assert.Equal(before.FinalizedCommands.End, readConfigured.Commands.End);
+                Assert.Equal(evidence.End, readConfigured.Evidence.End);
+                Assert.Equal(evidence.ChainDigest, readConfigured.Evidence.ChainDigest);
+                Assert.Equal(ReaderCloseStatus.Retired,
+                    reader.Close(arrangement.Cut(), CancellationToken.None).Status);
+            }
+        }
+
+        //◆ The reopened row that bound NO Evidence at all: the only admitted publication prefix is still an absent
+        //◆ one, and a claimed extent is still a conflict. That absence is the truthful absence of a source this
+        //◆ execution never had, and it is the accepted row's own, never a reading this course failed to take.
+        //◇ The control for the case above: a correction that let a reopened course accept any extent, or that read
+        //◇ an unlatched or undecoded absence as "the row bound none", would have to pass this Fact too.
+        [Fact]
+        public void Publication_StillAdmitsOnlyAnAbsentEvidencePrefix_WhenTheReopenedFinalizedRowBoundNone()
+        {
+            using (var arrangement = new RecordCourseArrangement("publication-reopened-no-evidence"))
+            {
+                arrangement.Course(out IRecordControl original, out IRecordCommands originalCommands,
+                    out IRecordCapture originalCapture, out IRecordWork originalWork, out IRecordRead originalRead);
+                Assert.Equal(RecordOpenStatus.Opened, original.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                originalCommands.Activate(arrangement.Activation("meaning-BI"), arrangement.Cut(),
+                    CancellationToken.None);
+                CommandAdmission admission = arrangement.Admission("adm-BI", 1L, "#user");
+                Assert.Equal(FactWriteStatus.Committed, originalCommands.Admit(admission, arrangement.Cut(),
+                    CancellationToken.None).Write.Status);
+                var basis = new TerminalBasis(BasisKind.Command, "adm-BI");
+                Assert.Equal(FactWriteStatus.Committed, originalCommands.RecordResult(admission.Reference, null,
+                    arrangement.Succeeded("provider-ok"), ContinuationKind.Continue, 0,
+                    new TerminalProposal(TerminalOutcome.Succeeded, 1L, arrangement.Observed(322345670L), basis),
+                    arrangement.Cut(), CancellationToken.None).Write.Status);
+                Assert.Equal(FactWriteStatus.Committed, originalCommands.CloseRecording(
+                    new RecordingClosure("closure-BI", basis, arrangement.Observed(322345680L)), arrangement.Cut(),
+                    CancellationToken.None).Status);
+                //◇ No Evidence operation of any kind happens on this record, so Owed over a null prefix is what its
+                //◇ finalized row truthfully binds and no Evidence file is ever brought into being.
+                Assert.Equal(FactWriteStatus.Committed, originalWork.Finalize(arrangement.Finalized("final-BI",
+                    basis, null, EvidenceCompleteness.Owed), arrangement.Cut(), CancellationToken.None).Status);
+                Assert.False(File.Exists(arrangement.EvidencePath));
+                RecordCloseAnswer departed = original.Close(arrangement.Cut(), CancellationToken.None);
+                Assert.True(departed.CommandsClosed);
+                Assert.True(departed.EvidenceClosed);
+
+                arrangement.Course(out IRecordControl fresh, out IRecordCommands freshCommands,
+                    out IRecordCapture freshCapture, out IRecordWork freshWork, out IRecordRead freshRead);
+                Assert.Equal(RecordOpenStatus.Opened, fresh.Open(arrangement.Binding, RecordOpenPurpose.Recovery,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                SourceRead before = freshRead.ReadSources(arrangement.Root, arrangement.Binding, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, before.Status);
+                Assert.Equal(RecordFault.Missing, before.Fault);
+                Assert.Null(before.Evidence);
+                Assert.Equal("final-BI", before.Finalized.Identity);
+                Assert.Null(before.Finalized.Evidence);
+
+                //◆ The absent prefix is the one this record's publication may name, on the reopened course exactly
+                //◆ as on the course that finalized it.
+                Assert.Equal(FactWriteStatus.Committed, freshWork.RecordPublication(arrangement.Publication(
+                    "pub-BI", before.FinalizedCommands, null, PublicationScope.Local, PublicationStanding.Verified,
+                    null), arrangement.Cut(), CancellationToken.None).Status);
+                Assert.False(File.Exists(arrangement.EvidencePath));
+
+                //◆ An invented extent under a fresh identity still conflicts, appends nothing, and creates no
+                //◆ Evidence stream for the extent it claimed.
+                long afterLocal = new FileInfo(arrangement.CommandsPath).Length;
+                FactWriteAnswer invented = freshWork.RecordPublication(arrangement.Publication("pub-BI-invented",
+                    before.FinalizedCommands, new RecordPrefix(arrangement.Binding, RecordStream.Evidence,
+                        "invented", 48L, 0L, before.FinalizedCommands.ChainDigest), PublicationScope.Local,
+                    PublicationStanding.Verified, null), arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Conflict, invented.Status);
+                Assert.Equal(RecordFault.ForeignBinding, invented.Fault);
+                Assert.Equal(afterLocal, new FileInfo(arrangement.CommandsPath).Length);
+                Assert.False(File.Exists(arrangement.EvidencePath));
+
+                RecordCloseAnswer closed = fresh.Close(arrangement.Cut(), CancellationToken.None);
+                Assert.True(closed.CommandsClosed);
+                Assert.True(closed.EvidenceClosed);
+            }
+        }
+
         //◆ A refusal at the next frame's offset retains authenticated Commands and the exact resume position.
         //◇ Port standings are controlled; the prior native bytes and caller's unchanged cut are real.
         [Fact]
