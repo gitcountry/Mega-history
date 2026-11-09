@@ -224,8 +224,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆               census once more and stop.
         //◆ Duty:
         //◆   Actor:      Worker entry.
-        //◆   Do:         Map the WorkerCourse drain answer only after joining all constructed owners. Unavailable or
-        //◆               CustodyOwed yields 1 unless independent confirmed shutdown failure yields 3.
+        //◆   Do:         Await retirement of all constructed owners. Confirmed shutdown failure yields 3. Otherwise
+        //◆               unavailable work yields 1, and a drained or coalesced course yields 0.
         private static int RunWorker(RuntimeInvocation invocation, RuntimeDeployment deployment,
             IStartupPaths paths, TimeProvider time, Guid clockContext)
         {
@@ -245,7 +245,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             try { drained = root.Course.Drain(); }
             finally { retirementFailed = root.Exit.AwaitWorkerRetirementFailure(); }
             if (retirementFailed) return 3;
-            return drained == WorkerDrain.Unavailable || drained == WorkerDrain.CustodyOwed ? 1 : 0;
+            return drained == WorkerDrain.Unavailable ? 1 : 0;
         }
 
         //◆ Duty:
