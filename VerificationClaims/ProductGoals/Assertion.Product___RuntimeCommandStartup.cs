@@ -408,16 +408,33 @@ namespace Mega.Tests.ProductGoals
         [Fact]
         public void SharedWorker_CompletesASecondMatchingCensusBeforeExit_WhenIdleBoundIsZero()
         {
+            CensusCourse(false);
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Reset after an unreadable first page and restart after a later change in visited names.
+        //◆   Excludes:   A pass expiring on the same page and recovery of an activated execution.
+        [Fact]
+        public void SharedWorker_RequiresAFreshMatchAfterAnUnreadablePageAndChangedCensus_WhenIdleBoundIsZero()
+        {
+            CensusCourse(true);
+        }
+
+        private static void CensusCourse(bool interruptCensus)
+        {
             ShippingRuntimeCommand.WithRoots("data", command =>
             {
                 var root = new StorageRoot(command.DataRoot);
                 string firstPath = CensusCommands(root, "mega-census-a");
                 string lastPath = CensusCommands(root, "mega-census-z");
-                for (int folder = 0; folder < 63; folder++)
+                string unreadPath = interruptCensus ? CensusCommands(root, "mega-census-b") : null;
+                int quietFolders = interruptCensus ? 62 : 63;
+                for (int folder = 0; folder < quietFolders; folder++)
                     Directory.CreateDirectory(Path.Combine(command.DataRoot, "mega-census-m" + folder));
 
                 FileOpenOplock first = null;
                 FileOpenOplock last = null;
+                FileStream denyRead = null;
                 Task<CommandRun> worker = null;
                 try
                 {
@@ -426,19 +443,37 @@ namespace Mega.Tests.ProductGoals
                     worker = Task.Factory.StartNew(() => command.Run(command.CompleteEnvironment(), 60000,
                         "--mega-shared-worker", command.DataRoot, "mega-census-absent", "a1", "0"),
                         TaskCreationOptions.LongRunning);
-                    for (int census = 1; census <= 2; census++)
+                    int expectedCensuses = interruptCensus ? 5 : 2;
+                    for (int census = 1; census <= expectedCensuses; census++)
                     {
                         Assert.True(CensusOpenPrecedesExit(first, worker), "worker exited before first page of census " + census);
                         if (census > 1) last = FileOpenOplock.Open(lastPath);
                         first.Close();
                         Assert.True(CensusOpenPrecedesExit(last, worker), "worker exited before last page of census " + census);
+                        if (interruptCensus)
+                        {
+                            switch (census)
+                            {
+                                case 1:
+                                    denyRead = new FileStream(unreadPath, FileMode.Open, FileAccess.Read, FileShare.None);
+                                    break;
+                                case 2:
+                                    denyRead.Dispose();
+                                    denyRead = null;
+                                    break;
+                                case 3:
+                                    Directory.CreateDirectory(Path.Combine(command.DataRoot, "mega-census-y"));
+                                    break;
+                            }
+                        }
                         first = FileOpenOplock.Open(firstPath);
                         last.Close();
                     }
-                    Assert.False(CensusOpenPrecedesExit(first, worker), "worker began an unnecessary third census");
+                    Assert.False(CensusOpenPrecedesExit(first, worker), "worker continued after census " + expectedCensuses);
                 }
                 finally
                 {
+                    denyRead?.Dispose();
                     first?.Close();
                     last?.Close();
                     if (worker != null)
