@@ -90,6 +90,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 return Answer(VideoProcessingStatus.Busy, VideoPendingReason.EncoderBusy);
             EncodeJob held = _slot.ReadActive();
             if (held == null) return Answer(VideoProcessingStatus.Uncertain, VideoPendingReason.None);
+            if (held.OutputRelativePath != null)
+                return Keep(held, session, Answer(VideoProcessingStatus.Busy, VideoPendingReason.EncoderBusy));
             try
             {
                 return Course(held, ref session, request.Admission, request.Cut, cancellation);
@@ -485,43 +487,32 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
             var asked = new EncodeJob(request.Binding, request.Job, request.Windows,
                 default(ImmutableArray<MissingExtent>), request.Specification,
-                request.Capture, request.AttemptId, null);
+                request.Capture, request.AttemptId, null, request.OutputRelativePath);
             IEncodeSession session;
             SlotStanding standing = _slot.TryEnter(asked, out session);
             if (standing == SlotStanding.Retiring)
                 return Answer(VideoProcessingStatus.Refused, VideoPendingReason.None);
             if (standing == SlotStanding.OtherAttempt || standing == SlotStanding.InCall)
                 return Answer(VideoProcessingStatus.Busy, VideoPendingReason.EncoderBusy);
-            //◆ BoundInference:
+            EncodeJob held = _slot.ReadActive();
+            if (held == null) return Answer(VideoProcessingStatus.Refused, VideoPendingReason.None);
+            //◆ Meaning:
             //◆   From:       The entered attempt has an unknown acquisition.
             //◆   Warrants:   Uncertain without submitting a decode. Keep that exact attempt because retirement still
             //◆               owes its possibly held exclusion.
             if (_unknownAcquisition)
-            {
-                _slot.Retain(asked, session);
-                return Answer(VideoProcessingStatus.Uncertain, VideoPendingReason.None);
-            }
-            //◆ BoundInference:
-            //◆   From:       The entered attempt already holds a session or exclusion.
-            //◆   Warrants:   Busy with that custody retained. Verification cannot decode underneath a session or
-            //◆               release a hold that another route acquired.
-            if (session != null || _hold != null)
-            {
-                _slot.Retain(asked, session);
-                return Answer(VideoProcessingStatus.Busy, VideoPendingReason.EncoderBusy);
-            }
-            //◆ Invariant:    The first-admitted attempt's own authored windows determine expected intervals on
-            //◆               resumption.
-            EncodeJob held = _slot.ReadActive();
-            represented = held == null
-                ? default(ImmutableArray<TimelineInterval>) : EncodeTimeline.Represented(held.Windows);
-            if (represented.IsDefault)
-            {
-                if (held != null) Released(held);
-                return Answer(VideoProcessingStatus.Refused, VideoPendingReason.None);
-            }
+                return Keep(held, session, Answer(VideoProcessingStatus.Uncertain, VideoPendingReason.None));
+            //◆ Meaning:
+            //◆   From:       The entered attempt belongs to encoding or already holds a session or exclusion.
+            //◆   Warrants:   Busy with that custody retained.
+            if (held.OutputRelativePath == null || session != null || _hold != null)
+                return Keep(held, session, Answer(VideoProcessingStatus.Busy, VideoPendingReason.EncoderBusy));
+            if (!string.Equals(held.OutputRelativePath, asked.OutputRelativePath, StringComparison.Ordinal)
+                || held.Specification.MaxVideoBytes != asked.Specification.MaxVideoBytes)
+                return Keep(held, null, Answer(VideoProcessingStatus.Refused, VideoPendingReason.None));
+            if (standing == SlotStanding.SameAttempt) represented = EncodeTimeline.Represented(held.Windows);
             var target = new VideoDecodeTarget(held.Binding, held.Job.JobId, held.AttemptId,
-                VideoFileLocation.PublishedOutput, request.OutputRelativePath);
+                VideoFileLocation.PublishedOutput, held.OutputRelativePath);
             DecodeBackOutcome decoded;
             try
             {
@@ -533,10 +524,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 throw;
             }
             if (decoded != null && decoded.Status == DecodeBackStatus.Unfinished)
-            {
-                _slot.Retain(held, null);
-                return Answer(VideoProcessingStatus.Pending, VideoPendingReason.NativeTail);
-            }
+                return Keep(held, null, Answer(VideoProcessingStatus.Pending, VideoPendingReason.NativeTail));
+            if (decoded != null && decoded.Status == DecodeBackStatus.Busy && standing == SlotStanding.SameAttempt)
+                return Keep(held, null, Answer(VideoProcessingStatus.Busy, VideoPendingReason.EncoderBusy));
             Released(held);
             if (decoded == null) return Answer(VideoProcessingStatus.Uncertain, VideoPendingReason.None);
             if (decoded.Status == DecodeBackStatus.Busy)
@@ -545,7 +535,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 return Answer(VideoProcessingStatus.Expired, VideoPendingReason.None);
             if (decoded.Status == DecodeBackStatus.Unavailable)
                 return Answer(VideoProcessingStatus.Pending, VideoPendingReason.IoFailure);
-            return Qualify(represented, decoded, request.OutputRelativePath, request.Specification.MaxVideoBytes);
+            return Qualify(represented, decoded, held.OutputRelativePath, held.Specification.MaxVideoBytes);
         }
 
         //◆ Invariant:    Encoded candidates and already published output use the same qualification rule.
