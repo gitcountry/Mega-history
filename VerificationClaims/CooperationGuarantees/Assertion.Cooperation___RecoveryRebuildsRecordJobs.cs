@@ -128,7 +128,11 @@ namespace Mega.Tests.CooperationGuarantees
 
                 IRecovery recovery = Worker(course, facts);
                 Owed(recovery, course);
-                Owed(recovery, course);
+                //◆ Meaning:
+                //◆   From:       The pass that closes this lost capture.
+                //◆   Warrants:   It reached a releasable branch over its own durable ending, so it returns
+                //◆               the record course on that pass and the following passes reacquire it.
+                Relinquished(recovery, course, facts);
                 Owed(recovery, course);
                 Owed(recovery, course);
                 RecordedEvidence closed = Assert.Single(PersistedRows(course, facts)
@@ -281,11 +285,39 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(Cause, latched.Terminal.Basis.FactId);
                 Assert.Equal(LifecycleFactKind.Deadline, Assert.Single(Array.FindAll(retried,
                     row => row.Lifecycle != null && string.Equals(row.Lifecycle.Identity, Cause))).Lifecycle.Kind);
+                //◆ Meaning:
+                //◆   From:       Every row this later pass appended, each classified by its own kind.
+                //◆   Warrants:   Exactly one lawful ending stands beside the inert participant
+                //◆               observations: one recording closure and one handoff, both on the original
+                //◆               cause as basis, the handoff on the accepted activation's own host, and no
+                //◆               new row carrying a terminal.
+                //◆   Excludes:   Any other new kind, which fails this classification instead of being
+                //◆               filtered out of it.
+                int closures = 0;
+                int handoffs = 0;
                 for (int at = rows.Length; at < retried.Length; at++)
                 {
-                    Assert.Equal(LifecycleFactKind.Participant, retried[at].Lifecycle.Kind);
-                    Assert.Null(retried[at].Terminal);
+                    RecordedCommand added = retried[at];
+                    Assert.Null(added.Terminal);
+                    if (added.RecordingClosed != null)
+                    {
+                        closures++;
+                        Assert.Equal(Cause, added.RecordingClosed.Terminal.FactId);
+                        continue;
+                    }
+                    if (added.Handoff != null)
+                    {
+                        handoffs++;
+                        Assert.Equal(Cause, added.Handoff.Terminal.FactId);
+                        Assert.Equal(course.Activation().Host.Pid, added.Handoff.Host.Pid);
+                        Assert.Equal(course.Activation().Host.StartTime, added.Handoff.Host.StartTime);
+                        continue;
+                    }
+                    Assert.NotNull(added.Lifecycle);
+                    Assert.Equal(LifecycleFactKind.Participant, added.Lifecycle.Kind);
                 }
+                Assert.Equal(1, closures);
+                Assert.Equal(1, handoffs);
                 Owed(recovery, course);
                 Assert.Equal(retried.Length, PersistedCommands(course, facts).Length);
 
@@ -353,6 +385,17 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.NotNull(received.Finalized);
                 Assert.Equal(settled.Evidence.ChainDigest, received.Evidence.ChainDigest);
                 Assert.Equal(settled.Finalized.Terminal.FactId, received.Finalized.Terminal.FactId);
+                //◆ Meaning:
+                //◆   From:       Exactly one handoff row standing in this real Record's own Commands.
+                //◆   Warrants:   The ending this later writer owed is durable here, on the same terminal
+                //◆               its finalization binds and on the accepted activation's own host. That is
+                //◆               why the review below owes no handoff, rather than having stopped
+                //◆               reporting one.
+                HandoffFact handed = Assert.Single(Array.FindAll(PersistedCommands(course, facts),
+                    row => row.Handoff != null)).Handoff;
+                Assert.Equal(settled.Finalized.Terminal.FactId, handed.Terminal.FactId);
+                Assert.Equal(course.Activation().Host.Pid, handed.Host.Pid);
+                Assert.Equal(course.Activation().Host.StartTime, handed.Host.StartTime);
                 ReviewReadsOffer local = ReviewReadsBox.Create(course.Root, facts.Read,
                     new ReviewReadLimits(2, 256, 64, 8 * 1024 * 1024, 16, 1024 * 1024), TimeProvider.System);
                 try
@@ -361,7 +404,7 @@ namespace Mega.Tests.CooperationGuarantees
                         CancellationToken.None);
                     Assert.Equal(ReviewStatus.Found, review.Status);
                     Assert.True(review.Final);
-                    Assert.Contains(PendingWorkReason.HandoffOwed, review.Readiness.Pending);
+                    Assert.DoesNotContain(PendingWorkReason.HandoffOwed, review.Readiness.Pending);
                     Assert.Contains(PendingWorkReason.CleanupOwed, review.Readiness.Pending);
                     FinalWaitAnswer waited = local.Wait.Wait(new FinalWaitRequest(ImmutableArray.Create(course.Binding),
                         TimeSpan.FromSeconds(2), TimeSpan.FromMilliseconds(50)), CancellationToken.None);
@@ -813,6 +856,24 @@ namespace Mega.Tests.CooperationGuarantees
         {
             ReconcileAnswer owed = Reconciled(recovery, course, ReconcileStatus.Pending);
             Assert.True(owed.NativeCustodyOwed, "the real record course this pass opened must stay disclosed");
+        }
+
+        //◆ Precondition: Requires this record's own origin exclusion query, which establishes actual live
+        //◆               release and never infers it from readable files at a copied root.
+        private static void Relinquished(IRecovery recovery, ReadSelectionRecordCourse course,
+            ExecutionFactsOffer facts)
+        {
+            ReconcileAnswer given = Reconciled(recovery, course, ReconcileStatus.Pending);
+            Assert.False(given.NativeCustodyOwed,
+                "this pass reached its releasable branch, so it must disclose no remaining native custody");
+            SourceRead sources = facts.Read.ReadSources(course.Root, course.Binding, course.Cut(),
+                CancellationToken.None);
+            Assert.True(sources.Status == RecordReadStatus.Read,
+                "the record's own source read answered " + sources.Status + "/" + sources.Fault);
+            ReleaseRead exclusion = facts.Read.ReadReleasedHandoff(course.Binding, sources.Commands,
+                course.Cut(), CancellationToken.None);
+            Assert.Equal(ReleaseReadStatus.WriterExcluded, exclusion.Status);
+            Assert.NotNull(exclusion.Handoff);
         }
 
         private static ReconcileAnswer Reconciled(IRecovery recovery, ReadSelectionRecordCourse course,
