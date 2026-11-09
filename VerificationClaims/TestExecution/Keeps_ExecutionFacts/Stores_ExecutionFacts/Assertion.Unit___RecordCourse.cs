@@ -2592,13 +2592,13 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         //◆ Scope:
-        //◆   Owns:       Refuse a new authored admission on a genuine retained V6 recovery course, leaving its bytes
-        //◆               and its own-layout reader intact, while the same authored shape commits on a current live
-        //◆               course.
-        //◆   Excludes:   The Issue, RecordResult and RecordUncertainty siblings, which build the same current body
-        //◆               and are reported unchanged, and any write of a current-layout body onto a retained stream.
+        //◆   Owns:       Refuse all four authored command rows on a genuine retained V6 recovery course, for its own
+        //◆               retained admission as well as a new one, leaving its bytes and its own-layout reader
+        //◆               intact, while the same authored admission commits on a current live course.
+        //◆   Excludes:   Every other row family, which has its own builder, and any unsupported historical layout
+        //◆               beyond this V6 fixture.
         [Fact]
-        public void Admit_RefusesANewAuthoredCommandOnARetainedV6Course_AndKeepsItsBytesAndItsOwnReader()
+        public void AdmitIssueResultAndUncertainty_AreRefusedOnARetainedV6Course_AndLeaveItsBytesAndReaderIntact()
         {
             using (var arrangement = new RecordCourseArrangement("format-retained-admit"))
             {
@@ -2638,11 +2638,60 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(RecordFault.Invalid, authored.Write.Fault);
                 Assert.Null(authored.Write.Prefix);
                 Assert.Null(authored.Command);
-                //◆ Invariant:    The refusal precedes every byte effect. Length is observed while the course still
-                //◆               holds the file, because each accepted append is flushed through before it answers.
+
+                //◆ Invariant:    The same refusal covers the three siblings acting on this stream's own retained
+                //◆               admission, whose exact reference and meaning come from the fixture's own decoded
+                //◆               bytes so each call satisfies its prerequisites and reaches the shared guard.
+                RecordedCommandDecode retainedRow = RecordFactPayloads.DecodeCommand(
+                    ImmutableArray.Create(RetainedV6AdmissionPayload), 2L, RecordFormat.V6);
+                Assert.True(retainedRow.Valid);
+                CommandReference retainedCommand = retainedRow.Fact.Command.Admission.Reference;
+                ProtectedCommandMeaning retainedAuthored = retainedRow.Fact.Command.Admission.Meaning;
+
+                //◇ Reason:
+                //◇   Choice:     Contrast the retained reference with one this course never admitted.
+                //◇   Because:    Invalid separates the shared format guard from the earlier prerequisite, attempt
+                //◇               and binding refusals, so this pair establishes that each sibling reached the guard
+                //◇               with a real retained row rather than stopping before it.
+                CommandWriteAnswer unknownCommand = recoveryCommands.RecordResult(
+                    new CommandReference(retainedCommand.ExecutionId, "adm-never-admitted", 9L), null,
+                    arrangement.LocallyFailed("no such admission"), ContinuationKind.Continue, 0, null,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Refused, unknownCommand.Write.Status);
+                Assert.Equal(RecordFault.PrerequisiteMissing, unknownCommand.Write.Fault);
+
+                IssueAnswer issued = recoveryCommands.Issue(retainedCommand,
+                    new OperationBinding(arrangement.Binding, retainedAuthored.Intent, retainedAuthored.SessionId,
+                        retainedAuthored.OriginalTarget, retainedAuthored.ProtectedInputDigest),
+                    "attempt-retained", EffectReason.First, "the retained admission was reached", arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Refused, issued.Write.Status);
+                Assert.Equal(RecordFault.Invalid, issued.Write.Fault);
+                //◆ Invariant:    A refused issuance authorizes no effect, so nothing may be dispatched for this
+                //◆               retained command.
+                Assert.Equal(IssueStatus.Refused, issued.Status);
+                Assert.Null(issued.Issuance);
+                Assert.Null(issued.ExistingResult);
+
+                CommandWriteAnswer settled = recoveryCommands.RecordResult(retainedCommand, null,
+                    arrangement.LocallyFailed("the retained attempt was settled"), ContinuationKind.Continue, 0,
+                    null, arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Refused, settled.Write.Status);
+                Assert.Equal(RecordFault.Invalid, settled.Write.Fault);
+                Assert.Null(settled.Command);
+
+                CommandWriteAnswer unknownReply = recoveryCommands.RecordUncertainty(retainedCommand, null,
+                    UncertaintyKind.DeliveryUnconfirmed, arrangement.LostObservations("provider-code-retained"),
+                    ContinuationKind.Stop, 0, null, arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Refused, unknownReply.Write.Status);
+                Assert.Equal(RecordFault.Invalid, unknownReply.Write.Fault);
+                Assert.Null(unknownReply.Command);
+
+                //◆ Invariant:    No refusal reached a byte effect. Length is observed while the course still holds
+                //◆               the file, because each accepted append is flushed through before it answers.
                 Assert.Equal((long)retained.Length, new FileInfo(arrangement.CommandsPath).Length);
                 Assert.True(recovery.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
-                Assert.Equal(retained, BytesAfter("the refused authored admission", arrangement.CommandsPath));
+                Assert.Equal(retained, BytesAfter("the four refused authored rows", arrangement.CommandsPath));
 
                 //◆ Invariant:    The retained stream keeps its own reader: its row still decodes by the stated V6
                 //◆               layout, with no current pattern vector.
