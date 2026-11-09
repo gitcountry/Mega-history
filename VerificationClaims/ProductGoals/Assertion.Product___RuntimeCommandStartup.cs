@@ -397,19 +397,21 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Owns:       Normal single-process exit 0 with four quiet folders and a positive 500 ms idle argument.
-        //◆   Excludes:   Multiple traversal pages or measured inactivity. The retired one-item override is ignored.
-        //◆               The fixed 64-item dispatch window can hold all four folders.
+        //◆   Owns:       Normal single-process exit 0 where the real fixed 64-item dispatch window cannot hold
+        //◆               every quiet folder in one page, so a genuine second page is read, plus a positive 500 ms
+        //◆               idle argument reaching a quiet complete census.
+        //◆   Excludes:   MEGA_DISPATCH_WINDOW_ITEMS, which this run never sets: the dispatch window is the fixed
+        //◆               64-item profile value, not an override. Discriminating a quiet-state reset at an
+        //◆               incomplete page from a bypassed idle bound needs a new timing seam and is not proved here.
         [Fact]
         public void SharedWorker_IdlesOutAfterAPositiveInactivityBound_WhenItsQuietRootNeedsSeveralTraversalPages()
         {
             ShippingRuntimeCommand.WithRoots("data", command =>
             {
-                for (int folder = 0; folder < 4; folder++)
+                const int QuietFolders = 70;
+                for (int folder = 0; folder < QuietFolders; folder++)
                     Directory.CreateDirectory(Path.Combine(command.DataRoot, "mega-quiet-" + folder));
-                Dictionary<string, string> onePerPage = command.CompleteEnvironment();
-                onePerPage["MEGA_DISPATCH_WINDOW_ITEMS"] = "1";
-                CommandRun run = command.Run(onePerPage, 60000,
+                CommandRun run = command.Run(command.CompleteEnvironment(), 60000,
                     "--mega-shared-worker", command.DataRoot, "mega-" + Guid.NewGuid().ToString("N"), "a1", "500");
                 Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
                 Assert.Equal(0, run.Launch.ExitCode);
