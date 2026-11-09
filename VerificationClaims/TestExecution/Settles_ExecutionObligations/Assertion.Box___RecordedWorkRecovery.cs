@@ -27,6 +27,9 @@ using Xunit;
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 {
     //◆ Proves too that an attempt whose own session ended with nothing retained frees this course's one attempt slot.
+    //◆ Proves too that this later writer binds a departed owner's handoff and gives the origin's Commands writer
+    //◆ back at its own pass boundary, keeping any retained media attempt across that reopen, and that a record
+    //◆ finalized before its first publication row is published, settled and discharged from a reopened course.
     //◆ BoundedWorkDispatchTest owns missed/Busy kick discovery; FactDrivenRecoveryTest owns held-course custody
     //◆ and verified completion; WorkFilesUnitTest owns selective input removal and crash-convergent publication.
     //◆ RecoverAcceptedEvidenceProductTest owns the real killed-owner course.
@@ -333,6 +336,332 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             Discarded(prepared, retired);
         }
 
+        //◆ REQ-017 on the exact P-GAP-1 state, from ORDINARY worker progress: an execution whose own owner
+        //◆ departed without binding its handoff gets one durably bound by this later writer, and the origin's
+        //◆ Commands writer is actually given back at that pass's own boundary — while this execution's own
+        //◆ video job is still pending and its finalization is still absent. No Retire is asked by anyone.
+        //◆ The gate is observed from the other side by the REAL release observer over the REAL record, so the
+        //◆ three standings it reports here are the origin's own file and this test process's own facts: shut
+        //◆ for the missing handoff before any course exists, shut because a writer holds that exact file while
+        //◆ the pass owns it, and discharged once that writer let go.
+        //◆ Nothing of this execution's materialization is claimed: its job reaches no terminal observation, its
+        //◆ prefix is never sealed, and the answer still names what it owes.
+        //◇ The media surface is never reached at all: this composition establishes no self process identity, so
+        //◇ no attempt of this job is ever named and the entry holds nothing but its course. That is why the
+        //◇ released pass can truthfully stop disclosing native custody, and it is also the honest limit of this
+        //◇ Fact — the encoder, the qualifier and the host clock all stay unestablished here.
+        [Fact]
+        public void Recovery_BindsTheRecoveredHandoffAndFreesTheStrandedRunnerInOrdinaryProgress_WhileItsOwnVideoJobIsStillPending()
+        {
+            string owned = Path.Combine(Path.GetTempPath(), "mi31-box", "stranded-" + Token());
+            string rootPath = Path.Combine(owned, "origin");
+            Directory.CreateDirectory(rootPath);
+            var root = new StorageRoot(rootPath);
+            ExecutionBinding binding = ExecutionIdentity.BindInvocation(root, "invocation-stranded-" + Token());
+            var producers = new List<IRecordControl>();
+            IRecovery recovery = null;
+            bool retired = false;
+            try
+            {
+                ExecutionFactsOffer record = Departed(root, binding, producers, out _);
+                recovery = Worker(root, rootPath, Path.Combine(owned, "published"));
+                ILiveHandoff observer = Observer(record, binding);
+
+                //◆ Before any recovery course exists: the origin's own file is readable and UNHELD, and the one
+                //◆ thing missing is the handoff. That is the stranding, stated as the gate's own answer.
+                Assert.Empty(recovery.ReadRetainedBindings());
+                SettlementAnswer unbound = observer.ReadSettlement(Settlement(binding, null), CancellationToken.None);
+                Assert.Equal(SettlementStatus.Owed, unbound.Status);
+                Assert.Equal(SettlementBlocker.HandoffNotBound, Assert.Single(unbound.Blockers));
+
+                //◆ Pass one rebuilds this execution's job and records the terminal its producer never wrote, so
+                //◆ no ending is bound yet and the course is still held with its custody disclosed.
+                ReconcileAnswer first = recovery.ReconcileExecution(new ReconcileRequest(binding, Cut()),
+                    CancellationToken.None);
+                PendingWithCustody("the stranded execution", first);
+                Assert.Contains(ReconcilePending.FinalizationOwed, first.Pending);
+                Assert.Empty(HandoffsOf(record, root, binding));
+                Assert.Single(recovery.ReadRetainedBindings());
+                //◆ And while this worker holds that exact file the gate names the holder it is, which is the
+                //◆ one blocker a caller may read as transient. It is no handoff and no release.
+                SettlementAnswer held = observer.ReadSettlement(Settlement(binding, null), CancellationToken.None);
+                Assert.Equal(SettlementStatus.Owed, held.Status);
+                Assert.Equal(SettlementBlocker.OriginWriterBusy, Assert.Single(held.Blockers));
+
+                //◆ Pass two binds the ending pair, answers the one arm it still owes, and gives the record
+                //◆ course back at its own boundary with nothing native left to disclose.
+                ReconcileAnswer second = recovery.ReconcileExecution(new ReconcileRequest(binding, Cut()),
+                    CancellationToken.None);
+                Assert.Equal(ReconcileStatus.Pending, second.Status);
+                Assert.Contains(ReconcilePending.JobsPending, second.Pending);
+                Assert.False(second.NativeCustodyOwed);
+                Assert.Empty(recovery.ReadRetainedBindings());
+
+                //◆ Exactly one handoff row, every field of it either a durable row's or a fixed unclaimed value.
+                TerminalSnapshot terminal = TerminalOf(record, root, binding);
+                HandoffFact bound = Assert.Single(HandoffsOf(record, root, binding));
+                Assert.Equal("recovered-handoff-" + binding.ExecutionId, bound.Identity);
+                Assert.Equal(terminal.Basis.FactId, bound.Terminal.FactId);
+                Assert.Equal(terminal.Basis.Kind, bound.Terminal.Kind);
+                Assert.Equal(4120, bound.Host.Pid);
+                Assert.True(SameInstant(terminal.Observed, bound.Observed),
+                    "the handoff must hand over the durable terminal row's own observation");
+                Assert.Equal(ObservedEffect.Unknown, bound.ForegroundCleanup);
+                Assert.Equal(TerminalDeliveryStanding.None, bound.Delivery);
+                Assert.Null(bound.Capture);
+                Assert.Null(bound.Evidence);
+                Assert.Equal(RecordFault.Unestablished, bound.EvidenceFault);
+
+                //◆ Still pending and still unsealed: no finalization, and no terminal observation of its job.
+                SourceRead sources = record.Read.ReadSources(root, binding, Cut(), CancellationToken.None);
+                Assert.Null(sources.Finalized);
+                Assert.Empty(ProgressOf(record, root, binding));
+                Assert.Single(JobsOf(record, root, binding));
+
+                //◆ The other side, over the real origin file: discharged. That is the runner freed, with this
+                //◆ execution's own video still pending.
+                SettlementAnswer settled = observer.ReadSettlement(
+                    Settlement(binding, terminal.Identity), CancellationToken.None);
+                Assert.Equal(SettlementStatus.Settled, settled.Status);
+                Assert.Equal(SettlementBasis.Discharged, settled.Basis);
+                Assert.Empty(settled.Blockers);
+
+                //◆ Idempotent: a further pass on the same live worker reacquires the course, answers the same
+                //◆ arm, adds no second handoff row and leaves the gate discharged.
+                ReconcileAnswer third = recovery.ReconcileExecution(new ReconcileRequest(binding, Cut()),
+                    CancellationToken.None);
+                Assert.Equal(ReconcileStatus.Pending, third.Status);
+                Assert.Contains(ReconcilePending.JobsPending, third.Pending);
+                Assert.Single(HandoffsOf(record, root, binding));
+                Assert.Equal(SettlementStatus.Settled, observer.ReadSettlement(
+                    Settlement(binding, terminal.Identity), CancellationToken.None).Status);
+
+                ReconcileAnswer closed = recovery.Retire(Cut(), CancellationToken.None);
+                retired = true;
+                Assert.Equal(ReconcileStatus.Settled, closed.Status);
+            }
+            catch (Exception primary)
+            {
+                var errors = new List<Exception> { primary };
+                List<string> owed = Cleanup(null, new Task[0], retired ? null : recovery, producers);
+                if (owed.Count > 0) errors.Add(new InvalidOperationException(string.Join("; ", owed)));
+                throw new AggregateException("the case failed; its owned inputs are retained at " + owned, errors);
+            }
+            Removed(owned, Cleanup(null, new Task[0], null, producers));
+        }
+
+        //◆ The rebind, proven where it can actually fail: a retained media attempt crosses this course's own
+        //◆ tenure boundary, and the next tenure's RELEASE of that attempt uses the control the entry holds NOW.
+        //◆ A release called with the pre-reopen control answers false and the sibling job never progresses.
+        //◆ So: attempt A is retained on a lawful owed native tail, the real course is closed and a later one is
+        //◆ opened on the same logical binding, the next encode of A carries the SAME attempt id and the SAME
+        //◆ scratch locator, and on that reopened course A's own session ends and the SIBLING job takes the
+        //◆ freed slot, publishes its own bytes and reaches Completed on that very pass — with nothing terminal
+        //◆ recorded for A and every owner's native custody given back at the end.
+        //◇ The media seam is the one substitution, keyed on execution AND job because a job id is a digest of
+        //◇ profile, clock domain and window ids and never of the execution. The record, the custody, the
+        //◇ publication and the paging are all real, and the close and the reopen are observed on the origin's
+        //◇ own file rather than counted.
+        [Fact]
+        public void Recovery_KeepsItsRetainedAttemptAcrossTheBoundaryAndAdmitsTheSiblingOnTheReopenedCourse_WhenThatAttemptsSessionEnds()
+        {
+            TwoJobRoot prepared = Prepared();
+            bool retired = false;
+            try
+            {
+                Swept(prepared);
+                VideoJob[] jobs = JobsOf(prepared.TargetRecord, prepared.Root, prepared.Target);
+                Assert.Equal(2, jobs.Length);
+                string retainedJob = JobNaming(jobs, FirstWindowId);
+                string sibling = JobNaming(jobs, SecondWindowId);
+                //◆ A writer holds the origin's own Commands file while that first pass owns the course.
+                Assert.Equal(ReleaseReadStatus.Busy, Exclusion(prepared).Status);
+
+                //◆ Pass two: attempt A is retained on its own owed native tail, so the sibling waits and this
+                //◆ pass's only owed arm is accepted materialization. The course is given back with A kept.
+                prepared.Media.Ends(prepared.Target, retainedJob, VideoPendingReason.NativeTail,
+                    CleanupOutcome.Remaining);
+                DispatchSummary second = Swept(prepared);
+                Assert.Equal(DispatchStanding.Pending, second.Standing);
+                Assert.Equal(new[] { retainedJob }, AskedJobs(prepared.Media));
+                //◆ The real close, positively observed on the origin's own file; and the retained attempt keeps
+                //◆ this execution named, because a held media attempt IS native custody.
+                ReleaseRead released = Exclusion(prepared);
+                Assert.Equal(ReleaseReadStatus.WriterExcluded, released.Status);
+                Assert.NotNull(released.Handoff);
+                Assert.Contains(prepared.Target.ExecutionId,
+                    Executions(prepared.Worker.Recovery.ReadRetainedBindings()));
+                Assert.True(second.NativeCustodyOwed);
+
+                //◆ Pass three opens a later course on the same logical binding and is handed back that exact
+                //◆ attempt: the same key and the same locator, never a second one. On that reopened course A's
+                //◆ own session ends with nothing retained, and the sibling takes the freed slot at once.
+                prepared.Media.Ends(prepared.Target, retainedJob, VideoPendingReason.AttemptEnded,
+                    CleanupOutcome.Removed);
+                DispatchSummary third = Swept(prepared);
+                Assert.Equal(DispatchStanding.Pending, third.Standing);
+                Assert.True(prepared.Media.Asked.Count == 3, "the sibling job of this same execution was not"
+                    + " asked on the reopened course's pass that ended the retained attempt: "
+                    + prepared.Media.Asked.Count + " media request(s), the pass answered " + third.Standing);
+                Assert.Equal(retainedJob, prepared.Media.Asked[1].Job.JobId);
+                Assert.Equal(sibling, prepared.Media.Asked[2].Job.JobId);
+                Assert.Equal(prepared.Media.Asked[0].AttemptId, prepared.Media.Asked[1].AttemptId);
+                Assert.Equal(prepared.Media.Asked[0].ScratchLocator, prepared.Media.Asked[1].ScratchLocator);
+
+                //◆ The sibling's own durable publication and completion stand on that same pass, on the bytes
+                //◆ that were really published to this execution's own folder; nothing terminal names A.
+                JobProgress completed = Assert.Single(ProgressOf(prepared.TargetRecord, prepared.Root,
+                    prepared.Target));
+                Assert.Equal(sibling, completed.JobId);
+                Assert.Equal(JobStanding.Completed, completed.Standing);
+                QualifiedArtifact artifact = Assert.Single(ArtifactsOf(prepared.TargetRecord, prepared.Root,
+                    prepared.Target));
+                Assert.Equal(sibling, artifact.JobId);
+                Assert.Equal(completed.Output.ArtifactId, artifact.ArtifactId);
+                Assert.True(File.Exists(Path.Combine(prepared.RootPath, prepared.Target.ExecutionId,
+                    artifact.RelativePath)), "the artifact's own relative path must name a published file");
+                Assert.Empty(AbsencesOf(prepared.TargetRecord, prepared.Root, prepared.Target));
+
+                ReconcileAnswer closed = prepared.Worker.Recovery.Retire(Cut(), CancellationToken.None);
+                retired = true;
+                Assert.Equal(ReconcileStatus.Settled, closed.Status);
+                Assert.Empty(prepared.Worker.Recovery.ReadRetainedBindings());
+                Assert.Equal(ReaderCloseStatus.Retired,
+                    prepared.Worker.DispatchRetirement.Retire(Cut(), CancellationToken.None).Status);
+            }
+            catch (Exception primary)
+            {
+                throw Reported(prepared, retired, primary);
+            }
+            Discarded(prepared, retired);
+        }
+
+        //◆ The crash window an owner leaves when it died AFTER its own finalization and BEFORE its first
+        //◆ publication row: the reopened course publishes against the finalized row's own accepted pair, the
+        //◆ pass settles, the recovered handoff binds in the operational tail, and the finalization is left
+        //◆ exactly as it stood. Then a fresh recovery over the same root converges on that same pair, and the
+        //◆ predecessor's own settlement is discharged once the release is positively observed.
+        //◆ Said plainly, because it is easy to overclaim: the Retire here proves that this course CLOSES and
+        //◆ discharges, not that the shipping Drain ever reaches it, and an exclusion observed after a
+        //◆ deliberate retire is no base-red oracle. The shipping worker is its own separate claim.
+        //◇ The staging is sample-only on purpose. A resource sample establishes a real Evidence stream with a
+        //◇ non-null prefix, which is what makes the publication arm reproduce the defect, while leaving NO
+        //◇ capture closure: a closed capture with no durable Job row is refused at the post-finalization seal
+        //◇ in Classified, and that sibling shape is this freeze's separately recorded Record shape, not this
+        //◇ case's subject. Nothing here changes refusal semantics.
+        //◇ A foreign or changed publication is refused at the Record owner and is proven there, over its own
+        //◇ course, rather than cloned at this scope.
+        [Fact]
+        public void Recovery_PublishesTheFinalizedPairAndBindsItsHandoffAndSettles_WhenItsOwnerDiedAfterFinalizingAndBeforeItsFirstPublicationRow()
+        {
+            string owned = Path.Combine(Path.GetTempPath(), "mi31-box", "crash-window-" + Token());
+            string rootPath = Path.Combine(owned, "origin");
+            string destination = Path.Combine(owned, "published");
+            Directory.CreateDirectory(rootPath);
+            Directory.CreateDirectory(destination);
+            var root = new StorageRoot(rootPath);
+            ExecutionBinding binding = ExecutionIdentity.BindInvocation(root, "invocation-crash-" + Token());
+            var producers = new List<IRecordControl>();
+            IRecovery recovery = null;
+            IRecovery fresh = null;
+            bool retired = false;
+            try
+            {
+                ExecutionFactsOffer record = FinalizedWithoutPublication(root, binding, producers);
+                recovery = Worker(root, rootPath, destination);
+                ILiveHandoff observer = Observer(record, binding);
+
+                //◆ Before: finalized, with its own bound Evidence extent, and no publication and no handoff.
+                SourceRead before = record.Read.ReadSources(root, binding, Cut(), CancellationToken.None);
+                Assert.NotNull(before.Finalized);
+                Assert.NotNull(before.Finalized.Evidence);
+                Assert.NotNull(before.FinalizedCommands);
+                Assert.Empty(PublicationsOf(record, root, binding));
+                Assert.Empty(HandoffsOf(record, root, binding));
+
+                //◆ One ordinary pass settles it.
+                ReconcileAnswer settled = recovery.ReconcileExecution(new ReconcileRequest(binding, Cut()),
+                    CancellationToken.None);
+                Assert.True(settled.Status == ReconcileStatus.Settled,
+                    "the reopened finalized course answered " + settled.Status + ": " + settled.Reason);
+                Assert.Contains("reconciled, finalized and published", settled.Reason);
+
+                //◆ Exactly one published pair, each row naming the FINALIZED row's own two extents, read back
+                //◆ through the record's own file and reader rather than counted.
+                PublicationFact[] published = PublicationsOf(record, root, binding);
+                Assert.Equal(2, published.Length);
+                PublicationFact local = Scoped(published, PublicationScope.Local);
+                PublicationFact configured = Scoped(published, PublicationScope.Configured);
+                Assert.Equal("recovered-published-local-" + binding.ExecutionId, local.Identity);
+                Assert.Equal("recovered-published-configured-" + binding.ExecutionId, configured.Identity);
+                Assert.Equal(PublicationStanding.Verified, local.Standing);
+                Assert.Equal(PublicationStanding.Verified, configured.Standing);
+                Assert.Equal(destination, configured.Destination);
+                foreach (PublicationFact pair in published)
+                {
+                    Assert.Equal(before.FinalizedCommands.End, pair.Commands.End);
+                    Assert.Equal(before.FinalizedCommands.ChainDigest, pair.Commands.ChainDigest);
+                    Assert.Equal(before.Finalized.Evidence.End, pair.Evidence.End);
+                    Assert.Equal(before.Finalized.Evidence.ChainDigest, pair.Evidence.ChainDigest);
+                }
+
+                //◆ Exactly one recovered handoff, in the operational tail the record declares it may still
+                //◆ reach, over an UNCHANGED finalization: the same identity, the same terminal and the same
+                //◆ bound Evidence extent as before the pass.
+                HandoffFact bound = Assert.Single(HandoffsOf(record, root, binding));
+                Assert.Equal("recovered-handoff-" + binding.ExecutionId, bound.Identity);
+                Assert.Null(bound.Evidence);
+                Assert.Equal(RecordFault.Unestablished, bound.EvidenceFault);
+                SourceRead after = record.Read.ReadSources(root, binding, Cut(), CancellationToken.None);
+                Assert.Equal(before.Finalized.Identity, after.Finalized.Identity);
+                Assert.Equal(before.Finalized.Terminal.FactId, after.Finalized.Terminal.FactId);
+                Assert.Equal(before.Finalized.Evidence.End, after.Finalized.Evidence.End);
+                Assert.Equal(before.Finalized.Evidence.ChainDigest, after.Finalized.Evidence.ChainDigest);
+                Assert.Equal(before.FinalizedCommands.End, after.FinalizedCommands.End);
+
+                //◆ The first retained course is closed BEFORE a fresh recovery exists: a second course while
+                //◆ this one still owns Commands would test Busy instead of the retry.
+                ReconcileAnswer closed = recovery.Retire(Cut(), CancellationToken.None);
+                retired = true;
+                Assert.Equal(ReconcileStatus.Settled, closed.Status);
+                Assert.Empty(recovery.ReadRetainedBindings());
+
+                //◆ The retry: a fresh recovery over the same root answers Settled again, adds no row of either
+                //◆ kind and binds the same accepted pair.
+                fresh = Worker(root, rootPath, destination);
+                ReconcileAnswer again = fresh.ReconcileExecution(new ReconcileRequest(binding, Cut()),
+                    CancellationToken.None);
+                Assert.True(again.Status == ReconcileStatus.Settled,
+                    "the fresh recovery answered " + again.Status + ": " + again.Reason);
+                PublicationFact[] converged = PublicationsOf(record, root, binding);
+                Assert.Equal(2, converged.Length);
+                Assert.Equal(local.Identity, Scoped(converged, PublicationScope.Local).Identity);
+                Assert.Equal(configured.Identity, Scoped(converged, PublicationScope.Configured).Identity);
+                Assert.Equal(before.Finalized.Evidence.End,
+                    Scoped(converged, PublicationScope.Local).Evidence.End);
+                Assert.Single(HandoffsOf(record, root, binding));
+                Assert.Equal(ReconcileStatus.Settled, fresh.Retire(Cut(), CancellationToken.None).Status);
+
+                //◆ After a positively observed release, the predecessor's own settlement is discharged: the
+                //◆ origin excludes every writer and the handoff this correction bound hands over its terminal.
+                Assert.Equal(ReleaseReadStatus.WriterExcluded, record.Read.ReadReleasedHandoff(binding,
+                    after.Commands, Cut(), CancellationToken.None).Status);
+                SettlementAnswer discharged = observer.ReadSettlement(
+                    Settlement(binding, TerminalOf(record, root, binding).Identity), CancellationToken.None);
+                Assert.Equal(SettlementStatus.Settled, discharged.Status);
+                Assert.Equal(SettlementBasis.Discharged, discharged.Basis);
+            }
+            catch (Exception primary)
+            {
+                var errors = new List<Exception> { primary };
+                List<string> owed = Cleanup(null, new Task[0], retired ? null : recovery, producers);
+                if (fresh != null && !retired) owed.Add("the fresh recovery's own courses were not retired");
+                if (owed.Count > 0) errors.Add(new InvalidOperationException(string.Join("; ", owed)));
+                throw new AggregateException("the case failed; its owned inputs are retained at " + owned, errors);
+            }
+            Removed(owned, Cleanup(null, new Task[0], null, producers));
+        }
+
         //◆ Owner-first cleanup: the native hold is released first, because a pass may be waiting for it inside the
         //◆ kernel; both passes are joined, recovery retires its courses, and every producer course is closed with
         //◆ its answer observed. Each owner is attempted on its own, and what stays owed is named.
@@ -401,6 +730,266 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 new NoOwnedSelf(), new NoHostReading());
             Assert.NotNull(worker.Recovery);
             return worker.Recovery;
+        }
+
+        //◆ The same real worker offer, with the two collaborators a pass must have to reach its own
+        //◆  materialization and publication arms at all: an ESTABLISHED completeness assessment and a real
+        //◆  publication destination. Everything else stays exactly what the plain overload makes it, including
+        //◆  the unestablished encoder, qualifier, self identity and host clock.
+        private static IRecovery Worker(StorageRoot root, string rootPath, string destination)
+        {
+            ExecutionFactsOffer facts = ExecutionFactsBox.Create(TimeProvider.System, MaximumRowBytes);
+            var options = new WorkerOptions(root, rootPath, 16, destination, TimeProvider.System);
+            WorkerObligationsOffer worker = ExecutionObligationsBox.CreateWorker(options, facts.Courses, facts.Read,
+                facts.Outcome, CaptureBox.CreateWindowUnion(),
+                CaptureBox.CreateCleanup(new CaptureOptions(root, TimeProvider.System)), new UnstartedEncoder(),
+                new UnstartedVideoRetirement(), new UnstartedQualification(),
+                new UnstartedQualificationRetirement(), new AssessedCompleteness(),
+                new NoOwnedSelf(), new NoHostReading());
+            Assert.NotNull(worker.Recovery);
+            return worker.Recovery;
+        }
+
+        //◆ An assessment this claim does establish, at the degraded standing its own staged evidence earns: the
+        //◆  assessor's Established says its scan and probe facts were established, which is the prerequisite a
+        //◆  pass needs before it may reach its own materialization gate at all. It says nothing about whether
+        //◆  this execution's accepted materialization is finished, and nothing here reads it that way.
+        private sealed class AssessedCompleteness : IEvidenceCompleteness
+        {
+            public CompletenessAssessment Assess(CompletenessFacts facts)
+            {
+                return new CompletenessAssessment(EvidenceCompleteness.Owed,
+                    ImmutableArray<CoverageItem>.Empty, true);
+            }
+        }
+
+        //◆ The REAL release observer, composed through the public foreground offer this test project already
+        //◆  references, over this execution's own real record read and a reading of exactly the identity its
+        //◆  accepted activation recorded as its runtime host.
+        //◇ CreateLive also builds the kick that offer carries, which needs an independent launch port. No case
+        //◇ here asks for a kick, so that port creates nothing and answers the refusal of a composition with no
+        //◇ independent image configured; the one claim below is what ReadSettlement answers.
+        private static ILiveHandoff Observer(ExecutionFactsOffer record, ExecutionBinding binding)
+        {
+            LiveObligationsOffer live = ExecutionObligationsBox.CreateLive(Budget, TimeProvider.System,
+                record.Read, new BoxHostReading(StagedHost(binding)), new UnlaunchedWorker());
+            Assert.NotNull(live.Handoff);
+            return live.Handoff;
+        }
+
+        //◆ An independent launch this claim never asks for: no case here kicks a worker, so nothing is created
+        //◆  and the answer is the honest refusal of a composition that configured no independent image. It
+        //◆  reports no creation and invents no process identity.
+        private sealed class UnlaunchedWorker : IIndependentLaunch
+        {
+            public IndependentLaunchResult LaunchIndependent(IndependentLaunchRequest request,
+                CancellationToken cancellation)
+            {
+                return new IndependentLaunchResult(IndependentLaunchDisposition.Refused,
+                    IndependentCreation.NotCreated, null, 0, OwnedRefusal.InvalidImage);
+            }
+        }
+
+        //◆ One real host reading of exactly the identity it is asked about, answering that no process holds it
+        //◆  now. NotPresent is the authorized absence the release observer requires; it is never an exit, and
+        //◆  the exit code and occurrence stay unestablished because this reading established neither.
+        private sealed class BoxHostReading : IHostObservation
+        {
+            private readonly ProcessRef _host;
+
+            internal BoxHostReading(ProcessRef host) { _host = host; }
+
+            public ClockReading ReadClock() { return null; }
+
+            public ObserveProcessesResult ObserveProcesses(ObserveProcessesRequest request,
+                CancellationToken cancellation)
+            {
+                return new ObserveProcessesResult(ReadingStatus.Found, ImmutableArray.Create(
+                    new ProcessStanding(_host, ProcessState.NotPresent,
+                        new Measured<int>(Disposition.Unavailable, 0), Observed(5000L), Observed(5000L))));
+            }
+
+            public MachineSampleResult SampleMachine(MachineSampleRequest request, CancellationToken cancellation)
+            {
+                throw new InvalidOperationException("this claim samples no machine");
+            }
+        }
+
+        //◆ The exact process identity this root's own producer recorded as its activation host, which is the
+        //◆  one identity a release observation of this execution may be taken about.
+        private static ProcessRef StagedHost(ExecutionBinding binding)
+        {
+            return new ProcessRef(4120, Moment(8),
+                new OwnedScope(binding.ExecutionId, OwnedScopeKind.Execution));
+        }
+
+        //◆ One settlement request of this exact execution, acknowledged, naming the terminal identity a caller
+        //◆  actually holds — or none, for the state before any terminal stands.
+        private static SettlementRequest Settlement(ExecutionBinding binding, string terminalIdentity)
+        {
+            return new SettlementRequest(binding, terminalIdentity, true, StagedHost(binding), Cut());
+        }
+
+        //◆ Whether two observations name the same instant in the same clock domain. ObservationTime carries no
+        //◆  equality rule of its own, so the three persisted fields are compared explicitly, and two absent
+        //◆  observations are the same honest absence.
+        private static bool SameInstant(ObservationTime held, ObservationTime asked)
+        {
+            if (held == null || asked == null) return held == null && asked == null;
+            return string.Equals(held.ClockDomain, asked.ClockDomain, StringComparison.Ordinal)
+                && held.SourceTick == asked.SourceTick && held.ReceiptTick == asked.ReceiptTick;
+        }
+
+        //◆ The one publication row of that scope, so a case names a row by the scope it belongs to rather than
+        //◆  by the order the walk happened to return.
+        private static PublicationFact Scoped(PublicationFact[] published, PublicationScope scope)
+        {
+            var named = new List<PublicationFact>();
+            for (int at = 0; at < published.Length; at++)
+                if (published[at].Scope == scope) named.Add(published[at]);
+            return Assert.Single(named);
+        }
+
+        //◆ Every command row this execution's real Commands stream now holds, in appended order, read back
+        //◆  through the record's own source read and commands reader with that reader's own release observed.
+        private static List<RecordedCommand> CommandRows(ExecutionFactsOffer facts, StorageRoot root,
+            ExecutionBinding binding)
+        {
+            SourceRead sources = facts.Read.ReadSources(root, binding, Cut(), CancellationToken.None);
+            Assert.True(sources.Status == RecordReadStatus.Read, "the record's source read answered "
+                + sources.Status);
+            var rows = new List<RecordedCommand>();
+            ICommandFactReader reader;
+            RecordReadStatus opened = facts.Read.OpenCommands(root, sources.Commands, out reader, Cut(),
+                CancellationToken.None);
+            Assert.True(opened == RecordReadStatus.Read, "the record's commands reader answered " + opened);
+            try
+            {
+                while (true)
+                {
+                    CommandPage page = reader.ReadNext(1, sources.Commands.End, Cut(), CancellationToken.None);
+                    if (page == null || page.Facts.IsDefault) break;
+                    for (int at = 0; at < page.Facts.Length; at++)
+                        if (page.Facts[at] != null) rows.Add(page.Facts[at]);
+                    if (page.Status != RecordReadStatus.Read) break;
+                }
+            }
+            finally
+            {
+                ReaderCloseAnswer released = reader.Close(Cut(), CancellationToken.None);
+                Assert.True(released.Status == ReaderCloseStatus.Retired,
+                    "this case's commands reader was not released: " + released.Status);
+            }
+            return rows;
+        }
+
+        private static HandoffFact[] HandoffsOf(ExecutionFactsOffer facts, StorageRoot root,
+            ExecutionBinding binding)
+        {
+            var found = new List<HandoffFact>();
+            foreach (RecordedCommand row in CommandRows(facts, root, binding))
+                if (row.Kind == CommandFactKind.Handoff && row.Handoff != null) found.Add(row.Handoff);
+            return found.ToArray();
+        }
+
+        private static PublicationFact[] PublicationsOf(ExecutionFactsOffer facts, StorageRoot root,
+            ExecutionBinding binding)
+        {
+            var found = new List<PublicationFact>();
+            foreach (RecordedCommand row in CommandRows(facts, root, binding))
+                if (row.Kind == CommandFactKind.Publication && row.Publication != null)
+                    found.Add(row.Publication);
+            return found.ToArray();
+        }
+
+        //◆ The first durable terminal this execution's own prefix latched, which is the one a handoff hands
+        //◆  over and the one a successor's gate compares its expectation against.
+        private static TerminalSnapshot TerminalOf(ExecutionFactsOffer facts, StorageRoot root,
+            ExecutionBinding binding)
+        {
+            foreach (RecordedCommand row in CommandRows(facts, root, binding))
+                if (row.Terminal != null) return row.Terminal;
+            throw new InvalidOperationException("this execution's prefix latched no terminal at all");
+        }
+
+        //◆ The origin's own writer-strict exclusion probe over this execution's current accepted extent, which
+        //◆  is how a real close and a real hold are observed rather than counted.
+        private static ReleaseRead Exclusion(TwoJobRoot prepared)
+        {
+            SourceRead sources = prepared.TargetRecord.Read.ReadSources(prepared.Root, prepared.Target, Cut(),
+                CancellationToken.None);
+            Assert.True(sources.Status == RecordReadStatus.Read, "the record's source read answered "
+                + sources.Status);
+            return prepared.TargetRecord.Read.ReadReleasedHandoff(prepared.Target, sources.Commands, Cut(),
+                CancellationToken.None);
+        }
+
+        //◆ The lawful state an owner leaves when it died AFTER its own finalization and BEFORE its first
+        //◆  publication row, built entirely through the public Record offers with no fault injection: it
+        //◆  activates, records a cause carrying its own terminal proposal so a terminal durably latches,
+        //◆  records ONE resource sample so a real Evidence stream and prefix exist, closes its recording,
+        //◆  finalizes over that exact prefix at the Owed completeness its sample earns, and departs.
+        //◇ A sample and NOT a window: a closed capture with no durable Job row is refused at the
+        //◇ post-finalization seal, so the sample keeps that separate Record shape out of this measurement
+        //◇ while still establishing the non-null Evidence prefix the publication arm needs.
+        private static ExecutionFactsOffer FinalizedWithoutPublication(StorageRoot root, ExecutionBinding binding,
+            List<IRecordControl> producers)
+        {
+            ExecutionFactsOffer producer = ExecutionFactsBox.Create(TimeProvider.System, MaximumRowBytes);
+            producers.Add(producer.Control);
+            RecordOpenAnswer opened = producer.Control.Open(binding, RecordOpenPurpose.Live, Cut(),
+                CancellationToken.None);
+            Assert.True(opened.Status == RecordOpenStatus.Opened, "the producer's open answered " + opened.Status);
+            Committed("activate", producer.Commands.Activate(Activation(binding), Cut(), CancellationToken.None));
+            var basis = new TerminalBasis(BasisKind.Lifecycle, Cause);
+            Committed("lifecycle", producer.Commands.RecordLifecycle(BoundaryCause(),
+                new TerminalProposal(TerminalOutcome.Failed, 1L, Observed(70000000L), basis), Cut(),
+                CancellationToken.None));
+            Committed("sample", producer.Capture.RecordSample(Sample(), Cut(), CancellationToken.None));
+            Committed("close recording", producer.Commands.CloseRecording(
+                new RecordingClosure("rc-crash-window", basis, Observed(80000000L)), Cut(),
+                CancellationToken.None));
+            SourceRead sources = producer.Read.ReadSources(root, binding, Cut(), CancellationToken.None);
+            Assert.True(sources.Status == RecordReadStatus.Read, "the producer's source read answered "
+                + sources.Status);
+            Assert.NotNull(sources.Evidence);
+            Committed("finalize", producer.Work.Finalize(new FinalizedFact("final-crash-window", basis,
+                sources.Evidence, EvidenceCompleteness.Owed, ObservedEffect.Unknown, Observed(90000000L)),
+                Cut(), CancellationToken.None));
+            RecordCloseAnswer closed = producer.Control.Close(Cut(), CancellationToken.None);
+            Assert.True(closed.CommandsClosed && closed.EvidenceClosed,
+                "the producer did not release both streams: " + closed.Fault);
+            return producer;
+        }
+
+        //◆ One resource sample of this execution's own series, with only the readings a sampler establishes and
+        //◆  the rest declared unavailable. It establishes a real Evidence stream; it closes no capture.
+        private static ResourceSample Sample()
+        {
+            return new ResourceSample("tick-crash-window-1",
+                new Measured<double>(Disposition.Unavailable, 0.0),
+                new Measured<TimeSpan>(Disposition.Unavailable, TimeSpan.Zero),
+                new Measured<TimeSpan>(Disposition.Unavailable, TimeSpan.Zero),
+                new Measured<long>(Disposition.Unavailable, 0L),
+                new Measured<long>(Disposition.Unavailable, 0L),
+                new Measured<long>(Disposition.Unavailable, 0L),
+                ImmutableArray<ProcessResources>.Empty, Observed(60000000L));
+        }
+
+        //◆ A passing case removes its own tree only once every owner confirmed its release; anything owed keeps
+        //◆  the tree and fails, so leftover native custody is never reported as clean.
+        private static void Removed(string owned, List<string> unconfirmed)
+        {
+            if (unconfirmed.Count == 0)
+            {
+                try { Directory.Delete(owned, true); }
+                catch (IOException failure) { unconfirmed.Add("owned root removal failed: " + failure.Message); }
+                catch (UnauthorizedAccessException failure)
+                { unconfirmed.Add("owned root removal failed: " + failure.Message); }
+            }
+            if (unconfirmed.Count > 0)
+                throw new InvalidOperationException("cleanup was not confirmed; owned inputs are retained at "
+                    + owned + ": " + string.Join("; ", unconfirmed));
         }
 
         //◆ The media surfaces this claim composes without starting any of their native work, and the two global
