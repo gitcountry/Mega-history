@@ -219,9 +219,7 @@ namespace Mega.Automation.RunnerIntegration
         //◆   Do:         Hand the refusal to the endpoint's row latch, then throw without dispatch.
         public string ExecuteAuthoredRow(string sourcePage, string sourceRow, string sourceGroup, string originalCommand, string originalFields)
         {
-            string stopped = Execution.EntryRowStopMessage;
-            if (stopped != null)
-                throw new ArgumentException(Execution.RejectEntryRow(stopped, SourceRowNumber(sourceRow, optional: true)));
+            ThrowIfEntryStopped(sourceRow);
             int? row;
             ImmutableArray<string> cells;
             string refusal = Row(sourceRow, originalCommand, originalFields, out row, out cells);
@@ -230,6 +228,13 @@ namespace Mega.Automation.RunnerIntegration
             ScriptRowAnswer answer = Execution.Execute(new ScriptRowRequest(row.Value, cells, sourceGroup, sourcePage, _budgets.Row), CancellationToken.None);
             if (answer.Status != ScriptRowStatus.Passed && answer.Status != ScriptRowStatus.Neutral) throw new ArgumentException(answer.Message);
             return answer.Message;
+        }
+
+        private void ThrowIfEntryStopped(string sourceRow = null)
+        {
+            string stopped = Execution.EntryRowStopMessage;
+            if (stopped != null)
+                throw new ArgumentException(Execution.RejectEntryRow(stopped, SourceRowNumber(sourceRow, optional: true)));
         }
 
         //◇ CiteReliedOnFact:
