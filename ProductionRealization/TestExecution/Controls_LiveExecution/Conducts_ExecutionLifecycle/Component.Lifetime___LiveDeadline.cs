@@ -1,4 +1,4 @@
-//◆ Own the deadline callback until admission closes and the actual callback joins.
+//◆ Scope:        Owns the original deadline callback through admission closure and actual join.
 //◆ Best-known arts: owner-driven shutdown; monotonic original cut; explicit callback custody.
 //◇ Minimal sufficiency: one owned deadline callback; no event bus or permanent scheduler.
 using System;
@@ -25,8 +25,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         internal LiveDeadline(TimeProvider time)
         { _time = time; }
 
-        //◆ The first arming fixes this execution's one original cut and its callback. A second arming is ignored,
-        //◆ so no later caller can restamp, extend, replace or disable the deadline.
+        //◆ Invariant:    The first arming fixes the original cut and callback. Further arming cannot restamp, extend,
+        //◆               replace or disable it.
         public void Arm(MonotonicCut executionCut, Action onLapse)
         {
             if (onLapse == null) return;
@@ -40,8 +40,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
         }
 
-        //◆ Request only: it disables further wakes without disposing the timer and without waiting for an
-        //◆ in-flight callback, so no stop request is postponed by record I/O or a blocked line attempt.
+        //◆ Duty:
+        //◆   Actor:      Deadline owner.
+        //◆   Do:         Stop further wakes without disposing the timer or waiting for an acting callback.
         public void RequestStop()
         {
             ITimer timer;
@@ -53,10 +54,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (timer != null) timer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         }
 
-        //◆ Dispose the owned timer exactly once, then join the callbacks this owner actually admitted: a disposed
-        //◆ timer alone never establishes that an in-flight lapse callback finished.
-        //◆ Retired requires that join; otherwise the answer is elapsed-first Expired, Cancelled or Owed, and this
-        //◆ owner keeps its remaining duty.
+        //◆ Duty:
+        //◆   Actor:      Deadline owner.
+        //◆   Do:         Dispose the timer once and join the callbacks actually admitted. Until joined, retain custody
+        //◆               and answer Expired, Cancelled or Owed in elapsed-first order.
         public RunRetireAnswer Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             ITimer timer;
@@ -72,9 +73,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 ? RunRetireStatus.Cancelled : RunRetireStatus.Owed);
         }
 
-        //◆ A wake is not the deadline: every wake rereads elapsed time against the one original cut and only an
-        //◆ actually lapsed cut calls the owner. An early wake rearms; a late wake lapses at its first read.
-        //◆ The owner is called at most once, so a delayed callback cannot elect a second deadline.
+        //◆ Duty:
+        //◆   Actor:      Deadline owner.
+        //◆   Do:         Read elapsed time against the original cut at every wake. Re-arm early wakes and invoke the
+        //◆               owner once on the first actual lapse.
         private void Wake(object state)
         {
             Action onLapse = null;
@@ -127,8 +129,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return MonotonicCut.ArmInterval(executionCut.Remaining(elapsed));
         }
 
-        //◇ Elapsed time is read before cancellation, and a withdrawal during the wait answers from the actual
-        //◇ join state rather than reporting a join that was never observed.
         private bool Joined(MonotonicCut cut, CancellationToken cancellation)
         {
             TimeSpan elapsed = _time.GetElapsedTime(cut.EntryTimestamp, _time.GetTimestamp());
