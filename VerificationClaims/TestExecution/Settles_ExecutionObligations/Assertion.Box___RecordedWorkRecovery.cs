@@ -278,6 +278,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Empty(ProgressOf(prepared.TargetRecord, prepared.Root, prepared.Target));
                 Assert.Empty(ArtifactsOf(prepared.TargetRecord, prepared.Root, prepared.Target));
                 Assert.Empty(AbsencesOf(prepared.TargetRecord, prepared.Root, prepared.Target));
+                //◆ Meaning:
+                //◆   From:       Busy on the origin's own file after this exact pass.
+                //◆   Warrants:   An unestablished completeness assessment alone keeps this course. This
+                //◆               pass folded its own ending, appended nothing and asked media for the
+                //◆               same retained tail as the releasing case, and still gave nothing back.
+                Assert.Equal(ReleaseReadStatus.Busy, Exclusion(prepared).Status);
 
                 Swept(prepared);
                 Assert.Equal(2, prepared.Media.Asked.Count);
@@ -423,7 +429,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         [Fact]
         public void Recovery_KeepsItsRetainedAttemptAcrossTheBoundaryAndAdmitsTheSiblingOnTheReopenedCourse_WhenThatAttemptsSessionEnds()
         {
-            TwoJobRoot prepared = Prepared();
+            //◆ Precondition: This case alone needs an established completeness assessment, because the
+            //◆               releasable materialization arm stands behind that gate. Its coverage is still
+            //◆               Owed, so this arrangement claims no finished materialization and no seal.
+            TwoJobRoot prepared = Prepared(new AssessedCompleteness());
             bool retired = false;
             try
             {
@@ -1133,7 +1142,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         //◇   Because:    The real folder cursor must put the independent execution on a later page.
         //◆ Invariant:    Keep the exclusion directory a sibling of the storage root so the dispatcher cannot enumerate
         //◆               its lock files as execution folders.
-        private static TwoJobRoot Prepared()
+        //◇ Reason:
+        //◇   Choice:     Let one case supply the completeness assessor and default the rest.
+        //◇   Because:    Only the case that must reach the materialization gate needs an established
+        //◇               assessment. Every other case here is a stronger control without one.
+        private static TwoJobRoot Prepared(IEvidenceCompleteness assessed = null)
         {
             string owned = Path.Combine(Path.GetTempPath(), "mi31-box", "sibling-" + Token());
             string rootPath = Path.Combine(owned, "origin");
@@ -1159,7 +1172,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                     facts.Read, facts.Outcome, CaptureBox.CreateWindowUnion(),
                     CaptureBox.CreateCleanup(new CaptureOptions(root, TimeProvider.System)), media,
                     new UnstartedVideoRetirement(), new UnstartedQualification(),
-                    new UnstartedQualificationRetirement(), new UnassessedCompleteness(),
+                    new UnstartedQualificationRetirement(), assessed ?? new UnassessedCompleteness(),
                     new OwnedSelf(), new NoHostReading());
                 Assert.NotNull(worker.Recovery);
                 Assert.NotNull(worker.Dispatch);

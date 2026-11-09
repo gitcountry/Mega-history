@@ -133,7 +133,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             ReconcileAnswer again = recovery.ReconcileExecution(
                 Request(Binding("exec-01", "activation-01")), CancellationToken.None);
             Assert.Equal(ReconcileStatus.Settled, again.Status);
-            Assert.Empty(offers.Created[0].Appends);
+            //◆ Invariant:    Pinning the whole sequence keeps this case's own guarantee that nothing of the
+            //◆               exact retry was appended a second time.
+            Assert.Equal(Ending(), offers.Created[0].Appends);
             Assert.Empty(offers.Created[0].Finalized);
             Assert.Empty(offers.Created[0].Publications);
             Assert.Empty(offers.Created[0].DefinedJobs);
@@ -158,7 +160,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 new ScriptedOutcomePolicy(), Assessed(), video, files);
             ExecutionBinding binding = Binding("exec-01", "activation-01");
             Reached(recovery, Request(binding));
-            Assert.Equal(new[] { "artifact:video/job-1.mp4", "progress:job-1/Completed" },
+            Assert.Equal(Ending("artifact:video/job-1.mp4", "progress:job-1/Completed"),
                 offers.Created[0].Appends);
             Assert.Empty(files.Removed);
 
@@ -170,7 +172,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Reached(Recovery(after, new RecoveryCustody(), afterRead, Union(), new ScriptedOutcomePolicy(),
                 Assessed(), new ScriptedVideo(), afterFiles), Request(binding));
             Assert.Equal(new[] { "frame-a" }, afterFiles.Removed);
-            Assert.Equal(new[] { "absence:frame-a" }, after.Created[0].Appends);
+            Assert.Equal(Ending("absence:frame-a"), after.Created[0].Appends);
         }
 
         [Fact]
@@ -193,7 +195,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Reached(recovery, Request(Binding("exec-01", "activation-01")));
 
             Assert.Equal(new[] { "frame-a" }, files.Removed);
-            Assert.Equal(new[] { "absence:frame-a" }, Assert.Single(offers.Created).Appends);
+            Assert.Equal(Ending("absence:frame-a"), Assert.Single(offers.Created).Appends);
             Assert.Equal(ReconcileStatus.Settled, recovery.Retire(Healthy(), CancellationToken.None).Status);
         }
 
@@ -419,7 +421,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.True(read.NamespaceReads > 0, "the namespace must be established by its own public read");
             Assert.Equal(new[] { "videos/job-1.mp4", "stills/still-1.jpg" }, files.Verified);
             Assert.Empty(files.Staged);
-            Assert.Equal(new[] { "publication:Configured/Verified" }, offers.Created[0].Appends);
+            Assert.Equal(Handed("publication:Configured/Verified"), offers.Created[0].Appends);
             Assert.Single(files.RemovedStages);
         }
 
@@ -503,7 +505,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(new[] { "videos/job-1.mp4", "stills/still-1.jpg" }, files.Staged);
             Assert.Empty(video.Encodes);
             Assert.Equal(2, files.Published.Count);
-            Assert.Equal(new[] { "publication:Configured/Verified" }, offers.Created[0].Appends);
+            Assert.Equal(Handed("publication:Configured/Verified"), offers.Created[0].Appends);
             //◆ Invariant:    The rebuild in this case is one bounded step; the origin prefix pair is folded once, not
             //◆               on every configured probe.
             Assert.True(read.NamespaceReads <= 3,
@@ -531,7 +533,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Empty(files.Verified);
             Assert.Empty(files.Staged);
             Assert.Empty(files.Published);
-            Assert.Equal(new[] { "publication:Configured/Verified" }, offers.Created[0].Appends);
+            Assert.Equal(Handed("publication:Configured/Verified"), offers.Created[0].Appends);
         }
 
         [Fact]
@@ -599,7 +601,14 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(), Assessed(),
                 new ScriptedWorkFiles(), cleanup, encoder, qualifier);
             Reached(recovery, Request(Binding("exec-01", "activation-01")));
-            ScriptedCourse course = Assert.Single(offers.Created);
+            //◆ Meaning:
+            //◆   From:       Two courses, the first of them already closed.
+            //◆   Warrants:   This pass reached its releasable branch and gave its own course back, and the
+            //◆               media attempt it still holds crossed to a replacement constructed unopened.
+            //◆               The course retirement must close is that replacement, not the one taken here.
+            Assert.Equal(2, offers.Created.Count);
+            Assert.Equal(1, offers.Created[0].Closes);
+            ScriptedCourse course = offers.Created[1];
             course.ScriptClose(ScriptedCourse.StillHeld(RecordFault.Busy));
 
             ReconcileAnswer owed = recovery.Retire(Healthy(), CancellationToken.None);
@@ -1315,8 +1324,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(asked.AttemptId, Assert.Single(files.Scratches));
             Assert.Contains(asked.AttemptId, asked.ScratchLocator);
             Assert.Equal(new[] { "job-1/" + asked.AttemptId }, files.PublishedOutputs);
-            Assert.Equal(new[] { "artifact:videos/job-1-" + asked.AttemptId + ".mp4",
-                "progress:job-1/Completed" }, offers.Created[0].Appends);
+            Assert.Equal(Ending("artifact:videos/job-1-" + asked.AttemptId + ".mp4",
+                "progress:job-1/Completed"), offers.Created[0].Appends);
             QualifiedArtifact recorded = Assert.Single(offers.Created[0].Artifacts);
             Assert.Equal("sha-256-of-the-encoded-output", recorded.Content.Sha256);
             Assert.Equal(VideoRules.Mp4V1RuleId, recorded.QualificationRule);
@@ -1351,8 +1360,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Reached(recovery, Request(Binding("exec-01", "activation-01")));
             ProcessVideoRequest asked = Assert.Single(video.Encodes);
             Assert.Equal("job-1", asked.Job.JobId);
-            Assert.Equal(new[] { "artifact:videos/job-1-" + asked.AttemptId + ".mp4",
-                "progress:job-1/Completed" }, offers.Created[0].Appends);
+            Assert.Equal(Ending("artifact:videos/job-1-" + asked.AttemptId + ".mp4",
+                "progress:job-1/Completed"), offers.Created[0].Appends);
             MissingExtent selected = Assert.Single(asked.Losses);
             Assert.Equal("gap-clock-browserframes-missing", selected.From.ClockDomain);
             Assert.Equal(100L, selected.From.ReceiptTick);
@@ -1642,9 +1651,18 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(video.Encodes[0].AttemptId, video.Encodes[1].AttemptId);
             Assert.Equal(video.Encodes[0].ScratchLocator, video.Encodes[1].ScratchLocator);
             Assert.Single(files.Scratches);
+            //◆ Meaning:
+            //◆   From:       One course taken at the start and one replacement per releasing pass.
+            //◆   Warrants:   Each pass reached the same releasable branch and gave its own course back,
+            //◆               and the retained attempt crossed each boundary on a course constructed
+            //◆               unopened. The third course is that last replacement, still unopened.
+            //◆   Excludes:   A second course for one pass, and any reopening of a course already closed.
             Assert.Equal(1, offers.Created[0].Closes);
-            Assert.Equal(2, offers.Created.Count);
+            Assert.Equal(3, offers.Created.Count);
             Assert.Equal(1, offers.Created[1].Opens);
+            Assert.Equal(1, offers.Created[1].Closes);
+            Assert.Equal(0, offers.Created[2].Opens);
+            Assert.Empty(offers.Created[2].Appends);
             //◇ Reason:
             //◇   Choice:     Expect the ending pair on both courses.
             //◇   Because:    This home's record read is a static script, so the second tenure folds nothing the
@@ -1692,8 +1710,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 + owed.Status + " with \"" + owed.Reason + "\"");
             Assert.Equal("job-1", video.Encodes[0].Job.JobId);
             Assert.Equal("job-2", video.Encodes[1].Job.JobId);
-            Assert.Equal(new[] { "artifact:videos/job-2-" + video.Encodes[1].AttemptId + ".mp4",
-                "progress:job-2/Completed" }, offers.Created[0].Appends);
+            Assert.Equal(Ending("artifact:videos/job-2-" + video.Encodes[1].AttemptId + ".mp4",
+                "progress:job-2/Completed"), offers.Created[0].Appends);
             JobProgress completed = Assert.Single(offers.Created[0].Progress);
             Assert.Equal("job-2", completed.JobId);
             Assert.Equal(JobStanding.Completed, completed.Standing);
@@ -1733,7 +1751,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 + " attempt slot: " + video.Encodes.Count + " encode(s), the pass answered " + kept.Status
                 + " with \"" + kept.Reason + "\"");
             Assert.Equal("job-1", video.Encodes[0].Job.JobId);
-            Assert.Empty(offers.Created[0].Appends);
+            //◆ Invariant:    The ending is all that was appended: no media row of the held job and none of
+            //◆               the waiting sibling.
+            Assert.Equal(Ending(), offers.Created[0].Appends);
             Assert.Empty(offers.Created[0].Progress);
             Assert.Empty(offers.Created[0].Artifacts);
         }
@@ -1755,7 +1775,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 .ReconcileExecution(Request(Binding("exec-01", "activation-01")), CancellationToken.None);
             Assert.Empty(video.Encodes);
             Assert.Empty(files.Scratches);
-            Assert.Empty(offers.Created[0].Appends);
+            //◆ Invariant:    The ending needs the durable terminal alone, so it stands even where this
+            //◆               worker could name no attempt. Nothing of the media arm was appended.
+            Assert.Equal(Ending(), offers.Created[0].Appends);
             Assert.Contains("process identity is not established", owed.Reason);
         }
 
@@ -1778,7 +1800,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                     new ScriptedOutcomePolicy(), Assessed(), video, files)
                 .ReconcileExecution(Request(Binding("exec-01", "activation-01")), CancellationToken.None);
             Assert.Single(video.Verifications);
-            Assert.Empty(offers.Created[0].Appends);
+            //◆ Invariant:    No artifact and no completion row joins the ending on a disproved binding.
+            Assert.Equal(Ending(), offers.Created[0].Appends);
             Assert.Empty(offers.Created[0].Progress);
             Assert.Empty(files.Removed);
             Assert.Contains("do not match the length and digest", owed.Reason);
@@ -1948,7 +1971,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assessed(), video, files), Request(Binding("exec-01", "activation-01")));
             Assert.Single(video.Verifications);
             Assert.Equal(new[] { "frame-a", "frame-b" }, files.Removed);
-            Assert.Equal(new[] { "absence:frame-a", "absence:frame-b" }, confirmed.Created[0].Appends);
+            Assert.Equal(Ending("absence:frame-a", "absence:frame-b"), confirmed.Created[0].Appends);
 
             var unknown = new RecordCourseOffers();
             var unknownRead = new ScriptedRecordRead();
@@ -1976,7 +1999,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 .ReconcileExecution(Request(Binding("exec-01", "activation-01")), CancellationToken.None);
             Assert.Equal(ReconcileStatus.Pending, answer.Status);
             Assert.Empty(files.Removed);
-            Assert.Empty(offers.Created[0].Appends);
+            //◆ Invariant:    An unknown job set withholds every reclamation and finalization row, and the
+            //◆               ending is still the one thing this pass appended.
+            Assert.Equal(Ending(), offers.Created[0].Appends);
         }
 
         [Fact]
@@ -3120,6 +3145,32 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         private static ImmutableArray<RecordedCommand> CommandRows(params RecordedCommand[] rows)
         {
             return ImmutableArray.Create(rows);
+        }
+
+        //◇ Reason:
+        //◇   Choice:     Name the approved ending once and prepend it to each expected sequence.
+        //◇   Because:    Every Settling prefix latches a terminal and carries no closure or handoff, so
+        //◇               that pair is the first thing such a pass appends, before any arm that defers.
+        //◇               Spelling the two rows out at each site would bury the rows a case is about.
+        private static string[] Ending(params string[] then)
+        {
+            var rows = new string[then.Length + 2];
+            rows[0] = "recording-closed:recovered-recording-closed-exec-01";
+            rows[1] = "handoff:recovered-handoff-exec-01";
+            for (int i = 0; i < then.Length; i++) rows[i + 2] = then[i];
+            return rows;
+        }
+
+        //◆ Meaning:
+        //◆   From:       A prefix that already holds this writer's own accepted closure.
+        //◆   Warrants:   Only the handoff is authored. The closure arm proves the exact row under its own
+        //◆               key and reuses it verbatim rather than appending a second one.
+        private static string[] Handed(params string[] then)
+        {
+            var rows = new string[then.Length + 1];
+            rows[0] = "handoff:recovered-handoff-exec-01";
+            for (int i = 0; i < then.Length; i++) rows[i + 1] = then[i];
+            return rows;
         }
 
         //◆ Scope:        Arrange an accepted execution prefix ready to settle, with its promised frames and its own
