@@ -221,8 +221,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
 
         //◇ Reason:
         //◇   Choice:     Retry with a fresh cut after the advance on the same continuation.
-        //◇   Because:    The second healthy traversal establishes that the expired pass left its continuation
-        //◇               unadvanced. The exact received cut is asserted for every reached name.
+        //◇   Because:    Each reached name receives its pass's entry timestamp. The driven beta lapse and fresh
+        //◇               pass exercise the two boundaries over the same page and input cursor.
         [Fact]
         public void RunDispatch_StopsAtAGenuinelyLapsedCut_AndAFreshCutOverTheSamePageThenProgresses()
         {
