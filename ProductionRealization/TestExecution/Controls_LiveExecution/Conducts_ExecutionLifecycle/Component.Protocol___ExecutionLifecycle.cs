@@ -388,10 +388,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //◆   Do:         Join owners without ending an acknowledged unreleased execution. Leave its original deadline
         //◆               and progress activity to drive the ending. A retained unacknowledged proposal has admitted no
         //◆               authored work, so close unused resources and leave any durable activation to the later writer.
-        //◆ Meaning:
-        //◆   From:       Channel loss or retirement request.
-        //◆   Warrants:   A boundary observation or a join request, respectively.
-        //◆   Excludes:   An End, a runner death or a durable handoff invented by retirement.
+            //◆ Meaning:
+            //◆   From:       Channel loss.
+            //◆   Warrants:   A boundary observation.
+            //◆   Excludes:   An End or established runner death.
+            //◆ Meaning:
+            //◆   From:       A retirement request.
+            //◆   Warrants:   A request to join the execution's owners.
+            //◆   Excludes:   An End, runner death or durable handoff established by that request.
             if (_state.IsActivationAcknowledged() && _state.ReadPhase() != LifecyclePhase.Released)
                 return Unfinished(cut, cancellation);
             bool owed = false;
@@ -558,8 +562,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         internal FactWriteStatus SettlePendingCommandWrite(MonotonicCut cut, CancellationToken cancellation)
         {
             //◆ Meaning:
-            //◆   From:       Pending settlement Committed with no occupied slot, or Uncertain with another holder.
-            //◆   Warrants:   No outstanding write, or no established result from this caller, respectively.
+            //◆   From:       Committed with no occupied slot.
+            //◆   Warrants:   No write remains outstanding.
+            //◆ Meaning:
+            //◆   From:       Uncertain with another holder.
+            //◆   Warrants:   This caller established no write outcome.
             if (_state.ReadPendingCommit() == null) return FactWriteStatus.Committed;
             if (!_state.TryBeginCommit()) return FactWriteStatus.Uncertain;
             try
@@ -1831,8 +1838,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         }
 
         //◆ Meaning:
-        //◆   From:       Closed admission, nothing outstanding or an unestablished answer.
-        //◆   Warrants:   Requested, Observed or Unknown, respectively.
+        //◆   From:       ClosedBeforeAdmission.
+        //◆   Warrants:   Stop was requested.
+        //◆ Meaning:
+        //◆   From:       NothingOutstanding.
+        //◆   Warrants:   Stop was observed.
+        //◆ Meaning:
+        //◆   From:       An unestablished intervention answer.
+        //◆   Warrants:   Stop standing is Unknown.
         private static StopStanding StopStandingOf(BrowserInterveneAnswer intervened)
         {
             if (intervened == null) return StopStanding.Unknown;
