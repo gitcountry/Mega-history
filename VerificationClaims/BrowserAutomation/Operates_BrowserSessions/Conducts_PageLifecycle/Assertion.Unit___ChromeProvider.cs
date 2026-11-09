@@ -2138,7 +2138,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //◇   Choice:     Wait on the observed callback count.
         //◇   Because:    The SDK delivers asynchronously; an empty read does not establish no event.
         [Fact]
-        public void ChromeProvider_RetainsIdleAndCrossingConsoleAsSessionObservations_ReadableOnceAndAfterRetirement()
+        public void ChromeProvider_RetainsDistinctSameTextConsoleEventsUntilAcknowledgedAndAcrossRetirement()
         {
             using (var launcher = new JobLaunchedChrome())
             {
