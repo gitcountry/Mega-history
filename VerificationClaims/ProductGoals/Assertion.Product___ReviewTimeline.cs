@@ -43,7 +43,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(0, overview.Launch.ExitCode);
                 Assert.Contains("failureItemsCount: 1", overview.Output);
                 Assert.Contains("failure: command-failed", overview.Output);
-                Assert.Contains("ContinuedFailure: no video owed by policy", overview.Output);
+                Assert.Contains("Ordinary command class ContinuedFailure: no video owed by policy", overview.Output);
 
                 CommandRun json = command.Run(environment, 30000,
                     "--mega-review", "overview", "--execution", seed.Binding.ExecutionId,
