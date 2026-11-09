@@ -136,8 +136,18 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 {
                     SettlementAnswer settled = ReadPredecessorSettlement(predecessor, request.Cut, cancellation);
                     if (settled == null || settled.Status != SettlementStatus.Settled)
+                    {
+                        //◆ Invariant:    No handover is recorded, so a later refused successor hands the same
+                        //◆               owed work over again, and no worker launch is claimed here at all.
+                        //◇ Reason:
+                        //◇   Choice:     Pass no idle bound for the predecessor.
+                        //◇   Because:    Its frozen policy is not this activation's to read, and an existing
+                        //◇               shared worker keeps the bound it was launched with.
+                        if (Departed(predecessor, settled))
+                            KickOwedWorkQuietly(predecessor.Execution, null);
                         return new RunActivationAnswer(UnsettledStatus(settled), null, null,
                             RefusalExplanation.None);
+                    }
                 }
 
                 ClockReading reading = ReadClockQuietly();
@@ -1512,7 +1522,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                     //◆   From:       A kick of finite durable handoff.
                     //◆   Warrants:   An attempt to dispatch, with Busy admitting nothing.
                     //◆   Excludes:   Settlement of the handed-off work or a wait for it before release.
-                    KickOwedWorkQuietly(activation);
+                    KickOwedWorkQuietly(activation.Binding, FrozenWorkerIdleBound(activation));
                     RecordCloseAnswer closed = CloseRecordQuietly(cut, cancellation);
                     recordCloseOwed = closed == null || !closed.CommandsClosed || !closed.EvidenceClosed;
                 }
@@ -1793,6 +1803,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (settled == null) return RunActivationStatus.PredecessorUnsettled;
             if (settled.Status == SettlementStatus.Expired) return RunActivationStatus.Expired;
             if (settled.Status == SettlementStatus.Cancelled) return RunActivationStatus.Cancelled;
+            if (settled.Status == SettlementStatus.Owed && !settled.Blockers.IsDefault
+                && settled.Blockers.Length == 1
+                && settled.Blockers[0] == SettlementBlocker.OriginWriterBusy)
+                return RunActivationStatus.PredecessorWriterBusy;
             return RunActivationStatus.PredecessorUnsettled;
         }
 
@@ -1908,6 +1922,19 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         {
             try { return _observation.ReadClock(); }
             catch (Exception) { return null; }
+        }
+
+        //◆ Invariant:    Only the presence of a reported terminal identity is read here, never its
+        //◆               durability or verification. The recovery owner validates the durable terminal
+        //◆               before it authors anything.
+        private static bool Departed(RunnerPredecessor predecessor, SettlementAnswer settled)
+        {
+            return settled != null && settled.Status == SettlementStatus.Owed
+                && !settled.Blockers.IsDefault && settled.Blockers.Length == 1
+                && settled.Blockers[0] == SettlementBlocker.HandoffNotBound
+                && !string.IsNullOrEmpty(predecessor.ReportedTerminalIdentity)
+                && predecessor.Execution != null && predecessor.Execution.Root != null
+                && !string.IsNullOrEmpty(predecessor.Execution.ExecutionId);
         }
 
         private SettlementAnswer ReadPredecessorSettlement(RunnerPredecessor predecessor, MonotonicCut cut,
@@ -2126,9 +2153,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
         }
 
-        private void KickOwedWorkQuietly(ActivationSnapshot activation)
+        private void KickOwedWorkQuietly(ExecutionBinding binding, TimeSpan? workerIdleBound)
         {
-            try { _kick.Kick(new KickRequest(activation.Binding, FrozenWorkerIdleBound(activation))); }
+            try { _kick.Kick(new KickRequest(binding, workerIdleBound)); }
             catch (Exception error) { RememberFault(CategoryOf(error), LifecycleFaultStep.Kick); }
         }
 

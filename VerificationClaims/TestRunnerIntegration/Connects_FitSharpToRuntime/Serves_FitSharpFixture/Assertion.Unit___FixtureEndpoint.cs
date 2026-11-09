@@ -55,7 +55,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
 
         private sealed class Case
         {
-            internal readonly FakeTimeProvider Clock = new FakeTimeProvider(new DateTimeOffset(2026, 10, 26, 12, 0, 0, TimeSpan.Zero));
+            internal readonly FakeTimeProvider Clock;
             internal readonly ScriptedChannel Channel = new ScriptedChannel();
             internal readonly ScriptedLaunch Launch = new ScriptedLaunch();
             internal readonly RecordingCodec Codec = new RecordingCodec();
@@ -63,11 +63,18 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             internal readonly NextTestGate Gate;
             internal readonly FixtureEndpoint Subject;
 
-            internal Case(NextTestGate gate = null)
+            //◇ Reason:
+            //◇   Choice:     A supplied arming clock composes the subject through the production factory.
+            //◇   Because:    That factory builds the shipping retry pause on that clock, so a case can drive the
+            //◇               real wait. Every other case keeps the counted substitute.
+            internal Case(NextTestGate gate = null, TimerSignallingClock paced = null)
             {
+                Clock = paced ?? new FakeTimeProvider(new DateTimeOffset(2026, 10, 26, 12, 0, 0, TimeSpan.Zero));
                 Gate = gate ?? (NextTestGate)FixtureFactory.CreateGate();
                 Launch.StartAnswer = new RuntimeLaunchAnswer(RuntimeLaunchStatus.Started, Host, Runner, new ChannelBinding(Bootstrap, Host));
-                Subject = new FixtureEndpoint(Channel, Launch, Codec, Gate, Pause, Clock);
+                Subject = paced == null
+                    ? new FixtureEndpoint(Channel, Launch, Codec, Gate, Pause, Clock)
+                    : (FixtureEndpoint)FixtureFactory.CreateFixture(Channel, Launch, Codec, Gate, Clock);
             }
 
             internal StartRuntimeAnswer Start()
@@ -137,6 +144,129 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         private static ScriptRowRequest Row(params string[] cells)
         {
             return new ScriptRowRequest(4, ImmutableArray.Create(cells), "g", "p", Budget);
+        }
+
+        //◇ Reason:
+        //◇   Choice:     Hold the predecessor's origin writer, then release it inside the activation's own cut,
+        //◇               keep it held to expiry, withdraw during one exchange, and answer with a bound shape.
+        //◇   Because:    Each arm fixes one duty the status alone does not: the re-ask is paced on the original
+        //◇               cut and admits exactly one activation, an expiry keeps the runner's one-shot words, a
+        //◇               withdrawal sends nothing further, and a reply carrying a binding, a policy or a
+        //◇               refusal is refused rather than waited on.
+        //◇   Choice:     Drive the two paced arms by advancing the arming clock from this thread.
+        //◇   Because:    The asking thread is inside the shipping pause's own clock wait, and no wall-clock
+        //◇               wait decides the case.
+        [Fact]
+        public void Activate_PacesAndReAsksAHeldPredecessorWriterOnItsOwnCut_AdmittingOneActivationOnlyOnAnActualRelease()
+        {
+            var e2 = new ExecutionBinding(new StorageRoot("root"), "e2", "a2");
+            var released = (NextTestGate)FixtureFactory.CreateGate();
+            new Case(released).Activated();
+            var paced = new TimerSignallingClock();
+            var admitted = new Case(released, paced);
+            admitted.Start();
+            admitted.Answer(WriterBusy());
+            admitted.Answer(WriterBusy());
+            admitted.Answer(new RunActivationAnswer(RunActivationStatus.Activated, e2, null, RefusalExplanation.None));
+            ScriptActivateAnswer answer = null;
+            var asking = new Thread(() => answer = admitted.Activate("inv-2"));
+            asking.Start();
+            Assert.True(paced.TimerCreated.Wait(TimeSpan.FromSeconds(20)));
+            Assert.Equal(1, admitted.Channel.Sent.Count);
+            paced.TimerCreated.Reset();
+            paced.Advance(TimeSpan.FromMilliseconds(100));
+            Assert.True(paced.TimerCreated.Wait(TimeSpan.FromSeconds(20)));
+            Assert.Equal(2, admitted.Channel.Sent.Count);
+            paced.Advance(TimeSpan.FromMilliseconds(100));
+            Assert.True(asking.Join(TimeSpan.FromSeconds(20)));
+            Assert.Equal(ScriptActivateStatus.Activated, answer.Status);
+            Assert.Equal("e2", answer.ExecutionId);
+            Assert.Equal(3, admitted.Channel.Sent.Count);
+            Assert.All(admitted.Channel.Sent, frame => Assert.Equal(ChannelFrameKind.Activate, frame.Kind));
+            Assert.All(admitted.Channel.Sent, frame => Assert.Equal(admitted.Channel.Sent[0].Payload.ToArray(), frame.Payload.ToArray()));
+            Assert.Equal(3, admitted.Channel.Sent.Select(frame => frame.RequestId).Distinct().Count());
+            RunnerPredecessor held = admitted.Gate.Read();
+            Assert.Equal("inv-2", held.InvocationId);
+            Assert.Equal("e2", held.Execution.ExecutionId);
+            Assert.True(held.ActivationAcknowledged);
+            Assert.Null(held.ReportedTerminalIdentity);
+            ScriptActivateAnswer again = admitted.Activate("inv-2");
+            Assert.Equal(ScriptActivateStatus.Failed, again.Status);
+            Assert.Contains("already asked", again.Message);
+            Assert.Equal(3, admitted.Channel.Sent.Count);
+
+            var kept = (NextTestGate)FixtureFactory.CreateGate();
+            new Case(kept).Activated();
+            var slow = new TimerSignallingClock();
+            var waiting = new Case(kept, slow);
+            waiting.Start();
+            waiting.Answer(WriterBusy());
+            waiting.Answer(WriterBusy());
+            waiting.Answer(WriterBusy());
+            ScriptActivateAnswer expired = null;
+            var holding = new Thread(() => expired = waiting.Subject.Activate(new ScriptActivateRequest("inv-3",
+                new ExternalReferences("run", "test", "1"), null, null, TimeSpan.FromMilliseconds(250), Budget),
+                CancellationToken.None));
+            holding.Start();
+            for (int armed = 0; armed < 2; armed++)
+            {
+                Assert.True(slow.TimerCreated.Wait(TimeSpan.FromSeconds(20)));
+                slow.TimerCreated.Reset();
+                slow.Advance(TimeSpan.FromMilliseconds(100));
+            }
+            Assert.True(slow.TimerCreated.Wait(TimeSpan.FromSeconds(20)));
+            slow.Advance(TimeSpan.FromMilliseconds(50));
+            Assert.True(holding.Join(TimeSpan.FromSeconds(20)));
+            Assert.Equal(ScriptActivateStatus.PredecessorUnsettled, expired.Status);
+            Assert.Equal("the runner's earlier execution is not settled", expired.Message);
+            Assert.Null(expired.ExecutionId);
+            Assert.Equal(3, waiting.Channel.Sent.Where(frame => frame.Kind == ChannelFrameKind.Activate).Count());
+            Assert.Equal(0, waiting.Channel.PendingReplies);
+            RunnerPredecessor older = kept.Read();
+            Assert.Equal("inv-1", older.InvocationId);
+            Assert.Equal("e1", older.Execution.ExecutionId);
+            Assert.True(older.ActivationAcknowledged);
+
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                var leaving = new Case();
+                leaving.Start();
+                leaving.Channel.Queue(frame =>
+                {
+                    withdrawal.Cancel();
+                    return Reply(frame, leaving.Codec.EncodeActivationAnswer(WriterBusy()));
+                });
+                ScriptActivateAnswer cancelled = leaving.Subject.Activate(new ScriptActivateRequest("inv-4",
+                    new ExternalReferences("run", "test", "1"), null, null, Budget, Budget), withdrawal.Token);
+                Assert.Equal(ScriptActivateStatus.Cancelled, cancelled.Status);
+                Assert.Contains("withdrawn", cancelled.Message);
+                Assert.Equal(1, leaving.Channel.Sent.Where(frame => frame.Kind == ChannelFrameKind.Activate).Count());
+                Assert.Equal(1, leaving.Pause.Pauses);
+            }
+
+            foreach (RunActivationAnswer malformed in new[]
+                { new RunActivationAnswer(RunActivationStatus.PredecessorWriterBusy, e2, null, RefusalExplanation.None),
+                    new RunActivationAnswer(RunActivationStatus.PredecessorWriterBusy, null, FrozenPolicyKind.Resolved, RefusalExplanation.None),
+                    new RunActivationAnswer(RunActivationStatus.PredecessorWriterBusy, null, null, RefusalExplanation.Conflict) })
+            {
+                var shaped = (NextTestGate)FixtureFactory.CreateGate();
+                new Case(shaped).Activated();
+                var refusing = new Case(shaped);
+                refusing.Start();
+                refusing.Answer(malformed);
+                ScriptActivateAnswer failed = refusing.Activate("inv-5");
+                Assert.Equal(ScriptActivateStatus.Failed, failed.Status);
+                Assert.Contains("malformed", failed.Message);
+                Assert.Equal(0, refusing.Pause.Pauses);
+                RunnerPredecessor unchanged = shaped.Read();
+                Assert.Equal("inv-1", unchanged.InvocationId);
+                Assert.Equal("e1", unchanged.Execution.ExecutionId);
+            }
+        }
+
+        private static RunActivationAnswer WriterBusy()
+        {
+            return new RunActivationAnswer(RunActivationStatus.PredecessorWriterBusy, null, null, RefusalExplanation.None);
         }
 
         [Fact]

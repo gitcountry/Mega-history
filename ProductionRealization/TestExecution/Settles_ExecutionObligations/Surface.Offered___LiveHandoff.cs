@@ -22,6 +22,15 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         //◆               readable source holding no activation row.
         //◆   Excludes:   NotPresent is never a death and never a never-activated witness, and an absent source
         //◆               is no proof that no activation existed.
+        //◆ Invariant:    Exactly one named blocker travels with an unsettled answer.
+        //◆ Meaning:
+        //◆   From:       OriginWriterBusy, the only blocker of an unsettled answer a caller may read again.
+        //◆   Warrants:   some writer holds the exact origin now, after that host was observed gone, so a
+        //◆               caller that reads again reads only on it and within its own existing cut.
+        //◆   Excludes:   a handoff, a release or a promise of one. HandoffNotBound, TerminalNotDurable,
+        //◆               TerminalMismatch and OriginalHostMayStillWrite answer this execution's durable facts
+        //◆               or an unestablished observation, and neither they nor an absent or Unavailable
+        //◆               answer is read again here.
         //◆ Scope:
         //◆   Owns:       original live source release and handoff only.
         //◆   Excludes:   foreground cleanup, terminal delivery, evidence completeness, background completion and
