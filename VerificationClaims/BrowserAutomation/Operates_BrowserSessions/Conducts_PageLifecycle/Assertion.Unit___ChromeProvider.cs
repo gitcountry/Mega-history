@@ -2554,7 +2554,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             string foreign = null;
             try
             {
-                foreign = ForeignChannel(announced: true);
+                ForeignChannel(announced: true, channel: out foreign);
                 string priorOptions = Environment.GetEnvironmentVariable(NodeOptionsVariable);
                 string priorWitness = Environment.GetEnvironmentVariable(WitnessVariable);
                 using (var launcher = new JobLaunchedChrome())
@@ -2690,7 +2690,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             string foreign = null;
             try
             {
-                foreign = ForeignChannel(announced: false);
+                ForeignChannel(announced: false, channel: out foreign);
                 string priorOptions = Environment.GetEnvironmentVariable(NodeOptionsVariable);
                 string priorWitness = Environment.GetEnvironmentVariable(WitnessVariable);
                 using (var withdrawn = new CancellationTokenSource())
@@ -2757,19 +2757,27 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
 
         //◆ Scope:
-        //◆   Covers:     The shipping retirement order over one attached real page that already received and
-        //◆               acknowledged a console event: the zero-cut provider stop, retirement's own zero-cut page
-        //◆               fan-out, owned-process retirement, then the real-cut provider pass.
-        //◆   Excludes:   Evidence policy, Record folding and any published row. A genuine browser loss keeps its own
-        //◆               cases; this one establishes nothing about loss attribution.
-        //◆ Invariant:    This case is owed until the owner establishes a positive own-close join inside the retirement
-        //◆               cut. An Interrupted answer here is the defect under proof, never an accepted standing.
+        //◆   Covers:     One attached real page that already received and acknowledged a console event, hand-driven
+        //◆               through each exact retirement order: the old forced order that tore the connection down
+        //◆               before any join, and the joined order this owner now composes. Both end with the real
+        //◆               owned-process stop and the scoped provider passes, and both require owned cleanup.
+        //◆   Excludes:   Evidence policy, Record folding, any published row, and the caller choreography itself,
+        //◆               which this case hand-drives rather than observes. A genuine browser loss keeps its own
+        //◆               cases; neither arm establishes anything about loss attribution.
+        //◆ Invariant:    The forced arm's Interrupted standing is the defect this seam replaces, kept as its own
+        //◆               control. Its page standing is reported, not asserted, because the exact faulted close the
+        //◆               banked receipt observed is one native observation rather than a law.
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Receive and acknowledge one real console event before the retirement order runs.
+        //◇   Choice:     Receive and acknowledge one real console event before either order runs.
         //◇   Because:    A quiet session can reach the same aggregate through the separate unattached-prefix question,
         //◇               so only an already observed collection discriminates the close join itself.
         [Fact]
-        public void ChromeProvider_KeepsItsObservedSessionDiagnostics_WhenOnlyTheRetirementOrderClosesTheAttachedPage()
+        public void ChromeProvider_InterruptsItsSessionDiagnostics_WhenTheOldForcedOrderToreDownBeforeAnyJoin() { RetirementOrder(false); }
+
+        [Fact]
+        public void ChromeProvider_KeepsItsObservedSessionDiagnostics_WhenTheJoinedOrderClosesItsPageBeforeTheProcessesStop() { RetirementOrder(true); }
+
+        private void RetirementOrder(bool joined)
         {
             Exception failure = null;
             using (var launcher = new JobLaunchedChrome())
@@ -2795,13 +2803,23 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     Assert.Equal(DiagnosticsCollection.Observed, drained.Collection);
                     Assert.Equal(0L, drained.Dropped);
 
-                    //◆ Invariant:    No authored EndSession or page close runs here. These are retirement's own
-                    //◆               requests in its own order, and both zero-cut answers must be positively reached
-                    //◆               rather than satisfied early.
-                    ProviderCloseOutcome stop = provider.Retire(null, null, Cut(TimeSpan.Zero), CancellationToken.None);
-                    Assert.NotEqual(ProviderStatus.Done, stop.Status);
-                    page.Unsubscribe(Cut(TimeSpan.Zero), CancellationToken.None);
-                    Assert.NotEqual(ProviderStatus.Done, page.Close(Cut(TimeSpan.Zero), CancellationToken.None).Status);
+                    //◆ Invariant:    No authored EndSession runs in either arm, and the joined arm authors no page
+                    //◆               close either. These are retirement's own requests, hand-driven in the exact
+                    //◆               order under test, and each zero-cut answer must be positively reached.
+                    if (joined)
+                    {
+                        ProviderCloseOutcome requested = provider.CloseOwnPages(Cut(TimeSpan.Zero), CancellationToken.None);
+                        _output.WriteLine("early close request answered " + requested.Status.ToString());
+                        ProviderCloseOutcome stage = provider.JoinOwnPagesThenDetach(Cut(Budget), CancellationToken.None);
+                        Assert.Equal(ProviderStatus.Done, stage.Status);
+                    }
+                    else
+                    {
+                        ProviderCloseOutcome stop = provider.Retire(null, null, Cut(TimeSpan.Zero), CancellationToken.None);
+                        Assert.NotEqual(ProviderStatus.Done, stop.Status);
+                        page.Unsubscribe(Cut(TimeSpan.Zero), CancellationToken.None);
+                        Assert.NotEqual(ProviderStatus.Done, page.Close(Cut(TimeSpan.Zero), CancellationToken.None).Status);
+                    }
 
                     RetireOwnedResult settled = launcher.Retire(new RetireOwnedRequest(Scope, Cut(Budget)), CancellationToken.None);
                     Assert.Equal(RetireOwnedStatus.Retired, settled.Status);
@@ -2819,21 +2837,28 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                         if (passes < RetirePasses) Thread.Sleep(RetirePauseMilliseconds);
                     }
                     string standing = provider.ReadRetirementDiagnosis();
-                    _output.WriteLine("retirement-order close converged to " + retired.Status.ToString()
+                    _output.WriteLine((joined ? "joined" : "forced") + " order converged to " + retired.Status.ToString()
                         + " after " + passes.ToString(CultureInfo.InvariantCulture) + " passes; pages " + Field(standing, "pages"));
                     Assert.Equal(ProviderStatus.Done, retired.Status);
                     Assert.Equal(0, retired.CallbacksStillRunning);
+                    if (joined)
+                    {
+                        Assert.Contains("close=RanToCompletion", Field(standing, "pages"));
+                        Assert.Contains("contextClosed=true", Field(standing, "pages"));
+                    }
 
                     SessionDiagnosticsReading afterRetirement = provider.ReadSessionDiagnostics(acknowledged);
-                    _output.WriteLine("session diagnostics after the retirement order: collection " + afterRetirement.Collection.ToString()
+                    _output.WriteLine("session diagnostics after the " + (joined ? "joined" : "forced") + " order: collection "
+                        + afterRetirement.Collection.ToString()
                         + "; received " + afterRetirement.Received.ToString(CultureInfo.InvariantCulture)
                         + "; dropped " + afterRetirement.Dropped.ToString(CultureInfo.InvariantCulture)
                         + "; acting " + afterRetirement.CallbacksActing.ToString(CultureInfo.InvariantCulture));
                     Assert.True(afterRetirement.Retired);
                     Assert.Empty(afterRetirement.Events);
                     Assert.Equal(0L, afterRetirement.Dropped);
+                    Assert.Equal(0, afterRetirement.CallbacksActing);
                     Assert.True(afterRetirement.Received >= 1, "the acknowledged console event was not folded into the retired totals");
-                    Assert.Equal(DiagnosticsCollection.Observed, afterRetirement.Collection);
+                    Assert.Equal(joined ? DiagnosticsCollection.Observed : DiagnosticsCollection.Interrupted, afterRetirement.Collection);
                 }
                 catch (Exception primary) { failure = primary; }
                 finally
@@ -2860,19 +2885,20 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         private static readonly int OwnPid = Process.GetCurrentProcess().Id;
 
+        //◆ Invariant:    Hand the caller this channel's path before the first write that can fail, so a refused
+        //◆               creation or announcement still leaves the case holding what it must remove.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Create one channel of the same shape that this process did not stage.
         //◇   Because:    The latch must select by actual ownership rather than by shape or arrival order, and no case
         //◇               may remove a channel another owner is still using.
-        private static string ForeignChannel(bool announced)
+        private static void ForeignChannel(bool announced, out string channel)
         {
-            string channel = Path.Combine(Path.GetTempPath(), "mega-driver-witness-" + Guid.NewGuid().ToString("N"));
+            channel = Path.Combine(Path.GetTempPath(), "mega-driver-witness-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(channel);
             if (announced)
                 File.WriteAllText(Path.Combine(channel, "announce.json"),
                     "{\"pid\":" + OwnPid.ToString(CultureInfo.InvariantCulture)
                     + ",\"ppid\":0,\"execPath\":\"foreign\",\"secret\":\"foreign\"}");
-            return channel;
         }
 
         private static void RemoveForeignChannel(string channel)

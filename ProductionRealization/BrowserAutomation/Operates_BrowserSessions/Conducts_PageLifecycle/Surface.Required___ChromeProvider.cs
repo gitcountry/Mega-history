@@ -69,6 +69,21 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆               success, and the loss it implies stays visible to Retire's own accounting.
         ProviderCloseOutcome CloseOwnPages(MonotonicCut cut, CancellationToken cancellation);
 
+        //◆ Duty:
+        //◆   When:       Immediately before the owned-process stop, on that caller's own cut and token
+        //◆   Actor:      Provider
+        //◆   Do:         Join the own page closes exactly as CloseOwnPages does, then start the connection teardown,
+        //◆               in that order, within this one operation. Attempt the teardown start even when the join
+        //◆               throws. Make no quiet wait, relay, driver-handshake resume or evidence sealing here.
+        //◆ BoundInference:
+        //◆   From:       This answer
+        //◆   Warrants:   Exactly what CloseOwnPages warrants about the join. It says nothing about the teardown, which
+        //◆               is started and not awaited here, and nothing about any process having stopped.
+        //◆ Invariant:    The caller owes the owned-process request after this returns or throws, with its exact cut
+        //◆               and token, and must add no wait of its own. A genuinely stuck own close may consume that cut,
+        //◆               which moves observation of termination to a later pass rather than skipping the request.
+        ProviderCloseOutcome JoinOwnPagesThenDetach(MonotonicCut cut, CancellationToken cancellation);
+
         //◆ Invariant:    Read retained console/page-error events without blocking. The independent durable cursor,
         //◆               scope and coverage rules belong to IBrowserSessions.ReadSessionDiagnostics.
         SessionDiagnosticsReading ReadSessionDiagnostics(long afterSequence);
