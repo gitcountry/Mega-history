@@ -1556,6 +1556,48 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(video.Encodes[0].ScratchLocator, video.Encodes[2].ScratchLocator);
         }
 
+        //◆ An attempt whose own session ended but whose scratch removal was NOT confirmed still holds this
+        //◆  course's one attempt slot: a file may still stand under that attempt's own locator, so the next job
+        //◆  of this SAME execution is not started beside it on this pass and nothing is appended for either.
+        //◇ R6 as a witnessed limit rather than a promise in prose: this is the shape the real producer answers
+        //◇ where Disposed downgrades an unconfirmed removal of that attempt's own scratch to Unknown, and it is
+        //◇ the one reachable same-execution sibling stall.
+        //◇ The released reason is the Fact above, on this same arrangement with only this one answer changed,
+        //◇ so the pair discriminates the single reason that gives the slot back from the ones that keep it.
+        [Fact]
+        public void ReconcileExecution_KeepsTheAttemptSlotAndTheSiblingWaits_WhenItsScratchRemovalIsUnconfirmed()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var video = new ScriptedVideo();
+            var files = new ScriptedWorkFiles();
+            var union = new ScriptedWindowUnion();
+            union.ScriptJobs(Jobs("job-1", "job-2"));
+            //◆ The shape the real producer answers where it ended its own native session but could not establish
+            //◆  that its scratch is gone: Pending, no verified output, no irrecoverable cause, and an UNCONFIRMED
+            //◆  removal, which is exactly why its reason is Unknown here instead of the ended one.
+            video.ScriptEncodeFor("job-1", new VideoProcessingAnswer(VideoProcessingStatus.Pending, null,
+                VideoPendingReason.Unknown, null, CleanupOutcome.RemovalUnconfirmed));
+            video.ScriptEncode(ScriptedVideo.Verified("C:\\data\\exec-01\\.video-scratch\\job-2-a.mp4",
+                new ContentBinding(2048, "sha-256-of-the-sibling-output")));
+            Settling(read);
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, union,
+                new ScriptedOutcomePolicy(), Assessed(), video, files);
+            ExecutionBinding binding = Binding("exec-01", "activation-01");
+            ReconcileAnswer kept = recovery.ReconcileExecution(Request(binding), CancellationToken.None);
+
+            //◆ Only the job whose attempt holds the slot reached the media surface. Its sibling, scripted to
+            //◆  encode and publish successfully, was never asked at all on this pass.
+            Assert.True(video.Encodes.Count == 1, "the unconfirmed scratch removal did not keep this course's"
+                + " attempt slot: " + video.Encodes.Count + " encode(s), the pass answered " + kept.Status
+                + " with \"" + kept.Reason + "\"");
+            Assert.Equal("job-1", video.Encodes[0].Job.JobId);
+            //◆ Nothing was appended for either job: no completion, no artifact and no absence.
+            Assert.Empty(offers.Created[0].Appends);
+            Assert.Empty(offers.Created[0].Progress);
+            Assert.Empty(offers.Created[0].Artifacts);
+        }
+
         //◆ Without this worker's own established process identity no attempt is named or started: no identity is
         //◆  guessed, matched by name, or inherited from the dead owner whose job this record holds.
         [Fact]
