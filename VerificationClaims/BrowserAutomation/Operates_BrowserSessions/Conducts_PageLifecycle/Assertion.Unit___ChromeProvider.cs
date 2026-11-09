@@ -2277,13 +2277,26 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         private static int AnnouncedPid(string channel)
         {
             string text = File.ReadAllText(Path.Combine(channel, "announce.json"));
-            const string key = "\"pid\":";
-            int at = text.IndexOf(key, StringComparison.Ordinal);
-            Assert.True(at >= 0, "the announcement carries no identifier: " + text);
-            int from = at + key.Length;
+            int pid = AnnouncedNumber(text, "pid");
+            Assert.True(pid > 0, "the announcement carries no identifier: " + text);
+            return pid;
+        }
+
+        //◆ BoundInference:
+        //◆   From:       Announced number
+        //◆   Warrants:   The decimal value this document records for exactly this key, or -1 when it records none
+        //◆               readably. The value alone establishes no identity, parentage or liveness.
+        private static int AnnouncedNumber(string text, string key)
+        {
+            if (text == null) return -1;
+            string quoted = "\"" + key + "\":";
+            int at = text.IndexOf(quoted, StringComparison.Ordinal);
+            if (at < 0) return -1;
+            int from = at + quoted.Length;
             int to = from;
             while (to < text.Length && (char.IsDigit(text[to]) || text[to] == ' ')) to++;
-            return int.Parse(text.Substring(from, to - from).Trim(), CultureInfo.InvariantCulture);
+            int value;
+            return int.TryParse(text.Substring(from, to - from).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out value) ? value : -1;
         }
 
         //◇ JustifyNonobviousChoice:
@@ -2538,6 +2551,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         public void ChromeProvider_RestoresTheStagedAdmissionEnvironmentAtSubmission_AndStillIdentifiesItsRealDriver()
         {
             var clock = new WitnessChannelClock(TimeSpan.Zero, true, WitnessLatch.Announced);
+            string foreign = ForeignChannel(announced: true);
             string priorOptions = Environment.GetEnvironmentVariable(NodeOptionsVariable);
             string priorWitness = Environment.GetEnvironmentVariable(WitnessVariable);
             using (var launcher = new JobLaunchedChrome())
@@ -2566,6 +2580,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     string channel = clock.Channel;
                     Assert.NotNull(channel);
                     Assert.True(Directory.Exists(channel), "the submitted start kept no channel: " + channel);
+                    Assert.NotEqual(foreign, channel);
+                    Assert.True(Directory.Exists(foreign), "a channel this process never staged was removed: " + foreign);
                     using (Process node = Process.GetProcessById(AnnouncedPid(channel)))
                     {
                         Assert.NotEqual(IntPtr.Zero, node.Handle);
@@ -2581,6 +2597,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 finally
                 {
                     clock.Starter.Release();
+                    RemoveForeignChannel(foreign);
                     try
                     {
                         Assert.Equal(ProviderStatus.Done, opening.Result());
@@ -2666,6 +2683,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         public void ChromeProvider_SubmitsNoDriverAndDrainsItsStage_WhenItsTokenWasWithdrawnBeforeSubmission()
         {
             var clock = new WitnessChannelClock(TimeSpan.Zero, true, WitnessLatch.Staged);
+            string foreign = ForeignChannel(announced: false);
             string priorOptions = Environment.GetEnvironmentVariable(NodeOptionsVariable);
             string priorWitness = Environment.GetEnvironmentVariable(WitnessVariable);
             using (var withdrawn = new CancellationTokenSource())
@@ -2695,6 +2713,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     string staged = clock.Channel;
                     Assert.NotNull(staged);
                     Assert.True(Directory.Exists(staged), "the park left no staged channel: " + staged);
+                    Assert.NotEqual(foreign, staged);
+                    Assert.True(Directory.Exists(foreign), "a channel this process never staged was removed: " + foreign);
                     Assert.False(File.Exists(Path.Combine(staged, "announce.json")), "this start had already submitted its driver");
                     Assert.Equal("none", Field(staging, "startingDriver"));
                     Assert.Equal("none", Field(staging, "custody"));
@@ -2704,6 +2724,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 finally
                 {
                     clock.Starter.Release();
+                    RemoveForeignChannel(foreign);
                     try
                     {
                         Assert.Equal(ProviderStatus.Unknown, opening.Result());
@@ -2824,9 +2845,34 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(0, launcher.ActiveProcesses());
         }
 
-        //◆ Invariant:    Staged is this case's own new channel before any announcement, so the start has not yet
-        //◆               submitted its driver. Announced is that same channel once its driver has answered.
+        //◆ Invariant:    Staged is the channel this process's own start has staged and not yet submitted, read from
+        //◆               its own admission value. Announced is that same channel once its own driver announced this
+        //◆               process as its parent.
         private enum WitnessLatch { Staged, Announced }
+
+        private static readonly int OwnPid = Process.GetCurrentProcess().Id;
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Create one channel of the same shape that this process did not stage.
+        //◇   Because:    The latch must select by actual ownership rather than by shape or arrival order, and no case
+        //◇               may remove a channel another owner is still using.
+        private static string ForeignChannel(bool announced)
+        {
+            string channel = Path.Combine(Path.GetTempPath(), "mega-driver-witness-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(channel);
+            if (announced)
+                File.WriteAllText(Path.Combine(channel, "announce.json"),
+                    "{\"pid\":" + OwnPid.ToString(CultureInfo.InvariantCulture)
+                    + ",\"ppid\":0,\"execPath\":\"foreign\",\"secret\":\"foreign\"}");
+            return channel;
+        }
+
+        private static void RemoveForeignChannel(string channel)
+        {
+            try { if (channel != null && Directory.Exists(channel)) Directory.Delete(channel, true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
 
         //◆ Invariant:    Offset the real clock once on the first latched reading of this case’s own new channel. Later
         //◆               readings advance normally. SDK timers and the subject watch are unchanged.
@@ -2882,12 +2928,13 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             private void Latch()
             {
                 if (Volatile.Read(ref _latched) != 0) return;
-                bool answered = _at == WitnessLatch.Announced;
+                string admission = _at == WitnessLatch.Staged ? Environment.GetEnvironmentVariable(WitnessVariable) : null;
+                if (_at == WitnessLatch.Staged && string.IsNullOrEmpty(admission)) return;
                 string reached = null;
                 foreach (string channel in Channels())
                 {
                     if (Array.IndexOf(_baseline, channel) >= 0) continue;
-                    if (File.Exists(Path.Combine(channel, "announce.json")) != answered) continue;
+                    if (!Ours(channel, admission)) continue;
                     reached = channel;
                 }
                 if (reached == null) return;
@@ -2895,6 +2942,26 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Volatile.Write(ref _channel, reached);
                 Interlocked.Add(ref _offset, _offsetTicks);
                 if (_holdStarter) Starter.Enter(CancellationToken.None, false);
+            }
+
+            //◆ BoundInference:
+            //◆   From:       Channel ownership
+            //◆   Warrants:   Staged: this process's own current admission value names this exact channel, so its own
+            //◆               start has staged it and has not yet submitted. Announced: the announcement in it records
+            //◆               this process as the driver's parent, which the witness writes only after checking it.
+            //◆               A channel of matching shape owned by anyone else satisfies neither test.
+            //◆   LeavesOpen: Which start inside this process staged it, were two ever admitted at once.
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Read the admission value and the announcement that already exist.
+            //◇   Because:    Shape and arrival order cannot distinguish an unrelated channel, and no production hook,
+            //◇               document format or shared temporary root may be added to tell them apart.
+            private bool Ours(string channel, string admission)
+            {
+                if (_at == WitnessLatch.Staged) return admission.IndexOf(Path.GetFileName(channel), StringComparison.Ordinal) >= 0;
+                string announced;
+                try { announced = File.ReadAllText(Path.Combine(channel, "announce.json")); }
+                catch (Exception) { return false; }
+                return AnnouncedNumber(announced, "ppid") == OwnPid;
             }
 
             private static string[] Channels()
