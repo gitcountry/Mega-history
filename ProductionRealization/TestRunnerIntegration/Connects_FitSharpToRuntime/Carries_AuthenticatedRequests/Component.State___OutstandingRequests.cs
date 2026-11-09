@@ -102,7 +102,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         //◆               answer can find this exact admission. Name nothing for another ID, a closed channel or a
         //◆               frame that opened no admission.
         //◆ Precondition: Exactly one of invocationId and binding is supplied. Activate names its invocation before any
-        //◆               binding is published; the other reached calls name their decoded binding.
+        //◆               binding is published; an authored line names its decoded binding.
         internal void ScopeDispatch(string requestId, string invocationId, ExecutionBinding binding)
         {
             lock (_gate)

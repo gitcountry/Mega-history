@@ -433,6 +433,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆ Scope:
         //◆   Covers:     End and AwaitRelease for this binding under one cut.
         //◆   Excludes:   Sending the Retire frame. The caller owns that exit.
+        //◆ Invariant:    A Timeout tag names this exchange's deadline only when its own body decodes, as on a line.
+        //◆               An undecodable timeout body reaches the branch that already classifies a malformed answer,
+        //◆               so it fabricates no deadline, establishes no release, and keeps any terminal End reported.
         private ScriptEndAnswer EndAndRelease(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
             ImmutableArray<ReleaseBlocker> blockers = ImmutableArray<ReleaseBlocker>.Empty;
@@ -442,7 +445,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 _supportedCompletionFailed));
             ChannelReply ended = _channel.Send(new ChannelFrame(ChannelFrameKind.End, NextId(), endPayload), cut, cancellation);
             if (ended.Status != ChannelReplyStatus.Answered) return Exit(EndStatusOf(ended.Status), null, blockers, ReplyMessage(ended.Status));
-            if (_codec.ReplyKindOf(ended.Payload) == ReplyPayloadKind.Timeout)
+            if (_codec.ReplyKindOf(ended.Payload) == ReplyPayloadKind.Timeout
+                && _codec.DecodeTimeout(ended.Payload) != null)
                 return Exit(ScriptEndStatus.ReleaseOwed, null, blockers, "the execution deadline answered End; the release is unknown");
             EndAnswer end = _codec.DecodeEndAnswer(ended.Payload);
             if (end == null) return Exit(ScriptEndStatus.ReleaseOwed, null, blockers, "malformed End answer; the release is unknown");
@@ -462,7 +466,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 ImmutableArray<byte> payload = _codec.EncodeAwaitRelease(new AwaitReleaseRequest(binding, terminalIdentity, cut));
                 ChannelReply reply = _channel.Send(new ChannelFrame(ChannelFrameKind.AwaitRelease, NextId(), payload), cut, cancellation);
                 if (reply.Status != ChannelReplyStatus.Answered) return Exit(EndStatusOf(reply.Status), terminal, blockers, ReplyMessage(reply.Status));
-                if (_codec.ReplyKindOf(reply.Payload) == ReplyPayloadKind.Timeout)
+                if (_codec.ReplyKindOf(reply.Payload) == ReplyPayloadKind.Timeout
+                    && _codec.DecodeTimeout(reply.Payload) != null)
                     return Exit(ScriptEndStatus.ReleaseOwed, terminal, blockers, "the execution deadline answered AwaitRelease; the release is unknown");
                 ReleaseAnswer answer = _codec.DecodeReleaseAnswer(reply.Payload);
                 if (answer == null) return Exit(ScriptEndStatus.ReleaseOwed, terminal, blockers, "malformed AwaitRelease answer; the release is unknown");

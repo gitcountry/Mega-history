@@ -370,23 +370,36 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         }
 
         //◇ Reason:
-        //◇   Choice:     Hold the End dispatch and name its exact decoded binding, with a stop ID that is not the
-        //◇               frame ID and a foreign binding that differs only in activation.
+        //◇   Choice:     Build the one Execute payload that carries a binding with the real codec.
+        //◇   Because:    Both literal Execute vectors carry no binding, and this correlation claim needs the frame's
+        //◇               own decoded binding. The codec's own Unit owns those exact bytes; this case only needs a
+        //◇               well-formed authored line, and it asserts the binding the runtime actually decoded.
+        private static byte[] ExecuteBearing(ExecutionBinding binding)
+        {
+            var line = new AuthoredLine("a", 7, "c", CommandIntent.SetOperationTimeout, WaitIntent.NotAWait,
+                TimeSpan.FromMilliseconds(1500), null, "", ImmutableArray<string>.Empty, null, null,
+                default(ImmutableArray<string>), null, BrowserReadSelection.None);
+            return new PayloadCodec(4096).EncodeExecute(new ExecuteRequest(binding, "not-on-wire", line)).ToArray();
+        }
+
+        //◇ Reason:
+        //◇   Choice:     Hold an authored line's dispatch and name its exact decoded binding, with a stop ID that is
+        //◇               not the frame ID and a foreign binding that differs only in activation.
         //◇   Because:    Lifecycle supplies the invocation and the binding, never the frame ID. Only the channel
-        //◇               knows which frame dispatches that binding, and the held call is the one whose answer the
-        //◇               runner is waiting for. The literal End vector is the one that actually carries a binding.
+        //◇               knows which frame dispatches that binding, and an authored line is the script operation
+        //◇               whose answer the runner is actually waiting for when its own deadline lapses.
         [Fact]
-        public void AnswerTimeout_FindsTheHeldCallsOwnFrame_QueuesItFirstWithANowCut_WakesTheWriterOnce_AndTheLateAnswerIsDropped()
+        public void AnswerTimeout_FindsTheHeldAuthoredLinesOwnFrame_QueuesItFirstWithANowCut_WakesTheWriterOnce_AndTheLateAnswerIsDropped()
         {
             var h = new Harness();
             h.Serve();
             var notice = new TimeoutNotice(null, StopStanding.Requested, TerminalPersistence.Unconfirmed, null);
             Assert.Equal(ScriptStopAnswer.NoOutstanding, h.Subject.AnswerTimeout(new ScriptStopRequest(Named, "inv-1", notice)));
-            h.Run.EndAnswer = new EndAnswer(EndStatus.Owed, null, true, ImmutableArray.Create(ReleaseBlocker.TerminalOwed), null);
-            h.Run.EndGate.Reset();
-            var receiving = new Thread(() => h.Deliver(Frame(ChannelFrameKind.End, "f-end", PayloadVectors.EndR), 5));
+            h.Run.LineAnswer = new LineAnswer(LineStatus.Unestablished, "m", ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
+            h.Run.ExecuteGate.Reset();
+            var receiving = new Thread(() => h.Deliver(Frame(ChannelFrameKind.Execute, "f-line", ExecuteBearing(Named)), 5));
             receiving.Start();
-            Assert.True(h.Run.EndEntered.Wait(ScriptedTransport.Watchdog));
+            Assert.True(h.Run.ExecuteEntered.Wait(ScriptedTransport.Watchdog));
             h.Clock.Advance(TimeSpan.FromSeconds(2));
             long now = h.Clock.GetTimestamp();
             Assert.Equal(ScriptStopAnswer.NoOutstanding, h.Subject.AnswerTimeout(new ScriptStopRequest(Foreign, "inv-1", notice)));
@@ -394,21 +407,73 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(1, h.Connection.Notified);
             QueuedReply timeout;
             Assert.True(h.Requests.TryDequeueSend(out timeout));
-            Assert.Equal("f-end", timeout.Reply.RequestId);
+            Assert.Equal("f-line", timeout.Reply.RequestId);
             Assert.Equal(PayloadVectors.TimeoutUnconfirmed, timeout.Reply.Payload.ToArray());
             Assert.Equal(ChannelReplyStatus.Answered, timeout.Reply.Status);
             Assert.Equal(now, timeout.Cut.EntryTimestamp);
             Assert.Equal(ExchangeBudget, timeout.Cut.Bound);
             Assert.Equal(ScriptStopAnswer.NoOutstanding, h.Subject.AnswerTimeout(new ScriptStopRequest(Named, "inv-1", notice)));
-            h.Run.EndGate.Set();
+            h.Run.ExecuteGate.Set();
             Assert.True(receiving.Join(ScriptedTransport.Watchdog));
-            Assert.Equal("f-end", h.Run.Ends.Single().RequestId);
+            ExecuteRequest dispatched = h.Run.Lines.Single();
+            Assert.Equal("f-line", dispatched.RequestId);
+            Assert.Equal("r", dispatched.Binding.Root.Identity);
+            Assert.Equal("e1", dispatched.Binding.ExecutionId);
+            Assert.Equal("a1", dispatched.Binding.ActivationId);
             Assert.Equal(1, h.Connection.Notified);
             QueuedReply late;
             Assert.False(h.Requests.TryDequeueSend(out late));
             h.Requests.Close();
             Assert.Equal(ScriptStopAnswer.ChannelGone, h.Subject.AnswerTimeout(new ScriptStopRequest(Named, "inv-1", notice)));
             Assert.Equal(1, h.Connection.Notified);
+        }
+
+        //◆ Meaning:
+        //◆   From:       A held End, then a held AwaitRelease, each carrying the very binding the stop names.
+        //◆   Warrants:   Neither cleanup frame is ever named for an out-of-band script timeout, so the notice finds
+        //◆               no dispatch and the runner's own cleanup answer still wins that frame.
+        //◆   Excludes:   Any claim about the lifecycle's choice to offer a notice at all, which its own Unit owns.
+        //◇ Reason:
+        //◇   Choice:     Name the stop with the exact binding both literal cleanup vectors carry.
+        //◇   Because:    A refusal from a mismatched binding would prove nothing. The refusal must come from the
+        //◇               frame's kind being cleanup, not from its identity.
+        [Fact]
+        public void AnswerTimeout_DuringAHeldEndOrAwaitRelease_NamesNoCleanupFrame_SoTheRunnersOwnCleanupAnswerStillWins()
+        {
+            var notice = new TimeoutNotice(null, StopStanding.Requested, TerminalPersistence.Unconfirmed, null);
+            var ending = new Harness();
+            ending.Serve();
+            ending.Run.EndAnswer = new EndAnswer(EndStatus.Owed, null, true, ImmutableArray.Create(ReleaseBlocker.TerminalOwed), null);
+            ending.Run.EndGate.Reset();
+            var endDispatch = new Thread(() => ending.Deliver(Frame(ChannelFrameKind.End, "f-end", PayloadVectors.EndR), 5));
+            endDispatch.Start();
+            Assert.True(ending.Run.EndEntered.Wait(ScriptedTransport.Watchdog));
+            Assert.Equal(ScriptStopAnswer.NoOutstanding, ending.Subject.AnswerTimeout(new ScriptStopRequest(Named, "inv-1", notice)));
+            Assert.Equal(0, ending.Connection.Notified);
+            ending.Run.EndGate.Set();
+            Assert.True(endDispatch.Join(ScriptedTransport.Watchdog));
+            QueuedReply endReply;
+            Assert.True(ending.Requests.TryDequeueSend(out endReply));
+            Assert.Equal("f-end", endReply.Reply.RequestId);
+            Assert.Equal(PayloadVectors.EndOwedTerminalOwed, endReply.Reply.Payload.ToArray());
+            Assert.Equal(1, ending.Connection.Notified);
+
+            var releasing = new Harness();
+            releasing.Serve();
+            releasing.Run.ReleaseGate.Reset();
+            var releaseDispatch = new Thread(() => releasing.Deliver(
+                Frame(ChannelFrameKind.AwaitRelease, "f-release", PayloadVectors.AwaitReleaseT), 5));
+            releaseDispatch.Start();
+            Assert.True(releasing.Run.ReleaseEntered.Wait(ScriptedTransport.Watchdog));
+            Assert.Equal(ScriptStopAnswer.NoOutstanding, releasing.Subject.AnswerTimeout(new ScriptStopRequest(Named, "inv-1", notice)));
+            Assert.Equal(0, releasing.Connection.Notified);
+            releasing.Run.ReleaseGate.Set();
+            Assert.True(releaseDispatch.Join(ScriptedTransport.Watchdog));
+            QueuedReply releaseReply;
+            Assert.True(releasing.Requests.TryDequeueSend(out releaseReply));
+            Assert.Equal("f-release", releaseReply.Reply.RequestId);
+            Assert.Equal(PayloadVectors.ReleasedEmpty, releaseReply.Reply.Payload.ToArray());
+            Assert.Equal(1, releasing.Connection.Notified);
         }
 
         //◇ Reason:
@@ -959,6 +1024,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             internal readonly ManualResetEventSlim ActivateEntered = new ManualResetEventSlim(false);
             internal readonly ManualResetEventSlim EndGate = new ManualResetEventSlim(true);
             internal readonly ManualResetEventSlim EndEntered = new ManualResetEventSlim(false);
+            internal readonly ManualResetEventSlim ReleaseGate = new ManualResetEventSlim(true);
+            internal readonly ManualResetEventSlim ReleaseEntered = new ManualResetEventSlim(false);
             internal readonly ManualResetEventSlim BoundaryReported = new ManualResetEventSlim(false);
             internal readonly List<RunActivationRequest> Activations = new List<RunActivationRequest>();
             internal readonly List<IScriptStop> Stops = new List<IScriptStop>();
@@ -1025,8 +1092,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 {
                     Calls++;
                     Releases.Add(request);
-                    return ReleaseAnswer;
                 }
+                ReleaseEntered.Set();
+                ReleaseGate.Wait(ScriptedTransport.Watchdog);
+                return ReleaseAnswer;
             }
 
             public RunRetireAnswer Retire(RunRetireRequest request, CancellationToken cancellation)

@@ -10,7 +10,8 @@ using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenticate
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpFixture
 {
     //◆ Invariant:    Four-byte tokens name recorded values. Wrong-kind, unknown and malformed tokens decode to null.
-    //◆               Null input or the configured Activate/Execute frame bound yields no encoded payload.
+    //◆               Null input or the configured Activate/Execute frame bound yields no encoded payload. A declared
+    //◆               undecodable timeout body keeps its Timeout kind and decodes to null.
     //◆ Scope:
     //◆   Covers:     The fixture's observable codec refusal in these cases.
     //◆   Excludes:   Production bytes or frame arithmetic.
@@ -20,6 +21,12 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
 
         internal bool ActivateExceedsTheFrameBound;
         internal bool ExecuteExceedsTheFrameBound;
+        //◇ Reason:
+        //◇   Choice:     Let a case declare a recorded timeout's body undecodable while its kind stays Timeout.
+        //◇   Because:    Kind here follows the recorded value's type, so no recorded value can otherwise present a
+        //◇               Timeout header whose body refuses to decode. The real codec does present that shape: a
+        //◇               header-only or truncated notice keeps the tag and fails the strict read.
+        internal bool TimeoutBodyUndecodable;
 
         internal ImmutableArray<byte> Malformed { get { return ImmutableArray.Create<byte>(0xEE); } }
 
@@ -64,6 +71,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         public ImmutableArray<byte> EncodeReleaseAnswer(ReleaseAnswer answer) { return Record(answer); }
         public ReleaseAnswer DecodeReleaseAnswer(ImmutableArray<byte> payload) { return Read<ReleaseAnswer>(payload); }
         public ImmutableArray<byte> EncodeTimeout(TimeoutNotice notice) { return Record(notice); }
-        public TimeoutNotice DecodeTimeout(ImmutableArray<byte> payload) { return Read<TimeoutNotice>(payload); }
+        public TimeoutNotice DecodeTimeout(ImmutableArray<byte> payload) { return TimeoutBodyUndecodable ? null : Read<TimeoutNotice>(payload); }
     }
 }
