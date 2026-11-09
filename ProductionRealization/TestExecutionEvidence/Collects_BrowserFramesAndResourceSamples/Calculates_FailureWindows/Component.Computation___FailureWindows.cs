@@ -32,9 +32,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
         //◆   Warrants:   Release.
         //◆ BoundInference:
         //◆   From:       EndFailed or NotPerformed with comparable bounds.
-        //◆   Warrants:   A candidate Window ends at the lesser of the actual end and From plus Cap. The original end
-        //◆               keeps its provenance; a clamped end is derived in From's domain, shape and precision without
-        //◆               source or UTC.
+        //◆   Warrants:   Without a tail, the request ends at the lesser of the actual end and From plus Cap. A tail
+        //◆               extends the request from the actual end and does not erase a base protection clamp.
+        //◆               Derived endpoints retain domain, shape and precision, without claiming source or UTC.
         //◆ BoundInference:
         //◆   From:       Missing or incomparable coordinates or unrepresentable addition.
         //◆   Warrants:   Return Unestablished without guessing a bound.
@@ -44,7 +44,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
         public WindowDecision OnEnd(CaptureTerms terms,
             ProtectionSpec protection,
             BoundaryPhase phase,
-            ObservationTime end)
+            ObservationTime end,
+            bool includeFailureTail = false)
         {
             bool candidate = phase == BoundaryPhase.EndSucceeded || phase == BoundaryPhase.EndFailed
                 || phase == BoundaryPhase.NotPerformed;
@@ -60,9 +61,15 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
             long cappedTick = from.ReceiptTick + capTicks;
             bool capBinds = cappedTick < end.ReceiptTick;
             ObservationTime to = capBinds ? Derived(from, cappedTick) : end;
-            bool released = phase == BoundaryPhase.EndSucceeded;
-            WindowDecisionKind kind = released ? WindowDecisionKind.Release : WindowDecisionKind.Window;
-            return new WindowDecision(kind, from, to, capBinds);
+            if (phase == BoundaryPhase.EndSucceeded)
+                return new WindowDecision(WindowDecisionKind.Release, from, to, capBinds);
+            if (includeFailureTail && terms.FailureTail > TimeSpan.Zero)
+            {
+                long tail = terms.FailureTail.Ticks;
+                if (end.ReceiptTick > long.MaxValue - tail) return Unestablished(protection);
+                to = Derived(end, end.ReceiptTick + tail);
+            }
+            return new WindowDecision(WindowDecisionKind.Window, from, to, capBinds);
         }
 
         //◆ BoundInference:

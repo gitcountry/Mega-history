@@ -276,11 +276,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
             CancellationToken cancellation)
         { Interlocked.Increment(ref _calls); return new CaptureAnswer(CaptureStanding.Owed, null, RecordFault.None, null); }
 
-        public CaptureAnswer StopCaptureSources(ObservationTime sourceCutoff)
+        public CaptureAnswer StopCaptureSources(ObservationTime sourceCutoff, bool permitFailureTail = false)
         { Interlocked.Increment(ref _calls); return new CaptureAnswer(CaptureStanding.StopRequested, null, RecordFault.None, null); }
 
         public CaptureAnswer RetireCapture(TerminalSnapshot terminal, ObservationTime sourceCutoff, MonotonicCut cut,
-            CancellationToken cancellation)
+            CancellationToken cancellation, ObservationTime frameDecisionObserved = null)
         { Interlocked.Increment(ref _calls); return new CaptureAnswer(CaptureStanding.Retired, null, RecordFault.None, null); }
     }
 

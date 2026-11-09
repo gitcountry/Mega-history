@@ -459,11 +459,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         public CaptureAnswer RecordExecutionBoundary(LifecycleFact cause, MonotonicCut cut, CancellationToken cancellation)
         { return new CaptureAnswer(CaptureStanding.Recorded, null, RecordFault.None, null); }
 
-        public CaptureAnswer StopCaptureSources(ObservationTime sourceCutoff)
+        public CaptureAnswer StopCaptureSources(ObservationTime sourceCutoff, bool permitFailureTail = false)
         { return new CaptureAnswer(CaptureStanding.StopRequested, null, RecordFault.None, null); }
 
         public CaptureAnswer RetireCapture(TerminalSnapshot terminal, ObservationTime sourceCutoff, MonotonicCut cut,
-            CancellationToken cancellation)
+            CancellationToken cancellation, ObservationTime frameDecisionObserved = null)
         { return new CaptureAnswer(CaptureStanding.Retired, null, RecordFault.None, null); }
 
         public BrowserBoundaryReading ReadBoundary(ReadBoundaryRequest request, CancellationToken cancellation)

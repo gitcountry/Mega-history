@@ -68,7 +68,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         }
 
         internal ActivationSnapshot Activation(int maxExecutionFrames, long evidenceByteBound,
-            int maxFramesPerWindow, long maxJpegBytes, int maxWindows, long requiredReserveBytes = 0L)
+            int maxFramesPerWindow, long maxJpegBytes, int maxWindows, long requiredReserveBytes = 0L,
+            TimeSpan failureTail = default)
         {
             var obligations = ImmutableArray.Create(
                 new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Optional,
@@ -76,7 +77,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             var terms = new PolicyTerms(EvidenceSettingsSchema.Current, obligations,
                 new CaptureTerms(TimeSpan.FromMilliseconds(250), 1280, 720, 70, maxJpegBytes,
                     TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), maxFramesPerWindow, maxWindows,
-                    maxExecutionFrames, evidenceByteBound, requiredReserveBytes, TimeSpan.FromSeconds(5), 64),
+                    maxExecutionFrames, evidenceByteBound, requiredReserveBytes, TimeSpan.FromSeconds(5), 64,
+                    failureTail),
                 new VideoSpecification(1280, 720, 4, 1200000, 300000000L),
                 new AdmissionTerms(55, 85, "mega-video", TimeSpan.FromSeconds(30)));
             return new ActivationSnapshot(Binding, "invocation-1",

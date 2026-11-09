@@ -50,18 +50,23 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         CaptureAnswer RecordExecutionBoundary(LifecycleFact cause, MonotonicCut cut, CancellationToken cancellation);
         //◆ Duty:
         //◆   Actor:      Capture.
-        //◆   Do:         Request source stop without Record I/O or collaborator join, regardless of elapsed cut or
-        //◆               cancellation. A request before start closes admission.
-        CaptureAnswer StopCaptureSources(ObservationTime sourceCutoff);
+        //◆   Do:         Stop resource sampling and request frame stop without Record I/O or collaborator join. Only
+        //◆               the first live normal close may permit an already protected, still-future failure tail.
+        //◆               Every forced close revokes it. A request before start closes admission.
+        CaptureAnswer StopCaptureSources(ObservationTime sourceCutoff, bool permitFailureTail = false);
         //◆ Duty:
         //◆   Actor:      Capture.
         //◆   Do:         Join sources and commit CaptureClosed. Keep unestablished gaps or member losses Owed and retry
         //◆               the existing pass with the same terminal. Permit cleanup only after confirmed custody end.
+        //◆ BoundInference:
+        //◆   From:       FinishingFailureTail.
+        //◆   Warrants:   An accepted terminal stands and a protected tail is still due. The caller keeps the browser
+        //◆               open and rechecks through existing ending progress.
         //◆ Scope:
         //◆   Covers:     Capture closure.
         //◆   Excludes:   Job formation, owned by Recovery.
         CaptureAnswer RetireCapture(TerminalSnapshot terminal, ObservationTime sourceCutoff, MonotonicCut cut,
-            CancellationToken cancellation);
+            CancellationToken cancellation, ObservationTime frameDecisionObserved = null);
     }
 
     public interface ITemporaryFrameCleanup

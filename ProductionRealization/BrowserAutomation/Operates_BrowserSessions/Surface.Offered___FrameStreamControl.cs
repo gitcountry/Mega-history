@@ -43,9 +43,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆               delivery stop. Drain each admitted sequence before joining.
         //◆ Duty:
         //◆   Actor:      Capture
-        //◆   Do:         Request retirement at early source stop, even before RetireBrowser or terminal, and reread
-        //◆               standing later. Exclude trailing frames from frozen window or still membership using their
-        //◆               represented sample point.
+        //◆   Do:         Request retirement before browser teardown. The first cutoff normally comes from early
+        //◆               source stop. Only an approved failure tail can extend it to the actual frame stop.
+        //◆               Exclude frames beyond their window or cutoff by represented sample point.
         //◆ BoundInference:
         //◆   From:       Retired
         //◆   Warrants:   Provider work and delivery joined. Carries final typed losses; no later sink call. A provider

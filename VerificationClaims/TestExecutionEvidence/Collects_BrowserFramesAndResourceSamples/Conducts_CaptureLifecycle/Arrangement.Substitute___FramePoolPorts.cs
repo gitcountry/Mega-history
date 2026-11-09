@@ -7,6 +7,7 @@ using System.Collections.Immutable;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames;
@@ -26,6 +27,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private ProtectionStanding _promise = ProtectionStanding.Protected;
         private bool _refuseOptional;
         private bool _refuseEnding;
+        private bool _refuseFailureTail;
         private WindowFrames _selection;
         private CaptureStanding _finish = CaptureStanding.Retired;
         private ImmutableArray<FrameLoss> _losses = ImmutableArray<FrameLoss>.Empty;
@@ -116,6 +118,15 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             _beforeProtectAnswer = null;
             other?.Invoke();
             return new ProtectionAnswer(_protect, _protect == ProtectionStanding.Protected ? null : "scripted");
+        }
+
+        internal void RefuseFailureTail() { _refuseFailureTail = true; }
+
+        public ProtectionAnswer HoldFailureTail(CommandReference command, ObservationTime requestedEnd)
+        {
+            _journal.Note("pool.hold-tail");
+            return _refuseFailureTail ? new ProtectionAnswer(ProtectionStanding.Refused, "scripted")
+                : new ProtectionAnswer(ProtectionStanding.Protected, null);
         }
 
         internal void RefuseOptional() { _refuseOptional = true; }

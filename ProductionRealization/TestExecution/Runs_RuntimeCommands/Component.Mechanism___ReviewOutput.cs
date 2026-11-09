@@ -535,6 +535,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             Emit(",\"evidenceByteBound\":"); JI64(value.EvidenceByteBound);
             Emit(",\"requiredReserveBytes\":"); JI64(value.RequiredReserveBytes);
             Emit(",\"sampleCadenceTicks\":"); JI64(value.SampleCadence.Ticks);
+            if (value.FailureTail > TimeSpan.Zero)
+            {
+                Emit(",\"failureTailTicks\":"); JI64(value.FailureTail.Ticks);
+            }
             Emit(",\"maxOwedRecords\":"); JI32(value.MaxOwedRecords);
             Emit("}");
         }

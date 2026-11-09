@@ -32,11 +32,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆ Invariant:    Compare an extent only in its own clock domain.
         private readonly struct ProtectedExtent
         {
-            internal ProtectedExtent(string key, string domain, long from, long to)
-            { Key = key; Domain = domain; From = from; To = to; }
+            internal ProtectedExtent(string key, string domain, long from, long baseTo, long? tailTo = null)
+            { Key = key; Domain = domain; From = from; BaseTo = baseTo; To = tailTo ?? baseTo; }
             internal string Key { get; }
             internal string Domain { get; }
             internal long From { get; }
+            internal long BaseTo { get; }
             internal long To { get; }
         }
         private readonly List<ProtectedExtent> _protections = new List<ProtectedExtent>();
@@ -329,6 +330,22 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                 if (_protections.Count >= maxExtents) return false;
                 if (IndexOfProtection(key) >= 0) return false;
                 _protections.Add(new ProtectedExtent(key, clockDomain, fromTick, toTick));
+                return true;
+            }
+        }
+
+        internal bool HoldFailureTail(string key, ObservationTime requestedEnd, long maximumTail, int maxExtents)
+        {
+            lock (_gate)
+            {
+                int at = IndexOfProtection(key);
+                if (!_started || _closed || at < 0 || _protections.Count >= maxExtents) return false;
+                ProtectedExtent extent = _protections[at];
+                long to = requestedEnd.ReceiptTick;
+                if (requestedEnd.ClockDomain != extent.Domain || to < extent.From) return false;
+                if (to > extent.BaseTo && (ulong)to - (ulong)extent.BaseTo > (ulong)maximumTail) return false;
+                if (to > extent.To)
+                    _protections[at] = new ProtectedExtent(extent.Key, extent.Domain, extent.From, extent.BaseTo, to);
                 return true;
             }
         }

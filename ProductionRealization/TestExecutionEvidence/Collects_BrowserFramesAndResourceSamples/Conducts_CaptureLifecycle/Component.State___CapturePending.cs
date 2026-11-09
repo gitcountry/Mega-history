@@ -50,12 +50,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆   LeavesOpen: Confirmation that the pool accepted the extent.
         private readonly struct HeldProtection
         {
-            internal HeldProtection(string key, ProtectionSpec spec, bool accepted)
-            { Key = key; Spec = spec; Accepted = accepted; }
+            internal HeldProtection(string key, ProtectionSpec spec, bool accepted, FailureTailWindow tail = null)
+            { Key = key; Spec = spec; Accepted = accepted; Tail = tail; }
             internal string Key { get; }
             internal ProtectionSpec Spec { get; }
             internal bool Accepted { get; }
+            internal FailureTailWindow Tail { get; }
         }
+
         private readonly List<HeldProtection> _protections = new List<HeldProtection>();
         //◆ Invariant:    Only the caller that holds the ending claim can end that command's extent.
         private readonly List<string> _endingKeys = new List<string>();
@@ -68,10 +70,13 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         private CaptureTerms _terms;
         private MonotonicCut _executionCut;
         private ObservationTime _sourceCutoff;
+        private ObservationTime _frameCutoff;
         private int _owedBound;
         private bool _started;
         private bool _framesStarted;
         private bool _stopRequested;
+        private bool _frameStopDeferred;
+        private bool _frameStopLatched;
         private bool _retired;
         //◆ BoundInference:
         //◆   From:       Completed.
@@ -117,7 +122,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         internal bool StopRequested { get { lock (_gate) { return _stopRequested; } } }
 
         //◆ Invariant:    The first source cutoff stays fixed across later stop and retirement requests.
-        internal ObservationTime LatchStop(ObservationTime sourceCutoff)
+        internal ObservationTime LatchStop(ObservationTime sourceCutoff, bool permitFailureTail)
         {
             lock (_gate)
             {
@@ -125,18 +130,57 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 {
                     _stopRequested = true;
                     _sourceCutoff = sourceCutoff;
+                    _frameStopDeferred = permitFailureTail && HasFutureFailureTail(sourceCutoff);
                 }
                 return _sourceCutoff;
             }
         }
 
-        internal ObservationTime SourceCutoff { get { lock (_gate) { return _sourceCutoff; } } }
+        //◆ Invariant:    Only an actually deferred frame stop may move past the admission cutoff. Repeated stops
+        //◆               and source joins all use the same frozen frame cutoff.
+        internal ObservationTime LatchFrameStop(ObservationTime observed)
+        {
+            lock (_gate)
+            {
+                if (!_frameStopLatched)
+                {
+                    _frameStopLatched = true;
+                    _frameCutoff = _frameStopDeferred ? observed ?? _sourceCutoff : _sourceCutoff;
+                    _frameStopDeferred = false;
+                }
+                return _frameCutoff;
+            }
+        }
+
+        internal ObservationTime SourceCutoff
+        {
+            get { lock (_gate) { return _frameStopLatched ? _frameCutoff : _sourceCutoff; } }
+        }
+
+        internal bool FinishingFailureTail(ObservationTime observed)
+        {
+            lock (_gate) { return _frameStopDeferred && HasFutureFailureTail(observed); }
+        }
+
+        private bool HasFutureFailureTail(ObservationTime observed)
+        {
+            if (observed == null) return false;
+            for (int i = 0; i < _protections.Count; i++)
+            {
+                ObservationTime end = _protections[i].Tail?.Extent.To;
+                if (end != null && observed.ClockDomain == end.ClockDomain && observed.ReceiptTick < end.ReceiptTick)
+                    return true;
+            }
+            return false;
+        }
 
         internal bool TryMarkRetired()
         {
             lock (_gate)
             {
                 if (_boundarySubmissions.Count != 0) return false;
+                for (int i = 0; i < _protections.Count; i++)
+                    if (_protections[i].Tail != null) return false;
                 _retired = true;
                 return true;
             }
@@ -264,7 +308,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         {
             lock (_gate)
             {
-                if (_endingKeys.Contains(key)) return false;
+                int at = IndexOfProtection(key);
+                if (_endingKeys.Contains(key) || (at >= 0 && _protections[at].Tail != null)) return false;
                 _endingKeys.Add(key);
                 return true;
             }
@@ -278,7 +323,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         {
             lock (_gate)
             {
-                if (_endingKeys.Contains(key) || IndexOfProtection(key) < 0 || OwesCommand(command)) return false;
+                int at = IndexOfProtection(key);
+                if (_endingKeys.Contains(key) || at < 0 || _protections[at].Tail != null || OwesCommand(command))
+                    return false;
                 _endingKeys.Add(key);
                 return true;
             }
@@ -287,6 +334,51 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         internal void ReleaseEnding(string key)
         {
             lock (_gate) { _endingKeys.Remove(key); }
+        }
+
+        internal bool HoldFailureTail(string key, FailureTailWindow tail)
+        {
+            lock (_gate)
+            {
+                int at = IndexOfProtection(key);
+                if (_stopRequested || _retired || at < 0 || !_endingKeys.Contains(key)) return false;
+                HeldProtection held = _protections[at];
+                if (!held.Accepted || held.Tail != null) return false;
+                _protections[at] = new HeldProtection(key, held.Spec, true, tail);
+                return true;
+            }
+        }
+
+        internal FailureTailWindow ClaimReadyFailureTail(ObservationTime observed, bool retiring)
+        {
+            lock (_gate)
+            {
+                for (int i = 0; i < _protections.Count; i++)
+                {
+                    HeldProtection held = _protections[i];
+                    if (held.Tail == null || _endingKeys.Contains(held.Key)) continue;
+                    ObservationTime end = held.Tail.Extent.To;
+                    if (!retiring && (observed == null || observed.ClockDomain != end.ClockDomain
+                        || observed.ReceiptTick < end.ReceiptTick)) continue;
+                    _endingKeys.Add(held.Key);
+                    return held.Tail;
+                }
+                return null;
+            }
+        }
+
+        internal void ReleaseFailureTail(string key, bool materialized)
+        {
+            lock (_gate)
+            {
+                int at = IndexOfProtection(key);
+                if (materialized && at >= 0)
+                {
+                    HeldProtection held = _protections[at];
+                    _protections[at] = new HeldProtection(key, held.Spec, held.Accepted);
+                }
+                _endingKeys.Remove(key);
+            }
         }
 
         //◆ Invariant:    An accepted window identity joins the closure membership once.

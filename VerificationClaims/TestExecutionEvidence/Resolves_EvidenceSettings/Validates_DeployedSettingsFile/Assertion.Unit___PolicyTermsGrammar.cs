@@ -66,6 +66,19 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
         }
 
         [Fact]
+        public void Validate_AcceptsBoundedFailureTail_AndRejectsInvalidValues()
+        {
+            Assert.Equal(TimeSpan.Zero, Resolved(S.Lf(S.Minimal)).Terms.Capture.FailureTail);
+            foreach (int accepted in new[] { 0, 1500, 10000 })
+                Assert.Equal(TimeSpan.FromMilliseconds(accepted),
+                    Resolved(S.Lf(S.Plus(S.Minimal, "failure-tail-ms=" + accepted))).Terms.Capture.FailureTail);
+            foreach (string refused in new[] { "-1", "10001", "1.5" })
+                AssertMalformed(Validate(S.Lf(S.Plus(S.Minimal, "failure-tail-ms=" + refused))), refused);
+            AssertMalformed(Validate(S.Lf(S.Plus(S.Minimal, "failure-tail-ms=0", "failure-tail-ms=1500"))),
+                "duplicate failure tail");
+        }
+
+        [Fact]
         public void Validate_ResolvesMinimalCompleteTerms()
         {
             PolicyResolutionResult result = Validate(S.Lf(S.Minimal));
@@ -97,7 +110,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
         }
 
         [Fact]
-        public void Validate_DefaultsOnlySampleCadenceToOncePerSecond()
+        public void Validate_DefaultsOptionalSettings_AndRequiresOtherScalars()
         {
             Assert.Equal(TimeSpan.FromSeconds(1), Resolved(S.Lf(S.With(S.Typical, "sample-cadence-ms=", null))).Terms.Capture.SampleCadence);
             for (int i = 1; i < S.Typical.Length - 1; i++)

@@ -38,9 +38,10 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings
         //◆ Invariant:    The one-second O75 baseline serves omitted cadence and absent configured coverage. A failed
         //◆               resolution gives no configured cadence.
         public const long DefaultSampleCadenceMilliseconds = 1000;
+        public const long MaximumFailureTailMilliseconds = 10000;
 
-        public CaptureTerms(TimeSpan frameCadence, int frameWidth, int frameHeight, int jpegQuality, long maxJpegBytes, TimeSpan leadIn, TimeSpan activeProtectionMaximum, int maxFramesPerWindow, int maxWindows, int maxExecutionFrames, long evidenceByteBound, long requiredReserveBytes, TimeSpan sampleCadence, int maxOwedRecords)
-        { FrameCadence = frameCadence; FrameWidth = frameWidth; FrameHeight = frameHeight; JpegQuality = jpegQuality; MaxJpegBytes = maxJpegBytes; LeadIn = leadIn; ActiveProtectionMaximum = activeProtectionMaximum; MaxFramesPerWindow = maxFramesPerWindow; MaxWindows = maxWindows; MaxExecutionFrames = maxExecutionFrames; EvidenceByteBound = evidenceByteBound; RequiredReserveBytes = requiredReserveBytes; SampleCadence = sampleCadence; MaxOwedRecords = maxOwedRecords; }
+        public CaptureTerms(TimeSpan frameCadence, int frameWidth, int frameHeight, int jpegQuality, long maxJpegBytes, TimeSpan leadIn, TimeSpan activeProtectionMaximum, int maxFramesPerWindow, int maxWindows, int maxExecutionFrames, long evidenceByteBound, long requiredReserveBytes, TimeSpan sampleCadence, int maxOwedRecords, TimeSpan failureTail = default)
+        { FrameCadence = frameCadence; FrameWidth = frameWidth; FrameHeight = frameHeight; JpegQuality = jpegQuality; MaxJpegBytes = maxJpegBytes; LeadIn = leadIn; ActiveProtectionMaximum = activeProtectionMaximum; MaxFramesPerWindow = maxFramesPerWindow; MaxWindows = maxWindows; MaxExecutionFrames = maxExecutionFrames; EvidenceByteBound = evidenceByteBound; RequiredReserveBytes = requiredReserveBytes; SampleCadence = sampleCadence; MaxOwedRecords = maxOwedRecords; FailureTail = failureTail; }
         public TimeSpan FrameCadence { get; }
         public int FrameWidth { get; }
         public int FrameHeight { get; }
@@ -48,6 +49,7 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings
         public long MaxJpegBytes { get; }
         //◆ Invariant:    V1 lead-in protects exactly ten seconds before operation start.
         public TimeSpan LeadIn { get; }
+        public TimeSpan FailureTail { get; }
         //◆ Invariant:    Active protection excludes lead-in and covers at least the 90-second authored polling maximum.
         public TimeSpan ActiveProtectionMaximum { get; }
         public int MaxFramesPerWindow { get; }

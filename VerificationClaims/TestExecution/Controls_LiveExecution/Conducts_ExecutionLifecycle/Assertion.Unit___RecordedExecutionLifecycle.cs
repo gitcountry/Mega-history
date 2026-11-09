@@ -586,6 +586,74 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         }
 
         [Fact]
+        public void End_LeavesBrowserOpenOnlyForPositiveTailStandingThenForcesStopBeforeBrowserRetirement()
+        {
+            using (var arranged = new LifecycleUnderTest())
+            {
+                ActivateFailureTail(arranged);
+                arranged.Cleanup.CaptureRetirement = CaptureStanding.FinishingFailureTail;
+                var request = new EndRequest(arranged.Activation.Binding, "end-tail",
+                    arranged.CallerCut(CallerBound), false);
+                EndAnswer first = arranged.Subject.End(request, CancellationToken.None);
+
+                Assert.Equal(EndStatus.TerminalReported, first.Status);
+                Assert.True(first.ReleaseOwed);
+                Assert.Equal(ReleaseBlocker.CaptureOwed, Assert.Single(first.Blockers));
+                Assert.True(Assert.Single(arranged.Cleanup.FailureTailOffers));
+                Assert.Equal(0, arranged.Cleanup.BrowserRetireCalls);
+                Assert.Equal(0, arranged.Cleanup.ProcessRetireCalls);
+
+                arranged.Cleanup.CaptureRetirement = CaptureStanding.Owed;
+                arranged.Subject.AwaitRelease(new AwaitReleaseRequest(arranged.Activation.Binding,
+                    first.Terminal.Identity, arranged.CallerCut(CallerBound)), CancellationToken.None);
+                Assert.Equal(new[] { true, false }, arranged.Cleanup.FailureTailOffers.ToArray());
+                Assert.Equal(1, arranged.Cleanup.BrowserRetireCalls);
+                Assert.Equal(2, arranged.Cleanup.StopsBeforeBrowserRetire);
+                Assert.Equal(1, arranged.Cleanup.ProcessRetireCalls);
+                arranged.Cleanup.CaptureRetirement = CaptureStanding.Retired;
+                arranged.Subject.AdvanceLifecycle();
+            }
+        }
+
+        [Fact]
+        public void End_ExpiredCallerCannotOfferAFailureTail() { EndWithoutTail(expired: true); }
+
+        [Fact]
+        public void End_WithdrawnCallerCannotOfferAFailureTail() { EndWithoutTail(expired: false); }
+
+        private static void EndWithoutTail(bool expired)
+        {
+            using (var arranged = new LifecycleUnderTest())
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                ActivateFailureTail(arranged);
+                withdrawal.Cancel();
+                MonotonicCut cut = arranged.CallerCut(expired ? TimeSpan.Zero : CallerBound);
+                EndAnswer end = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-tail", cut,
+                    false), withdrawal.Token);
+                Assert.Equal(expired ? EndStatus.Expired : EndStatus.Cancelled, end.Status);
+                Assert.False(Assert.Single(arranged.Cleanup.FailureTailOffers));
+                Assert.DoesNotContain("lifecycle", arranged.Record.Calls);
+                arranged.Subject.AdvanceLifecycle();
+            }
+        }
+
+        private static void ActivateFailureTail(LifecycleUnderTest arranged)
+        {
+            var capture = new CaptureTerms(TimeSpan.FromMilliseconds(250), 1280, 720, 70, 400000L,
+                TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), 400, 8, 8000, 100000000L, 0L,
+                TimeSpan.FromSeconds(1), 8, TimeSpan.FromMilliseconds(1500));
+            var terms = new PolicyTerms(EvidenceSettingsSchema.Current, ImmutableArray<EvidenceObligation>.Empty,
+                capture, null, null);
+            arranged.Host.Policy = new PolicyResolutionResult(PolicyResolutionStatus.Resolved, "tail-policy", terms,
+                InvalidSettingsReason.None);
+            Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
+            arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                LifecycleValues.Summary(0, false, 0),
+                LifecycleValues.Proposal(TerminalOutcome.Failed, 0, 800, BasisKind.Lifecycle, "end"));
+        }
+
+        [Fact]
         public void End_UsesTheFirstLocalClosurePointForCapture_WithoutChangingTheLifecycleObservation()
         {
             using (LifecycleUnderTest arranged = new LifecycleUnderTest())

@@ -71,13 +71,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             throw new System.InvalidOperationException("this line owner never starts capture");
         }
 
-        public CaptureAnswer StopCaptureSources(ObservationTime sourceCutoff)
+        public CaptureAnswer StopCaptureSources(ObservationTime sourceCutoff, bool permitFailureTail = false)
         {
             throw new System.InvalidOperationException("this line owner never stops capture sources");
         }
 
         public CaptureAnswer RetireCapture(TerminalSnapshot terminal, ObservationTime sourceCutoff,
-            MonotonicCut cut, CancellationToken cancellation)
+            MonotonicCut cut, CancellationToken cancellation, ObservationTime frameDecisionObserved = null)
         {
             throw new System.InvalidOperationException("this line owner never retires capture");
         }

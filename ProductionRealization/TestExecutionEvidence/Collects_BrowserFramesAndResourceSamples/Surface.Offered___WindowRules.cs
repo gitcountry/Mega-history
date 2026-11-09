@@ -15,8 +15,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         //◆ BoundInference:
         //◆   From:       An authored ending.
         //◆   Warrants:   EndFailed and NotPerformed yield a candidate Window. EndSucceeded yields Release.
-        //◆   LeavesOpen: Whether the trigger and resolved obligation request footage, which the caller decides.
-        WindowDecision OnEnd(CaptureTerms terms, ProtectionSpec protection, BoundaryPhase phase, ObservationTime end);
+        //◆   LeavesOpen: Whether the trigger and obligation qualify for a configured failure tail. The caller supplies
+        //◆               that decision. The requested end can exceed actual protected coverage.
+        WindowDecision OnEnd(CaptureTerms terms, ProtectionSpec protection, BoundaryPhase phase,
+            ObservationTime end, bool includeFailureTail = false);
         //◆ BoundInference:
         //◆   From:       An execution-level boundary observation.
         //◆   Warrants:   The candidate covers its recent lead-in and may extend to an earlier physically held,

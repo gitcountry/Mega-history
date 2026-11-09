@@ -77,15 +77,27 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         internal ActivationSnapshot Activation(int maxOwedRecords, params EvidenceObligation[] obligations)
         {
+            return Activation(maxOwedRecords, TimeSpan.Zero, obligations);
+        }
+
+        internal ActivationSnapshot Activation(int maxOwedRecords, TimeSpan failureTail,
+            params EvidenceObligation[] obligations)
+        {
+            return Activation(maxOwedRecords, failureTail, null, obligations);
+        }
+
+        internal ActivationSnapshot Activation(int maxOwedRecords, TimeSpan failureTail, DeadlineCoordinates deadline,
+            params EvidenceObligation[] obligations)
+        {
             var terms = new PolicyTerms(EvidenceSettingsSchema.Current,
                 ImmutableArray.Create(obligations),
                 new CaptureTerms(TimeSpan.FromMilliseconds(250), 1280, 720, 70, 400000L,
                     TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), 400, 50, 8000, 100000000L, 0L,
-                    TimeSpan.FromSeconds(1), maxOwedRecords),
+                    TimeSpan.FromSeconds(1), maxOwedRecords, failureTail),
                 new VideoSpecification(960, 600, 4, 700000, 300000000L),
                 new AdmissionTerms(55, 85, "mega-video", TimeSpan.FromSeconds(30)));
             return Snapshot(new FrozenPolicyResolution(FrozenPolicyKind.Resolved, "policy-digest-1", terms,
-                InvalidSettingsReason.None));
+                InvalidSettingsReason.None), deadline);
         }
 
         //◆ BoundInference:
@@ -291,12 +303,12 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return "Owned capture-case cleanup was not confirmed: " + string.Join("; ", failures);
         }
 
-        private ActivationSnapshot Snapshot(FrozenPolicyResolution policy)
+        private ActivationSnapshot Snapshot(FrozenPolicyResolution policy, DeadlineCoordinates deadline = null)
         {
             return new ActivationSnapshot(Binding, "invocation-1",
                 new ExternalReferences("run-7", "SuiteA.PageB", "attempt-2"),
                 new LifecycleSettings(TimeSpan.FromMinutes(20), false, 3, true), policy,
-                new DeadlineCoordinates(880000000L, ClockDomain, TimeSpan.FromMinutes(20)),
+                deadline ?? new DeadlineCoordinates(880000000L, ClockDomain, TimeSpan.FromMinutes(20)),
                 new ParticipantIdentity(4120, Moment(11), "runtime-host"),
                 new ParticipantIdentity(915, Moment(3), "runner"), Sample(500000L), 1L, "meaning-digest-1");
         }

@@ -322,10 +322,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 
             //◆ Duty:
             //◆   Actor:      Lifecycle.
-            //◆   Do:         On End, close admission and request source stops before record I/O, even if the caller cut
-            //◆               lapsed or withdrew. Only the original elapsed-first deadline distinguishes normal End and
-            //◆               timeout.
-            CloseAdmissionAndStopSources(activation, request.Cut, cancellation);
+            //◆   Do:         Close admission and request source stops before record I/O. An ended or withdrawn caller
+            //◆               cut cannot offer a failure tail. The original execution cut distinguishes timeout.
+            CloseAdmissionAndStopSources(activation, request.Cut, cancellation, permitFailureTail: true);
 
             ClockReading reading = ReadClockQuietly();
             CutEnd end = reading == null ? CutEnd.None : EndOf(request.Cut, reading, cancellation);
@@ -1172,7 +1171,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             while (_state.ReadOwedRunnerLoss() is LifecycleFact loss)
             {
                 bool corroborating = loss.Kind == LifecycleFactKind.Participant;
-                if (!corroborating) RecordExecutionBoundaryQuietly(loss, cut, cancellation);
+                if (corroborating) RevokeFailureTailForLoss();
+                else RecordExecutionBoundaryQuietly(loss, cut, cancellation);
                 FactWriteAnswer written = CommitFact(PendingCommandKind.Lifecycle, null, loss, null, null,
                     corroborating ? null : loss, 0, cut, cancellation, true);
                 if (written == null) return _state.ReadOwedRunnerLoss() == null;
@@ -1350,7 +1350,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //◆               lapse is reported once however it is discovered. Every End reaches this and the retained
         //◆               cut stays lapsed once it has lapsed, so an ungated offer would repeat on every later End.
         private void CloseAdmissionAndStopSources(ActivationSnapshot activation, MonotonicCut cut,
-            CancellationToken cancellation)
+            CancellationToken cancellation, bool permitFailureTail = false)
         {
             ClockReading reading = ReadClockQuietly();
             ObservationTime observed = reading != null ? reading.Observed : null;
@@ -1360,7 +1360,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             bool lapsed = reading != null && retainedCut.HasValue
                 && retainedCut.Value.Lapsed(ElapsedTo(retainedCut.Value, reading));
             BrowserInterveneAnswer intervened = InterveneQuietly(activation, cut, cancellation);
-            StopCaptureSourcesQuietly(cutoff);
+            bool configuredTail = HasFailureTail(activation);
+            bool holdTail = configuredTail && permitFailureTail && firstClose && !lapsed && cutoff != null
+                && retainedCut.HasValue && LiveFailureTailOffer(cut, retainedCut.Value, cancellation);
+            StopCaptureSourcesQuietly(configuredTail ? observed ?? cutoff : cutoff, holdTail);
             RequestDeadlineStopQuietly();
             if (cutoff != null)
                 _state.RetainEndingCause(EndingCause(activation, lapsed, cutoff));
@@ -1462,8 +1465,20 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (!writersOwed) boundaryOwed = !DrainBoundaryLosses(cut, cancellation);
             TerminalSnapshot terminal = _state.ReadAcceptedTerminal();
             ObservationTime cutoff = _state.ReadAdmissionClosure();
-            CaptureAnswer captured = RetireCaptureQuietly(terminal, cutoff, cut, cancellation);
+            bool configuredTail = HasFailureTail(activation);
+            ObservationTime frameDecisionObserved = configuredTail ? CurrentCaptureCutoff() : null;
+            CaptureAnswer captured = RetireCaptureQuietly(terminal, cutoff, cut, cancellation, frameDecisionObserved);
+            //◆ Duty:
+            //◆   When:       Capture positively reports its bounded failure tail still due.
+            //◆   Actor:      Lifecycle ending.
+            //◆   Do:         Leave browser, owned processes and final diagnostics open for the next progress pass.
+            if (configuredTail && captured != null && captured.Standing == CaptureStanding.FinishingFailureTail)
+            {
+                _lastEndingBlockers = 1;
+                return ImmutableArray.Create(ReleaseBlocker.CaptureOwed);
+            }
             bool captureOwed = captured == null || captured.Standing != CaptureStanding.Retired;
+            if (configuredTail && captureOwed) StopCaptureSourcesQuietly(frameDecisionObserved ?? cutoff);
             BrowserRetireAnswer browser = RetireBrowserQuietly(activation, cut, cancellation);
             //◆ Invariant:    An attempted but owed boundary observation or an unestablished browser retirement keeps
             //◆               the browser course owed.
@@ -2031,9 +2046,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 closure.UtcDisposition, closure.UtcBefore, closure.UtcAfter, closure.Shape, closure.Precision);
         }
 
-        private void StopCaptureSourcesQuietly(ObservationTime cutoff)
+        private void StopCaptureSourcesQuietly(ObservationTime cutoff, bool permitFailureTail = false)
         {
-            try { _capture.StopCaptureSources(CaptureCutoff(cutoff)); }
+            try { _capture.StopCaptureSources(CaptureCutoff(cutoff), permitFailureTail); }
             catch (Exception error) { RememberFault(CategoryOf(error), LifecycleFaultStep.CaptureStopRequest); }
         }
 
@@ -2046,6 +2061,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             CancellationToken cancellation)
         {
             if (!CarriesExecutionBoundaryFootage(cause)) return null;
+            if (cause.Kind == LifecycleFactKind.Deadline || (cause.ClosureScope == OwnClosureScope.None
+                && (cause.Boundary == BoundaryKind.Runner || cause.Boundary == BoundaryKind.PageLifecycle
+                    || cause.Boundary == BoundaryKind.Chrome)))
+                RevokeFailureTailForLoss();
             try { return _capture.RecordExecutionBoundary(cause, cut, cancellation); }
             catch (Exception error)
             {
@@ -2075,10 +2094,35 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             catch (Exception error) { RememberFault(CategoryOf(error), null); }
         }
 
-        private CaptureAnswer RetireCaptureQuietly(TerminalSnapshot terminal, ObservationTime cutoff,
-            MonotonicCut cut, CancellationToken cancellation)
+        private void RevokeFailureTailForLoss()
         {
-            try { return _capture.RetireCapture(terminal, CaptureCutoff(cutoff), cut, cancellation); }
+            if (_state.ReadPhase() == LifecyclePhase.Ending && HasFailureTail(_state.ReadActivation()))
+                StopCaptureSourcesQuietly(CurrentCaptureCutoff() ?? _state.ReadAdmissionClosure());
+        }
+
+        private bool LiveFailureTailOffer(MonotonicCut end, MonotonicCut execution, CancellationToken cancellation)
+        {
+            long now = _time.GetTimestamp();
+            return end.End(_time.GetElapsedTime(end.EntryTimestamp, now), cancellation.IsCancellationRequested)
+                == CutEnd.None && !execution.Lapsed(_time.GetElapsedTime(execution.EntryTimestamp, now));
+        }
+
+        private static bool HasFailureTail(ActivationSnapshot activation)
+        {
+            return activation?.Policy?.Terms?.Capture?.FailureTail > TimeSpan.Zero;
+        }
+
+        private ObservationTime CurrentCaptureCutoff()
+        {
+            ClockReading current = ReadClockQuietly();
+            return CaptureCutoff(current?.Observed);
+        }
+
+        private CaptureAnswer RetireCaptureQuietly(TerminalSnapshot terminal, ObservationTime cutoff,
+            MonotonicCut cut, CancellationToken cancellation, ObservationTime frameDecisionObserved = null)
+        {
+            try { return _capture.RetireCapture(terminal, CaptureCutoff(cutoff), cut, cancellation,
+                frameDecisionObserved); }
             catch (Exception error)
             {
                 RememberFault(CategoryOf(error), LifecycleFaultStep.CaptureRetirement);

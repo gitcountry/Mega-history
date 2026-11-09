@@ -176,6 +176,16 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             _state.ReleaseOptional(frames);
         }
 
+        public ProtectionAnswer HoldFailureTail(CommandReference command, ObservationTime requestedEnd)
+        {
+            string key = Key(command);
+            CaptureTerms terms = _state.Terms;
+            if (key == null || requestedEnd == null || terms == null || terms.FailureTail <= TimeSpan.Zero
+                || !_state.HoldFailureTail(key, requestedEnd, terms.FailureTail.Ticks, terms.MaxWindows))
+                return Refused("the command extent cannot retain this failure tail while leaving a protection slot free");
+            return new ProtectionAnswer(ProtectionStanding.Protected, null);
+        }
+
         //◆ Invariant:    Hold the exact boundary extent while eviction remains open.
         public ProtectionAnswer ProtectBoundary(string windowId, WindowDecision extent)
         {
