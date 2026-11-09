@@ -34,16 +34,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
         //◆               point. Exactly the bound is allowed. Otherwise Buffered keeps one unadmitted candidate.
         //◆   Excludes:   Decoding, JPEG parsing, a sequence or a sink offer at arrival.
         //◆ Invariant:    Cross-session supersedes contribute Full loss at the replaced candidate's point. Charge
-        //◆               an earlier due point once when the still-pending claim can no longer serve it. A claim
-        //◆               can serve its own due point even if late. Oversampling and a quiet page give no loss.
+        //◆               each missed earlier point once, at the replaced candidate's represented point, when
+        //◆               the pending claim cannot serve it. The claim can serve its own due point even if late.
+        //◆               Oversampling and a quiet page give no loss.
         //◆               Cutoff ends the last interval immediately without adding a missed point.
         //◆ Duty:
         //◆   Actor:      Delivery activity
         //◆   Do:         Claim one due candidate per cadence point, decode it outside the gate, and admit and offer its
-        //◆               sequence once. Recheck cutoff on admission. Invalid decode or dimensions, oversize bytes or
-        //◆               dimensions, and full selected slot disclose one sample’s loss. Trailing and unordered cutoff
-        //◆               outcomes retain the cutoff rules above. At cutoff, select an eligible final repaint without
-        //◆               manufacturing a repeat.
+        //◆               sequence once. Recheck cutoff on admission. Invalid decode or dimensions give ordinary
+        //◆               loss without a reason flag, oversize bytes or dimensions give Oversize, and a full
+        //◆               selected slot gives Full. Each uses the sample's represented point. Trailing and
+        //◆               unordered outcomes retain the cutoff rules above. Select an eligible final repaint
+        //◆               at cutoff without manufacturing a repeat.
         //◆ Invariant:    The waiting candidate and selected JPEG occupy at most two queue slots. A separately accounted
         //◆               decode claim prevents sealing until answered. RetireFrames carries final summaries. The sink
         //◆               receives JPEGs only and sees no call after Retired.
