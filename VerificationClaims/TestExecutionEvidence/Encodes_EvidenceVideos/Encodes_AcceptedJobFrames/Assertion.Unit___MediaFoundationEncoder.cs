@@ -1,4 +1,4 @@
-//◆ Real encode/decode, file-authority, timing, disclosure and physical owner-retirement cases of this owner.
+//◆ Scope:        Check real encoding, file authority, timing, disclosure and physical retirement.
 //◆ Best-known arts: owner-local contract cases; independent observations; real held boundaries.
 //◇ Minimal sufficiency: one neutral file-oplock facility and this unit's own arrangements; no new mechanics.
 using System;
@@ -87,7 +87,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◇ The mutations use only ordinary 32-bit boxes from this test's own small encoded file.
+        //◆ Scope:        Mutate ordinary 32-bit boxes in this case's own small encoded file.
         private static int SpecimenChild(byte[] bytes, int parent, string kind)
         {
             return SpecimenBox(bytes, parent + 8, parent + SpecimenU32(bytes, parent), kind);
@@ -120,16 +120,16 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
 
 
-        //◆ One operation's own cut, stamped from the very provider the owner was given, at the moment the
-        //◆  operation begins, exactly as composition would stamp it. Advancing a manual clock past the bound is how
-        //◆  a case ends a cut; no case shortens a bound to simulate an expiry it did not actually reach.
+        //◆ Invariant:    Each operation stamps its cut on the provider the owner received. The case elapses the bound
+        //◆               by advancing that clock.
         private static MonotonicCut Cut(TimeProvider time, double seconds = 5)
         {
             return new MonotonicCut(time.GetTimestamp(), TimeSpan.FromSeconds(seconds));
         }
 
-        //◆ Use real Media Foundation; retain observed native-call/HRESULT, never infer a general frame-rate ceiling.
-        //◇ A terminal opening releases native custody; removing an already-created scratch file is separate.
+        //◆ Scope:
+        //◆   Owns:       Exercise real Media Foundation and observe its actual call and HRESULT.
+        //◆   Excludes:   A universal frame-rate ceiling.
         [Fact]
         public void Begin_InitialConfiguredRepresentationRejected_PreservesActualCauseThenHealthyWorkProgresses()
         {
@@ -153,8 +153,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         EncodeTimeline.Represented(ImmutableArray.Create(window));
                     Assert.Equal(1, represented.Length);
 
-                    //◇ Only FramesPerSecond leaves the product profile; width, height and bit rate stay the
-                    //◇  frozen ones so the rejection is attributable to the one extreme field alone.
+                    //◇ Reason:
+                    //◇   Choice:     Change only FramesPerSecond from the product profile.
+                    //◇   Because:    The native rejection can be attributed to that field.
                     var extreme = new VideoSpecification(960, 600, int.MaxValue, 700000, 100663296L);
                     string rejectedScratch = roots.ScratchLocator("attempt-rejected.mp4");
                     EncodeJob rejecting = EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-1",
@@ -172,21 +173,21 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(unchecked((int)0xc00d36b4), refused.NativeHResult.Value);
                     Assert.Equal("the configured encoder rejected the job's frozen representation", refused.Failure);
 
-                    //◇ No frame was ever consulted: the rejection happened before any sample work.
                     Assert.Empty(jpeg.Calls());
 
-                    //◇ A terminal session answer releases the native writer, sample and frame resources and
-                    //◇  the live-session slot; it does not delete the scratch file the sink already created
-                    //◇  at Path before type configuration. Removing it is IEncoder's own separate, explicit
-                    //◇  RemoveScratch, exercised here under a fresh cut rather than assumed.
+                    //◆ Meaning:
+                    //◆   From:       A terminal opening refusal.
+                    //◆   Warrants:   Native resources and the live-session slot are released. Any existing scratch file
+                    //◆               still needs explicit removal.
                     CleanupOutcome removal = encoder.RemoveScratch(rejectedScratch, Cut(time, 120), CancellationToken.None);
                     Assert.True(removal == CleanupOutcome.Removed || removal == CleanupOutcome.AlreadyAbsent,
                         "expected the rejected opening's own file to be removable, observed " + removal);
                     Assert.False(OwnedEncoderRootsSetup.FilePresent(rejectedScratch));
 
-                    //◇ The SAME owner then opens and runs a DIFFERENT, ordinary job to a real finalized output,
-                    //◇  which is what establishes that the rejected opening retained no custody and spent no
-                    //◇  owner: a second native sink opens healthily on the very thread the rejection ran on.
+                    //◇ Reason:
+                    //◇   Choice:     Encode a different ordinary job on the same owner.
+                    //◇   Because:    A successful independent decode establishes usable output after the rejected
+                    //◇               opening freed native custody.
                     VideoSpecification product = EncodeJobsTestData.ProductVideo();
                     string scratch = roots.ScratchLocator("attempt-healthy.mp4");
                     EncodeJob healthy = EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-2",
@@ -202,8 +203,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(EncodeStatus.Finalized,
                         session.Finalize(Cut(time, 120), CancellationToken.None).Status);
 
-                    //◇ Exactly this healthy job's own frame was read, once, and an INDEPENDENT decoder
-                    //◇  establishes that real media came out of the healthy course.
                     FramingRulesSubstitute.Submitted[] submitted = jpeg.Calls();
                     Assert.Equal(1, submitted.Length);
                     Assert.Equal(frameBytes.Length, submitted[0].Length);
@@ -218,7 +217,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ A case-owned file occupies the scratch leaf; remove that obstacle before the independent healthy request.
+        //◇ Reason:
+        //◇   Choice:     Put a case-owned file at the required scratch directory and remove it before retry.
+        //◇   Because:    This isolates a real managed directory failure from an inadmissible path or a spent owner.
         [Fact]
         public void Begin_ManagedDirectoryFailureHasNoInventedNativeFactThenHealthyWorkProgresses()
         {
@@ -243,9 +244,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         EncodeTimeline.Represented(ImmutableArray.Create(window));
                     Assert.Equal(1, represented.Length);
 
-                    //◇ A case-owned FILE occupies the exact directory the opening must create for its scratch
-                    //◇  locator, so the managed directory call fails for a real reason of this filesystem and
-                    //◇  not because the locator was out of scope: the locator itself is admissible.
                     string leaf = roots.ScratchLocator("occupied-leaf");
                     var obstacle = new byte[] { 4, 5, 6, 7 };
                     roots.WriteOwnedFile(leaf, obstacle);
@@ -253,9 +251,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     EncodeJob job = EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-1",
                         "attempt-1", scratch, video, capture, window);
 
-                    //◇ The opening is refused as startup uncertainty of this owner's own managed call. It
-                    //◇  carries that call's own reason and NO native fact at all: a null call and a null
-                    //◇  HRESULT, because no Media Foundation call was the thing that failed.
+                    //◆ Meaning:
+                    //◆   From:       Refusal from the blocked managed directory creation.
+                    //◆   Warrants:   Startup uncertainty with the managed cause and no Media Foundation call or
+                    //◆               HRESULT.
                     IEncodeSession none;
                     EncodeOutcome refused = encoder.Begin(job, Cut(time, 120), CancellationToken.None, out none);
                     Assert.True(refused.Status == EncodeStatus.StartupFailed,
@@ -268,17 +267,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Null(refused.NativeCall);
                     Assert.False(refused.NativeHResult.HasValue);
 
-                    //◇ The obstacle is this case's file, not the subject's: it is neither removed nor replaced
-                    //◇  by a directory, no scratch file was written beneath it, and no frame was consulted.
                     Assert.True(OwnedEncoderRootsSetup.FilePresent(leaf));
                     Assert.False(OwnedEncoderRootsSetup.DirectoryPresent(leaf));
                     Assert.Equal(obstacle, File.ReadAllBytes(leaf));
                     Assert.False(OwnedEncoderRootsSetup.FilePresent(scratch));
                     Assert.Empty(jpeg.Calls());
 
-                    //◇ The CASE clears the obstacle, so the refusal above is attributable to it alone. The
-                    //◇  SAME owner then opens the SAME job and runs it to a real finalized output, which is
-                    //◇  what establishes that the refusal retained no custody and spent no owner.
                     File.Delete(leaf);
                     IEncodeSession session;
                     EncodeOutcome opened = encoder.Begin(job, Cut(time, 120), CancellationToken.None, out session);
@@ -292,8 +286,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         session.Finalize(Cut(time, 120), CancellationToken.None).Status);
                     Assert.True(OwnedEncoderRootsSetup.DirectoryPresent(leaf));
 
-                    //◇ Exactly this job's own frame was read, once, and an INDEPENDENT decoder establishes
-                    //◇  that real media came out of the healthy course.
                     FramingRulesSubstitute.Submitted[] submitted = jpeg.Calls();
                     Assert.Equal(1, submitted.Length);
                     Assert.Equal(frameBytes.Length, submitted[0].Length);
@@ -308,9 +300,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ Use retained SinkObservations rows and real encode/decode; equal totals cannot replace per-sample checks.
-        //◆ The oracle is the retained literal row, which is this host's own recorded sink output for exactly
-        //◆  these submitted durations; no expected value here is computed by the subject or from its model.
+        //◇ Reason:
+        //◇   Choice:     Use literal SinkObservations rows and compare every observed sample.
+        //◇   Because:    Exchanging two interior durations preserves total time and fails the element-wise oracle.
         [Fact]
         public void Sink_UsesLiteralHalfUpAndRunningDriftObservations()
         {
@@ -324,9 +316,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
                     VideoSpecification product = EncodeJobsTestData.ProductVideo();
 
-                    //◇ Nine submitted durations that separate the rounding cases: a quarter second, then
-                    //◇  three of 1.5 container units and three of 2.5, each of which a half-up rule and a
-                    //◇  truncating one answer differently.
                     ImmutableArray<TimelineInterval> tinyLine;
                     DecodeBackOutcome tiny = EncodedSeries(roots, encoder, time, product, "exec-a", "job-tiny",
                         SinkObservationsTestData.Tiny, out tinyLine);
@@ -334,9 +323,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     AssertRecordedDurations(SinkObservationsTestData.ProductTinyObserved, tiny,
                         "the tiny-duration row at the product profile");
 
-                    //◇ Equal totals cannot replace the per-sample check: these same nine durations with two
-                    //◇  interior ones exchanged have the identical total, and the element-wise comparison
-                    //◇  above rejects them at the element that moved.
                     long[] recorded = SinkObservationsTestData.ProductTinyObserved;
                     long recordedTotal = 0, exchangedTotal = 0;
                     var exchanged = (long[])recorded.Clone();
@@ -351,9 +337,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.NotEqual(exchanged[2], tiny.Samples[2].Duration);
                     Assert.NotEqual(exchanged[3], tiny.Samples[3].Duration);
 
-                    //◇ Twelve submitted durations of a quarter unit each between quarter seconds: no single
-                    //◇  one of them rounds to anything, so what the row records is where the accumulated
-                    //◇  remainder is paid out.
+                    //◇ Reason:
+                    //◇   Choice:     Use twelve quarter-unit durations between two quarter seconds.
+                    //◇   Because:    The row shows where accumulated remainder is paid out even though each short
+                    //◇               sample rounds to zero alone.
                     ImmutableArray<TimelineInterval> quarterLine;
                     DecodeBackOutcome quarter = EncodedSeries(roots, encoder, time, product, "exec-b",
                         "job-quarter", SinkObservationsTestData.Quarter, out quarterLine);
@@ -361,9 +348,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     AssertRecordedDurations(SinkObservationsTestData.ProductQuarterObserved, quarter,
                         "the quarter-unit row at the product profile");
 
-                    //◇ Three hundred submitted durations a tenth of a millisecond either side of the product
-                    //◇  cadence: the long running-drift series, where a single sample's rounding says nothing
-                    //◇  and only the recorded sequence does.
                     ImmutableArray<TimelineInterval> jitterLine;
                     DecodeBackOutcome jitter = EncodedSeries(roots, encoder, time, product, "exec-c",
                         "job-jitter", SinkObservationsTestData.Jitter(), out jitterLine);
@@ -371,10 +355,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     AssertRecordedDurations(SinkObservationsTestData.ProductJitterObserved, jitter,
                         "the jitter row at the product profile");
 
-                    //◆ The product-profile conversion this unit's own computation declares agrees with each
-                    //◆  recorded row on actual output. This is the one place the model and the real sink meet;
-                    //◆  the rows remain the oracle, and this observation is checked at the product profile
-                    //◆  because that is the profile a published output is qualified at.
+                    //◆ Scope:
+                    //◆   Owns:       Compare the model to the actual product-profile sink rows.
+                    //◆   Excludes:   General agreement on other codec profiles.
                     Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(tinyLine, tiny));
                     Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(quarterLine, quarter));
                     Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(jitterLine, jitter));
@@ -387,10 +370,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ Preserve the ShapedLag/ShapedAhead literal rows and their one-unit rejecting controls.
-        //◆ A series' final sample keeps round-half-up of its own submitted length: the interior correction
-        //◆  that pays off accumulated drift is not applied to it, and one container unit is the whole
-        //◆  difference, so this case states both ends of each recorded row literally.
+        //◇ Reason:
+        //◇   Choice:     Use the independently recorded ShapedLag and ShapedAhead controls.
+        //◇   Because:    The last sample must preserve plain half-up rounding in both directions, even when an interior
+        //◇               drift correction would change it by one unit.
         [Fact]
         public void Sink_LastSampleKeepsPlainRoundingAtTheProductProfile()
         {
@@ -404,7 +387,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
                     VideoSpecification product = EncodeJobsTestData.ProductVideo();
 
-                    //◇ Forty-five submitted durations whose running presentation ends BEHIND the exact one.
                     ImmutableArray<TimelineInterval> lagLine;
                     DecodeBackOutcome lag = EncodedSeries(roots, encoder, time, product, "exec-a", "job-lag",
                         SinkObservationsTestData.ShapedLag, out lagLine);
@@ -412,18 +394,15 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     AssertRecordedDurations(SinkObservationsTestData.ShapedLagObserved, lag,
                         "the lagging shaped row at the product profile");
 
-                    //◆ Its last submitted interval is 2658604 hundred-nanosecond units, which is 1063.4416
-                    //◆  container units at timescale 4000; the recorded answer is the round-half-up 1063 and
-                    //◆  NOT the 1064 an interior drift correction would have produced. The one-unit control:
-                    //◆  the per-sample comparison above is what refuses that neighbour.
+                    //◆ Meaning:
+                    //◆   From:       The lag case's last 2658604 units at timescale 4000.
+                    //◆   Warrants:   1063.4416 units round to literal 1063 rather than the adjacent 1064.
                     int lagLast = SinkObservationsTestData.ShapedLagObserved.Length - 1;
                     Assert.Equal(2658604L, SinkObservationsTestData.ShapedLag[lagLast]);
                     Assert.Equal(1063L, SinkObservationsTestData.ShapedLagObserved[lagLast]);
                     Assert.Equal(1063L, lag.Samples[lagLast].Duration);
                     Assert.NotEqual(1064L, lag.Samples[lagLast].Duration);
 
-                    //◇ Forty-five more whose running presentation ends AHEAD of the exact one, so the
-                    //◇  uncorrected final sample is short rather than long.
                     ImmutableArray<TimelineInterval> aheadLine;
                     DecodeBackOutcome ahead = EncodedSeries(roots, encoder, time, product, "exec-b",
                         "job-ahead", SinkObservationsTestData.ShapedAhead, out aheadLine);
@@ -431,17 +410,15 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     AssertRecordedDurations(SinkObservationsTestData.ShapedAheadObserved, ahead,
                         "the leading shaped row at the product profile");
 
-                    //◆ Its last submitted interval is 1876386 units, which is 750.5544 container units; the
-                    //◆  recorded answer is the round-half-up 751 and NOT the 750 the interior correction would
-                    //◆  have produced. Both shaped ends therefore keep plain rounding, in opposite directions.
+                    //◆ Meaning:
+                    //◆   From:       The ahead case's last 1876386 units at timescale 4000.
+                    //◆   Warrants:   750.5544 units round to literal 751 rather than the adjacent 750.
                     int aheadLast = SinkObservationsTestData.ShapedAheadObserved.Length - 1;
                     Assert.Equal(1876386L, SinkObservationsTestData.ShapedAhead[aheadLast]);
                     Assert.Equal(751L, SinkObservationsTestData.ShapedAheadObserved[aheadLast]);
                     Assert.Equal(751L, ahead.Samples[aheadLast].Duration);
                     Assert.NotEqual(750L, ahead.Samples[aheadLast].Duration);
 
-                    //◆ And the product-profile conversion this unit's own computation declares agrees with
-                    //◆  both recorded rows on actual output, final sample included.
                     Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(lagLine, lag));
                     Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(aheadLine, ahead));
 
@@ -453,15 +430,13 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ Use the retained fifteen-sample DisclosureObservations oracle and independent decoded-plane measurements.
-        //◆ The expected paint comes only from that retained row's own regions and thresholds; the arrangement is
-        //◆  established against the row's flags before anything is encoded, and every measurement is taken from
-        //◆  independently decoded planes, never from anything this owner reports about its own output.
+        //◇ Reason:
+        //◇   Choice:     Use the fifteen-sample DisclosureObservations row, and independently decode planes.
+        //◇   Because:    The arrangement is checked against the row before encoding, and its retained regions and
+        //◇               thresholds independently judge the rendered markers.
         [Fact]
         public void Disclosures_AreVisibleOnIndependentlyDecodedNv12Samples()
         {
-            //◆ One container unit of this profile's own timescale, in hundred-nanosecond units: the retained row
-            //◆  records sample durations in container units, and this is what the accepted window bounds carry.
             const long Unit = 2500;
             const int Rows = 15;
             using (var roots = new OwnedEncoderRootsSetup())
@@ -474,23 +449,19 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
                     VideoSpecification product = EncodeJobsTestData.ProductVideo();
                     CaptureTerms capture = EncodeJobsTestData.ProductCapture();
-                    //◇ The retained row's own frame extent, at the product cadence it was recorded at.
                     var video = new VideoSpecification(DisclosureObservationsTestData.Width,
                         DisclosureObservationsTestData.Height, 4, product.TargetBitsPerSecond,
                         product.MaxVideoBytes);
 
-                    //◇ One real flat bright image serves every shown frame: what this row addresses is the
-                    //◇  bands and cards painted around the image, so a uniform image makes each marker's own
-                    //◇  region separable from unpainted content without measuring the picture itself.
+                    //◇ Reason:
+                    //◇   Choice:     Use one real flat bright image for shown intervals.
+                    //◇   Because:    A uniform image lets the oracle isolate painted bands and cards without evaluating
+                    //◇               picture fidelity.
                     const string FrameName = "frames/frame-000000000001.jpg";
                     byte[] frameBytes = roots.WriteOwnedJpeg(roots.InExecution("exec-a", FrameName), 64, 48,
                         Color.FromArgb(0xE8, 0xE8, 0xE8), Color.FromArgb(0xD0, 0xD0, 0xD0));
                     string digest = OwnedEncoderRootsSetup.Digest(frameBytes);
 
-                    //◆ The accepted windows that carry the retained row's own conditions: requested spans with
-                    //◆  their own images and established missing extents, unrequested separations between them,
-                    //◆  two overlaps that change covering membership without any separation, and one pair of
-                    //◆  coinciding bounds whose order the facts do not establish.
                     WindowFact[] accepted =
                     {
                         EncodeJobsTestData.Window("w1", "exec-a", 0L, 12000 * Unit,
@@ -514,11 +485,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         EncodeJobsTestData.Window("w9", "exec-a", 56000 * Unit, 57800 * Unit,
                             EncodeJobsTestData.Frame(56000 * Unit, FrameName, frameBytes.Length, digest))
                     };
-                    //◇ The arrangement is established against the retained row BEFORE anything is encoded, so
-                    //◇  a wrong layout fails here by index instead of being measured as if it were the row.
-                    //◇  Which disclosure each interval carries is the policy component's own answer, proved in
-                    //◇  its own home; what this case owns is that the arrangement states the row's conditions
-                    //◇  and that the encoded pixels then show them.
+                    //◆ Scope:
+                    //◆   Owns:       Check this arrangement supplies the retained row's conditions and decoded output
+                    //◆               shows them.
+                    //◆   Excludes:   FrameDisclosure policy correctness, which the policy unit checks separately.
                     long[] durations = DisclosureObservationsTestData.Durations();
                     bool[] between = DisclosureObservationsTestData.Between();
                     bool[] gapCard = DisclosureObservationsTestData.GapCard();
@@ -528,20 +498,17 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     bool[] unestablished = DisclosureObservationsTestData.UnestablishedBoundary();
                     Assert.Equal(Rows, durations.Length);
 
-                    //◆ The job this encode will actually compose from, built before the represented timeline
-                    //◆  and the expected disclosures, so BOTH are derived from the very windows and the very
-                    //◆  attempt-level loss array production is given rather than from a parallel copy.
+                    //◆ Invariant:    Use the exact frozen job passed to the encoder for the pre-encode timeline and
+                    //◆               disclosure checks, including its attempt-level losses.
                     string scratch = roots.ScratchLocator("attempt-disclosures.mp4");
                     EncodeJob job = EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-1",
                         "attempt-1", scratch, video, capture, accepted);
 
-                    //◆ The frozen job really carries THIS arrangement, established on the values the timeline
-                    //◆  and the disclosures actually read: the window count, each window's own identity in
-                    //◆  order, both of its receipt bounds, and its own frame occurrences and extent count. A
-                    //◆  dropped, reordered or re-bounded window fails here by index.
-                    //◇ Nothing here compares the arrays themselves: an ImmutableArray answers equality by its
-                    //◇  own backing store, so two snapshots holding the very same windows answer unequal. That
-                    //◇  is a property of the snapshot, never a fact about what the job carries.
+                    //◇ Reason:
+                    //◇   Choice:     Compare each job window's identity, receipt bounds, frame occurrences and extent
+                    //◇               count.
+                    //◇   Because:    ImmutableArray identity follows backing storage and would reject equivalent
+                    //◇               snapshots for the wrong reason.
                     Assert.Equal(accepted.Length, job.Windows.Length);
                     for (int i = 0; i < accepted.Length; i++)
                     {
@@ -558,9 +525,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                             Assert.Equal(arranged.Frames[f].Identity, frozen.Frames[f].Identity);
                         Assert.Equal(arranged.Missing.Length, frozen.Missing.Length);
                     }
-                    //◇ An ordinary encode job states the observed "none of those" for attempt-level loss,
-                    //◇  which is what the retained row's own Missing flags were recorded against; the
-                    //◇  verification route is the one handed no loss input at all.
                     Assert.False(job.Losses.IsDefault);
                     Assert.True(job.Losses.IsEmpty);
 
@@ -590,12 +554,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         Assert.True((shown[i].Boundary == DisclosureBoundary.Unestablished) == unestablished[i],
                             at + " discloses boundary " + shown[i].Boundary
                             + " against a recorded unestablished edge of " + unestablished[i]);
-                        //◇ This row records no image-selection uncertainty, so none may be painted.
                         Assert.False(shown[i].UnestablishedSelection, at + " discloses an image-selection "
                             + "uncertainty the recorded row does not carry");
                     }
 
-                    //◇ One real encode of exactly those fifteen intervals, then its own verification.
                     EncodeOutcome opened = encoder.Begin(job, Cut(time, 240), CancellationToken.None,
                         out IEncodeSession session);
                     Assert.True(opened.Status == EncodeStatus.Started, "the disclosure course did not open: "
@@ -607,12 +569,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(EncodeStatus.Finalized,
                         session.Finalize(Cut(time, 240), CancellationToken.None).Status);
 
-                    //◇ Only the nine shown frames read an image at all: a gap or an unrequested card paints
-                    //◇  itself and reads nothing.
                     Assert.Equal(9, jpeg.Calls().Length);
 
-                    //◇ The sample timing of this very output, against the same retained row, by the oracle the
-                    //◇  sink cases use; then the planes themselves, decoded independently.
                     DecodeBackOutcome decoded = encoder.DecodeBack(ScratchTarget(roots, "exec-a", scratch),
                         Rows, Cut(time, 240), CancellationToken.None);
                     Assert.Equal(DecodeBackStatus.Decoded, decoded.Status);
@@ -625,13 +583,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         && planes.VisibleHeight >= DisclosureObservationsTestData.Height,
                         "the decoder's visible region cannot contain this row's own frame; " + planes.Observed);
 
-                    //◆ Each recorded condition is measured in its own retained region, with its own retained
-                    //◆  threshold, on the independently decoded planes: the centre says which of the image, the
-                    //◆  no-footage card and the unrequested card is shown; the left border edge says whether the
-                    //◆  held perimeter is there; the top band row says whether missing time is disclosed; and the
-                    //◆  bottom band row separates a window edge from an unestablished one by its own V level.
-                    //◆ Every condition is asserted in BOTH directions, so a marker painted where the row records
-                    //◆  none fails exactly as one missing where the row records it does.
+                    //◆ Meaning:
+                    //◆   From:       Independent measurements at the retained center, left edge, top band and bottom
+                    //◆               band.
+                    //◆   Warrants:   They identify cards or footage, held perimeter, missing coverage and boundary
+                    //◆               type. Check each condition in both directions.
                     for (int i = 0; i < Rows; i++)
                     {
                         byte[] frame = planes.Frames[i];
@@ -701,13 +657,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ root-gap-final-15 ("Encoder: require a present (possibly empty) losses array and retain it with
-        //◆  the original EncodeJob"): the frozen EncodeJob.Losses this attempt was actually given is this test's
-        //◆  own authored loss, never a window's own Missing extent.
+        //◆ Scope:        Observe attempt-level loss disclosure with real footage and no window-level Missing extents.
         [Fact]
         public void Disclosures_PaintTheEncodeJobsOwnLossSpan_WhileTheWindowCarriesNoMissingAndHealthyFootageStaysClear()
         {
-            //◇ One container unit of this profile's own timescale, as in the disclosure row above.
             const long Unit = 2500;
             using (var roots = new OwnedEncoderRootsSetup())
             {
@@ -727,9 +680,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         Color.FromArgb(0xE8, 0xE8, 0xE8), Color.FromArgb(0xD0, 0xD0, 0xD0));
                     string digest = OwnedEncoderRootsSetup.Digest(frameBytes);
 
-                    //◆ Real footage end to end, no window.Missing at all: the only authored loss is this
-                    //◆  attempt's own frozen EncodeJob.Losses, on the receipt axis, covering exactly the second
-                    //◆  interval and none of the first.
                     WindowFact window = EncodeJobsTestData.Window("w1", "exec-a", 0L, 24000 * Unit,
                         EncodeJobsTestData.Frame(0L, FrameName, frameBytes.Length, digest),
                         EncodeJobsTestData.Frame(12000 * Unit, FrameName, frameBytes.Length, digest));
@@ -757,7 +707,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         + written.FramesWritten + " with status " + written.Status);
                     Assert.Equal(EncodeStatus.Finalized, session.Finalize(Cut(time, 120), CancellationToken.None).Status);
 
-                    //◇ Both intervals show real footage: no duplicated-overlap read of the one accepted image.
                     Assert.Equal(2, jpeg.Calls().Length);
 
                     DecodeBackOutcome decoded = encoder.DecodeBack(ScratchTarget(roots, "exec-a", scratch),
@@ -792,16 +741,14 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ root-gap-final-15: the composed, independently decoded proof of what the band MEANS, on a loss
-        //◆  aligned to no represented boundary. Three real footage intervals and one authored envelope that
-        //◆  begins and ends strictly inside the middle one: only that sample warns, its neighbours stay clear,
-        //◆  and the warned sample's own image region still decodes as the accepted footage. That is the whole
-        //◆  claim - a coverage warning painted over footage that remains visible - and it fails both for a body
-        //◆  that spread the band across the timeline and for one that stopped warning at all.
+        //◇ Reason:
+        //◇   Choice:     Use an attempt-level envelope strictly inside the middle of three represented footage
+        //◇               intervals.
+        //◇   Because:    Only the reached interval warns, while both neighbors stay clear. The center distinguishes
+        //◇               visible footage from either card, including on the warned interval.
         [Fact]
         public void Disclosures_ANonalignedLossWarnsOnlyTheIntervalsItReaches_WhileItsOwnFootageStillDecodes()
         {
-            //◇ One container unit of this profile's own timescale, as in the disclosure row above.
             const long Unit = 2500;
             using (var roots = new OwnedEncoderRootsSetup())
             {
@@ -821,9 +768,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         Color.FromArgb(0xE8, 0xE8, 0xE8), Color.FromArgb(0xD0, 0xD0, 0xD0));
                     string digest = OwnedEncoderRootsSetup.Digest(frameBytes);
 
-                    //◆ Real accepted footage across all three intervals, no window.Missing anywhere, and one
-                    //◆  frozen attempt-level envelope whose own bounds lie strictly between the middle
-                    //◆  interval's boundaries, so no represented boundary coincides with either end of it.
                     WindowFact window = EncodeJobsTestData.Window("w1", "exec-a", 0L, 24000 * Unit,
                         EncodeJobsTestData.Frame(0L, FrameName, frameBytes.Length, digest),
                         EncodeJobsTestData.Frame(8000 * Unit, FrameName, frameBytes.Length, digest),
@@ -856,7 +800,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(EncodeStatus.Finalized,
                         session.Finalize(Cut(time, 120), CancellationToken.None).Status);
 
-                    //◇ All three intervals show real footage: none of them is a card.
                     Assert.Equal(3, jpeg.Calls().Length);
 
                     DecodeBackOutcome decoded = encoder.DecodeBack(ScratchTarget(roots, "exec-a", scratch),
@@ -869,12 +812,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         && planes.VisibleHeight >= DisclosureObservationsTestData.Height,
                         "the decoder's visible region cannot contain this row's own frame; " + planes.Observed);
 
-                    //◆ Every sample measured in the same retained regions and thresholds the fifteen-sample row
-                    //◆  uses, in BOTH directions: the band exactly where the envelope reaches and nowhere else,
-                    //◆  and footage rather than a card at the centre of all three - the warned sample included.
-                    //◇ The centre reading separates footage from the no-footage and unrequested cards by their
-                    //◇  own recorded brightness levels. It does not establish that the decoded picture is the
-                    //◇  source image; identity of the held bytes is the source-binding cases' own claim.
+                    //◆ Meaning:
+                    //◆   From:       An independently decoded center reading in the recorded footage range.
+                    //◆   Warrants:   Visible footage as opposed to either card.
+                    //◆   Excludes:   Identity of the source image. Exact byte binding is a separate case.
                     for (int i = 0; i < represented.Length; i++)
                     {
                         byte[] frame = planes.Frames[i];
@@ -905,13 +846,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ The real producer shape (Calculates_FailureWindows.Component.Computation___FailureWindows.cs
-        //◆  `Derived`; Collects_BrowserFramesAndResourceSamples BuffersAndProtects_TemporaryFrames
-        //◆  Component.Protocol___FrameBuffer.cs's lead-in extent): window.From is a derived bound
-        //◆  (SourceKnown=false, SourceTick literally 0), and the lead-in MissingExtent reuses that exact bound
-        //◆  as its own From and the first selected frame's own Represented point (SourceKnown=true) as its To.
-        //◇ Traced in FailureWindows/FrameSelection, not the producer join C is separately authoring; this
-        //◇  unit holds no reference to that box, only an independent reconstruction of its documented shape.
+        //◇ Assumption:
+        //◇   Source:     FailureWindows.Derived and FrameBuffer's selected lead-in extent.
+        //◇   Fact:       The derived window From has SourceKnown false and SourceTick zero. Lead-in Missing reuses that
+        //◇               bound and ends at the first frame's own source-known Represented point.
         private static WindowFact LeadInGapWindow(string executionId, long windowTo, FrameReference frame)
         {
             var from = EncodeJobsTestData.DerivedPoint(0L);
@@ -925,23 +863,13 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 ImmutableArray.Create(frame), missing);
         }
 
-        //◆ root-gap-final-15: the real producer's lead-in shape is a SUPPORTED accepted job, so this owner owes
-        //◆  it the same completion every other supported shape gets - every represented interval written, a
-        //◆  finalized output, a decode of exactly those samples, and timing that matches the declared
-        //◆  conversion - followed by healthy work on the same owner and an owned retirement. Nothing here is
-        //◆  conditional on what the native writer turns out to do: a refusal, a short series, an undecodable
-        //◆  container or a differing sample timing is this unit's own failure to produce supported footage, and
-        //◆  the actual native outcome is recorded by this case's own messages rather than accepted as a pass.
-        //◆ The extent's own split is what makes the shape hard: EncodeTimeline.Represented resumes one tick
-        //◆  after the first selected frame's coordinate, so interval 1 is ONE hundred-nanosecond unit long and
-        //◆  round-half-up of it at this profile's container timescale is ZERO. That zero-length sample and the
-        //◆  presentation it shares with its successor are stated literally below, so a green run records which
-        //◆  container the muxer actually wrote instead of leaving the hazard unobserved.
+        //◆ Scope:
+        //◆   Owns:       Reconstruct the producer's lead-in shape and require a complete encode, exact decoded timing,
+        //◆               healthy reuse of the same owner and retirement.
+        //◆   Excludes:   A capture-to-encoder producer join. This case reconstructs that owner's shape independently.
         [Fact]
         public void Encode_TheRealLeadInGapShape_WritesEveryRepresentedIntervalAndDecodesWithMatchingTiming()
         {
-            //◇ One container unit of this profile's own timescale, in hundred-nanosecond units, as in the
-            //◇  disclosure and loss cases above.
             const long Unit = 2500;
             using (var roots = new OwnedEncoderRootsSetup())
             {
@@ -953,8 +881,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
                     VideoSpecification product = EncodeJobsTestData.ProductVideo();
                     CaptureTerms capture = EncodeJobsTestData.ProductCapture();
-                    //◇ The small real extent this unit's other native cases are recorded at, at the product
-                    //◇  cadence: what this case addresses is sample timing, which the frame extent does not change.
                     var video = new VideoSpecification(DisclosureObservationsTestData.Width,
                         DisclosureObservationsTestData.Height, 4, product.TargetBitsPerSecond,
                         product.MaxVideoBytes);
@@ -967,10 +893,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         digest);
                     WindowFact window = LeadInGapWindow("exec-a", 24000 * Unit, frame);
 
-                    //◆ The arrangement really is the producer's mixed-SourceKnown shape, established before
-                    //◆  anything is encoded: a derived window bound whose source time is unestablished, reused
-                    //◆  as the lead-in extent's own From, and the first selected frame's own established
-                    //◆  Represented point as its To.
                     Assert.False(window.From.SourceKnown, "the arranged window bound is not the derived "
                         + "producer bound this case exists for");
                     Assert.True(frame.Represented.SourceKnown, "the arranged frame point is not the "
@@ -978,8 +900,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(window.From.ReceiptTick, window.Missing[0].From.ReceiptTick);
                     Assert.Equal(frame.Represented.ReceiptTick, window.Missing[0].To.ReceiptTick);
 
-                    //◇ The pure, deterministic half of this case: the represented shape itself, provable
-                    //◇  without any native call.
                     ImmutableArray<TimelineInterval> represented =
                         EncodeTimeline.Represented(ImmutableArray.Create(window));
                     Assert.Equal(3, represented.Length);
@@ -1011,7 +931,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(EncodeStatus.Finalized,
                         session.Finalize(Cut(time, 120), CancellationToken.None).Status);
 
-                    //◇ Only the two shown intervals read an image: the lead-in gap paints its own card.
                     Assert.Equal(2, jpeg.Calls().Length);
 
                     DecodeBackOutcome decoded = encoder.DecodeBack(ScratchTarget(roots, "exec-a", scratch),
@@ -1023,18 +942,16 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(represented.Length, decoded.Samples.Length);
                     Assert.Equal(4000L, decoded.TimescaleHz);
 
-                    //◆ The container this case's own arithmetic requires at timescale 4000: 3 seconds, then the
-                    //◆  one-unit split as a ZERO-length sample, then the remainder - so the split's successor is
-                    //◆  presented at the same point it is. These are written out here, not read from the
-                    //◆  subject's model, and they are what makes the matching verdict below a real observation.
+                    //◆ Meaning:
+                    //◆   From:       The literal lead-in sequence at timescale 4000.
+                    //◆   Warrants:   Three seconds, a one-tick interval quantized to zero duration, then the remainder.
+                    //◆               The zero-duration interval and its successor share presentation.
                     Assert.Equal(0L, decoded.Samples[1].Duration);
                     Assert.Equal(12000L, decoded.Samples[0].Duration);
                     Assert.Equal(decoded.Samples[0].Duration, decoded.Samples[1].Presentation);
                     Assert.Equal(decoded.Samples[1].Presentation, decoded.Samples[2].Presentation);
                     Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(represented, decoded));
 
-                    //◆ Healthy followup on the SAME owner: the one-unit course left no wedged native state, and
-                    //◆  the retirement is the owner's own, after real work rather than instead of it.
                     ImmutableArray<TimelineInterval> following;
                     DecodeBackOutcome after = EncodedSeries(roots, encoder, time, video, "exec-b", "job-after",
                         new[] { 12000 * Unit, 12000 * Unit }, out following);
@@ -1048,8 +965,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ Read direct case-owned relative files with recorded ContentBinding and timing; held frames preserve
-        //◆ provenance.
+        //◆ Scope:        Observe actual held-frame and gap timing with exact case-owned JPEG bindings.
         [Fact]
         public void Encode_RealJpegFramesHeldAndGapFinalizeAndDecodeWithExactSourceBindings()
         {
@@ -1058,17 +974,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 Exception primary = null;
                 try
                 {
-                    //◇ The real time provider, because this owner starts its real native thread and the
-                    //◇  arrangement's owned retirement must be able to reach its own bound; a manual clock
-                    //◇  nothing advances would leave that bound unreachable.
                     TimeProvider time = TimeProvider.System;
                     var jpeg = new FramingRulesSubstitute();
                     MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
                     VideoSpecification video = EncodeJobsTestData.ProductVideo();
                     CaptureTerms capture = EncodeJobsTestData.ProductCapture();
 
-                    //◇ Two actual fresh JPEGs this case wrote, inside this execution's own frames folder,
-                    //◇  bound to the exact bytes on disk. Nothing is donated and nothing is inlined.
                     const string FirstName = "frames/frame-000000000001.jpg";
                     const string SecondName = "frames/frame-000000000002.jpg";
                     byte[] firstBytes = roots.WriteOwnedJpeg(roots.InExecution("exec-a", FirstName), 64, 48,
@@ -1078,9 +989,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.True(firstBytes.Length <= capture.MaxJpegBytes);
                     Assert.True(secondBytes.Length <= capture.MaxJpegBytes);
 
-                    //◇ One accepted window at exactly the product cadence: a quarter second of requested time
-                    //◇  before the first image, then each image for its own quarter second, the second one HELD.
-                    //◇  The pure timeline owner decides the intervals; this case never computes them itself.
                     FrameReference observed = EncodeJobsTestData.Frame(2500000L, FirstName, firstBytes.Length,
                         OwnedEncoderRootsSetup.Digest(firstBytes));
                     FrameReference heldFrame = EncodeJobsTestData.HeldFrame(5000000L, SecondName, secondBytes.Length,
@@ -1102,7 +1010,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(EncodeStatus.Started, opened.Status);
                     Assert.NotNull(session);
 
-                    //◇ One generous slice, so the healthy course is observed rather than a partial one.
                     EncodeSlice written = session.EncodeFor(TimeSpan.FromSeconds(90), Cut(time, 120), CancellationToken.None);
                     Assert.Equal(EncodeStatus.Started, written.Status);
                     Assert.Equal(represented.Length, written.FramesWritten);
@@ -1113,9 +1020,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(scratch, finalized.ScratchLocator);
                     Assert.Null(finalized.Failure);
 
-                    //◇ Exactly the two accepted frames were read, in order, each submitted whole to the one
-                    //◇  framing rule against bounds derived from the FROZEN capture terms, and the gap interval
-                    //◇  read no frame at all. This is the source binding observed at the actual seam.
+                    //◆ Meaning:
+                    //◆   From:       The captured framing calls.
+                    //◆   Warrants:   Both accepted frames arrived whole, in order and against frozen capture bounds.
+                    //◆               The gap read no frame.
                     FramingRulesSubstitute.Submitted[] submitted = jpeg.Calls();
                     Assert.Equal(2, submitted.Length);
                     Assert.Equal(firstBytes.Length, submitted[0].Length);
@@ -1129,20 +1037,14 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         Assert.Equal(capture.FrameHeight, call.MaxHeight);
                     }
 
-                    //◇ The source JPEGs are still exactly as written: encoding reads them and owns none of them.
                     Assert.Equal(firstBytes, File.ReadAllBytes(roots.InExecution("exec-a", FirstName)));
                     Assert.Equal(secondBytes, File.ReadAllBytes(roots.InExecution("exec-a", SecondName)));
 
-                    //◇ An INDEPENDENT decoder, with its own MFStartup and its own reader, both owned by this
-                    //◇  arrangement so their release is observed, establishes the sample count of the actual
-                    //◇  output. The subject is not asked to confirm its own count.
-                    //◇ The decoder reports the geometry it is ACTUALLY delivering, asked for again when it
-                    //◇  says the current type changed. A provider is entitled to a padded coded frame and to a
-                    //◇  visible region offset inside it, so what this case claims from it is the sample COUNT;
-                    //◇  the geometry is only required to be self-consistent and to be able to contain the
-                    //◇  product frame. The exact visible-region and pixel claims stay with the owed disclosure
-                    //◇  case, and every observed field travels with each failure so a surprising provider
-                    //◇  reports itself instead of needing another round of guessing.
+                    //◆ Scope:
+                    //◆   Owns:       Use an independently started decoder and independently recomputed length and
+                    //◆               digest to judge the produced output.
+                    //◆   Excludes:   Exact visible-region pixels. This case needs self-consistent geometry that can
+                    //◆               contain the product frame.
                     byte[] producedBytes = File.ReadAllBytes(scratch);
                     DecodedNv12 independent = roots.OwnedDecoder().Decode(scratch, represented.Length + 2);
                     Assert.Equal(represented.Length, independent.Frames.Count);
@@ -1155,8 +1057,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     foreach (byte[] frame in independent.Frames)
                         Assert.Equal((long)independent.Stride * independent.CodedHeight * 3 / 2, (long)frame.Length);
 
-                    //◇ Only then does the subject's own verification have to agree with that independent count,
-                    //◇  and with the length and digest this case recomputed from the actual produced bytes.
                     var target = new VideoDecodeTarget(new ExecutionBinding(roots.SourceRoot, "exec-a", "act-1"),
                         "job-1", "attempt-1", VideoFileLocation.Scratch, scratch);
                     DecodeBackOutcome decoded = encoder.DecodeBack(target, represented.Length, Cut(time, 120), CancellationToken.None);
@@ -1168,19 +1068,15 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.True(decoded.TimescaleHz > 0);
                     Assert.Equal(represented.Length, decoded.Samples.Length);
 
-                    //◇ The produced output survived its own verification unchanged.
                     Assert.Equal(producedBytes, File.ReadAllBytes(scratch));
                 }
                 catch (Exception thrown) { primary = thrown; }
-                //◇ One boundary reports the primary fault and the owned cleanup evidence together. Retirement
-                //◇  and the actual owner-thread join happen here on EVERY path, before any directory is removed,
-                //◇  and unsettled native custody is reported rather than released.
                 roots.Settle(primary);
             }
         }
 
-        //◆ Real decoded samples establish count; garbage is undecodable, absent/foreign is unavailable, then healthy
-        //◆ work.
+        //◆ Scope:        Distinguish exact decode, excess samples, malformed container, missing file and
+        //◆               execution-scoped lookup, then decode the healthy file again.
         [Fact]
         public void DecodeBack_ExcessCountGarbageAbsentAndForeignCandidatesStayDistinct()
         {
@@ -1195,9 +1091,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     VideoSpecification video = EncodeJobsTestData.ProductVideo();
                     CaptureTerms capture = EncodeJobsTestData.ProductCapture();
 
-                    //◇ One real three-interval output of exec-a and one real single-interval output of exec-b,
-                    //◇  each from its OWN execution's own frames, so the two candidates below are genuinely
-                    //◇  different media rather than one file under two names.
                     const string FirstName = "frames/frame-000000000001.jpg";
                     const string SecondName = "frames/frame-000000000002.jpg";
                     byte[] firstBytes = roots.WriteOwnedJpeg(roots.InExecution("exec-a", FirstName), 64, 48,
@@ -1226,13 +1119,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Produced(encoder, time, EncodeJobsTestData.Job(roots.SourceRoot,
                         "exec-b", "act-1", "job-1", "attempt-1", otherScratch, video, capture, otherWindow));
 
-                    //◇ INDEPENDENT decoders establish each file's own sample count, so the subject is never
-                    //◇  asked to confirm its own.
                     Assert.Equal(3, roots.OwnedDecoder().Decode(ownScratch, 5).Frames.Count);
                     Assert.Equal(1, roots.OwnedDecoder().Decode(otherScratch, 3).Frames.Count);
 
-                    //◇ Asked for exactly what the file holds, this owner answers Decoded with that count and
-                    //◇  the length and digest this case recomputed from the actual produced bytes.
                     DecodeBackOutcome decoded = encoder.DecodeBack(ScratchTarget(roots, "exec-a", ownScratch), 3,
                         Cut(time, 120), CancellationToken.None);
                     Assert.Equal(DecodeBackStatus.Decoded, decoded.Status);
@@ -1242,16 +1131,16 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(3, decoded.Samples.Length);
                     Assert.True(decoded.TimescaleHz > 0);
 
-                    //◇ Asked for one fewer, the SAME file is excess rather than a verified count: the answer
-                    //◇  reports the samples actually counted and keeps its binding.
                     DecodeBackOutcome excess = encoder.DecodeBack(ScratchTarget(roots, "exec-a", ownScratch), 2,
                         Cut(time, 120), CancellationToken.None);
                     Assert.Equal(DecodeBackStatus.ExcessSamples, excess.Status);
                     Assert.Equal(3, excess.DecodedFrames);
                     Assert.Equal(OwnedEncoderRootsSetup.Digest(ownProduced), excess.Binding.Sha256);
 
-                    //◇ Bytes whose own first box cannot fit the file are a positive container contradiction:
-                    //◇  Undecodable, with the binding an actual read established, and no invented cause.
+                    //◆ Meaning:
+                    //◆   From:       A malformed first box that cannot fit the file.
+                    //◆   Warrants:   Undecodable with its independently established binding and no invented provider
+                    //◆               cause.
                     var garbageBytes = new byte[16];
                     for (int i = 0; i < garbageBytes.Length; i++) garbageBytes[i] = 0xFF;
                     string garbage = roots.WriteOwnedFile(roots.ScratchLocator("garbage.mp4"), garbageBytes);
@@ -1265,9 +1154,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.False(undecodable.NativeHResult.HasValue);
                     Assert.True(undecodable.Samples.IsDefault);
 
-                    //◇ A correctly scoped name that was never written is a different fact again: nothing was
-                    //◇  read, so there is no binding at all, and the answer names this owner's own file
-                    //◇  operation with the not-found reason Windows actually returned.
+                    //◆ Meaning:
+                    //◆   From:       The open of a correctly scoped name that was never written.
+                    //◆   Warrants:   Unavailable with no binding and the actual managed not-found cause.
                     string absent = roots.ScratchLocator("never-written.mp4");
                     Assert.False(OwnedEncoderRootsSetup.FilePresent(absent));
                     DecodeBackOutcome unavailable = encoder.DecodeBack(ScratchTarget(roots, "exec-a", absent), 3,
@@ -1280,9 +1169,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(2, unavailable.NativeHResult.Value & 0xFFFF);
                     Assert.False(OwnedEncoderRootsSetup.FilePresent(absent));
 
-                    //◇ The CASE publishes, because this component has no publication of its own. ONE published
-                    //◇  spelling then names two different real files, one per execution, and each answer is
-                    //◇  about its own target's own bytes: distinct counts and distinct digests.
+                    //◇ Reason:
+                    //◇   Choice:     Publish separate real outputs under one relative spelling in two executions.
+                    //◇   Because:    Distinct counts and digests identify each target's own bytes.
                     const string PublishedName = "videos/out.mp4";
                     byte[] publishedOwn = Published(roots, "exec-a", PublishedName, ownScratch);
                     byte[] publishedOther = Published(roots, "exec-b", PublishedName, otherScratch);
@@ -1299,8 +1188,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(1, elsewhere.DecodedFrames);
                     Assert.Equal(OwnedEncoderRootsSetup.Digest(publishedOther), elsewhere.Binding.Sha256);
 
-                    //◇ None of the refusals above retained anything: the first candidate verifies again on the
-                    //◇  same owner, unchanged, and its own bytes are still exactly as produced.
                     DecodeBackOutcome again = encoder.DecodeBack(ScratchTarget(roots, "exec-a", ownScratch), 3,
                         Cut(time, 120), CancellationToken.None);
                     Assert.Equal(DecodeBackStatus.Decoded, again.Status);
@@ -1315,11 +1202,14 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ Exercise the actual file/session exclusion; an arbitrary requested count is not decode evidence.
-        //◆ What this owner establishes about a count is a MEASUREMENT of the bytes it read, never a verdict on
-        //◆  completeness: a decoded count under the requested one is reported as itself, and whether that count
-        //◆  is the accepted job's own expected one is settled by the accepting Protocol, which consumes the
-        //◆  EncodeTimeline computation for it, not here.
+        //◇ Reason:
+        //◇   Choice:     Keep a live session while decoding both its file and a previously completed output.
+        //◇   Because:    Only the file still held by that session is Busy. Once the session ends, its file becomes
+        //◇               readable.
+
+        //◆ Scope:
+        //◆   Owns:       Observe actual sample count when the requested count is higher.
+        //◆   Excludes:   Completeness against the accepted job, which the accepting protocol decides.
         [Fact]
         public void DecodeBack_LiveSessionFileIsBusyAndExpectedCountIsNotTrusted()
         {
@@ -1349,15 +1239,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         EncodeTimeline.Represented(ImmutableArray.Create(window));
                     Assert.Equal(3, represented.Length);
 
-                    //◇ One earlier real output, finished and released, so the live session below is the only
-                    //◇  thing that can account for a refusal.
                     string finished = roots.ScratchLocator("attempt-finished.mp4");
                     byte[] finishedBytes = Produced(encoder, time, EncodeJobsTestData.Job(roots.SourceRoot,
                         "exec-a", "act-1", "job-1", "attempt-1", finished, video, capture, window));
                     Assert.Equal(represented.Length,
                         roots.OwnedDecoder().Decode(finished, represented.Length + 2).Frames.Count);
 
-                    //◇ A second job is opened and left LIVE: its own sink holds its own file.
                     string live = roots.ScratchLocator("attempt-live.mp4");
                     Assert.Equal(EncodeStatus.Started, encoder.Begin(
                         EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-2", "attempt-2",
@@ -1365,9 +1252,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         Cut(time, 120), CancellationToken.None, out IEncodeSession session).Status);
                     Assert.True(OwnedEncoderRootsSetup.FilePresent(live));
 
-                    //◇ The file that live session is writing may be read back by it alone: a verification of
-                    //◇  that exact file is refused with nothing read at all - no binding, no count and no named
-                    //◇  cause, because no file operation and no native call was ever submitted for it.
                     DecodeBackOutcome busy = encoder.DecodeBack(ScratchTarget(roots, "exec-a", live),
                         represented.Length, Cut(time, 120), CancellationToken.None);
                     Assert.Equal(DecodeBackStatus.Busy, busy.Status);
@@ -1378,16 +1262,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Null(busy.NativeCall);
                     Assert.False(busy.NativeHResult.HasValue);
 
-                    //◇ The exclusion is that FILE's, not this owner's: with the same session still live, the
-                    //◇  earlier finished output is read back healthily, so the refusal above is attributable to
-                    //◇  the live session's own file rather than to the owner being occupied at all.
                     DecodeBackOutcome other = encoder.DecodeBack(ScratchTarget(roots, "exec-a", finished),
                         represented.Length, Cut(time, 120), CancellationToken.None);
                     Assert.Equal(DecodeBackStatus.Decoded, other.Status);
                     Assert.Equal(represented.Length, other.DecodedFrames);
                     Assert.Equal(OwnedEncoderRootsSetup.Digest(finishedBytes), other.Binding.Sha256);
 
-                    //◇ That session then writes and finalizes its own output, undisturbed by the refusal.
                     Assert.True(session.EncodeFor(TimeSpan.FromSeconds(90), Cut(time, 120),
                         CancellationToken.None).AllFramesWritten);
                     Assert.Equal(EncodeStatus.Finalized,
@@ -1396,7 +1276,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(represented.Length,
                         roots.OwnedDecoder().Decode(live, represented.Length + 2).Frames.Count);
 
-                    //◇ Once that session has actually ended, the very same file is readable by this owner.
                     DecodeBackOutcome released = encoder.DecodeBack(ScratchTarget(roots, "exec-a", live),
                         represented.Length, Cut(time, 120), CancellationToken.None);
                     Assert.Equal(DecodeBackStatus.Decoded, released.Status);
@@ -1404,10 +1283,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal((long)liveBytes.Length, released.Binding.Length);
                     Assert.Equal(OwnedEncoderRootsSetup.Digest(liveBytes), released.Binding.Sha256);
 
-                    //◇ A requested count is not evidence about the bytes: asked for seven samples, this owner
-                    //◇  answers with the three it actually counted and the three sample timings it actually
-                    //◇  read, and never echoes the request. Deciding whether three is the accepted job's own
-                    //◇  expected count is settled by the accepting Protocol, so none is manufactured here.
                     DecodeBackOutcome asked = encoder.DecodeBack(ScratchTarget(roots, "exec-a", live), 7,
                         Cut(time, 120), CancellationToken.None);
                     Assert.Equal(DecodeBackStatus.Decoded, asked.Status);
@@ -1424,7 +1299,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ Same job ID on another execution is distinct; observe a positive wait and later healthy progress.
+        //◇ Reason:
+        //◇   Choice:     Retry the exact same session and a second execution with the same job and attempt ids.
+        //◇   Because:    The retry must receive the same session object. The distinct execution only progresses after
+        //◇               the first session actually ends.
         [Fact]
         public void Begin_ExactRetryResumesWhileAnotherAttemptWaitsUntilActualRelease()
         {
@@ -1439,7 +1317,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     VideoSpecification video = EncodeJobsTestData.ProductVideo();
                     CaptureTerms capture = EncodeJobsTestData.ProductCapture();
 
-                    //◇ One real frame per job, each inside its OWN execution's frames folder.
                     const string FrameName = "frames/frame-000000000001.jpg";
                     byte[] heldBytes = roots.WriteOwnedJpeg(roots.InExecution("exec-a", FrameName), 64, 48,
                         Color.FromArgb(0x20, 0x70, 0xC0), Color.FromArgb(0xC0, 0x50, 0x20));
@@ -1456,8 +1333,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(1, EncodeTimeline.Represented(ImmutableArray.Create(heldWindow)).Length);
                     Assert.Equal(1, otherLine.Length);
 
-                    //◇ The SAME merged job identity and attempt identity on ANOTHER execution: to this owner
-                    //◇  that is a distinct job, with its own frames and its own scratch locator.
                     string heldScratch = roots.ScratchLocator("attempt-held.mp4");
                     string otherScratch = roots.ScratchLocator("attempt-other.mp4");
                     EncodeJob held = EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-1",
@@ -1472,9 +1347,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(heldScratch, opened.ScratchLocator);
                     Assert.True(OwnedEncoderRootsSetup.FilePresent(heldScratch));
 
-                    //◇ The EXACT retry is served by the session this owner already holds: the very same
-                    //◇  object comes back, so no second session was created and no second native sink was
-                    //◇  opened over the one file that session is writing.
                     IEncodeSession retried;
                     EncodeOutcome again = encoder.Begin(held, Cut(time, 120), CancellationToken.None, out retried);
                     Assert.Equal(EncodeStatus.Started, again.Status);
@@ -1483,8 +1355,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Null(again.Failure);
                     Assert.False(OwnedEncoderRootsSetup.FilePresent(otherScratch));
 
-                    //◇ The other attempt waits: the same job and attempt identity on another execution is a
-                    //◇  distinct job, refused while this one is held, and it acquires nothing of its own.
                     IEncodeSession refusedSession;
                     EncodeOutcome busy = encoder.Begin(other, Cut(time, 120), CancellationToken.None, out refusedSession);
                     Assert.Equal(EncodeStatus.Busy, busy.Status);
@@ -1492,14 +1362,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.False(OwnedEncoderRootsSetup.FilePresent(otherScratch));
                     Assert.Empty(jpeg.Calls());
 
-                    //◇ Its own terminal answer, through the session the retry returned, is what releases this
-                    //◇  owner. An abandoned job leaves its own partial scratch behind for later removal.
                     EncodeOutcome ended = retried.Abandon(Cut(time, 120), CancellationToken.None);
                     Assert.Equal(EncodeStatus.Abandoned, ended.Status);
                     Assert.True(OwnedEncoderRootsSetup.FilePresent(heldScratch));
 
-                    //◇ Only after that ACTUAL release does the other attempt begin, on the SAME encoder owner
-                    //◇  with no full-owner retirement in between, and it is a different session.
                     IEncodeSession second;
                     EncodeOutcome otherOpened = encoder.Begin(other, Cut(time, 120), CancellationToken.None, out second);
                     Assert.Equal(EncodeStatus.Started, otherOpened.Status);
@@ -1507,22 +1373,17 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.NotSame(first, second);
                     Assert.Equal(otherScratch, otherOpened.ScratchLocator);
 
-                    //◇ And it progresses healthily to a real finalized output of its own.
                     EncodeSlice written = second.EncodeFor(TimeSpan.FromSeconds(90), Cut(time, 120), CancellationToken.None);
                     Assert.Equal(EncodeStatus.Started, written.Status);
                     Assert.True(written.AllFramesWritten);
                     Assert.Equal(EncodeStatus.Finalized, second.Finalize(Cut(time, 120), CancellationToken.None).Status);
 
-                    //◇ Exactly the second job's own frame was read, so the reuse read its own source and not
-                    //◇  the held job's, and an INDEPENDENT decoder establishes that real media came out.
                     FramingRulesSubstitute.Submitted[] submitted = jpeg.Calls();
                     Assert.Equal(1, submitted.Length);
                     Assert.Equal(otherBytes.Length, submitted[0].Length);
                     DecodedNv12 decoded = roots.OwnedDecoder().Decode(otherScratch, otherLine.Length + 2);
                     Assert.Equal(otherLine.Length, decoded.Frames.Count);
 
-                    //◇ The physical owner end, once: every native call, callback and context teardown plus the
-                    //◇  actual owner-thread join. Full retirement is permanent closing, not a per-job reset.
                     Assert.Equal(EncoderRetirementStatus.Retired, encoder.Retire(Cut(time, 120), CancellationToken.None).Status);
                     Assert.Equal(EncodeStatus.Busy, encoder.Begin(other, Cut(time, 120), CancellationToken.None,
                         out IEncodeSession afterRetirement).Status);
@@ -1533,7 +1394,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ A real held file/native boundary establishes entry; watchdog and release drain even after assertion failure.
+        //◇ Reason:
+        //◇   Choice:     Hold the real frame open through the caller's cut and positively observe entry with the
+        //◇               oplock.
+        //◇   Because:    The first call remains acting and its late answer belongs to the same operation, which must
+        //◇               deliver before fresh work runs.
         [Fact]
         public void LateReply_AfterCallerCutRetainsItsOriginalActingSession()
         {
@@ -1551,30 +1416,20 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(EncodeStatus.Started,
                         encoder.Begin(job, Cut(clock, 30), CancellationToken.None, out IEncodeSession session).Status);
 
-                    //◇ The hold is taken before any slice is submitted, so this owner's own first frame read
-                    //◇  is the open that enters it.
                     hold = FileOpenOplock.Open(framePath);
                     EncodeSlice unfinished = HeldSliceAtFileEntry(roots, clock, session, Cut(clock, 30), hold,
                         "the held slice's caller", null);
 
-                    //◇ The caller answers at its own cut, claiming no progress, while the call itself is still
-                    //◇  acting at the file: nothing was read, so nothing was submitted to the framing rule.
                     Assert.Equal(EncodeStatus.Unfinished, unfinished.Status);
                     Assert.Equal(0, unfinished.FramesWritten);
                     Assert.False(unfinished.AllFramesWritten);
                     Assert.Empty(jpeg.Calls());
 
-                    //◇ The original session is retained as this owner's own: an exact retry is served by that
-                    //◇  very object, and it opens no second sink over the file that session is writing.
                     IEncodeSession retried;
                     EncodeOutcome again = encoder.Begin(job, Cut(clock, 30), CancellationToken.None, out retried);
                     Assert.Equal(EncodeStatus.Started, again.Status);
                     Assert.Same(session, retried);
 
-                    //◇ Releasing the real hold lets that call finish on its own, and its answer belongs to THAT
-                    //◇  operation: the next admitted slice of this exact session is handed the established
-                    //◇  answer instead of doing the work again - which is observable because the frame is still
-                    //◇  unread and nothing has been written.
                     hold.Close();
                     EncodeSlice acked = session.EncodeFor(TimeSpan.FromSeconds(120), Cut(clock, 30),
                         CancellationToken.None);
@@ -1583,7 +1438,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.False(acked.AllFramesWritten);
                     Assert.Empty(jpeg.Calls());
 
-                    //◇ Only then does fresh work happen on that same session, through to a real output.
                     EncodeSlice progressed = session.EncodeFor(TimeSpan.FromSeconds(120), Cut(clock, 30),
                         CancellationToken.None);
                     Assert.Equal(EncodeStatus.Started, progressed.Status);
@@ -1598,14 +1452,18 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         encoder.Retire(Cut(clock, 30), CancellationToken.None).Status);
                 }
                 catch (Exception thrown) { primary = thrown; }
-                //◇ The hold is released on EVERY path before cleanup, so a case that failed mid-course cannot
-                //◇  leave this owner's own call blocked at the file while its retirement is awaited.
+                //◆ Duty:
+                //◆   Actor:      The case.
+                //◆   Do:         Release the real hold on every exit before asking native retirement to join.
                 if (hold != null) hold.Close();
                 roots.Settle(primary);
             }
         }
 
-        //◆ Frozen width/height/JPEG byte limits are real input bounds, not a fictional managed-memory reservation.
+        //◇ Reason:
+        //◇   Choice:     Use decodable JPEGs one byte apart at and above the frozen limit.
+        //◇   Because:    Only the oversize one is refused, after the sink opens but before framing or image decode,
+        //◇               isolating the accepted byte bound.
         [Fact]
         public void CaptureBounds_ExactLimitEncodesAndOneOverIsRefusedBeforeImageDecode()
         {
@@ -1619,13 +1477,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
                     VideoSpecification video = EncodeJobsTestData.ProductVideo();
                     CaptureTerms capture = EncodeJobsTestData.ProductCapture();
-                    //◇ The frozen individual-JPEG bound this case addresses, written out so the two files
-                    //◇  below are built against the actual product value and not against the subject's reading.
                     Assert.Equal(196608L, capture.MaxJpegBytes);
 
-                    //◇ Two real decodable JPEGs of this execution's own folder whose file lengths differ by
-                    //◇  exactly ONE byte, at and one over the frozen bound. Both are images a provider can
-                    //◇  decode, so neither arm's outcome can be attributed to unusable bytes.
                     const string ExactName = "frames/frame-000000000001.jpg";
                     const string OverName = "frames/frame-000000000002.jpg";
                     byte[] exact = roots.WriteOwnedJpegOfExactly(roots.InExecution("exec-a", ExactName),
@@ -1637,8 +1490,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(capture.MaxJpegBytes, (long)exact.Length);
                     Assert.Equal(capture.MaxJpegBytes + 1L, (long)over.Length);
 
-                    //◇ The frame exactly at the bound encodes: the one framing rule receives the whole payload
-                    //◇  against bounds derived from the frozen capture terms, and a real output is finalized.
                     WindowFact exactWindow = EncodeJobsTestData.Window("w1", "exec-a", 0L, 2500000L,
                         EncodeJobsTestData.Frame(0L, ExactName, exact.Length, OwnedEncoderRootsSetup.Digest(exact)));
                     ImmutableArray<TimelineInterval> represented =
@@ -1665,9 +1516,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(represented.Length,
                         roots.OwnedDecoder().Decode(exactScratch, represented.Length + 2).Frames.Count);
 
-                    //◇ One byte over the same bound is a definite refusal of the selected frame. It is not a
-                    //◇  Begin refusal: this job is admitted and its own sink is opened, and the bound is what
-                    //◇  stops the slice.
                     WindowFact overWindow = EncodeJobsTestData.Window("w2", "exec-a", 0L, 2500000L,
                         EncodeJobsTestData.Frame(0L, OverName, over.Length, OwnedEncoderRootsSetup.Digest(over)));
                     Assert.Equal(1, EncodeTimeline.Represented(ImmutableArray.Create(overWindow)).Length);
@@ -1683,13 +1531,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(0, stopped.FramesWritten);
                     Assert.False(stopped.AllFramesWritten);
 
-                    //◇ The framing rule received NOTHING for this frame and no image was decoded: the bound is
-                    //◇  read from the accepted binding before the file is opened at all. The one recorded
-                    //◇  submission is still the admitted frame's.
                     Assert.Equal(1, jpeg.Calls().Length);
                     Assert.Equal(over, File.ReadAllBytes(roots.InExecution("exec-a", OverName)));
 
-                    //◇ Its own ending carries that exact established cause, and no native fact with it.
                     EncodeOutcome ended = refusedSession.Finalize(Cut(time, 120), CancellationToken.None);
                     Assert.Equal(EncodeStatus.Failed, ended.Status);
                     Assert.Equal("the selected frame's content binding is not an accepted bounded capture payload",
@@ -1705,8 +1549,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ Actual case-owned foreign execution/path counterexamples cannot borrow source bytes or touch unrelated
-        //◆ files.
+        //◇ Reason:
+        //◇   Choice:     Use actual foreign bytes with their correct accepted digest and length and separately use
+        //◇               escaping scratch forms.
+        //◇   Because:    A body that followed the foreign path would otherwise encode successfully. The refusal must
+        //◇               come from authority, with the foreign sentinel and both scratch candidates untouched.
         [Fact]
         public void Begin_ForeignFrameOrEscapingLocatorIsRefusedBeforeAnyFileOrDecode()
         {
@@ -1721,10 +1568,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     VideoSpecification video = EncodeJobsTestData.ProductVideo();
                     CaptureTerms capture = EncodeJobsTestData.ProductCapture();
 
-                    //◇ Two real frames this case wrote, one in each execution's own folder. Every foreign arm
-                    //◇  below declares the FOREIGN file's own exact length and digest, so a body that followed
-                    //◇  the name would find bytes that satisfy its binding and encode them: the refusal cannot
-                    //◇  be an accident of a mismatched binding.
                     const string FrameName = "frames/frame-000000000001.jpg";
                     byte[] ownBytes = roots.WriteOwnedJpeg(roots.InExecution("exec-a", FrameName), 64, 48,
                         Color.FromArgb(0x22, 0x82, 0xC2), Color.FromArgb(0xC2, 0x42, 0x22));
@@ -1738,40 +1581,30 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(1, EncodeTimeline.Represented(ImmutableArray.Create(ownWindow)).Length);
 
                     string scratch = roots.ScratchLocator("attempt-1.mp4");
-                    //◇ Two locators outside the configured scratch root: one traverses out of it onto a real
-                    //◇  sibling root, the other names the source root directly. Each is a full path, so only
-                    //◇  its scope can account for the refusal.
                     string escapingScratch = Path.Combine(roots.Scratch, "..", "escaped-attempt.mp4");
                     string sourceRootScratch = Path.Combine(roots.Source, "escaped-attempt.mp4");
 
                     EncodeJob[] refusedJobs =
                     {
-                        //◇ A frame name that climbs out of its own execution's folder onto the foreign file.
                         EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-1", "attempt-1",
                             scratch, video, capture, EncodeJobsTestData.Window("w1", "exec-a", 0L, 2500000L,
                                 EncodeJobsTestData.Frame(0L, "../exec-b/frames/frame-000000000001.jpg",
                                     foreignBytes.Length, foreignDigest))),
-                        //◇ The foreign file's own absolute path as a frame name.
                         EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-1", "attempt-1",
                             scratch, video, capture, EncodeJobsTestData.Window("w1", "exec-a", 0L, 2500000L,
                                 EncodeJobsTestData.Frame(0L, foreignFile, foreignBytes.Length, foreignDigest))),
-                        //◇ An alternate-stream form of this execution's own frame name.
                         EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-1", "attempt-1",
                             scratch, video, capture, EncodeJobsTestData.Window("w1", "exec-a", 0L, 2500000L,
                                 EncodeJobsTestData.Frame(0L, FrameName + ":alt", ownBytes.Length, ownDigest))),
-                        //◇ A window whose command names another execution than the job it is carried in.
                         EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-1", "attempt-1",
                             scratch, video, capture, EncodeJobsTestData.Window("w1", "exec-b", 0L, 2500000L,
                                 EncodeJobsTestData.Frame(0L, FrameName, ownBytes.Length, ownDigest))),
-                        //◇ An execution identity that is a relative path rather than a contained name.
                         EncodeJobsTestData.Job(roots.SourceRoot, "exec-a/../exec-b", "act-1", "job-1",
                             "attempt-1", scratch, video, capture,
                             EncodeJobsTestData.Window("w1", "exec-a/../exec-b", 0L, 2500000L,
                                 EncodeJobsTestData.Frame(0L, FrameName, ownBytes.Length, ownDigest))),
-                        //◇ This job's own frame with a scratch locator that traverses out of the scratch root.
                         EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-1", "attempt-1",
                             escapingScratch, video, capture, ownWindow),
-                        //◇ The same, with a scratch locator inside the sibling source root.
                         EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-1", "attempt-1",
                             sourceRootScratch, video, capture, ownWindow)
                     };
@@ -1785,22 +1618,16 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                             + answer.Status + "; Failure=" + (answer.Failure ?? "(none)"));
                         Assert.Null(none);
                         Assert.NotNull(answer.Failure);
-                        //◇ Nothing was submitted, so no native cause is invented for any of them.
                         Assert.Null(answer.NativeCall);
                         Assert.False(answer.NativeHResult.HasValue);
                     }
 
-                    //◇ No frame was consulted and no file was written anywhere: not at the admissible locator,
-                    //◇  not at either escaping one, and the foreign execution's own bytes are untouched.
                     Assert.Empty(jpeg.Calls());
                     Assert.False(OwnedEncoderRootsSetup.FilePresent(scratch));
                     Assert.False(OwnedEncoderRootsSetup.FilePresent(Path.GetFullPath(escapingScratch)));
                     Assert.False(OwnedEncoderRootsSetup.FilePresent(sourceRootScratch));
                     Assert.Equal(foreignBytes, File.ReadAllBytes(foreignFile));
 
-                    //◇ The same owner, the same scratch locator and this execution's own frame then progress
-                    //◇  to a real finalized output, so every refusal above is attributable to the name it
-                    //◇  carried rather than to a spent owner or an unreadable frame.
                     EncodeOutcome opened = encoder.Begin(EncodeJobsTestData.Job(roots.SourceRoot, "exec-a",
                         "act-1", "job-1", "attempt-1", scratch, video, capture, ownWindow),
                         Cut(time, 120), CancellationToken.None, out IEncodeSession session);
@@ -1824,7 +1651,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ Digest/length mismatch stays distinct from sharing or temporary I/O, and a healthy exact frame can progress.
+        //◆ Scope:        Distinguish contradictory accepted byte binding from real sharing deferral and later success
+        //◆               on the exact retained session.
         [Fact]
         public void EncodeFor_BadSourceBytesFailButUnavailableStorageOnlyDefersTheSlice()
         {
@@ -1839,9 +1667,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     VideoSpecification video = EncodeJobsTestData.ProductVideo();
                     CaptureTerms capture = EncodeJobsTestData.ProductCapture();
 
-                    //◇ One real frame of this execution, and a second real frame whose digest is a genuine
-                    //◇  foreign one, so the mismatching arm below declares a well-formed digest of actual
-                    //◇  bytes rather than an obviously invented string.
                     const string FrameName = "frames/frame-000000000001.jpg";
                     const string OtherName = "frames/frame-000000000002.jpg";
                     string framePath = roots.InExecution("exec-a", FrameName);
@@ -1850,14 +1675,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     byte[] otherBytes = roots.WriteOwnedJpeg(roots.InExecution("exec-a", OtherName), 64, 48,
                         Color.FromArgb(0x3A, 0xAA, 0x4A), Color.FromArgb(0x8A, 0x2A, 0xBA));
                     string frameDigest = OwnedEncoderRootsSetup.Digest(frameBytes);
-                    //◇ The digest of this frame's own first bytes, one short of the file, so the arm that
-                    //◇  declares a shorter length is contradicted by the extra byte alone and not by a digest.
+                    //◇ Reason:
+                    //◇   Choice:     Bind the shorter declared length to the actual prefix digest.
+                    //◇   Because:    The extra byte alone then establishes that length mismatch.
                     var prefix = new byte[frameBytes.Length - 1];
                     Array.Copy(frameBytes, prefix, prefix.Length);
 
-                    //◇ Three definite contradictions of the accepted binding, each its own job on this owner.
-                    //◇  Each one FAILS the session, which is what lets the next job be admitted at all, and
-                    //◇  each names the exact cause this owner established.
                     FrameReference[] badFrames =
                     {
                         EncodeJobsTestData.Frame(0L, FrameName, frameBytes.Length,
@@ -1888,7 +1711,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                             + "', observed " + failed.Status + " with " + failed.FramesWritten + " written");
                         Assert.Equal(0, failed.FramesWritten);
                         Assert.False(failed.AllFramesWritten);
-                        //◇ Its own ending carries that established cause, and invents no native fact.
                         EncodeOutcome ended = bad.Finalize(Cut(time, 120), CancellationToken.None);
                         Assert.Equal(EncodeStatus.Failed, ended.Status);
                         Assert.Equal(causes[i], ended.Failure);
@@ -1896,14 +1718,13 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         Assert.False(ended.NativeHResult.HasValue);
                     }
 
-                    //◇ None of those reached the framing rule: a contradicted binding is decided on the bytes'
-                    //◇  own length and digest before any representation is submitted. The source file is also
-                    //◇  exactly as this case wrote it, so a refused frame is never consumed or repaired.
                     Assert.Empty(jpeg.Calls());
                     Assert.Equal(frameBytes, File.ReadAllBytes(framePath));
 
-                    //◇ The exact accepted binding, with the frame file held by a real competing holder that
-                    //◇  denies readers. Nothing is wrong with the accepted work, so this is a DEFERRAL.
+                    //◇ Reason:
+                    //◇   Choice:     Hold the accepted source file with a real reader-denying handle.
+                    //◇   Because:    The otherwise valid frame isolates transient storage refusal, and the same session
+                    //◇               later completes once the holder releases.
                     WindowFact exact = EncodeJobsTestData.Window("w1", "exec-a", 0L, 2500000L,
                         EncodeJobsTestData.Frame(0L, FrameName, frameBytes.Length, frameDigest));
                     string deferred = roots.ScratchLocator("attempt-deferred.mp4");
@@ -1919,12 +1740,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                             + "frame file was held against readers, observed " + held.Status);
                         Assert.Equal(0, held.FramesWritten);
                         Assert.False(held.AllFramesWritten);
-                        //◇ The read never completed, so nothing was submitted to the framing rule either.
                         Assert.Empty(jpeg.Calls());
 
-                        //◇ And this is where a deferral differs from a failure: the session was NOT ended, so
-                        //◇  it still holds this owner and another job is refused. The three arms above each
-                        //◇  released the owner, which is how their next job was admitted at all.
                         EncodeOutcome refused = encoder.Begin(EncodeJobsTestData.Job(roots.SourceRoot, "exec-a",
                             "act-1", "job-other", "attempt-1", roots.ScratchLocator("attempt-other.mp4"),
                             video, capture, exact), Cut(time, 120), CancellationToken.None, out IEncodeSession none);
@@ -1934,8 +1751,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                             roots.ScratchLocator("attempt-other.mp4")));
                     }
 
-                    //◇ Once that holder has let go, the SAME session reads its exact frame and completes, so
-                    //◇  the deferral certified nothing and cost this attempt nothing.
                     EncodeSlice written = session.EncodeFor(TimeSpan.FromSeconds(90), Cut(time, 120),
                         CancellationToken.None);
                     Assert.Equal(EncodeStatus.Started, written.Status);
@@ -1957,7 +1772,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ No invented decoding cause; actual teardown and subsequent different-job progress are both observed.
+        //◆ Scope:        Observe opaque image refusal, explicit abandonment and healthy native work by a distinct job
+        //◆               on the same owner.
         [Fact]
         public void OpaqueImageDecodeLeavesItsSessionUnresumableUntilActualCleanupAllowsHealthyWork()
         {
@@ -1972,11 +1788,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     VideoSpecification video = EncodeJobsTestData.ProductVideo();
                     CaptureTerms capture = EncodeJobsTestData.ProductCapture();
 
-                    //◇ Bytes that satisfy everything this owner establishes about an accepted frame - a
-                    //◇  bounded length, its own exact digest, and an admitted representation, since they open
-                    //◇  with the capture marker the framing rule inspects - and that the actual image decoder
-                    //◇  can still make nothing of. The provider's refusal of such bytes says nothing about the
-                    //◇  accepted work, so it must not be reported as a contradiction of it.
+                    //◇ Reason:
+                    //◇   Choice:     Supply exact bytes that pass the length, digest and arranged framing and fail the
+                    //◇               real image decoder.
+                    //◇   Because:    The failure isolates the provider's refusal. The case asserts Unresumable without
+                    //◇               inventing a Media Foundation call or HRESULT.
                     const string OpaqueName = "frames/frame-000000000001.jpg";
                     var opaqueBytes = new byte[64];
                     opaqueBytes[0] = 0xFF;
@@ -2003,25 +1819,18 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(0, stopped.FramesWritten);
                     Assert.False(stopped.AllFramesWritten);
 
-                    //◇ The framing rule DID admit these bytes, exactly once and whole, so what refused them is
-                    //◇  the image decode and not the representation check.
                     FramingRulesSubstitute.Submitted[] inspected = jpeg.Calls();
                     Assert.Equal(1, inspected.Length);
                     Assert.Equal(opaqueBytes.Length, inspected[0].Length);
                     Assert.Equal(0xFF, inspected[0].First);
                     Assert.Equal(0xD8, inspected[0].Second);
 
-                    //◇ Finalizing does not convert that retained uncertainty into a completion: the same
-                    //◇  established fault comes back with the provider's own reason and NO native fact, because
-                    //◇  a managed image decode is neither a Media Foundation call nor an HRESULT this owner saw.
                     EncodeOutcome notFinalized = session.Finalize(Cut(time, 120), CancellationToken.None);
                     Assert.Equal(EncodeStatus.Unresumable, notFinalized.Status);
                     Assert.NotNull(notFinalized.Failure);
                     Assert.Null(notFinalized.NativeCall);
                     Assert.False(notFinalized.NativeHResult.HasValue);
 
-                    //◇ Nor is the attempt over: until an ACTUAL terminal releases it, this session still holds
-                    //◇  this owner and another job acquires nothing.
                     string blocked = roots.ScratchLocator("attempt-blocked.mp4");
                     Assert.Equal(EncodeStatus.Busy, encoder.Begin(
                         EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-2", "attempt-2",
@@ -2030,9 +1839,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Null(none);
                     Assert.False(OwnedEncoderRootsSetup.FilePresent(blocked));
 
-                    //◇ Its own abandonment is that actual cleanup, and it carries the very cause the attempt
-                    //◇  established rather than a fresh one; its partial file stays for a later removal and
-                    //◇  the opaque input is left exactly as this case wrote it.
+                    //◆ Meaning:
+                    //◆   From:       The actual Abandon reply from the opaque session.
+                    //◆   Warrants:   It ends the session and retains the established cause. Partial scratch is left for
+                    //◆               removal, and the opaque input stays unchanged.
                     EncodeOutcome ended = session.Abandon(Cut(time, 120), CancellationToken.None);
                     Assert.Equal(EncodeStatus.Abandoned, ended.Status);
                     Assert.Equal(notFinalized.Failure, ended.Failure);
@@ -2040,8 +1850,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.True(OwnedEncoderRootsSetup.FilePresent(scratch));
                     Assert.Equal(opaqueBytes, File.ReadAllBytes(opaqueFile));
 
-                    //◇ Only then does a DIFFERENT job, with a frame the decoder can actually read, progress to
-                    //◇  a real finalized output on this same owner.
                     const string HealthyName = "frames/frame-000000000002.jpg";
                     byte[] healthyBytes = roots.WriteOwnedJpeg(roots.InExecution("exec-a", HealthyName), 64, 48,
                         Color.FromArgb(0x2C, 0x8C, 0xCC), Color.FromArgb(0xCC, 0x4C, 0x2C));
@@ -2062,15 +1870,13 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ Observe profile/container and full decode under the same held input; never verify from a header or hash
-        //◆ alone.
-        //◆ What this owner answers about a truncated container is Undecodable with that file's own binding. It
-        //◆  is not a completeness verdict: deciding whether a decoded count is the accepted job's expected one
-        //◆  is settled by the accepting Protocol, which consumes the EncodeTimeline computation for it, so this
-        //◆  case claims the measurement and not a qualification.
-        //◆ Scope: the truncation arms are valid only for an output whose top-level boxes tile the whole file
-        //◆  with 'moov' last, which this case establishes positively below before it truncates anything. That
-        //◆  is this sink's observed layout on this host, not a general MPEG-4 fact or every sink's layout.
+        //◆ Precondition: The case establishes on the produced bytes that top-level boxes tile the whole file and moov
+        //◆               is last before truncating.
+
+        //◆ Scope:
+        //◆   Owns:       Observe Undecodable and the independently computed binding for each prefix. The full output
+        //◆               supplies a healthy control.
+        //◆   Excludes:   Universal MPEG-4 layout or qualification of an accepted job.
         [Fact]
         public void DecodeBack_TruncatedMoovIsUndecodableWithItsOwnCompleteBinding()
         {
@@ -2100,7 +1906,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         EncodeTimeline.Represented(ImmutableArray.Create(window));
                     Assert.Equal(3, represented.Length);
 
-                    //◇ One real complete output, and an INDEPENDENT decoder's own count of it.
                     string scratch = roots.ScratchLocator("attempt-1.mp4");
                     byte[] produced = Produced(encoder, time, EncodeJobsTestData.Job(roots.SourceRoot, "exec-a",
                         "act-1", "job-1", "attempt-1", scratch, video, capture, window));
@@ -2114,19 +1919,16 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(OwnedEncoderRootsSetup.Digest(produced), complete.Binding.Sha256);
                     Assert.Equal(represented.Length, complete.Samples.Length);
 
-                    //◇ The prerequisite this case's truncation depends on, established positively on the
-                    //◇  actual produced bytes: the top-level boxes tile the whole file and the LAST of them is
-                    //◇  the metadata box the verification requires, so taking bytes off the end takes them out
-                    //◇  of that box. A different layout fails here instead of quietly changing the claim.
                     string finalBox = FinalTopLevelBoxType(produced);
                     Assert.True(finalBox == "moov", "this case truncates into the final top-level box and "
                         + "needs that box to be 'moov'; observed '"
                         + (finalBox ?? "(top-level boxes do not tile this file)") + "' in " + produced.Length
                         + " produced bytes");
 
-                    //◇ Two prefixes of those very bytes: one byte short, and half the file. Each carries the
-                    //◇  SAME leading container and profile bytes as the complete output, so neither refusal can
-                    //◇  be attributed to an unrecognised format - only to the body that is not there.
+                    //◇ Reason:
+                    //◇   Choice:     Use a one-byte-short prefix and a half-file prefix of the same output.
+                    //◇   Because:    They keep the same leading bytes so the missing box body distinguishes the refusal
+                    //◇               from unknown format.
                     var oneShort = new byte[produced.Length - 1];
                     Array.Copy(produced, oneShort, oneShort.Length);
                     var halved = new byte[produced.Length / 2];
@@ -2142,8 +1944,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     {
                         DecodeBackOutcome answer = encoder.DecodeBack(ScratchTarget(roots, "exec-a", prefixes[i]),
                             represented.Length, Cut(time, 120), CancellationToken.None);
-                        //◇ A prefix of a container is not a container: this is the file's own boxes
-                        //◇  contradicting it, not a provider failure, so nothing is named as having failed.
                         Assert.True(answer.Status == DecodeBackStatus.Undecodable,
                             "expected Undecodable for the " + prefixBytes[i].Length + " byte prefix of a "
                             + produced.Length + " byte output, observed " + answer.Status
@@ -2156,15 +1956,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         Assert.Equal(0L, answer.TimescaleHz);
                         Assert.Null(answer.NativeCall);
                         Assert.False(answer.NativeHResult.HasValue);
-                        //◇ The bytes WERE read whole and hashed: a complete binding is established and is
-                        //◇  still not a qualification, and it is the prefix's own binding, never the
-                        //◇  complete output's.
                         Assert.Equal((long)prefixBytes[i].Length, answer.Binding.Length);
                         Assert.Equal(OwnedEncoderRootsSetup.Digest(prefixBytes[i]), answer.Binding.Sha256);
                         Assert.NotEqual(complete.Binding.Sha256, answer.Binding.Sha256);
                     }
 
-                    //◇ The complete output is still complete, on the same owner, after both refusals.
                     DecodeBackOutcome again = encoder.DecodeBack(ScratchTarget(roots, "exec-a", scratch),
                         represented.Length, Cut(time, 120), CancellationToken.None);
                     Assert.Equal(DecodeBackStatus.Decoded, again.Status);
@@ -2179,14 +1975,14 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ A moov body over 1 MiB + 64 bytes per expected sample is Unavailable with its independently hashed binding.
-        //◆ Expected count zero and a 1 MiB + 73-byte whole file cross that bound; a healthy decode must still follow.
+        //◇ Reason:
+        //◇   Choice:     Compare moov bodies of 1048640 and 1048641 bytes at expected count zero, which still bounds
+        //◇               one sample.
+        //◇   Because:    The first is materialized and contradicted as having no track. The second is Unavailable with
+        //◇               the independently hashed binding and no invented failure.
         [Fact]
         public void DecodeBack_OverMetadataBoundIsUnavailableWithActualBindingThenHealthyWorkProgresses()
         {
-            //◆ The ceiling this case addresses, written out: one mebibyte plus sixty-four bytes for each
-            //◆  sample the request bounds, where an expected count of zero still bounds one sample. A moov
-            //◆  body of 1048641 bytes is therefore one byte over it and 1048640 bytes is exactly at it.
             const long MetadataFloorBytes = 1024 * 1024;
             const long MetadataPerSample = 64;
             const long CeilingAtZeroExpected = MetadataFloorBytes + MetadataPerSample;
@@ -2201,9 +1997,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     VideoSpecification video = EncodeJobsTestData.ProductVideo();
                     CaptureTerms capture = EncodeJobsTestData.ProductCapture();
 
-                    //◇ Two containers of one top-level metadata box each, differing by a single body byte
-                    //◇  across that ceiling. The whole over-bound file is 1 MiB + 73 bytes, which is the
-                    //◇  smallest file whose own metadata box exceeds the bound at an expected count of zero.
                     byte[] overBytes = SingleMoovFile(CeilingAtZeroExpected + 1);
                     byte[] atBytes = SingleMoovFile(CeilingAtZeroExpected);
                     Assert.Equal(MetadataFloorBytes + 73, (long)overBytes.Length);
@@ -2211,10 +2004,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     string overFile = roots.WriteOwnedFile(roots.ScratchLocator("over-metadata.mp4"), overBytes);
                     string atFile = roots.WriteOwnedFile(roots.ScratchLocator("at-metadata.mp4"), atBytes);
 
-                    //◇ Over the bound, the body is never materialized, so this owner reports unavailability -
-                    //◇  and reports it WITH the binding its own whole-file read established, because the bytes
-                    //◇  were read and hashed before the walk declined them. Nothing is named as having failed:
-                    //◇  a bound this owner declined to cross is an absence of a fact, not a provider error.
                     DecodeBackOutcome declined = encoder.DecodeBack(ScratchTarget(roots, "exec-a", overFile), 0,
                         Cut(time, 120), CancellationToken.None);
                     Assert.True(declined.Status == DecodeBackStatus.Unavailable, "a metadata body of "
@@ -2229,10 +2018,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Null(declined.NativeCall);
                     Assert.False(declined.NativeHResult.HasValue);
 
-                    //◇ Exactly AT the ceiling the same shape IS materialized, so the answer becomes one about
-                    //◇  its contents instead: a metadata box carrying no video track positively contradicts
-                    //◇  the container. One body byte therefore separates a declined bound from a read verdict,
-                    //◇  which is what makes the bound itself observable.
                     DecodeBackOutcome read = encoder.DecodeBack(ScratchTarget(roots, "exec-a", atFile), 0,
                         Cut(time, 120), CancellationToken.None);
                     Assert.True(read.Status == DecodeBackStatus.Undecodable, "a metadata body of exactly "
@@ -2242,9 +2027,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(OwnedEncoderRootsSetup.Digest(atBytes), read.Binding.Sha256);
                     Assert.Equal(0, read.DecodedFrames);
 
-                    //◇ And the ceiling is the REQUEST's, not the file's: the very same over-bound file lies
-                    //◇  within the ceiling once two samples are expected, so it is read and contradicted
-                    //◇  rather than declined. The binding is unchanged, because the bytes are unchanged.
+                    //◇ Reason:
+                    //◇   Choice:     Retry the same larger file with two expected samples.
+                    //◇   Because:    Its binding stays the same while the larger request ceiling changes the verdict
+                    //◇               from Unavailable to positive container contradiction.
                     DecodeBackOutcome wider = encoder.DecodeBack(ScratchTarget(roots, "exec-a", overFile), 2,
                         Cut(time, 120), CancellationToken.None);
                     Assert.True(wider.Status == DecodeBackStatus.Undecodable, "the same file is within the "
@@ -2252,11 +2038,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(OwnedEncoderRootsSetup.Digest(overBytes), wider.Binding.Sha256);
                     Assert.Equal(overBytes, File.ReadAllBytes(overFile));
                     Assert.Equal(atBytes, File.ReadAllBytes(atFile));
-                    //◇ No frame was read on any of those courses.
                     Assert.Empty(jpeg.Calls());
 
-                    //◇ Then healthy work on the same owner: a real produced output decodes to the exact count
-                    //◇  an independent decoder establishes, with the binding this case recomputed.
                     const string FrameName = "frames/frame-000000000001.jpg";
                     byte[] frameBytes = roots.WriteOwnedJpeg(roots.InExecution("exec-a", FrameName), 64, 48,
                         Color.FromArgb(0x2E, 0x8E, 0xCE), Color.FromArgb(0xCE, 0x4E, 0x2E));
@@ -2286,7 +2069,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ Use a real entered boundary, preserve the original attempt, and release under an independent cleanup bound.
+        //◇ Reason:
+        //◇   Choice:     Hold a real entered frame read and try another attempt and unrelated verification before exact
+        //◇               delivery.
+        //◇   Because:    Both remain Busy while the tail or its answer is owed. The original session consumes its reply
+        //◇               before other work can proceed.
         [Fact]
         public void HeldNativeCall_OtherAttemptsStayBusyUntilExactSessionCanContinue()
         {
@@ -2302,8 +2089,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     string framePath;
                     EncodeJob job = HeldFrameJob(roots, "job-1", "attempt-1", out framePath);
                     EncodeJob foreign = HeldFrameJob(roots, "job-2", "attempt-2", out framePath);
-                    //◇ Bytes under the scratch root this owner could verify at once if nothing reserved it,
-                    //◇  so a refusal of THEM is the reservation and not a verdict about their content.
                     var garbageBytes = new byte[16];
                     for (int i = 0; i < garbageBytes.Length; i++) garbageBytes[i] = 0xFF;
                     string garbage = roots.WriteOwnedFile(roots.ScratchLocator("garbage.mp4"), garbageBytes);
@@ -2314,7 +2099,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     EncodeSlice unfinished = HeldSliceAtFileEntry(roots, clock, session, Cut(clock, 30), hold,
                         "the held slice's caller", () =>
                         {
-                            //◇ WHILE that call is acting at the file: another job acquires nothing at all.
                             EncodeOutcome busy = encoder.Begin(foreign, Cut(clock, 30), CancellationToken.None,
                                 out IEncodeSession none);
                             Assert.Equal(EncodeStatus.Busy, busy.Status);
@@ -2323,9 +2107,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         });
                     Assert.Equal(EncodeStatus.Unfinished, unfinished.Status);
 
-                    //◆ After the real hold is released the call returns late, and this owner is still owed to
-                    //◆  that one operation: whether its tail is acting or its reply is retained, another job is
-                    //◆  refused and an unrelated verification is refused with it. The ack is what releases them.
                     hold.Close();
                     EncodeOutcome stillBusy = encoder.Begin(foreign, Cut(clock, 30), CancellationToken.None,
                         out IEncodeSession stillNone);
@@ -2336,8 +2117,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(DecodeBackStatus.Busy, reserved.Status);
                     Assert.Null(reserved.Binding);
 
-                    //◇ The exact session takes its own late answer, and the reservation ends there: the same
-                    //◇  unrelated verification is now answered on its own content instead of refused.
                     EncodeSlice acked = session.EncodeFor(TimeSpan.FromSeconds(120), Cut(clock, 30),
                         CancellationToken.None);
                     Assert.Equal(EncodeStatus.Started, acked.Status);
@@ -2347,14 +2126,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(DecodeBackStatus.Undecodable, answered.Status);
                     Assert.Equal(OwnedEncoderRootsSetup.Digest(garbageBytes), answered.Binding.Sha256);
 
-                    //◇ That session then continues to its own finalized output, which is what frees this owner.
                     Assert.True(session.EncodeFor(TimeSpan.FromSeconds(120), Cut(clock, 30),
                         CancellationToken.None).AllFramesWritten);
                     Assert.Equal(EncodeStatus.Finalized,
                         session.Finalize(Cut(clock, 30), CancellationToken.None).Status);
                     Assert.Equal(1, roots.OwnedDecoder().Decode(job.ScratchLocator, 3).Frames.Count);
 
-                    //◇ Only now is the other job admitted, and it progresses to a real output of its own.
                     Assert.Equal(EncodeStatus.Started, encoder.Begin(foreign, Cut(clock, 30), CancellationToken.None,
                         out IEncodeSession second).Status);
                     Assert.NotNull(second);
@@ -2374,8 +2151,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ Native return alone is insufficient: callbacks, Media Foundation teardown and the actual thread join must
-        //◆ finish.
+        //◆ Scope:        Check native owner retirement on both sides of the actual join, with the acting job still
+        //◆               named while owed.
         [Fact]
         public void Retire_ActingCallStaysOwedUntilActualOwnerThreadJoin()
         {
@@ -2394,8 +2171,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(EncodeStatus.Started,
                         encoder.Begin(job, Cut(clock, 30), CancellationToken.None, out IEncodeSession session).Status);
 
-                    //◇ Both callers' cuts are stamped here, before anything is advanced, so ending them is this
-                    //◇  case's own act and never a race with either caller's own start.
+                    //◇ Reason:
+                    //◇   Choice:     Stamp both original cuts before advancing either.
+                    //◇   Because:    The case controls the lapse without racing a caller's start.
                     MonotonicCut retireCut = Cut(clock, 30);
                     var owed = new EncoderRetirement[1];
                     Thread retiring = null;
@@ -2403,8 +2181,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     EncodeSlice unfinished = HeldSliceAtFileEntry(roots, clock, session, Cut(clock, 30), hold,
                         "the held slice's caller", () =>
                         {
-                            //◇ Retirement is asked WHILE that call is acting at the file, from its own owned
-                            //◇  thread, because the asking thread waits inside this owner.
                             retiring = new Thread(() =>
                             {
                                 owed[0] = encoder.Retire(retireCut, CancellationToken.None);
@@ -2417,19 +2193,14 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.True(retiring.Join(TimeSpan.FromSeconds(30)),
                         "the retirement caller did not answer at its own cut");
 
-                    //◆ An acting native call is not retired by asking: the answer is Owed and it names the
-                    //◆  exact job still acting, so no closing flag or ended cut stands in for the join.
                     Assert.Equal(EncoderRetirementStatus.Owed, owed[0].Status);
                     Assert.Same(job, owed[0].Acting);
 
-                    //◇ That request did close admission, so nothing new enters while the owner is owed.
                     Assert.Equal(EncodeStatus.Busy,
                         encoder.Begin(foreign, Cut(clock, 30), CancellationToken.None, out IEncodeSession none).Status);
                     Assert.Null(none);
                     Assert.False(OwnedEncoderRootsSetup.FilePresent(foreign.ScratchLocator));
 
-                    //◆ Only the actual end of that call, this owner's own platform teardown and the join of its
-                    //◆  one thread answer Retired - and then the admitted owner is closed for good.
                     hold.Close();
                     EncoderRetirement retired = encoder.Retire(Cut(clock, 30), CancellationToken.None);
                     Assert.Equal(EncoderRetirementStatus.Retired, retired.Status);
@@ -2438,12 +2209,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(EncoderRetirementStatus.Retired, settled.Status);
                     Assert.Null(settled.Acting);
 
-                    //◇ Nothing was ever read on that course, and its own partial file stays for a later removal.
                     Assert.Empty(jpeg.Calls());
                     Assert.True(OwnedEncoderRootsSetup.FilePresent(job.ScratchLocator));
 
-                    //◇ A retired owner admits nothing more, so the healthy follow-up belongs to a fresh owner
-                    //◇  of these same roots, which encodes that same frame to a real finalized output.
                     MediaFoundationEncoder next = roots.OwnedEncoder(clock, new FramingRulesSubstitute());
                     Produced(next, clock, foreign);
                     Assert.Equal(1, roots.OwnedDecoder().Decode(foreign.ScratchLocator, 3).Frames.Count);
@@ -2456,7 +2224,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ No unused startup or context is fabricated; the admitted owner closes once.
+        //◆ Scope:        Retire an unused owner, verify later native work is Busy, and exercise caller-side scratch
+        //◆               operations independently.
         [Fact]
         public void Retire_UnusedOwnerNeedsNoNativeContextAndRefusesLaterWork()
         {
@@ -2469,20 +2238,19 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     var jpeg = new FramingRulesSubstitute();
                     MediaFoundationEncoder encoder = roots.OwnedEncoder(clock, jpeg);
 
-                    //◇ An owner that was never used has no thread to join and no platform context to shut
-                    //◇  down, so Retired is established rather than waited for, and nothing is Owed.
                     EncoderRetirement first = encoder.Retire(Cut(clock), CancellationToken.None);
                     Assert.Equal(EncoderRetirementStatus.Retired, first.Status);
                     Assert.Null(first.Acting);
 
-                    //◇ The admitted owner closes once: a second retirement neither re-runs a teardown nor degrades.
                     EncoderRetirement again = encoder.Retire(Cut(clock), CancellationToken.None);
                     Assert.Equal(EncoderRetirementStatus.Retired, again.Status);
                     Assert.Null(again.Acting);
 
-                    //◇ Later native work is refused. The locator is correctly scoped but was never written, so
-                    //◇  an owner that actually opened it would have answered Unavailable WITH a binding; Busy with
-                    //◇  no binding at all is therefore an observation that no file was read and nothing submitted.
+                    //◆ Meaning:
+                    //◆   From:       Busy for a correctly scoped name on an already retired owner.
+                    //◆   Warrants:   Native admission is closed. The answer reports no binding, samples or call cause.
+                    //◆   Excludes:   A successful read. An actual failed open of a missing file can also carry no
+                    //◆               binding.
                     string absent = roots.ScratchLocator("never-written.mp4");
                     Assert.False(OwnedEncoderRootsSetup.FilePresent(absent));
                     var target = new VideoDecodeTarget(new ExecutionBinding(roots.SourceRoot, "exec-1", "act-1"),
@@ -2495,21 +2263,17 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.False(refusedWork.NativeHResult.HasValue);
                     Assert.False(OwnedEncoderRootsSetup.FilePresent(absent));
 
-                    //◇ Caller storage operations stay separate from native retirement: a retired owner still
-                    //◇  removes its own scratch residue and still tells a removal from an established absence.
                     string residue = roots.WriteOwnedFile(roots.ScratchLocator("residue.mp4"), new byte[] { 7, 7, 7 });
                     Assert.Equal(CleanupOutcome.Removed, encoder.RemoveScratch(residue, Cut(clock), CancellationToken.None));
                     Assert.False(OwnedEncoderRootsSetup.FilePresent(residue));
                     Assert.Equal(CleanupOutcome.AlreadyAbsent, encoder.RemoveScratch(residue, Cut(clock), CancellationToken.None));
 
-                    //◇ And a retired owner still prepares its configured scratch root, which submits no native work.
                     string later = Path.Combine(roots.Scratch, "later-leaf");
                     MediaFoundationEncoder provider = roots.OwnedEncoder(clock, jpeg, later);
                     Assert.Equal(EncoderRetirementStatus.Retired, provider.Retire(Cut(clock), CancellationToken.None).Status);
                     provider.PrepareScratchRoot(Cut(clock), CancellationToken.None);
                     Assert.True(OwnedEncoderRootsSetup.DirectoryPresent(later));
 
-                    //◇ No framing rule was consulted on any of these paths, so no frame was read or decoded.
                     Assert.Empty(jpeg.Calls());
                 }
                 catch (Exception thrown) { primary = thrown; }
@@ -2517,8 +2281,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ Observe actual files and a foreign sentinel; removal scope is exact and cannot escape the owned scratch
-        //◆ root.
+        //◇ Reason:
+        //◇   Choice:     Keep an owned neighboring scratch file and a real foreign sentinel, with traversal spelling
+        //◇               for that sentinel.
+        //◇   Because:    An out-of-scope removal would touch observable bytes. The live-session refusal and the later
+        //◇               exact removal distinguish custody from absent storage.
         [Fact]
         public void Abandon_LeavesOnlyItsPartialScratchAndRemovalCannotTouchAnotherLocator()
         {
@@ -2541,9 +2308,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                             OwnedEncoderRootsSetup.Digest(frameBytes)));
                     Assert.Equal(1, EncodeTimeline.Represented(ImmutableArray.Create(window)).Length);
 
-                    //◇ A neighbour inside the scratch root and a sentinel outside it, both this case's own
-                    //◇  files, plus a traversing locator that resolves onto that very sentinel. The sentinel
-                    //◇  really exists, so a removal that escaped the root would actually destroy something.
                     var neighbourBytes = new byte[] { 1, 2, 3, 4 };
                     string neighbour = roots.WriteOwnedFile(roots.ScratchLocator("neighbour.mp4"), neighbourBytes);
                     var sentinelBytes = new byte[] { 9, 9, 9 };
@@ -2558,15 +2322,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         Cut(time, 120), CancellationToken.None, out IEncodeSession session).Status);
                     Assert.True(OwnedEncoderRootsSetup.FilePresent(scratch));
 
-                    //◇ While that session is live its own file is NOT removable, and it stays on disk: the
-                    //◇  Removed below is therefore attributable to the ended session and not to this guard
-                    //◇  being absent.
                     Assert.Equal(CleanupOutcome.Remaining,
                         encoder.RemoveScratch(scratch, Cut(time, 120), CancellationToken.None));
                     Assert.True(OwnedEncoderRootsSetup.FilePresent(scratch));
 
-                    //◇ Its own terminal answer leaves exactly its own partial file behind for later removal,
-                    //◇  and touches neither the neighbour inside the root nor the sentinel outside it.
                     EncodeOutcome ended = session.Abandon(Cut(time, 120), CancellationToken.None);
                     Assert.Equal(EncodeStatus.Abandoned, ended.Status);
                     Assert.Equal(scratch, ended.ScratchLocator);
@@ -2574,9 +2333,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(neighbourBytes, File.ReadAllBytes(neighbour));
                     Assert.Equal(sentinelBytes, File.ReadAllBytes(sentinel));
 
-                    //◇ Removal scope is the configured scratch root and nothing else: a path outside it, a
-                    //◇  traversing spelling that resolves outside it, and the root itself are all Remaining,
-                    //◇  and every one of those files and directories is still exactly as it was.
                     string[] outsideRoot = { sentinel, escaping, roots.Scratch, roots.Source, roots.Owned };
                     foreach (string refused in outsideRoot)
                     {
@@ -2596,7 +2352,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         Assert.True(OwnedEncoderRootsSetup.FilePresent(scratch));
                         Assert.Equal(CleanupOutcome.RemovalUnconfirmed, residue);
 
-                        //◇ The next job must finalize while removal of the first scratch is still denied.
+                        //◆ Meaning:
+                        //◆   From:       A second distinct job finalizes while removal of the first scratch remains
+                        //◆               denied.
+                        //◆   Warrants:   The second session can progress independently of the first attempt's
+                        //◆               unconfirmed disk removal.
                         string second = roots.ScratchLocator("attempt-2.mp4");
                         Assert.Equal(EncodeStatus.Started, encoder.Begin(
                             EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-2", "attempt-2",
@@ -2612,8 +2372,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         Assert.True(OwnedEncoderRootsSetup.FilePresent(scratch));
                     }
 
-                    //◇ Its own abandoned partial is removed, exactly once; a second call tells that
-                    //◇  established absence from a removal, and the neighbour is still untouched.
                     Assert.Equal(CleanupOutcome.Removed,
                         encoder.RemoveScratch(scratch, Cut(time, 120), CancellationToken.None));
                     Assert.False(OwnedEncoderRootsSetup.FilePresent(scratch));
@@ -2630,7 +2388,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ Missing ancestors are not recursively created; expired or withdrawn setup starts no new I/O.
+        //◆ Scope:        Observe nonrecursive scratch-root preparation before the original cut and no new I/O after
+        //◆               expiry or withdrawal.
         [Fact]
         public void PrepareScratchRoot_CreatesOnlyItsLeafBeforeTheOriginalCut()
         {
@@ -2642,15 +2401,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     var clock = new ManualClock();
                     var jpeg = new FramingRulesSubstitute();
 
-                    //◇ Its own leaf, whose parent actually exists, is the one directory a nonrecursive
-                    //◇  creation can make.
                     string leaf = roots.UncreatedUnderOwned("leaf");
                     MediaFoundationEncoder provider = roots.OwnedEncoder(clock, jpeg, leaf);
                     Assert.False(OwnedEncoderRootsSetup.DirectoryPresent(leaf));
                     provider.PrepareScratchRoot(Cut(clock), CancellationToken.None);
                     Assert.True(OwnedEncoderRootsSetup.DirectoryPresent(leaf));
 
-                    //◇ An absent ancestor is not created, and neither is the leaf beneath it.
                     string absentParent = roots.UncreatedUnderOwned("absent");
                     string deep = Path.Combine(absentParent, "leaf");
                     MediaFoundationEncoder nonrecursive = roots.OwnedEncoder(clock, jpeg, deep);
@@ -2659,7 +2415,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.False(OwnedEncoderRootsSetup.DirectoryPresent(deep));
                     Assert.False(OwnedEncoderRootsSetup.FilePresent(deep));
 
-                    //◇ The original cut, ended by advancing the case's own clock past its bound, starts no I/O.
                     string afterCut = roots.UncreatedUnderOwned("expired");
                     MediaFoundationEncoder expired = roots.OwnedEncoder(clock, jpeg, afterCut);
                     MonotonicCut original = Cut(clock);
@@ -2667,7 +2422,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     expired.PrepareScratchRoot(original, CancellationToken.None);
                     Assert.False(OwnedEncoderRootsSetup.DirectoryPresent(afterCut));
 
-                    //◇ A withdrawn caller is distinct from an expired cut and also starts no I/O.
                     string afterWithdrawal = roots.UncreatedUnderOwned("withdrawn");
                     MediaFoundationEncoder withdrawn = roots.OwnedEncoder(clock, jpeg, afterWithdrawal);
                     using (var cancelled = new CancellationTokenSource())
@@ -2677,13 +2431,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     }
                     Assert.False(OwnedEncoderRootsSetup.DirectoryPresent(afterWithdrawal));
 
-                    //◇ A fresh cut on the same refused owner still provides the leaf, so the two refusals above
-                    //◇  are attributable to the ended cut and the absent ancestor, not to a spent owner.
                     withdrawn.PrepareScratchRoot(Cut(clock), CancellationToken.None);
                     Assert.True(OwnedEncoderRootsSetup.DirectoryPresent(afterWithdrawal));
 
-                    //◇ Scratch-root preparation submits no Media Foundation work and consults no framing rule,
-                    //◇  so each owner retires without any native context to tear down.
                     Assert.Empty(jpeg.Calls());
                     Assert.Equal(EncoderRetirementStatus.Retired, provider.Retire(Cut(clock), CancellationToken.None).Status);
                     Assert.Equal(EncoderRetirementStatus.Retired, nonrecursive.Retire(Cut(clock), CancellationToken.None).Status);
@@ -2695,7 +2445,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ A fresh later owned call may retry root provision; no prior obstacle is silently deleted.
+        //◇ Reason:
+        //◇   Choice:     Place a case-owned file at the scratch-root name and clear it from the case before retry.
+        //◇   Because:    Preparation must leave the obstacle and existing contents alone; a fresh call can then provide
+        //◇               the eligible directory.
         [Fact]
         public void PrepareScratchRoot_PreservesExistingFilesAndCanProvideAnEligibleLeafLater()
         {
@@ -2707,7 +2460,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     var clock = new ManualClock();
                     var jpeg = new FramingRulesSubstitute();
 
-                    //◇ A case-owned file occupies the exact scratch-root name the owner would create.
                     string leaf = roots.UncreatedUnderOwned("obstacle");
                     var obstacle = new byte[] { 1, 2, 3, 4, 5 };
                     roots.WriteOwnedFile(leaf, obstacle);
@@ -2715,12 +2467,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
                     encoder.PrepareScratchRoot(Cut(clock), CancellationToken.None);
 
-                    //◇ The obstacle is neither removed nor replaced by a directory: its exact bytes remain.
                     Assert.True(OwnedEncoderRootsSetup.FilePresent(leaf));
                     Assert.False(OwnedEncoderRootsSetup.DirectoryPresent(leaf));
                     Assert.Equal(obstacle, File.ReadAllBytes(leaf));
 
-                    //◇ An already present root keeps everything inside it; preparation is not a clearing step.
                     string populated = roots.UncreatedUnderOwned("populated");
                     var kept = new byte[] { 9, 8 };
                     string keptFile = roots.WriteOwnedFile(Path.Combine(populated, "kept.bin"), kept);
@@ -2730,8 +2480,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.True(OwnedEncoderRootsSetup.FilePresent(keptFile));
                     Assert.Equal(kept, File.ReadAllBytes(keptFile));
 
-                    //◇ The case, never the subject, clears the obstacle; a fresh later owned call then provides
-                    //◇  the eligible leaf, so the preservation above was not a permanently spent owner.
                     File.Delete(leaf);
                     encoder.PrepareScratchRoot(Cut(clock), CancellationToken.None);
                     Assert.True(OwnedEncoderRootsSetup.DirectoryPresent(leaf));
@@ -2745,7 +2493,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ No ambient current-directory interpretation or process-wide CWD mutation can change path authority.
+        //◆ Scope:
+        //◆   Owns:       Exercise drive-relative and root-relative shapes with a valid full-path control.
+        //◆   Excludes:   Changing the shared process current directory.
         [Fact]
         public void PrepareScratchRoot_RejectsDriveRelativeAndRootRelativeNames()
         {
@@ -2756,18 +2506,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 {
                     var clock = new ManualClock();
                     var jpeg = new FramingRulesSubstitute();
-                    //◇ A fresh stem, so every ambient resolution below names something that certainly does
-                    //◇  not exist.
                     string stem = "mega-enc-amb-" + Guid.NewGuid().ToString("N").Substring(0, 12);
-                    //◇ The system directory's drive is always a real local volume, whatever TEMP is on.
                     string drive = Path.GetPathRoot(Environment.SystemDirectory).Substring(0, 2);
 
-                    //◆ This case never reads or writes Environment.CurrentDirectory: a process-wide current
-                    //◆  directory is shared state, and authority must not depend on it in either direction.
                     string[] refusedNames = { drive + stem, "\\" + stem, stem };
                     foreach (string refused in refusedNames)
                     {
-                        //◇ What the ambient current directory would resolve the name to, computed by the case.
                         string ambient = Path.GetFullPath(refused);
                         Assert.False(OwnedEncoderRootsSetup.DirectoryPresent(ambient));
                         Assert.False(OwnedEncoderRootsSetup.FilePresent(ambient));
@@ -2778,8 +2522,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         Assert.Equal(EncoderRetirementStatus.Retired, encoder.Retire(Cut(clock), CancellationToken.None).Status);
                     }
 
-                    //◇ The same stem as a full path under the owned root is provided under the very same
-                    //◇  unchanged current directory, so each refusal above is attributable to the name's form alone.
                     string absolute = Path.Combine(roots.Owned, stem);
                     MediaFoundationEncoder admitted = roots.OwnedEncoder(clock, jpeg, absolute);
                     admitted.PrepareScratchRoot(Cut(clock), CancellationToken.None);
@@ -2793,12 +2535,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ Retain default/lower/non-divisor/held-out profile observations without inventing a universal provider rule.
-        //◆ Each row below is this host's own recorded output for one declared frame rate, and nothing here
-        //◆  generalizes them: no rule is derived across rates, and the model agreement this unit asserts
-        //◆  elsewhere stays at the product profile, which is the one a published output is qualified at.
-        //◆ The container timescale each rate resolves to is read from the recorded rows themselves - a
-        //◆  quarter second is 7500 units at thirty frames a second and 250 at one - never assumed.
+        //◇ Assumption:
+        //◇   Source:     This host's retained sink rows at each declared frame rate.
+        //◇   Fact:       Timescales and per-sample output come from those rows. The nondivisor and held-out cases are
+        //◇               observations, not a model for every provider or profile.
         [Fact]
         public void Sink_NondivisorAndHeldOutRatesRetainExactSampleTiming()
         {
@@ -2810,16 +2550,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     TimeProvider time = TimeProvider.System;
                     var jpeg = new FramingRulesSubstitute();
                     MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
-                    //◇ The product geometry and bounds at two other declared rates, so the only thing that
-                    //◇  differs from the product rows is the rate itself.
                     VideoSpecification product = EncodeJobsTestData.ProductVideo();
                     var nondivisor = new VideoSpecification(product.Width, product.Height, 30,
                         product.TargetBitsPerSecond, product.MaxVideoBytes);
                     var heldOut = new VideoSpecification(product.Width, product.Height, 1,
                         product.TargetBitsPerSecond, product.MaxVideoBytes);
 
-                    //◇ A non-divisor rate: the product cadence is seven and a half frames at thirty a
-                    //◇  second, so every submitted jitter lands between two frame boundaries.
                     ImmutableArray<TimelineInterval> thirtyLine;
                     DecodeBackOutcome thirty = EncodedSeries(roots, encoder, time, nondivisor, "exec-a",
                         "job-fps30", SinkObservationsTestData.Jitter(), out thirtyLine);
@@ -2827,8 +2563,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     AssertRecordedDurations(SinkObservationsTestData.Fps30JitterObserved, thirty,
                         "the jitter row at thirty frames a second");
 
-                    //◇ A held-out rate below the cadence: a quarter second is a quarter of one frame, so the
-                    //◇  quarter-unit row has nothing left to pay out at all.
                     ImmutableArray<TimelineInterval> quarterLine;
                     DecodeBackOutcome quarter = EncodedSeries(roots, encoder, time, heldOut, "exec-b",
                         "job-fps1-quarter", SinkObservationsTestData.Quarter, out quarterLine);
@@ -2836,8 +2570,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     AssertRecordedDurations(SinkObservationsTestData.Fps1QuarterObserved, quarter,
                         "the quarter-unit row at one frame a second");
 
-                    //◇ And the same three hundred jittered durations at that held-out rate, where the whole
-                    //◇  tenth of a millisecond is absorbed and the recorded row stays flat.
                     ImmutableArray<TimelineInterval> flatLine;
                     DecodeBackOutcome flat = EncodedSeries(roots, encoder, time, heldOut, "exec-c",
                         "job-fps1-jitter", SinkObservationsTestData.Jitter(), out flatLine);
@@ -2845,8 +2577,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     AssertRecordedDurations(SinkObservationsTestData.Fps1JitterObserved, flat,
                         "the jitter row at one frame a second");
 
-                    //◇ The same submitted row is answered differently at each rate, which is why none of
-                    //◇  these observations is reported as a provider rule.
                     Assert.NotEqual(thirty.TimescaleHz, flat.TimescaleHz);
                     Assert.NotEqual(SinkObservationsTestData.Fps30JitterObserved[0],
                         SinkObservationsTestData.Fps1JitterObserved[0]);
@@ -2859,8 +2589,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ Actual final-path authority admits only the selected output; competing writers/deleters remain denied until
-        //◆ done.
+        //◆ Scope:
+        //◆   Owns:       Observe stable read and actual writer refusal on the selected published output.
+        //◆   Excludes:   Delete denial, which the separate held-read removal case exercises.
         [Fact]
         public void VerifyExisting_PublishedOutputKeepsOneStableReadThroughHashAndDecode()
         {
@@ -2876,8 +2607,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     VideoSpecification video = EncodeJobsTestData.ProductVideo();
                     CaptureTerms capture = EncodeJobsTestData.ProductCapture();
 
-                    //◇ One real published output, produced by an owner that is then retired, so the owner that
-                    //◇  verifies it below has never opened a session and never went through an opening.
                     const string FrameName = "frames/frame-000000000001.jpg";
                     byte[] frameBytes = roots.WriteOwnedJpeg(roots.InExecution("exec-a", FrameName), 64, 48,
                         Color.FromArgb(0x10, 0x90, 0xD0), Color.FromArgb(0xD0, 0x30, 0x10));
@@ -2904,30 +2633,19 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     File.Copy(scratch, published);
                     byte[] publishedBytes = File.ReadAllBytes(published);
 
-                    //◇ A FRESH owner that has never begun a session: verifying an already published output is
-                    //◇  its only course, so it must acquire its own platform context and later join its own thread.
+                    //◇ Reason:
+                    //◇   Choice:     Verify on a fresh owner that never began an encode.
+                    //◇   Because:    Verification has to acquire its own native context and retire that context itself.
                     MediaFoundationEncoder fresh = roots.OwnedEncoder(time, new FramingRulesSubstitute());
 
-                    //◇ The competing writer's probe permits existing READERS (FileShare.Read), so the probe's
-                    //◇  own sharing mode can never be what refuses it and can never evict the subject's read.
-                    //◇  A probe asking FileShare.None would conflict with any existing reader and so would be
-                    //◇  refused even by a subject that permitted writers - it would pass a wrong implementation.
-                    //◇ Only an actual sharing violation (Win32 32) is counted as a denial; any other failure
-                    //◇  is counted separately and must be zero, so an unrelated refusal cannot satisfy the claim.
-                    //◇ A concurrent writer may legitimately win the file before this owner's read is admitted
-                    //◇  at all: Windows refuses a read open whose own share does not cover a held writer's
-                    //◇  access, and that refusal is a true answer about the file rather than a defect. So what
-                    //◇  this case owes is not "the read never loses" but "when the read IS admitted, a real
-                    //◇  competing writer is denied during it" - and the apparatus below drives a legitimately
-                    //◇  contended admission, then requires EVERYTHING of the one attempt that actually read.
-                    //◇ ONE original cut covers every attempt; no attempt is given a fresh budget. At most
-                    //◇  three attempts are made. Each stops and positively JOINS its own probe and clears every
-                    //◇  counter before the next, so no earlier attempt's denial can ever be borrowed by the
-                    //◇  attempt that succeeds. Only a settled SHARING refusal that established nothing - no
-                    //◇  binding, no frame, the managed file operation named, Win32 32 - is a contender win
-                    //◇  worth another attempt; any other answer is this case's own red and stops it at once.
-                    //◇ This is test apparatus driving a contended read, NOT a production retry policy: the
-                    //◇  owner itself retries nothing, and each attempt is one ordinary admitted call.
+                    //◇ Reason:
+                    //◇   Choice:     Probe writers with FileShare.Read and count only Windows sharing violation 32.
+                    //◇   Because:    A probe that refused existing readers would manufacture a denial even if the
+                    //◇               subject allowed writers.
+
+                    //◆ Invariant:    Allow at most three attempts within one original cut. Retry only a settled sharing
+                    //◆               refusal with no binding or count and the actual managed open cause. Stop and join
+                    //◆               each probe, and clear counters before the next.
                     MonotonicCut contended = Cut(time, 240);
                     var target = new VideoDecodeTarget(new ExecutionBinding(roots.SourceRoot, "exec-a", "act-1"),
                         "job-1", "attempt-1", VideoFileLocation.PublishedOutput, PublishedName);
@@ -2939,7 +2657,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         Assert.True(WritableNow(published), "the published file was not writable before attempt "
                             + attempt + ", so a refusal during it could not be attributed to this owner's read");
 
-                        //◇ Every counter is cleared before this attempt, so whatever it reports is its own.
                         Volatile.Write(ref allowed, 0);
                         Volatile.Write(ref denied, 0);
                         Volatile.Write(ref unattributed, 0);
@@ -2959,26 +2676,19 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                                     else Interlocked.Increment(ref unattributed);
                                 }
                                 catch (Exception) { Interlocked.Increment(ref unattributed); }
-                                //◇ A contender that never lets go cannot be contended WITH. An unpaced spin
-                                //◇  holds a write handle for most of wall time, so this owner's single open
-                                //◇  lands on it almost always and no read is ever admitted - which is exactly
-                                //◇  what the 107-allowed, 0-denied diagnostic observed. Pausing between
-                                //◇  attempts makes the contention real rather than total, and still leaves
-                                //◇  many attempts inside one admitted read, every one of which must be denied.
+                                //◇ Reason:
+                                //◇   Choice:     Pace the competing writer opens.
+                                //◇   Because:    An unpaced writer can hold the file for most of the attempt and
+                                //◇               prevent any read from being admitted.
                                 Thread.Sleep(1);
                             }
                         });
                         competitor.IsBackground = true;
                         competitor.Start();
-                        //◇ Owned the moment it is running, so a thread that does not join is reported
-                        //◇  beside the primary rather than ignored.
                         roots.OwnedThread(competitor, "published write probe, attempt " + attempt);
 
                         DecodeBackOutcome answer = fresh.DecodeBack(target, represented.Length, contended, CancellationToken.None);
 
-                        //◇ Stopped AND positively joined before any counter of this attempt is read, so the
-                        //◇  numbers are this attempt's own and this case's own later baseline open can never
-                        //◇  be the handle that refused a straggling probe.
                         Volatile.Write(ref probing, 0);
                         Assert.True(competitor.Join(TimeSpan.FromSeconds(30)),
                             "the competing writer thread of attempt " + attempt + " did not join, so its "
@@ -2986,10 +2696,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
                         if (answer.Status == DecodeBackStatus.Decoded) { verified = answer; break; }
 
-                        //◇ The only answer another attempt is permitted after: a settled sharing refusal
-                        //◇  that established nothing at all. Any other status, a retained binding, a counted
-                        //◇  frame, an unnamed operation or any HResult but Win32 32 is this case's own red,
-                        //◇  never an unknown to be retried.
                         Assert.True(answer.Status == DecodeBackStatus.Unavailable,
                             "attempt " + attempt + " neither read the file nor was refused by sharing: observed "
                             + answer.Status + "; NativeCall=" + (answer.NativeCall ?? "(none)")
@@ -3008,21 +2714,16 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                                 ? "0x" + answer.NativeHResult.Value.ToString("x8") : "(none)"));
                     }
 
-                    //◇ Writable again once every probe has stopped, which together with each attempt's own
-                    //◇  baseline makes the denials during the admitted read attributable to that read.
                     Assert.True(WritableNow(published), "the published file was not writable after the hold ended");
 
-                    //◇ One attempt actually read the file. Nothing here accepts an unread answer: three
-                    //◇  settled contender wins and no admitted read leaves the claim unestablished, which is
-                    //◇  this case's own red.
                     Assert.True(verified != null, "none of " + attemptsMade + " attempt(s) was admitted to read "
                         + "the published output - every one was refused by sharing before the read began - so "
                         + "this owner's held-read write denial is unestablished rather than disproved");
 
-                    //◇ One stable read: the digest and the native decode answered on exactly the bytes this
-                    //◇  case published, and those bytes are unchanged afterwards. The target stays strict -
-                    //◇  Decoded, nothing else accepted, no Either/Or - and the message surfaces this owner's
-                    //◇  own typed answer beside this attempt's own counters.
+                    //◆ Meaning:
+                    //◆   From:       The admitted read with its own denied-write counters.
+                    //◆   Warrants:   The independently bound published bytes are stable through verification, and a
+                    //◆               competing writer was refused by sharing during that same read.
                     Assert.True(verified.Status == DecodeBackStatus.Decoded,
                         "expected Decoded, observed " + verified.Status
                         + "; NativeCall=" + (verified.NativeCall ?? "(none)")
@@ -3039,44 +2740,30 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.True(OwnedEncoderRootsSetup.FilePresent(published));
                     Assert.Equal(publishedBytes, File.ReadAllBytes(published));
 
-                    //◇ A competing writer was actually refused BY SHARING while THAT read was in progress,
-                    //◇  and nothing else refused it. The counters were cleared before that attempt, so every
-                    //◇  denial counted here happened while this owner held the file and no earlier attempt's
-                    //◇  refusal is carried into it. This establishes write denial only: no deletion was
-                    //◇  attempted, so this case claims nothing about delete protection.
                     Assert.Equal(0, unattributed);
                     Assert.True(denied > 0, "the admitted read was not observed to deny any competing write "
                         + "attempt (" + allowed + " were allowed during it), so the held read's write denial is "
                         + "unestablished rather than disproved");
 
-                    //◇ The same relative name under ANOTHER execution is not this output: final-path authority
-                    //◇  admits only the selected one, and no binding at all is established for the other.
                     var foreign = new VideoDecodeTarget(new ExecutionBinding(roots.SourceRoot, "exec-b", "act-1"),
                         "job-1", "attempt-1", VideoFileLocation.PublishedOutput, PublishedName);
                     DecodeBackOutcome elsewhere = fresh.DecodeBack(foreign, represented.Length, Cut(time, 120), CancellationToken.None);
                     Assert.Equal(DecodeBackStatus.Unavailable, elsewhere.Status);
                     Assert.Null(elsewhere.Binding);
 
-                    //◇ The fresh owner's own context and thread are ended by its own retirement.
                     Assert.Equal(EncoderRetirementStatus.Retired, fresh.Retire(Cut(time, 120), CancellationToken.None).Status);
                 }
                 catch (Exception thrown) { primary = thrown; }
-                //◇ The probe is stopped on EVERY path before cleanup, and the thread itself is joined by the
-                //◇  owned boundary, which reports an unjoined thread beside the primary rather than over it.
                 Volatile.Write(ref probing, 0);
                 roots.Settle(primary);
             }
         }
 
-        //◆ A deterministic, single-threaded confirmation of the exact Windows CreateFile physics the
-        //◆  published-read case above depends on, authored to diagnose its one observed FAIL rather than to
-        //◆  invent a cause for it: an existing (FileAccess.Write, FileShare.Read) handle denies a SUBSEQUENT
-        //◆  (FileAccess.Read, FileShare.Read) open with a genuine sharing violation, even though the existing
-        //◆  handle's own share mode explicitly permits readers. CreateFile's compatibility check is
-        //◆  bidirectional: the new open's OWN requested share mode must also cover the already-open handle's
-        //◆  access, and a share of Read does not cover an existing Write. No production code and no Media
-        //◆  Foundation are reached here; this establishes only the physical premise. It does not establish,
-        //◆  and does not claim to establish, that this premise is the actual cause of the observed FAIL.
+        //◇ Reason:
+        //◇   Choice:     Hold a FileAccess.Write, FileShare.Read handle before opening with FileAccess.Read,
+        //◇               FileShare.Read.
+        //◇   Because:    Windows sharing checks both directions. The new open does not share the existing writer's
+        //◇               access, so it is refused until that writer closes.
         [Fact]
         public void WindowsSharing_ExistingWriteHandleStillDeniesAReadOpenWhoseOwnShareIsOnlyRead()
         {
@@ -3088,22 +2775,15 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     string path = roots.UncreatedUnderOwned("sharing-probe");
                     roots.WriteOwnedFile(path, new byte[] { 1, 2, 3 });
 
-                    //◇ Writable before anything holds it, the same baseline check the case above uses.
                     Assert.True(WritableNow(path));
 
                     using (File.Open(path, FileMode.Open, FileAccess.Write, FileShare.Read))
                     {
-                        //◇ This read open requests ONLY Share.Read for ITSELF. Per the bidirectional
-                        //◇  check, that does not offer write-sharing back to the already-open writer above,
-                        //◇  so it is refused - the exact asymmetry the published-read case's write probe can
-                        //◇  hit against the subject's own first read open.
                         IOException denied = Assert.Throws<IOException>(() =>
                             File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read).Dispose());
                         Assert.Equal(32, denied.HResult & 0xFFFF);
                     }
 
-                    //◇ The positive control: the SAME read open succeeds once the writer's handle is
-                    //◇  actually closed, so the refusal above is attributable to that hold and nothing else.
                     File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read).Dispose();
                 }
                 catch (Exception thrown) { primary = thrown; }
@@ -3111,16 +2791,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ The production read admission itself, under a writer that is really held rather than raced for.
-        //◆  This owner opens the named file denying write and delete, so while another writer holds it this
-        //◆  owner's own open is refused - and that refusal must arrive as a SETTLED unavailability that says
-        //◆  exactly what happened: the managed file operation that did not complete, carrying that operation's
-        //◆  own sharing HResult, with no binding and no counted frame, because nothing was read.
-        //◆ Then the SAME owner, once that writer has closed, must read the same file healthily to its exact
-        //◆  binding and count - so the refusal is shown to have established nothing, retained nothing and
-        //◆  poisoned no later read on that owner.
-        //◆ This is the positive premise the contended published case rests on, produced deterministically:
-        //◆  the writer is held across the whole refused call, so no timing is relied upon.
+        //◇ Reason:
+        //◇   Choice:     Hold the real writer across the entire refused production call.
+        //◇   Because:    The deterministically refused open must report its own managed sharing cause without a binding
+        //◇               or count. A healthy read on the same owner follows release.
         [Fact]
         public void DecodeBack_RefusedWhileAWriterHoldsThePublishedOutputThenHealthyOnTheSameOwner()
         {
@@ -3143,7 +2817,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         EncodeTimeline.Represented(ImmutableArray.Create(window));
                     Assert.Equal(1, represented.Length);
 
-                    //◇ One real produced output, by an owner that is then retired.
                     string scratch = roots.ScratchLocator("attempt-1.mp4");
                     MediaFoundationEncoder producer = roots.OwnedEncoder(time, new FramingRulesSubstitute());
                     Assert.Equal(EncodeStatus.Started, producer.Begin(
@@ -3164,16 +2837,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     var target = new VideoDecodeTarget(new ExecutionBinding(roots.SourceRoot, "exec-a", "act-1"),
                         "job-1", "attempt-1", VideoFileLocation.PublishedOutput, PublishedName);
 
-                    //◇ A real writer HOLDS the published output across the whole refused call.
                     DecodeBackOutcome refused;
                     using (File.Open(published, FileMode.Open, FileAccess.Write, FileShare.Read))
                     {
                         refused = fresh.DecodeBack(target, represented.Length, Cut(time, 120), CancellationToken.None);
                     }
 
-                    //◇ A settled unavailability that names its own cause: nothing was read, so there is no
-                    //◇  binding and no frame; and the cause is this owner's own file operation with the
-                    //◇  sharing HResult Windows actually returned, never a Media Foundation call.
                     Assert.True(refused.Status == DecodeBackStatus.Unavailable,
                         "expected Unavailable while a writer held the file, observed " + refused.Status
                         + "; NativeCall=" + (refused.NativeCall ?? "(none)")
@@ -3186,8 +2855,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         + "cause is unestablished: NativeCall=" + refused.NativeCall);
                     Assert.Equal(32, refused.NativeHResult.Value & 0xFFFF);
 
-                    //◇ The SAME owner, once that writer has closed: a healthy read to its exact binding and
-                    //◇  count, so the refusal retained nothing and left no custody behind it.
                     DecodeBackOutcome healthy = fresh.DecodeBack(target, represented.Length, Cut(time, 120), CancellationToken.None);
                     Assert.True(healthy.Status == DecodeBackStatus.Decoded,
                         "expected Decoded once the writer closed, observed " + healthy.Status
@@ -3199,7 +2866,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(OwnedEncoderRootsSetup.Digest(publishedBytes), healthy.Binding.Sha256);
                     Assert.Equal(represented.Length, healthy.DecodedFrames);
 
-                    //◇ The fresh owner's own context and thread are ended by its own retirement.
                     Assert.Equal(EncoderRetirementStatus.Retired, fresh.Retire(Cut(time, 120), CancellationToken.None).Status);
                 }
                 catch (Exception thrown) { primary = thrown; }
@@ -3207,16 +2873,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ One held read binds hashing, container parsing and native counting to ONE content: for its whole
-        //◆  duration this owner's own open denies write AND delete, so a competing removal or replacement
-        //◆  cannot make hashing observe one file and decoding observe another. Once the answer is returned the
-        //◆  same operations are permitted, and a replacement then changes what a later read establishes - which
-        //◆  is what makes the denial above a guarantee about the answer rather than about the filesystem.
-        //◆ This is the physical claim declared at this unit's accepted-job Protocol as
-        //◆  EncodingAttemptUnitTest.VerifyExisting_HashParseAndDecodeShareOneWriteDeleteDeniedFile, moved to the
-        //◆  owner that actually holds the file; that Protocol's own port-custody meaning stays in its own home.
-        //◇ The contending operations hold NO handle of their own: each is attempted against this owner's
-        //◇  live read and refused by it, so nothing here proves a product lock from a test-held lock.
+        //◆ Scope:        Bind hashing, container parsing and native counting to one held file through actual delete and
+        //◆               move contention, then verify a replacement after release.
+
+        //◇ Reason:
+        //◇   Choice:     Probe with operations that hold no handle of their own and require a real sharing refusal.
+        //◇   Because:    This distinguishes the product's own read hold from a lock the test took.
         [Fact]
         public void DecodeBack_HeldReadDeniesRemovalAndReplacementThenPermitsThemAfterItsAnswer()
         {
@@ -3231,10 +2893,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     VideoSpecification video = EncodeJobsTestData.ProductVideo();
                     CaptureTerms capture = EncodeJobsTestData.ProductCapture();
 
-                    //◇ One real three-sample candidate and one real single-sample replacement, so a
-                    //◇  replacement that landed would be observable as a different digest AND a different
-                    //◇  count. Both come from an owner that is then retired, so the owner that verifies below
-                    //◇  has never opened a session.
+                    //◇ Reason:
+                    //◇   Choice:     Use a three-sample candidate and a one-sample replacement with distinct digests.
+                    //◇   Because:    Both native count and content binding would change if replacement landed during
+                    //◇               the admitted read.
                     const string FirstName = "frames/frame-000000000001.jpg";
                     const string SecondName = "frames/frame-000000000002.jpg";
                     byte[] firstBytes = roots.WriteOwnedJpeg(roots.InExecution("exec-a", FirstName), 64, 48,
@@ -3273,9 +2935,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     string published = roots.InExecution("exec-a", PublishedName);
                     string movedAway = roots.InExecution("exec-a", "videos/taken-away.mp4");
 
-                    //◇ The apparatus can really remove and really move in this very folder when nothing
-                    //◇  holds the file, established on a sibling copy, so no denial below can be an access
-                    //◇  rule that refuses these operations at all times.
+                    //◇ Reason:
+                    //◇   Choice:     Calibrate removal and move on a sibling file in the same folder.
+                    //◇   Because:    A denial during the case cannot be explained by a permanently denied operation.
                     string sibling = roots.InExecution("exec-a", "videos/sibling.mp4");
                     string siblingMoved = roots.InExecution("exec-a", "videos/sibling-moved.mp4");
                     File.Copy(published, sibling);
@@ -3287,12 +2949,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     MediaFoundationEncoder fresh = roots.OwnedEncoder(time, new FramingRulesSubstitute());
                     VideoDecodeTarget target = PublishedTarget(roots, "exec-a", PublishedName);
 
-                    //◇ ONE original cut covers every attempt; no attempt is given a fresh budget. At most
-                    //◇  three are made, and each stops and positively JOINS its own probe and clears every
-                    //◇  counter before the next, so no earlier attempt's denial can be borrowed by the one
-                    //◇  that actually read. A contender here holds nothing, so the only way it can win is by
-                    //◇  removing or moving the candidate outright - which destroys the arrangement and is the
-                    //◇  one answer another attempt is permitted after, never an unknown to be retried.
+                    //◆ Invariant:    One original cut covers at most three attempts. Stop and join the probe and clear
+                    //◆               its counters before another attempt. Retry only a settled sharing loss on open or
+                    //◆               an observed successful removal or move at the hold boundary.
                     MonotonicCut contended = Cut(time, 240);
                     DecodeBackOutcome verified = null;
                     int attemptsMade = 0;
@@ -3315,12 +2974,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         {
                             while (Volatile.Read(ref probing) == 1)
                             {
-                                //◇ A destructive attempt is made ONLY while this owner's hold is positively
-                                //◇  observed, which this non-destructive detector establishes: a write open
-                                //◇  is refused by sharing exactly while a reader that denies writers holds
-                                //◇  the file, and succeeds when nobody does. Without it the very first
-                                //◇  iteration would delete the candidate before the read even began, and
-                                //◇  the case would measure its own apparatus instead of this owner's hold.
+                                //◇ Reason:
+                                //◇   Choice:     Attempt removal or move only after a write-sharing probe witnesses an
+                                //◇               active read hold.
+                                //◇   Because:    A destructive probe before the hold would remove the test's own
+                                //◇               candidate and establish nothing about the encoder.
                                 bool held;
                                 try
                                 {
@@ -3365,8 +3023,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                                     }
                                     catch (Exception) { Interlocked.Increment(ref unattributed); }
                                 }
-                                //◇ Paced, so the attempts are spread across the whole admitted read rather
-                                //◇  than crowding its first instant.
                                 Thread.Sleep(1);
                             }
                         });
@@ -3377,8 +3033,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         DecodeBackOutcome answer = fresh.DecodeBack(target, represented.Length, contended,
                             CancellationToken.None);
 
-                        //◇ Stopped AND positively joined before any counter of this attempt is read, so the
-                        //◇  numbers are this attempt's own and nothing after the answer is counted into them.
                         Volatile.Write(ref probing, 0);
                         Assert.True(competitor.Join(TimeSpan.FromSeconds(30)), "the removal probe of attempt "
                             + attempt + " did not join, so its attempts cannot be attributed");
@@ -3386,11 +3040,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         int lost = Volatile.Read(ref deleteAllowed) + Volatile.Read(ref moveAllowed);
                         if (answer.Status == DecodeBackStatus.Decoded && lost == 0) { verified = answer; break; }
 
-                        //◇ Exactly two answers permit another attempt. Either the detector's own momentary
-                        //◇  write handle refused this owner's open before it read anything - a settled
-                        //◇  sharing refusal that established nothing - or a destructive attempt actually won
-                        //◇  the file at the end of a hold, which takes the candidate away. Any other answer
-                        //◇  is this case's own red and stops it at once, never an unknown to be retried.
                         bool refusedBySharing = answer.Status == DecodeBackStatus.Unavailable
                             && answer.Binding == null && answer.DecodedFrames == 0
                             && answer.NativeCall == "managed file I/O: open the named file for reading"
@@ -3406,15 +3055,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                             + " unheld=" + unheld + " unattributed=" + unattributed);
                     }
 
-                    //◇ One attempt actually read the file. Three lost candidates and no admitted read leaves
-                    //◇  the claim unestablished rather than disproved, which is this case's own red.
                     Assert.True(verified != null, "none of " + attemptsMade + " attempt(s) was admitted to "
                         + "read the published output with the candidate intact, so this owner's held-read "
                         + "removal denial is unestablished rather than disproved");
 
-                    //◇ Every removal and every move attempted while that read was admitted was refused BY
-                    //◇  SHARING, and nothing else refused them: the counters were cleared before that attempt,
-                    //◇  so each denial counted here happened while this owner held the file.
                     Assert.Equal(0, unattributed);
                     Assert.Equal(0, deleteAllowed);
                     Assert.Equal(0, moveAllowed);
@@ -3423,9 +3067,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.True(moveDenied > 0, "the admitted read denied no move attempt, so replacement "
                         + "denial is unestablished rather than disproved");
 
-                    //◇ And the one answer it did establish is about the candidate's own bytes, whole: the
-                    //◇  length and digest this case recomputed, and the sample count the candidate holds. So
-                    //◇  hashing, parsing and counting all observed the one content that was never removed.
+                    //◆ Meaning:
+                    //◆   From:       The held read followed by actual removal, replacement and another read.
+                    //◆   Warrants:   The first answer's independently hashed bytes and count belong to the first
+                    //◆               candidate. The later answer reports the replacement's distinct digest and single
+                    //◆               sample.
                     Assert.NotNull(verified.Binding);
                     Assert.Equal((long)publishedBytes.Length, verified.Binding.Length);
                     Assert.Equal(OwnedEncoderRootsSetup.Digest(publishedBytes), verified.Binding.Sha256);
@@ -3433,16 +3079,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(represented.Length, verified.Samples.Length);
                     Assert.Equal(publishedBytes, File.ReadAllBytes(published));
 
-                    //◇ Once that answer has been returned the very same operations are permitted: the file
-                    //◇  moves away, so the denials above were this owner's hold and not an access rule.
                     File.Move(published, movedAway);
                     Assert.False(OwnedEncoderRootsSetup.FilePresent(published));
                     Assert.Equal(publishedBytes, File.ReadAllBytes(movedAway));
 
-                    //◇ A replacement may then take that exact name, and a later read of the same target
-                    //◇  establishes the REPLACEMENT's digest and its own single sample. That is what the held
-                    //◇  read prevented: this is the answer a landed replacement would have produced, so the
-                    //◇  denial above protected the answer and not merely the file.
                     File.Copy(replacementScratch, published);
                     DecodeBackOutcome afterwards = fresh.DecodeBack(target, represented.Length, Cut(time, 120),
                         CancellationToken.None);
@@ -3451,7 +3091,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(OwnedEncoderRootsSetup.Digest(replacementBytes), afterwards.Binding.Sha256);
                     Assert.NotEqual(verified.Binding.Sha256, afterwards.Binding.Sha256);
 
-                    //◇ And the name can then be removed outright, which that read also denied.
                     File.Delete(published);
                     Assert.False(OwnedEncoderRootsSetup.FilePresent(published));
 
@@ -3459,15 +3098,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         fresh.Retire(Cut(time, 120), CancellationToken.None).Status);
                 }
                 catch (Exception thrown) { primary = thrown; }
-                //◇ The probe is stopped on EVERY path before cleanup, and the thread itself is joined by the
-                //◇  owned boundary, which reports an unjoined thread beside the primary rather than over it.
                 Volatile.Write(ref probing, 0);
                 roots.Settle(primary);
             }
         }
 
-        //◆ An absent frozen specification or capture term is an absent input, answered by this owner's declared
-        //◆ pre-native refusal with the original cut still taking precedence; neither is dereferenced to decide it.
+        //◆ Scope:        Observe the elapsed-first pre-native refusal of absent frozen specification or capture terms.
         [Fact]
         public void Begin_MissingFrozenSpecificationIsTheDeclaredRefusalNotANullDereference()
         {
@@ -3483,8 +3119,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     WindowFact window = EncodeJobsTestData.Window("w1", "exec-a", 0, 1000,
                         EncodeJobsTestData.Frame(100, "frames/frame-000000000001.jpg", 10, "ab"));
 
-                    //◇ Every other thing this owner establishes before the specification is well formed here,
-                    //◇  so only the absent specification can account for the refusal.
                     EncodeJob missing = EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-1",
                         "attempt-1", scratch, null, EncodeJobsTestData.ProductCapture(), window);
                     IEncodeSession session;
@@ -3493,25 +3127,21 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Null(session);
                     Assert.Equal(scratch, refused.ScratchLocator);
                     Assert.NotNull(refused.Failure);
-                    //◇ No native fact is invented for a call that was never submitted.
                     Assert.Null(refused.NativeCall);
                     Assert.False(refused.NativeHResult.HasValue);
 
-                    //◇ Absent capture terms are the same family of absent input and also answer, not throw.
                     EncodeJob noCapture = EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-1",
                         "attempt-1", scratch, EncodeJobsTestData.ProductVideo(), null, window);
                     EncodeOutcome withoutTerms = encoder.Begin(noCapture, Cut(clock), CancellationToken.None, out session);
                     Assert.Equal(EncodeStatus.Failed, withoutTerms.Status);
                     Assert.Null(session);
 
-                    //◇ The original cut takes precedence over the refusal: an ended cut submitted nothing at all.
                     MonotonicCut original = Cut(clock);
                     clock.Advance(TimeSpan.FromSeconds(5));
                     EncodeOutcome expired = encoder.Begin(missing, original, CancellationToken.None, out session);
                     Assert.Equal(EncodeStatus.Expired, expired.Status);
                     Assert.Null(session);
 
-                    //◇ No frame was read, no scratch file was created and no native context was needed.
                     Assert.Empty(jpeg.Calls());
                     Assert.False(OwnedEncoderRootsSetup.FilePresent(scratch));
                     Assert.Equal(EncoderRetirementStatus.Retired, encoder.Retire(Cut(clock), CancellationToken.None).Status);
@@ -3521,9 +3151,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ A published locator is execution-relative and is resolved only inside its own execution's folder, so
-        //◆ one spelling names one execution's file; rooted, drive-relative, stream and traversing forms read
-        //◆ nothing. Scope is enforced here; which candidate belongs to the job stays the caller's selection.
+        //◆ Scope:        Compare one relative spelling in two execution folders and refuse absolute, drive-relative,
+        //◆               stream and traversal forms. Historical candidate selection belongs to the caller.
         [Fact]
         public void DecodeBack_PublishedLocatorIsExecutionRelativeAndCannotEscapeItsExecution()
         {
@@ -3532,14 +3161,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 Exception primary = null;
                 try
                 {
-                    //◇ The real time provider, as above: this owner starts its real native thread and its
-                    //◇  own retirement must reach its bound, which a manual clock nothing advances would not.
                     TimeProvider clock = TimeProvider.System;
                     var jpeg = new FramingRulesSubstitute();
                     MediaFoundationEncoder encoder = roots.OwnedEncoder(clock, jpeg);
                     const string Published = "videos/out.mp4";
-                    //◇ Bytes whose first box length cannot fit the file, so the container is positively
-                    //◇  contradicted by its own boxes and no native reader is reached.
                     var bytesA = new byte[16];
                     var bytesB = new byte[24];
                     for (int i = 0; i < bytesA.Length; i++) bytesA[i] = 0xFF;
@@ -3547,8 +3172,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     string fileA = roots.WriteOwnedFile(roots.InExecution("exec-a", Published), bytesA);
                     string fileB = roots.WriteOwnedFile(roots.InExecution("exec-b", Published), bytesB);
 
-                    //◇ The one relative spelling resolves under the TARGET's own execution, so it reads two
-                    //◇  different files and reports each one's independently recomputed length and digest.
                     DecodeBackOutcome a = encoder.DecodeBack(PublishedTarget(roots, "exec-a", Published), 4,
                         Cut(clock), CancellationToken.None);
                     DecodeBackOutcome b = encoder.DecodeBack(PublishedTarget(roots, "exec-b", Published), 4,
@@ -3561,8 +3184,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(OwnedEncoderRootsSetup.Digest(bytesB), b.Binding.Sha256);
                     Assert.NotEqual(a.Binding.Sha256, b.Binding.Sha256);
 
-                    //◇ Each refused form answers with NO binding, which is the observation that no file was
-                    //◇  opened: an actual read would have established one, as the two answers above did.
+                    //◆ Meaning:
+                    //◆   From:       The invalid locator shapes in this case.
+                    //◆   Warrants:   Unavailable with no binding or samples. These assertions establish the refusal
+                    //◆               standing.
+                    //◆   Excludes:   Proof of non-submission from null binding alone. A failed file open can also have
+                    //◆               no binding.
                     string[] refusedLocators =
                     {
                         fileA,
@@ -3582,15 +3209,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         Assert.Null(escapeDenied.NativeCall);
                     }
 
-                    //◇ A scratch locator keeps its own absolute representation: the same relative spelling is
-                    //◇  not one, so the two representations are never interchangeable.
                     var asScratch = new VideoDecodeTarget(new ExecutionBinding(roots.SourceRoot, "exec-a", "act-1"),
                         "job-1", "attempt-1", VideoFileLocation.Scratch, Published);
                     DecodeBackOutcome scratchRefused = encoder.DecodeBack(asScratch, 4, Cut(clock), CancellationToken.None);
                     Assert.Equal(DecodeBackStatus.Unavailable, scratchRefused.Status);
                     Assert.Null(scratchRefused.Binding);
 
-                    //◇ Both actual files survive every refusal above with their exact bytes.
                     Assert.Equal(bytesA, File.ReadAllBytes(fileA));
                     Assert.Equal(bytesB, File.ReadAllBytes(fileB));
                     Assert.Empty(jpeg.Calls());
@@ -3601,9 +3225,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ Whether this exact file can be opened for writing right now with a probe that still permits
-        //◆  readers. Used as the before-and-after baseline, so a refusal observed during a held read is
-        //◆  attributable to that hold rather than to an access rule that refuses writers at all times.
+        //◇ Reason:
+        //◇   Choice:     Try a write open that still permits readers before and after the contended read.
+        //◇   Because:    This calibrates that ordinary write access returns outside the subject's hold.
         private static bool WritableNow(string path)
         {
             try
@@ -3615,9 +3239,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             catch (UnauthorizedAccessException) { return false; }
         }
 
-        //◆ One accepted single-interval job of this execution whose own real frame file is returned, so a case
-        //◆  can hold that exact file and have this owner's own read enter the hold. Each job id gets its own
-        //◆  scratch locator; the frame is shared, because what a hold addresses is the read and not the picture.
         private static EncodeJob HeldFrameJob(OwnedEncoderRootsSetup roots, string jobId, string attemptId,
             out string framePath)
         {
@@ -3634,12 +3255,14 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 EncodeJobsTestData.ProductCapture(), window);
         }
 
-        //◆ Leaves this owner's own frame read acting at a REAL held file past its caller's cut, and returns what
-        //◆  that caller answered. The oplock holds the product's open inside CreateFile and WaitBreak is the
-        //◆  positive witness that the open actually arrived; the caller runs on its own owned thread because the
-        //◆  calling thread waits inside this owner, and the cut is ended by advancing this case's own clock.
-        //◆ `whileActing` runs on the case's thread with the call still held, which is where an observation that
-        //◆  must happen during the hold belongs. The hold stays open: its owner closes it on every path.
+        //◆ Meaning:
+        //◆   From:       The neutral oplock's break notification.
+        //◆   Warrants:   The product's frame open actually arrived and remains held until the case releases it.
+
+        //◆ Duty:
+        //◆   Actor:      The case.
+        //◆   Do:         Use the owned caller thread and manual cut. Run the concurrent observation while the hold is
+        //◆               live, and close it on every exit.
         private static EncodeSlice HeldSliceAtFileEntry(OwnedEncoderRootsSetup roots, ManualClock clock,
             IEncodeSession session, MonotonicCut callerCut, FileOpenOplock hold, string what, Action whileActing)
         {
@@ -3661,16 +3284,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return answered[0];
         }
 
-        //◆ One real encode of EXACTLY these submitted interval durations, finalized and then verified by this
-        //◆  same owner, for a case whose oracle is a retained literal duration row.
-        //◆ One accepted window carries the whole series: the first interval is requested time before any
-        //◆  image and each later one is opened by its own frame's receipt, so the represented durations are the
-        //◆  given ones - which this arrangement establishes element by element before anything is encoded.
-        //◆ One real JPEG of the execution's own folder serves every interval, read again for each as
-        //◆  production does, because what a timing row addresses is the sample cadence and not the picture.
-        //◆ The slice is given a second per interval and its cut a further two minutes, so an ordinary host
-        //◆  finishes the whole series and a pathologically slow one fails with its own written count rather
-        //◆  than quietly verifying a shorter series.
+        //◇ Reason:
+        //◇   Choice:     Encode the supplied durations using one real JPEG and literal receipt bounds.
+        //◇   Because:    The sink's timing is independent of picture choice. Establish the exact interval sequence
+        //◇               before native work and require the full written count.
         private static DecodeBackOutcome EncodedSeries(OwnedEncoderRootsSetup roots,
             MediaFoundationEncoder encoder, TimeProvider time, VideoSpecification video, string execution,
             string jobId, long[] durations, out ImmutableArray<TimelineInterval> represented)
@@ -3718,8 +3335,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return decoded;
         }
 
-        //◆ The retained row is the oracle: each sample's own duration element by element, and its presentation
-        //◆  against this case's own chain from the literal origin ZERO, so no expected value comes from the subject.
+        //◆ Invariant:    The literal duration row is the oracle. Expected presentation is its running sum from zero.
         private static void AssertRecordedDurations(long[] recorded, DecodeBackOutcome decoded, string what)
         {
             Assert.Equal(recorded.Length, decoded.Samples.Length);
@@ -3736,10 +3352,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ The type of the LAST top-level box of these bytes when the top-level boxes tile the whole file
-        //◆  exactly, and null when they do not, so a layout a case cannot read is reported rather than assumed.
-        //◆ A prerequisite reader only: four-character types with the 32-bit and 64-bit size forms, enough to
-        //◆  step along the top level. It judges no answer - the subject's own answer stays the oracle.
+        //◆ Scope:
+        //◆   Owns:       Read enough ordinary and extended top-level headers to establish whole-file tiling and
+        //◆               identify the last box.
+        //◆   Excludes:   Judging the subject's container verdict.
         private static string FinalTopLevelBoxType(byte[] bytes)
         {
             string last = null;
@@ -3764,9 +3380,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return at == bytes.Length ? last : null;
         }
 
-        //◆ One whole file of a single top-level 'moov' box with exactly `bodyLength` zero body bytes: the
-        //◆  smallest container shape that addresses this owner's metadata materialization ceiling and nothing
-        //◆  else. Its body carries no track, so a materialized walk of it is a positive contradiction.
+        //◇ Reason:
+        //◇   Choice:     Build one top-level moov with exactly the requested zero-filled body length.
+        //◇   Because:    It isolates the materialization ceiling and, when read, positively lacks a track.
         private static byte[] SingleMoovFile(long bodyLength)
         {
             var bytes = new byte[8 + bodyLength];
@@ -3782,10 +3398,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return bytes;
         }
 
-        //◆ One real produced output of the given job, driven to its own finalized terminal on the supplied
-        //◆  owner, returned as the exact bytes a case may then recompute its own binding from. This is the
-        //◆  ordinary admitted course only: a case that must observe an opening, a slice or an ending itself
-        //◆  drives those calls in its own body and never through this.
+        //◆ Scope:
+        //◆   Owns:       Run a healthy accepted job to real finalization and return its bytes for an independent
+        //◆               binding.
+        //◆   Excludes:   Direct observation of a particular opening, slice or ending, which its case drives itself.
         private static byte[] Produced(MediaFoundationEncoder encoder, TimeProvider time, EncodeJob job)
         {
             IEncodeSession session;
@@ -3798,8 +3414,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return File.ReadAllBytes(Path.GetFullPath(job.ScratchLocator));
         }
 
-        //◆ The CASE's own publication of a produced output into that execution's own folder, because this
-        //◆  component has no publication of its own; the published bytes are returned as read back from disk.
+        //◆ Scope:
+        //◆   Owns:       Publish the case's produced bytes into its execution folder and read them back.
+        //◆   Excludes:   Publication by the encoder.
         private static byte[] Published(OwnedEncoderRootsSetup roots, string executionId, string relativePath,
             string producedFile)
         {
@@ -3809,7 +3426,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return File.ReadAllBytes(published);
         }
 
-        //◆ A scratch candidate of one execution: the absolute representation this Location requires.
         private static VideoDecodeTarget ScratchTarget(OwnedEncoderRootsSetup roots, string executionId,
             string locator)
         {

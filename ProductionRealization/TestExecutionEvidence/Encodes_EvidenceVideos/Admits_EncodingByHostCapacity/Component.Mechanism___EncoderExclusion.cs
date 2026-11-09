@@ -1,4 +1,4 @@
-//◆ Holds encoder exclusion through an exclusively opened lock file.
+//◆ Scope:        Holds encoder exclusion through an exclusively opened lock file.
 //◆ Best-known arts: OS-backed mutual exclusion; handle lifetime.
 //◇ Minimal sufficiency: close or process exit releases custody; no lock service.
 using System;
@@ -11,18 +11,22 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHostCapacity
 {
-    //◆ One scope is one lock file, "encoder-<lower-case hex SHA-256 of the scope's UTF-8>.lock", in the
-    //◆  configured directory, which must be fully qualified (a drive-relative or rooted-only path is Unavailable). Any
-    //◆  nonempty settings text is a scope; equal text is the same file in every process. The file is opened for read
-    //◆  with no sharing and is never inheritable, so Windows ends the hold when this handle closes or this process
-    //◆  exits, and no child keeps it alive. The file itself is never deleted.
-    //◆ Native admission: the cut and token are checked before creating the directory and before the open;
-    //◆  once either has ended nothing further is submitted. The final answer reads elapsed time once, after the open:
-    //◆  only when that reading is still inside the cut is the handle kept and Held answered; otherwise the handle is
-    //◆  closed first and Expired (or Unavailable, withdrawn) answered, so no Held answer is lost and no hold is kept
-    //◆  without one.
-    //◆ One monitor guards only this memory and is never held across a native call. A scope this process
-    //◆  holds answers Busy, and one it is opening or closing answers Unavailable, at once without a native call.
+    //◆ Invariant:    Each nonempty settings scope names encoder-<lowercase hex SHA-256 of the scope's UTF-8>.lock in
+    //◆               the configured fully qualified directory. Equal scope text selects the same file in every process.
+
+    //◆ Precondition: A fully qualified lock directory. A drive-relative or rooted-only path is Unavailable.
+
+    //◆ Invariant:    The file stays in place. Its exclusive read handle cannot be inherited, and Windows releases the
+    //◆               hold when the handle closes or the process exits.
+
+    //◆ Duty:
+    //◆   Actor:      The exclusion mechanism.
+    //◆   Do:         Check the original cut and token before directory creation and opening. After opening, take the
+    //◆               final elapsed-first observation. Keep the handle only with Held. Otherwise close it before
+    //◆               answering Expired or Unavailable.
+
+    //◆ Invariant:    The monitor guards memory only. For a scope in this process, a held handle gives Busy and a scope
+    //◆               still opening or closing gives Unavailable without a native call.
     internal sealed class EncoderExclusion : IEncoderExclusion
     {
         private const int SharingViolation = unchecked((int)0x80070020);
@@ -152,8 +156,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHos
             return name.Append(".lock").ToString();
         }
 
-        //◆ Answer null: the open is in flight; Closing: Release is closing it. Either way the scope is not
-        //◆  free for another call in this process yet.
+        //◆ Meaning:
+        //◆   From:       A scope entry with a null answer or marked Closing.
+        //◆   Warrants:   The open or release is in flight and the scope remains unavailable to this process.
         private sealed class Hold
         {
             internal FileStream Stream;

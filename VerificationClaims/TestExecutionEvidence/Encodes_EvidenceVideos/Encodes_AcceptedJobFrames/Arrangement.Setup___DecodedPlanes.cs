@@ -1,4 +1,4 @@
-//◆ Decodes an MP4 into NV12 samples, with the geometry the provider actually negotiated, for independent observation.
+//◆ Scope:        Decode MP4 into NV12 samples with provider-negotiated geometry for independent observation.
 //◆ Best-known arts: round-trip oracle; real Media Foundation decoding; documented 2D-buffer contiguous copy.
 //◇ Minimal sufficiency: one owned reader and the standard buffer APIs; no media abstraction or format inference.
 using System;
@@ -8,11 +8,8 @@ using System.Runtime.InteropServices;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    //◆ One independently decoded frame set together with the geometry the decoder ACTUALLY reported for the
-    //◆  samples it delivered, so a measurement addresses the bytes that exist rather than the bytes a case hoped
-    //◆  for. A provider is entitled to a padded coded frame and to a visible region offset inside it, and it is
-    //◆  entitled to resolve that format only as it delivers, so neither the row pitch nor the chroma plane offset
-    //◆  nor the visible origin may be guessed from a buffer length or from a format read before the first sample.
+    //◆ Invariant:    A decoded frame set reports the delivered coded size, stride, chroma offset and visible origin. A
+    //◆               case cannot infer those values from buffer length or from the type before the first sample.
     internal sealed class DecodedNv12
     {
         internal DecodedNv12(List<byte[]> frames, int codedWidth, int codedHeight, int stride, long chromaAt,
@@ -34,32 +31,28 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
 
         internal List<byte[]> Frames { get; }
-        //◆ The coded frame the decoder reported for these samples, which may exceed the visible region.
         internal int CodedWidth { get; }
         internal int CodedHeight { get; }
-        //◆ Bytes from the start of one luma row to the start of the next, in the returned buffers.
         internal int Stride { get; }
-        //◆ Offset of the interleaved chroma plane in the returned buffers.
         internal long ChromaAt { get; }
-        //◆ The region the decoder says is actually displayable, as its own origin and extent inside the coded
-        //◆  frame, taken from its minimum display aperture when it reports one. ApertureReported false means
-        //◆  the type genuinely carries no aperture (MF_E_ATTRIBUTENOTFOUND) and this is the coded frame; an
-        //◆  aperture the provider reported but this oracle could not represent is refused outright and never
-        //◆  reaches here as a silent false.
+        //◆ Meaning:
+        //◆   From:       The reported minimum display aperture, or MF_E_ATTRIBUTENOTFOUND.
+        //◆   Warrants:   A reported aperture defines its visible origin and extent. A genuinely absent aperture uses
+        //◆               the whole coded frame.
+        //◆   Excludes:   Fallback for an invalid or unrepresentable reported aperture.
         internal int VisibleLeft { get; }
         internal int VisibleTop { get; }
         internal int VisibleWidth { get; }
         internal int VisibleHeight { get; }
         internal bool ApertureReported { get; }
-        //◆ True when IMF2DBuffer.ContiguousCopyTo supplied these bytes, which is the documented way to obtain
-        //◆  one unpadded frame; false when the buffer offered no 2D interface and the negotiated stride was used.
+        //◆ Meaning:
+        //◆   From:       The contiguous-copy flag.
+        //◆   Warrants:   IMF2DBuffer.ContiguousCopyTo supplied unpadded bytes when true. Otherwise the buffer offered
+        //◆               no 2D interface and the negotiated stride applies.
         internal bool ContiguousCopy { get; }
-        //◆ Exactly which fields were read and where the format came from, so an unsupported or surprising
-        //◆  provider is disclosed rather than silently worked around.
         internal string Observed { get; }
 
-        //◆ Mean luma over [x0, x1) x [y0, y1) in VISIBLE coordinates: the visible origin the decoder reported
-        //◆  is applied, and rows are addressed through the actual stride.
+        //◆ Invariant:    Luma coordinates are relative to the reported visible origin and use the actual stride.
         internal double Luma(byte[] frame, int x0, int x1, int y0, int y1)
         {
             long sum = 0;
@@ -68,9 +61,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return (double)sum / ((x1 - x0) * (y1 - y0));
         }
 
-        //◆ Mean U (component 0) or V (component 1) over chroma rows [r0, r1) and chroma columns [c0, c1) of
-        //◆  the VISIBLE region, each chroma sample covering 2 x 2 luma pixels, addressed through the actual plane
-        //◆  offset and stride.
+        //◆ Invariant:    U is component 0 and V is component 1. Each chroma sample covers 2 x 2 luma pixels in the
+        //◆               visible region, addressed by actual plane offset and stride.
         internal double Chroma(byte[] frame, int component, int c0, int c1, int r0, int r1)
         {
             long sum = 0;
@@ -81,22 +73,21 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
     }
 
-    //◆ Independent of the encoder under test: its own MFStartup on the calling thread, its own reader, and its
-    //◆  own release of every object it acquired.
-    //◆ The source reader may resolve or change its current output type as it delivers, and says so with
-    //◆  MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED. So no format read before a sample is ever used to interpret
-    //◆  that sample's buffer: the current type is asked for again at the first delivered sample and at every
-    //◆  reported change, and the superseded type is released as it is replaced.
-    //◆ The frame bytes come from IMF2DBuffer.ContiguousCopyTo where the buffer offers it, which is the
-    //◆  documented way to take one unpadded frame of the current coded size. Where it does not, the reported
-    //◆  MF_MT_DEFAULT_STRIDE is used. Nothing is inferred from a buffer length, no buffer is accepted merely for
-    //◆  being large enough, and no prefix is copied as if the chroma plane could not have moved.
-    //◆ Every geometry failure carries the ACTUAL facts: the ReadSample flags, the current coded size, where
-    //◆  that format came from, the reported default stride, the buffer's own pitch, the aperture with its origin,
-    //◆  and the contiguous length. An unsupported geometry fails with those facts rather than being worked around.
-    //◆ Release attempts EVERY owned release and the platform shutdown, checks each result, and reports what
-    //◆  it observed instead of throwing, so a decode failure and a cleanup failure both survive to the case's own
-    //◆  cleanup boundary.
+    //◆ Scope:        Independently decode using this arrangement's own MFStartup, reader and cleanup on the calling
+    //◆               thread.
+
+    //◆ Duty:
+    //◆   Actor:      The independent reader.
+    //◆   Do:         Read the current type at the first delivered sample and every reported change, including a change
+    //◆               without a sample. Release a superseded type as it is replaced.
+
+    //◆ Invariant:    Use ContiguousCopyTo when available; otherwise require the reported default stride. Never infer
+    //◆               the layout or accept an arbitrary buffer prefix by length alone.
+
+    //◆ Duty:
+    //◆   Actor:      The independent reader.
+    //◆   Do:         Report geometry failure with the actual sample flags, coded size, format origin, stride, buffer
+    //◆               pitch, aperture and contiguous length.
     internal sealed class IndependentNv12Decoder
     {
         private const int MfVersion = 0x00020070;
@@ -110,13 +101,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         private static readonly Guid SubtypeKey = new Guid("f7e34c9a-42e8-4714-b74b-cb29d72c35e5");
         private static readonly Guid FrameSizeKey = new Guid("1652c33d-d6b2-4012-b834-72030849a37d");
         private static readonly Guid DefaultStrideKey = new Guid("644b4e48-1e02-4516-b0eb-c01ca9d49ac6");
-        //◆ MF_MT_MINIMUM_DISPLAY_APERTURE, mfapi.h.
         private static readonly Guid DisplayApertureKey = new Guid("d7388766-18fe-48c6-a177-ee894867c8c4");
         private static readonly Guid Video = new Guid("73646976-0000-0010-8000-00AA00389B71");
         private static readonly Guid Nv12 = new Guid("3231564E-0000-0010-8000-00AA00389B71");
 
-        //◆ MF_E_ATTRIBUTENOTFOUND. A query that fails for any other reason is UNAVAILABLE, which is not the
-        //◆  same fact as an attribute the type does not carry, and is never reported as absence.
         private const int AttributeNotFound = unchecked((int)0xC00D36E6);
 
         private bool _started;
@@ -124,8 +112,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         private IMFMediaType _requested;
         private IMFMediaType _current;
         private readonly List<string> _faults = new List<string>(4);
-        //◆ References whose release did not establish itself. They are kept, never released again, and
-        //◆  reported as unresolved custody, so no uncertain release is replayed and nothing is dropped.
         private readonly List<object> _retained = new List<object>(2);
         private bool _currentAttempted, _requestedAttempted, _readerAttempted, _shutdownAttempted;
 
@@ -151,8 +137,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Check(_requested.SetGUID(ref subtypeKey, ref subtype), "SetGUID(subtype)");
             Check(_reader.SetCurrentMediaType(FirstVideoStream, IntPtr.Zero, _requested), "SetCurrentMediaType");
 
-            //◆ Deliberately no format read here: what this call accepted is not necessarily what the reader
-            //◆  will deliver, and the documented way to learn the delivered format is to ask when it says so.
             var frames = new List<byte[]>();
             bool contiguousCopy = false;
             int stride = 0;
@@ -169,26 +153,19 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 Check(_reader.ReadSample(FirstVideoStream, 0, out actual, out flags, out timestamp, out sample), "ReadSample");
                 if (sample != null)
                 {
-                    //◆ The sample enters ownership HERE, before any error or format processing, so a
-                    //◆  stream error or a failed format query cannot escape this scope without releasing it
-                    //◆  exactly once, through the one finally below.
+                    //◆ Invariant:    A delivered sample enters custody before flag or format handling. The one finally
+                    //◆               releases it once even when those checks fail.
                     IMFMediaBuffer buffer = null;
                     try
                     {
-                        //◆ An error stops this reader: nothing further is asked of it.
                         if ((flags & StreamError) != 0)
                             throw new InvalidOperationException("the source reader reported a stream error; "
                                 + Facts(flags, -1));
-                        //◆ The notification is honoured whether or not this format was already known,
-                        //◆  because the buffer just delivered belongs to the new format and the old one must
-                        //◆  not be used to read it.
                         if ((flags & CurrentMediaTypeChanged) != 0 || !_formatEstablished)
                         {
                             QueryFormat((flags & CurrentMediaTypeChanged) != 0
                                 ? "asked again after MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED"
                                 : "asked at the first delivered sample");
-                            //◆ Refuse an incompatible format as soon as it is learned, before the native
-                            //◆  calls below spend any work converting a buffer this set could never accept.
                             RequireCompatibleLayout(collectedWidth, collectedHeight, collectedStride,
                                 collectedApertureReported, collectedVisibleLeft, collectedVisibleTop,
                                 collectedVisibleWidth, collectedVisibleHeight, collectedStride, flags);
@@ -209,22 +186,23 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                             Check(planar.ContiguousCopyTo(frame, length), "ContiguousCopyTo");
                             frames.Add(frame);
                             contiguousCopy = true;
-                            //◆ A contiguous copy is unpadded for the current coded frame, so its own row
-                            //◆  pitch is that frame's width and its chroma plane follows the whole luma plane.
+                            //◆ Meaning:
+                            //◆   From:       A contiguous copy.
+                            //◆   Warrants:   One unpadded coded frame whose luma pitch equals coded width and whose
+                            //◆               chroma follows the luma plane.
                             stride = _codedWidth;
                             chromaAt = (long)_codedWidth * _codedHeight;
                         }
                         else
                         {
-                            //◆ No 2D interface, so the reported stride is the only authority; a provider
-                            //◆  that reports neither is disclosed with its facts rather than guessed at.
                             if (_strideResult < 0)
                                 throw new InvalidOperationException("this buffer offers no IMF2DBuffer and the "
                                     + "current type reports no usable MF_MT_DEFAULT_STRIDE, so its row layout is "
                                     + "unestablished; " + Facts(flags, -1));
-                            //◆ The stride is signed and a negative one means the rows run bottom-up. This
-                            //◆  oracle does not represent that orientation, so it refuses it outright rather
-                            //◆  than quietly taking its magnitude and reading the frame upside down.
+                            //◇ Reason:
+                            //◇   Choice:     Refuse negative stride.
+                            //◇   Because:    It addresses bottom-up rows, which this fixed oracle cannot measure
+                            //◇               without representing the orientation.
                             if (_declaredStride < 0)
                                 throw new InvalidOperationException("the reported stride is negative, so this "
                                     + "buffer's rows run bottom-up, which this oracle does not represent; "
@@ -254,13 +232,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                             }
                             finally
                             {
-                                //◆ The unlock is attempted exactly once, whatever else failed above, because
-                                //◆  a locked buffer must always be given its one matching unlock attempt. A
-                                //◆  failed or thrown unlock leaves this buffer's lock custody UNRESOLVED: it is
-                                //◆  retained in the existing Unsettled ledger instead of being released below,
-                                //◆  rather than a release call quietly succeeding over an unknown lock state.
-                                //◆  Any primary fault from the try above keeps its place; this is recorded
-                                //◆  beside it, never replayed and never in place of it.
+                                //◆ Duty:
+                                //◆   Actor:      The independent reader.
+                                //◆   Do:         Attempt the matching unlock once even after primary failure. A failed
+                                //◆               or thrown unlock retains the buffer in unresolved custody. Report it
+                                //◆               beside the primary and never replay the unlock.
                                 try
                                 {
                                     int unlocked = buffer.Unlock();
@@ -281,12 +257,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         if (!_retained.Contains(buffer)) ReleaseIndependent(buffer, "decoded buffer");
                         ReleaseIndependent(sample, "decoded sample");
                     }
-                    //◆ Every frame this set carries must have ONE layout, because one returned set is read
-                    //◆  with one stride, one chroma offset and one visible region. A later format or aperture
-                    //◆  change is refused explicitly rather than mixing layouts into the same collection. This
-                    //◆  is the same check just made above when the format was learned; establishing it here
-                    //◆  the first time is the only thing that check could not yet do, since no frame existed
-                    //◆  to supply a real stride.
                     if (collectedWidth == 0)
                     {
                         collectedWidth = _codedWidth;
@@ -305,18 +275,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 }
                 else
                 {
-                    //◆ No sample was delivered, so nothing is owned here; the notification is still honoured.
                     if ((flags & StreamError) != 0)
                         throw new InvalidOperationException("the source reader reported a stream error; "
                             + Facts(flags, -1));
                     if ((flags & CurrentMediaTypeChanged) != 0)
                     {
                         QueryFormat("asked again after MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED");
-                        //◆ This update carries no new frame, so end-of-stream could follow immediately
-                        //◆  and return it describing bytes already collected under the OLD layout. Refuse
-                        //◆  an incompatible one here, before that can happen, using the already-collected
-                        //◆  stride itself since no new one exists yet - the same check used everywhere else
-                        //◆  this layout could change, never a second condition to keep in step with it.
                         RequireCompatibleLayout(collectedWidth, collectedHeight, collectedStride,
                             collectedApertureReported, collectedVisibleLeft, collectedVisibleTop,
                             collectedVisibleWidth, collectedVisibleHeight, collectedStride, flags);
@@ -334,19 +298,13 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 _visibleLeft, _visibleTop, _visibleWidth, _visibleHeight, _apertureReported, contiguousCopy, observed);
         }
 
-        //◆ Asks the reader for the type it is actually delivering now, and replaces this helper's record of
-        //◆  the geometry with what that type says. The superseded type is released as it is replaced, so no media
-        //◆  type is dropped, and the source of the format is recorded for every later failure message.
-        //◆ This FIXED oracle refuses unsupported aperture geometry outright instead of silently treating it
-        //◆  as the coded frame: an unavailable query, a malformed blob, a fractional origin, an origin or
-        //◆  extent outside the coded frame, and an odd origin (which this oracle's chroma addressing cannot
-        //◆  represent without interpolation) are all explicit refusals. Only a genuine
-        //◆  MF_E_ATTRIBUTENOTFOUND - the type truly carries no aperture - falls back to the coded frame. A
-        //◆  later aperture change within one decoded set is caught by the existing per-set layout comparison.
+        //◆ Duty:
+        //◆   Actor:      The independent reader.
+        //◆   Do:         Query the currently delivered type and record the geometry and its source. Refuse unavailable,
+        //◆               malformed, fractional, out-of-frame or odd aperture geometry. Only MF_E_ATTRIBUTENOTFOUND
+        //◆               permits coded-frame fallback.
         private void QueryFormat(string source)
         {
-            //◆ One release attempt for the superseded type. If it does not establish itself the reference is
-            //◆  kept as unresolved custody and never released again, so the new type can safely replace it here.
             ReleaseIndependent(_current, "superseded current media type");
             _current = null;
             Check(_reader.GetCurrentMediaType(FirstVideoStream, out _current), "GetCurrentMediaType");
@@ -377,8 +335,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             _apertureResult = _current.GetBlob(ref apertureKey, area, area.Length, out areaSize);
             if (_apertureResult == AttributeNotFound)
             {
-                //◆ Genuine absence: the type carries no aperture at all, so the coded frame IS the
-                //◆  visible region.
                 return;
             }
             if (_apertureResult < 0)
@@ -388,16 +344,16 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 throw new InvalidOperationException("the minimum display aperture blob is "
                     + areaSize.ToString(CultureInfo.InvariantCulture) + " bytes, not the 16 an MFVideoArea "
                     + "needs; " + Facts(0, -1));
-            //◆ MFVideoArea: OffsetX and OffsetY are each a 16-bit fraction then a 16-bit integer part,
-            //◆  then a 32-bit width and height. The ORIGIN matters: the visible region can sit inside the
-            //◆  coded frame, so a measurement that ignored it would read padding.
+            //◇ Assumption:
+            //◇   Source:     Media Foundation MFVideoArea layout.
+            //◇   Fact:       Each offset contains a 16-bit fraction and then a 16-bit integer. Two 32-bit dimensions
+            //◇               follow. Visible origin can be inside the coded frame.
             int leftFraction = BitConverter.ToUInt16(area, 0);
             int topFraction = BitConverter.ToUInt16(area, 4);
             int left = BitConverter.ToInt16(area, 2);
             int top = BitConverter.ToInt16(area, 6);
             int areaWidth = BitConverter.ToInt32(area, 8);
             int areaHeight = BitConverter.ToInt32(area, 12);
-            //◆ A fractional origin addresses between samples, which this oracle does not represent.
             _apertureFractional = leftFraction != 0 || topFraction != 0;
             if (_apertureFractional)
                 throw new InvalidOperationException("the minimum display aperture has a fractional origin, "
@@ -406,9 +362,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 || left + areaWidth > _codedWidth || top + areaHeight > _codedHeight)
                 throw new InvalidOperationException("the minimum display aperture does not describe a region "
                     + "inside its own coded frame; " + Facts(0, -1));
-            //◆ An odd origin would make the chroma oracle's /2 addressing floor to the wrong luma pair;
-            //◆  this oracle has no interpolation, so it refuses rather than silently reading an adjacent
-            //◆  chroma sample.
+            //◇ Reason:
+            //◇   Choice:     Reject an odd visible origin.
+            //◇   Because:    Chroma addressing would floor to an adjacent luma pair without interpolation.
             if ((left & 1) != 0 || (top & 1) != 0)
                 throw new InvalidOperationException("the minimum display aperture origin ("
                     + left.ToString(CultureInfo.InvariantCulture) + ","
@@ -421,16 +377,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             _apertureReported = true;
         }
 
-        //◆ The one fixed-layout invariant this set enforces, against whatever this owner's current
-        //◆  fields now say: once at least one frame has been collected, a coded size, stride,
-        //◆  aperture-reported flag or visible region that disagrees with it is refused outright rather
-        //◆  than silently applied. Nothing is collected yet the first time this runs for a set
-        //◆  (collectedWidth is still 0), so there is nothing to be inconsistent with and it returns.
-        //◆ Called at EVERY place the format could just have changed - immediately after a format
-        //◆  query on a sample, immediately after one on a sample-less notification, and where a new
-        //◆  frame actually supplies its own real stride - using the already-collected stride itself
-        //◆  where no new frame exists yet to supply one, so that term can never falsely disagree. One
-        //◆  check, never duplicated or allowed to drift between its call sites.
+        //◆ Invariant:    Once a frame is collected, all later observations must agree on coded size, stride, aperture
+        //◆               presence and visible region. Check on each type change and actual sample stride. With no new
+        //◆               sample, compare using the already collected stride.
         private void RequireCompatibleLayout(int collectedWidth, int collectedHeight, int collectedStride,
             bool collectedApertureReported, int collectedVisibleLeft, int collectedVisibleTop,
             int collectedVisibleWidth, int collectedVisibleHeight, int stride, uint flags)
@@ -447,9 +396,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 + collectedStride.ToString(CultureInfo.InvariantCulture) + "; " + Facts(flags, -1));
         }
 
-        //◆ The actual facts behind any geometry answer or refusal: what the reader said, what format this is
-        //◆  and where it came from, what the type reported, and the aperture with its origin. Absent fields
-        //◆  carry the HRESULT that made them absent.
         private string Facts(uint flags, long contiguousLength)
         {
             string names = string.Empty;
@@ -476,20 +422,20 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     ? contiguousLength.ToString(CultureInfo.InvariantCulture) : "not read");
         }
 
-        //◆ A query that returned MF_E_ATTRIBUTENOTFOUND says the type does not carry that attribute. Any
-        //◆  other failure says the query itself did not succeed, which is a different fact and is never reported
-        //◆  as absence.
+        //◆ Meaning:
+        //◆   From:       MF_E_ATTRIBUTENOTFOUND from an attribute query.
+        //◆   Warrants:   The current type omits the attribute. Any other failure establishes only an unavailable query.
         private static string Missing(int hresult)
         {
             return (hresult == AttributeNotFound ? "absent" : "unavailable")
                 + " (0x" + hresult.ToString("x8", CultureInfo.InvariantCulture) + ")";
         }
 
-        //◆ Attempts every owned release ONCE and the platform shutdown once, whatever any earlier one did,
-        //◆  and checks each result. Never throws: a decode failure keeps its own place as the primary and these
-        //◆  observations reach the case's cleanup boundary beside it.
-        //◆ A release that did not establish itself leaves its reference RETAINED and is never attempted
-        //◆  again, so an uncertain release is not replayed and this decoder keeps reporting that custody.
+        //◆ Duty:
+        //◆   Actor:      The independent reader.
+        //◆   Do:         Attempt every owned release and platform shutdown once, even if another fails. Retain an
+        //◆               unestablished release without replay and report the cleanup evidence alongside the primary
+        //◆               failure.
         internal string[] Release()
         {
             if (!_currentAttempted) { _currentAttempted = true; ReleaseIndependent(_current, "current media type"); _current = null; }
@@ -513,16 +459,15 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return _faults.ToArray();
         }
 
-        //◆ Whether this decoder still holds native custody it could not establish as released: a reference
-        //◆  whose release did not succeed, or a platform startup whose shutdown did not succeed. An owning
-        //◆  arrangement keeps it registered while this is true.
+        //◆ Meaning:
+        //◆   From:       Unsettled decoder custody.
+        //◆   Warrants:   A reference or started platform whose release remains unestablished. The arrangement keeps the
+        //◆               decoder registered.
         internal bool Unsettled()
         {
             return _retained.Count != 0 || _started || _current != null || _requested != null || _reader != null;
         }
 
-        //◆ One attempt. A reference whose release did not establish itself is kept in _retained, so the
-        //◆  caller may safely replace its own field while this decoder goes on reporting that custody.
         private void ReleaseIndependent(object reference, string what)
         {
             if (reference == null) return;
@@ -551,8 +496,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [DllImport("mfreadwrite.dll", ExactSpelling = true)]
         private static extern int MFCreateSourceReaderFromURL([MarshalAs(UnmanagedType.LPWStr)] string url, IntPtr attributes, out IMFSourceReader reader);
 
-        //◆ Vtable slots in the SDK's declaration order (mfobjects.h, mfreadwrite.h).
-        //◇ Slots never called are declared only to keep the order.
+        //◇ Assumption:
+        //◇   Source:     SDK vtable declarations in mfobjects.h and mfreadwrite.h.
+        //◇   Fact:       Slot order is fixed. Uncalled declarations preserve slot order.
         [ComImport, Guid("44ae0fa8-ea31-4109-8d2e-4cae4997c555"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         private interface IMFMediaType
         {
@@ -600,10 +546,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             [PreserveSig] int GetMaxLength();
         }
 
-        //◆ The documented 2D buffer (mfobjects.h). ContiguousCopyTo yields one unpadded frame of the current
-        //◆  coded size, whatever padding the provider's own layout carries; this oracle uses only that
-        //◆  contiguous copy. Lock2D/Unlock2D/GetScanline0AndPitch are declared only to keep the interface's
-        //◆  own vtable order.
+        //◇ Assumption:
+        //◇   Source:     IMF2DBuffer in mfobjects.h.
+        //◇   Fact:       ContiguousCopyTo yields one unpadded coded frame. Other slots are declared for vtable order.
         [ComImport, Guid("7DC9D5F9-9ED9-44ec-9BBF-0600BB589FBB"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         private interface IMF2DBuffer
         {

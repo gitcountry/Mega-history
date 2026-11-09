@@ -1,13 +1,17 @@
-//◆ Represented frame intervals of an encode and the timeline comparison verdict.
+//◆ Scope:        Represented frame intervals of an encode and the timeline comparison verdict.
 using System.Collections.Immutable;
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    //◆ Frame shows an applicable accepted image. Gap is requested time without an applicable image;
-    //◆  Between is established unrequested time within ONE clock domain, outside every accepted window.
+    //◆ Meaning:
+    //◆   From:       Frame, Gap or Between.
+    //◆   Warrants:   Frame shows an applicable accepted image. Gap is requested time without one. Between is
+    //◆               established unrequested time outside every accepted window within one clock domain.
     internal enum TimelineSegment { Frame, Gap, Between }
 
-    //◆ Source indices, not duplicated accepted graphs. Frame=-1 means that this covering window has
-    //◆  no applicable accepted image. Several entries for a window preserve distinct equal-tick alternatives.
+    //◆ Meaning:
+    //◆   From:       Frame = -1 in a contributor.
+    //◆   Warrants:   The covering window has no applicable accepted image. Multiple entries preserve distinct
+    //◆               equal-tick alternatives by source index.
     internal readonly struct TimelineContributor
     {
         internal TimelineContributor(int window, int frame) { Window = window; Frame = frame; }
@@ -15,11 +19,16 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         internal int Frame { get; }
     }
 
-    //◆ Positive represented ReceiptTick interval in ONE domain. Window/Frame select the rendered image
-    //◆  (Gap: one covering window; Between: next requested window). Contributors retains every covering window and
-    //◆  its applicable occurrences; the original bounds/Missing/Clamped/full provenance stay in the immutable job.
-    //◆  UnestablishedBoundary concerns timing. UnestablishedSelection separately concerns nonidentical images whose
-    //◆  order is not established by precision. Stable array order is a rendering convention, not source chronology.
+    //◆ Invariant:    An interval has a positive represented ReceiptTick span in one domain. Window and Frame select the
+    //◆               rendered source, a covering window for Gap or the next requested window for Between. Contributors
+    //◆               retains all covering windows and applicable occurrences by reference to the immutable job's
+    //◆               bounds, missing extents, clamping and provenance.
+
+    //◆ Meaning:
+    //◆   From:       UnestablishedBoundary or UnestablishedSelection.
+    //◆   Warrants:   The first marks timing uncertainty. The second marks nonidentical images whose order is unresolved
+    //◆               at available precision. Stable array order is a rendering convention.
+    //◆   Excludes:   Source chronology inferred from array order.
     internal sealed class TimelineInterval
     {
         internal TimelineInterval(int window, string windowId, TimelineSegment segment, int frame, long start, long end, bool held, bool unestablishedBoundary)
@@ -39,12 +48,25 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         internal bool UnestablishedSelection { get; }
     }
 
-    //◆ Matches: every sample equals the evidenced conversion (EncodeTimeline.Compare). TimingDiffers:
-    //◆  some sample's presentation or duration contradicts that conversion. Unestablished: no comparison could be
-    //◆  made (no counted decode, a missing or empty timeline, a missing sample, an unusable timescale, or arithmetic
-    //◆  the conversion cannot represent); it is neither verified timing nor evidence of corruption, and a consumer
-    //◆  must keep it as "not verified". CountDiffers: the decoded sample count differs from the intervals.
-    //◆  ExcessSamples: the file holds more samples than expected. Unestablished is the default value, so a verdict
-    //◆  that was never assigned can never read as Matches; the values are not persisted.
+    //◆ Meaning:
+    //◆   From:       Matches.
+    //◆   Warrants:   Every sample matches EncodeTimeline.Compare's evidenced conversion.
+
+    //◆ Meaning:
+    //◆   From:       TimingDiffers.
+    //◆   Warrants:   A sample's presentation or duration contradicts that conversion.
+
+    //◆ Meaning:
+    //◆   From:       Unestablished.
+    //◆   Warrants:   No comparison was possible because of missing decode, timeline or sample, unusable timescale or
+    //◆               unrepresentable arithmetic.
+    //◆   Excludes:   Verified timing and evidence of corruption.
+
+    //◆ Meaning:
+    //◆   From:       CountDiffers or ExcessSamples.
+    //◆   Warrants:   CountDiffers means the count contradicts the interval count. ExcessSamples means the file contains
+    //◆               more samples than expected.
+
+    //◆ Invariant:    Unestablished is the default verdict and cannot imply Matches. Verdicts are transient.
     internal enum TimelineVerdict { Unestablished, Matches, CountDiffers, TimingDiffers, ExcessSamples }
 }
