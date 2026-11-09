@@ -118,6 +118,33 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(Ample), CancellationToken.None));
         }
 
+        //◇ Reason:
+        //◇   Choice:     Ask a started decoder to decode again after its retirement observation lapsed.
+        //◇   Because:    Expired reports only that this observation could not establish the join. Decoded is the
+        //◇               measured answer a still-admitting decoder gives, so it separates closed admission from an
+        //◇               observation that merely lapsed.
+        //◆ Duty:
+        //◆   Actor:      The case.
+        //◆   Do:         Retire the warmed decoder on every exit, so a failed discriminator still releases the owner
+        //◆               thread and GDI+ custody. Assert that retirement only where no earlier failure is in flight.
+        [Fact]
+        public void Retire_ClosesAdmission_ForAStartedDecoder_EvenWhenItsOwnCutHasLapsed()
+        {
+            var decoder = new DecodedImage(TimeProvider.System);
+            DecodeRetirement retired = DecodeRetirement.Owed;
+            try
+            {
+                Assert.Equal(ImageDecodeStatus.Decoded, decoder.Decode(ImageSamples.Jpeg(16, 12), Cut(Ample), CancellationToken.None).Status);
+                Assert.Equal(DecodeRetirement.Expired, decoder.Retire(Cut(TimeSpan.Zero), CancellationToken.None));
+                Assert.Equal(ImageDecodeStatus.Unavailable, decoder.Decode(ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
+            }
+            finally
+            {
+                retired = decoder.Retire(Cut(Ample), CancellationToken.None);
+            }
+            Assert.Equal(DecodeRetirement.Retired, retired);
+        }
+
         //◆ Meaning:
         //◆   From:       Repeated retirement requests to the same healthy started decoder, before and after an observed
         //◆               join.
