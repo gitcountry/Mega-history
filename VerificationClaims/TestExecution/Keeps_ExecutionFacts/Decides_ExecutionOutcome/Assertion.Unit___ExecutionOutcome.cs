@@ -1,4 +1,4 @@
-//◆ Checks pure outcome precedence shared by live and recovered execution.
+//◆ Scope:        Checks pure outcome precedence shared by live and recovered execution.
 //◆ Best-known arts: decision-table testing; independent expected values.
 //◇ Minimal sufficiency: One policy owner replaces duplicated live/recovery outcome classifiers.
 using System;
@@ -14,8 +14,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
     {
         private readonly IExecutionOutcomeRules _subject = UnitFactory.Create();
 
-        //◆ The shared projection carries the accepted fact's own stage, classification, intent and uncertainty,
-        //◆ and takes its observation from the result's observations when the fact completed with them.
+        //◆ Scope:        Check the shared projection against one accepted fact's own stage, intent, attribution and
+        //◆               observations.
         [Fact]
         public void ProjectAccepted_CarriesTheAcceptedFactsOwnStateAndResultObservations()
         {
@@ -33,12 +33,10 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
             Assert.Equal(CommandStage.Completed, projected.Stage);
             Assert.Equal(ObjectiveResultKind.Failed, projected.Result);
             Assert.Equal(UncertaintyKind.None, projected.Uncertainty);
-            //◆ The result's own session and observation time, not the admission's.
             Assert.Same(session, projected.Session);
             Assert.Equal(90L, projected.Observed.SourceTick);
         }
 
-        //◆ An uncertain fact that completed no result is projected from its own retained observations.
         [Fact]
         public void ProjectAccepted_TakesAnUncertainFactsOwnRetainedObservations()
         {
@@ -54,7 +52,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
             Assert.Equal(70L, projected.Observed.SourceTick);
         }
 
-        //◆ An admitted fact has only its admission time: no session, no result and no substituted observation.
         [Fact]
         public void ProjectAccepted_UsesTheAdmissionTime_WhenNoObservationWasRecorded()
         {
@@ -68,8 +65,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
             Assert.Equal(10L, projected.Observed.SourceTick);
         }
 
-        //◆ Nothing is projected where there is no accepted admission reference or authored meaning to project
-        //◆ from: no intent, classification or time is invented for a fact that carries none.
         [Fact]
         public void ProjectAccepted_ProjectsNothing_WithoutAnAcceptedReferenceAndMeaning()
         {
@@ -159,7 +154,9 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
                 new TerminalBasis(BasisKind.Lifecycle, factId));
         }
 
-        //◆ Expected precedence comes from PRODUCT and literal input facts, never the rule under test.
+        //◇ Assumption:
+        //◇   Source:     The product outcome rules and literal inputs.
+        //◇   Fact:       Expected precedence is independent of the rule under test.
         [Fact]
         public void Propose_PreservesAcceptedTerminalAcrossLaterNormalEndAndFailure()
         {
@@ -173,8 +170,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
             Assert.Equal("end-1", afterLaterNormalEnd.Terminal.Basis.FactId);
             Assert.Equal(ContinuationKind.Stop, afterLaterNormalEnd.Continuation);
 
-            //◆ Above the admitted frontier: a command that was never admitted when the terminal was decided
-            //◆ is not a new counted command; the summary stays exactly as already accepted.
+            //◆ Invariant:    A result above the admitted frontier cannot change the accepted command summary.
             OutcomeCommand neverAdmittedFailure = MakeCommand("late-cmd", EffectiveClassification.Blocking,
                 CommandStage.Completed, ObjectiveResultKind.Failed, sequence: 99);
             ExecutionDecision afterNeverAdmittedFailure = _subject.Propose(facts, neverAdmittedFailure, null);
@@ -183,9 +179,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
             Assert.Equal(0, afterNeverAdmittedFailure.NextCommands.SoftFailureCount);
             Assert.False(afterNeverAdmittedFailure.NextCommands.SupportedFailure);
 
-            //◆ At and below the admitted frontier: an already-admitted command's real late-arriving result is
-            //◆ an actual accepted transition and installs its soft/supported/unresolved contribution exactly
-            //◆ once; the earlier terminal outcome/basis/observed/frontier stays immutable.
+            //◆ Invariant:    A distinct late result within the frontier is counted once.
             TerminalSnapshot failedDeadline = MakeAcceptedTerminal(TerminalOutcome.Failed, 5, "deadline-1", tick: 20);
             foreach (long admittedSequence in new[] { 5L, 1L })
             {
@@ -209,8 +203,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
             }
         }
 
-        //◆ NormalEnd distinguishes clean success, unresolved-command failure and required provider-loss interruption.
-        //◆ Evidence status is not a pure input.
+        //◆ Scope:        Distinguish normal clean end, unresolved-command failure and required provider-loss
+        //◆               interruption.
         [Fact]
         public void Propose_DistinguishesCleanIncompleteAndProviderLostNormalEnd()
         {
@@ -235,10 +229,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
             Assert.Equal(TerminalOutcome.Interrupted, interrupted.Terminal.Outcome);
         }
 
-        //◆ An older distinct command's unresolved delivery/completion survives in the real folded aggregate
-        //◆ across a later distinct command's own healthy first state; NormalEnd must fail from that aggregate
-        //◆ alone even though the selected final probes are healthy, and succeed once that exact older
-        //◆ command's own prior state resolves to Completed/Succeeded and removes its contribution.
+        //◆ Invariant:    A healthy later command cannot erase an older unresolved accepted command.
         [Fact]
         public void Propose_AtNormalEndUsesAggregateUnresolvedCountNotJustFinalProbes()
         {
@@ -275,8 +266,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
             }
         }
 
-        //◆ Assert continuation/count/terminal at zero/below/at/above the maximum, including uncertain facts.
-        //◆ Neutral WaitExpired adds no soft failure; verification expiry follows its effective classification.
+        //◆ Scope:        Vary the frozen soft-failure limit at zero, below, at and above the observed count, including
+        //◆               uncertain facts.
         [Fact]
         public void Propose_ReturnsContinuationSoftCountAndTerminalAtSoftMaximumBoundaries()
         {
@@ -330,7 +321,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
             Assert.Equal(4, uncertainAtMaximum.NextCommands.SoftFailureCount);
         }
 
-        //◆ LiveOwnershipEnded fails with a supported failure, otherwise interrupts; it never implies NormalEnd.
+        //◆ Invariant:    LiveOwnershipEnded fails with supported failure and otherwise interrupts. It does not
+        //◆               establish normal end.
         [Fact]
         public void Propose_UsesSupportedFailureOrInterruptedAtLiveOwnershipEnded()
         {
@@ -352,7 +344,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
             Assert.Equal(TerminalOutcome.Interrupted, doesNotApplyNormalEndRule.Terminal.Outcome);
         }
 
-        //◆ The same supported command failure remains Failed through normal-end and recovery boundary causes.
         [Fact]
         public void Propose_KeepsSupportedFailureAcrossLiveAndRecoveryCauses()
         {
@@ -367,12 +358,12 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
             Assert.Equal(TerminalOutcome.Failed, recovery.Terminal.Outcome);
         }
 
-        //◆ Pending cause is not accepted history yet; its decision must already include that same command.
+        //◆ Invariant:    The pending cause contributes to the decision before it joins accepted history.
         [Fact]
         public void Propose_AccountsForPendingCommandBeforeItsAtomicAppend()
         {
-            //◆ PriorCommand is this exact pending command's own previous accepted state, or null for its
-            //◆ first accepted state -- four earlier distinct commands already contributed the prior count 4.
+            //◆ Invariant:    PriorCommand is the same pending command's previously accepted state, or null for its
+            //◆               first accepted state.
             OutcomeFacts facts = MakeFacts(MakeSummary(softFailureCount: 4, supportedFailure: false),
                 priorCommand: null, softFailureMaximum: 4);
 
@@ -387,8 +378,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
             Assert.True(decision.NextCommands.SupportedFailure);
         }
 
-        //◆ A pending cause is included before append; Deadline is Failed even with otherwise healthy facts.
-        //◆ An already accepted terminal still wins.
         [Fact]
         public void Propose_AccountsForPendingLifecycleBeforeItsAtomicAppend()
         {
@@ -406,7 +395,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
             Assert.Equal(TerminalOutcome.Succeeded, fromAlreadyTerminal.Terminal.Outcome);
         }
 
-        //◆ Fold real accepted transitions; an unchanged accepted state must not increment soft/failed totals again.
+        //◆ Invariant:    An unchanged accepted transition cannot increment soft or failed totals again.
         [Fact]
         public void ObserveAccepted_DoesNotRecountUnchangedAcceptedState()
         {
@@ -423,7 +412,9 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
             Assert.Equal(0, result.UnresolvedWithoutProviderLossCount);
         }
 
-        //◆ A forward recovery fold produces the same constant summary without retaining command history payloads.
+        //◆ Scope:
+        //◆   Owns:       Compare a forward recovery fold with the expected constant summary.
+        //◆   Excludes:   A measurement of memory residency.
         [Fact]
         public void ObserveAccepted_FoldsRecoveryForwardIntoConstantSummary()
         {
@@ -447,9 +438,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
             Assert.True(afterBlockingFailure.SupportedFailure);
             Assert.Equal(0, afterBlockingFailure.UnresolvedWithoutProviderLossCount);
 
-            //◆ Five distinct, equally-shaped commands each use null (their own first accepted state), never a
-            //◆ different command's state; the forward fold counts every one and crosses the default maximum
-            //◆ on the fifth instead of coincidentally collapsing same-shaped but unrelated failures.
+            //◆ Invariant:    Each distinct command's first accepted state uses its own null prior state.
             CommandOutcomeSummary distinctForwardFold = MakeSummary();
             for (int index = 1; index <= 5; index++)
             {

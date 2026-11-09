@@ -1,4 +1,4 @@
-//◆ Verifies bounded authenticated fact pages, ordered continuation and exact release observations.
+//◆ Scope:        Verifies bounded authenticated fact pages, ordered continuation and exact release observations.
 //◆ Best-known arts: streaming boundary testing; independent corruption controls.
 //◇ Minimal sufficiency: Chosen pages need no per-key genesis scans or cumulative payload cache.
 using System;
@@ -17,8 +17,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
 {
     public sealed class RecordReadsTest
     {
-        //◆ Test independent literal values and inaccessible/missing/damaged sources as different partitions, through
-        //◆  both DiscoverActivation (folder identity alone) and ReadActivation (full binding).
+        //◆ Scope:        Check literal activation and read standing through full-binding ReadActivation and folder-only
+        //◆               DiscoverActivation, including missing, inaccessible and damaged sources.
         [Fact]
         public void ReadActivation_PreservesTheFrozenSnapshotAndAbsentUnavailableCorruptDistinctions()
         {
@@ -42,9 +42,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 ExecutionFactsOffer owner = arrangement.Offer();
                 Assert.Equal(RecordOpenStatus.Opened, owner.Control.Open(real, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
-                //◆ Every frozen identity/configuration/time group gets its own distinguishing literal; the
-                //◆  read-back assertions below compare against this arranged input only, never a second
-                //◆  SUT-returned value.
                 ActivationSnapshot written = arrangement.Snapshot(binding: real,
                     invocationId: "invocation-activation-read", run: "run-activation-read",
                     test: "SuiteBox.ActivationRead", attempt: "attempt-activation-read",
@@ -74,7 +71,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 AssertFrozenSnapshot(written, discovered.Activation);
 
                 string commandsPath = SoleFileOfLength(arrangement.RootPath, read.Commands);
-                //◆ A real exclusive handle makes intact bytes unavailable; releasing it restores the same snapshot.
                 using (var hold = new FileStream(commandsPath, FileMode.Open, FileAccess.Read, FileShare.None))
                 {
                     ActivationRead denied = prober.Read.ReadActivation(arrangement.Root, real, arrangement.Cut(),
@@ -89,7 +85,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(RecordReadStatus.Read, restored.Status);
                 AssertFrozenSnapshot(written, restored.Activation);
 
-                //◆ Complete committed damage preserves length but no longer authenticates.
                 FlipByte(commandsPath, read.Commands.End / 2);
                 ActivationRead corrupted = prober.Read.ReadActivation(arrangement.Root, real, arrangement.Cut(),
                     CancellationToken.None);
@@ -99,14 +94,14 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ Use a dense long prefix and maximum legal row; memory scales with page/metadata, not all payload bytes.
+        //◆ Scope:
+        //◆   Owns:       Read a dense real prefix under item and byte limits.
+        //◆   Excludes:   A heap or memory-residency measurement.
         [Fact]
         public void ReadNext_BoundsFactsAndBytesWithoutWholeHistoryMaterialization()
         {
             using (var arrangement = new BoxArrangement("bounds-dense"))
             {
-                //◆ The actual public claim: Dense real Evidence facts, each a fixed small literal -- never a native
-                //◆  JPEG or job-volume claim.
                 const int Dense = 4096;
                 const int PageFacts = 64;
                 ExecutionFactsOffer offer = arrangement.Offer();
@@ -114,8 +109,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     arrangement.Cut(), CancellationToken.None).Status);
                 offer.Commands.Activate(arrangement.Snapshot(), arrangement.Cut(), CancellationToken.None);
 
-                //◆ One throwaway sample establishes the Evidence stream head, so the measured row size below
-                //◆  excludes that one-time head frame.
+                //◆ Invariant:    Warm the stream head first so the observed append extent measures one row.
                 Assert.Equal(FactWriteStatus.Committed, offer.Capture.RecordSample(
                     MinimalSample("tick-warm-dense", arrangement.Observed(1L)), arrangement.Cut(),
                     CancellationToken.None).Status);
@@ -143,15 +137,11 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     out IEvidenceFactReader reader, out _, out _, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
 
-                //◆ Skip the warm sample in isolation, so the exact-fit/one-byte-under checks below measure the
-                //◆  first dense row alone.
                 EvidencePage warmPage = reader.ReadNext(1, before, arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, warmPage.Status);
                 Assert.Single(warmPage.Facts);
 
-                //◆ Never always Capacity green: one byte under the measured row still refuses it and consumes
-                //◆  nothing -- the identical request at the exact size immediately afterward still succeeds from
-                //◆  the same position.
+                //◆ Invariant:    One byte below the row refuses without advancing. Exact fit is the positive control.
                 EvidencePage tooNarrow = reader.ReadNext(1, rowBytes - 1, arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Refused, tooNarrow.Status);
                 Assert.Equal(RecordFault.Capacity, tooNarrow.Fault);
@@ -165,11 +155,10 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 var seen = new HashSet<int>();
                 long nextSequence = fits.NextSequence;
 
-                //◆ One real ASYMMETRIC page: a loose facts bound (PageFacts=64) paired with a tight byte bound
-                //◆  that only admits AsymmetricRows=7 rows. PageFacts alone would allow far more than 7 here, so
-                //◆  the observed exact 7-row cap can only come from the bytes bound -- independently proving it,
-                //◆  rather than the facts/bytes pair below that is mathematically coincident at uniform row size
-                //◆  and so cannot tell which bound is actually doing the work.
+                //◇ Reason:
+                //◇   Choice:     Use a loose item bound with a tight byte allowance.
+                //◇   Because:    A genuine byte cap must stop before the next whole frame even when item capacity
+                //◇               remains.
                 const int AsymmetricRows = 7;
                 EvidencePage asymmetric = reader.ReadNext(PageFacts, rowBytes * AsymmetricRows, arrangement.Cut(),
                     CancellationToken.None);
@@ -185,10 +174,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 }
                 Assert.Equal(nextSequence, asymmetric.NextSequence);
 
-                //◆ Healthy continuation from the advanced position: bound every remaining page by BOTH facts
-                //◆  (PageFacts) and bytes (exactly that many rows), the "no whole history materialization" claim
-                //◆  that no call below ever requests more than PageFacts rows or more than their own exact byte
-                //◆  cost, however many Dense rows remain.
+                //◆ Invariant:    Each continued page stays within both source limits and reaches End without loss.
                 int pages = 0;
                 while (true)
                 {
@@ -211,8 +197,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     pages++;
                     Assert.True(pages <= Dense, "paging did not advance");
                 }
-                //◆ Exactly tick-dense-0001 .. tick-dense-4095: tick-dense-0000 was already consumed above by the
-                //◆  exact-fit check, and the warm sample carries no "tick-dense-" id at all.
                 Assert.Equal(Dense - 1, seen.Count);
                 for (int i = 1; i < Dense; i++) Assert.Contains(i, seen);
                 Assert.True(pages > 3, "expected many bounded pages, saw " + pages.ToString());
@@ -224,7 +208,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ No repeated event is silently deduplicated; continuation never skips or duplicates the boundary row.
+        //◆ Invariant:    Equal-looking facts with distinct identities remain in original accepted order.
         [Fact]
         public void ReadNext_PreservesOrderAndAllRepeatedFactsAcrossContinuations()
         {
@@ -238,16 +222,12 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     arrangement.Cut(), CancellationToken.None).Status);
                 offer.Commands.Activate(arrangement.Snapshot(), arrangement.Cut(), CancellationToken.None);
 
-                //◆ Every one of these carries identical measured content; only its own TickId distinguishes it, so
-                //◆  a content-keyed dedupe (rather than an identity-keyed one) would collapse them and this case
-                //◆  would fail below.
                 ObservationTime sharedObserved = arrangement.Observed(777000L);
                 for (int i = 0; i < Repeated; i++)
                     Assert.Equal(FactWriteStatus.Committed, offer.Capture.RecordSample(
                         MinimalSample(RepeatedTickId(i), sharedObserved), arrangement.Cut(), CancellationToken.None)
                         .Status);
 
-                //◆ The frozen original prefix: captured once, before any later tail exists.
                 SourceRead original = offer.Read.ReadSources(arrangement.Root, arrangement.Binding, arrangement.Cut(),
                     CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, original.Status);
@@ -257,8 +237,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     out IEvidenceFactReader reader, out _, out _, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
 
-                //◆ A new tail arrives only after the prefix above was captured and this reader was already bound
-                //◆  to it.
+                //◆ Invariant:    Append a real later tail only after binding the original cursor.
                 for (int i = 0; i < Tail; i++)
                     Assert.Equal(FactWriteStatus.Committed, offer.Capture.RecordSample(
                         MinimalSample(TailTickId(i), sharedObserved), arrangement.Cut(), CancellationToken.None)
@@ -268,9 +247,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(RecordReadStatus.Read, grown.Status);
                 Assert.True(grown.Evidence.End > frozen.End, "the new tail did not actually grow the live source");
 
-                //◆ Read the frozen reader to its own End through small continuation pages (PageFacts, never the
-                //◆  whole Repeated count at once), tracking order and membership so no boundary row is skipped or
-                //◆  duplicated.
                 var order = new List<string>();
                 long nextSequence = 1L;
                 int pages = 0;
@@ -295,15 +271,13 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     Assert.True(pages <= Repeated, "continuation across the frozen prefix did not advance");
                 }
 
-                //◆ Exactly the Repeated ids, each once, in the exact order they were admitted -- none of the later
-                //◆  tail ids crossed the frozen boundary, and none of the Repeated ids was skipped or repeated.
                 Assert.Equal(Repeated, order.Count);
                 Assert.Equal(Repeated, new HashSet<string>(order).Count);
                 for (int i = 0; i < Repeated; i++) Assert.Equal(RepeatedTickId(i), order[i]);
                 for (int i = 0; i < Tail; i++) Assert.DoesNotContain(TailTickId(i), order);
 
-                //◆ The later tail's own facts are themselves real and distinct, not merely assumed: a second,
-                //◆  independent reader over the GROWN source sees all Repeated + Tail ids, each exactly once.
+                //◆ Invariant:    A second reader proves the later facts exist independently of the fixed-prefix
+                //◆               exclusion.
                 Assert.Equal(RecordReadStatus.Read, offer.Read.OpenEvidence(arrangement.Root, grown.Evidence,
                     out IEvidenceFactReader grownReader, out _, out _, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(grownReader);
@@ -333,8 +307,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ Reject foreign/changed prefixes, complete corruption and early/middle byte damage, not only the tail,
-        //◆  for Commands AND Evidence readers alike -- a guard proven only on one stream is not this promise.
+        //◆ Scope:        Vary foreign and changed prefixes and actual early or middle damage in both streams.
         [Fact]
         public void OpenCommandsAndEvidence_BindTheExactAuthenticatedFixedPrefix()
         {
@@ -378,7 +351,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(RecordReadStatus.Changed, extendedBind);
                 Assert.Null(extendedReader);
 
-                //◆ The real bound prefix still opens and reads cleanly before any byte is damaged.
                 RecordReadStatus healthyBind = offerA.Read.OpenCommands(arrangement.Root, validA,
                     out ICommandFactReader healthy, arrangement.Cut(), CancellationToken.None);
                 arrangement.Retain(healthy);
@@ -386,8 +358,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(ReaderCloseStatus.Retired, healthy.Close(arrangement.Cut(), CancellationToken.None)
                     .Status);
 
-                //◆ The same three guards on the Evidence reader, over its own authenticated prefix: a foreign
-                //◆  SourceId and an extended End are Changed there too, not only on Commands.
                 var foreignEvidenceSource = new RecordPrefix(validEvidenceA.Binding, RecordStream.Evidence,
                     "not-this-source", validEvidenceA.End, validEvidenceA.LastSequence, validEvidenceA.ChainDigest);
                 IEvidenceFactReader foreignEvidenceReader;
@@ -417,8 +387,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 RecordCloseAnswer closedA = offerA.Control.Close(arrangement.Cut(), CancellationToken.None);
                 Assert.True(closedA.CommandsClosed && closedA.EvidenceClosed);
 
-                //◆ An early byte, inside each stream's own first frames, is damage too -- not only a tail byte --
-                //◆  on both the Commands and the Evidence file.
                 string commandsPathA = SoleFileOfLength(arrangement.RootPath, validA);
                 FlipByte(commandsPathA, 2L);
                 RecordReadStatus earlyBind = offerA.Read.OpenCommands(arrangement.Root, validA,
@@ -449,8 +417,9 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(ReaderCloseStatus.Retired, corruptClose.Status);
                 Assert.Null(earlyEvidenceReader);
 
-                //◆ A distinct execution establishes independently sized files so a middle-byte control does not
-                //◆  depend on restoring the first execution's own damaged bytes.
+                //◇ Reason:
+                //◇   Choice:     Use an independent execution for middle-byte damage.
+                //◇   Because:    The control isolates a fresh source from earlier mutations.
                 ExecutionBinding bindingB = arrangement.Bind("second");
                 ExecutionFactsOffer offerB = arrangement.Offer();
                 Assert.Equal(RecordOpenStatus.Opened, offerB.Control.Open(bindingB, RecordOpenPurpose.Live,
@@ -490,12 +459,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ Use a semantic real I/O rendezvous for Box proof; a clock-read ordinal cannot establish it.
-        //◆ The rendezvous is a real Windows oplock break: this reader's own native open is stopped inside the kernel
-        //◆  and returns only once the hold is released. The caller's budget is then spent on an injected reading, so
-        //◆  the first page observes the original cut, a withdrawn caller its own, and a fresh cut the actual facts.
-        //◇ This holds OpenCommands, not ReadAt: it proves later page admission, not an in-kernel read's timing.
-        //◇ Uncancellable storage I/O may overrun its cut under A32.
+        //◆ Scope:        Reach a real native oplock before moving the original clock. A clock read alone cannot prove
+        //◆               native work reached the file.
         [Fact]
         public void ReadNext_ObservesOriginalCutAndCancellationAfterHeldIoReturns()
         {
@@ -518,8 +483,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     arrangement.ScheduledCut(TimeSpan.FromMinutes(2)), CancellationToken.None);
                 Assert.True(authorClosed.CommandsClosed && authorClosed.EvidenceClosed);
 
-                //◆ The reader's exact source, located by the Box's own published prefix and held before this course
-                //◆  opens it: a real oplock is granted only while no other handle holds that file.
                 arrangement.HoldNativeOpen(SoleFileOfLength(arrangement.RootPath, authored.Commands));
                 ExecutionFactsOffer reading = arrangement.ScheduledOffer();
                 MonotonicCut original = arrangement.ScheduledCut(TimeSpan.FromMinutes(2));
@@ -530,16 +493,14 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 arrangement.WaitNativeBreak();
                 Assert.True(arrangement.StillOutstanding(opening), "the held reader open already returned");
 
-                //◆ Released, that open returns late and still binds the exact prefix it was given.
                 arrangement.ReleaseNativeHold();
                 arrangement.Join(opening);
                 Assert.Equal(RecordReadStatus.Read, bound);
                 Assert.NotNull(reader);
                 arrangement.Retain(reader);
 
-                //◆ The caller's own budget is spent after that late return, so the page's first native read observes
-                //◆  the original cut instead of reading on a budget that is gone. Nothing is delivered and the
-                //◆  reader's own position has not moved.
+                //◆ Invariant:    The same lapsed cut reaches the page after the late native open. A fresh cut still
+                //◆               reads the bound source.
                 arrangement.Advance(TimeSpan.FromMinutes(3));
                 CommandPage expired = reader.ReadNext(20, arrangement.MaximumRowBytes * 4, original,
                     CancellationToken.None);
@@ -549,7 +510,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(0L, expired.NextSequence);
                 Assert.Equal(authored.Commands.End, expired.Prefix.End);
 
-                //◆ A withdrawn caller, under its own fresh cut so the stimulus belongs to this call alone.
                 using (var withdrawn = new CancellationTokenSource())
                 {
                     withdrawn.Cancel();
@@ -561,8 +521,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     Assert.Equal(0L, cancelled.NextSequence);
                 }
 
-                //◆ Neither answer damaged the reader the hold delayed: under its own fresh cut the same reader
-                //◆  delivers exactly the facts the author accepted, from the start of that prefix.
                 CommandPage page = reader.ReadNext(20, arrangement.MaximumRowBytes * 4,
                     arrangement.ScheduledCut(TimeSpan.FromMinutes(2)), CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, page.Status);
@@ -576,9 +534,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ Compare exact prefixes/Finalized through a real Finalize call. Unused Evidence stays the lazy Missing
-        //◆  absence, never an invented empty source, and no Finalized fact exists before Finalize actually runs.
-        //◆  An operational tail appended after Finalize grows Commands further without moving the stable boundary.
+        //◆ Scope:        Read a real finalized stable boundary and preserve a genuinely absent Evidence prefix.
         [Fact]
         public void ReadSources_ReportsBoundPrefixesAndFinalizedWithoutInventingFinality()
         {
@@ -601,7 +557,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Committed,
                     offer.Commands.Admit(admission, arrangement.Cut(), CancellationToken.None).Write.Status);
 
-                //◆ The real pure Outcome rule, not a hand-authored terminal, decides this failure is terminal.
                 var pending = new OutcomeCommand(admission.Reference, admission.Meaning.Intent,
                     admission.Classification, CommandStage.Completed, ObjectiveResultKind.Failed,
                     UncertaintyKind.None, null, arrangement.Observed(66600000L));
@@ -653,9 +608,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ A real deny-writer probe binds the actual origin handoff prefix, through the public Box factory only.
-        //◆  Busy while this course's own Commands handle is still live, WriterExcluded with the bound handoff once
-        //◆  it actually closes, and Refused for a prefix this stream never authenticated.
+        //◆ Scope:        Bind the actual origin handoff prefix with a real deny-writer probe before and after writer
+        //◆               close.
         [Fact]
         public void ReadReleasedHandoff_WitnessesExactCommandsExclusionAndBoundHandoff()
         {
@@ -693,7 +647,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Committed, bound.Status);
                 RecordPrefix boundPrefix = bound.Prefix;
 
-                //◆ The writer still holds Commands, so a real deny-writer open cannot witness a release yet.
                 ReleaseRead busy = offer.Read.ReadReleasedHandoff(arrangement.Binding, boundPrefix, arrangement.Cut(),
                     CancellationToken.None);
                 Assert.Equal(ReleaseReadStatus.Busy, busy.Status);
@@ -710,7 +663,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal("handoff-1", released.Handoff.Identity);
                 Assert.Equal(TerminalDeliveryStanding.Delivered, released.Handoff.Delivery);
 
-                //◆ A changed/foreign prefix is refused rather than answered from a different extent.
                 var shifted = new RecordPrefix(boundPrefix.Binding, RecordStream.Commands, boundPrefix.SourceId,
                     boundPrefix.End, boundPrefix.LastSequence - 1L, boundPrefix.ChainDigest);
                 ReleaseRead refused = offer.Read.ReadReleasedHandoff(arrangement.Binding, shifted, arrangement.Cut(),
@@ -721,10 +673,9 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ Locate this course's own exact configured capacity by probing real writes under a FIXED-WIDTH admission
-        //◆  id (never varying the id's own serialized length across probes, which would confound a one-dimensional
-        //◆  diagnostic-length boundary), then prove ReadNext both refuses one byte short of that one row and
-        //◆  delivers it whole, with its exact diagnostic content, at the exact bound.
+        //◇ Reason:
+        //◇   Choice:     Keep the admission ID fixed-width while varying diagnostic payload length.
+        //◇   Because:    The adjacent fit/refusal boundary must vary only the measured encoded payload.
         [Fact]
         public void ReadNext_FitsTheLargestLegalResultRowWithinItsConfiguredBound()
         {
@@ -765,9 +716,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     }
                 }
 
-                //◆ The exact adjacent accept/refuse bracket, under the identical fixed-width id shape used by
-                //◆  every probe above: one committed row at `good`, immediately followed by one refused attempt
-                //◆  at `good + 1`. Never weakened to a fit-only or refusal-only claim.
+                //◆ Invariant:    Bracket the largest accepted result row with the adjacent failing write under the same
+                //◆               ID shape.
                 counter++;
                 string acceptedId = ProbeId(counter);
                 CommandAdmission acceptedAdmission = arrangement.Admission(acceptedId, counter);
@@ -801,8 +751,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 arrangement.Retain(reader);
                 Assert.Equal(RecordReadStatus.Read, opened);
 
-                //◆ Skip every fact ahead of the one accepted maximal row, one at a time, so the budget below is
-                //◆  isolated to that row alone.
                 CommandPage page;
                 do
                 {
@@ -812,14 +760,11 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 } while (!(page.Facts[0].Kind == CommandFactKind.Admission
                     && page.Facts[0].Command.Admission.Reference.AdmissionId == acceptedId));
 
-                //◆ Never always Capacity green: one byte under the measured row still refuses it.
                 CommandPage tooNarrow = reader.ReadNext(1, rowBytes - 1, arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Refused, tooNarrow.Status);
                 Assert.Equal(RecordFault.Capacity, tooNarrow.Fault);
                 Assert.Empty(tooNarrow.Facts);
 
-                //◆ The exact measured bound fits the largest legal row whole, with its exact diagnostic content
-                //◆  (an independent oracle this case itself wrote), not merely a matching kind and id.
                 CommandPage fits = reader.ReadNext(1, rowBytes, arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, fits.Status);
                 Assert.Single(fits.Facts);
@@ -836,17 +781,14 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ "Largest legal window" here means the largest window this fixture's own frozen producer profile
-        //◆  declares (PolicyTerms.Capture.MaxFramesPerWindow), never a claim that Record enforces Capture's
-        //◆  policy itself (RecordWindow/BuildWindow bound only framed-row bytes, no frame-count ceiling of
-        //◆  their own -- confirmed by reading both) and never a claim about actual physically captured footage.
+        //◆ Scope:
+        //◆   Owns:       Use the largest window admitted by this fixture's own frozen producer profile.
+        //◆   Excludes:   A global maximum inferred from the fixture.
         [Fact]
         public void ReadNext_FitsTheLargestLegalWindowRowWithinItsConfiguredBound()
         {
             using (var arrangement = new BoxArrangement("largest-window"))
             {
-                //◆ The frozen fixture's own declared policy literal, asserted as a PREREQUISITE before anything
-                //◆  is written -- never derived from how RecordWindow happens to behave.
                 int legalMaximumFrames = arrangement.DefaultTerms().Capture.MaxFramesPerWindow;
                 Assert.Equal(400, legalMaximumFrames);
 
@@ -855,8 +797,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     arrangement.Cut(), CancellationToken.None).Status);
                 offer.Commands.Activate(arrangement.Snapshot(), arrangement.Cut(), CancellationToken.None);
 
-                //◆ One throwaway sample establishes the Evidence stream head, so the measured window row below
-                //◆  excludes that one-time head frame.
                 Assert.Equal(FactWriteStatus.Committed, offer.Capture.RecordSample(
                     MinimalSample("tick-warm-window", arrangement.Observed(1L)), arrangement.Cut(),
                     CancellationToken.None).Status);
@@ -865,17 +805,11 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(RecordReadStatus.Read, warmed.Status);
                 long before = warmed.Evidence.End;
 
-                //◆ The real write, through the public Box, of exactly legalMaximumFrames independently authored
-                //◆  frames (no fabricated 401st frame bracketing a Capture policy this Box does not enforce):
-                //◆  if the existing configured row bound cannot actually hold this legitimate shape, this
-                //◆  Committed assertion is where that profile mismatch would surface, not a raised budget.
                 WindowFact window = arrangement.Window("window-legal-max", legalMaximumFrames);
                 FactWriteAnswer written = offer.Capture.RecordWindow(window, arrangement.Cut(),
                     CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Committed, written.Status);
                 long rowBytes = written.Prefix.End - before;
-                //◆ Diagnostic only, not an assertion: this run's own measured 400-frame row size, so a human
-                //◆  reading actual output sees the real encoded scope without a metrics store or new file.
                 Console.WriteLine("ReadNext_FitsTheLargestLegalWindowRowWithinItsConfiguredBound: "
                     + legalMaximumFrames.ToString() + "-frame window rowBytes=" + rowBytes.ToString());
 
@@ -887,15 +821,10 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     out IEvidenceFactReader reader, out _, out _, arrangement.Cut(), CancellationToken.None));
                 arrangement.Retain(reader);
 
-                //◆ Skip the warm sample in isolation, so the exact-fit/one-byte-under checks below measure the
-                //◆  window row alone.
                 EvidencePage warmPage = reader.ReadNext(1, before, arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, warmPage.Status);
                 Assert.Single(warmPage.Facts);
 
-                //◆ Never always Capacity green: one byte under the measured row still refuses it and consumes
-                //◆  nothing -- the identical request at the exact size immediately afterward still succeeds from
-                //◆  the same position.
                 EvidencePage tooNarrow = reader.ReadNext(1, rowBytes - 1, arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Refused, tooNarrow.Status);
                 Assert.Equal(RecordFault.Capacity, tooNarrow.Fault);
@@ -908,7 +837,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(EvidenceFactKind.Window, fact.Kind);
                 WindowFact read = fact.Window;
 
-                //◆ Original window/linkage fields, each against this case's own authored literal.
                 Assert.Equal(window.WindowId, read.WindowId);
                 Assert.Null(read.Command);
                 Assert.Equal(window.TriggerClass, read.TriggerClass);
@@ -923,9 +851,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(window.LifecycleFactIdentity, read.LifecycleFactIdentity);
                 Assert.Empty(read.Missing);
 
-                //◆ Independent count (this case's own literal, never derived from the SUT) plus every frame's own
-                //◆  field set -- identity, path, content digest, session, both times and sequence -- including
-                //◆  the last frame, where an array-copy or off-by-one defect would most plausibly surface.
                 Assert.Equal(legalMaximumFrames, read.Frames.Length);
                 for (int i = 0; i < legalMaximumFrames; i++)
                 {
@@ -942,8 +867,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     Assert.Equal(expected.Representation, actual.Representation);
                     Assert.Equal(expected.Sequence, actual.Sequence);
                 }
-                //◆ The last frame explicitly, by its own distinguishing literal, not only as an index inside the
-                //◆  loop above.
                 FrameReference lastActual = read.Frames[legalMaximumFrames - 1];
                 Assert.Equal("frame-" + (legalMaximumFrames - 1).ToString("D4"), lastActual.Identity);
                 Assert.Equal((long)(legalMaximumFrames - 1), lastActual.Sequence);
@@ -955,17 +878,12 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             }
         }
 
-        //◆ Fixed-width admission id for every probe in the capacity search, so only the diagnostic message length
-        //◆  this case passes in ever varies the serialized row's own size.
         private static string ProbeId(int counter) { return "probe-" + counter.ToString("D4"); }
 
-        //◆ Fixed-width tick ids for the dense-paging and repeated-order cases, so no identity's own length ever
-        //◆  varies a row's serialized size.
         private static string DenseTickId(int index) { return "tick-dense-" + index.ToString("D4"); }
         private static string RepeatedTickId(int index) { return "tick-repeat-" + index.ToString("D2"); }
         private static string TailTickId(int index) { return "tick-tail-" + index.ToString("D2"); }
 
-        //◆ One Admit + one RecordResult of a given diagnostic length, under that fixed-width id.
         private static CommandWriteAnswer AttemptResult(ExecutionFactsOffer offer, BoxArrangement arrangement,
             int counter, long diagnosticLength)
         {
@@ -977,8 +895,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 null, arrangement.Cut(), CancellationToken.None);
         }
 
-        //◆ One minimal real resource-series fact, enough to establish Evidence through the public Capture port;
-        //◆  the measured quantities themselves are not this file's own claim.
         private static ResourceSample MinimalSample(string tickId, ObservationTime observed)
         {
             return new ResourceSample(tickId,
@@ -992,10 +908,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 observed);
         }
 
-        //◆ Every one of ObservationTime's own nine persisted fields, against this case's own authored value. The
-        //◆  shared codec (PutTime/TakeTime) writes all nine identically for every fact kind, but no existing case
-        //◆  in the suite had asserted more than SourceTick (plus UtcDisposition once, elsewhere, for a different
-        //◆  field) through it -- this is the full oracle, never a second SUT-returned value.
+        //◆ Invariant:    Compare all nine persisted observation fields against the authored value.
         private static void AssertObservationTime(ObservationTime expected, ObservationTime actual)
         {
             Assert.Equal(expected.ClockDomain, actual.ClockDomain);
@@ -1009,8 +922,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             Assert.Equal(expected.Precision, actual.Precision);
         }
 
-        //◆ Compare every frozen identity/configuration/time field against the arranged input, never a second
-        //◆  SUT-returned value.
         private static void AssertFrozenSnapshot(ActivationSnapshot expected, ActivationSnapshot actual)
         {
             Assert.Equal(expected.Binding.ExecutionId, actual.Binding.ExecutionId);
@@ -1041,7 +952,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             Assert.Equal(expected.MeaningDigest, actual.MeaningDigest);
         }
 
-        //◆ Locate an exact extent only inside its own execution; equal lengths in another execution are unrelated.
+        //◆ Invariant:    Resolve extent inside this execution's directory so another source of equal length cannot
+        //◆               satisfy the setup.
         private static string SoleFileOfLength(string rootPath, RecordPrefix prefix)
         {
             var matched = new List<string>();
@@ -1052,8 +964,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             return matched[0];
         }
 
-        //◆ Overwrite one real byte at an exact offset with its bitwise complement, so the file's length never
-        //◆  changes and the damage is complete committed corruption rather than a torn tail.
+        //◆ Invariant:    Flip one byte without changing file length.
         private static void FlipByte(string path, long offset)
         {
             using (var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
