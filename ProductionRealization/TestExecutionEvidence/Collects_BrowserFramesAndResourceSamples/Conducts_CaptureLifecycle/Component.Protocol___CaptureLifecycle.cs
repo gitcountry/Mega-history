@@ -208,12 +208,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             if (_state.HasWindow(windowId))
                 return new CaptureAnswer(CaptureStanding.Recorded, null, RecordFault.None,
                     "this boundary window already stands for this cause, so nothing was recomputed or resubmitted");
-            //◆ Invariant:    The shared rule receives this owner's retained protection rows and the cause observation.
-            //◆               The protection uses the rule's returned extent.
-            //◆ BoundInference:
-            //◆   From:       The retained protection rows supplied here.
-            //◆   Warrants:   Capture retained the rule-issued rows, including any still awaiting the pool's answer.
-            //◆   LeavesOpen: Which rows the pool has accepted.
+            //◆ Invariant:    A reserved command extent can extend the boundary window only after the pool confirms
+            //◆               its hold. The boundary uses the rule's returned extent for its own protection.
             WindowDecision extent = _bounds.OnExecutionBoundary(_state.Terms, _state.HeldProtections(), observed);
             if (extent == null || extent.Kind != WindowDecisionKind.Window || extent.From == null
                 || extent.To == null)
@@ -505,6 +501,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 _state.DropProtection(key);
                 return Degraded("the frame pool refused this command's protected extent");
             }
+            _state.ConfirmProtection(key, protection);
             return new CaptureAnswer(CaptureStanding.Protected, null, RecordFault.None, null);
         }
 

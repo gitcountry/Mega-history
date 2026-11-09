@@ -50,9 +50,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆   LeavesOpen: Confirmation that the pool accepted the extent.
         private readonly struct HeldProtection
         {
-            internal HeldProtection(string key, ProtectionSpec spec) { Key = key; Spec = spec; }
+            internal HeldProtection(string key, ProtectionSpec spec, bool accepted)
+            { Key = key; Spec = spec; Accepted = accepted; }
             internal string Key { get; }
             internal ProtectionSpec Spec { get; }
+            internal bool Accepted { get; }
         }
         private readonly List<HeldProtection> _protections = new List<HeldProtection>();
         //◆ Invariant:    Only the caller that holds the ending claim can end that command's extent.
@@ -196,8 +198,18 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             lock (_gate)
             {
                 if (IndexOfProtection(key) >= 0) return false;
-                _protections.Add(new HeldProtection(key, protection));
+                _protections.Add(new HeldProtection(key, protection, false));
                 return true;
+            }
+        }
+
+        internal void ConfirmProtection(string key, ProtectionSpec protection)
+        {
+            lock (_gate)
+            {
+                int at = IndexOfProtection(key);
+                if (at >= 0 && ReferenceEquals(_protections[at].Spec, protection))
+                    _protections[at] = new HeldProtection(key, protection, true);
             }
         }
 
@@ -216,16 +228,19 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
 
         //◆ BoundInference:
         //◆   From:       HeldProtections.
-        //◆   Warrants:   A snapshot in retention order, including rows held before the pool answers. Empty means
-        //◆               none retained. A refusal drops its row.
-        //◆   LeavesOpen: Which rows the pool has accepted.
+        //◆   Warrants:   A snapshot in retention order of extents already confirmed by the pool and still retained.
         internal ImmutableArray<ProtectionSpec> HeldProtections()
         {
             lock (_gate)
             {
-                if (_protections.Count == 0) return ImmutableArray<ProtectionSpec>.Empty;
-                var held = new ProtectionSpec[_protections.Count];
-                for (int i = 0; i < _protections.Count; i++) held[i] = _protections[i].Spec;
+                int count = 0;
+                for (int i = 0; i < _protections.Count; i++)
+                    if (_protections[i].Accepted) count++;
+                if (count == 0) return ImmutableArray<ProtectionSpec>.Empty;
+                var held = new ProtectionSpec[count];
+                int next = 0;
+                for (int i = 0; i < _protections.Count; i++)
+                    if (_protections[i].Accepted) held[next++] = _protections[i].Spec;
                 return ImmutableArray.Create(held);
             }
         }

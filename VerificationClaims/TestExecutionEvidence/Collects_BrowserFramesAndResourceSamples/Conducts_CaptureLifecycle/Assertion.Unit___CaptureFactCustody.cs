@@ -2542,6 +2542,40 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
+        [Fact]
+        public void RecordExecutionBoundary_ExcludesAnExtentWhoseProtectionAnswerIsStillPending()
+        {
+            var arrangement = new CaptureLifecycleArrangement("provisional-extent");
+            arrangement.Run(() =>
+            {
+                ICaptureControl control = arrangement.Capture();
+                ProtectionSpec provisional = arrangement.Protection(1000L, 100000L);
+                arrangement.Rules.AnswerOnStart(provisional);
+                WindowDecision leadIn = arrangement.Window(1500L, 9000L, false);
+                arrangement.Rules.AnswerOnExecutionBoundary(leadIn);
+                arrangement.Pool.AnswerSelect(Borrowed(arrangement, 1L));
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(arrangement.Activation(64,
+                    CaptureLifecycleArrangement.Video(TriggerClass.ExecutionTimeout, EvidenceRequirement.Required)),
+                    arrangement.Cut(), arrangement.Cut(), CancellationToken.None).Standing);
+
+                CaptureAnswer recorded = null;
+                arrangement.Pool.InterleaveBeforeProtectAnswer(() =>
+                {
+                    recorded = control.RecordExecutionBoundary(Deadline(arrangement, "life-provisional", 9000L),
+                        arrangement.Cut(), CancellationToken.None);
+                    arrangement.Pool.RefuseProtect();
+                });
+                CommandReference command = arrangement.Command("adm-1", 1L);
+                Assert.Equal(CaptureStanding.Degraded,
+                    Boundary(control, arrangement, command, BoundaryPhase.Start, null, false, 1500L).Standing);
+
+                Assert.Equal(CaptureStanding.Recorded, recorded.Standing);
+                Assert.Same(provisional, Assert.Single(arrangement.Pool.Protections));
+                Assert.Same(leadIn.From, Assert.Single(arrangement.Record.Windows).From);
+                Assert.Empty(Assert.Single(arrangement.Rules.HeldAtBoundary));
+            });
+        }
+
         //◆ BoundInference:
         //◆   From:       Two completed command starts with distinct extent instances.
         //◆   Warrants:   The global rule receives both original retained references in order.
