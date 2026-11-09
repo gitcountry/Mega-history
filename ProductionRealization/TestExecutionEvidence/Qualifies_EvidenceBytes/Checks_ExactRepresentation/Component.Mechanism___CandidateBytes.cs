@@ -11,6 +11,10 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
     internal sealed class CandidateBytes : ICandidateBytes
     {
         internal const int StepBytes = 64 * 1024;
+        //◇ Assumption:
+        //◇   Source:     .NET Framework byte-array limits.
+        //◇   Fact:       A byte array cannot have more than 0x7FFFFFC7 elements.
+        private const int MaximumByteArrayLength = 0x7FFFFFC7;
         private const int SharingViolation = unchecked((int)0x80070020);
         private const int LockViolation = unchecked((int)0x80070021);
 
@@ -78,13 +82,13 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
         }
 
         //◆ Meaning:
-        //◆   From:       The held length exceeds the caller's byte ceiling.
+        //◆   From:       The held length exceeds the caller's byte ceiling or the runtime byte-array limit.
         //◆   Warrants:   OverBound before a candidate buffer is allocated.
         private CandidateRead Drain(FileStream stream, long ceiling, MonotonicCut cut, CancellationToken cancellation)
         {
             long length = stream.Length;
-            if (length > ceiling) return Answer(CandidateReadStatus.OverBound);
-            byte[] bytes = new byte[length];
+            if (length > ceiling || length > MaximumByteArrayLength) return Answer(CandidateReadStatus.OverBound);
+            byte[] bytes = new byte[(int)length];
             int at = 0;
             while (at < bytes.Length)
             {
