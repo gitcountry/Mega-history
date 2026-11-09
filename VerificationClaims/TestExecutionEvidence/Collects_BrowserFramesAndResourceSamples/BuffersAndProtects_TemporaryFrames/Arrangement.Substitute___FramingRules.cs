@@ -1,4 +1,4 @@
-//◆ Scripts one JPEG framing answer and records the bounds and bytes the pool handed the rules port.
+//◆ Scope:        Scripts one JPEG framing answer and records the bounds and bytes the pool handed the rules port.
 //◆ Best-known arts: one-collaborator protocol substitute; recorded interaction.
 //◇ Minimal sufficiency: one scripted refusal and the received-call record; no decoder, corpus or digest.
 using System;
@@ -7,11 +7,9 @@ using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames
 {
-    //◆ Admits until a case scripts a refusal, which every later call then answers. Each call's declared bounds
-    //◆  and a copy of the borrowed bytes are retained for the case to read; the borrowed array itself is
-    //◆  neither retained nor mutated, as the port requires.
-    //◆ This substitute establishes only that the pool reached the rules port with these inputs and honoured
-    //◆  its answer. Whether real JPEG bytes pass is the framing rules owner's own claim.
+    //◆ Scope:
+    //◆   Owns:       Script framing and record declared bounds and a copy of the borrowed bytes.
+    //◆   Excludes:   Retaining or mutating the original buffer, or proving the real JPEG grammar.
     internal sealed class FramingRules : IJpegFramingRules
     {
         private readonly List<byte[]> _inspected = new List<byte[]>();
@@ -25,11 +23,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         internal void RefuseWith(QualificationRefusal refusal) { _refusal = refusal; }
 
-        //◆ Runs that action once, inside the next Inspect and before this port answers, so a case can place
-        //◆  another public call of the subject exactly at the received-JPEG boundary. The subject holds no lock
-        //◆  across this port, so this is an ordinary reentrant call on the offering thread.
-        //◆ It is a controlled interleaving at a real port boundary, not an operating-system stall and not a
-        //◆  parallel-thread race; what it establishes is stated by its case.
+        //◆ Meaning:
+        //◆   From:       The once-only action inside Inspect.
+        //◆   Warrants:   It places a reentrant call before the port returns, on the offering thread.
+        //◆   Excludes:   An operating-system hold or parallel-thread race.
         internal void DuringInspect(Action once) { _insideInspect = once; }
 
         internal byte[] Inspected(int call) { return _inspected[call]; }

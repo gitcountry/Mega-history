@@ -1,4 +1,5 @@
-//◆ Owns one isolated frame root, the pools and the held native write on it, and their confirmed end and removal.
+//◆ Scope:        Owns one isolated frame root, the pools and the held native write on it, and their confirmed end and
+//◆               removal.
 //◆ Best-known arts: per-case resource isolation; join before release; retain inputs on unconfirmed custody.
 //◇ Minimal sufficiency: one owned base directory and plain value builders replace a shared fixture or donor.
 using System;
@@ -21,15 +22,16 @@ using Mega.Tests.TestFacilities.Controls_FileOplocks;
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames
 {
-    //◆ Each instance owns a private base directory beneath the process temporary root and a fresh execution
-    //◆  identity, so concurrent cases share no directory, file, pool or execution. Its clock is the real system
-    //◆  clock: these cases bound operations by their own cut values, not by a scripted reading.
+    //◆ Scope:
+    //◆   Owns:       Case-owned temporary root, fresh execution, frame pool and real system clock.
+    //◆   Excludes:   Shared filesystem state or scripted elapsed time.
     internal sealed class FramePoolArrangement
     {
         private const string ClockDomain = "clock-domain-mi31";
         private const string FramesFolder = "frames";
-        //◆ The join bound of the one held native write this arrangement owns. It bounds the observation, not
-        //◆  the work: an unjoined thread is reported, never reported as ended.
+        //◆ Meaning:
+        //◆   From:       The native join budget.
+        //◆   Warrants:   It bounds observation only. An unjoined thread remains unconfirmed.
         private static readonly TimeSpan HeldJoinBound = TimeSpan.FromSeconds(60);
         private readonly string _base;
         private readonly List<IFramePoolRetirement> _retirements = new List<IFramePoolRetirement>();
@@ -54,8 +56,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal TimeProvider Clock { get { return TimeProvider.System; } }
         internal string Domain { get { return ClockDomain; } }
 
-        //◆ The frozen ceiling a protected span may not exceed: the lead-in plus the active maximum these terms
-        //◆  carry, ten plus ninety seconds, stated here as the hundred seconds a case expects independently.
+        //◇ Reason:
+        //◇   Choice:     Set the declared span ceiling to a literal hundred seconds.
+        //◇   Because:    The case independently combines ten seconds of lead-in and ninety seconds of active
+        //◇               protection.
         internal long ProtectionCeilingTicks { get { return TimeSpan.FromSeconds(100).Ticks; } }
 
         internal ActivationSnapshot Activation(int maxExecutionFrames, long evidenceByteBound,
@@ -64,8 +68,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return Activation(maxExecutionFrames, evidenceByteBound, maxFramesPerWindow, maxJpegBytes, 50);
         }
 
-        //◆ This case's own frozen capture bounds; every other policy term is an ordinary valid value, so a case
-        //◆  states only the bound it exercises.
         internal ActivationSnapshot Activation(int maxExecutionFrames, long evidenceByteBound,
             int maxFramesPerWindow, long maxJpegBytes, int maxWindows, long requiredReserveBytes = 0L)
         {
@@ -89,8 +91,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Sample(12345678L, 12345678L), 1L, "meaning-digest-1");
         }
 
-        //◆ One live pool over this owned root, composed exactly as this unit's own factory composes it, and
-        //◆  retained so cleanup can observe its actual custody.
         internal void Pool(IJpegFramingRules jpeg, out IFrameSink sink, out IFrameProtection protection,
             out IWindowFrames windows, out IFramePoolRetirement retirement)
         {
@@ -98,32 +98,27 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             _retirements.Add(retirement);
         }
 
-        //◆ One frame offer whose image provenance and local sample point deliberately differ: SourceTick is the
-        //◆  image's own production coordinate with an observed UTC bracket, ReceiptTick the independently
-        //◆  observed sampling point. A membership rule reading provenance instead of the sample point selects
-        //◆  different frames here.
+        //◇ Reason:
+        //◇   Choice:     Separate SourceTick and ReceiptTick in each observation.
+        //◇   Because:    The case can distinguish image provenance from the local sample point used to select it.
         internal FrameOffer Frame(long sequence, long sourceTick, long receiptTick, int byteCount)
         {
             return Offered(FrameOfferKind.Frame, sequence, sourceTick, receiptTick, byteCount, ClockDomain);
         }
 
-        //◆ A later sample of an older image: a distinct held occurrence, never a claim that a fresh image was
-        //◆  produced at its sampling point.
+        //◆ Scope:        A separate held occurrence of an older image.
         internal FrameOffer Held(long sequence, long sourceTick, long receiptTick, int byteCount)
         {
             return Offered(FrameOfferKind.HeldFrame, sequence, sourceTick, receiptTick, byteCount, ClockDomain);
         }
 
-        //◆ A frame stamped in another clock domain, whose ticks are therefore not comparable with this
-        //◆  execution's windows.
+        //◆ Scope:        One frame whose clock coordinates cannot be compared with the execution's windows.
         internal FrameOffer ForeignDomain(long sequence, long receiptTick, int byteCount)
         {
             return Offered(FrameOfferKind.Frame, sequence, receiptTick, receiptTick, byteCount,
                 "clock-domain-other");
         }
 
-        //◆ The exact bytes an offer of this sequence and length carries, so a case can state independently what
-        //◆  the rules port and the written file must contain.
         internal byte[] ExpectedBytes(long sequence, int byteCount)
         {
             var bytes = new byte[byteCount];
@@ -151,28 +146,28 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return new WindowDecision(WindowDecisionKind.Unestablished, Derived(0L), Derived(0L), false);
         }
 
-        //◆ An observed sample point: both coordinates known, with a UTC bracket.
+        //◆ Scope:        An observed point with known source and receipt time and an observed UTC bracket.
         internal ObservationTime Sample(long sourceTick, long receiptTick)
         {
             return new ObservationTime(ClockDomain, true, sourceTick, receiptTick, Disposition.Observed,
                 Moment(11), Moment(12), TimeShape.Point, TimeSpan.FromMilliseconds(1));
         }
 
-        //◆ A derived mathematical coordinate, as a window rule produces: no known source and no UTC claim.
+        //◆ Scope:        A derived coordinate with no source occurrence or UTC claim.
         internal ObservationTime Derived(long receiptTick)
         {
             return new ObservationTime(ClockDomain, false, 0L, receiptTick, Disposition.Unavailable,
                 default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromMilliseconds(1));
         }
 
-        //◆ A live operation cut with ample room; a case needing an ended cut uses Lapsed.
         internal MonotonicCut Cut()
         {
             return new MonotonicCut(Clock.GetTimestamp(), TimeSpan.FromMinutes(2));
         }
 
-        //◆ A zero bound is lapsed from its first reading, which establishes the elapsed-first boundary
-        //◆  positively rather than by waiting on a clock.
+        //◇ Reason:
+        //◇   Choice:     Use a zero-bound cut for lapsed admission.
+        //◇   Because:    The cut is positively ended without waiting for host time.
         internal MonotonicCut Lapsed()
         {
             return new MonotonicCut(Clock.GetTimestamp(), TimeSpan.Zero);
@@ -183,20 +178,19 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             get { return Path.Combine(RootPath, ExecutionId.ToLowerInvariant(), FramesFolder); }
         }
 
-        //◆ Mirrors this unit's own frames/frame-<twelve digit sequence>.jpg naming, so a case can read a
-        //◆  written frame or place a real obstruction at the exact path the next write opens. A case relying on
-        //◆  it asserts the first written frame's observed name against this same rule, so a changed naming fails
-        //◆  that case instead of silently skipping its stimulus.
+        //◇ Reason:
+        //◇   Choice:     Independently form the expected twelve-digit frame path.
+        //◇   Because:    Cases confirm the observed path before placing a native obstruction, so naming drift cannot
+        //◇               make the obstacle irrelevant.
         internal string FramePath(long sequence)
         {
             return Path.Combine(FramesPath,
                 "frame-" + sequence.ToString("D12", CultureInfo.InvariantCulture) + ".jpg");
         }
 
-        //◆ Occupies the exact path this unit's next write of that sequence opens with a directory, so the real
-        //◆  open fails at the operating system and that frame reaches no storage. The frames folder beside it
-        //◆  stays usable, so one frame's failure is distinguishable from a broken execution.
-        //◇ A real filesystem obstruction at a real path, not a controlled port answer.
+        //◆ Scope:
+        //◆   Owns:       A real directory at the next frame's file path to fail the operating-system open.
+        //◆   Excludes:   A scripted file refusal or a broken execution folder.
         internal void BlockFrameWritePath(long sequence)
         {
             Directory.CreateDirectory(FramePath(sequence));
@@ -220,8 +214,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return File.ReadAllBytes(FramePath(sequence));
         }
 
-        //◆ A frame reference no pool of this arrangement ever retained: the same shape with another identity
-        //◆  and path.
         internal FrameReference ForeignFrame()
         {
             return new FrameReference("frame-foreign", FramesFolder + "/frame-foreign.jpg",
@@ -229,13 +221,14 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 FrameRepresentation.Observed, 99L);
         }
 
-        //◆ Places a real oplock hold on the exact path this unit's next write of that offer opens, then starts
-        //◆  the one thread that offers it, so a case can observe a genuinely submitted and unreturned native
-        //◆  write. This arrangement owns the hold, the thread and its observed end: ReleaseHeldWrite is
-        //◆  idempotent and runs in this arrangement's cleanup before any input is removed, whether the case
-        //◆  passed, failed or never reached its own release.
-        //◇ The placeholder file exists only so the oplock can be taken on that exact path before the write
-        //◇ opens it; the write's own creating submission replaces its bytes.
+        //◆ Duty:
+        //◆   Actor:      The arrangement.
+        //◆   Do:         Take a real oplock on the next frame path, start the owned offering thread, and always release
+        //◆               and join before removing inputs.
+
+        //◇ Reason:
+        //◇   Choice:     Create a placeholder for the hold.
+        //◇   Because:    The oplock attaches to the file the frame write will replace.
         internal void HoldFrameWrite(IFrameSink sink, FrameOffer offer)
         {
             string path = FramePath(offer.Sequence);
@@ -243,23 +236,25 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             _hold = FileOpenOplock.Open(path);
             _heldAnswer = SinkAnswer.Closed;
             _writer = new Thread(delegate () { _heldAnswer = sink.Offer(offer); });
-            //◇ A background thread is only a host-exit safety net should a join ever time out. It is neither a
-            //◇ join nor owned cleanup; the outer boundary stays this route's owned Job containment.
+            //◆ Scope:
+            //◆   Owns:       The background flag is a host-exit fallback under the outer owned Job.
+            //◆   Excludes:   A join or resource cleanup.
             _writer.IsBackground = true;
             _writer.Start();
         }
 
-        //◆ True once a real conflicting open has reached the held path, which is the positive sign that a
-        //◆  native write is in flight and held. False means none arrived within the timeout.
+        //◆ Meaning:
+        //◆   From:       The native conflicting open reached the oplock.
+        //◆   Warrants:   The frame write is genuinely in flight.
         internal bool AwaitHeldOpen(TimeSpan timeout)
         {
             return _hold != null && _hold.WaitBreak(timeout);
         }
 
-        //◆ Releases the hold and joins the writing thread, then reports the actual end: null once that thread
-        //◆  has truly ended, otherwise why it is unconfirmed. Idempotent, so a case may release explicitly and
-        //◆  cleanup may call it again. An unconfirmed join is never reported as ended, keeps its thread
-        //◆  reference and never authorizes removing an input.
+        //◆ Duty:
+        //◆   Actor:      The arrangement.
+        //◆   Do:         Release the hold idempotently and join the actual writer. Keep its reference and inputs
+        //◆               whenever end is unconfirmed.
         internal string ReleaseHeldWrite()
         {
             string released = null;
@@ -278,15 +273,15 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return released;
         }
 
-        //◆ The answer the held write actually returned. Meaningful only after ReleaseHeldWrite confirmed the
-        //◆  join, whose own barrier publishes it.
+        //◆ Precondition:
+        //◆   Requires:   Read the held write answer only after the join publishes it.
+        //◆   By:         The case.
         internal SinkAnswer HeldAnswer { get { return _heldAnswer; } }
 
-        //◆ Runs one case over this arrangement and then its cleanup, preserving both: the case's primary
-        //◆  failure is always reported with any cleanup failure and with the exact path of the inputs this
-        //◆  arrangement deliberately retained for diagnosis.
-        //◇ A using block, or a cleanup that threw, would replace the case's primary failure and hide the
-        //◇ defect the case actually found.
+        //◆ Duty:
+        //◆   Actor:      The arrangement.
+        //◆   Do:         Preserve the primary failure, its stack and retained input path. Report cleanup failure beside
+        //◆               it.
         internal void Run(Action body)
         {
             Exception primary = null;
@@ -301,12 +296,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             throw new AggregateException(Combined(cleanup, RetainedInputs()), primary);
         }
 
-        //◆ Joins this arrangement's own held native write first, then observes every composed pool's actual
-        //◆  custody, and only then considers removing the inputs.
-        //◆ Nothing is removed while any of that is unconfirmed or while the case itself failed: owed native
-        //◆  custody, an unjoined writer or a primary failure all retain the raw frames, and the exact retained
-        //◆  path is reported. A pool whose custody is still owed keeps its live reference for a later
-        //◆  observation instead of being discarded. What cannot be confirmed is returned, never thrown.
+        //◆ Duty:
+        //◆   Actor:      The arrangement.
+        //◆   Do:         Join the writer, observe every pool's actual end, then consider removing inputs. Retain inputs
+        //◆               on case failure or unsettled custody and report their path.
         internal string Cleanup(bool primaryFailed)
         {
             var failures = new List<string>();
@@ -337,8 +330,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return null;
         }
 
-        //◆ The exact location a reviewer reads after a failure. Retained data is removed by the run's owner
-        //◆  after diagnosis, not by a case that already failed.
         internal string RetainedInputs()
         {
             return "the case inputs are retained for diagnosis at " + _base + " ("
