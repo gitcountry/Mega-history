@@ -90,7 +90,7 @@ The naming revision renamed `guard` to `ArchitectureChecks`, `tools` to `BuildVe
 projects follow the current [rules](Guide.Rules___SourceAndTests.md#files-and-roots); Git retains the original formation inputs.
 No production behavior or test oracle was imported or implemented by this naming revision.
 
-Later, each Markdown page was given one job and a `Family.Role___Concept` name, as source files are. The repository front page, `DevelopmentPractice/START.md` and the `CLAUDE.md`/`AGENTS.md` pointers became this page; `PRODUCT.md`, `COMMAND-LINE.md`, `JENKINS-EVIDENCE.md`, `FORMAT-JSON-V2.md` and `SETTINGS-FILE-V1.md` became the five `Contract.*` pages; `CONVENTIONS.md` and `CHECKS.md` became `Guide.Rules___SourceAndTests.md`; `BUILD-PLAYBOOK.md`, `DevelopmentPractice/COMMAND-ROUTE.md` and the review skill became `Guide.Procedure___ChangeProofAndReview.md`. No product promise changed with a name.
+Later, each Markdown page was given one job and a `Family.Role___Concept` name, as source files are. The orientation and `DevelopmentPractice/START.md` guidance moved here. `README.md`, `CLAUDE.md` and `AGENTS.md` keep the platform entry names and point here. `PRODUCT.md`, `COMMAND-LINE.md`, `JENKINS-EVIDENCE.md`, `FORMAT-JSON-V2.md` and `SETTINGS-FILE-V1.md` became the five `Contract.*` pages; `CONVENTIONS.md` and `CHECKS.md` became `Guide.Rules___SourceAndTests.md`; `BUILD-PLAYBOOK.md`, `DevelopmentPractice/COMMAND-ROUTE.md` and the review skill became `Guide.Procedure___ChangeProofAndReview.md`. No product promise changed with a name.
 
 ### Research inputs
 
