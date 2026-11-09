@@ -527,6 +527,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 return Keep(held, null, Answer(VideoProcessingStatus.Pending, VideoPendingReason.NativeTail));
             if (decoded != null && decoded.Status == DecodeBackStatus.Busy && standing == SlotStanding.SameAttempt)
                 return Keep(held, null, Answer(VideoProcessingStatus.Busy, VideoPendingReason.EncoderBusy));
+            if (decoded != null && decoded.Status == DecodeBackStatus.Expired && standing == SlotStanding.SameAttempt)
+                return Keep(held, null, Answer(VideoProcessingStatus.Expired, VideoPendingReason.None));
             Released(held);
             if (decoded == null) return Answer(VideoProcessingStatus.Uncertain, VideoPendingReason.None);
             if (decoded.Status == DecodeBackStatus.Busy)
