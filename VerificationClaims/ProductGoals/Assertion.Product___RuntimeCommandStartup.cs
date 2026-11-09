@@ -20,12 +20,14 @@ namespace Mega.Tests.ProductGoals
 {
     public sealed class RuntimeCommandStartupProductTest
     {
-        //◆ Scope:        Native mode and argument admission before source work, the bounded one-line refusal on stderr
-        //◆               and a silent healthy follow-up. Preserve separate exit meanings.
-        //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Use no arguments and an unknown reserved flag with a sentinel value.
-        //◇   Because:    Both refuse before root work. Empty stdout and omission of the actual sentinel preserve the
-        //◇               diagnostic boundary.
+        //◆ Scope:        Native mode and argument admission before source work, including the Live PID and
+        //◆               start-ticks ceilings, the bounded one-line refusal on stderr and a silent healthy
+        //◆               follow-up. Preserve separate exit meanings.
+        //◇ Reason:
+        //◇   Choice:     Use no arguments and an unknown reserved flag with a sentinel value, plus one literal each
+        //◇               just over the Live PID and start-ticks ceilings.
+        //◇   Because:    All four refuse before root work. Empty stdout and omission of the actual sentinel preserve
+        //◇               the diagnostic boundary.
         [Fact]
         public void RuntimeCommand_RefusesWithExit2BeforeAnyRoot_WhenTheModeOrItsArgumentsAreMalformed()
         {
@@ -46,6 +48,25 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal("", unknownMode.Output);
                 Assert.Equal("invalid invocation: unknown reserved mode", unknownMode.Error.Trim());
                 Assert.DoesNotContain(UnknownMode, unknownMode.Error, StringComparison.Ordinal);
+
+                command.StagePrivateRuntimePackage();
+                Assert.True(File.Exists(command.DerivedSettingsFile), command.DerivedSettingsFile);
+
+                CommandRun overflowPid = command.Run(command.CompleteEnvironment(), 30000,
+                    "ep", "2147483648", "0", new string('a', 64));
+                Assert.True(overflowPid.Launch.NormalCompletion && overflowPid.Launch.SingleProcess, overflowPid.Describe());
+                Assert.Equal(2, overflowPid.Launch.ExitCode);
+                Assert.Equal("", overflowPid.Output);
+                Assert.Equal("invalid invocation: the runner PID is not a positive invariant decimal",
+                    overflowPid.Error.Trim());
+
+                CommandRun overflowTicks = command.Run(command.CompleteEnvironment(), 30000,
+                    "ep", "1", "3155378976000000000", new string('a', 64));
+                Assert.True(overflowTicks.Launch.NormalCompletion && overflowTicks.Launch.SingleProcess, overflowTicks.Describe());
+                Assert.Equal(2, overflowTicks.Launch.ExitCode);
+                Assert.Equal("", overflowTicks.Output);
+                Assert.Equal("invalid invocation: the runner start UTC ticks is not an invariant decimal",
+                    overflowTicks.Error.Trim());
 
                 string[] after = Directory.GetFileSystemEntries(command.DataRoot, "*", SearchOption.AllDirectories);
                 Assert.Equal(before, after);
@@ -378,19 +399,21 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Covers:     Normal single-process exit 0 with four quiet folders and a positive 500 ms idle argument.
-        //◆   Excludes:   Multiple traversal pages or measured inactivity. The retired one-item override is ignored.
-        //◆               The fixed 64-item dispatch window can hold all four folders.
+        //◆   Owns:       Normal single-process exit 0 where the real fixed 64-item dispatch window cannot hold
+        //◆               every quiet folder in one page, so a genuine second page is read, plus a positive 500 ms
+        //◆               idle argument reaching a quiet complete census.
+        //◆   Excludes:   MEGA_DISPATCH_WINDOW_ITEMS, which this run never sets: the dispatch window is the fixed
+        //◆               64-item profile value, not an override. Discriminating a quiet-state reset at an
+        //◆               incomplete page from a bypassed idle bound needs a new timing seam and is not proved here.
         [Fact]
         public void SharedWorker_IdlesOutAfterAPositiveInactivityBound_WhenItsQuietRootNeedsSeveralTraversalPages()
         {
             ShippingRuntimeCommand.WithRoots("data", command =>
             {
-                for (int folder = 0; folder < 4; folder++)
+                const int QuietFolders = 70;
+                for (int folder = 0; folder < QuietFolders; folder++)
                     Directory.CreateDirectory(Path.Combine(command.DataRoot, "mega-quiet-" + folder));
-                Dictionary<string, string> onePerPage = command.CompleteEnvironment();
-                onePerPage["MEGA_DISPATCH_WINDOW_ITEMS"] = "1";
-                CommandRun run = command.Run(onePerPage, 60000,
+                CommandRun run = command.Run(command.CompleteEnvironment(), 60000,
                     "--mega-shared-worker", command.DataRoot, "mega-" + Guid.NewGuid().ToString("N"), "a1", "500");
                 Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
                 Assert.Equal(0, run.Launch.ExitCode);
