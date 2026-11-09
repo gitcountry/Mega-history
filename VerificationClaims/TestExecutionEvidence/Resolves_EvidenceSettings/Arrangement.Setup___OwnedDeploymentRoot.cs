@@ -1,4 +1,4 @@
-//◆ Owns an isolated deployment directory and reports refused teardown deletion.
+//◆ Scope:        Owns an isolated deployment directory and reports refused teardown deletion.
 //◆ Best-known arts: per-case filesystem isolation; fail-visible cleanup.
 //◇ Minimal sufficiency: one local deployment root; no shared installation.
 using System;
@@ -7,7 +7,6 @@ using System.Threading;
 
 namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings
 {
-    //◇ As OwnedEvidenceRoot: anything left here also fails the acceptance run's before/after hash of out-x\bin.
     internal sealed class OwnedDeploymentRoot : IDisposable
     {
         private const string Prefix = "deployment-";
@@ -24,7 +23,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings
 
         internal string Path { get; }
 
-        //◆ the settings location every case resolves: a file name inside the owned root.
         internal string Settings { get { return System.IO.Path.Combine(Path, "evidence.settings"); } }
 
         internal void Deploy(byte[] bytes)
@@ -32,8 +30,9 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings
             File.WriteAllBytes(Settings, bytes);
         }
 
-        //◇ Windows finishes deleting a file only when its last handle closes (a scanner can hold one for a
-        //◇  moment), so removal is retried for at most 2 s; a hold that outlasts it is reported, never ignored.
+        //◇ Assumption:
+        //◇   Source:     Windows file deletion.
+        //◇   Fact:       A pending handle can postpone deletion. A hold beyond this two-second retry is reported.
         public void Dispose()
         {
             if (_disposed) return;
