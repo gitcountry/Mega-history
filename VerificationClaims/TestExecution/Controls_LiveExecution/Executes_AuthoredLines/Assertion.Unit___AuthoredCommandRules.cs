@@ -360,9 +360,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                     authoredId: "23", target: "#toolbar", protectedValue: "visible/v1",
                     readSelection: new BrowserReadSelection(BrowserReadKind.Visibility, null, null,
                         ImmutableArray<string>.Empty)),
-                Line(CommandIntent.ActivateTarget, operationTimeout: TimeSpan.FromSeconds(60), authoredId: "24"),
                 Line(CommandIntent.EnterText, operationTimeout: TimeSpan.FromSeconds(60), authoredId: "25"),
-                Line(CommandIntent.ReplaceText, operationTimeout: TimeSpan.FromSeconds(60), authoredId: "26"),
                 Line(CommandIntent.Navigate, operationTimeout: TimeSpan.FromSeconds(60), authoredId: "27"),
                 Line(CommandIntent.ObserveValue, operationTimeout: TimeSpan.FromSeconds(60), authoredId: "28",
                     protectedValue: "text",
@@ -370,7 +368,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                         ImmutableArray<string>.Empty)),
                 //◆ Invariant:    An out-of-range value on an intent with no local override remains unused rather than
                 //◆               refusing.
-                Line(CommandIntent.ActivateTarget, operationTimeout: TimeSpan.Zero, authoredId: "29")
+                Line(CommandIntent.ObserveValue, operationTimeout: TimeSpan.Zero, authoredId: "29")
             })
             {
                 CommandPreparation kept = AuthoredCommandRules.Prepare(ambient, "s", TimeSpan.FromSeconds(5),
@@ -384,6 +382,41 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.False(AuthoredCommandRules.SameRequest(stated.Meaning,
                 AuthoredCommandRules.Prepare(With(waiting, TimeSpan.FromSeconds(30)), "s",
                     TimeSpan.FromSeconds(5), "ambient-src", currentPoint: false).Meaning));
+        }
+
+        [Fact]
+        public void Prepare_UsesAValidLineTimeoutForEachLoginEffect_AndKeepsOtherShapesAmbient()
+        {
+            TimeSpan ambient = TimeSpan.FromSeconds(10);
+            foreach (CommandIntent intent in new[]
+            {
+                CommandIntent.EstablishSession, CommandIntent.ReplaceText, CommandIntent.ActivateTarget
+            })
+            {
+                foreach (int milliseconds in new[] { 99, 100, 30000, 90000, 90001 })
+                {
+                    TimeSpan stated = TimeSpan.FromMilliseconds(milliseconds);
+                    AuthoredLine line = Line(intent, operationTimeout: stated, authoredId: "login");
+                    bool outsideRange = milliseconds < 100 || milliseconds > 90000;
+                    CommandPreparation prepared = AuthoredCommandRules.Prepare(line, "s", ambient, "ambient", false);
+                    Assert.Equal(stated, prepared.Meaning.EffectiveTimeout);
+                    Assert.Equal("login", prepared.Meaning.TimeoutSource);
+                    Assert.Equal(outsideRange, AuthoredCommandRules.TimeoutOverrideRefused(line));
+                    Assert.Equal(outsideRange ? RefusalExplanation.Invalid : RefusalExplanation.None,
+                        prepared.Refusal);
+                }
+
+                foreach (AuthoredLine line in new[]
+                {
+                    Line(intent),
+                    Line(intent, wait: WaitIntent.Verification, operationTimeout: TimeSpan.FromSeconds(30))
+                })
+                {
+                    CommandPreparation prepared = AuthoredCommandRules.Prepare(line, "s", ambient, "ambient", false);
+                    Assert.Equal(ambient, prepared.Meaning.EffectiveTimeout);
+                    Assert.Equal("ambient", prepared.Meaning.TimeoutSource);
+                }
+            }
         }
 
         //◆ BoundInference:

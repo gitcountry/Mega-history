@@ -34,6 +34,19 @@ If an operator clears a known obstruction after the worker has drained, use the 
 
 Final unchanged-candidate reviews, the combined media/process/performance and 18-invocation/three-runner courses, and actual laptop receiving remain separate acceptance gates. The small showcase does not replace them.
 
+## Tune a staged run
+
+Keep editable settings beside the stage folder. For a folder named `stage`, use `stage.evidence.settings` for evidence and `stage.fixture.settings` for the company Login course. Edits take effect on the next test. No rebuild is needed.
+
+- In [evidence settings](ProductionRealization/TestExecutionEvidence/Resolves_EvidenceSettings/Validates_DeployedSettingsFile/Contract.Format___EvidenceSettingsFile.md), `frame-cadence-ms` is the sampling interval in milliseconds. `video-fps` is the playback frame rate of the encoded video.
+- To set the operation timeout for each of the first seven company Login steps, create this optional UTF-8 file. Use a whole number from 100 to 90000. The example sets 30 seconds. With the file absent, those steps use the usual operation timeout. The final toolbar readiness wait keeps its 60-second limit. An unreadable or malformed file refuses Begin before launching the host.
+
+```text
+MEGA-FIXTURE-SETTINGS-V1
+login-step-timeout-ms=30000
+end
+```
+
 ## Develop Mega
 
 The current task supplies authorization and the exact workspace and starting freeze. Saved instructions and passing checks do not authorize implementation.
