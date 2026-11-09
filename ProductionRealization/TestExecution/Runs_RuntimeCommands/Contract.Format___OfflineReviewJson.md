@@ -14,7 +14,7 @@ never empty success. Unknown/unsupported schema versions refuse visibly.
 
 Entry exit0 means an established usable requested result;1 a completed non-success;
 2 invalid input, startup or report/output failure. This is not automation outcome
-or the FitSharp/Jenkins verdict. Final-wait exits follow COMMAND-LINE.md instead.
+or the FitSharp/Jenkins verdict. Final-wait exits follow Contract.Interface___RuntimeCommandLine.md instead.
 
 Before stdout is attempted, one direct render admits each stage growth against
 the output bound, closes the stage, reads it back and verifies its complete length

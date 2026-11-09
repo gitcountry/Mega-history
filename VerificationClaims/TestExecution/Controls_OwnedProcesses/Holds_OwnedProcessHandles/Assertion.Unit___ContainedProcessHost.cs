@@ -438,7 +438,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         //◆ Duty:
         //◆   Actor:      The test arrangement
         //◆   Do:         Ends a scripted lapse or withdrawal once its own call returned, so it can never reach a later
-        //◆               call (BUILD-PLAYBOOK.md, Test design standards S5).
+        //◆               call (Guide.Procedure___ChangeProofAndReview.md, test standard S5).
         private static void Unscript(SteppingClock clock)
         {
             clock.LapseAt(long.MaxValue);
