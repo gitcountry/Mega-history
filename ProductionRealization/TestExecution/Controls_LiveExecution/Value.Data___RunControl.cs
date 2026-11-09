@@ -77,6 +77,10 @@ namespace Mega.TestExecution.Controls_LiveExecution
         public string ReportedTerminalIdentity { get; }
         public bool ActivationAcknowledged { get; }
     }
+    //◆ PredecessorWriterBusy is PredecessorUnsettled's one retryable shape: the predecessor's exact origin
+    //◆  Commands file is held by some writer NOW, after that host was positively observed gone. It carries no
+    //◆  binding, no policy and no refusal, it is answered before any acquisition or effect of this activation,
+    //◆  and it is no release and no promise of one — only an actually settled predecessor ever admits one.
     public enum RunActivationStatus { Activated,
             Existing,
             PredecessorUnsettled,
@@ -85,7 +89,8 @@ namespace Mega.TestExecution.Controls_LiveExecution
             Uncertain,
             Unavailable,
             Expired,
-            Cancelled }
+            Cancelled,
+            PredecessorWriterBusy }
 
     public sealed class RunActivationAnswer
     {

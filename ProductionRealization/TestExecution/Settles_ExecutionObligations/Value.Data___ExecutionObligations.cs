@@ -11,12 +11,16 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
 
     public enum SettlementBasis { None, Discharged, NeverActivated }
 
+    //◆ OriginWriterBusy is the one blocker whose condition is a PRESENT holder of the exact origin, observed
+    //◆  after that host is positively gone; every other blocker names this execution's durable facts or an
+    //◆  unestablished observation, so a wrong extent and an unreadable probe are never this one.
     public enum SettlementBlocker { TerminalNotDurable,
             TerminalMismatch,
             CleanupNotObserved,
             HandoffNotBound,
             OriginalHostMayStillWrite,
-            NativeCustodyOwed }
+            NativeCustodyOwed,
+            OriginWriterBusy }
 
     public enum ReconcileStatus { Settled, Pending, Busy, Refused, Unavailable, Expired, Cancelled }
 

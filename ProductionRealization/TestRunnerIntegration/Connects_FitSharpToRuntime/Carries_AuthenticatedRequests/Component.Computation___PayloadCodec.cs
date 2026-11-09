@@ -279,7 +279,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                 using (var w = new BinaryWriter(s, new UTF8Encoding(false, true), true))
                 {
                     Head(s, w, ActivationAnswerTag);
-                    WriteEnum(s, w, (int)answer.Status, (int)RunActivationStatus.Cancelled);
+                    WriteEnum(s, w, (int)answer.Status, (int)RunActivationStatus.PredecessorWriterBusy);
                     WriteBinding(s, w, answer.Binding);
                     WriteFlag(s, w, answer.Policy.HasValue);
                     if (answer.Policy.HasValue) WriteEnum(s, w, (int)answer.Policy.Value, (int)FrozenPolicyKind.Unavailable);
@@ -300,7 +300,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                 using (var r = new BinaryReader(s, new UTF8Encoding(false, true), true))
                 {
                     if (!Head(r, ActivationAnswerTag)) return null;
-                    var status = (RunActivationStatus)ReadEnum(r, (int)RunActivationStatus.Cancelled);
+                    var status = (RunActivationStatus)ReadEnum(r, (int)RunActivationStatus.PredecessorWriterBusy);
                     ExecutionBinding binding = ReadBinding(s, r);
                     FrozenPolicyKind? policy = null;
                     if (ReadFlag(r)) policy = (FrozenPolicyKind)ReadEnum(r, (int)FrozenPolicyKind.Unavailable);

@@ -1887,11 +1887,24 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 null, _state.ReadAcceptedTerminal());
         }
 
+        //◆ The ONE retryable shape of an unsettled predecessor, named as itself: the exact origin Commands file
+        //◆  of that predecessor is held by some writer NOW, after its host was positively observed gone. It is
+        //◆  no release, no handoff and no promise of one, so it carries nothing beyond the status and only an
+        //◆  actually Settled predecessor still admits this activation.
+        //◆ Exactly one blocker, and exactly that one. Any other blocker, or a second standing beside it, is an
+        //◆  answer about durable facts or an unestablished observation and keeps the plain refusal.
+        //◇ This runtime still samples the settlement ONCE per activation and waits on nothing: the status only
+        //◇  tells its caller which refusal is worth re-asking, and it is answered at the predecessor gate,
+        //◇  before this execution's record is opened, its activation proposed or any effect armed.
         private static RunActivationStatus UnsettledStatus(SettlementAnswer settled)
         {
             if (settled == null) return RunActivationStatus.PredecessorUnsettled;
             if (settled.Status == SettlementStatus.Expired) return RunActivationStatus.Expired;
             if (settled.Status == SettlementStatus.Cancelled) return RunActivationStatus.Cancelled;
+            if (settled.Status == SettlementStatus.Owed && !settled.Blockers.IsDefault
+                && settled.Blockers.Length == 1
+                && settled.Blockers[0] == SettlementBlocker.OriginWriterBusy)
+                return RunActivationStatus.PredecessorWriterBusy;
             return RunActivationStatus.PredecessorUnsettled;
         }
 
