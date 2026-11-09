@@ -18,17 +18,14 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
 
     //◆ Invariant:    A host emits Answered, OverBound or Undelivered. Disconnected, Expired and Cancelled are local
     //◆               client observations. Append wire status values without renumbering existing ones.
-
     //◆ Meaning:
     //◆   From:       Answered.
     //◆   Warrants:   The host supplied the payload as its reply.
-
     //◆ Meaning:
     //◆   From:       OverBound.
     //◆   Warrants:   The request was refused before dispatch. Either its frame exceeded the local bound before writing
     //◆               or the host answered Busy while another request was open.
     //◆   Excludes:   An unreadable reply after the request was written.
-
     //◆ Meaning:
     //◆   From:       Undelivered with absent payload.
     //◆   Warrants:   The host could not supply the ordinary reply.

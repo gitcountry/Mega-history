@@ -42,7 +42,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆   Actor:      The native frame owner.
         //◆   Do:         Check the original cut before submitting. Once open, write the supplied buffer whole without
         //◆               copying, flush durably, then release the handle.
-
         //◆ Meaning:
         //◆   From:       The write answer.
         //◆   Warrants:   Written binds exact durable bytes. Unfinished leaves submitted durability unestablished and
@@ -99,7 +98,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆   Actor:      The native frame owner.
         //◆   Do:         Rebuild the name from the frame sequence and require it to match the frame's path. Submit one
         //◆               removal under the original cut and before retirement.
-
         //◆ Meaning:
         //◆   From:       The removal answer.
         //◆   Warrants:   Retired establishes absence and frees capacity, including a file or folder already gone.
@@ -146,12 +144,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆ Precondition:
         //◆   Requires:   Supply exact promised membership with no acting write.
         //◆   By:         The cleanup caller.
-
         //◆ Duty:
         //◆   Actor:      The native frame owner.
         //◆   Do:         Delete only matching unpromised frame files beneath the owned execution. Keep both folders and
         //◆               all unrelated artifacts.
-
         //◆ Meaning:
         //◆   From:       The cleanup answer.
         //◆   Warrants:   Retired means all observed unpromised files were removed. Degraded leaves removal or listing

@@ -46,7 +46,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         //◆   Do:         Accept the exact peer and credential under one cut, then start the connection before dispatch.
         //◆               On failed initial setup close admission and retain cleanup. Propagate exceptions after
         //◆               closure. Duplicate Start refuses without closing healthy serving.
-
         //◆ Meaning:
         //◆   From:       An initial serving failure.
         //◆   Warrants:   A transport Refused stays Refused. Other setup failure is Unavailable.
@@ -74,7 +73,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         //◆   Do:         Leave a healthy connected peer alone and return Owed. Retire unused admission atomically. Once
         //◆               admission is closed, join the connection before asking run control to retire under the same
         //◆               cut. A later Retire uses a new cut.
-
         //◆ Scope:
         //◆   Owns:       Connection quiescence and the run-control retirement observation.
         //◆   Excludes:   Deciding process exit, which belongs to Entry.
@@ -110,15 +108,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
 
         //◆ Precondition: The connection owns a begun dispatch slot. It skips dispatch if an answer already won and
         //◆               finishes the slot after this callback returns.
-
         //◆ Invariant:    Receipt-bounded control calls retain their receipt cut. Execute retains its runtime-owned line
         //◆               and execution limits. Never extend the operation to buy reply delivery.
-
         //◆ Invariant:    Malformed Activate is Refused/Invalid. Malformed Execute is Refused/Stop with no terminal and
         //◆               NotApplicable persistence. Malformed End is Refused with release owed and no blockers.
         //◆               Malformed AwaitRelease is Refused. Observe dispatches no operation and supplies an empty
         //◆               undecodable payload.
-
         //◆ Invariant:    Preserve typed predecessor and authored-line fields. The first Refused or Failed activation
         //◆               answer is replayed as the same answer without dispatching later Activate. Execute, End and
         //◆               AwaitRelease remain available for the failed binding's exit.
@@ -192,7 +187,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         //◆   Do:         Report Runner/Disconnected once with the relayed invocation and named binding. Use ReadClock
         //◆               for observed time, or leave it unknown. Close admission even when observation or reporting
         //◆               throws.
-
         //◆ Meaning:
         //◆   From:       Timeout or silence.
         //◆   Warrants:   The exchange has no established loss or delivery from this observation alone.

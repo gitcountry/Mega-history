@@ -590,7 +590,6 @@ namespace Mega.Tests.ProductGoals
         //◆               with a larger ask.
         //◆   Excludes:   A configured source page below an admitted record row. The shipped profile derives the source
         //◆               page from the row maximum.
-
         //◇ Reason:
         //◇   Choice:     Keep the source-page capacity twin in Assertion.Box___BoundReviewReads.
         //◇   Because:    The Product entry cannot configure that invalid source profile.

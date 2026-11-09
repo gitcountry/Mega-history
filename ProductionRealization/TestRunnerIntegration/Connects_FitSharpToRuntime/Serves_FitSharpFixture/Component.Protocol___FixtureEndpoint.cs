@@ -90,7 +90,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆   Do:         Activate once. Validate overrides and the payload bound before gate mutation or dispatch. Keep
         //◆               null overrides absent and use the launched Runner unchanged. Capture the predecessor before
         //◆               closing admission.
-
         //◆ Meaning:
         //◆   From:       Activated or Existing with the exact binding.
         //◆   Warrants:   Acknowledge activation and allow test work. Any other first answer follows startup-failure
@@ -114,7 +113,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆   Actor:      Fixture endpoint.
         //◆   Do:         Pause and re-ask the same activation only while the original cut and token allow it. Lost,
         //◆               malformed, Undelivered and refused replies are never retried.
-
         //◆ Duty:
         //◆   When:       With an older predecessor held, the last exchange of a sent Activate is unknown and names no
         //◆               binding.
@@ -227,14 +225,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         }
 
         //◆ Precondition: An acknowledged activation and an unstopped row path.
-
         //◆ Duty:
         //◆   Actor:      Fixture endpoint.
         //◆   Do:         Validate vocabulary before translating. Use one frame under the row budget and decode the
         //◆               answer strictly. Malformed, lost or Undelivered is Unestablished and Stop. Local or OverBound
         //◆               refusal is Refused and Stop. A valid deadline notice is Expired and Stop. After Stop refuse
         //◆               later rows locally without replay.
-
         //◆ Invariant:    Only the company login spelling takes a bounded multi-frame course. Other rows use the
         //◆               single-line path.
         public ScriptRowAnswer Execute(ScriptRowRequest request, CancellationToken cancellation)
@@ -256,7 +252,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆               step's operation timeout unchanged. Check the cut and cancellation before each dispatch. Stop
         //◆               at the first non-Passed result, name that step and force continuation false if the result
         //◆               still permitted it.
-
         //◆ Scope:
         //◆   Owns:       Sequencing the fixed login steps and preserving their typed answers.
         //◆   Excludes:   A shared cut across the whole course or a synthetic setting/reset or cleanup effect. The
@@ -292,7 +287,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆   Actor:      Fixture endpoint.
         //◆   Do:         Check the cut and caller token. Answer Expired or Cancelled without sending if either ended.
         //◆               Do not mark that as a supported-completion failure.
-
         //◆ Meaning:
         //◆   From:       A supported operation with no established completion.
         //◆   Warrants:   Report the observed completion failure on End.
@@ -343,13 +337,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆               it carries. Otherwise ask AwaitRelease with End's observed terminal ID or null. Pause and
         //◆               retry only decoded Owed under the same cut. On non-release send Retire then Close and keep the
         //◆               primary answer and visible blockers.
-
         //◆ Meaning:
         //◆   From:       An observed End terminal and a separate release answer.
         //◆   Warrants:   Only End's terminal establishes OutcomeKnown. Only confirmed release can open an exact held
         //◆               gate. Disconnect reports RuntimeGone. Unknown, Undelivered and malformed replies establish
         //◆               neither a terminal nor release.
-
         //◆ Duty:
         //◆   When:       Released with known Succeeded after the fixture stopped rows.
         //◆   Actor:      Fixture endpoint.
@@ -394,7 +386,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆   Do:         For a known own binding attempt End and AwaitRelease under ReleaseBudget. Otherwise, or if
         //◆               release remains unconfirmed, send Retire. Then close the connection and observe launch
         //◆               retirement. Keep the primary activation failure.
-
         //◆ Meaning:
         //◆   From:       Retire on the startup exit.
         //◆   Warrants:   Delivery is being abandoned. A later caller Retire observes cleanup under its own budget

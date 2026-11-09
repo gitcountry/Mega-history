@@ -80,7 +80,6 @@ namespace Mega.Tests.ProductGoals
         //◆   Owns:       Compare the same changing-then-still workload in four off/on/on/off runs. Validate the policy
         //◆               each actually resolved and the structural capture evidence before recording numbers.
         //◆   Excludes:   A performance threshold or vacuous acceptance based on host speed.
-
         //◆ Precondition: The operator supplies and names the competing load and holds it constant across the four runs.
         [Fact]
         public void FrameEvidenceOffAndOn_OverAChangingThenStillPage_RecordCadenceSelectionAndTheQuietTail()
@@ -107,7 +106,6 @@ namespace Mega.Tests.ProductGoals
         //◆               separately.
         //◆   Excludes:   Proof of actual overlap. Four staggered runs can leave the same evidence, and record ticks
         //◆               from distinct runner domains are never compared.
-
         //◇ Reason:
         //◇   Choice:     Join all dedicated runner threads before reading records.
         //◇   Because:    The report can preserve each runner's evidence independently. Actual overlap needs the
@@ -213,7 +211,6 @@ namespace Mega.Tests.ProductGoals
         //◆               continued failures. The pre-Dispose observer reads the accepted Failed deadline and exact
         //◆               duration settings through a healthy connection.
         //◆   Excludes:   Background completion or spontaneous closure of the live connection at the deadline.
-
         //◆ Duty:
         //◆   Actor:      The case.
         //◆   Do:         Keep the observer's read before Dispose. Use shipping final-wait after Dispose to establish
@@ -1017,7 +1014,6 @@ namespace Mega.Tests.ProductGoals
         //◆ Invariant:    Follow each rows continuation with identical bound source. An intermediate Partial/None may
         //◆               leave a group unestablished; terminal Found/None establishes all five. Validate uniqueness
         //◆               across all groups and retain only the assembled index and jobs.
-
         //◆ Scope:
         //◆   Owns:       Bound this test's page walk with MaxRowsPages.
         //◆   Excludes:   A production page-count guarantee or an actual page response in the materialized RowGroups.
@@ -1139,7 +1135,6 @@ namespace Mega.Tests.ProductGoals
         //◆ Invariant:    Follow published series continuation to null. Terminal Found/None is required; an intermediate
         //◆               page can be Found/None at the item bound or Partial/Capacity at the byte bound. Other
         //◆               standings fail.
-
         //◆ Scope:
         //◆   Owns:       Count actual pages under this test's MaxSeriesPages runaway guard.
         //◆   Excludes:   A production page-count bound.
@@ -1365,7 +1360,6 @@ namespace Mega.Tests.ProductGoals
         //◆               of each direct counter and at least one valid derived machine CPU share.
         //◆   Excludes:   A causal command link or a role assigned to the other owned processes beyond their published
         //◆               custody category.
-
         //◆ Precondition: For a machine CPU share, the adjacent pair must both carry Observed busy and capacity
         //◆               counters, with nonnegative busy delta and positive capacity delta. The first row lacks a
         //◆               predecessor and may be Unavailable.
@@ -1673,7 +1667,6 @@ namespace Mega.Tests.ProductGoals
         //◆               data root.
         //◆   Excludes:   Decode latency, frame age, managed allocation, per-frame cost and an oversampling count
         //◆               inferred from Discarded or Losses.
-
         //◆ Meaning:
         //◆   From:       The process private-byte metric.
         //◆   Warrants:   Process footprint including native memory.
@@ -1803,7 +1796,6 @@ namespace Mega.Tests.ProductGoals
         //◆               load.
         //◆   Excludes:   An acceptance verdict, company-VM generalization, browser-tree casting cost, oversampling,
         //◆               per-frame cost and managed allocation.
-
         //◆ Meaning:
         //◆   From:       Published machine cpuPercent.
         //◆   Warrants:   The observed whole-host share, including competing load and Chrome. Per-process

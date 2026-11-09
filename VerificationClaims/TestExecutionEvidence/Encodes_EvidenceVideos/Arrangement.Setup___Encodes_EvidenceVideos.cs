@@ -50,7 +50,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
 
         //◆ Scope:        Own one accepted two-frame job, its scratch and exclusion folders, and the real public box.
         //◆               The case drives encoding.
-
         //◇ Reason:
         //◇   Choice:     When requested, write an opaque first frame and bind its exact bytes. Keep the second frame as
         //◇               a real JPEG.

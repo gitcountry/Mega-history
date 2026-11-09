@@ -9,10 +9,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◆ Invariant:    At most one open ID owns the first answer. The queue holds that answer and at most one refusal,
     //◆               each with its own cut. Closure after loss, failed setup or unused retirement refuses admission and
     //◆               answers ChannelGone.
-
     //◆ Invariant:    An ID occupies admission until the writer takes its winning answer and any begun dispatch returns.
     //◆               A later request receives Busy without waiting. A first answer before dispatch prevents dispatch.
-
     //◆ Meaning:
     //◆   From:       The most recent recorded write.
     //◆   Warrants:   One bounded diagnostic that a later refusal can replace.

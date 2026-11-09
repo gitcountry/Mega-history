@@ -73,7 +73,6 @@ namespace Mega.Tests.ProductGoals
         //◆   Owns:       A held open on the original's promised frame, a real outstanding successor command, and
         //◆               natural completion through the shipping read.
         //◆   Excludes:   An inferred native processing phase or seeded job, grant, process event or artifact.
-
         //◇ Reason:
         //◇   Choice:     Observe an absent outcome and held open rather than a Processing row.
         //◇   Because:    The record appends no progress row between job acceptance and outcome.
@@ -374,7 +373,6 @@ namespace Mega.Tests.ProductGoals
         //◆   Owns:       A completed video whose promised input cannot be deleted, then a named recovery that settles
         //◆               finalization after release.
         //◆   Excludes:   The durable input-absence row count. Public rows project VideoInput from window facts.
-
         //◇ Reason:
         //◇   Choice:     Use FileShare.Read for the held input.
         //◇   Because:    It denies deletion but admits the encoder's read. An encode failure would leave this setup
@@ -583,7 +581,6 @@ namespace Mega.Tests.ProductGoals
 
         //◆ Scope:        Poll complete public rows for the one completed job, its windows and qualified path, length
         //◆               and digest.
-
         //◆ Duty:
         //◆   Actor:      The case.
         //◆   Do:         Fail the prerequisite on elapsed bound and name the held input path in diagnostics.

@@ -20,14 +20,12 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆   From:       A Scratch locator.
         //◆   Warrants:   An absolute path strictly below the scratch root, taken from the accepted job's retained
         //◆               EncodeJob.ScratchLocator and reused on retry.
-
         //◆ Meaning:
         //◆   From:       A PublishedOutput locator.
         //◆   Warrants:   An execution-relative path under the configured source root and the lowercased execution
         //◆               folder.
         //◆   Excludes:   Absolute, drive-relative, rooted-relative, stream and traversal forms, and resolution against
         //◆               the process current directory.
-
         //◆ Meaning:
         //◆   From:       The job and attempt named in the target.
         //◆   Warrants:   Identity of the retained verification.

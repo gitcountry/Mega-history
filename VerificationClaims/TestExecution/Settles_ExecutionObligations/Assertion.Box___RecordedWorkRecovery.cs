@@ -55,7 +55,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         //◇   Choice:     Run A and B on separate threads and hold A's real recovery Open under a Windows oplock.
         //◇   Because:    A lock held across the whole worker would prevent B's bounded pass from returning. A
         //◇               worker-wide gate would answer B Busy.
-
         //◆ Scope:
         //◆   Owns:       Use the public worker factory, real Record and shared union. Observe B's own job in its record
         //◆               during A's held Open, and A's job after release.
@@ -159,12 +158,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         //◆               sibling completes in the same pass, while an independent execution progresses on a later page.
         //◆   Excludes:   A real encode, observed host stamps and a joined Fact spanning real GDI+ refusal and
         //◆               dispatcher release.
-
         //◆ Meaning:
         //◆   From:       The ended attempt's later request.
         //◆   Warrants:   The same key and scratch locator are rederived. Its own job remains Pending without
         //◆               completion, artifact or input absence.
-
         //◇ Reason:
         //◇   Choice:     Use one actual folder item per pass and the real terminal fold.
         //◇   Because:    The kicked target is attempted before its page, the page skips that target and advances only
@@ -254,7 +251,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         //◆               attempt key and scratch remain held, the sibling receives no request and neither job records a
         //◆               terminal row.
         //◆   Excludes:   Dispatcher reason text, actual media and later-page execution progress.
-
         //◇ Reason:
         //◇   Choice:     Use the retained-tail control alongside the ended-session case.
         //◇   Because:    A broad release that admitted the sibling for any Pending answer would fail this control.
@@ -454,7 +450,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         //◆               selected job's reason and scratch disposition. The real WorkFiles publication moves those
         //◆               bytes.
         //◆   Excludes:   Reading frames, encoding, or verifying a media timeline.
-
         //◆ Invariant:    Only the case chooses the scripted disposition. Its ended-attempt leg establishes scratch
         //◆               absence and its retained-tail leg keeps scratch owed.
         private sealed class EndsOneAttemptThenEncodes : IVideoProcessing
@@ -562,7 +557,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         //◇ Reason:
         //◇   Choice:     Read the exact invocation-derived binding identities and choose their roles by ordinal order.
         //◇   Because:    The real folder cursor must put the independent execution on a later page.
-
         //◆ Invariant:    Keep the exclusion directory a sibling of the storage root so the dispatcher cannot enumerate
         //◆               its lock files as execution folders.
         private static TwoJobRoot Prepared()

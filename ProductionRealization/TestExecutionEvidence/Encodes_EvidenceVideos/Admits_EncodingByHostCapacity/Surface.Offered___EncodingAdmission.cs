@@ -15,25 +15,20 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHos
         //◆               last established machine sample as Previous. CpuPercent measures the busy share of that actual
         //◆               interval.
         //◆   By:         EncodingAttempt.
-
         //◆ Invariant:    Decide considers unknown input first, then insufficient free disk, then the CPU threshold for
         //◆               the current phase. These observations carry no additional threshold, sampling window or
         //◆               pending expiry.
-
         //◆ Meaning:
         //◆   From:       A missing sample or terms, negative byte ceiling, unobserved CPU or free disk, CPU outside 0
         //◆               through 100 or NaN, or negative free bytes.
         //◆   Warrants:   Defer with Unknown.
-
         //◆ Meaning:
         //◆   From:       Observed free disk below the maximum output bytes, after the unknown check.
         //◆   Warrants:   Defer with Disk.
-
         //◆ Meaning:
         //◆   From:       An idle attempt with enough known disk capacity.
         //◆   Warrants:   Start with None strictly below StartBelowCpuPercent, otherwise Defer with Cpu. An idle attempt
         //◆               cannot Pause.
-
         //◆ Meaning:
         //◆   From:       A running attempt with enough known disk capacity.
         //◆   Warrants:   Continue with None below PauseAtCpuPercent. At or above it, Pause with Cpu.
@@ -41,11 +36,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHos
         //◆ Meaning:
         //◆   From:       Acquire returns Held.
         //◆   Warrants:   The fresh answer alone can release this exact hold.
-
         //◆ Meaning:
         //◆   From:       The scope is already held by an open handle in this or another process.
         //◆   Warrants:   Busy, with no granted hold.
-
         //◆ Meaning:
         //◆   From:       A cut lapse, withdrawal, invalid scope or directory, or native fault.
         //◆   Warrants:   Expired on lapse or Unavailable otherwise, elapsed first. The refusal grants no hold.
@@ -55,7 +48,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHos
         //◆   Actor:      EncodingAttempt.
         //◆   Do:         Observe the end of the native work before releasing its exact exclusion hold. Cancellation or
         //◆               method return alone does not establish an ending.
-
         //◆ Meaning:
         //◆   From:       Release receives the exact Held answer this port issued.
         //◆   Warrants:   The hold ends once. A stale, repeated, non-Held or foreign answer cannot end a hold.

@@ -34,14 +34,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆   Actor:      The frame pool.
         //◆   Do:         Reserve count and bytes before allocating the bounded copy. Give the same owned buffer to
         //◆               framing and native storage. Release the reservation only when nothing was submitted.
-
         //◆ Invariant:    A whole admitted offer stays active through framing, eviction, native write and settlement,
         //◆               ending in a guaranteed finally.
-
         //◆ Meaning:
         //◆   From:       Accepted.
         //◆   Warrants:   Promised frame retention is established.
-
         //◆ Meaning:
         //◆   From:       OverBound, Closed or Unavailable.
         //◆   Warrants:   OverBound is this pool's capacity or declared-bound refusal. Closed means admission ended.
@@ -125,12 +122,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
 
         //◆ Invariant:    One bounded active extent per authored command protects all comparable represented sample
         //◆               points it covers, including later frames.
-
         //◆ Meaning:
         //◆   From:       Refused protection.
         //◆   Warrants:   Nothing new is held and existing protection is unchanged. Refusal includes a duplicate,
         //◆               missing or unrepresentable extent, or a frozen duration or count limit.
-
         //◆ Scope:
         //◆   Owns:       Check the frozen total duration ceiling.
         //◆   Excludes:   Line timeout arithmetic belongs to the window rule.
@@ -158,7 +153,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆ Invariant:    Promise all named retained frames or none. A frame shared across memberships retains one
         //◆               reference and charge. Omitting a frame changes neither standing protection nor unknown
         //◆               acceptance.
-
         //◆ Scope:
         //◆   Owns:       The exact accepted physical membership.
         //◆   Excludes:   Window or still identity stays with its record.
@@ -209,7 +203,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆ Precondition:
         //◆   Requires:   Establish the frame promise before declaring the extent Selected.
         //◆   By:         The caller.
-
         //◆ Meaning:
         //◆   From:       An extent ending.
         //◆   Warrants:   Unresolved preserves protection. Released and Selected are positive endings that free
@@ -233,17 +226,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆ Invariant:    Borrow retained frames up to the frozen admission mark in admission order and the window's own
         //◆               clock domain. Before native custody ends, a frame needs an accepted promise or standing
         //◆               protection.
-
         //◆ Meaning:
         //◆   From:       The selection before retirement.
         //◆   Warrants:   A narrower standing extent yields its available membership and declares uncovered portions
         //◆               missing. With no standing coverage, or an invalid request, absent mark, unstarted pool or
         //◆               ended cut, Unresolved establishes neither frames nor extents.
-
         //◆ Meaning:
         //◆   From:       Selection after actual retirement.
         //◆   Warrants:   The final stable membership can be read without a command or protection.
-
         //◆ Duty:
         //◆   Actor:      The caller.
         //◆   Do:         Keep the extent through MarkPromised. Selection only borrows and does not pin; the caller's
@@ -272,10 +262,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆   Actor:      The pool.
         //◆   Do:         Close admission and answer Owed while any whole offer acts. Ask for native retirement only
         //◆               after those offers end. Report Retired only after the native owner also establishes its end.
-
         //◆ Invariant:    Finish joins nothing. An expired cut or withdrawal bounds observation without discarding
         //◆               active custody.
-
         //◇ Reason:
         //◇   Choice:     Keep the native owner available while an admitted offer acts.
         //◇   Because:    A normal retirement request cannot make its unfinished write look like a storage refusal.
@@ -315,10 +303,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆   Do:         Reserve before allocation. Retry the exact owed removal first, then atomically select an
         //◆               unpromised frame if necessary. Submit removal outside the monitor under the execution cut and
         //◆               free the charge only on established absence.
-
         //◆ Invariant:    Room-making is bounded by evictable frames. Retry occurs only on a later offer needing room,
         //◆               without whole-folder enumeration.
-
         //◆ Meaning:
         //◆   From:       The reservation answer.
         //◆   Warrants:   Accepted holds the charge. Duplicate admission or unestablished removal is Unavailable. No
@@ -349,7 +335,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆   Warrants:   No selection misses the whole request. Otherwise report uncovered prefix and suffix, including
         //◆               a suffix omitted by the frame limit.
         //◆   Excludes:   An inference that frames were never admitted or that bytes are absent.
-
         //◇ Reason:
         //◇   Choice:     Exclude retained frames that the selection cannot safely borrow.
         //◇   Because:    An unprotected unpromised frame can be reclaimed before Record accepts it.

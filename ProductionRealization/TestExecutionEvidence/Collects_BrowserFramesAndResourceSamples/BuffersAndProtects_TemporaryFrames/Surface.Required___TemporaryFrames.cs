@@ -16,7 +16,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆   Actor:      The caller.
         //◆   Do:         Bound length before the one copy and submit that same stable buffer to framing and the native
         //◆               write. Pass the once-derived local sample point without changing image provenance.
-
         //◆ Meaning:
         //◆   From:       Unfinished.
         //◆   Warrants:   The native owner retains the buffer and custody until Finish.
@@ -30,11 +29,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆   Requires:   Exclude the frame from selection and protection before asking for removal. Supply no promised,
         //◆               uncertain, protected or separately retained still frame.
         //◆   By:         The caller.
-
         //◆ Duty:
         //◆   Actor:      The native frame owner.
         //◆   Do:         Derive the file name from the frame sequence and remove only that file.
-
         //◆ Meaning:
         //◆   From:       The removal answer.
         //◆   Warrants:   Retired establishes absence and frees its capacity. Degraded leaves absence unestablished.

@@ -10,7 +10,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //◆   From:       Free or SameAttempt.
     //◆   Warrants:   This caller entered. Free admits a new attempt and SameAttempt gives the already held attempt and
     //◆               its established session.
-
     //◆ Meaning:
     //◆   From:       OtherAttempt, InCall or Retiring.
     //◆   Warrants:   The caller did not enter. A different attempt is held, a turn is entered, or admission is closed,
@@ -29,12 +28,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆   Requires:   The request's accepted binding, job and attempt identities. An unidentifiable request receives
         //◆               OtherAttempt.
         //◆   By:         The caller.
-
         //◆ Duty:
         //◆   Actor:      The caller that entered.
         //◆   Do:         End the turn exactly once through Retain to keep custody or ReleaseAfterRetirement to end
         //◆               custody.
-
         //◆ Invariant:    An entered turn excludes every other caller, including callers of the same attempt, from
         //◆               borrowing its session. After closure only retirement reads the held attempt to observe or
         //◆               drain it.
@@ -75,7 +72,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆   Requires:   An observed native ending and resolved scratch for the exact attempt. An elapsed wait,
         //◆               cancellation or a missing reply supplies neither.
         //◆   By:         The releasing caller.
-
         //◆ Meaning:
         //◆   From:       ReleaseAfterRetirement for the exact held attempt.
         //◆   Warrants:   The turn and its custody end together. Stale, repeated or foreign releases clear nothing.

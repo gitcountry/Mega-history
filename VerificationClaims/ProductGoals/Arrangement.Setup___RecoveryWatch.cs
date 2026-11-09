@@ -18,7 +18,6 @@ namespace Mega.Tests.ProductGoals
     //◆   Owns:       An explicit child environment, one Job and exact native identity pins, observed process properties
     //◆               and exit.
     //◆   Excludes:   Treating absence as exit or observed members as total creation accounting.
-
     //◆ Duty:
     //◆   Actor:      Recovery watch.
     //◆   Do:         Report observed facts only. Leave expiry cleanup to the launching Job's containment and do not

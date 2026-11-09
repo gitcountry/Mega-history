@@ -6,7 +6,6 @@ namespace Mega.Automation.RunnerIntegration
     //◆ Scope:
     //◆   Owns:       The private host image supplied by this fixture package's deployment.
     //◆   Excludes:   A caller-provided location or operator setting.
-
     //◆ Meaning:
     //◆   From:       HostImage returning null.
     //◆   Warrants:   The assembly location or its package parent could not be identified. Entry refuses startup and

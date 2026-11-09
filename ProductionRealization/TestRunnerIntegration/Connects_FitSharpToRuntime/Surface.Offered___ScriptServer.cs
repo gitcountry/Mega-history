@@ -20,7 +20,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
         //◆   Warrants:   The runner connection is gone, frame admission closed, and run control retired with its
         //◆               workers joined. The host process may exit.
         //◆   Excludes:   Runner acknowledgement, terminal outcome or gate release.
-
         //◆ Duty:
         //◆   Actor:      Script server.
         //◆   Do:         Return Owed within the budget while a retirement prerequisite remains unconfirmed. Write

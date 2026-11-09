@@ -12,7 +12,6 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
         //◆   From:       A complete read within the request ceiling.
         //◆   Warrants:   Null means its reported length and lowercase-hex SHA-256 match the producer binding.
         //◆   Excludes:   A representation or decodability verdict.
-
         //◇ Reason:
         //◇   Choice:     Classify the read before checking the bound and digest.
         //◇   Because:    A missing or inconsistent read is Unavailable. Changed remains retryable without a

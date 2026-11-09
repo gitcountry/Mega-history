@@ -422,7 +422,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
     //◆               Opened answer carries the arranged activation and Commands prefix, with lazy Evidence absence as
     //◆               null.
     //◆   Excludes:   Physical acquisition or release of Record exclusion and handles.
-
     //◆ Invariant:    Scripted append order is evidence of the request order, and the case chooses the acceptance or
     //◆               refusal.
     internal sealed class ScriptedCourse : IRecordControl, IRecordCommands, IRecordCapture, IRecordWork
@@ -744,7 +743,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         //◆               arranged post-append Commands boundary.
         //◆   Excludes:   Evidence seal or extent consistency, the real finalized-row replay and full Record retry
         //◆               semantics.
-
         //◇ Reason:
         //◇   Choice:     Keep the terminal basis independently of the closure.
         //◇   Because:    Comparing the closure to itself would accept whatever the caller put in both places.

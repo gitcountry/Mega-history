@@ -38,7 +38,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆   From:       The declared ending.
         //◆   Warrants:   Unresolved keeps protection for unknown Record acceptance. Released and Selected drop the
         //◆               extent after positive settlement.
-
         //◆ Precondition:
         //◆   Requires:   Establish the accepted frame promise before ending as Selected.
         //◆   By:         The caller.
@@ -49,7 +48,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆ Invariant:    Before actual retirement, borrow only frames covered by a standing protection in the window's
         //◆               clock domain. Declare uncovered portions missing and answer Unresolved if no extent covers the
         //◆               window.
-
         //◆ Meaning:
         //◆   From:       Actual pool retirement.
         //◆   Warrants:   Selection is stable and can name no command or extent, including a global or still selection.

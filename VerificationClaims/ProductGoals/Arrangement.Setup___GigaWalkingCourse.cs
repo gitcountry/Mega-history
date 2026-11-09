@@ -486,7 +486,6 @@ namespace Mega.Tests.ProductGoals
         //◇   Source:     Pinned WalkingSoft.wiki and public/vs1-walking.js.
         //◇   Fact:       The save commits and sets SoftToast without the real confirmation the additional business
         //◇               check requires.
-
         //◇ Reason:
         //◇   Choice:     Observe save commitment before the Verification wait and bracket it with driver-clock marks.
         //◇   Because:    The one real 60-second timeout must be the first and only ContinuedFailure trigger. The outer

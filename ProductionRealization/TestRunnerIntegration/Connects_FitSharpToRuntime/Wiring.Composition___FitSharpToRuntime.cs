@@ -29,7 +29,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
     }
 
     //◆ Scope:        The originating runner's opaque gate identity carried to every fixture.
-
     //◇ Reason:
     //◇   Choice:     Keep the gate in the runner scope.
     //◇   Because:    Stock FitSharp replaces fixture objects between tests.

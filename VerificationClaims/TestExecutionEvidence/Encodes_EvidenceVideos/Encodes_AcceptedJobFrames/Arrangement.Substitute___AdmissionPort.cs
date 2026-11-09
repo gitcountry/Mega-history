@@ -41,7 +41,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
         //◆ Invariant:    The next scripted Release records the exact hold before throwing its one requested fault.
         //◆               Counts include attempted releases.
-
         //◆ Scope:
         //◆   Owns:       Exercise the caller's response to a scripted port escape.
         //◆   Excludes:   A real encoder lock's FileStream-close failure. The exclusion-custody retro16 probe reproduced

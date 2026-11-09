@@ -14,7 +14,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 {
     //◆ Invariant:    Execute consumes queued answers in order, defaulting to Unestablished. Other operations use their
     //◆               single configured answers.
-
     //◇ Reason:
     //◇   Choice:     Record under one lock.
     //◇   Because:    The server dispatches on the connection's thread.

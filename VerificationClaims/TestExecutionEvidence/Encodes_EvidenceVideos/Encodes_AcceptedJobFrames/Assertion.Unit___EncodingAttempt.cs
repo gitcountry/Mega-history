@@ -22,7 +22,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
     //◆   Owns:       Exercise the real EncodingAttempt and EncodeJobSlot with scripted native responses and a manual
     //◆               clock. Absent host and admission ports make use by verify-only or retirement routes fail.
     //◆   Excludes:   Media Foundation, filesystem, and real-process behavior.
-
     //◇ Reason:
     //◇   Choice:     Use literal expected presentation and duration in container units.
     //◇   Because:    The expected values come from independent hand calculation under the declared conversion.
@@ -88,7 +87,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //◇   Choice:     Observe the first job's live session before and after its terminal, then run a distinct job on
         //◇               the same instance.
         //◇   Because:    The scripted owner would refuse the distinct job if the first session remained held.
-
         //◆ Scope:
         //◆   Owns:       Exercise release of the exact token and slot and admission of an independent successor.
         //◆   Excludes:   Physical release by the real native owner.
@@ -664,18 +662,15 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //◆   From:       A scripted latched session refusal followed by established scratch absence.
         //◆   Warrants:   This turn submits the ending, returns the exact hold and frees the slot and phase.
         //◆               Pending/AttemptEnded is custody of this attempt only.
-
         //◆ Meaning:
         //◆   From:       Unlatched Unavailable, unconfirmed scratch absence or removal still owed.
         //◆   Warrants:   Unlatched Unavailable keeps the resumable session. Unconfirmed absence reports Unknown.
         //◆               Removal still owed retains the exact attempt and reports Pending/NativeTail.
-
         //◇ Reason:
         //◇   Choice:     Record the owed ending before submission and explicitly observe the scripted retained reply
         //◇               and its delivery.
         //◇   Because:    A lapsed or late ending must resume exactly once without another opening, slice or finalize.
         //◇               Later independent jobs witness custody release.
-
         //◆ Scope:
         //◆   Owns:       Model the documented retained-reply protocol with a controlled port.
         //◆   Excludes:   Media Foundation timing and the step from which a real tail originated.
@@ -998,7 +993,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //◇   Choice:     Hold one completed Slice, Finalize or DecodeBack reply in the scripted encoder.
         //◇   Because:    Each case differs only in the retained step. Replaying an earlier step returns Busy and cannot
         //◇               reach a later retained answer.
-
         //◆ Scope:
         //◆   Owns:       Observe an Unfinished delivery after a scripted completion, including positive reservation and
         //◆               exact consumption.
@@ -1588,7 +1582,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //◆               Unavailable cannot promote an earlier digest.
         //◆   Excludes:   Physical file sharing. The independent native held-read case checks one stable hash, parse and
         //◆               decode across write/delete contention.
-
         //◇ Reason:
         //◇   Choice:     Use an earlier verified digest, unavailable and unfinished replies, then another healthy exact
         //◇               decode.
@@ -1652,7 +1645,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //◇               retry.
         //◇   Because:    The caller must keep the attempt and token until release returns. Dropping the token early
         //◇               could let later retirement claim success while exclusion still stands.
-
         //◆ Scope:
         //◆   Owns:       Exercise the escaped admission-port contract.
         //◆   Excludes:   A real FileStream close failure. The exclusion-custody retro16 probe reproduced no such
@@ -1926,7 +1918,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //◇   Choice:     Advance the manual clock or withdraw at the scripted release return.
         //◇   Because:    The test isolates this unit's elapsed-first delivery after established cleanup, without a
         //◇               sleep or an OS shim.
-
         //◆ Meaning:
         //◆   From:       Release returns but the original retirement cut or token ends.
         //◆   Warrants:   This attempt remains held for later delivery, while the completed release is never replayed.
@@ -2015,7 +2006,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //◇               retirement answer.
         //◇   Because:    Closed admission alone must prevent fresh processing or verification from restarting work or
         //◇               discarding the terminal delivery.
-
         //◆ Scope:
         //◆   Owns:       Exercise the port-boundary protocol.
         //◆   Excludes:   Native FileStream close behavior.
@@ -2179,7 +2169,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //◇ Reason:
         //◇   Choice:     Hold an entered protocol call in a controlled port while the native port reports Retired.
         //◇   Because:    The protocol must observe its own turn still acting, even after the mechanism has joined.
-
         //◆ Scope:
         //◆   Owns:       Exercise an owned rendezvous and slot interleaving.
         //◆   Excludes:   Media Foundation, host sampling and native exclusion implementation.

@@ -94,7 +94,6 @@ namespace Mega.Tests.ProductGoals
         //◆   Owns:       Real acknowledged activation retirement, exact runner-channel loss, deadline terminal,
         //◆               observed host exit and continued same-runner predecessor refusal.
         //◆   Excludes:   Readiness or publication (REQ-017), and a native store hold during channel loss.
-
         //◇ Reason:
         //◇   Choice:     Run a fresh runner on the same data root and pair with the real same-runner release case
         //◇               above.
@@ -265,7 +264,6 @@ namespace Mega.Tests.ProductGoals
         //◆   Excludes:   The adjacent native loss tests or the controlled lifecycle-held append alone. The existing
         //◆               conflicting-open oplock cannot hold an append through the writer handle retained from
         //◆               activation.
-
         //◇ Reason:
         //◇   Choice:     Keep the exact owed test identity and physical intersection explicit.
         //◇   Because:    A produced-frame hold or a lapsed budget cannot witness the actual ending append. The unit

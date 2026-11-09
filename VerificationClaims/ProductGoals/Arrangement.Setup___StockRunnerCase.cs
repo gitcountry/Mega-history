@@ -86,7 +86,6 @@ namespace Mega.Tests.ProductGoals
 
         //◆ Invariant:    Share only immutable host package bytes and the identical once-published default policy, keyed
         //◆               by source package. Keep mutable data, publication, site and TEMP roots separate.
-
         //◇ Reason:
         //◇   Choice:     Use OwnStage for a policy edit.
         //◇   Because:    The active policy belongs to the stage. Rewriting the shared one would change other cases,
@@ -454,7 +453,6 @@ namespace Mega.Tests.ProductGoals
     //◆   Do:         Wait on the owned task for the selected complete driver-clock label, locate by run/test/attempt,
     //◆               run the caller's action and always release the marker. Preserve action and cleanup faults for
     //◆               Join.
-
     //◆ Scope:
     //◆   Owns:       The rendezvous and public binding lookup.
     //◆   Excludes:   Scenario oracles, which the action owns.

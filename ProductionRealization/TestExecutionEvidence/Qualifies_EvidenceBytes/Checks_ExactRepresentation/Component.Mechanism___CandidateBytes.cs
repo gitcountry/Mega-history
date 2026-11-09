@@ -26,7 +26,6 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
         //◆ Scope:
         //◆   Owns:       One fully qualified locator lexically beneath the allowed root.
         //◆   Excludes:   Resolution of reparse points inside the root.
-
         //◆ Duty:
         //◆   Actor:      The candidate reader.
         //◆   Do:         Check the original cut and cancellation, elapsed first, before opening, each bounded read and
@@ -42,7 +41,6 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
         //◆   Warrants:   Changed because stable exact bytes could not be established.
         //◆   Excludes:   Other open failures and read failures, including a locked range, which answer Unavailable
         //◆               without bytes.
-
         //◇ Assumption:
         //◇   Source:     Observed local NTFS behavior with read sharing only.
         //◇   Fact:       The held handle denies writing, writable mapping, deletion and rename. An existing writable

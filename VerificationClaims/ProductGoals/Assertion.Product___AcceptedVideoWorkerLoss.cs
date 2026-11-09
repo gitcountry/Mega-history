@@ -56,10 +56,8 @@ namespace Mega.Tests.ProductGoals
         //◆   Owns:       One continued failure, a promised frame held at a real open, exact owned worker death, and
         //◆               ordinary next-execution recovery of the same job.
         //◆   Excludes:   An opener identity or observed native encode phase.
-
         //◆ Precondition: Validate image, mode, subject root, PID and birth before ending the worker. Observe the held
         //◆               open first.
-
         //◆ Precondition: Observe real Job drain within the driver's 60-second bound. A drain failure cannot pass as
         //◆               slow completion.
         [Fact]
@@ -243,7 +241,6 @@ namespace Mega.Tests.ProductGoals
                 //◇               Commands and Evidence prefixes.
                 //◇   Because:    The one authored ContinuedFailure is the scenario trigger. A contended host can also
                 //◇               disclose a real missed ResourceSeries interval; any other extra classifier must fail.
-
                 //◆ Meaning:
                 //◆   From:       The named participant observations and the reconciled trigger rows.
                 //◆   Warrants:   The participant observations added no footage trigger. Only the authored failure asks
@@ -358,9 +355,7 @@ namespace Mega.Tests.ProductGoals
         //◆ Scope:        Loss of the exact activated host after passing authored rows and before normal end. Ordinary
         //◆               next-execution recovery establishes Interrupted without changing the authored record or adding
         //◆               footage.
-
         //◆ Precondition: Use the fixture's actual owned drain and fail if its bound elapses.
-
         //◆ Scope:
         //◆   Owns:       Normal exit of the later owner.
         //◆   Excludes:   A RunnerExit guarantee for the first child after its host was killed.
@@ -492,7 +487,6 @@ namespace Mega.Tests.ProductGoals
                 //◆ Meaning:
                 //◆   From:       Zero original triggers after passing authored rows and recorded host loss.
                 //◆   Warrants:   The participant observation does not request footage.
-
                 //◇ Reason:
                 //◇   Choice:     Assert the reached consumer's total rather than ignoring the host row.
                 //◇   Because:    Reclassifying it as a boundary observation would add one trigger and fail here.
@@ -735,7 +729,6 @@ namespace Mega.Tests.ProductGoals
         //◆   Actor:      The oracle.
         //◆   Do:         Find one ContinuedFailure linked to the authored wrong row's exact admission. Count other
         //◆               triggers only when each names a carried Missing ResourceSeries gap for this execution.
-
         //◆ Invariant:    A referenced gap is identified by its recorded resource-gap-<execution> link. An absent,
         //◆               ambiguous or foreign gap, or another trigger class, fails.
         private static int QualifyingDegradations(JsonElement answer, string execution)

@@ -13,28 +13,22 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
         //◆   Do:         Qualify the locator's exact bounded bytes once against the producer length and digest and
         //◆               admitted JPEG layout. Return only the established standing, with no raw fallback and
         //◆               without relying on a caller's qualification flag.
-
         //◆ Meaning:
         //◆   From:       Qualified.
         //◆   Warrants:   The exact bytes read matched the producer length and SHA-256 and met the admitted layout.
-
         //◆ Meaning:
         //◆   From:       Unavailable with Changed.
         //◆   Warrants:   A writer or exclusive opener prevented a stable read, or the read disagreed with the length at
         //◆               open through short or excess bytes. Retry remains possible.
         //◆   Excludes:   A qualification or a representation defect.
-
         //◆ Invariant:    The read excludes writers until it ends.
-
         //◇ Reason:
         //◇   Choice:     Report Changed for short or excess bytes.
         //◇   Because:    A mismatch against the length at open leaves stable bytes unestablished, even if write
         //◇               exclusion should make that outcome unreachable.
-
         //◆ Meaning:
         //◆   From:       A candidate altered despite exclusion.
         //◆   Warrants:   A digest different from the producer binding establishes BindingMismatch.
-
         //◇ Assumption:
         //◇   Source:     Local NTFS observations.
         //◇   Fact:       Writer exclusion is established on local NTFS. SMB, ReFS and other redirectors remain

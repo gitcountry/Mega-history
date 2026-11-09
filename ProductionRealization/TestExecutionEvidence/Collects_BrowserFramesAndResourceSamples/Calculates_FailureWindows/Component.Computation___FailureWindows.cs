@@ -31,18 +31,15 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
         //◆ Meaning:
         //◆   From:       EndSucceeded.
         //◆   Warrants:   Release.
-
         //◆ Meaning:
         //◆   From:       EndFailed or NotPerformed with comparable bounds.
         //◆   Warrants:   A candidate Window ends at the lesser of the actual end and From plus Cap. The original end
         //◆               keeps its provenance; a clamped end is derived in From's domain, shape and precision without
         //◆               source or UTC.
-
         //◆ Meaning:
         //◆   From:       Missing or incomparable coordinates or unrepresentable addition.
         //◆   Warrants:   Unestablished.
         //◆   Excludes:   A guessed bound.
-
         //◆ Scope:
         //◆   Owns:       Candidate extent calculation.
         //◆   Excludes:   Whether the trigger and obligation actually request footage belongs to the caller.
@@ -74,13 +71,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
         //◆   From:       The observation and applicable held protections.
         //◆   Warrants:   Use the recent lead-in, extending earlier only for an actual held protection covering the
         //◆               observation. To is the original observation and Clamped is false.
-
         //◆ Meaning:
         //◆   From:       Several applicable protections tie at the earliest tick.
         //◆   Warrants:   Their first received protection supplies From provenance. The tick extent is
         //◆               order-independent.
         //◆   Excludes:   Canonical ObservationTime across tied input orders.
-
         //◆ Meaning:
         //◆   From:       Missing or domainless observation, or unrepresentable lead-in subtraction.
         //◆   Warrants:   Unestablished.
@@ -128,13 +123,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
         //◆ Precondition:
         //◆   Requires:   Supply one execution's complete closed-window set from its Capture or Recovery record.
         //◆   By:         The caller.
-
         //◆ Meaning:
         //◆   From:       The closed-window merge.
         //◆   Warrants:   A null-command global window participates in the same profile and domain union. Detectably
         //◆               mixed execution identities, invalid timing or conflicting duplicate ids return default. A
         //◆               genuinely empty input returns Empty.
-
         //◆ Invariant:    Canonical order gives touching or overlapping windows one job id and retains original window
         //◆               ids without copying frame data.
         public ImmutableArray<VideoJob> Merge(ImmutableArray<WindowFact> closedWindows)

@@ -17,7 +17,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
     //◆               call.
     //◆   Excludes:   Actual Record bytes, file exclusion, digest, process and clock observations. The case is
     //◆               responsible for coherent scripted values.
-
     //◆ Invariant:    The double returns the accepted bound handoff only with WriterExcluded, matching the origin
     //◆               probe's readability rule.
     internal sealed class ScriptedReleasePorts : IRecordRead, IHostObservation

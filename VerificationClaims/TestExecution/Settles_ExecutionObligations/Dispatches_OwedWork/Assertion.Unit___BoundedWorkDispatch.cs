@@ -218,7 +218,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         //◇   Choice:     Advance the actual case clock immediately before the named beta reconciliation.
         //◇   Because:    The recovery substitute reads the same original cut and answers Expired only after the
         //◇               advance, independent of incidental clock-read count.
-
         //◇ Reason:
         //◇   Choice:     Retry with a fresh cut after the advance on the same continuation.
         //◇   Because:    Each reached name receives its pass's entry timestamp. The driven beta lapse and fresh
@@ -483,7 +482,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         //◇   Choice:     Hold the scripted managed reconcile after all dispatch-owned native calls returned.
         //◇   Because:    Retirement can join its own work and give up its real Run handle while the reconcile still
         //◇               acts. The resumed pass must then disclose its own later admission refusal.
-
         //◆ Scope:
         //◆   Owns:       Observe Retired for dispatch-owned native custody, second-instance Run acquisition, then a
         //◆               partial incomplete pass and healthy independent progress.

@@ -23,11 +23,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
     //◆               unit holds no turn, slot or session for it. The caller may drop that attempt's reservation.
     //◆   Excludes:   A verified output, an irrecoverable cause, or a verdict on another attempt. Job standing is
     //◆               authored by the recorded terminal fact.
-
     //◆ Meaning:
     //◆   From:       Unconfirmed scratch removal after the session ends.
     //◆   Warrants:   Unknown. The narrower removal remains owed.
-
     //◆ Meaning:
     //◆   From:       NativeTail.
     //◆   Warrants:   The exact possibly acting call remains held.
@@ -70,7 +68,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
         //◆               establishes none of those extents.
         //◆   Excludes:   Completeness. Unknown-kind and unknown-origin gaps remain in Evidence for conservative
         //◆               assessment.
-
         //◆ Precondition:
         //◆   Requires:   An explicitly present Losses array. A default array is refused and cannot stand for unknown
         //◆               gaps.

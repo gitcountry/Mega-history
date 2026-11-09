@@ -17,7 +17,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         //◆   Actor:      Capture.
         //◆   Do:         Start resource sampling once for this execution and start frames only for frozen video or
         //◆               still obligations. Use executionCut for source lifetime and cut for request admission.
-
         //◆ Meaning:
         //◆   From:       The capture start answer.
         //◆   Warrants:   Started means all requested sources run. Degraded leaves startup or frozen terms
@@ -35,17 +34,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         //◆   Requires:   For a deadline, request nonblocking source stop first, then record its execution-boundary
         //◆               window, then retire.
         //◆   By:         Lifecycle.
-
         //◆ Duty:
         //◆   Actor:      Capture.
         //◆   Do:         Record a window for the recorded deadline or observed original boundary loss. Reference the
         //◆               already owned lifecycle fact and use its own observation. Admit it after stop until
         //◆               retirement, and refuse retired or never-started capture.
-
         //◆ Scope:
         //◆   Owns:       A window referencing the cause's identity.
         //◆   Excludes:   The original lifecycle fact and any authored command.
-
         //◆ Meaning:
         //◆   From:       A repeat of the same cause while capture runs.
         //◆   Warrants:   Owed retains its unsettled original. Recorded returns the accepted window without rebuilding,
@@ -61,7 +57,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         //◆   Actor:      Capture.
         //◆   Do:         Join sources and commit CaptureClosed. Keep unestablished gaps or member losses Owed and retry
         //◆               the existing pass with the same terminal. Permit cleanup only after confirmed custody end.
-
         //◆ Scope:
         //◆   Owns:       Capture closure.
         //◆   Excludes:   Recovery owns job formation.
@@ -74,7 +69,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         //◆ Precondition:
         //◆   Requires:   Establish prior native retirement and supply exact promised membership.
         //◆   By:         The later writer.
-
         //◆ Duty:
         //◆   Actor:      Capture cleanup.
         //◆   Do:         Retain the exact promised set and leave the execution folder intact.

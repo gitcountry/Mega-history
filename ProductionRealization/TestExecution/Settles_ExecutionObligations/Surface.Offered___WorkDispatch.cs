@@ -13,8 +13,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         //◆ Scope:
         //◆   Owns:       at most one launch attempt for the named execution.
         //◆   Excludes:   waiting for the launch, the worker's own work or background completion.
-        //◆ Invariant:
-        //◆   Holds:      the admitted attempt carries one cut of the owner's configured launch budget,
+        //◆ Invariant:    the admitted attempt carries one cut of the owner's configured launch budget,
         //◆               stamped once at admission. It is a separately named independent operation: no
         //◆               caller operation cut bounds, extends or restarts it, which is why a kick taken
         //◆               from an already lapsed ending pass still launches.
@@ -45,14 +44,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         //◆               invocation, so a Pending attempt yields to the other healthy folders of that
         //◆               page and is retried only by a later invocation.
         //◆   Excludes:   waiting; the caller owns paced re-invocation and its own idle budget.
-        //◆ Invariant:
-        //◆   Holds:      a folder name is an observation, never a binding: the record reader validates
+        //◆ Invariant:    a folder name is an observation, never a binding: the record reader validates
         //◆               it, and only a validated binding is reconciled.
-        //◆ Invariant:
-        //◆   Holds:      a retired Pending attempt yields to healthy work before retry; a still-held
+        //◆ Invariant:    a retired Pending attempt yields to healthy work before retry; a still-held
         //◆               native call cannot yield exclusion.
-        //◆ Invariant:
-        //◆   Holds:      coalescing is the two exclusion handles themselves, with no queue, registry or
+        //◆ Invariant:    coalescing is the two exclusion handles themselves, with no queue, registry or
         //◆               scheduler. The Run holder keeps Run across its paced calls until its own
         //◆               retirement closes it, so one worker sweeps at a time; one other worker keeps
         //◆               Waiter as the queued successor and, on the call that actually takes Run,

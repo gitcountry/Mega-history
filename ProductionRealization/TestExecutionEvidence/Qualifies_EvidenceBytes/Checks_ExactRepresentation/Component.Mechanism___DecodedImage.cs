@@ -81,11 +81,9 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
         //◆ Meaning:
         //◆   From:       Retirement of an owner that never started.
         //◆   Warrants:   Retired and closed admission regardless of the caller's cut.
-
         //◆ Meaning:
         //◆   From:       Retirement of a started owner with an elapsed cut at entry.
         //◆   Warrants:   Expired without closing admission.
-
         //◆ Duty:
         //◆   Actor:      The decoder's retirement operation.
         //◆   Do:         Report Owed if the wait to join lapses or is withdrawn. After an observed join, recheck this
@@ -230,7 +228,6 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
         //◆   From:       GDI+ format and size queries and a successful read-only pixel lock on the exact bytes.
         //◆   Warrants:   Decoded format and dimensions for that candidate.
         //◆   Excludes:   Integrity of the JPEG entropy stream.
-
         //◇ Assumption:
         //◇   Source:     Observed GDI+ behavior with an intact SOI/EOI frame.
         //◇   Fact:       GDI+ can accept truncated or corrupt JPEG entropy data.
@@ -295,7 +292,6 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
         //◆   Do:         Give back the pixel lock, image and stream in that order, even after the cut. Honor unlock and
         //◆               dispose statuses. If a release fails or escapes, keep the resources that still stand and do
         //◆               not release a dependency beneath them.
-
         //◆ Meaning:
         //◆   From:       A decode with an unestablished release.
         //◆   Warrants:   Retirement reports the cleanup uncertainty. The decode's own observed facts remain as

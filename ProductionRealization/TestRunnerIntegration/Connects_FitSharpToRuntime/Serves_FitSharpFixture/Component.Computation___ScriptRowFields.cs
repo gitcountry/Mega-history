@@ -62,7 +62,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         }
 
         //◆ Precondition: Nonnegative start and length, with start + length within text.Length.
-
         //◇ Reason:
         //◇   Choice:     Copy code units into a local buffer.
         //◇   Because:    The pure Computation kind does not admit Substring.
@@ -76,7 +75,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆ Precondition:
         //◆   Requires:   A nonempty property field.
         //◆   By:         Vocabulary refusal before translation.
-
         //◆ Invariant:    textContent, value and childElementCount select named read kinds with no attribute name. Every
         //◆               other property is an exact DOM attribute name.
         internal static BrowserReadSelection ObservedProperty(string property)

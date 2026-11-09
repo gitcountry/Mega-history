@@ -51,7 +51,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //◆ Invariant:    The first scripted retained step returns Unfinished with its exact completed reply already
         //◆               reserved. Only the same step, argument and session may take it. Other operations are Busy
         //◆               until delivery or actual retirement. Before that first call, ordinary scripts apply.
-
         //◆ Scope:
         //◆   Owns:       Model one retained Slice, Finalize, Abandon or Decode operation from the real owner's
         //◆               documented delivery rule.
@@ -151,7 +150,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
         //◆ Invariant:    The held DecodeBack records arguments and signals entry before waiting for release. A wait
         //◆               beyond the supplied bound fails the call.
-
         //◆ Duty:
         //◆   Actor:      The case.
         //◆   Do:         Own both rendezvous handles and release them on every exit.

@@ -13,7 +13,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
 {
     //◆ Invariant:    Publish ready PID/start ticks, authentication and frame outcomes through atomic control files. Use
     //◆               raw UTF-16LE credentials, explicit peer modes and a 60-second watchdog per wait.
-
     //◆ Scope:
     //◆   Owns:       Independent raw peer frames.
     //◆   Excludes:   A production codec as the wire oracle.

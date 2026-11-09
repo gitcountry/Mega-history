@@ -9,12 +9,10 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
     internal interface IDecodedImage
     {
         //◆ Invariant:    At most one outstanding decode per instance on its own native thread.
-
         //◆ Meaning:
         //◆   From:       Unfinished after the cut lapses or the caller withdraws while a decode acts.
         //◆   Warrants:   That decode still owns the slot and its late result is discarded.
         //◆   Excludes:   Applying that result to a later call.
-
         //◆ Meaning:
         //◆   From:       Busy.
         //◆   Warrants:   An earlier Unfinished decode still holds the slot and no second decode starts.
@@ -23,7 +21,6 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
         //◆   When:       When asked to retire.
         //◆   Actor:      The decoder.
         //◆   Do:         Close admission and keep late native work owned under the observation cut.
-
         //◆ Meaning:
         //◆   From:       Retired.
         //◆   Warrants:   The decode, owner thread, callbacks and native teardown have joined. A decoder that never ran

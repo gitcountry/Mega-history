@@ -11,7 +11,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
         //◆ Duty:
         //◆   Actor:      Fixture execution.
         //◆   Do:         Launch one private runtime host for the invocation and authenticate that exact process.
-
         //◆ Scope:
         //◆   Owns:       Launching and authenticating the fixture's private host.
         //◆   Excludes:   Supervising the host's execution.
@@ -30,7 +29,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
         //◆   From:       Runtime PredecessorUnsettled.
         //◆   Warrants:   The dispatched activation did not establish predecessor settlement.
         //◆   Excludes:   The separate fixture-local refusal without dispatch.
-
         //◆ Duty:
         //◆   When:       An activation reply was lost or unknown with an older predecessor held, leaving a potentially
         //◆               started invocation without a named binding.
@@ -44,7 +42,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
         //◆   Actor:      Fixture execution.
         //◆   Do:         Translate one FitSharp row at the compatibility boundary and preserve the distinct runtime
         //◆               result in ScriptRowAnswer.Status, independently of the diagnostic text.
-
         //◆ Scope:
         //◆   Owns:       Translation through Mega's own compatibility boundary.
         //◆   Excludes:   Reuse of PFBN execution mechanisms.
@@ -55,12 +52,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
         //◆   Actor:      Fixture execution.
         //◆   Do:         Preserve the terminal observed in End, then confirm release. Open a held gate only for
         //◆               Released on its exact binding.
-
         //◆ Meaning:
         //◆   From:       Released.
         //◆   Warrants:   Release was confirmed.
         //◆   Excludes:   OutcomeKnown without an observed terminal.
-
         //◆ Meaning:
         //◆   From:       RuntimeGone, ReleaseOwed, Expired or Cancelled.
         //◆   Warrants:   This answer does not discharge a held gate.

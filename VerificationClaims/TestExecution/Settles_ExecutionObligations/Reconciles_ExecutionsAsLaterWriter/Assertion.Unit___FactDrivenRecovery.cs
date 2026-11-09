@@ -236,7 +236,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         //◆ Meaning:
         //◆   From:       An admission-only command with no observed outcome.
         //◆   Warrants:   Recovery passes unestablished coverage as null. Its admission Start supplies no observation.
-
         //◇ Reason:
         //◇   Choice:     Keep the null coverage expectation aligned with ReviewRetrieval.CoverageOf.
         //◇   Because:    Both producers of this shared assessed value must agree for this exact input.
@@ -1388,7 +1387,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         //◆   Warrants:   The exact reservation frees so the sibling reaches media in the same pass. Only the sibling's
         //◆               artifact and completion are submitted. The ended job stays Pending and reuses its derived key
         //◆               and locator.
-
         //◆ Scope:
         //◆   Owns:       Exercise the release through a static scripted Record prefix and the retained-tail control.
         //◆   Excludes:   Folding the sibling's new completion into a later pass. The real Record box owns that
@@ -1847,7 +1845,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         //◆               until retirement observes their scripted close. These courses have no established activation
         //◆               or cleanup membership; only the opened independent course is swept.
         //◆   Excludes:   Physical stream exclusion or native handle release.
-
         //◇ Reason:
         //◇   Choice:     Keep the never-opened and accepted-open paths distinct.
         //◇   Because:    Invented cleanup debt could turn a closed, never-opened course into an unfinishable
@@ -1896,7 +1893,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         //◆   Owns:       Check an accepted scripted activation with unavailable policy and no capture terms closes
         //◆               without authorizing a frame sweep. A separate healthy course still sweeps its own membership.
         //◆   Excludes:   Physical Commands exclusion. The tests observe scripted Open/Close and exact sweep requests.
-
         //◇ Reason:
         //◇   Choice:     Keep missing terms distinct from an explicitly empty promised set.
         //◇   Because:    An empty set can authorize removal of every unpromised frame. Whether a term-less execution

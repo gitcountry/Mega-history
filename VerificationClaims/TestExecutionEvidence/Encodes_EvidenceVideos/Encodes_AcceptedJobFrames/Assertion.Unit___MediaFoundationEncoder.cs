@@ -1206,7 +1206,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //◇   Choice:     Keep a live session while decoding both its file and a previously completed output.
         //◇   Because:    Only the file still held by that session is Busy. Once the session ends, its file becomes
         //◇               readable.
-
         //◆ Scope:
         //◆   Owns:       Observe actual sample count when the requested count is higher.
         //◆   Excludes:   Completeness against the accepted job, which the accepting protocol decides.
@@ -1872,7 +1871,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
         //◆ Precondition: The case establishes on the produced bytes that top-level boxes tile the whole file and moov
         //◆               is last before truncating.
-
         //◆ Scope:
         //◆   Owns:       Observe Undecodable and the independently computed binding for each prefix. The full output
         //◆               supplies a healthy control.
@@ -2642,7 +2640,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     //◇   Choice:     Probe writers with FileShare.Read and count only Windows sharing violation 32.
                     //◇   Because:    A probe that refused existing readers would manufacture a denial even if the
                     //◇               subject allowed writers.
-
                     //◆ Invariant:    Allow at most three attempts within one original cut. Retry only a settled sharing
                     //◆               refusal with no binding or count and the actual managed open cause. Stop and join
                     //◆               each probe, and clear counters before the next.
@@ -2875,7 +2872,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
         //◆ Scope:        Bind hashing, container parsing and native counting to one held file through actual delete and
         //◆               move contention, then verify a replacement after release.
-
         //◇ Reason:
         //◇   Choice:     Probe with operations that hold no handle of their own and require a real sharing refusal.
         //◇   Because:    This distinguishes the product's own read hold from a lock the test took.
@@ -3258,7 +3254,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //◆ Meaning:
         //◆   From:       The neutral oplock's break notification.
         //◆   Warrants:   The product's frame open actually arrived and remains held until the case releases it.
-
         //◆ Duty:
         //◆   Actor:      The case.
         //◆   Do:         Use the owned caller thread and manual cut. Run the concurrent observation while the hold is

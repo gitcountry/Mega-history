@@ -14,7 +14,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
     //◆ Scope:
     //◆   Owns:       Check only the in-memory RecoveryCustody state and returned offer references.
     //◆   Excludes:   The Reconcile/Retire protocol and real native calls.
-
     //◇ Reason:
     //◇   Choice:     Pass controls, Commands and Work offers whose members all throw.
     //◇   Because:    A passing case therefore exercises storage and comparison of references without invoking an offer.

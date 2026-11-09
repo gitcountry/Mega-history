@@ -224,7 +224,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         //◆   Actor:      The arrangement.
         //◆   Do:         Take a real oplock on the next frame path, start the owned offering thread, and always release
         //◆               and join before removing inputs.
-
         //◇ Reason:
         //◇   Choice:     Create a placeholder for the hold.
         //◇   Because:    The oplock attaches to the file the frame write will replace.

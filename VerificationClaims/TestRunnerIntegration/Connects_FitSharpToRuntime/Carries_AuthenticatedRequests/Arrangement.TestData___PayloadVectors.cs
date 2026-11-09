@@ -237,7 +237,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         //◇               protected value p and no expected value. Group, page, original fields, collection key and
         //◇               table fields absent. Read kind 7 has empty columns, null attribute name and texts v and t.
         //◇               Ordinary nonnegated OrdinalEquals, no single observation, 103 bytes.
-
         //◇ Reason:
         //◇   Choice:     Use ExecuteObserveAttribute as the non-probe control.
         //◇   Because:    Its kind-5 selection has no probe fields. The ordinary verification tail follows

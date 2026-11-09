@@ -8,13 +8,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◆ Invariant:    One envelope occupies a frame. Its first byte is the request kind or reply status. Then come an
     //◆               int32 little-endian request-ID unit count (-1 for null) and raw UTF-16LE units, then an int32 byte
     //◆               count (-1 for absent) and unchanged payload bytes.
-
     //◆ Duty:
     //◆   Actor:      Envelope decoder.
     //◆   Do:         Reject unknown tags, other negative counts, truncation and trailing bytes. Accept host reply tags
     //◆               Answered, OverBound and Undelivered only. Require absent payload for Undelivered, including
     //◆               refusal of an empty payload.
-
     //◆ Scope:
     //◆   Owns:       Envelope framing and direction-specific tags.
     //◆   Excludes:   Typed payload interpretation.

@@ -53,13 +53,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         //◆ Precondition:
         //◆   Requires:   Use the same configured exclusion directory as the subject instance.
         //◆   By:         The case.
-
         //◆ Duty:
         //◆   Actor:      The arrangement.
         //◆   Do:         Hold the real Run file open with an unacknowledged Windows oplock and run the instance's
         //◆               AcquireRun on an owned thread. Release and join on every exit, reporting unsettled cleanup
         //◆               beside any primary failure.
-
         //◇ Reason:
         //◇   Choice:     Pre-create the Run file before taking the oplock.
         //◇   Because:    An exact existing file is needed for the hold. The break shows a conflicting open, and the

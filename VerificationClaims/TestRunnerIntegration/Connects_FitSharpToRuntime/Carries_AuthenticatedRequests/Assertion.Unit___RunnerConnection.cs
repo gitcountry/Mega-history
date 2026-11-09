@@ -511,7 +511,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         //◆ Invariant:    The controlled server queues 5A only after dispatch admission with its receipt-derived
         //◆               exchange cut. First answer wakes the writer. Cleanup releases holds and joins while preserving
         //◆               the primary failure.
-
         //◇ Reason:
         //◇   Choice:     Assert each case's own join.
         //◇   Because:    Dispose alone cannot witness the product stop result.

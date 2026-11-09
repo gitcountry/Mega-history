@@ -11,7 +11,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_Encodin
     //◇ Reason:
     //◇   Choice:     Launch the idle child with Framework Process.Start.
     //◇   Because:    It inherits every inheritable handle, which the explicit-handle-list launcher cannot probe.
-
     //◆ Invariant:    A known inheritable handle calibrates the probe. A 60 s child watchdog and exact-object kill bound
     //◆               cleanup.
     internal sealed class InheritingChildSetup : IDisposable

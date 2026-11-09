@@ -30,7 +30,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         //◇   Choice:     Choose frozen bounds and cadence apart from their defaults.
         //◇   Because:    The observed frame request and timer arming distinguish the declared activation from a default
         //◇               or later one.
-
         //◆ Scope:
         //◆   Owns:       The assembled capture start under the supplied activation.
         //◆   Excludes:   Host and Cooperation own startup before authorized browser dispatch.

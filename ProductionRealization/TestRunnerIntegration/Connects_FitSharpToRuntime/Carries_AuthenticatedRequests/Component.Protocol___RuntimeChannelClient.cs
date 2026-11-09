@@ -9,22 +9,18 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
     //◆ Invariant:    Send carries bounded payload bytes unchanged, including the encoded predecessor acknowledgement.
-
     //◆ Meaning:
     //◆   From:       Connect after its first attempted connection.
     //◆   Warrants:   Connected only while that attempt connected and the client has not ended. Otherwise Unavailable.
-
     //◆ Duty:
     //◆   Actor:      Channel client.
     //◆   Do:         Write one envelope. Refuse a locally over-bound request before writing. Drop any decoded reply
     //◆               with a different request ID and keep reading under the same cut. Return the matching host status
     //◆               and payload unchanged.
-
     //◆ Meaning:
     //◆   From:       An expired transport operation or an ended exchange.
     //◆   Warrants:   Transport Expired answers Expired. Another transport end answers Cancelled if the caller withdrew,
     //◆               otherwise Disconnected.
-
     //◆ Duty:
     //◆   When:       A read returns an over-bound frame or a malformed reply envelope.
     //◆   Actor:      Channel client.

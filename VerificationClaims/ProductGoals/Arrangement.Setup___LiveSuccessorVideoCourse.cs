@@ -18,7 +18,6 @@ namespace Mega.Tests.ProductGoals
     //◆   Owns:       The background runner join, one frame hold and one nonce navigation responder. The outer assertion
     //◆               owns each oracle.
     //◆   Excludes:   Opener identity or deletion by this arrangement.
-
     //◆ Duty:
     //◆   Actor:      Course arrangement.
     //◆   Do:         Release and join every owned resource on all paths, combining cleanup and body failures.

@@ -13,18 +13,14 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHos
 {
     //◆ Invariant:    Each nonempty settings scope names encoder-<lowercase hex SHA-256 of the scope's UTF-8>.lock in
     //◆               the configured fully qualified directory. Equal scope text selects the same file in every process.
-
     //◆ Precondition: A fully qualified lock directory. A drive-relative or rooted-only path is Unavailable.
-
     //◆ Invariant:    The file stays in place. Its exclusive read handle cannot be inherited, and Windows releases the
     //◆               hold when the handle closes or the process exits.
-
     //◆ Duty:
     //◆   Actor:      The exclusion mechanism.
     //◆   Do:         Check the original cut and token before directory creation and opening. After opening, take the
     //◆               final elapsed-first observation. Keep the handle only with Held. Otherwise close it before
     //◆               answering Expired or Unavailable.
-
     //◆ Invariant:    The monitor guards memory only. For a scope in this process, a held handle gives Busy and a scope
     //◆               still opening or closing gives Unavailable without a native call.
     internal sealed class EncoderExclusion : IEncoderExclusion

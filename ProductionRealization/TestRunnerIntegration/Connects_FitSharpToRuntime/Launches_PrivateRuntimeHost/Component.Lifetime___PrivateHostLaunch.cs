@@ -18,24 +18,20 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
     //◆   Do:         Reserve a pending Start and establish one autonomous cleanup continuation before launching. Refuse
     //◆               late publication after Retire. If creation might have occurred without publication, retain the
     //◆               exact launch-scope duty even when the Process identity is absent.
-
     //◆ Duty:
     //◆   When:       Started has been published.
     //◆   Actor:      Private host launch.
     //◆   Do:         Keep the actual ProcessRef and drive passive ReleaseExited until Released or NoPin. Retire
     //◆               observes cleanup without dismantling the sole continuation. Do not hold the state lock across
     //◆               native, control, callback or disposal work.
-
     //◆ Meaning:
     //◆   From:       NoPin.
     //◆   Warrants:   Only the local pin duty is closed.
     //◆   Excludes:   Host exit or outcome. Runner exit ends local resources and makes no host outcome claim.
-
     //◆ Precondition:
     //◆   Requires:   Exact Self from ReadMembers for this launch scope, while the original cut and caller still allow
     //◆               Start.
     //◆   By:         Check elapsed and withdrawal before treating unavailable Self as Failed without launching.
-
     //◆ Invariant:    The Entry's immutable bootstrap supplies the positional launch vector. The unique endpoint keys
     //◆               the scope, independent of external script labels. Started returns that same bootstrap bound to the
     //◆               actual launched Host.
@@ -43,7 +39,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
     {
         //◆ Invariant:    At most one wake and cleanup attempt act at a time. Every paced cleanup attempt gets a fresh
         //◆               supplied-clock cut without extending the caller's cut.
-
         //◆ Scope:
         //◆   Owns:       Internal cleanup pacing and bounds.
         //◆   Excludes:   Product or VM admission settings.
@@ -68,7 +63,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
         //◆   From:       A failed wake disposal join.
         //◆   Warrants:   The original wake remains unjoined.
         //◆   Excludes:   Resource settlement inferred from an arbitrary provider.
-
         //◇ Reason:
         //◇   Choice:     Hold the failed wake through a framework interface.
         //◇   Because:    Retire must see its standing even if timer binding fails.

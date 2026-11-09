@@ -9,7 +9,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
     public interface IRuntimeLaunch
     {
         //◆ Precondition: Start is called once per fixture.
-
         //◆ Duty:
         //◆   Actor:      Launch owner.
         //◆   Do:         Reserve startup and cleanup before resources can appear. Before publishing Started, clean only
@@ -20,11 +19,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
         //◆ Duty:
         //◆   Actor:      Launch owner.
         //◆   Do:         Close Start admission and observe setup, exact-pin use and cleanup within this call's cut.
-
         //◆ Meaning:
         //◆   From:       Retired.
         //◆   Warrants:   All setup, publication, native/control activity and wake/disposal resources joined.
-
         //◆ Meaning:
         //◆   From:       Owed.
         //◆   Warrants:   Autonomous cleanup continues.

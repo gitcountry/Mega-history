@@ -19,7 +19,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
         //◆   From:       Public construction returns processing and retirement.
         //◆   Warrants:   Both offers reference the same attempt owner.
         //◆   Excludes:   A native execution or calls to the received ports.
-
         //◇ Reason:
         //◇   Choice:     Use fail-loud received ports for the construction case.
         //◇   Because:    Any call during construction falsifies the claimed inert wiring.
@@ -78,7 +77,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
         //◆   From:       Unavailable then healthy controlled observations through ProcessVideo.
         //◆   Warrants:   The real admission unit first defers before native work and later admits a fresh course to
         //◆               Verified.
-
         //◇ Reason:
         //◇   Choice:     Read the output before retiring the owner.
         //◇   Because:    Retirement releases the scenario's directory.
@@ -124,7 +122,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
         //◆   From:       The frozen cap is below the real output size and below the free-disk observation.
         //◆   Warrants:   The cap admits the start on disk and refuses the oversize output after decode. The owner
         //◆               removes its scratch and leaves accepted inputs.
-
         //◇ Reason:
         //◇   Choice:     Assert Removed and check physical absence before retirement.
         //◇   Because:    Remaining also supplies a nonnull cleanup answer, and retirement would erase the separate
@@ -168,11 +165,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
         //◆   From:       An existing scratch file followed by Busy for a distinct request after the controlled pause
         //◆               observation.
         //◆   Warrants:   A real session still holds the attempt and excludes the other execution, activation and job.
-
         //◇ Reason:
         //◇   Choice:     Combine the live scratch witness with the later Busy response.
         //◇   Because:    Pending with Cpu is also reachable when the encoder deferred before opening.
-
         //◇ Assumption:
         //◇   Source:     The real encoder's one-tick slice guard and its two-frame native work.
         //◇   Fact:       Two compose, convert and write-sample cycles cannot complete inside the arranged 100 ns slice,
@@ -339,13 +334,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
         //◇ Reason:
         //◇   Choice:     Observe the OS oplock break before asking the public offer to retire.
         //◇   Because:    The notification witnesses the actual native frame open while the call is held.
-
         //◆ Meaning:
         //◆   From:       Retirement while the file open is held, followed by release and another retirement.
         //◆   Warrants:   The first call reports Expired with the exact attempt still owed and the file present.
         //◆               Releasing the hold lets the pending call return without certifying output. A later actual join
         //◆               establishes retirement and allows cleanup.
-
         //◇ Assumption:
         //◇   Source:     The real OS hold and this case's 2 s retirement cut.
         //◇   Fact:       The held native open stays blocked until the test closes the oplock. The elapsed cut explains
@@ -425,13 +418,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
         //◆   From:       An exact, bound opaque frame rejected by the real image provider through the public offer.
         //◆   Warrants:   Its own attempt ends while the job remains Pending. The case observes no candidate or
         //◆               irrecoverable reason, and both accepted source frames remain.
-
         //◇ Reason:
         //◇   Choice:     Pair Removed and an independent scratch-absence check with verification of a distinct job on
         //◇               the same owner.
         //◇   Because:    The first attempt actually opened and was cleaned up, and the neighbor's verification observes
         //◇               the freed native slot.
-
         //◇ Reason:
         //◇   Choice:     Supply this case's exact opaque bytes through its controlled framing port.
         //◇   Because:    The admitted bounds, digest and framing isolate the actual image-provider refusal. A real

@@ -12,7 +12,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆   Actor:      Retry pause.
         //◆   Do:         Wait on the supplied clock until the first of one bounded interval, cut lapse or caller
         //◆               withdrawal.
-
         //◆ Duty:
         //◆   When:       After the pause returns.
         //◆   Actor:      Retry caller.

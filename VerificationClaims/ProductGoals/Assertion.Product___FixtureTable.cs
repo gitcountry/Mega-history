@@ -15,7 +15,6 @@ namespace Mega.Tests.ProductGoals
     //◆   Owns:       The pinned stock FitSharp 2022.11.13 binder, one real Slim nested-list call per table, the staged
     //◆               private host and the table-authored Begin/End. One session case uses pinned Chromium.
     //◆   Excludes:   A real Java FitNesse front-end run, which remains an unproved join.
-
     //◇ Assumption:
     //◇   Source:     Pinned FitNesse 5.3.26 TableTable class and UserGuide in the HSAC 5.3.26 archive.
     //◇   Fact:       doTable receives the authored rows after the fixture name. The result can be larger but preserves
@@ -343,7 +342,6 @@ namespace Mega.Tests.ProductGoals
         //◆   Owns:       Exact admitted table ordinal and original cells with absent page/group, over all default-sized
         //◆               Rows pages pinned to one execution and activation.
         //◆   Excludes:   Trigger, later command stage or degradation rows as authored lines.
-
         //◇ Reason:
         //◇   Choice:     Follow the default public continuations and reject empty, repeated or unbounded progress.
         //◇   Because:    A wider page would hide the boundary. The complete oracle detects missing, duplicate, foreign

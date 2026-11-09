@@ -7,7 +7,6 @@ using System.IO;
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHostCapacity
 {
     //◆ Invariant:    The case owns its GUID-named directory under process TEMP. Only that directory is deleted.
-
     //◆ Duty:
     //◆   Actor:      The case arrangement.
     //◆   Do:         Dispose after each case hold releases or its owning process exits.

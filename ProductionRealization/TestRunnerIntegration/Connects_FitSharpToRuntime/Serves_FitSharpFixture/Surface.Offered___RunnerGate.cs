@@ -6,7 +6,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //◆ Scope:
     //◆   Owns:       An opaque NextTestGate identity carried in the runner scope into each fixture.
     //◆   Excludes:   Gate mutation outside FixtureEndpoint.
-
     //◆ Precondition: The endpoint receives a gate created by this unit.
     public interface IRunnerGate
     {

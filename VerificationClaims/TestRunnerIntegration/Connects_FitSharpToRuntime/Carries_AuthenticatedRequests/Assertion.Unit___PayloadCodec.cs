@@ -728,7 +728,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         //◆ Scope:
         //◆   Owns:       Refusal of the invalid wire offsets.
         //◆   Excludes:   Which guard rejected them.
-
         //◇ Reason:
         //◇   Choice:     Keep the proof at decoder refusal.
         //◇   Because:    DateTimeOffset already rejects nonminute offsets and offsets outside ±14 hours, so the same

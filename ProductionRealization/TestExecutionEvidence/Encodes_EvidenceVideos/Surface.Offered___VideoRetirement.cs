@@ -12,7 +12,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
         //◆   From:       Retired.
         //◆   Warrants:   All admitted native calls and callbacks have ended, the context has been torn down and the
         //◆               actual owner thread has joined.
-
         //◆ Invariant:    Owed retains the exact attempt and exclusion. Expiry or cancellation leaves native custody in
         //◆               place.
         VideoRetirement Retire(MonotonicCut cut, CancellationToken cancellation);

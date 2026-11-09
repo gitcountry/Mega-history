@@ -16,7 +16,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         //◆   Do:         Make one connection by Accept or Connect under the caller's cut and token. On each side
         //◆               establish the expected PID and start time before credential bytes move. Keep unfinished setup
         //◆               owned until Close.
-
         //◆ Meaning:
         //◆   From:       Done from Accept or Connect.
         //◆   Warrants:   The exact peer identity and credential digest matched. An observed mismatch yields Refused.
@@ -24,17 +23,14 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         TransportOutcome Accept(string endpoint, ProcessRef expectedPeer, string authenticationDigest, MonotonicCut cut, CancellationToken cancellation);
         TransportOutcome Connect(string endpoint, ProcessRef expectedPeer, string credential, MonotonicCut cut, CancellationToken cancellation);
         //◆ Precondition: A Done connection and at most one caller per direction.
-
         //◆ Duty:
         //◆   Actor:      Transport.
         //◆   Do:         Answer reads and writes within their cuts and tokens while keeping any unfinished native work
         //◆               and its eventual release. Cancellation registration only notifies and does not run native
         //◆               completion, disposal, waiting or caller work.
-
         //◆ Invariant:    Resume a held partial read before another frame, and finish a held write before starting a
         //◆               later one. Expired leaves the held frame intact. A read beyond maxFrameBytes reports
         //◆               OverBound. A default write frame is refused before native submission.
-
         //◆ Meaning:
         //◆   From:       A cancelled operation, peer end or failed native operation.
         //◆   Warrants:   Disconnected closes admission. An elapsed cut takes precedence as Expired.
@@ -45,12 +41,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         //◆   Actor:      Transport.
         //◆   Do:         Close admission and ask held native work to end. Release the handle once nothing acts. Each
         //◆               Close observes under its own cut and token and later read or write answers Disconnected.
-
         //◆ Meaning:
         //◆   From:       Closed.
         //◆   Warrants:   The handle is released or none was acquired, and native work, setup, callbacks and cleanup
         //◆               have joined.
-
         //◆ Meaning:
         //◆   From:       Acting.
         //◆   Warrants:   The actual join is still owed, including when a platform operation never completes.

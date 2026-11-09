@@ -13,7 +13,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
     //◆ Scope:
     //◆   Owns:       Compose immutable job values authored by the case using the frozen product profile.
     //◆   Excludes:   Writing source files. Actual bytes belong to the owned-roots arrangement.
-
     //◇ Reason:
     //◇   Choice:     Give SourceTick a different value from ReceiptTick.
     //◇   Because:    The cases detect a body that uses the wrong time axis.

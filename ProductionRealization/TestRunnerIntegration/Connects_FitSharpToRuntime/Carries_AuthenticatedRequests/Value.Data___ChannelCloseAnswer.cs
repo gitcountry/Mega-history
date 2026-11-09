@@ -5,7 +5,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◆ Meaning:
     //◆   From:       Closed.
     //◆   Warrants:   The transport confirmed close, including when no connection was made.
-
     //◆ Meaning:
     //◆   From:       Owed.
     //◆   Warrants:   The transport was still acting at the call's observation. It retains its release duty and a later

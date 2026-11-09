@@ -25,7 +25,6 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
     //◆ Precondition:
     //◆   Requires:   Supply a locator strictly beneath the reader's allowed root.
     //◆   By:         The qualification caller.
-
     //◆ Scope:
     //◆   Owns:       One candidate bound to the representation and rule chosen by this unit.
     //◆   Excludes:   Caller selection or variation of the representation rule.

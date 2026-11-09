@@ -9,8 +9,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
 {
     internal interface IWorkerExclusion
     {
-        //◆ Invariant:
-        //◆   Holds:      the two handles are themselves the reservation state: no queue, registry or membership
+        //◆ Invariant:    the two handles are themselves the reservation state: no queue, registry or membership
         //◆               snapshot exists, so a holder is exactly an owner whose handle is open.
         //◆ Meaning:
         //◆   From:       Held

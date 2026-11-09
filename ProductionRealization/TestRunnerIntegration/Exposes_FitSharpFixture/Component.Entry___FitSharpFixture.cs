@@ -17,7 +17,6 @@ namespace Mega.Automation.RunnerIntegration
     //◇   Source:     The stock FitNesse binding.
     //◇   Fact:       The assembly, namespace, class and member names are pinned. FitSharp displays a thrown
     //◇               ArgumentException on its row and supplies no cancellation token.
-
     //◆ Duty:
     //◆   Actor:      Fixture entry.
     //◆   Do:         Forward CancellationToken.None. Report member refusals with their visible cause. DoTable reports
@@ -32,7 +31,6 @@ namespace Mega.Automation.RunnerIntegration
         //◆   Owns:       Finite runner transport budgets, including the row round trip.
         //◆   Excludes:   Operator overrides, authored operation or execution timing, and measured timing guarantees for
         //◆               a host.
-
         //◇ Reason:
         //◇   Choice:     Allow more channel time than the authored 90-second operation maximum.
         //◇   Because:    A round trip includes overhead as well as the operation. SetOperationTimeout,
@@ -86,7 +84,6 @@ namespace Mega.Automation.RunnerIntegration
 
         //◆ Invariant:    The first valid construction lazily acquires the root or a typed deployment refusal for the
         //◆               AppDomain's life.
-
         //◇ Assumption:
         //◇   Source:     Stock FitSharp runner.
         //◇   Fact:       Its fixtures share a process-wide AppDomain. The stock same-stage case sees the same host
@@ -103,7 +100,6 @@ namespace Mega.Automation.RunnerIntegration
         //◆               profile.
         //◆   Excludes:   Environment, file, registry, PATH, current directory, legacy override or process start during
         //◆               location.
-
         //◆ Duty:
         //◆   Actor:      Fixture entry.
         //◆   Do:         Refuse Missing when deployment returns no image and Malformed when the path fails absolute
@@ -132,13 +128,11 @@ namespace Mega.Automation.RunnerIntegration
         //◆   Do:         Draw the endpoint and credential, compute its digest and send one immutable LaunchBootstrap
         //◆               with StartRuntimeRequest. Keep bootstrap material out of script output and evidence. On
         //◆               Started, ask Activate.
-
         //◆ Meaning:
         //◆   From:       A Begin answer.
         //◆   Warrants:   Activated returns this fixture. Other start or activation answers throw their primary reason
         //◆               after the fixture's startup-failure exit. An already-sent Start is never repeated. Local
         //◆               parameter refusal sends nothing and permits a corrected Begin.
-
         //◆ Scope:
         //◆   Owns:       The public Begin, End and Dispose mapping to StartOwnedRuntime, Activate, EndExecution and
         //◆               Retire.
@@ -200,7 +194,6 @@ namespace Mega.Automation.RunnerIntegration
         //◇ Reason:
         //◇   Choice:     Build one display from the typed End answer for the method and table.
         //◇   Because:    Both expose the same observed end facts independently of an exception.
-
         //◆ Duty:
         //◆   When:       End releases with known Succeeded after a local entry refusal.
         //◆   Actor:      Fixture entry.
@@ -232,7 +225,6 @@ namespace Mega.Automation.RunnerIntegration
         //◆   From:       The typed packed-row answer.
         //◆   Warrants:   Passed and Neutral return its message. Other answers throw its message. The execution owns the
         //◆               continuation latch.
-
         //◆ Duty:
         //◆   When:       Entry rejects packed-row parameters.
         //◆   Actor:      Fixture entry.
@@ -257,25 +249,21 @@ namespace Mega.Automation.RunnerIntegration
         //◇   Source:     The pinned FitNesse table-table binder.
         //◇   Fact:       The fixture-name row is excluded from the supplied rows. Jagged arrays are supported, and
         //◇               Entry cannot use framework mutable collections (MEGA012).
-
         //◆ Duty:
         //◆   Actor:      Table adapter.
         //◆   Do:         Validate the entire table structure before starting the runtime. Run Begin, the existing row
         //◆               port in author order and End. Forward raw data cells with their received indices and absent
         //◆               page and group. Build each result row to the incoming width with the typed code in the first
         //◆               cell.
-
         //◆ Duty:
         //◆   When:       The table course reaches End.
         //◆   Actor:      Table adapter.
         //◆   Do:         Use typed continuation to report failed count, undispatched count and first stop in the End
         //◆               row.
-
         //◆ Duty:
         //◆   When:       Begin was attempted.
         //◆   Actor:      Table adapter.
         //◆   Do:         Retire once and append any Owed as an extra failing row. Leave a released gate unchanged.
-
         //◆ Scope:
         //◆   Owns:       One development table authoring route through the existing fixture lifecycle.
         //◆   Excludes:   A commissioned company PFBN table syntax. Keep the packed row route until real script
@@ -339,7 +327,6 @@ namespace Mega.Automation.RunnerIntegration
         //◆   Requires:   A nonempty table with present rows and cells, one Begin first, one End last and the exact
         //◆               lifecycle arities.
         //◆   By:         Lifecycle before runtime start. Vocabulary owns command names and arity for data rows.
-
         //◇ Reason:
         //◇   Choice:     Refuse a null cell by position.
         //◇   Because:    A binder-carriage failure cannot stand in for empty authored text.
@@ -429,16 +416,13 @@ namespace Mega.Automation.RunnerIntegration
         //◆   Requires:   A nonempty scriptInvocationIdentity and absent meaningFingerprint, requiredEvidenceSchema,
         //◆               evidenceCapabilityFingerprint and decisionProvenance.
         //◆   By:         Terms before launch. Refusals name the parameter and omit its value.
-
         //◆ Invariant:    Use scriptInvocationIdentity as InvocationId and preserve scriptIdentity for start. Run, Test
         //◆               and Attempt come from runnerIdentity, scriptIdentity and requestIdentity, with empty values
         //◆               absent and other text unchanged. SoftMaximumOverride stays absent.
-
         //◆ Meaning:
         //◆   From:       The three caller labels (REQ-001).
         //◆   Warrants:   External lookup references only.
         //◆   Excludes:   Process identity, writer authority, idempotency or an aggregated execution.
-
         //◆ Scope:
         //◆   Owns:       The current development argument mapping.
         //◆   Excludes:   Commissioned compatibility for callers that supply the four refused fields.
@@ -456,11 +440,9 @@ namespace Mega.Automation.RunnerIntegration
         //◆ Precondition:
         //◆   Requires:   A nonempty originalCommand and a sourceRow of nonnegative ASCII decimal digits within Int32.
         //◆   By:         Row before any send.
-
         //◆ Invariant:    Preserve page and group. Put originalCommand first, then every field separated by U+0009 TAB
         //◆               without trimming, escapes or dropping empty fields. Null or empty originalFields supplies one
         //◆               empty Target.
-
         //◆ Scope:
         //◆   Owns:       This development serialization.
         //◆   Excludes:   Literal TAB within a field or a guessed escape format. A commissioned serialization needs

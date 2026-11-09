@@ -15,7 +15,6 @@ namespace Mega.Tests.ProductGoals
     {
         //◆ Scope:        Native mode and argument admission before source work, the bounded one-line refusal on stderr
         //◆               and a silent healthy follow-up. Preserve separate exit meanings.
-
         //◇ Reason:
         //◇   Choice:     Use no arguments and an unknown reserved flag with a sentinel value.
         //◇   Because:    Both refuse before root work. Empty stdout and omission of the actual sentinel preserve the
@@ -291,7 +290,6 @@ namespace Mega.Tests.ProductGoals
         //◆   Owns:       The shipping live host with real composition and this process as the expected runner, which
         //◆               never connects. The host exits 1 through the unused admission and joined cleanup route.
         //◆   Excludes:   Retirement of an actually served healthy connection.
-
         //◇ Reason:
         //◇   Choice:     Keep the endpoint deliberately undialed.
         //◇   Because:    The course reaches the first unused-admission close instead of waiting for an established
@@ -525,7 +523,6 @@ namespace Mega.Tests.ProductGoals
         //◆ Scope:        Pinned stock runner, real fixture and shipping host through authenticated activation, browser
         //◆               rows, foreground release, distinct same-runner successor, explicit void Dispose and drained
         //◆               owned Job.
-
         //◇ Reason:
         //◇   Choice:     Use exact authored step positions and a local page with independent literal text.
         //◇   Because:    The product's own output cannot supply its expected results.

@@ -12,21 +12,17 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //◆               predecessor for a successor request and changes only when an answer names the binding or a
     //◆               Released answer discharges the exact held binding. A refused, owed, expired, cancelled or gone
     //◆               answer, fixture replacement or retirement without release never discharges it.
-
     //◆ Meaning:
     //◆   From:       ActivationAcknowledged for the exact held predecessor.
     //◆   Warrants:   True records that its own successful activation answer reached the fixture. False leaves
     //◆               acknowledgement unknown.
     //◆   Excludes:   Current liveness or proof that activation never occurred.
-
     //◆ Invariant:    Acknowledgement survives fixture replacement, failure and unknown input for the same exact
     //◆               predecessor. A different invocation or binding starts false. The same invocation can retain its
     //◆               latch through binding refinement.
-
     //◆ Invariant:    The first lost invocation is retained separately from the older predecessor. Only a later answer
     //◆               naming that same invocation's binding clears the hold. Time, older release and other invocations
     //◆               leave the hold intact.
-
     //◆ Invariant:    One short lock protects state without calling out. Exact execution uses ordinal root and
     //◆               activation IDs and an ordinal case-insensitive execution ID. Missing root or execution ID never
     //◆               matches.

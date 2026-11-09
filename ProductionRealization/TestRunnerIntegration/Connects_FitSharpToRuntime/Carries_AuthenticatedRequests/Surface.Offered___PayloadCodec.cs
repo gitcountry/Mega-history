@@ -41,14 +41,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◆               Ticks and sequences are int64. Numeric fields are little-endian. Enums must be declared. TimeSpan
     //◆               uses int64 ticks, and DateTimeOffset uses int64 ticks and int64 offset ticks (whole minutes within
     //◆               +-14 h). Observe and Retire carry no payload.
-
     //◆ Duty:
     //◆   Actor:      Payload codec.
     //◆   Do:         Bound fields by the configured channel ceiling and enum ranges before writing. Answer
     //◆               default(ImmutableArray<byte>) for null or unencodable values. Reject a mismatched version or tag,
     //◆               invalid or missing field, over-bound payload or trailing bytes. Check string and list counts
     //◆               against remaining bytes before allocation.
-
     //◆ Scope:
     //◆   Owns:       Typed payloads, including persisted domain-tagged observation time as data.
     //◆   Excludes:   Process-local cut, timestamp, token, callback and capability. The frame owns its request ID. The
@@ -71,7 +69,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         //◆   From:       ReplyKindOf returning Result for tags 129–132, or Timeout for tag 144, under version 6.
         //◆   Warrants:   The header classifies as the stated reply kind. Other versions or tags return null.
         //◆   Excludes:   A valid body or the answer type expected by the outstanding request.
-
         //◆ Duty:
         //◆   When:       Using a classified reply.
         //◆   Actor:      Recipient.

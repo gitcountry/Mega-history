@@ -16,11 +16,9 @@ namespace Mega.Tests.ProductGoals
     //◆ Scope:
     //◆   Owns:       The finite neutral step/report grammar, observed replies, process identities and Job cleanup.
     //◆   Excludes:   Business verdicts or product occurrence time inferred from driver-clock marks.
-
     //◆ Invariant:    One caller-selected steps budget covers every step, with separate finite exchange, runner exit,
     //◆               stderr and drain limits. A transport fault stops dispatch without replay or bye. Retain known
     //◆               report facts.
-
     //◆ Duty:
     //◆   Actor:      Slim driver.
     //◆   Do:         Check a nonce under the remaining steps cut. Create observers only for explicit actions. Intervene
@@ -329,7 +327,6 @@ namespace Mega.Tests.ProductGoals
 
         //◆ Invariant:    Slim V0.5 uses six ASCII digits of UTF-8 byte count, a colon and the instruction list. A list
         //◆               carries brackets, a six-digit count and six-digit UTF-16 lengths delimiting its elements.
-
         //◇ Assumption:
         //◇   Source:     Stock FitSharp 2022.11.13 stdio.
         //◇   Fact:       A short read pads with zeros, so write each complete message together.
@@ -494,7 +491,6 @@ namespace Mega.Tests.ProductGoals
         //◆   Requires:   Exactly one live member of this child's Job matches the image, worker mode and subject root at
         //◆               the required Windows argument positions.
         //◆   By:         An unsplittable command line never qualifies.
-
         //◆ Duty:
         //◆   Actor:      Owned worker intervention.
         //◆   Do:         Reopen and revalidate birth, image, exact command line and membership before ending only that
@@ -577,7 +573,6 @@ namespace Mega.Tests.ProductGoals
         //◆   Do:         Pin one owned member whose exact image and parent identify the private host. Read creation
         //◆               through the handle used to wait. Keep that same pin for later calls and refuse image
         //◆               substitution.
-
         //◆ Meaning:
         //◆   From:       The host-exit report.
         //◆   Warrants:   Exited requires a signaled pin and observed exit code when available. Running is a bounded
@@ -654,7 +649,6 @@ namespace Mega.Tests.ProductGoals
         //◆   Do:         Poll for one exact owned host of the runner, recheck birth on its handle and observe exit on
         //◆               that handle. Publish one report line, even for an unobserved host or observer failure. Dispose
         //◆               stops and joins the observer and never replaces the primary case failure.
-
         //◆ Scope:
         //◆   Owns:       Positive native host observation across a single authored call.
         //◆   Excludes:   Starting, ending or signaling the host. Polling locates the pin and cannot establish exit.

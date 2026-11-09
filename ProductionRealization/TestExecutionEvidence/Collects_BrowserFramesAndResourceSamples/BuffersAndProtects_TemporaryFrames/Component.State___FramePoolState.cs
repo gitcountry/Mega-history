@@ -81,7 +81,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
 
         //◆ Invariant:    Admission and whole-offer activity enter atomically, so retirement cannot overlook an admitted
         //◆               offer.
-
         //◆ Duty:
         //◆   Actor:      A caller receiving true.
         //◆   Do:         End the whole offer in a finally, including framing and result settlement.
@@ -113,7 +112,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
 
         //◆ Invariant:    Reserve one count and its bytes atomically against the frozen bounds. A duplicate reserved or
         //◆               retained mark cannot charge or overwrite again.
-
         //◆ Duty:
         //◆   Actor:      The caller.
         //◆   Do:         Perform eviction outside this monitor through ChooseEvictable and SettleEviction before
@@ -163,7 +161,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆   Actor:      The pool.
         //◆   Do:         Retry the oldest owed removal on a later offer needing room. Once admission closes, submit
         //◆               neither a new nor an owed removal.
-
         //◆ Meaning:
         //◆   From:       A successful repeat removal of the exact file.
         //◆   Warrants:   Absence is established even if the prior removal already deleted it.
@@ -367,7 +364,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆ Invariant:    Before retirement, require a standing same-domain extent to overlap the window. Then borrow
         //◆               only comparable, in-mark retained frames individually protected or promised. After native
         //◆               retirement drop the protection filter.
-
         //◆ Meaning:
         //◆   From:       Truncated selection.
         //◆   Warrants:   The window's own frame bound stopped borrowing before the requested extent ended.
@@ -404,10 +400,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
 
         //◆ Invariant:    Count only observed storage refusals, with represented sample points and receipt coordinates.
         //◆               Counts and bytes saturate, and count saturation makes completeness unestablished.
-
         //◆ Invariant:    The summary is immutable after both owners end. Each admitted offer settles its loss before
         //◆               that boundary.
-
         //◆ Scope:
         //◆   Owns:       Temporary storage refusal.
         //◆   Excludes:   Ordinary eviction, owed removal and expected cleanup.

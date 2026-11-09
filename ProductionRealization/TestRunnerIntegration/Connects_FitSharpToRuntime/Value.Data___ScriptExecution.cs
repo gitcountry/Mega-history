@@ -9,7 +9,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
     //◆ Scope:
     //◆   Owns:       One immutable per-launch bootstrap acquired by FitSharp Entry.
     //◆   Excludes:   Publishing credential material as evidence, logs, command results or StartRuntimeAnswer.
-
     //◆ Invariant:    The launch vector is exactly endpoint, actual runner PID, actual start UTC ticks and
     //◆               authentication digest at their named positions. Encode PID and ticks as invariant nonnegative
     //◆               decimal integers. The credential is never a launch argument. Missing, extra or malformed values
@@ -39,7 +38,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
 
     //◆ Invariant:    Both entries use the same published whole-frame limit for codec and connection, without an
     //◆               environment override.
-
     //◇ Reason:
     //◇   Choice:     Publish the limit through the box.
     //◇   Because:    Both entries must agree while avoiding a dependency on the private codec unit (MEGA003).
@@ -108,7 +106,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
     //◆   Warrants:   Passed means the typed Passed result. Default, unknown and Unestablished stop. Neutral or
     //◆               continuation does not imply Passed.
     //◆   Excludes:   Classifying by message text.
-
     //◆ Meaning:
     //◆   From:       ObservedValue on a Passed pure read.
     //◆   Warrants:   The exact observed text, including empty, or null for an unset attribute.

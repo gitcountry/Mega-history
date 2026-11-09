@@ -281,7 +281,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 
     //◆ Invariant:    Forward real host observation except for ReadClock during the declared withholding window.
     //◆               WithheldReads counts reads that actually reached that window.
-
     //◇ Reason:
     //◇   Choice:     Use a window and require a positive WithheldReads witness.
     //◇   Because:    The outage must reach a real reading without relying on a particular call ordinal.

@@ -158,7 +158,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //◆   Requires:   A real-time provider when the case starts the native thread. A manual clock is sufficient for
         //◆               pre-native refusals.
         //◆   By:         The case.
-
         //◇ Reason:
         //◇   Choice:     Use the encoder's own clock for its cleanup cut.
         //◇   Because:    An unadvanced manual clock cannot bound a join of a started owner.

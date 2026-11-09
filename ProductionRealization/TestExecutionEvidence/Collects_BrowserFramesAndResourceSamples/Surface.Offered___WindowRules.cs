@@ -23,12 +23,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         //◆               same-domain protection whose From plus Cap still covers it. To keeps the caller's observation
         //◆               and Clamped stays false.
         //◆   Excludes:   A fabricated execution start or an inference that a covering command caused the boundary.
-
         //◆ Precondition:
         //◆   Requires:   Supply the extents Capture physically holds. An ended command's held extent applies if its
         //◆               coverage reaches the observation. A stale extent does not apply.
         //◆   By:         Capture.
-
         //◆ Scope:
         //◆   Owns:       Candidate extent arithmetic.
         //◆   Excludes:   The caller decides whether the cause qualifies and footage is requested.
@@ -40,7 +38,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         //◆ Precondition:
         //◆   Requires:   Supply one execution's complete closed-window set from its own Capture or Recovery record.
         //◆   By:         The caller.
-
         //◆ Meaning:
         //◆   From:       Window union.
         //◆   Warrants:   Touching or overlapping windows in one domain and profile merge. Detectably invalid or

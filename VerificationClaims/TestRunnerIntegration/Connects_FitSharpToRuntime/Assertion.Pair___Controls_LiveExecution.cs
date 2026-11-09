@@ -408,7 +408,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         //◆   Owns:       An accepted-vocabulary over-bound row, a malformed authoring twin and a no-row twin over the
         //◆               real fixture, codec, authenticated pipe and lifecycle of one runner.
         //◆   Excludes:   A browser effect or recorded admission for the unsent operation.
-
         //◇ Reason:
         //◇   Choice:     Read SupportedCompletionFailed on the exact decoded End and assert its terminal.
         //◇   Because:    The unsent supported operation must elect Failed. The malformed and no-row twins end
@@ -497,13 +496,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         //◆ Scope:        The real fixture, authenticated pipe, codec and lifecycle for one pre-admission Unestablished
         //◆               answer. The row reaches no admission, issue, result or uncertainty. End's witness produces
         //◆               Failed without replay, and a later End keeps that terminal.
-
         //◇ Reason:
         //◇   Choice:     Withhold the real clock during the single Execute and require WithheldReads.
         //◇   Because:    The activation, cut and acknowledgement already exist, with no pending work. The observed
         //◇               outage reaches the pre-line read without depending on call count, sleep or a scripted runtime
         //◇               answer.
-
         //◇ Reason:
         //◇   Choice:     Finish a healthy successor on the same runner.
         //◇   Because:    Its Succeeded result and fresh activation show the gate and completion witness do not carry

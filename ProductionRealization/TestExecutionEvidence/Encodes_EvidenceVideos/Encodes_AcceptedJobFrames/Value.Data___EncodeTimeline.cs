@@ -23,7 +23,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //◆               rendered source, a covering window for Gap or the next requested window for Between. Contributors
     //◆               retains all covering windows and applicable occurrences by reference to the immutable job's
     //◆               bounds, missing extents, clamping and provenance.
-
     //◆ Meaning:
     //◆   From:       UnestablishedBoundary or UnestablishedSelection.
     //◆   Warrants:   The first marks timing uncertainty. The second marks nonidentical images whose order is unresolved
@@ -51,22 +50,18 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //◆ Meaning:
     //◆   From:       Matches.
     //◆   Warrants:   Every sample matches EncodeTimeline.Compare's evidenced conversion.
-
     //◆ Meaning:
     //◆   From:       TimingDiffers.
     //◆   Warrants:   A sample's presentation or duration contradicts that conversion.
-
     //◆ Meaning:
     //◆   From:       Unestablished.
     //◆   Warrants:   No comparison was possible because of missing decode, timeline or sample, unusable timescale or
     //◆               unrepresentable arithmetic.
     //◆   Excludes:   Verified timing and evidence of corruption.
-
     //◆ Meaning:
     //◆   From:       CountDiffers or ExcessSamples.
     //◆   Warrants:   CountDiffers means the count contradicts the interval count. ExcessSamples means the file contains
     //◆               more samples than expected.
-
     //◆ Invariant:    Unestablished is the default verdict and cannot imply Matches. Verdicts are transient.
     internal enum TimelineVerdict { Unestablished, Matches, CountDiffers, TimingDiffers, ExcessSamples }
 }

@@ -16,7 +16,6 @@ namespace Mega.Tests.ProductGoals
     //◆               witnessed conflicting open. The report carries each phase while the child runs.
     //◆   Excludes:   Naming the opener, its thread or component. A missing break before the bound authorizes no
     //◆               interruption.
-
     //◇ Reason:
     //◇   Choice:     Identify the worker by mode and exact subject in addition to image.
     //◇   Because:    The live host runs the same image. The intervention owner keeps its exact handles and rechecks

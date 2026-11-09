@@ -18,17 +18,14 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         EncodeOutcome Begin(EncodeJob job, MonotonicCut cut, CancellationToken cancellation, out IEncodeSession session);
         //◆ Precondition: The configured source root, a contained execution name, and the exact activation, merged job,
         //◆               attempt and locator form required by VideoDecodeTarget.
-
         //◆ Duty:
         //◆   Actor:      The caller.
         //◆   Do:         Select the exact accepted job and attempt's candidate. Use its retained scratch locator or the
         //◆               publication or recovery owner's selected output path, and reuse that path on retry.
-
         //◆ Invariant:    Write and delete denial binds hashing, container parsing and native decode to one held content
         //◆               across retries. Retained work belongs to the configured root, folded execution, activation,
         //◆               job, attempt, location, resolved path and expected count. A different tuple cannot inherit
         //◆               work or delivery.
-
         //◆ Meaning:
         //◆   From:       A verification of the named file.
         //◆   Warrants:   The binding, count and timing observed for those bytes.
@@ -42,12 +39,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆   From:       Retired.
         //◆   Warrants:   The native calls, callbacks and context teardown completed and the actual owner thread joined.
         //◆               Admission is closed for the life of this owner.
-
         //◆ Meaning:
         //◆   From:       Owed.
         //◆   Warrants:   The exact native custody and exclusion remain held. A closing flag or cancellation does not
         //◆               establish a join.
-
         //◆ Duty:
         //◆   Actor:      The caller.
         //◆   Do:         Retire the full owner if the live session will not be driven to an observed terminal answer.
@@ -69,15 +64,12 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //◆ Meaning:
     //◆   From:       StartupFailed before a session action enters the native queue.
     //◆   Warrants:   No session ending is established. The caller still owes a terminal answer or full retirement.
-
     //◆ Meaning:
     //◆   From:       Escaped or uncertain cleanup.
     //◆   Warrants:   The session keeps custody. Cleanup uncertainty can escape or leave Unfinished, and observing it
     //◆               does not discharge it.
-
     //◆ Invariant:    The idle owner thread and context stay owned until full Retire. After actual session finalization
     //◆               that idle context by itself carries no encoder exclusion.
-
     //◆ Duty:
     //◆   When:       When the caller stops resuming a live session.
     //◆   Actor:      The live-session caller.
@@ -94,7 +86,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //◆   Warrants:   This session rejects further slices and finalization because it latched a fault. Its live slot
     //◆               stays held and Abandon remains owed.
     //◆   Excludes:   A verdict on accepted media or on a fresh attempt.
-
     //◆ Meaning:
     //◆   From:       Unavailable.
     //◆   Warrants:   An unlatched refusal that the same session may get past.
@@ -120,29 +111,23 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //◆ Meaning:
     //◆   From:       Decoded.
     //◆   Warrants:   A completed read established at most the expected frame count, its samples and timescale.
-
     //◆ Meaning:
     //◆   From:       Undecodable.
     //◆   Warrants:   The container positively contradicts the rule, or an actual read counted zero samples.
-
     //◆ Meaning:
     //◆   From:       Unavailable.
     //◆   Warrants:   A read, materialization, provider or resource failure, including a failed owner-thread start. No
     //◆               content verdict follows.
-
     //◆ Meaning:
     //◆   From:       Expired.
     //◆   Warrants:   The cut or token ended before a read.
-
     //◆ Meaning:
     //◆   From:       ExcessSamples.
     //◆   Warrants:   The held file contained more samples than expected.
-
     //◆ Meaning:
     //◆   From:       Unfinished.
     //◆   Warrants:   The cut lapsed while work acted or before its answer arrived. Any established binding is kept with
     //◆               the exact internal verification. This answer carries no binding or content verdict.
-
     //◆ Meaning:
     //◆   From:       Busy.
     //◆   Warrants:   Another key's work or session remains held, or the owner is closing. This answer establishes no
@@ -165,12 +150,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆ Meaning:
         //◆   From:       A Media Foundation failure.
         //◆   Warrants:   The actual call name and HRESULT.
-
         //◆ Meaning:
         //◆   From:       A managed file operation failed.
         //◆   Warrants:   The operation name starts with "managed file I/O: " and reports the exception's own HResult. A
         //◆               sharing refusal on read open carries 0x80070020, whose low word is Win32 32.
-
         //◆ Meaning:
         //◆   From:       An answer established without a failed operation.
         //◆   Warrants:   Both cause fields are null, recording absence of an operation failure.

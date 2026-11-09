@@ -12,26 +12,21 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     {
         //◆ Invariant:    Represented forms one coordinate union per clock domain, split at membership, image and
         //◆               Missing boundaries. Domains follow first-encounter order without cross-domain duration.
-
         //◆ Invariant:    The latest applicable ReceiptTick supplies the image only inside its original clipped window
         //◆               and sample span. Compact source indices keep all covering windows and equal-tick alternatives.
-
         //◆ Meaning:
         //◆   From:       Equal image coordinates or nonidentical candidates within combined precision.
         //◆   Warrants:   Last recorded order renders equal coordinates. Nonidentical candidates within precision
         //◆               disclose image-selection uncertainty separately from timing.
         //◆   Excludes:   Chronology inferred from array order.
-
         //◆ Meaning:
         //◆   From:       An unrequested separation.
         //◆   Warrants:   Between when it exceeds bound precision. A shorter separation has no established duration and
         //◆               marks the next displayed interval.
-
         //◆ Meaning:
         //◆   From:       Missing or invalid within-window time, or unrepresentable duration.
         //◆   Warrants:   The default timeline. Begin refuses before native work, with the original cut taking
         //◆               precedence.
-
         //◇ Reason:
         //◇   Choice:     Keep compact indices into immutable source graphs and bounded fresh working sets.
         //◇   Because:    Repeated graph copies per cell would duplicate the accepted observations. The pure computation
@@ -364,26 +359,21 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆ Invariant:    Compare quantizes represented intervals to the observed container timescale and checks each
         //◆               sample's presentation and duration. Equal totals or counts cannot substitute for interior
         //◆               timing.
-
         //◆ Invariant:    The conversion rounds half up from represented 100 ns units. Adjust one unit toward the exact
         //◆               running total only when the difference would exceed one unit. The last duration keeps plain
         //◆               rounding, and presentation sums earlier written durations.
-
         //◇ Assumption:
         //◇   Source:     Recorded software H.264 Baseline/NV12 MPEG-4 sink observations.
         //◇   Fact:       The observed product 960x600 at 4 fps and 320x200 at 1/4/10/30 fps, including targeted drift
         //◇               and held-out series, support this model for the observed host. The saved sink rows and freeze
         //◇               evidence preserve the exact inputs and results.
-
         //◆ Meaning:
         //◆   From:       A differing presentation or duration under this conversion.
         //◆   Warrants:   TimingDiffers and verification is unestablished.
         //◆   Excludes:   Irrecoverable accepted work inferred from the observed timing model.
-
         //◆ Meaning:
         //◆   From:       An excess decode or frame/sample count that differs from interval count.
         //◆   Warrants:   ExcessSamples for the excess decode, otherwise CountDiffers for a counted mismatch.
-
         //◆ Meaning:
         //◆   From:       A missing or empty timeline, interval or sample, unavailable counted decode, invalid timescale
         //◆               or arithmetic beyond representation.

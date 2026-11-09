@@ -10,7 +10,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
     //◆ Scope:
     //◆   Owns:       A case-local clock, one timer and explicit wake delivery.
     //◆   Excludes:   Persisted coordinates, which the test reads from the separate observation port.
-
     //◇ Reason:
     //◇   Choice:     Use a deliberate wake clock rather than the neutral silent timer.
     //◇   Because:    This case needs explicit delivery and recorded arming. Millisecond raw ticks differ from persisted

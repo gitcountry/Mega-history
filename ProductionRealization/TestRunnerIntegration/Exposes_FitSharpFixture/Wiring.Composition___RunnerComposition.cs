@@ -40,7 +40,6 @@ namespace Mega.Automation.RunnerIntegration
         //◆   Requires:   Every clock in the options is the same non-null TimeProvider instance.
         //◆   By:         RequireOneClock before any participant is constructed. A different or missing reference throws
         //◆               ArgumentException naming the options.
-
         //◆ Scope:
         //◆   Owns:       Composition only.
         //◆   Excludes:   Environment reads and starting work.
@@ -60,7 +59,6 @@ namespace Mega.Automation.RunnerIntegration
         }
 
         //◆ Invariant:    Each fixture object has its own script execution and shares the supplied runner scope.
-
         //◇ Reason:
         //◇   Choice:     Supply the script execution through a static composition factory.
         //◇   Because:    Entry R4 admits the result as an offer from Entry's own composition under CHECKS, Supplied

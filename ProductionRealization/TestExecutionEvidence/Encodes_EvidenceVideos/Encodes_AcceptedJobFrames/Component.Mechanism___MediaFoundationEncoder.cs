@@ -26,21 +26,17 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //◆ Invariant:    One dedicated MTA thread owns this instance's Media Foundation calls. MFStartup precedes the first
     //◆               native object, including for a verification-only owner. Retirement shuts down the context on its
     //◆               owner thread.
-
     //◆ Duty:
     //◆   Actor:      The native owner.
     //◆   Do:         Check the original cut and token before each new submission, including native preparation and
     //◆               storage reads. Owned cleanup and an already submitted finalization finish on that same budget
     //◆               without a further submission.
-
     //◆ Invariant:    An opening that stops cleans up its partial sink before admitting a live session. A stopped slice
     //◆               preserves written intervals, and a stopped verification preserves its held file and established
     //◆               progress for its exact retry.
-
     //◆ Invariant:    Write one MP4 sample per represented interval, in order, with its exact 100 ns time and duration
     //◆               on a contiguous timeline from zero. The container quantizes it under EncodeTimeline.Compare.
     //◆               FrameDisclosure controls the image or card and bands, without text or invented imagery.
-
     //◆ Invariant:    Scratch creation and removal affect only the supplied locator strictly under the configured
     //◆               scratch root. The sink writes there directly. An abandoned or failed partial file is left for
     //◆               RemoveScratch.
@@ -112,7 +108,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆ Invariant:    An opening reserves its exact work and partial owner until clean admitted delivery. Another
         //◆               key is Busy. A consumed or replaced Work cannot trigger a new opening, and a retained cleanup
         //◆               fault remains observable.
-
         //◆ Precondition: Use the configured source root, command execution, contained frame and scratch names,
         //◆               frozen limits, and a representable frame buffer and timeline. Begin checks these before
         //◆               native submission. The original cut takes precedence over refusal.
@@ -281,12 +276,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆   From:       Removed or AlreadyAbsent from scratch cleanup.
         //◆   Warrants:   The file is absent at the scoped locator. Removed establishes absence after a delete
         //◆               request. AlreadyAbsent establishes absence before any delete request.
-
         //◆ Meaning:
         //◆   From:       Remaining or RemovalUnconfirmed.
         //◆   Warrants:   Remaining means held native work or refusal prevents removal. RemovalUnconfirmed means no
         //◆               native holder was found and absence was not established.
-
         //◆ Invariant:    Scratch removal runs on the caller, separately from native-thread retirement.
         public CleanupOutcome RemoveScratch(string scratchLocator, MonotonicCut cut, CancellationToken cancellation)
         {
@@ -316,7 +309,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆   Actor:      The scratch-root preparer.
         //◆   Do:         Require a full path and an established not-found observation before the nonrecursive
         //◆               CreateDirectoryW. A failed probe stays unknown.
-
         //◆ Meaning:
         //◆   From:       PrepareScratchRoot returns.
         //◆   Warrants:   The caller-side preparation ended without Media Foundation work.
@@ -459,7 +451,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         }
 
         //◆ Scope:        Submit one native body to the owner and wait on the caller's own cut.
-
         //◆ Meaning:
         //◆   From:       The caller's wait lapses after submission.
         //◆   Warrants:   Unfinished while its exact operation may still act or retain delivery.
@@ -522,7 +513,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         }
 
         //◆ Precondition: The caller holds the native gate.
-
         //◆ Invariant:    Deliver is the single final cut classification for an admitted native body. An in-budget
         //◆               waiter takes its exact fact or failure. A late delivery keeps it owned. If the body paused
         //◆               without establishing an answer, release Work and keep resumable progress with the owner.
@@ -565,7 +555,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         }
 
         //◆ Precondition: The native gate is held before publishing work.
-
         //◆ Invariant:    A failed Start drops only a positively unstarted thread. Ambiguous ownership closes admission
         //◆               and remains retained. IsAlive cannot prove absence or completion.
         private void EnsureThread()
@@ -775,7 +764,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆ Invariant:    The native reader counts actual decoded samples. Container timing comes from the held file's
         //◆               boxes. Hash incrementally and materialize only moov within one MiB plus 64 bytes per bounded
         //◆               sample. Expand or count at most the lesser of expectedFrames plus one and held file length.
-
         //◆ Invariant:    A pause keeps held decode resources and progress until the exact tuple resumes or actual
         //◆               retirement tears down the owner. Completed facts and settled failures release their resources
         //◆               first. An unestablished release escapes with its primary and remains held.
@@ -818,12 +806,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
         //◆ Invariant:    One read handle denies write and delete from the first hashed byte through container parsing
         //◆               and native counting. The retained digest, box scan and reader resume on those held bytes.
-
         //◆ Meaning:
         //◆   From:       A contradiction from the file's own boxes.
         //◆   Warrants:   A content verdict. Native or managed read, materialization and resource failures instead
         //◆               report Unavailable with the observed cause.
-
         //◆ Meaning:
         //◆   From:       A refused open under a competing writer.
         //◆   Warrants:   Managed file I/O unavailability with the actual operation and HResult. No binding, count or
@@ -887,7 +873,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆ Invariant:    Verification can start this instance's own platform context without a prior encode. Each
         //◆               completed reader-configuration step is retained so a pause resumes without repeating a native
         //◆               submission.
-
         //◆ Invariant:    The owner retains each reader, type and sample until release returns. Counting failure
         //◆               establishes no synthetic count or content verdict.
         private int CountDecoded(string path, int limit, MonotonicCut cut, CancellationToken cancellation)
@@ -1132,7 +1117,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             //◆ Invariant:    Only the native owner opens the scratch MPEG-4 sink. It uses software transforms with
             //◆               throttling disabled, Baseline AVC output and NV12 input at the job's frozen dimensions,
             //◆               rate and bitrate.
-
             //◆ Duty:
             //◆   Actor:      The opening owner.
             //◆   Do:         Check the original cut before each new submission, including setters on owned objects.
@@ -1417,7 +1401,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
             //◆ Invariant:    Convert packed BGRA, ignoring alpha, to same-row-order BT.601 studio-range NV12. Chroma
             //◆               averages each 2 x 2 pixel block.
-
             //◇ Reason:
             //◇   Choice:     Submit NV12 directly to the sink.
             //◇   Because:    The inserted RGB32-to-NV12 processor retimes variable-duration samples. The C4 control at
@@ -1568,7 +1551,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             //◆ Invariant:    The ordinary layout uses a held amber perimeter, Missing at the top, selection uncertainty
             //◆               just below it and boundary at the bottom. Bands use height/40 with a minimum of 2, and
             //◆               apply only if each mark and some content remain visible across both dimensions.
-
             //◆ Invariant:    The fallback assigns disjoint 2 x 2 NV12 cells. Held uses opposite outer cells, Missing
             //◆               and selection use near-end cells, and boundary uses a far-end cell. Preserve at least one
             //◆               unpainted content cell. Decide the whole placement before painting, and refuse only if the
@@ -1629,12 +1611,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
             //◆ Invariant:    Decode the accepted bytes once for drawing. Draw the image aspect-preserved and centered
             //◆               on black, and release it within its interval.
-
             //◆ Meaning:
             //◆   From:       Opaque provider refusal after accepted framing.
             //◆   Warrants:   An unresumable session until its actual ending.
             //◆   Excludes:   An established contradiction in the accepted bytes.
-
             //◇ Assumption:
             //◇   Source:     GDI+ image decoding.
             //◇   Fact:       The provider can use OutOfMemoryException for unreadable images even with input
@@ -1714,12 +1694,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
             //◆ Invariant:    Read only the selected path inside the execution folder. Check the whole accepted length
             //◆               and digest and the one received framing rule before image decode.
-
             //◆ Meaning:
             //◆   From:       An established absence, foreign or escaping name, binding contradiction or representation
             //◆               refusal.
             //◆   Warrants:   Session failure for definite contradiction.
-
             //◆ Meaning:
             //◆   From:       Sharing or temporary storage uncertainty.
             //◆   Warrants:   This slice defers without certifying the candidate.
@@ -1909,7 +1887,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆ Invariant:    The sole admitted video track supplies timescale from mdhd, durations from stts, offsets from
         //◆               ctts and the first edit's media time from elst. Presentation is decode time plus offset minus
         //◆               media time. Expand at most limit samples.
-
         //◆ Meaning:
         //◆   From:       Absent, truncated or inconsistent required track boxes.
         //◆   Warrants:   No admitted track.
@@ -1921,7 +1898,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
             //◆ Invariant:    The metadata scan retains the top-level offset, partial header and allocated partial moov
             //◆               body, resuming those bytes after a stop. It checks the cut before each seek and read.
-
             //◆ Meaning:
             //◆   From:       The first top-level moov scan result.
             //◆   Warrants:   A positive absent, truncated or inconsistent box yields null. A limit refusal leaves the

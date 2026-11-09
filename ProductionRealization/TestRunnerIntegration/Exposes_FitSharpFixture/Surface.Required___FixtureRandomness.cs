@@ -7,7 +7,6 @@ namespace Mega.Automation.RunnerIntegration
     {
         //◆ Invariant:    Each call draws and formats a fresh public invocation label independently. BindInvocation uses
         //◆               it to bind storage.
-
         //◆ Scope:
         //◆   Owns:       The public invocation label.
         //◆   Excludes:   Authentication or bootstrap credentials.

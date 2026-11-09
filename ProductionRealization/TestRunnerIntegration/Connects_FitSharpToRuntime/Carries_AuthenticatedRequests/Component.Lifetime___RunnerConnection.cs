@@ -10,25 +10,20 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◇ Reason:
     //◇   Choice:     Separate reader, serial dispatcher and sole writer.
     //◇   Because:    A blocked dispatch cannot hide channel loss, and replies never compete in transport writes.
-
     //◆ Invariant:    Track setup, source cancellation, transport operations and disposal without holding the memory
     //◆               lock across them. Disposal that fails or still acts remains owed.
-
     //◆ Meaning:
     //◆   From:       An expired read wait, request timeout or expired reply write.
     //◆   Warrants:   No definitive channel loss from that observation. The transport can resume a held read.
-
     //◆ Duty:
     //◆   When:       The reader sees an over-bound, undecodable or ended transport, or the writer fails.
     //◆   Actor:      Connection.
     //◆   Do:         Report TransportLost or WriteFailed as applicable while Stop has not been asked. Give each Busy
     //◆               refusal its own receipt-based write budget.
-
     //◇ Reason:
     //◇   Choice:     Read the wake generation before looking for the next write and wait only while it is unchanged.
     //◇   Because:    A wake between an empty-queue observation and waiting then cannot be lost. Queued answers,
     //◇               refusals and Stop wake the writer without polling.
-
     //◆ Invariant:    Contain exceptions from onRequest and onLoss. A request left without an answer remains open until
     //◆               the peer's channel ends, and later requests receive Busy.
     internal sealed class RunnerConnection : IRunnerConnection

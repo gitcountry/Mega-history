@@ -75,15 +75,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
     //◆ Scope:        Independently decode using this arrangement's own MFStartup, reader and cleanup on the calling
     //◆               thread.
-
     //◆ Duty:
     //◆   Actor:      The independent reader.
     //◆   Do:         Read the current type at the first delivered sample and every reported change, including a change
     //◆               without a sample. Release a superseded type as it is replaced.
-
     //◆ Invariant:    Use ContiguousCopyTo when available; otherwise require the reported default stride. Never infer
     //◆               the layout or accept an arbitrary buffer prefix by length alone.
-
     //◆ Duty:
     //◆   Actor:      The independent reader.
     //◆   Do:         Report geometry failure with the actual sample flags, coded size, format origin, stride, buffer

@@ -10,18 +10,15 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     {
         //◆ Invariant:    Between uses a near-black card and carries no held or Missing mark. Gap uses the striped
         //◆               no-footage card. A held Frame keeps its amber border.
-
         //◆ Invariant:    Every interval with UnestablishedBoundary gets magenta, including Between. Otherwise blue
         //◆               marks the first Frame or Gap after a membership transition. Cyan marks unestablished image
         //◆               selection separately. The presentation carries no text or fabricated image.
-
         //◆ Meaning:
         //◆   From:       A red Missing band on a Frame or Gap.
         //◆   Warrants:   Some established window or attempt loss reaches that interval, or extent comparison is
         //◆               unestablished. Coverage may be incomplete at the interval's granularity while accepted footage
         //◆               remains visible.
         //◆   Excludes:   A claim that footage is absent or that every point in the interval was lost.
-
         //◆ Meaning:
         //◆   From:       Default or empty loss extents for a covered window.
         //◆   Warrants:   Default warns conservatively. Empty means no established extent of this kind and adds no
@@ -56,7 +53,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆ Invariant:    For every covering window and the attempt's own authored loss, a known extent overlaps when
         //◆               the interval starts at or before the last covered ReceiptTick and ends after the first. The
         //◆               receipt axis remains comparable regardless of SourceKnown.
-
         //◆ Meaning:
         //◆   From:       Missing, absent or another-domain extents that cannot be compared.
         //◆   Warrants:   A conservative Missing warning throughout the covering window.

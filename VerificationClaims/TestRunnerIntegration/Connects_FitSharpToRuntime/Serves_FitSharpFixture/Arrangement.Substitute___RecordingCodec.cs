@@ -11,7 +11,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
 {
     //◆ Invariant:    Four-byte tokens name recorded values. Wrong-kind, unknown and malformed tokens decode to null.
     //◆               Null input or the configured Activate/Execute frame bound yields no encoded payload.
-
     //◆ Scope:
     //◆   Owns:       The fixture's observable codec refusal in these cases.
     //◆   Excludes:   Production bytes or frame arithmetic.

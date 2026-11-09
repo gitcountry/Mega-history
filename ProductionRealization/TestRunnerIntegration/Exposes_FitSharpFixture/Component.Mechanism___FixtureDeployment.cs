@@ -9,12 +9,10 @@ namespace Mega.Automation.RunnerIntegration
     //◇ Assumption:
     //◇   Source:     The supported stage layout.
     //◇   Fact:       One package per Entry under the same stage root. The host image is in its named sibling package.
-
     //◇ Reason:
     //◇   Choice:     Derive the stage from the executing assembly's file location.
     //◇   Because:    The assembly location identifies the package the runner loaded independently of its working
     //◇               directory.
-
     //◆ Scope:
     //◆   Owns:       A path derived from this assembly's deployed location.
     //◆   Excludes:   Filesystem probing, file reads, current directory, environment and caller-supplied location.

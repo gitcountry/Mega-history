@@ -11,23 +11,18 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
         //◆   From:       Verified from ProcessVideo or VerifyExisting.
         //◆   Warrants:   A verified candidate.
         //◆   Excludes:   Publication, durable completion and permission to delete accepted inputs.
-
         //◆ Duty:
         //◆   When:       Before reclaiming accepted inputs.
         //◆   Actor:      The accepting worker.
         //◆   Do:         Publish without replacement and commit Completed before deleting accepted inputs.
-
         //◆ Meaning:
         //◆   From:       Pending from processing.
         //◆   Warrants:   Deferred or unsettled work. Its reason and scratch outcome identify what remains owed.
-
         //◆ Meaning:
         //◆   From:       A definite contradiction in the accepted bytes.
         //◆   Warrants:   Irrecoverable.
-
         //◆ Invariant:    One attempt acts at a time. A matching execution, activation, job and attempt resumes its
         //◆               retained inputs and scratch locator. Other work waits while the attempt acts.
-
         //◆ Precondition: Fresh measured machine observations are judged against this execution's own frozen admission
         //◆               terms. Absent terms remain unknown.
         VideoProcessingAnswer ProcessVideo(ProcessVideoRequest request, CancellationToken cancellation);
@@ -35,12 +30,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
         //◆   Owns:       Verification of already-published output after publication and before a possible Completed
         //◆               record.
         //◆   Excludes:   Encoding, overwriting the file, inferring a saved digest and requiring reclaimed inputs.
-
         //◆ Duty:
         //◆   Actor:      The accepting, publication or recovery caller.
         //◆   Do:         Select the exact accepted job and attempt's published candidate. Reuse its execution-relative
         //◆               path and frozen byte limit on retry. The offer uses both from the current request.
-
         //◆ Meaning:
         //◆   From:       A verification of the execution-relative path.
         //◆   Warrants:   The offered verification reads the named bytes and reports the resulting candidate facts.

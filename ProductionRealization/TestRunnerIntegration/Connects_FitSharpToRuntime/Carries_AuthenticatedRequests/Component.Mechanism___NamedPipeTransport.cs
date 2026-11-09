@@ -16,29 +16,24 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◆ Invariant:    Use one local overlapped byte pipe with first-instance creation, remote clients rejected and
     //◆               default security. The fixture opens at identification level. Frames are an int32 little-endian
     //◆               length followed by exactly that many bytes.
-
     //◆ Duty:
     //◆   Actor:      Pipe transport.
     //◆   Do:         Check the peer PID and creation time on each side before exchanging credentials. Send the bounded
     //◆               raw UTF-16LE credential and a one-byte host answer, 1 accepted or 0 refused. Refuse odd or
     //◆               over-bound credentials. A malformed answer frame disconnects.
-
     //◇ Assumption:
     //◇   Source:     Named-pipe peer PID and process creation time.
     //◇   Fact:       They identify the connected endpoint as attributed by the provider. Later writer identity is
     //◇               unproven, so credential matching remains an independent check.
-
     //◆ Invariant:    Count setup, start, asynchronous stream operations and native cancellation. End publishes an
     //◆               operation outcome before dropping its count. The last acting party after Close performs release
     //◆               exactly once. Closed follows actual stream and handle disposal.
-
     //◆ Duty:
     //◆   When:       The caller withdraws, Close ends admission, or a start returns after admission ended.
     //◆   Actor:      Pipe transport.
     //◆   Do:         Use counted CancelIoEx on the observing thread. Framework WaitAsync and Delay provide notification
     //◆               on the supplied clock. Keep completion and disposal owned without adding a caller-token callback,
     //◆               event, timer or thread.
-
     //◇ Assumption:
     //◇   Source:     PIPE_WAIT byte pipes and PipeStream.EndWrite.
     //◇   Fact:       WriteFile completes only after all bytes or failure. EndWrite exposes the failure and no count, so
@@ -436,7 +431,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         //◇ Reason:
         //◇   Choice:     Count the start call separately until Begin and its post-start check return.
         //◇   Because:    An inline completion cannot release the stream while Begin still uses it.
-
         //◆ Invariant:    A thrown start leaves no started operation. After a returning start, cancel immediately if
         //◆               admission ended.
         private PipeOp Start(Operation operation, byte[] buffer, int offset, int count)

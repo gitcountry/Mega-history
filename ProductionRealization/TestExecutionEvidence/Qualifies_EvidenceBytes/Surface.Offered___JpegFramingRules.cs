@@ -8,17 +8,14 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
         //◆ Precondition:
         //◆   Requires:   Keep the borrowed bytes stable until Inspect returns.
         //◆   By:         The caller.
-
         //◆ Duty:
         //◆   Actor:      The framing rule.
         //◆   Do:         Borrow the bytes synchronously without retaining or mutating them.
-
         //◆ Meaning:
         //◆   From:       A framing answer of None.
         //◆   Warrants:   The inspected framing and declared bounds were accepted. An absent frame header leaves
         //◆               DimensionsKnown false.
         //◆   Excludes:   Decodability or dimensions that were never declared.
-
         //◆ Meaning:
         //◆   From:       The bounded marker read.
         //◆   Warrants:   Empty bytes or missing terminal EOI (FF D9) are Truncated. Missing initial SOI (FF D8) is

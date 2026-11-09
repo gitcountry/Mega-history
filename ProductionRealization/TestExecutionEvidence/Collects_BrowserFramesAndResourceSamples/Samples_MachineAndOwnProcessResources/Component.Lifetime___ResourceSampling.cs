@@ -139,7 +139,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         //◆   Actor:      The series.
         //◆   Do:         Dispose, observe the join, disclose unresolved held custody, then account remaining intervals
         //◆               and compose the gap.
-
         //◇ Reason:
         //◇   Choice:     Observe a late admission before disclosing loss.
         //◇   Because:    A late acceptance can settle the original. An unjoined held value must keep its own custody
@@ -225,11 +224,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         //◆   Actor:      The series.
         //◆   Do:         Own the tick under the closure lock before foreign calls. Read own-process membership fresh,
         //◆               then request one bounded machine and own-process reading.
-
         //◆ Meaning:
         //◆   From:       Unreadable or host-less membership.
         //◆   Warrants:   One unavailable reading with no sample and no new CPU predecessor (REQ-016 O75).
-
         //◇ Reason:
         //◇   Choice:     Give the reading a one-cadence cut.
         //◇   Because:    This internal budget bounds the read and neither extends nor replaces the caller's cut.
@@ -286,7 +283,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         //◆ Precondition:
         //◆   Requires:   The tick is already owned and its value slot is empty.
         //◆   By:         The caller.
-
         //◆ Invariant:    Materializing the value keeps its tick and accounting status, including a tick left to settle
         //◆               after closure.
         private void Hold(ResourceSample sample, MachineSample machine)
@@ -302,13 +298,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         //◆   Actor:      The series.
         //◆   Do:         Try the frozen value under the original cut. Release it on acceptance or definite refusal,
         //◆               otherwise retain it. Only accepted readings advance the predecessor.
-
         //◆ Invariant:    An Uncertain or unanswered write remains unknown even after a later negative answer (REQ-008).
-
         //◆ Duty:
         //◆   Actor:      The series.
         //◆   Do:         Refuse any new admission after retirement. After a stop request alone, let owned work settle.
-
         //◇ Reason:
         //◇   Choice:     Close admission at retirement.
         //◇   Because:    An interval already disclosed as a known miss cannot later acquire a retained sample row.
@@ -346,7 +339,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         //◆   From:       The owned tick's settlement.
         //◆   Warrants:   Unknown custody covers an active or previously unsettled write; a never-submitted or
         //◆               definitely refused sample is a known miss.
-
         //◆ Invariant:    Retirement can account a tick while leaving its ownership active, so a late acceptance still
         //◆               opens the next interval once.
         private void DiscloseHeld(bool release)
@@ -358,7 +350,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
 
         //◆ Invariant:    Choose the one settlement and advance the mark under the same lock, using the owned tick's
         //◆               flag even if closure swept past it.
-
         //◆ Duty:
         //◆   Actor:      The settlement caller.
         //◆   Do:         Record the custody outcome after releasing the lock. Keep clock and port reads outside the
@@ -404,7 +395,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         //◆   From:       The series' one merged gap.
         //◆   Warrants:   Unknown custody outranks unavailable reading, which outranks missed interval. The reason
         //◆               retains each cause and saturated count. Observed is the last actual loss observation.
-
         //◆ Scope:
         //◆   Owns:       Compose one bounded snapshot.
         //◆   Excludes:   Capture owns its single append. Composition takes no new clock observation.
@@ -506,7 +496,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         //◆ Meaning:
         //◆   From:       PID and birth time match the activation's host participant.
         //◆   Warrants:   Keep the established host identity and role.
-
         //◆ Meaning:
         //◆   From:       Any other observed owned member.
         //◆   Warrants:   Retain exact PID and birth time as custody evidence so lifecycle facts can establish its role
@@ -533,11 +522,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         //◆ Meaning:
         //◆   From:       Resolved policy.
         //◆   Warrants:   Use its frozen cadence.
-
         //◆ Meaning:
         //◆   From:       Known absence of configured coverage.
         //◆   Warrants:   Use the owned baseline because every run owes resource samples (REQ-016 O75).
-
         //◆ Meaning:
         //◆   From:       An unknown or incomplete resolution.
         //◆   Warrants:   No cadence and an unavailable series. The baseline supplies no unknown configured value
@@ -594,12 +581,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         //◆   Do:         On first stop, execution-cut lapse or retirement, count unserved due ticks once through the
         //◆               live window. Subtract the pending tick only if it is inside the newly charged range and still
         //◆               unsettled.
-
         //◇ Reason:
         //◇   Choice:     Keep the swept high-water mark and subtract the owned hole.
         //◇   Because:    An earlier owned tick may settle later while higher ticks are already charged. The sweep never
         //◇               sets the owned tick's flag.
-
         //◆ Invariant:    Read the clock before acquiring _custody.
         private void AccountClosure()
         {
@@ -662,7 +647,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         //◇   Choice:     Contain received observation and admission failures in the wake.
         //◇   Because:    An escaped callback failure can end the host. Record missing knowledge rather than letting
         //◇               evidence degradation interrupt execution (REQ-047).
-
         //◆ Scope:
         //◆   Owns:       This execution's owned process scope, derived from its accepted binding.
         //◆   Excludes:   Minting a process identity or scope.

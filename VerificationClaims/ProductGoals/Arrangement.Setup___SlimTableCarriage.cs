@@ -11,12 +11,10 @@ namespace Mega.Tests.ProductGoals
     //◇   Fact:       The trimmed member name binds case-insensitively. The table is carried as one argument and
     //◇               composed as an IList result. The binder constructs each declared branch, so an interface parameter
     //◇               cannot supply its own instance.
-
     //◇ Assumption:
     //◇   Source:     Pinned FitNesse 5.3.26 table-table reference.
     //◇   Fact:       The fixture-name row is consumed by make. The rows passed to DoTable start at the first authored
     //◇               row.
-
     //◆ Scope:
     //◆   Owns:       Authored and parsed table carriage through the pinned runner.
     //◆   Excludes:   General binder compatibility inferred from source metadata alone.

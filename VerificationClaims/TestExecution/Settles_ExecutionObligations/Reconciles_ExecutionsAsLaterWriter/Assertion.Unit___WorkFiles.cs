@@ -23,7 +23,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
     //◆   Owns:       Exercise actual no-replace output and namespace publication, retained-payload copying and eligible
     //◆               cleanup.
     //◆   Excludes:   Raw-prefix authentication and the full recovery course.
-
     //◇ Reason:
     //◇   Choice:     Use an isolated case-owned root and zero-bound cuts.
     //◇   Because:    No other case supplies files or timing, and the elapsed state is established at entry.
@@ -241,7 +240,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         //◆   Owns:       Check the finite no-long-path-opt-in profile by bracketing the composed path and requiring an
         //◆               overlong request to refuse before scratch or publication effects.
         //◆   Excludes:   Universal path length or a production deployment floor inferred from this shorter specimen ID.
-
         //◇ Reason:
         //◇   Choice:     Use a 180-character and 170-character root around the composed file limit of 259.
         //◇   Because:    This fixture adds 84 characters. Production's 64-character execution id consumes more of the
@@ -579,7 +577,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         //◆ Scope:        Check the configured destination's finite path profile and pre-effect refusal of an overlong
         //◆               staged file, with a healthy shorter control.
-
         //◇ Reason:
         //◇   Choice:     Bracket the composed file while keeping the staged directory within its separate limit.
         //◇   Because:    The fixture's shorter id and relative path add 52 characters. The production 64-character id

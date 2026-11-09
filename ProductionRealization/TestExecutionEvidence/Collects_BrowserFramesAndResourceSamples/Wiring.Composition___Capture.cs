@@ -29,7 +29,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
     {
         //◆ Invariant:    Capture composes each pool, series and rule owner once through its own factory. It uses
         //◆               received record, stream, observation, own-process and JPEG ports as given.
-
         //◆ Scope:
         //◆   Owns:       Composition of the four capture responsibilities.
         //◆   Excludes:   Behavior of received ports and authority to create stand-ins through foreign factories.

@@ -106,27 +106,23 @@ namespace Mega.Tests.ProductGoals
         //◆ Scope:
         //◆   Owns:       Shipping launch shape and observed worker life.
         //◆   Excludes:   The dispatcher's controlled-clock case owns a genuinely lapsed pass and fresh-cut progress.
-
         //◆ Scope:        Fresh shipping recovery of the one accepted job after exact worker loss, without duplicate
         //◆               durable results or authored replay.
-
         //◆ Precondition: Verify the killed member's image, worker mode, subject root, PID and birth through its
         //◆               termination handle, and bind the held file to this job's recorded input.
-
         //◆ Meaning:
         //◆   From:       The real oplock break and the pre-recovery rows with no progress or output.
         //◆   Warrants:   A native open was held on a promised source while no encoded outcome stood.
         //◆   Excludes:   Identity of the opener or the worker's native encode phase.
-
         //◇ Reason:
         //◇   Choice:     Calibrate complete process accounting with the live browser observation.
         //◇   Because:    A browser-absence claim requires every associated process to be established.
         //◇               Tool___RecoveryProcessAccounting rejects a missing member.
-
         //◆ Scope:
         //◆   Owns:       Exact payload at the origin and in the finalized copy, followed by a same-length damaged
         //◆               origin read.
         //◆   Excludes:   A damaged neighboring execution or a claim that the copy acknowledges origin release.
+
         [Fact]
         public void RecoverAcceptedEvidence_CompletesInAReplacementRuntimeAndRefusesACorruptSelectedSource_WhenTheNamedWorkerDiesBeforeAnyEncodedOutputStands()
         {

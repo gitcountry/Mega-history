@@ -257,7 +257,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
 
     //◆ Invariant:    Record the exact request cut and evaluate it against the supplied clock. This substitute answers
     //◆               Expired only when that cut actually lapses.
-
     //◇ Reason:
     //◇   Choice:     Invoke the before-read hook with the current execution identity.
     //◇   Because:    The case places expiry by scenario rather than by clock-read ordinal. The substitute still
