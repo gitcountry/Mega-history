@@ -1,4 +1,4 @@
-//◆ Composes real PageLifecycle/OutstandingOperations with scripted ports and held calls.
+//◆ Scope:        Compose real PageLifecycle and OutstandingOperations with scripted ports and held calls.
 //◆ Best-known arts: test scope isolation; bounded owned concurrency.
 //◇ Minimal sufficiency: One controlled clock supports Unit claims, never Box or Pair proof.
 using System;
@@ -17,7 +17,6 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    //◆ each case builds its own world: no state is shared between cases.
     internal sealed class PageLifecycleWorld : IDisposable
     {
         internal static readonly TimeSpan Budget = TimeSpan.FromSeconds(30);
@@ -38,8 +37,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             var table = new PageTable();
             var losses = new BoundaryLosses();
             Cleanup = new BrowserRetirement(Processes, Chrome, Operations, table, losses, Host, Clock);
-            //◆ The real pattern mechanism, not a substitute: it is this unit's own stateless local type with no
-            //◆  external technology behind it, so a case asking about pattern meaning asks the actual engine.
+            //◆ Scope:
+            //◆   Owns:       The real stateless local text-pattern mechanism.
+            //◆   Excludes:   A scripted pattern verdict.
             Patterns = new TextPatternMatch();
             Pages = new PageLifecycle(Host, Frames, Chrome, Patterns, Record, Operations, Cleanup, table, losses, Launch, Clock);
         }
@@ -95,8 +95,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return new PerformRequest(session, intent, target, null, expected, null, interval, Cut(bound), intent == CommandIntent.VerifyCollection ? new BrowserReadSelection(BrowserReadKind.TableRow, "Key", "row", ImmutableArray.Create("Column")) : intent == CommandIntent.WaitCondition ? new BrowserReadSelection(BrowserReadKind.Visibility, null, null, ImmutableArray<string>.Empty) : intent == CommandIntent.VerifyProperty ? new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty) : BrowserReadSelection.None);
         }
 
-        //◆ One pure read request as the engine issues it: no attempt, no expected value, no poll interval, and the
-        //◆ single-observation rule its own intent carries. The bound is the whole budget it still runs under.
         internal PerformRequest Getter(SessionRef session, string target, BrowserReadSelection selection,
             TimeSpan bound)
         {
@@ -104,9 +102,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ImmutableArray<string>.Empty, null, TimeSpan.Zero, Cut(bound), selection, true);
         }
 
-        //◆ One comparing property verification frozen single, as the converted check issues it or as the ambient
-        //◆ verification point freezes it: the same request the engine already issues, with the mode, the
-        //◆ comparison and polarity its frozen meaning decided, and no poll interval.
         internal PerformRequest SingleVerification(SessionRef session, string target,
             ImmutableArray<string> expected, TimeSpan bound, MatchRule match = MatchRule.OrdinalEquals,
             bool negated = false, BrowserReadSelection selection = null)
@@ -144,8 +139,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
     }
 
-    //◆ One arrangement list per xUnit case instance. This owns teardown only; no assertion reuse,
-    //◆  shared mutable world or fixture deletion can satisfy a retirement assertion.
+    //◆ Scope:
+    //◆   Owns:       Per-case teardown only.
+    //◆   Excludes:   Shared mutable worlds, assertions or fixture deletion as product retirement proof.
     internal sealed class PageLifecycleCaseResources : IDisposable
     {
         private readonly List<PageLifecycleWorld> _worlds = new List<PageLifecycleWorld>();
@@ -167,15 +163,14 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
     }
 
-    //◆ a held call: Enter signals entry and blocks until Release or, when allowed, its token's
-    //◆  cancellation; every wait is bounded by the real-time watchdog so a broken subject fails, never hangs.
+    //◆ Invariant:    Entry signals before waiting. Release or admitted token withdrawal ends the hold under a real
+    //◆               watchdog.
     internal sealed class Hold
     {
         private readonly ManualResetEventSlim _entered = new ManualResetEventSlim(false);
         private readonly ManualResetEventSlim _released = new ManualResetEventSlim(false);
         private int _enteredOn;
 
-        //◆ true when the call was let go by its token's cancellation rather than by Release.
         internal bool Enter(CancellationToken token, bool endOnCancellation)
         {
             Interlocked.Exchange(ref _enteredOn, Thread.CurrentThread.ManagedThreadId);
@@ -190,11 +185,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return false;
         }
 
-        //◆ waits at most the watchdog. On timeout the failure names the real elapsed wait and, when the
-        //◆  case supplies it, what the case saw at that moment (for a real-Chrome case: the frames and degradations
-        //◆  that reached ingress, the navigation's state and the provider's connection and page state), so a timeout
-        //◆  distinguishes a browser that sent nothing from a callback that dropped what it received. The description
-        //◆  never changes the wait and never throws out of the failure.
+        //◆ Invariant:    On watchdog expiry report elapsed time and the case’s optional observed state. Diagnostic
+        //◆               description cannot change the wait or replace its failure.
         internal void AwaitEntered(Func<string> seen = null)
         {
             var elapsed = Stopwatch.StartNew();
@@ -223,8 +215,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
     }
 
-    //◆ runs one subject call on its own thread; Result waits at most the watchdog and rethrows the call's
-    //◆  own exception, so a stalled subject fails its case.
+    //◆ Invariant:    Each background subject call owns a thread. Bounded Result rethrows its original exception.
     internal sealed class Background<T>
     {
         private readonly Thread _thread;

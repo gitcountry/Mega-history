@@ -1,4 +1,4 @@
-//◆ Own browser session creation, exact effect issuance, provider observations and physical retirement.
+//◆ Scope:        Own session creation, exact effect issuance, provider observations and physical retirement.
 //◆ Best-known arts: explicit resource lifetime; least-authority issuance; elapsed-first original cuts.
 //◇ Minimal sufficiency: no command classification, outcome policy, record writer grant or retained frame catalog.
 using System;
@@ -117,11 +117,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return _losses.Read(request.AfterSequence);
         }
 
-        //◆ The provider's own retained console and page-error observations, behind this box's binding and
-        //◆  cut guards only. Nothing is merged with the boundary-loss ledger and no cursor is shared with it: the
-        //◆  two orders are independent, so one reader's progress can never skip the other's unread observations.
-        //◆ The provider answers Read for its own retention even after retirement; this call never asks an
-        //◆  operation for the events and never attributes one to a command.
+        //◆ Invariant:    Guard the exact binding and cut before forwarding the provider’s retained session diagnostics.
+        //◆               The diagnostic cursor is independent of boundary loss.
         public SessionDiagnosticsReading ReadSessionDiagnostics(ReadSessionDiagnosticsRequest request, CancellationToken cancellation)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
@@ -133,8 +130,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return _chrome.ReadSessionDiagnostics(request.AfterSequence);
         }
 
-        //◆ A refusal of this reading, not a coverage claim: the events stay unestablished (default) rather
-        //◆  than empty, the cursor is returned unmoved, and nothing about collection or drops is asserted.
+        //◆ Meaning:
+        //◆   From:       Unread diagnostics
+        //◆   Warrants:   Unchanged cursor and unestablished events.
+        //◆   Excludes:   An empty or complete observation.
         private static SessionDiagnosticsReading Unread(SessionDiagnosticsReadingStatus status, long afterSequence)
         {
             return new SessionDiagnosticsReading(status, default(ImmutableArray<SessionDiagnosticEvent>), afterSequence,
@@ -154,10 +153,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             if (registered != OperationRegistrationStatus.Registered) return UnregisteredEffect(course, registered, request.Cut, cancellation);
             try
             {
-                //◆ A pattern the engine cannot compile is this request's own refusal, and it is decided HERE:
-                //◆  after the operation's cut was admitted, so a lapsed budget is never reported as a bad
-                //◆  pattern, and before any page is taken into use, so an invalid pattern reaches no browser.
-                //◆  A literal-only request asks the engine nothing at all.
+                //◆ Invariant:    Validate patterns after original-cut admission and before taking a page. Literal
+                //◆               requests never invoke the engine.
                 if (!PatternsValid(request)) return RefusedEffect(course, BrowserRefusal.Invalid);
                 IProviderPage page;
                 PageAdmission use = _pages.TryBeginUse(request.Session, out page);
@@ -190,7 +187,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return new BrowserInterveneAnswer(BrowserInterveneStatus.Failed, observed);
         }
 
-        //◆ Decide frame attachment only during establishment; never retroactively attach an unconfigured session.
+        //◆ Invariant:    Attach frames only at establishment; never retroactively attach an unconfigured session.
         private SessionAnswer Establish(EstablishSessionRequest request, IOutstandingOperation operation, Course course, CancellationToken cancellation)
         {
             MonotonicCut cut = request.Cut;
@@ -222,9 +219,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (!usable) return ConcludedSession(course, cut, cancellation);
                 course.Page = page;
                 FrameSubscriptionReading frames = _subscription.Read(request.Binding.ExecutionId);
-                //◆ ask only on an active configuration, with that configuration's own exact bounds. The ask's
-                //◆  outcome is the provider's own to disclose, as a degradation of its reserved but unconfirmed
-                //◆  start; this session's answer neither carries nor re-states it, and a session is not failed by it.
+                //◆ Invariant:    Use only the active configuration’s exact bounds. An unconfirmed reserved start is the
+                //◆               provider’s degradation, not a failed session or a second report.
                 if (frames != null && frames.Status == FrameSubscriptionStatus.Active && frames.Bounds != null)
                 {
                     if (!AdmitProviderUse(operation, course)) return ConcludedSession(course, cut, cancellation);
@@ -304,49 +300,29 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 ClockReading reading = _observation.ReadClock();
                 ProviderOperationStatus status = observed == null ? ProviderOperationStatus.CompletionUnknown : observed.Status;
                 bool satisfied = false;
-                //◆ True when this read asked the engine about a position and the engine established nothing
-                //◆  there. It is NOT a mismatch, so it must not be read as one; it is why this observation left
-                //◆  the comparison unfinished.
                 bool undecided = false;
-                //◆ True when THIS attempt established a count this operation may still conclude from, by
-                //◆  CountEstablished's rule and within this operation's own cut. Both halves below.
                 bool countObserved = false;
                 if (observed != null)
                 {
                     ImmutableArray<string> expected = ObservedComparison.Expected(request.ReadSelection, request.ExpectedValues);
-                    //◆ The rule and polarity this request's own frozen meaning decided reach the one comparison
-                    //◆  owner, which applies the polarity per observed cell. This box never negates a verdict.
-                    //◆ Pattern positions are decided here, because the engine is external work the comparison
-                    //◆  owner may not do: the owner supplies the one pairing, this box evaluates only the
-                    //◆  flagged positions that actually read text, and the owner then pairs the decisions.
+                    //◆ Invariant:    Protocol evaluates only flagged paired values that were actually read.
+                    //◆               ObservedComparison alone pairs and applies per-cell polarity.
                     ImmutableArray<TextPatternDecision> decisions = Decide(request, observed.Details, expected,
                         cut, cancellation, out undecided);
-                    //◆ The engine is real external work, so the closing reading of this poll is taken AFTER it
-                    //◆  rather than before: the recorded observation time and the elapsed-first cut decision
-                    //◆  below must both account for the time the evaluation actually took. A literal read asks
-                    //◆  the engine nothing, so its reading stays exactly the one it always was.
-                    //◆ A failed re-read leaves NO reading rather than the pre-engine one. Keeping that one would
-                    //◆  decide this operation's cut on a clock taken before real external work ran, so a budget
-                    //◆  that has in fact lapsed could read as remaining; an unreadable clock is already this
-                    //◆  box's own unknown, reached below with the observation it did make.
+                    //◇ Reason:
+                    //◇   Choice:     Read the closing clock again after pattern evaluation.
+                    //◇   Because:    External work can cross the cut. A failed reread leaves the observation time
+                    //◇               unestablished; it cannot reuse the earlier time.
                     if (!decisions.IsDefault) reading = _observation.ReadClock();
-                    //◆ The read's own typed selection goes with them, because one narrowing of a stated rule is
-                    //◆  a collection row's alone and the comparison owner has no other way to know which it is.
                     ImmutableArray<CommandDetail> details = ObservedComparison.Compare(observed.Details, expected,
                         request.ReadSelection, request.Match, request.Negated, request.ExpectedPatternFlags,
                         decisions);
-                    //◆ A pure read has no expectation to satisfy, so it qualifies on the observation's own shape
-                    //◆  instead; every comparing read keeps the one matcher rule.
                     satisfied = status == ProviderOperationStatus.Completed
                         && (request.Intent == CommandIntent.ObserveValue
                             ? ObservedComparison.Qualified(details, request.ReadSelection)
                             : ObservedComparison.Satisfied(details, expected));
-                    //◆ A count is usable only if this operation's own cut still permitted the reading that
-                    //◆  closes the attempt that read it. A number that first arrives AT expiry is kept as
-                    //◆  evidence in the details below, but it establishes neither polarity: the operation was
-                    //◆  already over, so "this many" and "not this many" are both claims about a page state
-                    //◆  nobody was still entitled to read. Elapsed only, so a withdrawal is decided where
-                    //◆  withdrawals are decided and cancellation keeps exactly its own answer.
+                    //◆ Invariant:    Keep a count first observed at expiry as evidence, but it satisfies neither
+                    //◆               polarity. Withdrawal keeps its independent standing.
                     countObserved = status == ProviderOperationStatus.Completed
                         && CountEstablished(details, request.ReadSelection)
                         && reading != null
@@ -355,23 +331,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     course.Details = details;
                     course.Collect(observed.Diagnostics, observed.Collection);
                 }
-                //◆ One observation decides, so a settled provider answer that did not qualify is this operation's
-                //◆  own negative rather than an unknown: a positively observed missing or unqualified target is a
-                //◆  fact, not uncertainty. An unsettled answer still leaves the conclusion unestablished.
-                //◆ A read whose own pattern evaluation established nothing is such an unsettled answer, however
-                //◆  settled the provider's part of it was: the page was read, but what the row asked about it was
-                //◆  never decided, under either polarity. So it is not this operation's negative, and a single
-                //◆  observation of it leaves the conclusion unestablished rather than failing the row.
-                //◆ A COUNTING read's negative rests on the same countObserved above, polarity-blind: with no
-                //◆  usable count this single observation is unknown, not "not this many", and not "this many".
+                //◆ Invariant:    A single settled negative needs a qualifying observation. An undecided pattern or
+                //◆               count with no usable reading is unestablished under either polarity.
                 bool settledNegative = request.SingleObservation && status == ProviderOperationStatus.Completed
                     && !satisfied && !undecided
                     && (!course.Counting || countObserved);
                 course.Settled(status == ProviderOperationStatus.Completed || status == ProviderOperationStatus.Failed, satisfied, status == ProviderOperationStatus.Failed || settledNegative);
-                //◆ Carried to the one conclusion so the cut's own expiry can tell "this did not match" from "what
-                //◆  the row asked was never decided"; it is the LAST read's, which is the read the answer is of.
+                //◆ Invariant:    Conclusion uses the last attempt. An undecided pattern or absent count replaces any
+                //◆               earlier usable observation.
                 course.Undecided = undecided;
-                //◆ The same, per attempt: an attempt that established no usable count replaces an earlier one's.
                 course.CountObserved = countObserved;
                 bool lost = status == ProviderOperationStatus.ConnectionLost || status == ProviderOperationStatus.PageClosed;
                 if (lost)
@@ -386,9 +354,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
                 course.AddPoll(satisfied, reading.Observed);
                 if (lost) return DecideEffectAt(course, cut, cancellation, reading);
-                //◆ A single-observation request returns on its first read whatever it found, so its Polls list
-                //◆  holds exactly one entry and an Unknown is never read again. The decision still uses this
-                //◆  read's own closing reading against the one supplied cut, elapsed first.
+                //◆ Invariant:    A single-observation request returns after its first read, including unknown.
                 if (request.SingleObservation || satisfied || status == ProviderOperationStatus.Failed || cut.Lapsed(_time.GetElapsedTime(cut.EntryTimestamp, reading.Timestamp))) return DecideEffectAt(course, cut, cancellation, reading);
                 operation.AwaitNextPoll(request.PollInterval);
             }
@@ -546,12 +512,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private EffectFacts DecideEffectAt(Course course, MonotonicCut cut, CancellationToken cancellation, ClockReading closing)
         {
             CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp, closing.Timestamp), cancellation.IsCancellationRequested);
-            //◆ A settled negative on a count requires CountObserved. FinalFailed without it means provider failure.
             if (course.Counting && course.FinalFailed && !course.CountObserved)
                 return Effect(course, EffectStatus.Concluded, closing.Observed,
                     ObjectiveResultKind.Unobservable, budgetExpired: end == CutEnd.Expired);
-            //◆ Expiry leaves an undecided pattern or a count without a usable last reading unestablished.
-            //◆ A between-poll expiry retains the last usable count and the ordinary wait or verification result.
+            //◆ Invariant:    At expiry, an undecided pattern or unusable last count remains unestablished. Expiry
+            //◆               between polls preserves the last usable count.
             if (end == CutEnd.Expired)
                 return course.Undecided || course.Counting && !course.CountObserved
                     ? Effect(course, EffectStatus.CompletionUnknown, closing.Observed, budgetExpired: true)
@@ -631,9 +596,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return new SessionEndAnswer(status, null, answer.Started, answer.DeliveryObserved, answer.CompletionObserved, answer.Observed, answer.Refusal, answer.IssueAnswer, answer.Issued, answer.EndedByLoss, answer.Diagnostics, answer.DiagnosticsCollection, answer.BudgetExpired);
         }
 
-        //◆ An answer with no objective conclusion. It still states whether the cut decided expiry, because that
-        //◆  is a fact about the budget rather than about the objective, and the caller's own execution-deadline
-        //◆  rule reads it: an unconcluded expiry that dropped it would be read as an ordinary unknown instead.
+        //◆ Meaning:
+        //◆   From:       Unconcluded effect
+        //◆   Warrants:   Preserve budget-expired fact for the caller’s deadline rule.
+        //◆   Excludes:   An objective conclusion.
         private EffectFacts Effect(Course course, EffectStatus status, ObservationTime ended, bool budgetExpired = false)
         {
             FinishDiagnostics(course);
@@ -650,7 +616,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         {
             return intent == CommandIntent.Navigate || intent == CommandIntent.ConfigureViewport || intent == CommandIntent.ActivateTarget || intent == CommandIntent.EnterText || intent == CommandIntent.SelectOption || intent == CommandIntent.ReplaceText;
         }
-        //◆ Spans cover the operation's pre-first-call and inter-poll time; idle HTTP keeps its own marked context.
+        //◆ Invariant:    HTTP spans include pre-first-call and inter-poll time. Idle facts retain their own window.
         private static void FinishDiagnostics(Course course)
         {
             if (course.Page == null || course.DiagnosticsFinished) return;
@@ -661,23 +627,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private static bool Valid(PerformRequest request)
         {
             if (request == null || request.Session == null || string.IsNullOrEmpty(request.Session.SessionId) || request.ExpectedValues.IsDefault || !ValidRead(request)) return false;
-            //◆ A rule this box's one comparison does not declare is refused on EVERY intent, before any
-            //◆  provider use: a typed request can carry an undeclared code even though the authored row
-            //◆  vocabulary and the wire each bound it, and no operation may run under a comparison that does
-            //◆  not exist.
+            //◆ Invariant:    An undeclared rule is refused on every intent, even if a typed request bypassed vocabulary
+            //◆               and wire validation.
             if (!ObservedComparison.Declared(request.Match)) return false;
-            //◆ A comparison rule other than the ordinary one, and the negated polarity, belong to a property
-            //◆  verification alone. Every other operation supplies their defaults, and one carrying either is
-            //◆  refused here with nothing dispatched rather than performed with the input ignored.
-            //◆ The one exception is a selector count's own comparison: a count wait states "not this many" as
-            //◆  its whole condition, so the negated polarity is admitted for a counting verification or wait --
-            //◆  and for nothing else, a counting pure read included, which compares nothing at all.
+            //◆ Invariant:    Nondefault rules and polarity are property-verification only, except exact negated count
+            //◆               comparisons on verification and waits. Pure reads compare nothing.
             bool countingComparison = Counting(request.ReadSelection)
                 && (request.Intent == CommandIntent.VerifyProperty
                     || request.Intent == CommandIntent.WaitCondition);
-            //◆ One further rule reaches another intent: a collection verification may state partial literal
-            //◆  matching for its row, which is the only Contains this box admits outside a property
-            //◆  verification. Its polarity is NOT widened -- a negated collection row is still refused.
+            //◆ Invariant:    A collection verification may use partial literal Contains, with ordinary polarity.
             bool partialCollection = request.Intent == CommandIntent.VerifyCollection
                 && request.ReadSelection != null
                 && request.ReadSelection.Kind == BrowserReadKind.TableRow
@@ -685,14 +643,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             if (request.Intent != CommandIntent.VerifyProperty && !partialCollection
                 && (request.Match != MatchRule.OrdinalEquals
                     || request.Negated && !countingComparison)) return false;
-            //◆ A count is compared by exact equality alone, under either polarity: the three searching rules are
-            //◆  about text and mean nothing over a number, so one carrying them is refused rather than performed
-            //◆  with a comparison that would answer by accident.
             if (Counting(request.ReadSelection) && request.Match != MatchRule.OrdinalEquals) return false;
-            //◆ A pattern occupies the match slot itself, so the row's own base rule must be the ordinary one --
-            //◆  except for a partial collection row, whose unflagged cells still need their literal Contains.
-            //◆  A pattern is refused on anything that is not actual text: a count, a fixed boolean probe, a
-            //◆  visibility answer, and every effect, which has no expected value to read at all.
+            //◆ Invariant:    A pattern replaces the base matcher only for text. Use the default rule except unflagged
+            //◆               cells in a partial collection, which retain Contains.
             if (Patterned(request))
             {
                 if (!partialCollection && request.Match != MatchRule.OrdinalEquals) return false;
@@ -703,14 +656,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     && request.Intent != CommandIntent.VerifyCollection
                     && request.Intent != CommandIntent.WaitCondition) return false;
             }
-            //◆ A text probe answers one fixed boolean, so no rule and no polarity attach to it either: its own
-            //◆  verdict is that the predicate held, and a negated one would read an unobserved page as a pass.
             if (Probe(request.ReadSelection)
                 && (request.Match != MatchRule.OrdinalEquals || request.Negated)) return false;
             if (StateChanging(request.Intent)) return Valid(request.Attempt);
             bool readOnly = request.Intent == CommandIntent.VerifyProperty || request.Intent == CommandIntent.VerifyCollection || request.Intent == CommandIntent.WaitCondition || request.Intent == CommandIntent.ObserveValue;
-            //◆ A single observation never waits between reads, so it carries no interval and one is refused;
-            //◆  every polling read still requires a positive one. Neither admits an interval the other would use.
             if (!readOnly || request.Attempt != null) return false;
             return request.SingleObservation ? request.PollInterval == TimeSpan.Zero : request.PollInterval > TimeSpan.Zero;
         }
@@ -733,12 +682,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             else
             {
                 if (read.KeyColumn != null || read.RowKey != null || read.Columns.Length != 0) return false;
-                //◆ A property verification compares one observed value with one authored value, over the same
-                //◆  closed selection set a pure read observes: the raw text, the native control value, one named
-                //◆  DOM attribute or the immediate element-children count.
-                //◆ A text probe verifies the same way but supplies no authored value at all: its expected result
-                //◆  is the fixed true this box's own comparison owner states, so a supplied value is refused
-                //◆  rather than ignored, exactly as a visibility wait's is.
+                //◆ Invariant:    A text probe has the owner’s fixed true expectation. A supplied expected value is
+                //◆               refused.
                 if (request.Intent == CommandIntent.VerifyProperty && Probe(read))
                 {
                     if (request.ExpectedValues.Length != 0) return false;
@@ -750,9 +695,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         && read.Kind != BrowserReadKind.SelectorMatchCount
                         || request.ExpectedValues.Length != 1) return false;
                 }
-                //◆ A selector count is also a wait's own condition, with one authored count: that is how "this
-                //◆  many", and under the negated polarity "not this many", is waited for. Every other wait shape
-                //◆  is exactly as it was.
                 else if (request.Intent == CommandIntent.WaitCondition)
                 {
                     if (!(read.Kind == BrowserReadKind.Visibility && request.ExpectedValues.Length == 0
@@ -760,8 +702,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         || read.Kind == BrowserReadKind.SelectorMatchCount
                             && request.ExpectedValues.Length == 1)) return false;
                 }
-                //◆ A pure read asks for one value and compares nothing, so it supplies no expected value at all
-                //◆  and a supplied one is refused rather than ignored.
                 else if (request.Intent == CommandIntent.ObserveValue)
                 {
                     if (read.Kind != BrowserReadKind.TextContent && read.Kind != BrowserReadKind.ControlValue
@@ -771,29 +711,20 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
                 else if (read.Kind != BrowserReadKind.None || request.Intent == CommandIntent.VerifyCollection) return false;
             }
-            //◆ The attribute name belongs to the Attribute kind alone: that kind refuses an absent one and every
-            //◆  other kind refuses a supplied one, so a misplaced name is never carried as an unread field.
             if (read.Kind == BrowserReadKind.Attribute
                 ? string.IsNullOrEmpty(read.AttributeName) : read.AttributeName != null) return false;
-            //◆ Both probe sides belong to the two probe kinds alone, and each must carry text the predicate can
-            //◆  actually ask for: a side that is empty or only XML whitespace normalizes away to nothing and
-            //◆  would make the predicate hold of any empty node, so it is refused here rather than polled to a
-            //◆  settled negative. A non-breaking space is NOT XML whitespace and is a real one-character side.
+            //◆ Invariant:    Both sides belong only to text probes. Reject empty or XML-whitespace-only sides before
+            //◆               evaluation; U+00A0 remains real text.
             if (Probe(read)
                 ? Blank(read.ProbeValue) || Blank(read.ProbeText)
                 : read.ProbeValue != null || read.ProbeText != null) return false;
-            //◆ A count is compared against authored text by exact equality, so the authored side must be the one
-            //◆  spelling this box's own provider answers in: invariant decimal digits, no sign, no separator, no
-            //◆  leading zero, and within Int32. Anything else is refused here with nothing dispatched, because a
-            //◆  value the provider could never answer would otherwise poll to a settled negative and read as a
-            //◆  real count mismatch.
+            //◆ Invariant:    Authored and observed counts use one canonical nonnegative ASCII Int32 spelling. Refuse
+            //◆               malformed input before dispatch.
             if (read.Kind == BrowserReadKind.SelectorMatchCount)
                 for (int at = 0; at < request.ExpectedValues.Length; at++)
                     if (!CanonicalCount(request.ExpectedValues[at])) return false;
-            //◆ A pattern vector is aligned to the expected values by position, so it must have exactly as many
-            //◆  entries, and a present one must mark at least one: a vector of all literals changes nothing and
-            //◆  is a shape this box refuses rather than reads as absent. A flagged value must be real text the
-            //◆  engine can be asked about, so a null or empty one is refused before the engine is reached.
+            //◆ Invariant:    A present pattern vector aligns one-to-one with expected values and flags at least one
+            //◆               nonempty textual value.
             if (!request.ExpectedPatternFlags.IsDefault)
             {
                 if (request.ExpectedPatternFlags.Length != request.ExpectedValues.Length) return false;
@@ -812,32 +743,23 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return true;
         }
 
-        //◆ Whether this selection counts the target's own matches rather than reading one element.
         private static bool Counting(BrowserReadSelection read)
         {
             return read != null && read.Kind == BrowserReadKind.SelectorMatchCount;
         }
 
-        //◆ Whether a counting read's own observation actually carries the count. It is the comparison owner's
-        //◆  existing read qualification -- exactly one detail holding exactly one genuinely Observed cell with
-        //◆  text -- and then this box's own existing canonical spelling applied to that cell's observed value.
-        //◆  No second parser and no new carrier: the two rules already in use decide it between them.
-        //◆ So a completed call that answered no cell, more than one cell, a cell this read did not ask for, an
-        //◆  Absent or Unavailable cell, or text that is not a count, each establish NO count. The qualification
-        //◆  is what makes the one cell below reachable by position rather than by search.
-        //◇ Only ever asked of a counting selection; any other read answers false and is left entirely alone.
+        //◆ Meaning:
+        //◆   From:       CountEstablished
+        //◆   Warrants:   One genuinely observed text cell in exactly one detail, with the canonical count spelling.
+        //◆   Excludes:   Missing, absent, unread or extra cells as zero.
         private static bool CountEstablished(ImmutableArray<CommandDetail> details, BrowserReadSelection read)
         {
             if (!Counting(read) || !ObservedComparison.Qualified(details, read)) return false;
             return CanonicalCount(details[0].Cells[0].ProtectedObserved);
         }
 
-        //◆ The one canonical spelling of a count: "0", or a nonzero leading digit then digits, all ASCII, with
-        //◆  no sign, space or separator, and representable as a nonnegative Int32. Parsed by this rule rather
-        //◆  than by a culture-sensitive conversion, so the admitted set is the same on every host.
-        //◆ The same rule answers both sides, deliberately: it says which authored value is a count to ask for,
-        //◆  and which observed value is a count that was answered. One spelling, so neither side can be a count
-        //◆  the other would not recognise.
+        //◆ Invariant:    Canonical spelling is zero or nonzero leading ASCII digit followed by digits, without sign,
+        //◆               space, separator or Int32 overflow.
         private static bool CanonicalCount(string count)
         {
             if (string.IsNullOrEmpty(count)) return false;
@@ -854,10 +776,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return true;
         }
 
-        //◆ Whether every pattern this request carries compiles. Only flagged positions are asked, so a
-        //◆  literal-only request makes no engine call at all, and the cut is read elapsed-first before and
-        //◆  after the batch: a budget that ended during validation leaves the patterns unjudged rather than
-        //◆  calling a bad one good or a good one bad.
+        //◆ Invariant:    Compile only flagged patterns and check original elapsed cut before and after the batch. An
+        //◆               ended budget leaves validation undecided.
         private bool PatternsValid(PerformRequest request)
         {
             ImmutableArray<bool> flags = request.ExpectedPatternFlags;
@@ -872,19 +792,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return true;
         }
 
-        //◆ This observation's own decision for each pattern position: the comparison owner's one pairing says
-        //◆  which observed text belongs to each expected value, and only a flagged position that actually read
-        //◆  text is evaluated. Every other position stays Undecided, which that owner reads as no match under
-        //◆  either polarity rather than as a mismatch.
-        //◆ The whole batch shares this operation's one cut: the remaining budget is recomputed for each call so
-        //◆  a slow pattern cannot outlive the operation, and the cut and the caller's withdrawal are read
-        //◆  elapsed-first before and after each evaluation. Once ended, the rest stays Undecided.
-        //◆ undecided answers whether any position this read actually ASKED about came back unestablished. A
-        //◆  flagged position whose cell read no text was never asked, so it is not that: it stays the unread
-        //◆  cell it already was, under the same law a literal unread cell has.
-        //◇ Every slot is Undecided until an evaluation writes it, which is also the enum's own zero value. That
-        //◇ matters at the break below: positions after it were never evaluated, and some of them DID read text,
-        //◇ so a default that asserted a match would have made them false match evidence.
+        //◆ Invariant:    Use the one pairing and evaluate only flagged positions with text. Each call spends remaining
+        //◆               original budget, checked elapsed-first around evaluation. Unasked or late results remain
+        //◆               Undecided and cannot satisfy either polarity.
+        //◆ Meaning:
+        //◆   From:       anyUnestablished
+        //◆   Warrants:   A requested pattern decision could not be established.
+        //◆   Excludes:   A flagged unread cell as an evaluated pattern; it keeps the ordinary unread law.
         private ImmutableArray<TextPatternDecision> Decide(PerformRequest request,
             ImmutableArray<CommandDetail> observed, ImmutableArray<string> expected, MonotonicCut cut,
             CancellationToken cancellation, out bool undecided)
@@ -903,9 +817,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (at >= flags.Length || !flags[at] || paired[at] == null) continue;
                 if (Ended(cut, cancellation.IsCancellationRequested))
                 {
-                    //◆ The budget ended before this position was asked, and every position after it is in the
-                    //◆  same state: each read text and none of them was evaluated, so this observation did not
-                    //◆  establish what the row asked.
                     anyUnestablished = true;
                     break;
                 }
@@ -913,8 +824,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp)));
                 if (Ended(cut, cancellation.IsCancellationRequested))
                 {
-                    //◆ An answer that arrived only after the budget ended is not this operation's own, so it is
-                    //◆  withdrawn rather than kept, and the rest stays unevaluated.
                     anyUnestablished = true;
                     break;
                 }
@@ -925,13 +834,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return ImmutableArray.Create(decisions);
         }
 
-        //◆ Whether this operation's own cut has ended, elapsed first, or the caller withdrew.
         private bool Ended(MonotonicCut cut, bool withdrawn)
         {
             return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), withdrawn) != CutEnd.None;
         }
 
-        //◆ Whether this request states any pattern at all.
         private static bool Patterned(PerformRequest request)
         {
             ImmutableArray<bool> flags = request.ExpectedPatternFlags;
@@ -940,16 +847,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return false;
         }
 
-        //◆ Whether this selection asks the fixed text predicate rather than selecting a value.
         private static bool Probe(BrowserReadSelection read)
         {
             return read != null && (read.Kind == BrowserReadKind.TextProbeFull
                 || read.Kind == BrowserReadKind.TextProbePartial);
         }
 
-        //◆ Nothing for the predicate to ask for: absent, empty, or only the four characters XML whitespace
-        //◆  normalization itself collapses. Char.IsWhiteSpace is deliberately not used, because it would also
-        //◆  swallow U+00A0 and every other Unicode space the predicate must keep as real text.
+        //◇ Reason:
+        //◇   Choice:     Check XML whitespace explicitly.
+        //◇   Because:    Char.IsWhiteSpace would discard real predicate input such as U+00A0.
         private static bool Blank(string probe)
         {
             if (probe == null) return true;
@@ -1001,16 +907,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             internal bool NotStarted { get; set; }
             internal bool IssuanceUnknown { get; set; }
             internal bool ReadingFailed { get; set; }
-            //◆ The last observation asked the engine about a position and the engine established nothing there.
-            //◆  Assigned per observation rather than accumulated, because the conclusion is the LAST read's: a
-            //◆  poll that was undecided and a later one that decided leave a decided operation.
             internal bool Undecided { get; set; }
-            //◆ This request reads a selector count, decided once from its own selection. It is what scopes the
-            //◆  count decisions to that read kind; no other read, action or session path sets them.
             internal bool Counting { get; }
-            //◆ The LAST attempted read established a count this operation may conclude from. False until an
-            //◆  attempt does, so an expiry before registration or before the first read has it false with
-            //◆  nothing to undo; assigned per attempt, never accumulated. Observe states the rule.
             internal bool CountObserved { get; set; }
             internal IssueStatus? IssueAnswer { get; set; }
             internal EffectIssuance Issued { get; set; }

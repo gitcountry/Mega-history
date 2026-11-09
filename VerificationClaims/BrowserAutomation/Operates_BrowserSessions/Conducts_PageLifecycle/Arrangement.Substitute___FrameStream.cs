@@ -1,4 +1,4 @@
-//◆ Scripts subscription configuration and records each pre-subscription reading.
+//◆ Scope:        Scripts subscription configuration and records each pre-subscription reading.
 //◆ Best-known arts: recording test double; temporal interaction testing.
 //◇ Minimal sufficiency: A subscription script avoids frame delivery and image work.
 using System.Collections.Generic;
