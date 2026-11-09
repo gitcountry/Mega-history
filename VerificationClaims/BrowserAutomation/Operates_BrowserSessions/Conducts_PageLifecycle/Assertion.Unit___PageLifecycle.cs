@@ -2310,7 +2310,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //◇   Because:    That stage is the one call this caller makes before the stop, so it is the only place a stuck
         //◇               own close can consume the cut; the released later pass shows the retirement still settles.
         [Fact]
-        public void PageLifecycle_RequestsProcessRetirementUnderTheLiveCut_WhenTheProviderRetireWaitsItsWholeCut()
+        public void PageLifecycle_StillRequestsOwnedProcessRetirement_WhenTheJoinedStageExhaustsTheCallerCut()
         {
             var world = World();
             int caller = Thread.CurrentThread.ManagedThreadId;
