@@ -31,6 +31,18 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         private const string Quiet = "inv-pair-live-quiet";
         private const string ClockOutage = "inv-pair-live-clockoutage";
         private const string AfterOutage = "inv-pair-live-afteroutage";
+        private const string RowDeadline = "inv-pair-live-rowdeadline";
+        private const string AfterDeadline = "inv-pair-live-afterdeadline";
+        //◇ Assumption:
+        //◇   Source:     ExecutionLifecycle's own accepted override range.
+        //◇   Fact:       20 seconds is the shortest execution duration the runtime accepts, so it is the least real
+        //◇               elapsed time a case can wait for an actual deadline lapse.
+        private const string ShortestDurationOverride = "20";
+        //◇ Reason:
+        //◇   Choice:     Give the authored row and every bounded wait far more budget than that duration.
+        //◇   Because:    The row's own exchange must still be waiting when the lapse arrives, and the shared 20s
+        //◇               pairing budget could not promise that.
+        private static readonly TimeSpan DeadlineAllowance = TimeSpan.FromMinutes(2);
 
         private static ScriptActivateRequest Activation(string invocation, string durationOverride)
         {
@@ -586,9 +598,155 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             DisposeHosts(hosts, primary);
         }
 
-        private static ScriptRowRequest Row(ImmutableArray<string> cells)
+        //◆ Scope:
+        //◆   Owns:       One real authenticated pipe, fixture, lifecycle and Record course where the runtime's own
+        //◆               execution deadline answers the exact authored row frame still waiting on it, while that
+        //◆               row's record command admission is held inside the live lifecycle. The released ordinary
+        //◆               answer loses without replay, the durable handoff establishes no delivery, and a later
+        //◆               fixture and lifecycle run healthily.
+        //◆   Excludes:   A launched shipping host or any Product claim, a browser effect, and the typed valid or
+        //◆               malformed timeout decode, which the fixture's own Unit owns.
+        //◇ Reason:
+        //◇   Choice:     One real clock, TimeProvider.System, in every participant.
+        //◇   Because:    The stimulus is the lifecycle's own elapsed-first lapse against the cut it retained, so no
+        //◇               participant may answer from a second time domain.
+        //◇ Reason:
+        //◇   Choice:     Hold the row at its record command admission rather than at the ending lifecycle write.
+        //◇   Because:    The existing ending hold starts the ending first and asks the deadline to stop, so it could
+        //◇               never present a waiting authored frame for a lapse to answer.
+        //◇ Reason:
+        //◇   Choice:     Author a timeout-reset row.
+        //◇   Because:    This arrangement establishes no browser session and refuses any line effect, so only a
+        //◇               runtime-local setting row reaches its record admission at all.
+        [Fact]
+        public void Execute_WhoseWaitingFrameTheRealDeadlineAnswers_IsTypedExpiredWithoutReplay_AndRecordsNoEstablishedDelivery()
         {
-            return new ScriptRowRequest(4, cells, "group-pair-live", "page-pair-live", Budget);
+            var hosts = new List<LivePairHost>();
+            Exception primary = null;
+            int held = 0;
+            using (var entered = new ManualResetEventSlim())
+            using (var forward = new ManualResetEventSlim())
+            {
+                try
+                {
+                    ChannelPairings.With(pairings =>
+                    {
+                        var deadlineHost = new LivePairHost("rowdeadline", ChannelPairing.SelfIdentity(),
+                            TimeProvider.System,
+                            beforeCommandAdmission: admission =>
+                            {
+                                if (Interlocked.Exchange(ref held, 1) != 0) return;
+                                entered.Set();
+                                if (!forward.Wait(DeadlineAllowance))
+                                    throw new TimeoutException("the held row admission was never released");
+                            });
+                        hosts.Add(deadlineHost);
+                        ChannelPairing pairing = pairings.Create(FitSharpToRuntimeBox.CreateRunnerScope(),
+                            deadlineHost.Served);
+                        Assert.Equal(StartRuntimeStatus.Started, pairing.Start().Status);
+                        AssertTheRuntimeActivated(pairing.Fixture.Activate(
+                            Activation(RowDeadline, ShortestDurationOverride), CancellationToken.None),
+                            deadlineHost, RowDeadline);
+
+                        Task<ScriptRowAnswer> row = Task.Run(() => pairing.Fixture.Execute(
+                            Row(ImmutableArray.Create("ResetOperationTimeout", ""), DeadlineAllowance),
+                            CancellationToken.None));
+                        try
+                        {
+                            Assert.True(entered.Wait(DeadlineAllowance), RowDeadline
+                                + " never reached its record command admission: " + Course(deadlineHost));
+                            Assert.True(row.Wait(DeadlineAllowance), RowDeadline
+                                + " was never answered while its own admission stayed held");
+                        }
+                        finally
+                        {
+                            forward.Set();
+                            if (!row.Wait(DeadlineAllowance))
+                                throw new TimeoutException("the authored row activity did not join");
+                        }
+
+                        //◆ Meaning:
+                        //◆   From:       The fixture's own answer to the frame it was still waiting on.
+                        //◆   Warrants:   The runtime's lapsed deadline won that exact dispatch's first answer, in the
+                        //◆               deadline's own words, and stopped the script without a second failure.
+                        //◆   Excludes:   Any claim that the runner process received it.
+                        Assert.Equal(ScriptRowStatus.Expired, row.Result.Status);
+                        Assert.False(row.Result.ContinueScript);
+                        Assert.Equal("Expired: the execution deadline answered this line", row.Result.Message);
+
+                        //◆ Meaning:
+                        //◆   From:       The one authored line that reached run control.
+                        //◆   Warrants:   The answered frame belonged to this invocation, whose identity is not the
+                        //◆               frame ID the fixture generated, and no row was sent again.
+                        ExecuteRequest dispatched = Assert.Single(deadlineHost.Served.Executes);
+                        Assert.Equal(RowDeadline, Assert.Single(deadlineHost.Served.Activations).InvocationId);
+                        Assert.NotEqual(RowDeadline, dispatched.RequestId);
+
+                        //◇ Reason:
+                        //◇   Choice:     Ask real run control to release, retrying while it answers Owed.
+                        //◇   Because:    The released row still holds this execution's one attempt slot, and run
+                        //◇               control answers Owed without effect until that returns. A second channel
+                        //◇               frame would instead meet the request slot the answered row still occupies.
+                        ExecutionBinding binding = deadlineHost.Binding(RowDeadline);
+                        ReleaseAnswer released = null;
+                        Assert.True(SpinWait.SpinUntil(() =>
+                        {
+                            released = deadlineHost.Served.AwaitRelease(new AwaitReleaseRequest(binding, null,
+                                deadlineHost.Cut()), CancellationToken.None);
+                            return released.Status == ReleaseStatus.Released;
+                        }, DeadlineAllowance), RowDeadline + " did not release after its deadline: last="
+                            + released?.Status + " blockers=" + (released == null ? "none"
+                                : string.Join(",", released.Blockers)) + " " + Course(deadlineHost));
+
+                        //◆ Meaning:
+                        //◆   From:       One recorded deadline cause and one handoff for this execution.
+                        //◆   Warrants:   The lapse was answered and recorded once. No second ending pass asked the
+                        //◆               stop port again or bound a second handoff.
+                        ImmutableArray<RecordedCommand> commands =
+                            deadlineHost.ReadCommandFacts(RowDeadline, requireComplete: true);
+                        Assert.Single(commands.Where(fact => fact.Lifecycle != null
+                            && fact.Lifecycle.Kind == LifecycleFactKind.Deadline));
+                        Assert.Single(deadlineHost.Served.Executes);
+
+                        //◆ Meaning:
+                        //◆   From:       The durable handoff of an execution whose live channel admitted the notice.
+                        //◆   Warrants:   An admitted answer establishes no delivery, so the record keeps None.
+                        //◆   Excludes:   Delivered from a real admitted notice, and Undeliverable from a channel that
+                        //◆               never went away.
+                        HandoffFact handoff =
+                            Assert.Single(commands.Where(fact => fact.Kind == CommandFactKind.Handoff)).Handoff;
+                        Assert.Equal(TerminalDeliveryStanding.None, handoff.Delivery);
+
+                        //◇ Reason:
+                        //◇   Choice:     Run the later fixture and lifecycle on a fresh runner scope.
+                        //◇   Because:    This execution released through run control, so the fixture's own next-test
+                        //◇               gate was never opened and cannot carry this claim.
+                        LivePairHost healthy = Host(hosts, "afterrowdeadline");
+                        ChannelPairing next = pairings.Create(FitSharpToRuntimeBox.CreateRunnerScope(),
+                            healthy.Served);
+                        Assert.Equal(StartRuntimeStatus.Started, next.Start().Status);
+                        AssertTheRuntimeActivated(next.Fixture.Activate(Activation(AfterDeadline, null),
+                            CancellationToken.None), healthy, AfterDeadline);
+                        ScriptEndAnswer after = next.Fixture.EndExecution(new ScriptEndRequest(Budget),
+                            CancellationToken.None);
+                        Assert.True(after.Status == ScriptEndStatus.Released, AfterDeadline
+                            + " was not released: end=" + after.Status + " message=" + after.Message + " "
+                            + Course(healthy));
+                        Assert.True(after.OutcomeKnown && after.Outcome == TerminalOutcome.Succeeded,
+                            AfterDeadline + " did not end Succeeded: outcome=" + after.Outcome + " "
+                                + Course(healthy));
+                        Assert.False(healthy.Served.Ends.Single().SupportedCompletionFailed,
+                            AfterDeadline + " inherited a completion failure from the lapsed execution");
+                    });
+                }
+                catch (Exception error) { primary = error; }
+                DisposeHosts(hosts, primary);
+            }
+        }
+
+        private static ScriptRowRequest Row(ImmutableArray<string> cells, TimeSpan? budget = null)
+        {
+            return new ScriptRowRequest(4, cells, "group-pair-live", "page-pair-live", budget ?? Budget);
         }
 
         //◆ Scope:
