@@ -260,15 +260,28 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         }
 
         //◆ Invariant:    This operation owns the order of its own two steps, so no caller can start the teardown
-        //◆               before the join. The detach attempt is owed even when the join throws, and the join's own
-        //◆               fault stays the caller's first fault.
+        //◆               before the join. The detach attempt is owed even when the join throws, it is attempted once
+        //◆               either way, and the join's own fault stays the caller's first fault.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Order the join and the teardown start inside one operation rather than offering them apart.
         //◇   Because:    Caller-held order between these two is the exact defect this seam replaces.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Keep the detach out of a finally and drop its own refusal on the failing path.
+        //◇   Because:    The detach reads this provider's injected clock, so it can refuse synchronously, and a
+        //◇               finally body or a rethrow after it would replace the join fault that caused the failure.
+        //◇               Teardown keeps the first failure for the same reason.
         public ProviderCloseOutcome JoinOwnPagesThenDetach(MonotonicCut cut, CancellationToken cancellation)
         {
-            try { return CloseOwnPages(cut, cancellation); }
-            finally { DisconnectOwned(); }
+            ProviderCloseOutcome joined;
+            try { joined = CloseOwnPages(cut, cancellation); }
+            catch (Exception)
+            {
+                try { DisconnectOwned(); }
+                catch (Exception) { }
+                throw;
+            }
+            DisconnectOwned();
+            return joined;
         }
 
         public ProviderDisconnect ReadDisconnect()
