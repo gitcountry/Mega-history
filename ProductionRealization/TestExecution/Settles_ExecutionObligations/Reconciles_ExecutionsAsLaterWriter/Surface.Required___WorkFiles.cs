@@ -14,8 +14,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
     {
         //◆ Duty:
         //◆   Actor:      WorkFiles.
-        //◆   Do:         Name the same absolute scratch path for the same binding, job and attempt and create only its
-        //◆               parent. The encoder owns creating and writing the file.
+        //◆   Do:         Name the same absolute scratch for the binding, job and attempt beneath the root accepted
+        //◆               by PublishNoReplace, enabling a same-volume rename. Create only its parent. The encoder
+        //◆               owns creating and writing the file.
         //◆ Meaning:
         //◆   From:       A null scratch result.
         //◆   Warrants:   No locator was established.
