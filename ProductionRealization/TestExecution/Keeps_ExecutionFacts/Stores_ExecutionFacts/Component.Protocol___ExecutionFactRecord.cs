@@ -116,12 +116,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             {
                 FactWriteAnswer ready = Ready(cut, cancellation);
                 if (ready != null) return new CommandWriteAnswer(ready, null, _state.Terminal);
-                //◆ Invariant:    Enforce the stated-format rule for an authored write here, where the body built
-                //◆               below is the current command layout that a retained stream's own reader cannot
-                //◆               decode. Open purpose is not the test: a repaired recovery course lawfully resumes
-                //◆               authored work on a current stream.
-                if (_commandsFormat != RecordFactPayloads.WriteFormat)
-                    return Rejected(FactWriteStatus.Refused, RecordFault.Invalid);
                 var fact = new CommandFact(command, CommandStage.Admitted, null, null, UncertaintyKind.None, null,
                     ContinuationKind.Continue, 0, command.Revision);
                 FactWriteAnswer write = WriteRow(CommandFactKind.Admission, command.Reference.AdmissionId,
