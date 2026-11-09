@@ -494,9 +494,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆   Warrants:   Its tenure may be ended now: it owes no read cursor's close and holds no closure
         //◆               observation, artifact or completion this record has not acknowledged.
         //◆   Excludes:   Any permission to reclaim, seal, publish or decide media, and any statement about
-        //◆               what the encoder has produced. closeOwed and attemptHeld are the opposite facts of
-        //◆               this same entry: an earlier boundary close this custody never observed as
-        //◆               both-closed, and a media attempt key still here.
+        //◆               what the encoder has produced. The two out facts are read out beside it.
         //◇ Reason:
         //◇   Choice:     Judge the unacknowledged slots, and never the attempt key or its scratch.
         //◇   Because:    Each unacknowledged slot carries an observation read once, so a newer instant under
@@ -532,8 +530,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆   Do:         Clear the entry on an observed both-closed answer with no attempt held, or keep that
         //◆               attempt and give the entry the supplied unopened course. Refuse while a read cursor
         //◆               owes its close.
-        //◆ Invariant:    Any other close answer changes nothing but the owed-close fact: the course stays
-        //◆               held and the next pass resumes that close before any ordinary work. The entry is
+        //◆ Invariant:    Any other close answer changes nothing but the owed-close fact. The entry is
         //◆               never swapped to null and a retained attempt is never lost.
         //◇ Reason:
         //◇   Choice:     Let the reserved pass slot travel with the replacement course.

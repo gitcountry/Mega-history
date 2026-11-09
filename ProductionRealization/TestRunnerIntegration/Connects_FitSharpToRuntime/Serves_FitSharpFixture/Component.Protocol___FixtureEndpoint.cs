@@ -202,9 +202,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                         named = null;
                         return new ScriptActivateAnswer(ScriptActivateStatus.PredecessorUnsettled, null, "the runner's earlier execution is not settled");
                     }
-                    //◆ Precondition: Decide this reply before any supplied binding reaches the gate. The shape
-                    //◆               permits no binding, policy or refusal, and one that carries any of them
-                    //◆               fails closed rather than being read as a wait.
+                    //◆ Precondition: Decide this reply before any supplied binding reaches the gate, and
+                    //◆               fail closed on any shape the contract does not permit for a wait.
                     //◆ Duty:
                     //◆   Actor:      Fixture endpoint.
                     //◆   Do:         Leave the older gate exactly as it stands, then pause on the original

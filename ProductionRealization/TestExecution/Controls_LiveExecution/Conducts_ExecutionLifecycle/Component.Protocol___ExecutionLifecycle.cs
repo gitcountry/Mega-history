@@ -138,14 +138,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                     if (settled == null || settled.Status != SettlementStatus.Settled)
                     {
                         //◆ Duty:
-                        //◆   When:       The predecessor's own host is positively departed and the only thing
-                        //◆               its settlement still owes is that unbound handoff.
                         //◆   Actor:      This owner.
-                        //◆   Do:         Hand that predecessor's owed work over once, with no idle bound of
-                        //◆               its own, and still refuse this activation.
-                        //◆ Invariant:    The refusal is unchanged by the handover, and this owner holds no
-                        //◆               record of having handed it over: a later refused successor hands the
-                        //◆               same owed work over again.
+                        //◆   Do:         Hand the departed predecessor's owed work over once and still
+                        //◆               refuse this activation, in that order.
+                        //◆ Invariant:    This owner keeps no record of the handover, so a later refused
+                        //◆               successor hands the same owed work over again.
                         //◇ Reason:
                         //◇   Choice:     Pass no idle bound for the predecessor.
                         //◇   Because:    Its frozen policy is not this activation's to read, and an existing
@@ -1935,12 +1932,12 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 
         //◆ Meaning:
         //◆   From:       True for this predecessor and answer.
-        //◆   Warrants:   Its exact host was observed gone, it reported its own terminal identity, and the one
-        //◆               and only thing its settlement owes is a handoff no writer has bound.
-        //◆   Excludes:   Every other unsettled shape. A present origin writer, an alive or unestablished
-        //◆               host, a wrong or missing terminal, and any second blocker beside the unbound
-        //◆               handoff all answer false, because none of them names a departed owner whose work a
-        //◆               later writer could take.
+        //◆   Warrants:   Its exact host was observed gone, it reported a terminal identity of its own, and
+        //◆               the one and only thing its settlement owes is a handoff no writer has bound.
+        //◆   Excludes:   That the reported terminal is durable or verified. Only its presence is read here,
+        //◆               and the recovery owner validates the durable terminal before it authors anything.
+        //◆               A present origin writer, a live or unestablished host and any second blocker
+        //◆               beside the unbound handoff all answer false.
         private static bool Departed(RunnerPredecessor predecessor, SettlementAnswer settled)
         {
             return settled != null && settled.Status == SettlementStatus.Owed
