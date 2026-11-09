@@ -226,7 +226,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        //◇ Reason:
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Give the successful twin one more clock observation.
         //◇   Because:    It can read the same file with exactly enough budget to complete.
         [Fact]
