@@ -1,4 +1,4 @@
-//◆ Checks ownership order over inert pins and a manually delivered clock.
+//◆ Scope:        Checks ownership order over inert pins and a manually delivered clock.
 //◆ Best-known arts: deterministic state-transition tests; explicit event delivery.
 //◇ Minimal sufficiency: no OS claim; time and timer callbacks move only by case action.
 using System;
@@ -29,7 +29,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(0, clock.ArmedTimers);
         }
 
-        //◇ The twin: a used box's retirement arms its wait for the activity's join.
+        //◇ Reason:
+        //◇   Choice:     Use a box with an actual activity as the complementary control.
+        //◇   Because:    The twin: a used box's retirement arms its wait for the activity's join.
         [Fact]
         public void UnusedBox_RetiresWithoutAnActivity_AndThenRefusesAcquisitionClosed_WhileAUsedBoxWaitsForItsJoin()
         {
@@ -111,7 +113,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(1, read.Members.Length);
         }
 
-        //◇ No timer is delivered, so the result's arrival is what wakes the caller after the cut lapsed.
+        //◇ Reason:
+        //◇   Choice:     Withhold timer delivery and let the result wake the caller.
+        //◇   Because:    No timer is delivered, so the result's arrival is what wakes the caller after the cut lapsed.
         [Fact]
         public void Launch_AnswersExpired_WhenCreateReturnsAfterTheCut_WithTimerCallbacksHeld()
         {
@@ -164,8 +168,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        //◇ Only the slot's unpublished cleanup kills through Terminate; the scope cleanup requests stops (RequestKill)
-        //◇  and awaits exits (AwaitExit).
+        //◇ Reason:
+        //◇   Choice:     Observe distinct port operations for unpublished and scope cleanup.
+        //◇   Because:    Only the slot's unpublished cleanup kills through Terminate; the scope cleanup requests stops
+        //◇               (RequestKill) and awaits exits (AwaitExit).
         [Fact]
         public void Launch_RetainsTheUnpublishedProcess_WhenCleanupObservesNoExit_ThenRetireSettlesItOnce()
         {
@@ -281,9 +287,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Empty(o.Processes.ReadMembers(o.Scope).Members);
         }
 
-        //◇ Only Absent becomes AlreadyExited among the answers without a capability; a denied open (5), a
-        //◇  refusal of unknown cause (0) and a pin without a start time stay Unavailable. Nothing is admitted, killed
-        //◇  or observed, and only the one capability issued is released.
+        //◇ Reason:
+        //◇   Choice:     Pair absent PID with unavailable pins after access denial or unreadable start time.
+        //◇   Because:    Only Absent becomes AlreadyExited among the answers without a capability; a denied open (5), a
+        //◇               refusal of unknown cause (0) and a pin without a start time stay Unavailable. Nothing is
+        //◇               admitted, killed or observed, and only the one capability issued is released.
         [Fact]
         public void Register_AnAbsentPid_AnswersAlreadyExited_WhileADeniedOrUnreadPinStaysUnavailable()
         {
@@ -314,8 +322,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
         }
 
-        //◇ Elapsed first: an absence delivered after the cut lapsed during Pin, or another start time found
-        //◇  while the cut lapses during that process's release, answers Expired, never AlreadyExited.
+        //◇ Reason:
+        //◇   Choice:     Move the cut while the absence or mismatched identity is being established.
+        //◇   Because:    Elapsed first: an absence delivered after the cut lapsed during Pin, or another start time
+        //◇               found while the cut lapses during that process's release, answers Expired, never
+        //◇               AlreadyExited.
         [Fact]
         public void Register_AbsenceOrAnotherStartTimeFoundAsTheCutLapses_AnswersExpired()
         {
@@ -353,8 +364,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(0, o.Host.Count("Pin"));
         }
 
-        //◇ The port is scripted to answer Absent, as the real open of pid 0 does (ERROR_INVALID_PARAMETER), so a
-        //◇  missing refusal would surface as AlreadyExited.
+        //◇ Reason:
+        //◇   Choice:     Script Absent for invalid PID zero, then count whether the port was reached.
+        //◇   Because:    The port is scripted to answer Absent, as the real open of pid 0 does
+        //◇               (ERROR_INVALID_PARAMETER), so a missing refusal would surface as AlreadyExited.
         [Fact]
         public void Register_APidNotAboveZero_IsRefusedInvalid_BeforeAnyPin()
         {
@@ -420,8 +433,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Same(created, o.Host.Released.Single());
         }
 
-        //◇ Each refusal has its exactly sufficient twin in the same case: Kill of the same member, and the
-        //◇  exact reference, are observed after the refusals touched nothing.
+        //◇ Reason:
+        //◇   Choice:     Use supported Kill and Disabled stdio as the refusal controls.
+        //◇   Because:    Each refusal has its exactly sufficient twin in the same case: Kill of the same member, and
+        //◇               the exact reference, are observed after the refusals touched nothing.
         [Fact]
         public void Intervene_RefusesStopAsUnsupported_AndAForeignOrMalformedRequest_BeforeAnyNativeCall()
         {
@@ -475,8 +490,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(1, o.Processes.ReadMembers(o.Scope).Members.Length);
         }
 
-        //◇ Each refusal's minimally corrected twin launches: distinct names, no '=', a value present, a full image
-        //◇  path, Disabled stdio.
+        //◇ Reason:
+        //◇   Choice:     Exercise each malformed input beside its minimally corrected form.
+        //◇   Because:    Each refusal's minimally corrected twin launches: distinct names, no '=', a value present, a
+        //◇               full image path, Disabled stdio.
         [Fact]
         public void Launch_RefusesMalformedOrUnsupportedRequests_BeforeCreate_WhileEachCorrectedTwinLaunches()
         {

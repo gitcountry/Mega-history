@@ -1,4 +1,4 @@
-//◆ Owns requested scope stops until resources are observed ended and released.
+//◆ Scope:        Owns requested scope stops until resources are observed ended and released.
 //◆ Best-known arts: cooperative shutdown; exact resource ownership.
 //◇ Minimal sufficiency: one cleanup course; no process supervision service.
 using System;
@@ -9,25 +9,29 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◆ Lifetime: at most one background activity per composed box, started by a request when none runs
-    //◆  and ending by itself once nothing is held and no requested scope remains; construction starts nothing. A
-    //◆  request is a memory step under one monitor and never waits for native work. Each attempt stamps its own
-    //◆  CleanupAttemptBudget on the received clock (never a caller's cut), claims every requested scope's claimable
-    //◆  entries and its owned Job (or, while a membership round holds that Job, takes it lent for stop requests
-    //◆  and readings only), requests a stop of every held or lent Job (RequestContainmentStop) and every held pin
-    //◆  (RequestKill) before any wait, then, within the same attempt cut, awaits each Job's emptiness
-    //◆  (TerminateContainment) and releases a Job only after it was observed Empty, then awaits each pin's exit and
-    //◆  releases a pin only after its observed exit; a Job or pin not yet observed ended stays held for the next
-    //◆  attempt. After an attempt that released nothing (nothing held while a pending acquisition keeps a
-    //◆  requested scope open, or every held pin still unexited or failing), the activity pauses CleanupPoll on the
-    //◆  received clock before claiming again, so it never spins. A requested scope is dropped once the registry reads
-    //◆  it Retired. A port call that throws leaves its pin held; one that stalls keeps the activity, and with it every
-    //◆  held pin, owned and owed. Root retirement joins the activity; it refuses no later request, which starts the
-    //◆  activity again and is covered only by a later root retirement.
+    //◆ Duty:
+    //◆   Actor:      The scope-cleanup activity
+    //◆   Do:         Lifetime: at most one background activity per composed box, started by a request when none runs
+    //◆               and ending by itself once nothing is held and no requested scope remains; construction starts
+    //◆               nothing. A request is a memory step under one monitor and never waits for native work. Each
+    //◆               attempt stamps its own CleanupAttemptBudget on the received clock (never a caller's cut), claims
+    //◆               every requested scope's claimable entries and its owned Job (or, while a membership round holds
+    //◆               that Job, takes it lent for stop requests and readings only), requests a stop of every held or
+    //◆               lent Job (RequestContainmentStop) and every held pin (RequestKill) before any wait, then, within
+    //◆               the same attempt cut, awaits each Job's emptiness (TerminateContainment) and releases a Job only
+    //◆               after it was observed Empty, then awaits each pin's exit and releases a pin only after its
+    //◆               observed exit; a Job or pin not yet observed ended stays held for the next attempt. After an
+    //◆               attempt that released nothing (nothing held while a pending acquisition keeps a requested scope
+    //◆               open, or every held pin still unexited or failing), the activity pauses CleanupPoll on the
+    //◆               received clock before claiming again, so it never spins. A requested scope is dropped once the
+    //◆               registry reads it Retired. A port call that throws leaves its pin held; one that stalls keeps the
+    //◆               activity, and with it every held pin, owned and owed. Root retirement joins the activity; it
+    //◆               refuses no later request, which starts the activity again and is covered only by a later root
+    //◆               retirement.
     internal sealed class ScopeCleanup : IScopeCleanup
     {
-        //◆ This owner's own finite bounds for one cleanup attempt and for the pause after an attempt that
-        //◆  released nothing; internal operations of this owner, not configuration knobs.
+        //◆ Scope:        This owner's own finite bounds for one cleanup attempt and for the pause after an attempt that
+        //◆               released nothing; internal operations of this owner, not configuration knobs.
         private static readonly TimeSpan CleanupAttemptBudget = TimeSpan.FromSeconds(5);
         private static readonly TimeSpan CleanupPoll = TimeSpan.FromMilliseconds(100);
         private readonly IProcessHost _host;
@@ -37,8 +41,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         private readonly List<OwnedScope> _requested = new List<OwnedScope>();
         private readonly List<PinnedProcess> _held = new List<PinnedProcess>();
         private readonly List<HeldJob> _heldJobs = new List<HeldJob>();
-        //◆ Each started activity stays retained until its actual Join, including an idle activity's
-        //◆  ending tail while a later request starts another. Startup is counted until Start's outcome is published.
+        //◆ Invariant:    Each started activity stays retained until its actual Join, including an idle activity's
+        //◆               ending tail while a later request starts another. Startup is counted until Start's outcome is
+        //◆               published.
         private readonly List<Thread> _activities = new List<Thread>();
         private int _starting;
         private bool _running;
@@ -101,9 +106,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return ticket;
         }
 
-        //◆ Each pass notes the wake count and the finished attempts, then reads the cut (elapsed first) and
-        //◆  the registry, and waits only while no wake arrived since that note, so a finished attempt between the
-        //◆  reading and the wait is never lost.
+        //◆ Duty:
+        //◆   Actor:      The scope-cleanup activity
+        //◆   Do:         Each pass notes the wake count and the finished attempts, then reads the cut (elapsed first)
+        //◆               and the registry, and waits only while no wake arrived since that note, so a finished attempt
+        //◆               between the reading and the wait is never lost.
         public void AwaitSettled(OwnedScope scope, long ticket, MonotonicCut cut, CancellationToken cancellation)
         {
             ITimer timer = null;
@@ -200,11 +207,14 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
         }
 
-        //◆ One attempt under its own cut: claim, request every stop (Jobs first, then pins), then await
-        //◆  each Job's emptiness and each pin's exit and release only an observed one, returning each finished claim to
-        //◆  the registry (released or, after a failed Release, unreleased so the next attempt claims it again). A Job
-        //◆  lent to a membership round in flight is stopped and read the same way but never released or held: a later
-        //◆  attempt claims it once the round returned its claim. Answers how many were released.
+        //◆ Duty:
+        //◆   Actor:      The scope-cleanup activity
+        //◆   Do:         One attempt under its own cut: claim, request every stop (Jobs first, then pins), then await
+        //◆               each Job's emptiness and each pin's exit and release only an observed one, returning each
+        //◆               finished claim to the registry (released or, after a failed Release, unreleased so the next
+        //◆               attempt claims it again). A Job lent to a membership round in flight is stopped and read the
+        //◆               same way but never released or held: a later attempt claims it once the round returned its
+        //◆               claim. Answers how many were released.
         private int Attempt(OwnedScope[] scopes)
         {
             int finished = 0;
@@ -301,9 +311,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return finished;
         }
 
-        //◆ Awaits the held Job's emptiness under the attempt cut and releases it only after it was observed
-        //◆  Empty, returning the scope's containment claim with the Job dropped; anything else (not yet empty, a
-        //◆  refused reading, a throw) keeps it held, claimed, for the next attempt.
+        //◆ Duty:
+        //◆   Actor:      The scope-cleanup activity
+        //◆   Do:         Awaits the held Job's emptiness under the attempt cut and releases it only after it was
+        //◆               observed Empty, returning the scope's containment claim with the Job dropped; anything else
+        //◆               (not yet empty, a refused reading, a throw) keeps it held, claimed, for the next attempt.
         private bool EndJob(HeldJob job, MonotonicCut cut)
         {
             try
@@ -328,8 +340,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return true;
         }
 
-        //◆ At most interval on the received clock, only if no wake arrived after the completed attempt's
-        //◆  monitor step. A request during the attempt or before this wait must reach another attempt without a pause.
+        //◆ Duty:
+        //◆   Actor:      The scope-cleanup activity
+        //◆   Do:         At most interval on the received clock, only if no wake arrived after the completed attempt's
+        //◆               monitor step. A request during the attempt or before this wait must reach another attempt
+        //◆               without a pause.
         private void Pause(TimeSpan interval, long seen)
         {
             ITimer timer = null;
@@ -347,8 +362,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
         }
 
-        //◆ Wakes a paused activity once, so it attempts again at once, then waits, elapsed first, until no
-        //◆  activity runs, until the cut lapses or the caller withdraws.
+        //◆ Duty:
+        //◆   Actor:      The scope-cleanup activity
+        //◆   Do:         Wakes a paused activity once, so it attempts again at once, then waits, elapsed first, until
+        //◆               no activity runs, until the cut lapses or the caller withdraws.
         private bool AwaitIdle(MonotonicCut cut, CancellationToken cancellation)
         {
             Wake(null);
@@ -397,8 +414,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
         }
 
-        //◆ Called under the monitor only with no startup in flight: every retained thread was started.
-        //◆  Nonwaiting joins reclaim ended bursts during a shared box's lifetime; an active tail remains retained.
+        //◆ Precondition: Called under the monitor only with no startup in flight: every retained thread was started.
+        //◆               Nonwaiting joins reclaim ended bursts during a shared box's lifetime; an active tail remains
+        //◆               retained.
         private void ReapJoinedActivities()
         {
             for (int at = _activities.Count - 1; at >= 0; at--)

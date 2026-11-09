@@ -1,4 +1,4 @@
-//◆ Scripts the unit's native port with inert pins and ordered cut/token/thread observations.
+//◆ Scope:        Scripts the unit's native port with inert pins and ordered cut/token/thread observations.
 //◆ Best-known arts: coherent test double; snapshot observation.
 //◇ Minimal sufficiency: proves ownership order, never OS-handle behavior.
 using System;
@@ -12,12 +12,12 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◆ Defaults: Create/new identity; Pin/StartOf+Pinned; Terminate/Exited; ObserveExit/StillRunning;
-    //◆ RequestKill/submitted.
-    //◆ AwaitExit uses OnTerminate or Exited; ObserveSelf uses SelfPid/SelfStart. Scripts act inside the recorded call.
-    //◆ Records are locked snapshots because acquisition activity and callers overlap.
-    //◆ Contained defaults: new Job/root; Observed/Partial lists only held pins; stop submitted; terminate Empty.
-    //◆ ReleaseContainment records the exact Job; no default native effects occur.
+    //◆ Invariant:    Defaults: Create/new identity; Pin/StartOf+Pinned; Terminate/Exited; ObserveExit/StillRunning;
+    //◆               RequestKill/submitted. AwaitExit uses OnTerminate or Exited; ObserveSelf uses SelfPid/SelfStart.
+    //◆               Scripts act inside the recorded call. Records are locked snapshots because acquisition activity
+    //◆               and callers overlap. Contained defaults: new Job/root; Observed/Partial lists only held pins; stop
+    //◆               submitted; terminate Empty. ReleaseContainment records the exact Job; no default native effects
+    //◆               occur.
     internal sealed class ScriptedProcessHost : IProcessHost
     {
         internal sealed class Call
@@ -70,8 +70,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return new PinnedProcess(pid, StartOf.AddSeconds(pid), Inert());
         }
 
-        //◆ the native course of a created process whose start identity could not be read: pid and (inert)
-        //◆  handle, no start time.
+        //◆ Invariant:    the native course of a created process whose start identity could not be read: pid and (inert)
+        //◆               handle, no start time.
         internal PinnedProcess NewUnidentified()
         {
             return new PinnedProcess(NextPid(), null, Inert());
@@ -87,8 +87,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return new NativePin(NativePinStatus.Pinned, process, 0);
         }
 
-        //◆ An answer without a capability: Absent (error 87), Unavailable (the given error, 5 for access
-        //◆  denied), Expired or Cancelled.
+        //◆ Invariant:    An answer without a capability: Absent (error 87), Unavailable (the given error, 5 for access
+        //◆               denied), Expired or Cancelled.
         internal static NativePin Unpinned(NativePinStatus status, int win32Error)
         {
             return new NativePin(status, null, win32Error);
@@ -124,7 +124,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return new NativeContainedLaunch(NativeLaunchStatus.Created, job, root, 0);
         }
 
-        //◆ A round that listed the held pins and the new ones, all established.
+        //◆ Invariant:    A round that listed the held pins and the new ones, all established.
         internal static NativeMembership Membership(NativeMembershipStatus status, ImmutableArray<PinnedProcess> held, ImmutableArray<PinnedProcess> pinned, MembershipCoverage coverage)
         {
             return new NativeMembership(status, pinned, held.Length + pinned.Length, held.Length, 0, 0, 0, null, null, coverage, 0, StartOf);
@@ -243,8 +243,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             if (script != null) script(containment);
         }
 
-        //◆ Recorded as "SettleUnissued:<course>". Unscripted it answers Settled with nothing kept: this
-        //◆  substitute keeps no process from a faulted Create unless a case scripts it.
+        //◆ Invariant:    Recorded as "SettleUnissued:<course>". Unscripted it answers Settled with nothing kept: this
+        //◆               substitute keeps no process from a faulted Create unless a case scripts it.
         public UnissuedSettlement SettleUnissued(UnissuedCourse course, MonotonicCut cut, CancellationToken cancellation)
         {
             Record(new Call("SettleUnissued:" + course, 0, cut, cancellation));
