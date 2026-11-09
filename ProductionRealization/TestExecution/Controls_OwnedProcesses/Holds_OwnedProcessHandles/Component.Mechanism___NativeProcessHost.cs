@@ -199,7 +199,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             if (process.Job == null) return KilledAndExited(process.Handle, process.Raw, cut, cancellation);
             if (TerminateContainment(new ContainmentJob(process.Job), cut, cancellation).Status != ContainmentEndStatus.Empty) return false;
             if (Ended(cut, cancellation) != CutEnd.None) return false;
-            return Signalled(process.Handle, process.Raw, cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp)), cancellation);
+            TimeSpan remaining = cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp));
+            return SignalledWithinCut(process.Handle, process.Raw, remaining, cut, cancellation);
         }
 
         //◆ Invariant:    Wait for the retained handle’s signal after an accepted kill. If the request is refused, poll
@@ -210,12 +211,14 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             bool killed = handle != null ? TerminateProcess(handle, KillExitCode) : TerminateRawProcess(rawProcess, KillExitCode);
             if (Ended(cut, cancellation) != CutEnd.None) return false;
             TimeSpan remaining = killed ? cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp)) : TimeSpan.Zero;
-            return Signalled(handle, rawProcess, remaining, cancellation);
+            return SignalledWithinCut(handle, rawProcess, remaining, cut, cancellation);
         }
 
-        private static bool Signalled(SafeWaitHandle handle, IntPtr rawProcess, TimeSpan remaining, CancellationToken cancellation)
+        private bool SignalledWithinCut(SafeWaitHandle handle, IntPtr rawProcess, TimeSpan remaining,
+            MonotonicCut cut, CancellationToken cancellation)
         {
-            return WaitForExit(handle, remaining, cancellation, rawProcess) == WaitObject0;
+            return WaitForExit(handle, remaining, cancellation, rawProcess) == WaitObject0
+                && Ended(cut, cancellation) == CutEnd.None;
         }
 
         //◆ Invariant:    After removing a settled keeper, close its process handle and any Job handle without throwing.
