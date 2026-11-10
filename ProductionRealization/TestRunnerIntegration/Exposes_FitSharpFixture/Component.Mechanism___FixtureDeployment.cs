@@ -1,6 +1,6 @@
 //◆ Scope: Resolves this fixture package's own host image and reads its optional sibling settings.
 //◆ Best-known arts: platform adapter; bounded input; least authority.
-//◇ Minimal sufficiency: one fixed location and one typed setting keep deployment I/O out of Entry.
+//◇ Minimal sufficiency: one fixed location for per-test timing overrides.
 using System;
 using System.IO;
 using System.Reflection;
@@ -26,7 +26,10 @@ namespace Mega.Automation.RunnerIntegration
         private const string FixtureSettingsSuffix = ".fixture.settings";
         private const string FixtureSettingsHeader = "MEGA-FIXTURE-SETTINGS-V1";
         private const string LoginStepTimeoutKey = "login-step-timeout-ms=";
+        private const string ReleaseTimeoutKey = "release-timeout-ms=";
         private const int MaximumSettingsBytes = 256;
+        private const int MinimumReleaseMilliseconds = 5000;
+        private const int MaximumReleaseMilliseconds = 600000;
         private const int MinimumOperationMilliseconds = 100;
         private const int MaximumOperationMilliseconds = 90000;
 
@@ -39,9 +42,10 @@ namespace Mega.Automation.RunnerIntegration
             return stage == null ? null : Path.Combine(stage, RuntimePackage, RuntimeImage);
         }
 
-        public bool TryReadLoginStepTimeout(out TimeSpan? timeout)
+        public bool TryReadTiming(out TimeSpan? loginStepTimeout, out TimeSpan? releaseTimeout)
         {
-            timeout = null;
+            loginStepTimeout = null;
+            releaseTimeout = null;
             string stage = OwnStage();
             if (stage == null) return false;
 
@@ -54,7 +58,7 @@ namespace Mega.Automation.RunnerIntegration
                     while (length < bytes.Length)
                     {
                         int count = input.Read(bytes, length, bytes.Length - length);
-                        if (count == 0) return ParseLoginStepTimeout(bytes, length, out timeout);
+                        if (count == 0) return ParseTiming(bytes, length, out loginStepTimeout, out releaseTimeout);
                         length += count;
                     }
                     return false;
@@ -67,27 +71,52 @@ namespace Mega.Automation.RunnerIntegration
             catch (DecoderFallbackException) { return false; }
         }
 
-        private static bool ParseLoginStepTimeout(byte[] bytes, int length, out TimeSpan? timeout)
+        private static bool ParseTiming(byte[] bytes, int length, out TimeSpan? loginStepTimeout,
+            out TimeSpan? releaseTimeout)
         {
-            timeout = null;
+            loginStepTimeout = null;
+            releaseTimeout = null;
             string text = new UTF8Encoding(false, true).GetString(bytes, 0, length);
             string[] lines = text.Replace("\r\n", "\n").Split('\n');
-            if (lines.Length != 3 && (lines.Length != 4 || lines[3].Length != 0)) return false;
+            int end = lines.Length - 1;
+            if (lines[end].Length == 0) end--;
+            if (end < 2 || end > 3 || lines[end] != "end") return false;
             if (lines[0].Length != 0 && lines[0][0] == '\uFEFF') lines[0] = lines[0].Substring(1);
-            if (lines[0] != FixtureSettingsHeader || lines[2] != "end"
-                || !lines[1].StartsWith(LoginStepTimeoutKey, StringComparison.Ordinal)) return false;
+            if (lines[0] != FixtureSettingsHeader) return false;
 
-            int milliseconds = 0;
-            for (int at = LoginStepTimeoutKey.Length; at < lines[1].Length; at++)
+            for (int at = 1; at < end; at++)
             {
-                char digit = lines[1][at];
+                string line = lines[at];
+                if (line.StartsWith(LoginStepTimeoutKey, StringComparison.Ordinal))
+                {
+                    if (loginStepTimeout.HasValue || !TryReadDuration(line, LoginStepTimeoutKey.Length,
+                        MinimumOperationMilliseconds, MaximumOperationMilliseconds, out loginStepTimeout)) return false;
+                }
+                else if (line.StartsWith(ReleaseTimeoutKey, StringComparison.Ordinal))
+                {
+                    if (releaseTimeout.HasValue || !TryReadDuration(line, ReleaseTimeoutKey.Length,
+                        MinimumReleaseMilliseconds, MaximumReleaseMilliseconds, out releaseTimeout)) return false;
+                }
+                else return false;
+            }
+            return true;
+        }
+
+        private static bool TryReadDuration(string line, int valueStart, int minimum, int maximum,
+            out TimeSpan? duration)
+        {
+            duration = null;
+            int milliseconds = 0;
+            for (int at = valueStart; at < line.Length; at++)
+            {
+                char digit = line[at];
                 if (digit < '0' || digit > '9') return false;
                 milliseconds = milliseconds * 10 + (digit - '0');
-                if (milliseconds > MaximumOperationMilliseconds) return false;
+                if (milliseconds > maximum) return false;
             }
-            if (milliseconds < MinimumOperationMilliseconds) return false;
+            if (milliseconds < minimum) return false;
 
-            timeout = TimeSpan.FromMilliseconds(milliseconds);
+            duration = TimeSpan.FromMilliseconds(milliseconds);
             return true;
         }
 
