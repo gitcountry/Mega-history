@@ -528,6 +528,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             Emit(",\"jpegQuality\":"); JI32(value.JpegQuality);
             Emit(",\"maxJpegBytes\":"); JI64(value.MaxJpegBytes);
             Emit(",\"leadInTicks\":"); JI64(value.LeadIn.Ticks);
+            if (value.FailureTail > TimeSpan.Zero)
+            {
+                Emit(",\"failureTailTicks\":"); JI64(value.FailureTail.Ticks);
+            }
             Emit(",\"activeProtectionMaximumTicks\":"); JI64(value.ActiveProtectionMaximum.Ticks);
             Emit(",\"maxFramesPerWindow\":"); JI32(value.MaxFramesPerWindow);
             Emit(",\"maxWindows\":"); JI32(value.MaxWindows);

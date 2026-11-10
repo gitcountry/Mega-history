@@ -4,6 +4,7 @@
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 
@@ -15,6 +16,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆ Invariant:    One bounded extent per authored command. Its span may not exceed the frozen LeadIn plus active
         //◆               maximum, and MaxWindows bounds outstanding extents.
         ProtectionAnswer Protect(CommandReference command, ProtectionSpec protection);
+        //◆ Invariant:    Extend only the command's standing same-domain extent by at most the frozen tail beyond
+        //◆               its original cap. Leave one pool slot free. A refusal changes no extent.
+        ProtectionAnswer HoldFailureTail(CommandReference command, ObservationTime requestedEnd);
         //◆ BoundInference:
         //◆   From:       The boundary protection answer.
         //◆   Warrants:   Protected owns this exact extent. EvictionClosed owns no extent and permits ordinary

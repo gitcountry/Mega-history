@@ -102,8 +102,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆   From:       Started.
         //◆   Warrants:   Sources stand. This boundary appended no fact and owes none.
         //◆ BoundInference:
-        //◆   From:       Owed from a boundary append.
-        //◆   Warrants:   The append is unknown or Busy within its live original cut. The frames stay protected.
+        //◆   From:       Owed at an authored boundary.
+        //◆   Warrants:   Protection remains for a pending failure tail or for exact append work that is not settled.
         //◆   LeavesOpen: Whether an unknown append landed.
         //◆ BoundInference:
         //◆   From:       Degraded.
@@ -305,20 +305,20 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆               containment for each request.
         //◆ BoundInference:
         //◆   From:       StopRequested.
-        //◆   Warrants:   All started sources were asked to stop with the first cutoff, outside the state monitor.
-        //◆               No source join, final loss, Record append or cut decision occurs here.
+        //◆   Warrants:   Sampling was asked to stop with the first cutoff. Frame stop was requested unless the
+        //◆               first normal close permitted a still-future protected failure tail.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Ask the second source even after a known fault from the first.
         //◇   Because:    The stop caller issues one request, so a skipped source would only be reached by later
         //◇               retirement.
-        public CaptureAnswer StopCaptureSources(ObservationTime sourceCutoff)
+        public CaptureAnswer StopCaptureSources(ObservationTime sourceCutoff, bool permitFailureTail = false)
         {
             if (_state.CloseUnusedAdmission()) return Refused("this capture never started");
-            ObservationTime latched = _state.LatchStop(sourceCutoff);
+            ObservationTime latched = _state.LatchStop(sourceCutoff, permitFailureTail);
             bool asked = true;
-            if (_state.FramesStarted)
+            if (_state.FramesStarted && (!permitFailureTail || !_state.FinishingFailureTail(sourceCutoff)))
             {
-                try { _stream.RetireFrames(new RetireFramesRequest(_state.Activation.Binding, latched)); }
+                try { RequestFrameStop(sourceCutoff); }
                 catch (System.IO.IOException) { asked = false; }
                 catch (UnauthorizedAccessException) { asked = false; }
             }
@@ -359,7 +359,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆   Warrants:   Capture ended at the terminal, whatever the automation outcome. Ended establishes no new
         //◆               deadline, owner loss or withdrawal.
         public CaptureAnswer RetireCapture(TerminalSnapshot terminal, ObservationTime sourceCutoff, MonotonicCut cut,
-            CancellationToken cancellation)
+            CancellationToken cancellation, ObservationTime frameDecisionObserved = null)
         {
             CaptureAnswer ended = Ended(cut, cancellation, "this capture could be retired");
             if (ended != null) return ended;
@@ -368,24 +368,28 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             if (_state.CloseUnusedAdmission())
                 return new CaptureAnswer(CaptureStanding.Retired, null, RecordFault.None, null);
             if (terminal == null) return Refused("the retirement names no accepted terminal");
-            try { return Retire(sourceCutoff, cut, cancellation); }
+            if (_state.FinishingFailureTail(frameDecisionObserved) && terminal.Outcome != TerminalOutcome.Interrupted
+                && !Lapsed(_state.ExecutionCut))
+                return new CaptureAnswer(CaptureStanding.FinishingFailureTail, null, RecordFault.None, null);
+            try { return Retire(sourceCutoff, frameDecisionObserved, cut, cancellation); }
             catch (System.IO.IOException) { return Contained(); }
             catch (UnauthorizedAccessException) { return Contained(); }
         }
 
-        private CaptureAnswer Retire(ObservationTime sourceCutoff, MonotonicCut cut,
-            CancellationToken cancellation)
+        private CaptureAnswer Retire(ObservationTime sourceCutoff, ObservationTime frameDecisionObserved,
+            MonotonicCut cut, CancellationToken cancellation)
         {
             if (!_state.StopRequested) StopCaptureSources(sourceCutoff);
             FlushOwed(cancellation);
             FrameRetireAnswer frames;
             SeriesStopAnswer series;
-            string joining = JoinSources(cut, cancellation, out frames, out series);
+            string joining = JoinSources(frameDecisionObserved, cut, cancellation, out frames, out series);
             if (joining != null) return new CaptureAnswer(CaptureStanding.Owed, _state.Closure,
                 RecordFault.Busy, joining);
+            SettleFailureTails(null, true, cut, cancellation);
             if (!_state.TryMarkRetired())
                 return new CaptureAnswer(CaptureStanding.Owed, _state.Closure, RecordFault.Busy,
-                    "a boundary submission is still acting");
+                    "a boundary submission or failure window is still unsettled");
             RecordFault gapFault = AppendGapDisclosure(cut, cancellation);
             if (gapFault == RecordFault.None) gapFault = AppendFinalGaps(frames, series, cut, cancellation);
             if (gapFault != RecordFault.None)
@@ -519,6 +523,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             CancellationToken cancellation)
         {
             FlushOwed(cancellation);
+            SettleFailureTails(observed, false, cut, cancellation);
             bool claimed = _state.ClaimEnding(key);
             bool standing = false;
             CaptureAnswer answer;
@@ -558,15 +563,38 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             bool appended = false;
             bool unknown = false;
             string shortfall = null;
+            bool tailHeld = false;
             if (footage != null)
-                shortfall = PromiseWindow(command, protection, phase, triggerClass.Value, footage, observed,
-                    mark, cut, cancellation, ref appended, ref unknown);
+            {
+                bool withTail = (triggerClass == TriggerClass.ContinuedFailure
+                    || triggerClass == TriggerClass.BlockingFailure) && _state.Terms.FailureTail > TimeSpan.Zero;
+                WindowDecision extent = _bounds.OnEnd(_state.Terms, protection, phase, observed, withTail);
+                ObservationTime availableThrough = null;
+                string tailShortfall = null;
+                if (withTail && IsWindow(extent) && observed != null && extent.To.ReceiptTick > observed.ReceiptTick)
+                {
+                    tailHeld = !extent.Clamped && HoldFailureTail(command, key, triggerClass.Value, footage,
+                        observed, extent);
+                    if (!tailHeld)
+                    {
+                        WindowDecision basis = _bounds.OnEnd(_state.Terms, protection, phase, observed);
+                        availableThrough = IsWindow(basis) ? basis.To : observed;
+                        tailShortfall = extent.Clamped ? "the active protection bound ended before the failure tail"
+                            : "the failure tail could not retain the command's frame protection";
+                    }
+                }
+                if (!tailHeld)
+                    shortfall = PromiseWindow(command, triggerClass.Value, footage, observed, extent, mark, cut,
+                        cancellation, ref appended, ref unknown, availableThrough, tailShortfall);
+            }
             if (stills != null)
             {
                 string still = PromiseStill(command, protection, stills, phase, observed, mark, cut, cancellation,
                     ref appended, ref unknown);
                 if (shortfall == null) shortfall = still;
             }
+            if (tailHeld) return new CaptureAnswer(CaptureStanding.Owed, null,
+                unknown ? RecordFault.Unestablished : RecordFault.None, shortfall ?? "the failure tail is still open");
             bool ended = EndExtent(command, key, unknown ? ProtectionStanding.Unresolved
                 : appended ? ProtectionStanding.Selected : ProtectionStanding.Released, protection);
             standing = ended && unknown;
@@ -580,6 +608,78 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return Degraded(shortfall);
         }
 
+        private bool HoldFailureTail(CommandReference command, string key, TriggerClass trigger,
+            EvidenceObligation footage, ObservationTime observed, WindowDecision extent)
+        {
+            ProtectionAnswer held = _protection.HoldFailureTail(command, extent.To);
+            return held != null && held.Standing == ProtectionStanding.Protected
+                && _state.HoldFailureTail(key, new FailureTailWindow(command, trigger, footage,
+                    observed, extent));
+        }
+
+        //◆ Invariant:    First materialization uses the later live cut. Once reserved, retries use the exact fact
+        //◆               and cut even if another ending can now see more frames.
+        private void SettleFailureTails(ObservationTime observed, bool retiring, MonotonicCut cut,
+            CancellationToken cancellation)
+        {
+            CaptureTerms terms = _state.Terms;
+            if (terms == null || terms.FailureTail <= TimeSpan.Zero) return;
+            while (Live(cut, cancellation))
+            {
+                FailureTailWindow tail = _state.ClaimReadyFailureTail(observed, retiring);
+                if (tail == null) return;
+                string key = Key(tail.Command);
+                string identity = WindowId(tail.Command, tail.Trigger);
+                bool appended = false;
+                bool unknown = false;
+                bool materialized = false;
+                bool protectionOwed = false;
+                try
+                {
+                    ObservationTime cutoff = retiring ? _state.SourceCutoff : null;
+                    string shortfall = "frame capture stopped before the requested failure tail ended";
+                    ObservationTime deadline = TailDeadline(tail.Extent.To);
+                    if (deadline != null && (cutoff == null || cutoff.ClockDomain != deadline.ClockDomain
+                        || deadline.ReceiptTick <= cutoff.ReceiptTick))
+                    {
+                        cutoff = deadline;
+                        shortfall = "the execution deadline ended frame capture before the requested failure tail";
+                    }
+                    PromiseWindow(tail.Command, tail.Trigger, tail.Obligation, tail.Observed, tail.Extent,
+                        AdmissionMark(), cut, cancellation, ref appended, ref unknown, cutoff, shortfall);
+                    materialized = true;
+                    protectionOwed = unknown || _state.OwesCommand(tail.Command);
+                    EndExtent(tail.Command, key, protectionOwed ? ProtectionStanding.Unresolved
+                        : appended || Accepted(tail.Command) ? ProtectionStanding.Selected
+                        : ProtectionStanding.Released, _state.ProtectionOf(key));
+                }
+                finally
+                {
+                    _state.ReleaseFailureTail(key, materialized || OwedUnder(identity) || _state.HasWindow(identity));
+                }
+                if (protectionOwed) SettleExtent(tail.Command);
+            }
+        }
+
+        //◆ Invariant:    This historical coordinate clips selection only. The live cut independently stops the hold.
+        private ObservationTime TailDeadline(ObservationTime requested)
+        {
+            DeadlineCoordinates deadline = _state.Activation.Deadline;
+            if (deadline == null || deadline.ClockDomain != requested.ClockDomain || deadline.Duration.Ticks <= 0
+                || deadline.ArmedMonotonicTick > long.MaxValue - deadline.Duration.Ticks) return null;
+            long end = deadline.ArmedMonotonicTick + deadline.Duration.Ticks;
+            return end < requested.ReceiptTick
+                ? new ObservationTime(requested.ClockDomain, false, 0L, end, Disposition.Unavailable,
+                    default, default, requested.Shape, requested.Precision)
+                : null;
+        }
+
+        private static bool IsWindow(WindowDecision extent)
+        {
+            return extent != null && extent.Kind == WindowDecisionKind.Window && extent.From != null
+                && extent.To != null;
+        }
+
         //◆ Duty:
         //◆   Actor:      Capture.
         //◆   Do:         Use the rule's full extent and the pool's exact lendable membership. Promise before ending the
@@ -590,21 +690,24 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆               a replacement frame nor a separate gap.
         //◆ Invariant:    Do not clip the request to capture start, the first frame or another event's coordinate.
         //◆               PRODUCT:732 requires the full request and its Missing disclosure.
-        private string PromiseWindow(CommandReference command, ProtectionSpec protection, BoundaryPhase phase,
-            TriggerClass triggerClass, EvidenceObligation obligation, ObservationTime observed, long mark,
-            MonotonicCut cut, CancellationToken cancellation, ref bool appended, ref bool unknown)
+        private string PromiseWindow(CommandReference command, TriggerClass triggerClass, EvidenceObligation obligation,
+            ObservationTime observed, WindowDecision extent, long mark, MonotonicCut cut,
+            CancellationToken cancellation, ref bool appended, ref bool unknown,
+            ObservationTime availableThrough = null, string tailShortfall = null)
         {
-            WindowDecision extent = _bounds.OnEnd(_state.Terms, protection, phase, observed);
-            if (extent == null || extent.Kind != WindowDecisionKind.Window || extent.From == null
-                || extent.To == null)
-                return "the window rule established no window for this boundary";
-            WindowFrames selected = _frames.Select(extent, mark, cut, cancellation);
+            if (!IsWindow(extent)) return "the window rule established no window for this boundary";
+            bool shortened = availableThrough != null && availableThrough.ClockDomain == extent.To.ClockDomain
+                && availableThrough.ReceiptTick < extent.To.ReceiptTick;
+            WindowDecision available = shortened
+                ? new WindowDecision(WindowDecisionKind.Window, extent.From, availableThrough, extent.Clamped) : extent;
+            WindowFrames selected = shortened && available.To.ReceiptTick < available.From.ReceiptTick
+                ? null : _frames.Select(available, mark, cut, cancellation);
             bool borrowed = selected != null && selected.Standing == ProtectionStanding.Selected
                 && !selected.Frames.IsDefault;
             var window = new WindowFact(WindowId(command, triggerClass), command, triggerClass, obligation,
                 ProfileDigest(), extent.From, extent.To, extent.Clamped, observed,
                 borrowed ? selected.Frames : ImmutableArray<FrameReference>.Empty,
-                Missing(selected, extent));
+                shortened ? TailMissing(selected, available, extent, tailShortfall) : Missing(selected, extent));
             //◆ Precondition: Before submitting a membership-bearing fact, own its exact original value and cut in the
             //◆               bounded pending state.
             //◆ Invariant:    Unknown custody is never evicted. If the new original cannot be owned, do not submit it.
@@ -755,6 +858,17 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         {
             if (window.Obligation.Requirement == EvidenceRequirement.Optional)
                 _protection.ReleaseOptional(window.Frames);
+        }
+
+        private static ImmutableArray<MissingExtent> TailMissing(WindowFrames selected, WindowDecision available,
+            WindowDecision requested, string reason)
+        {
+            if (selected == null || selected.Standing != ProtectionStanding.Selected || selected.Missing.IsDefault)
+                return ImmutableArray.Create(new MissingExtent(requested.From, requested.To, reason));
+            var missing = new MissingExtent[selected.Missing.Length + 1];
+            for (int i = 0; i < selected.Missing.Length; i++) missing[i] = selected.Missing[i];
+            missing[missing.Length - 1] = new MissingExtent(available.To, requested.To, reason);
+            return ImmutableArray.Create(missing);
         }
 
         //◆ Invariant:    Keep the pool's missing extents as stated. If selection was unresolved, report the whole
@@ -908,15 +1022,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆ BoundInference:
         //◆   From:       An owed source stage.
         //◆   Warrants:   That owner can still act. Capture does not read or append its final loss or permit removal.
-        private string JoinSources(MonotonicCut cut, CancellationToken cancellation, out FrameRetireAnswer frames,
-            out SeriesStopAnswer series)
+        private string JoinSources(ObservationTime frameDecisionObserved, MonotonicCut cut,
+            CancellationToken cancellation, out FrameRetireAnswer frames, out SeriesStopAnswer series)
         {
             frames = null;
             series = null;
             if (_state.FramesStarted)
             {
-                frames = _stream.RetireFrames(
-                    new RetireFramesRequest(_state.Activation.Binding, _state.SourceCutoff));
+                frames = RequestFrameStop(frameDecisionObserved);
                 if (frames == null || frames.Status != FrameRetireStatus.Retired)
                     return "the browser frame delivery has not ended";
                 CaptureAnswer pool = _pool.Finish(cut, cancellation);
@@ -927,6 +1040,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             if (series == null || series.Standing != CaptureStanding.Retired)
                 return "the resource series has not ended";
             return null;
+        }
+
+        private FrameRetireAnswer RequestFrameStop(ObservationTime observed)
+        {
+            ObservationTime cutoff = _state.LatchFrameStop(observed);
+            return _stream.RetireFrames(new RetireFramesRequest(_state.Activation.Binding, cutoff));
         }
 
         //◆ Duty:

@@ -669,6 +669,43 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
+        [Fact]
+        public void HoldFailureTail_LeavesANextCommandSlotAndCannotExtendItsOriginalCapTwice()
+        {
+            var arrangement = new FramePoolArrangement("failure-tail-protection");
+            arrangement.Run(() =>
+            {
+                arrangement.Pool(new FramingRules(), out IFrameSink sink, out IFrameProtection protection,
+                    out IWindowFrames windows, out IFramePoolRetirement retirement);
+                var activation = arrangement.Activation(16, 4000L, 400, 100L, 2,
+                    failureTail: TimeSpan.FromMilliseconds(1));
+                Assert.Equal(ProtectionStanding.Protected, protection.Begin(activation, arrangement.Cut()).Standing);
+                CommandReference failed = arrangement.Command("failed");
+                CommandReference blocker = arrangement.Command("blocker");
+                Assert.Equal(ProtectionStanding.Protected,
+                    protection.Protect(failed, arrangement.Protection(1000L, 500L)).Standing);
+                Assert.Equal(ProtectionStanding.Protected,
+                    protection.Protect(blocker, arrangement.Protection(7000L, 1000L)).Standing);
+                Assert.Equal(ProtectionStanding.Refused,
+                    protection.HoldFailureTail(failed, arrangement.Derived(11500L)).Standing);
+                Assert.Equal(ProtectionStanding.Released,
+                    protection.EndProtection(blocker, ProtectionStanding.Released).Standing);
+                Assert.Equal(ProtectionStanding.Protected,
+                    protection.HoldFailureTail(failed, arrangement.Derived(11500L)).Standing);
+                Assert.Equal(ProtectionStanding.Refused,
+                    protection.HoldFailureTail(failed, arrangement.Derived(11501L)).Standing);
+                Assert.Equal(ProtectionStanding.Protected,
+                    protection.Protect(arrangement.Command("next"), arrangement.Protection(12000L, 1000L)).Standing);
+
+                Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Frame(1L, 1000L, 1000L, 40)));
+                Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Frame(2L, 11000L, 11000L, 40)));
+                Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Frame(3L, 11501L, 11501L, 40)));
+                WindowFrames retained = windows.Select(arrangement.Window(1000L, 11501L), 3L,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(new long[] { 1L, 2L }, Sequences(retained.Frames));
+            });
+        }
+
         //◆ Scope:        Final loss summaries by observed refusal cause and represented point, with missing
         //◆               distinguished from empty.
         [Fact]

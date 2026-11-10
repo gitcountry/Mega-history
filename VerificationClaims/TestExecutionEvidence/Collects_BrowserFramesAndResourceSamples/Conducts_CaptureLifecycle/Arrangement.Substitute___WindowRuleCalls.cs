@@ -21,6 +21,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private readonly CaptureLifecycleArrangement.Calls _journal;
         private ProtectionSpec _onStart;
         private WindowDecision _onEnd;
+        private WindowDecision _onEndWithTail;
         private WindowDecision _onExecutionBoundary;
         private Action _beforeExecutionBoundaryAnswer;
         private readonly ImmutableArray<VideoJob> _jobs = ImmutableArray<VideoJob>.Empty;
@@ -53,7 +54,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         internal void AnswerOnStart(ProtectionSpec protection) { _onStart = protection; }
 
-        internal void AnswerOnEnd(WindowDecision decision) { _onEnd = decision; }
+        internal void AnswerOnEnd(WindowDecision decision, WindowDecision withTail = null)
+        { _onEnd = decision; _onEndWithTail = withTail; }
 
         internal void AnswerOnExecutionBoundary(WindowDecision decision) { _onExecutionBoundary = decision; }
 
@@ -88,13 +90,13 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         }
 
         public WindowDecision OnEnd(CaptureTerms terms, ProtectionSpec protection, BoundaryPhase phase,
-            ObservationTime end)
+            ObservationTime end, bool includeFailureTail = false)
         {
             EndPhases.Add(phase);
             EndProtections.Add(protection);
             Ends.Add(end);
             _journal.Note("rules.end");
-            return _onEnd;
+            return includeFailureTail ? _onEndWithTail : _onEnd;
         }
 
         public ImmutableArray<VideoJob> Merge(ImmutableArray<WindowFact> closedWindows)

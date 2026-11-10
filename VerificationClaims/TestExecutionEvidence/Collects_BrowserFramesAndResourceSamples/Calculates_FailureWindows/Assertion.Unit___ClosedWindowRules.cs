@@ -18,10 +18,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
     {
         private const long Max = long.MaxValue;
 
-        private static CaptureTerms Terms(TimeSpan leadIn, TimeSpan activeMaximum)
+        private static CaptureTerms Terms(TimeSpan leadIn, TimeSpan activeMaximum, TimeSpan failureTail = default)
         {
             return new CaptureTerms(TimeSpan.FromSeconds(1), 1, 1, 1, 1, leadIn, activeMaximum, 1, 1, 1, 1, 0,
-                TimeSpan.FromSeconds(1), 1);
+                TimeSpan.FromSeconds(1), 1, failureTail);
         }
 
         private static ObservationTime Time(string domain, long receiptTick, bool sourceKnown = true)
@@ -119,6 +119,25 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             var negativeClamp = bounds.OnEnd(terms, negative, BoundaryPhase.EndFailed, Time("proc-1", -100));
             Assert.True(negativeClamp.Clamped);
             Assert.Equal(-500L, negativeClamp.To.ReceiptTick);
+        }
+
+        [Fact]
+        public void OnEnd_ExtendsTheRequestedFailureExtentWithoutErasingTheOriginalProtectionClamp()
+        {
+            var terms = Terms(TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), TimeSpan.FromMilliseconds(1));
+            var protection = new ProtectionSpec(Time("proc-1", 1000L), TimeSpan.FromTicks(500L));
+            IWindowRules rules = Bounds();
+            var end = Time("proc-1", 5000L);
+
+            WindowDecision withoutTail = rules.OnEnd(terms, protection, BoundaryPhase.EndFailed, end);
+            Assert.Equal(1500L, withoutTail.To.ReceiptTick);
+            WindowDecision withTail = rules.OnEnd(terms, protection, BoundaryPhase.EndFailed, end, true);
+            Assert.True(withTail.Clamped);
+            Assert.Equal(15000L, withTail.To.ReceiptTick);
+            Assert.False(withTail.To.SourceKnown);
+            Assert.Equal(Disposition.Unavailable, withTail.To.UtcDisposition);
+            Assert.Equal(WindowDecisionKind.Release,
+                rules.OnEnd(terms, protection, BoundaryPhase.EndSucceeded, end, true).Kind);
         }
 
         //◇ JustifyNonobviousChoice:

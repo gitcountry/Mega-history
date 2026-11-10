@@ -16,7 +16,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
             Degraded,
             Refused,
             Expired,
-            Cancelled }
+            Cancelled,
+            FinishingFailureTail }
 
     public enum WindowDecisionKind { Release, Window, Unestablished }
 
