@@ -123,7 +123,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         public CaptureAnswer RecordCommandBoundary(CommandReference command,
             BoundaryPhase phase,
             TriggerClass? triggerClass,
-            bool verification, TimeSpan lineTimeout, ObservationTime observed, MonotonicCut cut,
+            bool verification, ObservationTime observed, MonotonicCut cut,
             CancellationToken cancellation)
         {
             string key = Key(command);
@@ -133,7 +133,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             if (ended != null) return ended;
             try
             {
-                if (phase == BoundaryPhase.Start) return BeginProtection(command, key, lineTimeout, observed);
+                if (phase == BoundaryPhase.Start) return BeginProtection(command, key, observed);
                 return EndBoundary(command, key, phase, triggerClass, verification, observed, cut, cancellation);
             }
             catch (System.IO.IOException) { return Contained(); }
@@ -489,12 +489,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
 
         //◆ Invariant:    Retain the command's first extent before asking the pool. A duplicate touches no pool, and
         //◆               refusal drops the unconfirmed row.
-        private CaptureAnswer BeginProtection(CommandReference command, string key, TimeSpan lineTimeout,
-            ObservationTime observed)
+        private CaptureAnswer BeginProtection(CommandReference command, string key, ObservationTime observed)
         {
             if (!_state.FramesStarted)
                 return Started("no frame source runs for this capture, so this boundary protects nothing");
-            ProtectionSpec protection = _bounds.OnStart(_state.Terms, lineTimeout, observed);
+            ProtectionSpec protection = _bounds.OnStart(_state.Terms, observed);
             if (protection == null || protection.From == null)
                 return Degraded("the window rule established no protected extent for this command");
             if (!_state.RetainProtection(key, protection))

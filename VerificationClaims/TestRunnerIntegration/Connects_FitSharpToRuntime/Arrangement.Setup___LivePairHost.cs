@@ -452,7 +452,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         }
 
         public CaptureAnswer RecordCommandBoundary(CommandReference command, BoundaryPhase phase,
-            TriggerClass? triggerClass, bool verification, TimeSpan lineTimeout, ObservationTime observed,
+            TriggerClass? triggerClass, bool verification, ObservationTime observed,
             MonotonicCut cut, CancellationToken cancellation)
         { return new CaptureAnswer(CaptureStanding.Recorded, null, RecordFault.None, null); }
 

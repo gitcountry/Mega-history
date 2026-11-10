@@ -75,7 +75,7 @@ namespace Mega.Tests.CooperationGuarantees
                     var failure = new CommandReference(c.Binding.ExecutionId, "failure-command", 1L);
                     Assert.Equal(CaptureStanding.Protected, participants.Capture.Control
                         .RecordCommandBoundary(failure, BoundaryPhase.Start, null, false,
-                            TimeSpan.FromSeconds(3), participants.Now(), participants.Cut(Budget),
+                            participants.Now(), participants.Cut(Budget),
                             CancellationToken.None).Standing);
 
                     Thread.Sleep(Settle);
@@ -89,7 +89,7 @@ namespace Mega.Tests.CooperationGuarantees
 
                     Assert.Equal(CaptureStanding.Recorded, participants.Capture.Control
                         .RecordCommandBoundary(failure, BoundaryPhase.EndFailed, TriggerClass.BlockingFailure,
-                            false, TimeSpan.FromSeconds(3), participants.Now(), participants.Cut(Budget),
+                            false, participants.Now(), participants.Cut(Budget),
                             CancellationToken.None).Standing);
                     //◆ Invariant:    Stop, boundary and retirement use one observed cutoff and frozen ending.
                     cutoff = participants.Now();

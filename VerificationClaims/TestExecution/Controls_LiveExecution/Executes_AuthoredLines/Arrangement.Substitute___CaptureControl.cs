@@ -40,11 +40,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         internal RecordedBoundary[] PromisedFailureWindows() { return _promised.ToArray(); }
 
         public CaptureAnswer RecordCommandBoundary(CommandReference command, BoundaryPhase phase,
-            TriggerClass? triggerClass, bool verification, System.TimeSpan lineTimeout, ObservationTime observed,
+            TriggerClass? triggerClass, bool verification, ObservationTime observed,
             MonotonicCut cut, CancellationToken cancellation)
         {
             RecordedBoundary attempted = new RecordedBoundary(command, phase, triggerClass, verification,
-                lineTimeout, observed, cut);
+                observed, cut);
             _boundaries.Add(attempted);
             //◆ Invariant:    Check expiry before withdrawal. Either ended cut prevents a window.
             CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);

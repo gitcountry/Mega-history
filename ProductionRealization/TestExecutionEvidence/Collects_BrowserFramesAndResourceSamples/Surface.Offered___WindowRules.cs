@@ -11,7 +11,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
 {
     public interface IWindowRules
     {
-        ProtectionSpec OnStart(CaptureTerms terms, TimeSpan lineTimeout, ObservationTime operationStart);
+        ProtectionSpec OnStart(CaptureTerms terms, ObservationTime operationStart);
         //◆ BoundInference:
         //◆   From:       An authored ending.
         //◆   Warrants:   EndFailed and NotPerformed yield a candidate Window. EndSucceeded yields Release.

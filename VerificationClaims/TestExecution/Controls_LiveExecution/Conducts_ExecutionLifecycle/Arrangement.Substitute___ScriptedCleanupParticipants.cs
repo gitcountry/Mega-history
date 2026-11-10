@@ -101,7 +101,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         }
 
         public CaptureAnswer RecordCommandBoundary(CommandReference command, BoundaryPhase phase,
-            TriggerClass? triggerClass, bool verification, TimeSpan lineTimeout, ObservationTime observed,
+            TriggerClass? triggerClass, bool verification, ObservationTime observed,
             MonotonicCut cut, CancellationToken cancellation)
         { throw new NotSupportedException("Capture window admission is a separate owed increment."); }
 

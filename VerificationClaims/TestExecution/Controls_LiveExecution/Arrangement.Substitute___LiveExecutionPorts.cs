@@ -268,7 +268,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         { Interlocked.Increment(ref _calls); return new CaptureAnswer(CaptureStanding.Owed, null, RecordFault.None, null); }
 
         public CaptureAnswer RecordCommandBoundary(CommandReference command, BoundaryPhase phase,
-            TriggerClass? triggerClass, bool verification, TimeSpan lineTimeout, ObservationTime observed,
+            TriggerClass? triggerClass, bool verification, ObservationTime observed,
             MonotonicCut cut, CancellationToken cancellation)
         { Interlocked.Increment(ref _calls); return new CaptureAnswer(CaptureStanding.Owed, null, RecordFault.None, null); }
 

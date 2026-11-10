@@ -13,15 +13,13 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
     internal sealed class FailureWindows : IWindowRules, IWindowUnion
     {
         //◆ BoundInference:
-        //◆   From:       The operation's receipt point, lead-in and active maximum.
+        //◆   From:       The operation's receipt point, lead-in and active protection maximum.
         //◆   Warrants:   From subtracts the lead-in from receipt time without a capture-start or zero-origin bound.
-        //◆               Cap adds the lead-in to the lesser of line timeout and active maximum. From keeps the input
+        //◆               Cap adds the lead-in to the active protection maximum. From keeps the input
         //◆               domain, shape and precision, with source and UTC unestablished.
-        public ProtectionSpec OnStart(CaptureTerms terms, TimeSpan lineTimeout, ObservationTime operationStart)
+        public ProtectionSpec OnStart(CaptureTerms terms, ObservationTime operationStart)
         {
-            TimeSpan maximum = terms.ActiveProtectionMaximum;
-            TimeSpan activePart = lineTimeout < maximum ? lineTimeout : maximum;
-            TimeSpan cap = terms.LeadIn + activePart;
+            TimeSpan cap = terms.LeadIn + terms.ActiveProtectionMaximum;
             long fromTick = operationStart.ReceiptTick - terms.LeadIn.Ticks;
             ObservationTime from = Derived(operationStart, fromTick);
             return new ProtectionSpec(from, cap);

@@ -1,7 +1,6 @@
 //◆ Scope: Own capture start, command boundaries, nonblocking source stop and actual bounded retirement.
 //◆ Best-known arts: explicit lifetime; immutable observed facts; commit before reclamation.
 //◇ Minimal sufficiency: one original uncertain value replaces producer registries, batches and queue platforms.
-using System;
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -28,7 +27,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         //◆   Requires:   Serialize command boundaries with RetireCapture.
         //◆   By:         The caller.
         CaptureAnswer RecordCommandBoundary(CommandReference command, BoundaryPhase phase, TriggerClass? triggerClass,
-            bool verification, TimeSpan lineTimeout, ObservationTime observed, MonotonicCut cut,
+            bool verification, ObservationTime observed, MonotonicCut cut,
             CancellationToken cancellation);
         //◆ Precondition:
         //◆   Requires:   For a deadline, request nonblocking source stop first, then record its execution-boundary

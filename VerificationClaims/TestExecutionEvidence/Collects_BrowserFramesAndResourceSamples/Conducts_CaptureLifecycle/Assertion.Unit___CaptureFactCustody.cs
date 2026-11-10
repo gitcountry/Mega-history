@@ -25,7 +25,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
     //◆               where named.
     public sealed class CaptureFactCustodyTest
     {
-        private static readonly TimeSpan LineTimeout = TimeSpan.FromSeconds(10);
         private static readonly TimeSpan GateBound = TimeSpan.FromSeconds(60);
 
         [Fact]
@@ -3410,7 +3409,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             CommandReference command, BoundaryPhase phase, TriggerClass? triggerClass, bool verification,
             long observedTick, MonotonicCut cut)
         {
-            return control.RecordCommandBoundary(command, phase, triggerClass, verification, LineTimeout,
+            return control.RecordCommandBoundary(command, phase, triggerClass, verification,
                 arrangement.Sample(observedTick), cut, CancellationToken.None);
         }
 
