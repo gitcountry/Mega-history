@@ -90,7 +90,8 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(0, wait.Launch.ExitCode);
             List<JsonElement> rows = ReadRows(runner, environment, execution, activation);
             JsonElement[] triggers = Group(rows, "triggers");
-            long soft = Receipt(Assert.Single(triggers.Where(IsContinued)).GetProperty("observed"));
+            JsonElement continued = Assert.Single(triggers.Where(IsContinued));
+            long soft = Receipt(continued.GetProperty("observed"));
             JsonElement blocking = Assert.Single(triggers.Where(item_ => item_.GetProperty("class").GetString()
                 == "BlockingFailure"));
             long hard = Receipt(blocking.GetProperty("observed"));
@@ -114,7 +115,6 @@ namespace Mega.Tests.ProductGoals
 
             JsonElement jobEntry = Assert.Single(Group(rows, "jobs"));
             JsonElement job = jobEntry.GetProperty("job");
-            Assert.Equal(2, job.GetProperty("windowIds").GetArrayLength());
             Assert.Equal(hard + (enabled ? tailTicks : 0), Tick(job.GetProperty("lastTick")));
             JsonElement[] index = Group(rows, "index");
             JsonElement[] inputs = index.Where(entry => entry.GetProperty("role").GetString() == "VideoInput").ToArray();
@@ -125,9 +125,17 @@ namespace Mega.Tests.ProductGoals
             Assert.Contains(inputs.GroupBy(input => input.GetProperty("rawFrame").GetProperty("identity").GetString()),
                 membership => membership.SelectMany(input => input.GetProperty("windowIds").EnumerateArray())
                     .Select(window => window.GetString()).Distinct().Count() == 2);
+            string continuedWindow = WindowForTrigger(continued, inputs);
+            string blockingWindow = WindowForTrigger(blocking, inputs);
+            Assert.NotEqual(continuedWindow, blockingWindow);
+            Assert.Equal(new[] { blockingWindow, continuedWindow }.OrderBy(id => id, StringComparer.Ordinal),
+                job.GetProperty("windowIds").EnumerateArray().Select(id => id.GetString())
+                    .OrderBy(id => id, StringComparer.Ordinal));
             JsonElement[] frames = inputs.Select(entry => entry.GetProperty("rawFrame")).ToArray();
             Assert.NotEmpty(frames);
-            JsonElement[] after = frames.Where(frame => Receipt(frame.GetProperty("represented")) > hard).ToArray();
+            JsonElement[] after = inputs.Where(input => NamesWindow(input, blockingWindow))
+                .Select(input => input.GetProperty("rawFrame"))
+                .Where(frame => Receipt(frame.GetProperty("represented")) > hard).ToArray();
             if (enabled)
             {
                 Assert.NotEmpty(after);
@@ -137,7 +145,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.Contains(after, frame => frame.GetProperty("representation").GetString() == "Observed"
                     && frame.GetProperty("content").GetProperty("sha256").GetString() != beforeDigest);
             }
-            else Assert.Empty(after);
+            else Assert.DoesNotContain(frames, frame => Receipt(frame.GetProperty("represented")) > hard);
             Assert.Equal("Completed", jobEntry.GetProperty("progress").GetProperty("standing").GetString());
             JsonElement artifact = Assert.Single(index.Where(entry => entry.GetProperty("role").GetString()
                 == "VideoOutput")).GetProperty("artifact");
@@ -152,9 +160,25 @@ namespace Mega.Tests.ProductGoals
             File.WriteAllLines(runner.NewFile("failure-tail-proof.txt"), new[] {
                 enabled ? "tail: 1500ms" : "tail: omitted", "video: " + path, "continued: " + soft,
                 "paint admission: " + paint, "blocking: " + hard, "job first: " + job.GetProperty("firstTick").GetString(),
-                "job last: " + job.GetProperty("lastTick").GetString(), "post-blocking frames: " + after.Length
+                "job last: " + job.GetProperty("lastTick").GetString(), "blocking window: " + blockingWindow,
+                "post-blocking frame ticks: " + string.Join(",", after.Select(frame =>
+                    frame.GetProperty("represented").GetProperty("receiptTick").GetString()))
             });
         }
+
+        private static string WindowForTrigger(JsonElement trigger, JsonElement[] inputs)
+        {
+            string command = trigger.GetProperty("command").GetRawText();
+            string window = Assert.Single(inputs.Where(input => input.GetProperty("commands").EnumerateArray()
+                .Any(reference => reference.GetRawText() == command)).SelectMany(input =>
+                input.GetProperty("windowIds").EnumerateArray()).Select(id => id.GetString()).Distinct());
+            JsonElement direct = trigger.GetProperty("windowIds");
+            if (direct.ValueKind != JsonValueKind.Null) Assert.Equal(window, Assert.Single(direct.EnumerateArray()).GetString());
+            return window;
+        }
+
+        private static bool NamesWindow(JsonElement input, string window)
+        { return input.GetProperty("windowIds").EnumerateArray().Any(id => id.GetString() == window); }
 
         private static List<JsonElement> ReadRows(StockRunnerCase runner, Dictionary<string, string> environment,
             string execution, string activation)
