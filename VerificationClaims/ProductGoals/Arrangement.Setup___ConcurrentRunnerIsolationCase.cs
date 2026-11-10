@@ -12,9 +12,8 @@ namespace Mega.Tests.ProductGoals
 {
     //◆ Duty:
     //◆   Actor:      Concurrent runner arrangement.
-    //◆   Do:         Give each runner its own settings, TEMP and Job. Share only explicitly chosen data/publication
-    //◆               roots. Provision the root and .frames, leaving runtime children product-owned. Retain diagnostic
-    //◆               roots and join every runner thread before leaving.
+    //◆   Do:         Own one stage and policy for the cohort and a separate TEMP and Job for each runner. Provision
+    //◆               the shared data root and .frames. Retain diagnostic roots and join every runner thread.
     internal sealed class ConcurrentRunnerIsolationCase
     {
         //◇ JustifyNonobviousChoice:
@@ -54,9 +53,10 @@ namespace Mega.Tests.ProductGoals
             }
             _runners = new StockRunnerCase[runners];
             _run = new bool[runners];
+            string stage = StockRunnerCase.StageOwnHostPackage();
             for (int i = 0; i < runners; i++)
             {
-                _runners[i] = new StockRunnerCase();
+                _runners[i] = StockRunnerCase.InCohortStage(stage);
                 File.WriteAllText(_runners[i].NewFile("shared-data-root.txt"), _shared + Environment.NewLine, new UTF8Encoding(false));
             }
         }

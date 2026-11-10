@@ -1,4 +1,4 @@
-//◆ Scope: Checks concurrent stock-runner isolation and healthy peer progress after one host loss.
+//◆ Scope: Checks stock-runner isolation and healthy peer progress during another runner's loss or late cleanup.
 //◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
 //◇ Minimal sufficiency: One shared-root campaign needs no distributed execution orchestrator.
 using System;
@@ -10,6 +10,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Mega.Tests.TestFacilities.Controls_FileOplocks;
 using Xunit;
 
 namespace Mega.Tests.ProductGoals
@@ -112,6 +113,145 @@ namespace Mega.Tests.ProductGoals
                 concurrent, false)), false, executions, hosts);
         }
 
+        //◆ Scope:        A passing peer releases and a failed peer publishes its required video on shared roots
+        //◆               while a third runner is held inside its own native profile removal.
+        [Fact]
+        public void ConcurrentStockRunners_ReleaseAndPublishWhileAnotherRunnersBrowserCleanupIsHeld()
+        {
+            ProvePeerRelease(holdProfile: false);
+            ProvePeerRelease(holdProfile: true);
+        }
+
+        private static void ProvePeerRelease(bool holdProfile)
+        {
+            var cohort = new ConcurrentRunnerIsolationCase(4, true);
+            StockRunnerCase original = cohort.Runner(0);
+            var settings = new List<string>(StockRunnerCase.EvidenceSettings);
+            settings.Insert(settings.Count - 1, "obligation=FailureVideo,Required,ContinuedFailure");
+            File.WriteAllLines(cohort.Runner(2).SettingsFile, settings);
+
+            string originalEnd = original.NewFile("allow-original-end.txt");
+            string peersEnd = original.NewFile("allow-peer-end.txt");
+            string nonce = Guid.NewGuid().ToString("N");
+            var reports = new ConcurrentDictionary<int, string>();
+            Task<ConcurrentRun[]> running = Task.Run(() => cohort.RunAll(3, index =>
+                PeerReleaseSteps(cohort.Runner(index), index, index == 0 ? originalEnd : peersEnd, nonce),
+                (index, report) => reports[index] = report));
+            ConcurrentRun[] runs;
+            string failedExecution;
+            string profile;
+            try
+            {
+                WaitForBrowsers(reports, 3);
+                string temp = original.CompleteEnvironment()["TEMP"];
+                profile = Assert.Single(Directory.GetDirectories(temp, "mega-profile-*"));
+                string sentinel = Path.Combine(profile, "owned-peer-release-sentinel");
+                File.WriteAllText(sentinel, "This test owns the native removal hold.");
+                using (FileOpenOplock hold = holdProfile ? FileOpenOplock.Open(sentinel) : null)
+                {
+                    File.WriteAllText(originalEnd, nonce);
+                    if (hold != null)
+                        Assert.True(hold.WaitBreak(TimeSpan.FromSeconds(30)), "Retirement did not reach the held profile.");
+                    File.WriteAllText(peersEnd, nonce);
+                    Assert.True(SpinWait.SpinUntil(() => Enumerable.Range(1, 2).All(index =>
+                        StockRunnerProgress.Read(reports[index]).ClockLabels.Contains("peer-ended")),
+                        TimeSpan.FromSeconds(30)), "A peer did not return from End while the original profile was held.");
+                    failedExecution = AssertPublishedPeerVideo(cohort);
+                    if (hold != null)
+                    {
+                        Assert.DoesNotContain("peer-ended", StockRunnerProgress.Read(reports[0]).ClockLabels);
+                        Assert.True(SpinWait.SpinUntil(() =>
+                            StockRunnerProgress.Read(reports[0]).ClockLabels.Contains("peer-ended"),
+                            TimeSpan.FromSeconds(65)), "The held runner did not return from its bounded End.");
+                    }
+                }
+            }
+            finally
+            {
+                try
+                {
+                    if (!File.Exists(originalEnd)) File.WriteAllText(originalEnd, nonce);
+                    if (!File.Exists(peersEnd)) File.WriteAllText(peersEnd, nonce);
+                }
+                finally { runs = running.GetAwaiter().GetResult(); }
+            }
+
+            foreach (ConcurrentRun result in runs)
+            {
+                Assert.Null(result.Failure);
+                Assert.True(result.Run.Launch.NormalCompletion && result.Run.Drained && result.Run.RunnerExit == "0",
+                    result.Describe());
+                Assert.StartsWith("Passed:", result.Run.Answers[3]);
+            }
+            Assert.Equal(3, runs.Select(result => result.Run.Answers[2]).Distinct(StringComparer.Ordinal).Count());
+            Assert.StartsWith("Passed:", runs[1].Run.Answers[4]);
+            Assert.Equal("Released: Succeeded", runs[1].Run.Answers[5]);
+            Assert.StartsWith("__EXCEPTION__:", runs[2].Run.Answers[4]);
+            Assert.Contains("System.ArgumentException: FailedContinue:", runs[2].Run.Answers[4]);
+            Assert.Equal("Released: Failed", runs[2].Run.Answers[5]);
+            Assert.Equal(failedExecution, runs[2].Run.Answers[2]);
+            if (holdProfile)
+                Assert.Contains("Mega end did not release: Expired: Succeeded:", runs[0].Run.Answers[4]);
+            else
+                Assert.Equal("Released: Succeeded", runs[0].Run.Answers[4]);
+            Assert.False(Directory.Exists(profile), "The original runner did not remove its own profile after the hold.");
+        }
+
+        private static string[] PeerReleaseSteps(StockRunnerCase runner, int index, string endMarker, string nonce)
+        {
+            string label = "peer-release-" + index.ToString(CultureInfo.InvariantCulture);
+            var steps = new List<string>
+            {
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecution", label + "-attempt", "", label + "-invocation",
+                    label + "-run", label + "-test", "", "", ""),
+                StockRunnerCase.Step("call", "ExecutionIdentity"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", label, "1", "PeerRelease", "EstablishSession", runner.Page),
+                StockRunnerCase.Step("observe-clock", "browser-ready")
+            };
+            if (index != 0)
+                steps.Add(StockRunnerCase.Step("call", "ExecuteAuthoredRow", label, "2", "PeerRelease",
+                    "VerifyProperty", index == 2 ? "#greeting\ttext\tGoodbye Mega" : "#greeting\ttext\tHello Mega"));
+            steps.Add(StockRunnerCase.Step("await-marker", endMarker, nonce, "60000"));
+            steps.Add(StockRunnerCase.Step("call", "EndExecution"));
+            steps.Add(StockRunnerCase.Step("observe-clock", "peer-ended"));
+            steps.Add(StockRunnerCase.Step("call", "Dispose"));
+            return steps.ToArray();
+        }
+
+        private static string AssertPublishedPeerVideo(ConcurrentRunnerIsolationCase cohort)
+        {
+            const int reader = 3;
+            const string label = "peer-release-2";
+            string execution, activation;
+            using (JsonDocument located = Read(cohort, reader, "locate", "--run", label + "-run",
+                "--test", label + "-test", "--attempt", label + "-attempt"))
+            {
+                JsonElement binding = Assert.Single(located.RootElement.GetProperty("answer").GetProperty("items")
+                    .EnumerateArray()).GetProperty("binding");
+                execution = binding.GetProperty("executionId").GetString();
+                activation = binding.GetProperty("activationId").GetString();
+            }
+            string report = cohort.Runner(reader).NewFile("peer-release-final-wait.txt");
+            CommandRun wait = cohort.Read(reader, "--mega-final-wait", "--report-file", report,
+                "--execution", execution, activation, "--timeout-seconds", "25");
+            Assert.True(wait.Launch.NormalCompletion && wait.Launch.SingleProcess, wait.Describe());
+            Assert.Equal(0, wait.Launch.ExitCode);
+            Assert.Equal(new[] { "exit: Ready (0)", "selected: 1", "  0: Published" }, File.ReadAllLines(report));
+            using (JsonDocument rows = Read(cohort, reader, "rows", "--execution", execution,
+                "--activation", activation, "--max-items", "4096", "--max-bytes", "8388608"))
+            {
+                JsonElement answer = rows.RootElement.GetProperty("answer");
+                JsonElement job = Assert.Single(answer.GetProperty("jobs").EnumerateArray()).GetProperty("progress");
+                Assert.Equal("Completed", job.GetProperty("standing").GetString());
+                JsonElement output = Assert.Single(answer.GetProperty("index").EnumerateArray()
+                    .Where(entry => entry.GetProperty("role").GetString() == "VideoOutput")).GetProperty("artifact");
+                Assert.Equal(job.GetProperty("output").GetProperty("artifactId").GetString(),
+                    output.GetProperty("artifactId").GetString());
+            }
+            return execution;
+        }
+
         private static string Label(int index) { return "peer-loss-" + index.ToString(CultureInfo.InvariantCulture); }
 
         private static string[] HostLossSteps(StockRunnerCase runner, int index, bool loseHost, string marker = null,
@@ -147,7 +287,7 @@ namespace Mega.Tests.ProductGoals
         {
             string marker = "driver-clock " + ChildText.Encode("browser-ready") + " ";
             Assert.True(SpinWait.SpinUntil(() => reports.Count == expected && reports.Values.All(path =>
-                ReportContains(path, marker)), TimeSpan.FromSeconds(60)), "All five runners must reach browser setup.");
+                ReportContains(path, marker)), TimeSpan.FromSeconds(60)), "Every started runner must reach browser setup.");
         }
 
         private static bool ReportContains(string path, string prefix, string excluded = null)

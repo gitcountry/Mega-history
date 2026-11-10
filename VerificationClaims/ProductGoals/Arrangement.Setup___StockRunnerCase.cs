@@ -181,6 +181,14 @@ namespace Mega.Tests.ProductGoals
                 ShippingRuntimeCommand.ExecutablePath, true);
         }
 
+        //◆ Precondition: The cohort owns this stage and writes its settings before starting any runner.
+        internal static StockRunnerCase InCohortStage(string stage)
+        {
+            return new StockRunnerCase(PinnedStockRunner.Folder,
+                Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", EntryOutput)),
+                ShippingRuntimeCommand.ExecutablePath, false, stage);
+        }
+
         //◆ Duty:
         //◆   Actor:      Stock-runner arrangement.
         //◆   Do:         Copy and reverify the pinned runner and every top-level fixture closure file. Refuse an
@@ -200,8 +208,8 @@ namespace Mega.Tests.ProductGoals
         //◆ Invariant:    The explicit profile uses all three paths from the same verified stage. Stage the exact named
         //◆               sibling host or omit it only for WithoutHostPackage. Apply the same pin and complete-copy
         //◆               checks before launch.
-        internal StockRunnerCase(string runnerSourceFolder, string fixtureEntryFolder, string runtimeImage,
-            bool ownStage)
+        private StockRunnerCase(string runnerSourceFolder, string fixtureEntryFolder, string runtimeImage,
+            bool ownStage, string cohortStage = null)
         {
             Require(PinnedBrowserImage.Image, PinnedBrowserImage.Sha256);
             _root = Path.Combine(Path.GetTempPath(), "mega-sr-" + Guid.NewGuid().ToString("N"));
@@ -214,7 +222,7 @@ namespace Mega.Tests.ProductGoals
             }
             else
             {
-                _stage = ownStage ? OwnDeploymentRootFor(runtimeImage) : SharedDeploymentRootFor(runtimeImage);
+                _stage = cohortStage ?? (ownStage ? OwnDeploymentRootFor(runtimeImage) : SharedDeploymentRootFor(runtimeImage));
                 Deployment = Path.Combine(_stage, "runner-" + Guid.NewGuid().ToString("N"));
                 RuntimeImage = Path.Combine(_stage, HostPackage, Path.GetFileName(runtimeImage));
             }
