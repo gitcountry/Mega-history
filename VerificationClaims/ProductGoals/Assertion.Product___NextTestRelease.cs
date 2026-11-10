@@ -95,11 +95,11 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Covers:     The stock fixture's release deadline while the real browser retirement owns an in-flight
-        //◆               profile removal, then settled cleanup when the test releases the native hold.
+        //◆   Covers:     Release expiry during real profile removal, same-runner predecessor refusal while held,
+        //◆               and a fresh fixture's progress after the original host exits and its handoff settles.
         //◆   Excludes:   The reason any unforced company browser retirement ran late.
         [Fact]
-        public void NextTestRelease_ExpiresWhileBrowserProfileRemovalIsHeld_AndSettlesWhenTheHoldIsReleased()
+        public void NextTestRelease_ExpiresDuringHeldBrowserCleanup_ThenAdmitsASameRunnerSuccessorAfterSettlement()
         {
             ReleaseWithBrowserProfile(holdRemoval: false);
             ReleaseWithBrowserProfile(holdRemoval: true);
@@ -115,24 +115,47 @@ namespace Mega.Tests.ProductGoals
             Task<string> observer = null;
             SlimRun run;
             string profile = null;
+            var steps = new List<string>
+            {
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecution", "profile-attempt", "", "profile-invocation",
+                    "profile-runner", "profile-script", "", "", ""),
+                StockRunnerCase.Step("call", "ExecutionIdentity"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", "NextTestRelease", "1", "Browser",
+                    "EstablishSession", runnerCase.Page),
+                StockRunnerCase.Step("observe-clock", "profile-created"),
+                StockRunnerCase.Step("await-marker", marker, nonce, "30000"),
+                StockRunnerCase.Step("observe-clock", "before-end"),
+                StockRunnerCase.Step("await-marker", endMarker, nonce, "30000"),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("observe-clock", "after-end")
+            };
+            if (holdRemoval)
+            {
+                steps.AddRange(new[]
+                {
+                    StockRunnerCase.Step("await-host-exit", runnerCase.RuntimeImage, "0"),
+                    StockRunnerCase.Step("make-as", "blocked"),
+                    StockRunnerCase.Step("call-as", "blocked", "BeginExecution", "blocked-attempt", "",
+                        "blocked-invocation", "profile-runner", "blocked-script", "", "", ""),
+                    StockRunnerCase.Step("call-as", "blocked", "Dispose"),
+                    StockRunnerCase.Step("observe-clock", "predecessor-checked"),
+                    StockRunnerCase.Step("await-host-exit", runnerCase.RuntimeImage, HostExitBoundMs),
+                    StockRunnerCase.Step("make-as", "successor"),
+                    StockRunnerCase.Step("call-as", "successor", "BeginExecution", "successor-attempt", "",
+                        "successor-invocation", "profile-runner", "successor-script", "", "", ""),
+                    StockRunnerCase.Step("call-as", "successor", "ExecutionIdentity"),
+                    StockRunnerCase.Step("call-as", "successor", "ExecuteAuthoredRow", "NextTestRelease", "1",
+                        "Browser", "EstablishSession", runnerCase.Page),
+                    StockRunnerCase.Step("call-as", "successor", "EndExecution"),
+                    StockRunnerCase.Step("call-as", "successor", "Dispose")
+                });
+            }
+            steps.Add(StockRunnerCase.Step("call", "Dispose"));
             try
             {
-                run = runnerCase.Run(environment,
-                    report => observer = Task.Run(() => ObserveProfileRemoval(
-                        report, environment["TEMP"], marker, endMarker, nonce, holdRemoval)),
-                    StockRunnerCase.Step("make"),
-                    StockRunnerCase.Step("call", "BeginExecution", "profile-attempt", "", "profile-invocation",
-                        "profile-runner", "profile-script", "", "", ""),
-                    StockRunnerCase.Step("call", "ExecutionIdentity"),
-                    StockRunnerCase.Step("call", "ExecuteAuthoredRow", "NextTestRelease", "1", "Browser",
-                        "EstablishSession", runnerCase.Page),
-                    StockRunnerCase.Step("observe-clock", "profile-created"),
-                    StockRunnerCase.Step("await-marker", marker, nonce, "30000"),
-                    StockRunnerCase.Step("observe-clock", "before-end"),
-                    StockRunnerCase.Step("await-marker", endMarker, nonce, "30000"),
-                    StockRunnerCase.Step("call", "EndExecution"),
-                    StockRunnerCase.Step("observe-clock", "after-end"),
-                    StockRunnerCase.Step("call", "Dispose"));
+                run = runnerCase.Run(environment, report => observer = Task.Run(() => ObserveProfileRemoval(
+                    report, environment["TEMP"], marker, endMarker, nonce, holdRemoval)), steps.ToArray());
             }
             finally
             {
@@ -143,9 +166,9 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
             Assert.Equal("0", run.RunnerExit);
             Assert.True(run.Drained, run.Describe());
-            Assert.Equal(6, run.Answers.Length);
+            Assert.Equal(holdRemoval ? 15 : 6, run.Answers.Length);
             Assert.StartsWith("Passed:", run.Answers[3]);
-            Assert.Equal(Void, run.Answers[5]);
+            Assert.Equal(Void, run.Answers[run.Answers.Length - 1]);
             Assert.False(Directory.Exists(profile), "The owned browser profile remained after drain.");
 
             double elapsedMs = DriverClockObservation.MillisecondsBetween(
@@ -158,6 +181,14 @@ namespace Mega.Tests.ProductGoals
                 Assert.StartsWith("Mega end did not release: Expired: Succeeded:", answer);
                 Assert.Contains("BrowserOwed", answer);
                 Assert.InRange(elapsedMs, 60000, 66000);
+                Assert.Equal("Mega activation PredecessorUnsettled: the runner's earlier execution is not settled",
+                    Thrown(run.Answers[6]));
+                Assert.Equal(Void, run.Answers[7]);
+                Assert.StartsWith("Mega ", run.Answers[9]);
+                Assert.NotEqual(run.Answers[2], run.Answers[10]);
+                Assert.StartsWith("Passed:", run.Answers[11]);
+                Assert.Equal("Released: Succeeded", run.Answers[12]);
+                Assert.Equal(Void, run.Answers[13]);
             }
             else
             {
@@ -167,7 +198,18 @@ namespace Mega.Tests.ProductGoals
             _output.WriteLine("Held removal: " + holdRemoval + ". End call ms: " + elapsedMs);
 
             string execution = run.Answers[2];
-            string activation = Activation(runnerCase, environment, execution, out _, out _);
+            string activation = Activation(runnerCase, environment, execution, out int hostPid,
+                out long hostCreatedTicks);
+            if (holdRemoval)
+            {
+                string[] alive = HostExit(run, "running");
+                string[] exited = HostExit(run, "exited");
+                Assert.Equal(hostPid.ToString(CultureInfo.InvariantCulture), alive[0]);
+                Assert.Equal(hostCreatedTicks.ToString(CultureInfo.InvariantCulture), alive[1]);
+                Assert.Equal(alive[0], exited[0]);
+                Assert.Equal(alive[1], exited[1]);
+                Assert.Equal("0", exited[4]);
+            }
             string finalReport = runnerCase.NewFile("profile-release-final-wait.txt");
             CommandRun wait = runnerCase.Command(environment, "--mega-final-wait", "--report-file",
                 finalReport, "--execution", execution, activation, "--timeout-seconds", "45");
@@ -195,7 +237,8 @@ namespace Mega.Tests.ProductGoals
                 if (hold == null) return profile;
                 Assert.True(hold.WaitBreak(TimeSpan.FromSeconds(30)), "Browser retirement never reached the held file.");
                 Assert.True(SpinWait.SpinUntil(() => StockRunnerProgress.Read(report).ClockLabels
-                    .Contains("after-end"), TimeSpan.FromSeconds(75)), "The original release call did not answer.");
+                    .Contains("predecessor-checked"), TimeSpan.FromSeconds(75)),
+                    "The runner did not reach the successor check while the original profile was held.");
             }
             return profile;
         }
@@ -815,15 +858,16 @@ namespace Mega.Tests.ProductGoals
             return found;
         }
 
-        private static string[] HostExit(SlimRun run)
+        private static string[] HostExit(SlimRun run, string standing = null)
         {
             string[] found = null;
             foreach (string line in run.Report)
             {
                 if (!line.StartsWith("host-exit ", StringComparison.Ordinal)) continue;
-                Assert.Null(found);
                 string[] fields = line.Split(' ');
                 Assert.Equal(7, fields.Length);
+                if (standing != null && ChildText.Decode(fields[4]) != standing) continue;
+                Assert.Null(found);
                 found = new string[6];
                 for (int at = 0; at < found.Length; at++) found[at] = ChildText.Decode(fields[at + 1]);
             }
