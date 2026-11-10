@@ -21,6 +21,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         private const uint Synchronize = 0x00100000;
         private const uint ProcessQueryLimitedInformation = 0x1000;
         private const uint ProcessTerminate = 0x0001;
+        private const uint ProcessSetInformation = 0x0200;
+        private const uint IdlePriorityClass = 0x0040;
+        private const uint BelowNormalPriorityClass = 0x4000;
+        private const uint NormalPriorityClass = 0x0020;
         private const uint CreateUnicodeEnvironment = 0x00000400;
         private const uint WaitObject0 = 0;
         private const uint WaitTimeout = 0x102;
@@ -513,7 +517,33 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         {
             if (Ended(cut, cancellation) != CutEnd.None) return false;
             if (containment.Handle.IsClosed || containment.Handle.IsInvalid) return false;
+            NormalizeJobMemberPriority(containment, cut, cancellation);
+            if (Ended(cut, cancellation) != CutEnd.None) return false;
             return TerminateJobObject(containment.Handle, KillExitCode);
+        }
+
+        //◆ Invariant: Normalize only low-priority members verified against this owned Job through the same handle.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Normalize at retirement with temporary handles.
+        //◇   Because:    Low-priority renderers can delay exit under contention. Preserve scheduling during live work.
+        private void NormalizeJobMemberPriority(ContainmentJob containment, MonotonicCut cut, CancellationToken cancellation)
+        {
+            int[] members = ProcessIds(containment.Handle, cut, cancellation, out _, out CutEnd end);
+            if (members == null || end != CutEnd.None) return;
+            foreach (int pid in members)
+            {
+                if (Ended(cut, cancellation) != CutEnd.None) return;
+                IntPtr raw = OpenProcess(ProcessQueryLimitedInformation | ProcessSetInformation, false, pid);
+                if (raw == IntPtr.Zero) continue;
+                using (var process = new SafeWaitHandle(raw, true))
+                {
+                    if (!IsProcessInJob(process, containment.Handle, out bool member) || !member) continue;
+                    uint priority = GetPriorityClass(process);
+                    if (priority != IdlePriorityClass && priority != BelowNormalPriorityClass) continue;
+                    if (Ended(cut, cancellation) != CutEnd.None) return;
+                    SetPriorityClass(process, NormalPriorityClass);
+                }
+            }
         }
 
         public void ReleaseContainment(ContainmentJob containment)
@@ -985,6 +1015,13 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool QueryInformationJobObject(SafeWaitHandle job, int informationClass, IntPtr information, uint length, IntPtr returned);
+
+        [DllImport("kernel32.dll")]
+        private static extern uint GetPriorityClass(SafeWaitHandle process);
+
+        [DllImport("kernel32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SetPriorityClass(SafeWaitHandle process, uint priority);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool TerminateJobObject(SafeWaitHandle job, uint exitCode);
