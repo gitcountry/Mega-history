@@ -1,4 +1,4 @@
-//◆ Scope: Supplies this fixture package's own host image and optional per-test Login setting.
+//◆ Scope: Supplies this fixture package's own host image and optional per-test timing settings.
 //◆ Best-known arts: least authority; platform adapter behind a port.
 //◇ Minimal sufficiency: fixed deployment inputs with no caller-supplied path.
 using System;
@@ -18,10 +18,10 @@ namespace Mega.Automation.RunnerIntegration
 
         //◆ BoundInference:
         //◆   From:       A true result.
-        //◆   Warrants:   An exact bounded duration, or null when the sibling file is absent.
+        //◆   Warrants:   Each present setting is a bounded duration. Absent overrides leave defaults in force.
         //◆ Duty:
         //◆   Actor:      Fixture entry.
         //◆   Do:         Read once before launch and refuse Begin on false.
-        bool TryReadLoginStepTimeout(out TimeSpan? timeout);
+        bool TryReadTiming(out TimeSpan? loginStepTimeout, out TimeSpan? releaseTimeout);
     }
 }

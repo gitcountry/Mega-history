@@ -924,9 +924,10 @@ Line "The fixture reads no environment settings. It reads one optional file, ``<
 Line ""
 Line '    MEGA-FIXTURE-SETTINGS-V1'
 Line '    login-step-timeout-ms=30000'
+Line '    release-timeout-ms=60000'
 Line '    end'
 Line ""
-Line "This example gives each of the seven early company Login steps 30 seconds. The allowed range is 100 to 90000 milliseconds. The toolbar readiness wait keeps its 60 seconds and ordinary rows keep their authored or ambient timeout. If the file is absent, early Login uses the ambient timeout. An unreadable or invalid file refuses Begin before launch."
+Line "This example gives each of the seven early company Login steps 30 seconds. The allowed range is 100 to 90000 milliseconds. The toolbar readiness wait keeps its 60 seconds and ordinary rows keep their authored or ambient timeout. Each key can appear once. Omit the Login key to use the ambient timeout. The release timeout bounds End and AwaitRelease together. It defaults to 60000 milliseconds and accepts 5000 to 600000 milliseconds. Use the default when comparing the Chrome shutdown fix. An unreadable or invalid file refuses Begin before launch."
 Line ""
 Line "Cross-side agreement (the two sides are deployed separately): the private host image is configured on neither side, so no value can name another stage's build, and the supported $wireBound-byte wire bound is published once by ``Connects_FitSharpToRuntime`` (``ChannelFraming.MaximumFrameBytes``) and taken from there by both entries, so the runner side and the host side can no longer be configured apart. The fixture starts the Entry image of the package staged beside its own, and Entry live and recovery run the Entry's own image in its own package; keep this stage's folders together and side by side, because that layout is what both sides name."
 Line ""

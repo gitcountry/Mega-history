@@ -59,6 +59,7 @@ namespace Mega.Automation.RunnerIntegration
         private readonly FixtureBudgets _budgets;
         private readonly IFixtureRandomness _randomness;
         private readonly IFixtureDeployment _deployment;
+        private TimeSpan? _releaseTimeout;
         private bool _started;
         private bool _acknowledged;
         private string _executionId;
@@ -81,6 +82,7 @@ namespace Mega.Automation.RunnerIntegration
         }
 
         internal IScriptExecution Execution { get; }
+        private TimeSpan ReleaseBudget => _releaseTimeout ?? _budgets.Release;
 
         //◆ Invariant:    The first valid construction lazily acquires the root or a typed deployment refusal for the
         //◆               AppDomain's life.
@@ -195,7 +197,7 @@ namespace Mega.Automation.RunnerIntegration
         //◇   Because:    Both expose the same observed end facts independently of an exception.
         private string Ended(out bool released)
         {
-            ScriptEndAnswer end = Execution.EndExecution(new ScriptEndRequest(_budgets.Release), CancellationToken.None);
+            ScriptEndAnswer end = Execution.EndExecution(new ScriptEndRequest(ReleaseBudget), CancellationToken.None);
             released = end.Status == ScriptEndStatus.Released;
             string message = end.Message;
             return end.Status + ": " + (end.OutcomeKnown ? end.Outcome.ToString() : "outcome unknown")
@@ -395,15 +397,16 @@ namespace Mega.Automation.RunnerIntegration
         {
             if (_started) return AlreadyStarted;
             if (terms.Refusal != null) return "Mega begin refused: " + terms.Refusal;
-            if (!_deployment.TryReadLoginStepTimeout(out TimeSpan? loginStepTimeout))
+            if (!_deployment.TryReadTiming(out TimeSpan? loginStepTimeout, out TimeSpan? releaseTimeout))
                 return "Mega begin refused: the deployed .fixture.settings is unreadable or malformed.";
+            _releaseTimeout = releaseTimeout;
             string credential = _randomness.DrawLaunchSecret();
             var bootstrap = new LaunchBootstrap(EndpointPrefix + _randomness.DrawLaunchSecret(), credential, ValueDigest.Of(ImmutableArray.Create(credential)));
             _started = true;
             StartRuntimeAnswer start = Execution.StartOwnedRuntime(new StartRuntimeRequest(terms.ScriptIdentity, _budgets.Start, bootstrap), CancellationToken.None);
             if (start.Status != StartRuntimeStatus.Started) return "Mega runtime did not start: " + start.Status;
             ScriptActivateAnswer activation = Execution.Activate(new ScriptActivateRequest(terms.InvocationId,
-                terms.References, durationOverride, null, _budgets.Activate, _budgets.Release, loginStepTimeout),
+                terms.References, durationOverride, null, _budgets.Activate, ReleaseBudget, loginStepTimeout),
                 CancellationToken.None);
             if (activation.Status != ScriptActivateStatus.Activated) return "Mega activation " + activation.Status + (string.IsNullOrEmpty(activation.Message) ? "" : ": " + activation.Message);
             _executionId = activation.ExecutionId;
