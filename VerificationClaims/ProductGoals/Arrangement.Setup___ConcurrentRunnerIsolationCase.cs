@@ -54,6 +54,7 @@ namespace Mega.Tests.ProductGoals
             _runners = new StockRunnerCase[runners];
             _run = new bool[runners];
             string stage = StockRunnerCase.StageOwnHostPackage();
+            SettingsFile = StockRunnerCase.SettingsFileFor(stage);
             for (int i = 0; i < runners; i++)
             {
                 _runners[i] = StockRunnerCase.InCohortStage(stage);
@@ -64,6 +65,8 @@ namespace Mega.Tests.ProductGoals
         internal string SharedDataRoot { get { return _shared; } }
 
         internal string SharedPublicationRoot { get { return _sharedPublication; } }
+
+        internal string SettingsFile { get; }
 
         internal string SharedBrowserProfiles { get { return Path.Combine(_shared, ".browser-profiles"); } }
 

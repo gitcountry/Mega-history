@@ -128,7 +128,7 @@ namespace Mega.Tests.ProductGoals
             StockRunnerCase original = cohort.Runner(0);
             var settings = new List<string>(StockRunnerCase.EvidenceSettings);
             settings.Insert(settings.Count - 1, "obligation=FailureVideo,Required,ContinuedFailure");
-            File.WriteAllLines(cohort.Runner(2).SettingsFile, settings);
+            File.WriteAllLines(cohort.SettingsFile, settings);
 
             string originalEnd = original.NewFile("allow-original-end.txt");
             string peersEnd = original.NewFile("allow-peer-end.txt");

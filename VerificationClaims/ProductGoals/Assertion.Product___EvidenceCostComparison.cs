@@ -101,9 +101,8 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Covers:     Run the same four arms at the chosen four-runner scale with separate settings, TEMP, Job and
-        //◆               browser profile per runner on one data root. Report each runner's record and cleanup
-        //◆               separately.
+        //◆   Covers:     Run four arms with one policy and one data root per arm and separate TEMP, Job and browser
+        //◆               profile per runner. Report each runner's record and cleanup separately.
         //◆   Excludes:   Proof of actual overlap. Four staggered runs can leave the same evidence, and record ticks
         //◆               from distinct runner domains are never compared.
         //◇ JustifyNonobviousChoice:
@@ -119,12 +118,9 @@ namespace Mega.Tests.ProductGoals
             {
                 bool framesOn = label.StartsWith("on", StringComparison.Ordinal);
                 var campaign = new ConcurrentRunnerIsolationCase(ConcurrentRunners);
-                var digests = new string[ConcurrentRunners];
+                string digest = WriteCadenceSettings(campaign.SettingsFile, framesOn);
                 for (int index = 0; index < ConcurrentRunners; index++)
-                {
                     PrepareMotionPage(campaign.Runner(index));
-                    digests[index] = WriteCadenceSettings(campaign.Runner(index), framesOn);
-                }
                 if (summaryPath == null)
                     summaryPath = campaign.Runner(0).NewFile("frame-evidence-cadence-concurrent-summary.json");
 
@@ -145,10 +141,10 @@ namespace Mega.Tests.ProductGoals
                     string execution = outcome.Run.Answers[2];
                     var arm = new ArmResult(label + "-r" + index.ToString(CultureInfo.InvariantCulture),
                         runnerCase, read, execution, Activation(runnerCase, read, execution),
-                        budget.ElapsedMilliseconds, digests[index]);
+                        budget.ElapsedMilliseconds, digest);
                     using (CommonRead common = ReadCommon(arm))
                         measured.Add(MeasureSelection(arm.Label, ConcurrentRunners, framesOn,
-                            campaign.SharedDataRoot, execution, common, arm.ElapsedMs, digests[index]));
+                            campaign.SharedDataRoot, execution, common, arm.ElapsedMs, arm.SettingsDigest));
                 }
             }
             WriteCadenceSummary(summaryPath, measured,
@@ -1559,9 +1555,9 @@ namespace Mega.Tests.ProductGoals
 
         private static ArmResult RunCadenceArm(string label, bool framesOn)
         {
-            var runnerCase = new StockRunnerCase();
+            var runnerCase = StockRunnerCase.OwnStage();
             PrepareMotionPage(runnerCase);
-            string digest = WriteCadenceSettings(runnerCase, framesOn);
+            string digest = WriteCadenceSettings(runnerCase.SettingsFile, framesOn);
             Dictionary<string, string> live = runnerCase.CompleteEnvironment();
             var budget = System.Diagnostics.Stopwatch.StartNew();
             SlimRun run = runnerCase.Run(live, CadenceSteps(label, runnerCase.Page));
@@ -1623,13 +1619,13 @@ namespace Mega.Tests.ProductGoals
 
         //◆ Invariant:    Only the ON arm's Required FailureVideo obligation differs. The case computes a digest of the
         //◆               exact deployed bytes.
-        private static string WriteCadenceSettings(StockRunnerCase runnerCase, bool framesOn)
+        private static string WriteCadenceSettings(string settingsFile, bool framesOn)
         {
             var lines = new List<string>(StockRunnerCase.EvidenceSettings);
             if (framesOn) lines.Insert(lines.Count - 1, "obligation=FailureVideo,Required,ContinuedFailure");
             var encoding = new UTF8Encoding(false);
             string text = string.Join("\n", lines) + "\n";
-            File.WriteAllText(runnerCase.SettingsFile, text, encoding);
+            File.WriteAllText(settingsFile, text, encoding);
             using (var sha = new System.Security.Cryptography.SHA256Managed())
             {
                 byte[] hash = sha.ComputeHash(encoding.GetBytes(text));

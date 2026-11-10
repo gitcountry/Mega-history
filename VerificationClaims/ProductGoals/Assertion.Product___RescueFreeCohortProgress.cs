@@ -24,8 +24,7 @@ namespace Mega.Tests.ProductGoals
             var cohort = new ConcurrentRunnerIsolationCase(count + 1, true);
             var settings = new List<string>(StockRunnerCase.EvidenceSettings);
             settings.Insert(settings.Count - 1, "obligation=FailureVideo,Required,ContinuedFailure");
-            for (int i = 0; i < count; i++)
-                File.WriteAllLines(cohort.Runner(i).SettingsFile, settings);
+            File.WriteAllLines(cohort.SettingsFile, settings);
 
             string marker = cohort.Runner(0).NewFile("cohort-activated.txt");
             string releaseMarker = cohort.Runner(0).NewFile("cohort-release-ready.txt");
