@@ -904,6 +904,7 @@ Line "Two locations are DERIVED from this stage's own layout and named by no val
 Line ""
 Line ("- This stage ships one immutable default for that active file, inside the stage and hash-verified like every other staged file: ``$EvidenceSettingsDefaultName`` (sha256 ``$evidenceDefaultSha256``), the exact bytes of the Example in ``Contract.Format___EvidenceSettingsFile.md`` - an initial supported desktop profile, not a measured guarantee for this or any particular host. Staging copies it to the active sibling path, ``$activeSettingsPath``, ONLY when that file is absent, and never overwrites bytes already there. Edit the active file freely between executions (close it before the next run starts); a run reads whatever is there at the time, an ongoing or recovered execution keeps the policy its own activation already froze, and this default is never a runtime fallback.")
 Line "- Edit ``frame-cadence-ms`` for capture frequency and ``video-fps`` for playback rate. To request 1.5 seconds of footage after a qualifying failure, add ``failure-tail-ms=1500`` before ``end``. Use 0 or omit the line to turn the tail off. A normal End can wait for the remaining tail. The run deadline or an urgent stop can end it sooner."
+Line "- For resource tracing, add ``sample-cadence-ms`` before ``end``. It defaults to 1000 milliseconds. Use ``admission-worker-idle-bound-ms`` to tune how long a quiet worker lingers."
 Line ("- This run: " + $(if ($activeSettingsCopied) { "the active file did not exist and was created from the shipped default." } else { "the active file already existed and was left untouched." }))
 Line ""
 Line "The runtime and transport constants below are internal. The editable fixture file is described in section 5. These values are read from the owners that ship them:"
@@ -924,9 +925,10 @@ Line "The fixture reads no environment settings. It reads one optional file, ``<
 Line ""
 Line '    MEGA-FIXTURE-SETTINGS-V1'
 Line '    login-step-timeout-ms=30000'
+Line '    release-timeout-ms=60000'
 Line '    end'
 Line ""
-Line "This example gives each of the seven early company Login steps 30 seconds. The allowed range is 100 to 90000 milliseconds. The toolbar readiness wait keeps its 60 seconds and ordinary rows keep their authored or ambient timeout. If the file is absent, early Login uses the ambient timeout. An unreadable or invalid file refuses Begin before launch."
+Line "This example gives each of the seven early company Login steps 30 seconds. The allowed range is 100 to 90000 milliseconds. The toolbar readiness wait keeps its 60 seconds and ordinary rows keep their authored or ambient timeout. Each key can appear once. Omit the Login key to use the ambient timeout. The release timeout bounds End and AwaitRelease together. It defaults to 60000 milliseconds and accepts 5000 to 600000 milliseconds. Use the default when comparing the Chrome shutdown fix. An unreadable or invalid file refuses Begin before launch."
 Line ""
 Line "Cross-side agreement (the two sides are deployed separately): the private host image is configured on neither side, so no value can name another stage's build, and the supported $wireBound-byte wire bound is published once by ``Connects_FitSharpToRuntime`` (``ChannelFraming.MaximumFrameBytes``) and taken from there by both entries, so the runner side and the host side can no longer be configured apart. The fixture starts the Entry image of the package staged beside its own, and Entry live and recovery run the Entry's own image in its own package; keep this stage's folders together and side by side, because that layout is what both sides name."
 Line ""
