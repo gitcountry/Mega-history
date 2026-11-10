@@ -20,11 +20,15 @@ namespace Mega.Tests.ProductGoals
         [Fact]
         public void StockRunner_ContinuesPastAFailure_AndPublishesOneMergedVideoThroughTheBlockingTail()
         {
-            ProveTail(enabled: false);
-            ProveTail(enabled: true);
+            var omitted = RunArm(enabled: false);
+            var enabled = RunArm(enabled: true);
+            Exception omittedFailure = Xunit.Record.Exception(() => ProveTail(omitted, enabled: false));
+            Exception enabledFailure = Xunit.Record.Exception(() => ProveTail(enabled, enabled: true));
+            Assert.True(omittedFailure == null && enabledFailure == null,
+                "Omitted arm: " + omittedFailure + "\nEnabled arm: " + enabledFailure);
         }
 
-        private static void ProveTail(bool enabled)
+        private static (StockRunnerCase Runner, Dictionary<string, string> Environment, SlimRun Run) RunArm(bool enabled)
         {
             StockRunnerCase runner = StockRunnerCase.OwnStage();
             var settings = new List<string>(StockRunnerCase.EvidenceSettings);
@@ -40,7 +44,9 @@ namespace Mega.Tests.ProductGoals
                 + "<div id=panel>Before failure</div><button id=paint onclick=\""
                 + "const p=document.getElementById('panel');p.textContent='AFTER FAILURE';"
                 + "p.className='painted'\">Paint</button>"
-                + "<button class=ambiguous>One</button><button class=ambiguous>Two</button>",
+                + "<button class=ambiguous>One</button><button class=ambiguous>Two</button>"
+                + "<p id=ready hidden>Ready</p><script>setTimeout(() => "
+                + "document.getElementById('ready').hidden = false, 750);</script>",
                 new UTF8Encoding(false));
             Dictionary<string, string> environment = runner.CompleteEnvironment();
 
@@ -50,23 +56,33 @@ namespace Mega.Tests.ProductGoals
                     "tail-runner", "tail-script", "", "", ""),
                 StockRunnerCase.Step("call", "ExecutionIdentity"),
                 Row("1", "EstablishSession", runner.Page),
-                Row("2", "SetOperationTimeout", "\t2000"),
-                Row("3", "SetVerificationPoint", ""),
-                Row("4", "VerifyProperty", "#greeting\ttext\tNever on this page"),
-                Row("5", "ActivateTarget", "#paint"),
-                Row("6", "ActivateTarget", ".ambiguous"),
+                Row("2", "WaitCondition", "#ready\tNeutral\tvisible/v1"),
+                Row("3", "SetOperationTimeout", "\t2000"),
+                Row("4", "SetVerificationPoint", ""),
+                Row("5", "VerifyProperty", "#greeting\ttext\tNever on this page"),
+                Row("6", "ActivateTarget", "#paint"),
+                Row("7", "ActivateTarget", ".ambiguous"),
                 StockRunnerCase.Step("call", "EndExecution"),
                 StockRunnerCase.Step("call", "Dispose"));
+            return (runner, environment, run);
+        }
 
+        private static void ProveTail((StockRunnerCase Runner, Dictionary<string, string> Environment, SlimRun Run) arm,
+            bool enabled)
+        {
+            StockRunnerCase runner = arm.Runner;
+            Dictionary<string, string> environment = arm.Environment;
+            SlimRun run = arm.Run;
             Assert.True(run.Launch.NormalCompletion, run.Describe());
             Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
-            Assert.Equal(11, run.Answers.Length);
+            Assert.Equal(12, run.Answers.Length);
             Assert.Equal("Passed: ", run.Answers[3]);
-            Assert.Equal("Passed: ", run.Answers[5]);
-            Assert.Contains("FailedContinue:", run.Answers[6]);
-            Assert.Equal("Passed: ", run.Answers[7]);
-            Assert.Contains("FailedStop:", run.Answers[8]);
-            Assert.Equal("Released: Failed", run.Answers[9]);
+            Assert.Equal("Passed: ", run.Answers[4]);
+            Assert.Equal("Passed: ", run.Answers[6]);
+            Assert.Contains("FailedContinue:", run.Answers[7]);
+            Assert.Equal("Passed: ", run.Answers[8]);
+            Assert.Contains("FailedStop:", run.Answers[9]);
+            Assert.Equal("Released: Failed", run.Answers[10]);
             Assert.Equal("0", run.RunnerExit);
             Assert.True(run.Drained, run.Describe());
 
@@ -99,6 +115,11 @@ namespace Mega.Tests.ProductGoals
             JsonElement[] timeline = Group(rows, "timeline");
             Assert.DoesNotContain(timeline, entry => entry.GetProperty("lifecycle").ValueKind != JsonValueKind.Null
                 && entry.GetProperty("lifecycle").GetProperty("kind").GetString() == "Deadline");
+            Assert.Contains(timeline.Select(entry => entry.GetProperty("command")), command =>
+                command.ValueKind != JsonValueKind.Null && command.GetProperty("result").ValueKind != JsonValueKind.Null
+                && command.GetProperty("admission").GetProperty("meaning").GetProperty("originalTarget").GetString()
+                    == "#ready"
+                && command.GetProperty("result").GetProperty("kind").GetString() == "Succeeded");
             Assert.Contains(timeline.Select(entry => entry.GetProperty("command")), command =>
                 command.ValueKind != JsonValueKind.Null && command.GetProperty("result").ValueKind != JsonValueKind.Null
                 && command.GetProperty("admission").GetProperty("meaning").GetProperty("originalTarget").GetString()
