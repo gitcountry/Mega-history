@@ -39,7 +39,9 @@ namespace Mega.Tests.ProductGoals
                 + "to{transform:translateX(120px);background:#008000}}</style>"
                 + "<div id=panel>Before failure</div><button id=paint onclick=\""
                 + "const p=document.getElementById('panel');p.textContent='AFTER FAILURE';"
-                + "p.className='painted'\">Paint</button>", new UTF8Encoding(false));
+                + "p.className='painted'\">Paint</button>"
+                + "<button class=ambiguous>One</button><button class=ambiguous>Two</button>",
+                new UTF8Encoding(false));
             Dictionary<string, string> environment = runner.CompleteEnvironment();
 
             SlimRun run = runner.Run(environment,
@@ -48,21 +50,23 @@ namespace Mega.Tests.ProductGoals
                     "tail-runner", "tail-script", "", "", ""),
                 StockRunnerCase.Step("call", "ExecutionIdentity"),
                 Row("1", "EstablishSession", runner.Page),
-                Row("2", "SetOperationTimeout", "\t650"),
-                Row("3", "VerifyProperty", "#greeting\ttext\tNever on this page"),
-                Row("4", "ActivateTarget", "#paint"),
-                Row("5", "ActivateTarget", "#absent"),
+                Row("2", "SetOperationTimeout", "\t2000"),
+                Row("3", "SetVerificationPoint", ""),
+                Row("4", "VerifyProperty", "#greeting\ttext\tNever on this page"),
+                Row("5", "ActivateTarget", "#paint"),
+                Row("6", "ActivateTarget", ".ambiguous"),
                 StockRunnerCase.Step("call", "EndExecution"),
                 StockRunnerCase.Step("call", "Dispose"));
 
             Assert.True(run.Launch.NormalCompletion, run.Describe());
             Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
-            Assert.Equal(10, run.Answers.Length);
+            Assert.Equal(11, run.Answers.Length);
             Assert.Equal("Passed: ", run.Answers[3]);
-            Assert.Contains("FailedContinue:", run.Answers[5]);
-            Assert.Equal("Passed: ", run.Answers[6]);
-            Assert.Contains("FailedStop:", run.Answers[7]);
-            Assert.Equal("Released: Failed", run.Answers[8]);
+            Assert.Equal("Passed: ", run.Answers[5]);
+            Assert.Contains("FailedContinue:", run.Answers[6]);
+            Assert.Equal("Passed: ", run.Answers[7]);
+            Assert.Contains("FailedStop:", run.Answers[8]);
+            Assert.Equal("Released: Failed", run.Answers[9]);
             Assert.Equal("0", run.RunnerExit);
             Assert.True(run.Drained, run.Describe());
 
@@ -84,19 +88,22 @@ namespace Mega.Tests.ProductGoals
                 "--timeout-seconds", "45", "--poll-ms", "250");
             Assert.True(wait.Launch.NormalCompletion && wait.Launch.SingleProcess, wait.Describe());
             Assert.Equal(0, wait.Launch.ExitCode);
-            JsonElement rows = Read(runner, environment, "--mega-review", "rows", "--execution", execution,
-                "--activation", activation, "--max-items", "200", "--max-bytes", "1048576", "--format", "json");
-            Assert.Equal("Found", rows.GetProperty("status").GetString());
-            Assert.Equal(JsonValueKind.Null, rows.GetProperty("after").ValueKind);
-            JsonElement[] triggers = rows.GetProperty("triggers").EnumerateArray().ToArray();
+            List<JsonElement> rows = ReadRows(runner, environment, execution, activation);
+            JsonElement[] triggers = Group(rows, "triggers");
             long soft = Receipt(Assert.Single(triggers.Where(IsContinued)).GetProperty("observed"));
             JsonElement blocking = Assert.Single(triggers.Where(item_ => item_.GetProperty("class").GetString()
                 == "BlockingFailure"));
             long hard = Receipt(blocking.GetProperty("observed"));
 
-            JsonElement[] timeline = rows.GetProperty("timeline").EnumerateArray().ToArray();
+            JsonElement[] timeline = Group(rows, "timeline");
             Assert.DoesNotContain(timeline, entry => entry.GetProperty("lifecycle").ValueKind != JsonValueKind.Null
                 && entry.GetProperty("lifecycle").GetProperty("kind").GetString() == "Deadline");
+            Assert.Contains(timeline.Select(entry => entry.GetProperty("command")), command =>
+                command.ValueKind != JsonValueKind.Null && command.GetProperty("result").ValueKind != JsonValueKind.Null
+                && command.GetProperty("admission").GetProperty("meaning").GetProperty("originalTarget").GetString()
+                    == ".ambiguous"
+                && command.GetProperty("result").GetProperty("observations").GetProperty("providerCode").GetString()
+                    == "target-duplicate");
             JsonElement[] admissions = timeline.Select(entry => entry.GetProperty("command"))
                 .Where(command => command.ValueKind != JsonValueKind.Null).Select(command => command.GetProperty("admission"))
                 .Where(admission => admission.GetProperty("meaning").GetProperty("originalTarget").GetString() == "#paint")
@@ -105,16 +112,21 @@ namespace Mega.Tests.ProductGoals
             long paint = Receipt(admissions[0].GetProperty("started"));
             Assert.True(soft <= paint && paint < soft + tailTicks);
 
-            JsonElement jobEntry = Assert.Single(rows.GetProperty("jobs").EnumerateArray());
+            JsonElement jobEntry = Assert.Single(Group(rows, "jobs"));
             JsonElement job = jobEntry.GetProperty("job");
             Assert.Equal(2, job.GetProperty("windowIds").GetArrayLength());
             Assert.Equal(hard + (enabled ? tailTicks : 0), Tick(job.GetProperty("lastTick")));
-            JsonElement[] index = rows.GetProperty("index").EnumerateArray().ToArray();
+            JsonElement[] index = Group(rows, "index");
             JsonElement[] inputs = index.Where(entry => entry.GetProperty("role").GetString() == "VideoInput").ToArray();
-            Assert.Contains(inputs, input => input.GetProperty("windowIds").GetArrayLength() == 2);
+            string[] memberships = inputs.SelectMany(input => input.GetProperty("windowIds").EnumerateArray()
+                .Select(window => input.GetProperty("identity").GetString() + "/" + window.GetString())).ToArray();
+            Assert.NotEmpty(memberships);
+            Assert.Equal(memberships.Length, memberships.Distinct().Count());
+            Assert.Contains(inputs.GroupBy(input => input.GetProperty("rawFrame").GetProperty("identity").GetString()),
+                membership => membership.SelectMany(input => input.GetProperty("windowIds").EnumerateArray())
+                    .Select(window => window.GetString()).Distinct().Count() == 2);
             JsonElement[] frames = inputs.Select(entry => entry.GetProperty("rawFrame")).ToArray();
             Assert.NotEmpty(frames);
-            Assert.Equal(frames.Length, frames.Select(frame => frame.GetProperty("identity").GetString()).Distinct().Count());
             JsonElement[] after = frames.Where(frame => Receipt(frame.GetProperty("represented")) > hard).ToArray();
             if (enabled)
             {
@@ -142,6 +154,44 @@ namespace Mega.Tests.ProductGoals
                 "paint admission: " + paint, "blocking: " + hard, "job first: " + job.GetProperty("firstTick").GetString(),
                 "job last: " + job.GetProperty("lastTick").GetString(), "post-blocking frames: " + after.Length
             });
+        }
+
+        private static List<JsonElement> ReadRows(StockRunnerCase runner, Dictionary<string, string> environment,
+            string execution, string activation)
+        {
+            var pages = new List<JsonElement>();
+            var cursors = new HashSet<string>(StringComparer.Ordinal);
+            string source = null;
+            string after = null;
+            for (int page = 0; page < 8; page++)
+            {
+                var arguments = new List<string> { "--mega-review", "rows", "--execution", execution,
+                    "--activation", activation, "--max-items", "200", "--max-bytes", "1048576", "--format", "json" };
+                if (after != null) { arguments.Add("--after"); arguments.Add(after); }
+                JsonElement answer = Read(runner, environment, arguments.ToArray());
+                Assert.Equal("None", answer.GetProperty("fault").GetString());
+                string pageSource = answer.GetProperty("source").GetRawText();
+                if (source == null) source = pageSource;
+                else Assert.Equal(source, pageSource);
+                string status = answer.GetProperty("status").GetString();
+                Assert.Contains(status, new[] { "Found", "Partial" });
+                pages.Add(answer);
+                after = answer.GetProperty("after").GetString();
+                if (after == null)
+                {
+                    Assert.Equal("Found", status);
+                    return pages;
+                }
+                Assert.False(string.IsNullOrEmpty(after));
+                Assert.True(cursors.Add(after), "the rows continuation did not advance");
+            }
+            throw new InvalidOperationException("the owned short course exceeded eight rows pages");
+        }
+
+        private static JsonElement[] Group(List<JsonElement> pages, string key)
+        {
+            return pages.Select(page => page.GetProperty(key)).Where(group => group.ValueKind == JsonValueKind.Array)
+                .SelectMany(group => group.EnumerateArray()).ToArray();
         }
 
         private static bool IsContinued(JsonElement trigger)
