@@ -82,16 +82,20 @@ namespace Mega.Tests.ProductGoals
         //◆               host loss.
         [Fact]
         public void ConcurrentStockRunners_KeepSurvivingPeersAndTheNextTestHealthy_WhenOnePeerLosesItsOwnHost()
-        { CheckConcurrentLoss(loseRunner: false); }
+        { CheckConcurrentLoss(null); }
 
         //◆ Scope:        The target runner dies with Chromium attached while a peer has a live session. The peer and
         //◆               a fresh stock runner both complete ordinary work in the same data root.
         [Fact]
         public void ConcurrentStockRunners_KeepThePeerAndTheNextTestHealthy_WhenOneRunnerDiesWithChromeAttached()
-        { CheckConcurrentLoss(loseRunner: true); }
-
-        private static void CheckConcurrentLoss(bool loseRunner)
         {
+            using (var navigation = new HeldLoopbackNavigation("<html><body>held runner-loss navigation</body></html>"))
+                CheckConcurrentLoss(navigation);
+        }
+
+        private static void CheckConcurrentLoss(HeldLoopbackNavigation navigation)
+        {
+            bool loseRunner = navigation != null;
             int concurrent = loseRunner ? 2 : 5;
             var cohort = new ConcurrentRunnerIsolationCase(concurrent + 1);
             string kill = cohort.Runner(0).NewFile("allow-host-loss.txt");
@@ -99,19 +103,37 @@ namespace Mega.Tests.ProductGoals
             string nonce = Guid.NewGuid().ToString("N");
             var reports = new ConcurrentDictionary<int, string>();
             Task<ConcurrentRun[]> running = Task.Run(() => cohort.RunAll(concurrent, index =>
-                PeerLossSteps(cohort.Runner(index), index, index == 0, index == 0 ? kill : resume, nonce, loseRunner),
+                PeerLossSteps(cohort.Runner(index), index, index == 0, index == 0 ? kill : resume, nonce,
+                    loseRunner ? navigation.StartLocation : null),
                 (index, path) => reports[index] = path));
 
             ConcurrentRun[] results;
             try
             {
                 WaitForBrowsers(reports, concurrent);
+                if (loseRunner)
+                {
+                    Assert.True(navigation.AwaitNavigationRequest(TimeSpan.FromSeconds(20)),
+                        "the authored navigation never reached the held local responder");
+                    Assert.Equal("/" + navigation.NavigationNonce, navigation.RequestTarget);
+                    Assert.Null(navigation.AnswerAttemptedUtc);
+                }
                 File.WriteAllText(kill, nonce);
                 Assert.True(SpinWait.SpinUntil(() => ReportContains(reports[0], "killed ", "killed none "),
                     TimeSpan.FromSeconds(20)), "The designated process kill was not witnessed.");
                 File.WriteAllText(resume, nonce);
             }
+            catch
+            {
+                navigation?.AnswerNavigation();
+                throw;
+            }
             finally { results = running.GetAwaiter().GetResult(); }
+            if (loseRunner)
+            {
+                Assert.Null(navigation.AnswerAttemptedUtc);
+                Assert.Equal(0, navigation.RepeatedNonceRequests);
+            }
 
             var executions = new HashSet<string>(StringComparer.Ordinal);
             var hosts = new HashSet<(int, long)>();
@@ -124,8 +146,9 @@ namespace Mega.Tests.ProductGoals
         private static string Label(int index) { return "peer-loss-" + index.ToString(CultureInfo.InvariantCulture); }
 
         private static string[] PeerLossSteps(StockRunnerCase runner, int index, bool lose, string marker = null,
-            string nonce = null, bool loseRunner = false)
+            string nonce = null, string heldLocation = null)
         {
+            bool loseRunner = heldLocation != null;
             string label = Label(index);
             var steps = new List<string>
             {
@@ -135,18 +158,27 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("call", "ExecutionIdentity"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", label, "1", "PeerLoss", "EstablishSession", runner.Page)
             };
-            if (lose && loseRunner) steps.Add(StockRunnerCase.Step("observe"));
+            if (lose && loseRunner)
+            {
+                steps.Add(StockRunnerCase.Step("call", "ExecuteAuthoredRow", label, "2", "PeerLoss",
+                    "SetOperationTimeout", "\t90000"));
+            }
             if (marker != null)
             {
                 steps.Add(StockRunnerCase.Step("observe-clock", "browser-ready"));
+                if (lose && loseRunner)
+                    steps.Add(StockRunnerCase.Step("send-call", "ExecuteAuthoredRow", label, "3", "PeerLoss",
+                        "Navigate", heldLocation));
                 steps.Add(StockRunnerCase.Step("await-marker", marker, nonce, "85000"));
             }
             if (lose)
             {
                 if (loseRunner)
                 {
+                    steps.Add(StockRunnerCase.Step("observe"));
                     steps.Add(StockRunnerCase.Step("kill-runner"));
                     steps.Add(StockRunnerCase.Step("await-host-exit", runner.RuntimeImage, "10000"));
+                    steps.Add(StockRunnerCase.Step("observe-member-exits", PinnedBrowserImage.Image));
                 }
                 else steps.Add(StockRunnerCase.Step("kill-host", runner.RuntimeImage));
             }
@@ -193,7 +225,7 @@ namespace Mega.Tests.ProductGoals
             SlimRun run = result.Run;
             Assert.True(run.Launch.NormalCompletion && run.Drained, result.Describe());
             Assert.Equal(lost && loseRunner ? "9" : "0", run.RunnerExit);
-            Assert.Equal(lost ? 4 : 8, run.Answers.Length);
+            Assert.Equal(lost ? (loseRunner ? 5 : 4) : 8, run.Answers.Length);
             Assert.StartsWith("Passed: ", run.Answers[3]);
             string execution = run.Answers[2];
             Assert.True(executions.Add(execution), result.Describe());
@@ -228,13 +260,41 @@ namespace Mega.Tests.ProductGoals
                     {
                         Assert.Contains(Assert.Single(run.Observations).Members, member => member.CreatedTicks > 0
                             && string.Equals(PinnedBrowserImage.Image, member.Image, StringComparison.OrdinalIgnoreCase));
+                        Assert.Equal("Passed: ", run.Answers[4]);
                         string pinnedHost = "host-exit " + ChildText.Encode(pid.ToString(CultureInfo.InvariantCulture))
                             + " " + ChildText.Encode(birth.ToString(CultureInfo.InvariantCulture)) + " ";
                         Assert.Contains(run.Report, row => row.StartsWith(pinnedHost, StringComparison.Ordinal)
                             && ChildText.Decode(row.Split(' ')[4]) == "exited");
+                        int hostExitAt = Array.FindIndex(run.Report, row =>
+                            row.StartsWith(pinnedHost, StringComparison.Ordinal));
+                        foreach (SlimMember member in run.Observations[0].Members)
+                        {
+                            if (!string.Equals(PinnedBrowserImage.Image, member.Image,
+                                StringComparison.OrdinalIgnoreCase)) continue;
+                            string prefix = "observed-member-exit " + member.Pid.ToString(CultureInfo.InvariantCulture)
+                                + " " + member.CreatedTicks.ToString(CultureInfo.InvariantCulture) + " ";
+                            string observation = Assert.Single(run.Report.Skip(hostExitAt + 1)
+                                .Where(row => row.StartsWith(prefix, StringComparison.Ordinal)));
+                            Assert.Contains(observation.Substring(prefix.Length), new[] { "absent", "reused", "signalled" });
+                        }
                         using (JsonDocument overview = Overview(cohort, result.Index, execution, activation))
                             Assert.Equal("Interrupted", overview.RootElement.GetProperty("answer").GetProperty("overview")
                                 .GetProperty("terminal").GetProperty("outcome").GetString());
+                        using (JsonDocument rows = Read(cohort, result.Index, "rows", "--execution", execution,
+                            "--activation", activation, "--max-items", "500", "--max-bytes", "1048576"))
+                        {
+                            JsonElement body = rows.RootElement.GetProperty("answer");
+                            Assert.Equal(JsonValueKind.Null, body.GetProperty("after").ValueKind);
+                            JsonElement[] commands = body.GetProperty("timeline").EnumerateArray()
+                                .Select(row => row.GetProperty("command"))
+                                .Where(command => command.ValueKind != JsonValueKind.Null
+                                    && command.GetProperty("admission").GetProperty("meaning")
+                                        .GetProperty("originalCommand").GetString() == "Navigate").ToArray();
+                            Assert.Single(commands.Select(command => command.GetProperty("admission")
+                                .GetProperty("reference").GetProperty("admissionId").GetString()).Distinct());
+                            Assert.Contains(commands, command => command.GetProperty("stage").GetString() == "Issued");
+                            Assert.DoesNotContain(commands, command => command.GetProperty("stage").GetString() == "Completed");
+                        }
                     }
                     return activation;
                 }
