@@ -280,21 +280,7 @@ namespace Mega.Tests.ProductGoals
                         using (JsonDocument overview = Overview(cohort, result.Index, execution, activation))
                             Assert.Equal("Interrupted", overview.RootElement.GetProperty("answer").GetProperty("overview")
                                 .GetProperty("terminal").GetProperty("outcome").GetString());
-                        using (JsonDocument rows = Read(cohort, result.Index, "rows", "--execution", execution,
-                            "--activation", activation, "--max-items", "500", "--max-bytes", "1048576"))
-                        {
-                            JsonElement body = rows.RootElement.GetProperty("answer");
-                            Assert.Equal(JsonValueKind.Null, body.GetProperty("after").ValueKind);
-                            JsonElement[] commands = body.GetProperty("timeline").EnumerateArray()
-                                .Select(row => row.GetProperty("command"))
-                                .Where(command => command.ValueKind != JsonValueKind.Null
-                                    && command.GetProperty("admission").GetProperty("meaning")
-                                        .GetProperty("originalCommand").GetString() == "Navigate").ToArray();
-                            Assert.Single(commands.Select(command => command.GetProperty("admission")
-                                .GetProperty("reference").GetProperty("admissionId").GetString()).Distinct());
-                            Assert.Contains(commands, command => command.GetProperty("stage").GetString() == "Issued");
-                            Assert.DoesNotContain(commands, command => command.GetProperty("stage").GetString() == "Completed");
-                        }
+                        AssertInterruptedNavigation(cohort, result.Index, execution, activation);
                     }
                     return activation;
                 }
@@ -308,6 +294,62 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal("Succeeded", document.RootElement.GetProperty("answer").GetProperty("overview")
                     .GetProperty("terminal").GetProperty("outcome").GetString());
             return activation;
+        }
+
+        private static void AssertInterruptedNavigation(ConcurrentRunnerIsolationCase cohort, int index,
+            string execution, string activation)
+        {
+            var commands = new List<JsonElement>();
+            var cursors = new HashSet<string>(StringComparer.Ordinal);
+            string source = null;
+            string after = null;
+            do
+            {
+                var args = new List<string> { "--execution", execution, "--activation", activation,
+                    "--max-items", "500", "--max-bytes", "1048576" };
+                if (after != null) { args.Add("--after"); args.Add(after); }
+                using (JsonDocument rows = Read(cohort, index, "rows", args.ToArray()))
+                {
+                    JsonElement body = rows.RootElement.GetProperty("answer");
+                    JsonElement boundSource = body.GetProperty("source");
+                    JsonElement binding = boundSource.GetProperty("commands").GetProperty("binding");
+                    Assert.Equal(execution, binding.GetProperty("executionId").GetString());
+                    Assert.Equal(activation, binding.GetProperty("activationId").GetString());
+                    if (source == null) source = boundSource.GetRawText();
+                    else Assert.Equal(source, boundSource.GetRawText());
+
+                    Assert.Equal("None", body.GetProperty("fault").GetString());
+                    JsonElement timeline = body.GetProperty("timeline");
+                    if (timeline.ValueKind == JsonValueKind.Array)
+                        foreach (JsonElement row in timeline.EnumerateArray())
+                        {
+                            JsonElement command = row.GetProperty("command");
+                            if (command.ValueKind != JsonValueKind.Null
+                                && command.GetProperty("admission").GetProperty("meaning")
+                                    .GetProperty("originalCommand").GetString() == "Navigate")
+                                commands.Add(command.Clone());
+                        }
+                    after = body.GetProperty("after").GetString();
+                    string status = body.GetProperty("status").GetString();
+                    if (after == null) Assert.Equal("Found", status);
+                    else
+                    {
+                        Assert.Contains(status, new[] { "Found", "Partial" });
+                        Assert.True(after.Length > 0 && cursors.Add(after) && cursors.Count < 8,
+                            "the bound rows cursor must progress to completion");
+                    }
+                }
+            } while (after != null);
+
+            Assert.Single(commands.Select(command => command.GetProperty("admission")
+                .GetProperty("reference").GetProperty("admissionId").GetString()).Distinct());
+            Assert.Single(commands.Where(command => command.GetProperty("stage").GetString() == "Issued"));
+            Assert.DoesNotContain(commands, command => command.GetProperty("stage").GetString() == "Completed");
+            JsonElement uncertain = Assert.Single(commands.Where(command => command.GetProperty("stage").GetString() == "Uncertain"));
+            Assert.Equal("DeliveryUnconfirmed", uncertain.GetProperty("uncertainty").GetString());
+            JsonElement observations = uncertain.GetProperty("observations");
+            Assert.False(observations.GetProperty("effectObserved").GetBoolean());
+            Assert.False(observations.GetProperty("completionObserved").GetBoolean());
         }
 
         private static JsonDocument Overview(ConcurrentRunnerIsolationCase cohort, int index, string execution,
