@@ -44,11 +44,13 @@ namespace Mega.Tests.CooperationGuarantees
             //◇   Choice:     Use a short separate temporary publication root.
             //◇   Because:    Keeps real Windows publication paths within the path bound.
             this.published = Path.Combine(Path.GetTempPath(), "p" + Token().Substring(0, 7));
-            Binding = ExecutionIdentity.BindInvocation(Root, "invocation-" + Token());
+            InvocationId = "invocation-" + Token();
+            Binding = ExecutionIdentity.BindInvocation(Root, InvocationId);
         }
 
         internal StorageRoot Root { get; }
         internal string RootPath { get; }
+        internal string InvocationId { get; }
         internal ExecutionBinding Binding { get; }
         internal string OwnedRoot { get { return this.owned; } }
 

@@ -12,6 +12,7 @@ using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.TestExecution.Controls_LiveExecution;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecution.Observes_HostMachine;
@@ -48,7 +49,8 @@ namespace Mega.Tests.CooperationGuarantees
         private bool _disposed;
 
         private CapturedFootageParticipants(ReadSelectionRecordCourse course, string profiles,
-            string exclusion, OwnedProcessesOffer owned, IHostObservation realHost, BrowserSessionsOffer browser)
+            string exclusion, OwnedProcessesOffer owned, IHostObservation realHost, BrowserSessionsOffer browser,
+            ExecutionFactsOffer records, bool liveScope)
         {
             _course = course;
             _profiles = profiles;
@@ -56,9 +58,10 @@ namespace Mega.Tests.CooperationGuarantees
             _realHost = realHost;
             Owned = owned;
             Browser = browser;
-            Scope = new OwnedScope("scope-" + course.Binding.ExecutionId, OwnedScopeKind.Execution);
+            Scope = new OwnedScope(liveScope ? course.Binding.ExecutionId : "scope-" + course.Binding.ExecutionId,
+                OwnedScopeKind.Execution);
             Stream = new HeldDeliveryFrameStream(browser.Frames);
-            Records = course.Records();
+            Records = records;
             //◇ JustifyNonobviousChoice:
             //◇   Choice:     Declare only the encoder admission capacity.
             //◇   Because:    Host load would make admission variable. Framing and qualification still use the
@@ -99,7 +102,8 @@ namespace Mega.Tests.CooperationGuarantees
             return "data:text/html," + Uri.EscapeDataString(html);
         }
 
-        internal static CapturedFootageParticipants Compose(ReadSelectionRecordCourse course)
+        internal static CapturedFootageParticipants Compose(ReadSelectionRecordCourse course,
+            Func<ExecutionFactsOffer, IEffectAuthorization> authorization = null, bool liveScope = false)
         {
             string actual = ImageSha256();
             if (actual != ChromeSha256)
@@ -113,10 +117,23 @@ namespace Mega.Tests.CooperationGuarantees
             //◆ Invariant:    Browser, Capture resource sampling and the later writer share the real host observation.
             IHostObservation realHost = HostMachineBox.Create(
                 new HostMachineOptions(course.Clock, Guid.NewGuid()));
+            ExecutionFactsOffer records = course.Records();
             BrowserSessionsOffer browser = BrowserSessionsBox.Create(
                 new BrowserSessionsOptions(new BrowserLaunchTerms(ChromeImage, profiles, Width, Height),
-                    course.Clock), owned.Control, realHost, new IssuingAuthorization());
-            return new CapturedFootageParticipants(course, profiles, exclusion, owned, realHost, browser);
+                    course.Clock), owned.Control, realHost,
+                authorization == null ? new IssuingAuthorization() : authorization(records));
+            return new CapturedFootageParticipants(course, profiles, exclusion, owned, realHost, browser,
+                records, liveScope);
+        }
+
+        //◆ Scope: Composes the actual live owner over the same in-process Browser, Capture and Record.
+        internal IRunControl Live(IPolicyResolutionRead policy, out LiveObligationsOffer obligations)
+        {
+            obligations = ExecutionObligationsBox.CreateLive(TimeSpan.FromSeconds(5), _course.Clock,
+                Records.Read, _realHost, Owned.Independent);
+            return LiveExecutionBox.Create(_course.Root, _course.Clock, Records.Control, Records.Commands,
+                Records.Capture, Records.Read, Records.Outcome, policy, Browser.Sessions, Browser.Effects,
+                Capture.Control, obligations.Handoff, obligations.Kick, Owned.Control, Owned.Read, _realHost);
         }
 
         //◆ BoundInference:
@@ -136,10 +153,11 @@ namespace Mega.Tests.CooperationGuarantees
         //◆   Actor:      This fixture
         //◆   Do:         Attempt every owned retirement, retaining body and cleanup failures. Leave the case’s record
         //◆               root to its owner.
-        internal static void Run(ReadSelectionRecordCourse course, Action<CapturedFootageParticipants> body)
+        internal static void Run(ReadSelectionRecordCourse course, Action<CapturedFootageParticipants> body,
+            Func<ExecutionFactsOffer, IEffectAuthorization> authorization = null, bool liveScope = false)
         {
             if (body == null) throw new ArgumentNullException(nameof(body));
-            CapturedFootageParticipants participants = Compose(course);
+            CapturedFootageParticipants participants = Compose(course, authorization, liveScope);
             Exception primary = null;
             try { body(participants); }
             catch (Exception failure) { primary = failure; }
