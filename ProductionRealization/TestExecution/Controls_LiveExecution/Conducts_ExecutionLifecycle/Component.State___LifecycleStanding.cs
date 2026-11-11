@@ -73,12 +73,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //◆ BoundInference:
         //◆   From:       True.
         //◆   Warrants:   This call alone performed the closure and may act on that first transition.
-        internal bool CloseAdmission(ObservationTime observed)
+        internal bool CloseAdmission(ObservationTime observed, LifecycleFact cause = null)
         {
             lock (_runnerLossGate)
             {
                 if (ReadPhase() >= LifecyclePhase.Ending) return false;
                 _admissionClosure = observed;
+                if (cause != null) RetainEndingCause(cause);
                 AdvancePhase(LifecyclePhase.Ending);
                 return true;
             }
@@ -200,6 +201,16 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                     return false;
                 }
                 _runnerLoss = loss;
+                if (_runnerExit == null) _runnerExit = exit;
+                return true;
+            }
+        }
+
+        internal bool TryRetainRunnerExit(LifecycleFact exit)
+        {
+            lock (_runnerLossGate)
+            {
+                if (_runnerLossClosed || _runnerExit != null || _runnerExitRecorded) return false;
                 _runnerExit = exit;
                 return true;
             }
@@ -208,7 +219,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         internal LifecycleFact ReadOwedRunnerLoss()
         {
             lock (_runnerLossGate)
-                return !_runnerLossRecorded ? _runnerLoss : _runnerExitRecorded ? null : _runnerExit;
+            {
+                if (_runnerLoss != null && !_runnerLossRecorded) return _runnerLoss;
+                return _runnerExitRecorded ? null : _runnerExit;
+            }
         }
 
         //◆ BoundInference:

@@ -70,9 +70,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
 
         //◆ Duty:
         //◆   Actor:      Runtime channel server.
-        //◆   Do:         Leave a healthy connected peer alone and return Owed. Retire unused admission atomically. Once
-        //◆               admission is closed, join the connection before asking run control to retire under the same
-        //◆               cut. A later Retire uses a new cut.
+        //◆   Do:         Leave a healthy connected peer alone and return Owed. Retire unused admission atomically.
+        //◆               After unexpected loss, observe the pinned peer before dropping it. If still unsignaled,
+        //◆               keep it until the run retires independently. Otherwise join the connection before the run.
         //◆ Scope:
         //◆   Covers:     Connection quiescence and the run-control retirement observation.
         //◆   Excludes:   Deciding process exit, which belongs to Entry.
@@ -81,10 +81,22 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             var cut = new MonotonicCut(_time.GetTimestamp(), request.Budget);
             if (_standing.TryCloseUnusedAdmission()) _requests.Close();
             if (!_requests.IsClosed) return ServeRetireAnswer.Owed;
+            bool runRetired = false;
+            if (_standing.PeerExitPending)
+            {
+                if (!TryReportPendingPeerExit())
+                {
+                    if (_requests.DispatchActing) return ServeRetireAnswer.Owed;
+                    runRetired = _run.Retire(new RunRetireRequest(cut), cancellation).Status == RunRetireStatus.Retired;
+                    if (!runRetired) return ServeRetireAnswer.Owed;
+                }
+                _standing.FinishPeerExitObservation();
+            }
             ConnectionStop stopped = _connection.Stop(cut, cancellation);
             if (!stopped.Joined) return ServeRetireAnswer.Owed;
-            RunRetireAnswer retired = _run.Retire(new RunRetireRequest(cut), cancellation);
-            return retired.Status == RunRetireStatus.Retired ? ServeRetireAnswer.Retired : ServeRetireAnswer.Owed;
+            if (!runRetired)
+                runRetired = _run.Retire(new RunRetireRequest(cut), cancellation).Status == RunRetireStatus.Retired;
+            return runRetired ? ServeRetireAnswer.Retired : ServeRetireAnswer.Owed;
         }
 
         //◆ Duty:
@@ -215,7 +227,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         //◆   Warrants:   The exchange has no established loss or delivery from this observation alone.
         private void OnLoss(ConnectionLoss loss)
         {
-            if (!_standing.TryClaimLoss()) return;
+            bool unexpected = loss.Kind == ConnectionLossKind.TransportLost || loss.Kind == ConnectionLossKind.WriteFailed;
+            if (!_standing.TryClaimLoss(unexpected)) return;
             try
             {
                 //◇ CiteReliedOnFact:
@@ -229,13 +242,35 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                 bool runnerExited = _transport.TryReadPeerExit(out DateTimeOffset? exitUtc, wait);
                 ClockReading reading = _observation.ReadClock();
                 ObservationTime observed = reading == null ? null : reading.Observed;
-                _run.ObserveBoundary(new BoundaryObservationRequest(_standing.InvocationId, _standing.Binding,
+                var binding = _standing.Binding;
+                _run.ObserveBoundary(new BoundaryObservationRequest(_standing.InvocationId, binding,
                     BoundaryKind.Runner, BoundaryObservationKind.Disconnected, _standing.Runner, observed,
                     runnerExited, exitUtc), CancellationToken.None);
+                if (runnerExited && binding != null && observed != null) _standing.FinishPeerExitObservation();
             }
             finally
             {
                 _requests.Close();
+            }
+        }
+
+        //◆ Precondition: Unexpected loss already closed request admission. The authenticated pin remains owned.
+        private bool TryReportPendingPeerExit()
+        {
+            try
+            {
+                var binding = _standing.Binding;
+                if (binding == null || !_transport.TryReadPeerExit(out DateTimeOffset? exitUtc)) return false;
+                ObservationTime observed = _observation.ReadClock()?.Observed;
+                if (observed == null) return false;
+                _run.ObserveBoundary(new BoundaryObservationRequest(_standing.InvocationId, binding,
+                    BoundaryKind.Runner, BoundaryObservationKind.ProcessExitObserved, _standing.Runner, observed,
+                    true, exitUtc), CancellationToken.None);
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
             }
         }
     }

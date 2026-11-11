@@ -345,6 +345,19 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
         }
 
         [Fact]
+        public void Propose_OnRunnerLossPreservesAcceptedOutcomeOrUsesAvailableFailure()
+        {
+            LifecycleFact loss = MakeLifecycle("runner-lost", LifecycleFactKind.RunnerLost);
+            var success = MakeAcceptedTerminal(TerminalOutcome.Succeeded, 7, "end-1");
+            Assert.Equal(TerminalOutcome.Succeeded, _subject.Propose(
+                MakeFacts(MakeSummary(), acceptedTerminal: success), null, loss).Terminal.Outcome);
+            Assert.Equal(TerminalOutcome.Failed, _subject.Propose(
+                MakeFacts(MakeSummary(supportedFailure: true)), null, loss).Terminal.Outcome);
+            Assert.Equal(TerminalOutcome.Interrupted, _subject.Propose(
+                MakeFacts(MakeSummary()), null, loss).Terminal.Outcome);
+        }
+
+        [Fact]
         public void Propose_KeepsSupportedFailureAcrossLiveAndRecoveryCauses()
         {
             OutcomeFacts facts = MakeFacts(MakeSummary(supportedFailure: true));

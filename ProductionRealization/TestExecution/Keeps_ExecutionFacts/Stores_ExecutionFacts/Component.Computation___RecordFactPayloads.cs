@@ -1275,7 +1275,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         {
             if (!reader.ReadBoolean()) return null;
             string identity = TakeText(reader, cap);
-            var kind = (LifecycleFactKind)TakeCode(reader, 7);
+            var kind = (LifecycleFactKind)TakeCode(reader, 8);
             var boundary = (BoundaryKind)TakeCode(reader, 6);
             var observation = (BoundaryObservationKind)TakeCode(reader, 7);
             var effect = (ObservedEffect)TakeCode(reader, 3);
