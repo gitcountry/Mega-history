@@ -663,6 +663,47 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
+        //◆ Scope:        An admitted wake may reoffer its owned sample. It cannot claim ticks past Stop's cutoff.
+        [Fact]
+        public void Stop_CapsTheTicksAnAdmittedWakeCanClaimWhileRetrying()
+        {
+            var owned = new ResourceSeriesUnderTest();
+            owned.Run(() =>
+            {
+                owned.Source.Script(owned.Found(owned.Reading(34.0, 6400)));
+                owned.Admission.Script(owned.Deferred());
+                owned.Admission.Script(owned.Deferred());
+                Assert.Equal(CaptureStanding.Started, owned.Series.Start(owned.Activation(Second),
+                    owned.Admission, owned.Cut(Run), CancellationToken.None).Standing);
+                owned.Clock.Advance(Second);
+                Assert.True(owned.Wake());
+
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Stop after the next wake enters and cross tick 2 before its timestamp returns.
+                //◇   Because:    The retry is eligible, but a later due reading cannot extend the closed series.
+                owned.Clock.Advance(TimeSpan.FromMilliseconds(999));
+                SeriesStopAnswer stopped = null;
+                owned.Clock.BeforeNextTimestamp = () =>
+                {
+                    stopped = owned.Series.Stop(null);
+                    owned.Clock.Advance(TimeSpan.FromMilliseconds(2));
+                };
+                Assert.True(owned.Wake());
+
+                Assert.NotNull(stopped);
+                Assert.Equal(CaptureStanding.StopRequested, stopped.Standing);
+                Assert.Null(stopped.Gap);
+                Assert.Equal(1, owned.Source.Requests);
+                Assert.Equal(2, owned.Admission.Offers);
+                Assert.Same(owned.Admission.SampleAt(0), owned.Admission.SampleAt(1));
+                Assert.Equal("tick-1", owned.Admission.SampleAt(0).TickId);
+                SeriesStopAnswer retired = owned.Series.Retire(owned.Cut(Patience), CancellationToken.None);
+                Assert.Equal(CaptureStanding.Retired, retired.Standing);
+                Assert.NotNull(retired.Gap);
+                Assert.Equal("resource series: missed intervals 1;", retired.Gap.Reason);
+            });
+        }
+
         //◆ Scope:        Retirement closes admission before a disclosed known miss can acquire a retained sample row.
         [Fact]
         public void Retire_AdmitsNoAttemptForAnIntervalItAlreadyDisclosedAsMissing()

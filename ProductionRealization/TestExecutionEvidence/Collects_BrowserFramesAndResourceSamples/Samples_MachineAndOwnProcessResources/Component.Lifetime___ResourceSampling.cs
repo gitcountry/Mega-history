@@ -569,11 +569,13 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         }
 
         //◆ Invariant:    Claim all intervals through the requested tick atomically and return the newly claimed count.
+        //◆               An admitted wake cannot advance the mark past the frozen closure.
         //◆               A caller with a retained sample ignores that count instead of recording a gap.
         private long ClaimThrough(long through)
         {
             lock (_custody)
             {
+                if (_closureThrough.HasValue) through = Math.Min(through, _closureThrough.Value);
                 long unserved = through - _lastTick;
                 if (unserved <= 0) return 0;
                 _lastTick = through;

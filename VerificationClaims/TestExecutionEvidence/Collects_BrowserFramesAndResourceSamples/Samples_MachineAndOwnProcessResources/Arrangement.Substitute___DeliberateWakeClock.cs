@@ -26,8 +26,21 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         public override long TimestampFrequency { get { return RawTicksPerSecond; } }
 
+        //◆ Scope:        Deliver one interleaved action before the next timestamp, outside the clock lock.
+        internal Action BeforeNextTimestamp { get; set; }
+
         public override long GetTimestamp()
-        { lock (_custody) { return _timestamp; } }
+        {
+            Action before;
+            lock (_custody)
+            {
+                before = BeforeNextTimestamp;
+                if (before == null) return _timestamp;
+                BeforeNextTimestamp = null;
+            }
+            before();
+            lock (_custody) { return _timestamp; }
+        }
 
         public override DateTimeOffset GetUtcNow()
         { lock (_custody) { return _utc; } }
