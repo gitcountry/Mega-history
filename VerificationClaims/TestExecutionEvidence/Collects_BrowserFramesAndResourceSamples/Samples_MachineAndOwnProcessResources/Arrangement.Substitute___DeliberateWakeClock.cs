@@ -72,6 +72,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             internal TimeSpan DueTime { get; private set; }
             internal TimeSpan Period { get; private set; }
             internal int ChangeCount { get; private set; }
+            internal Action AfterDisable { get; set; }
 
             public bool Change(TimeSpan dueTime, TimeSpan period)
             {
@@ -80,6 +81,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Period = period;
                 ChangeCount++;
                 _enabled = dueTime != Timeout.InfiniteTimeSpan;
+                if (!_enabled) AfterDisable?.Invoke();
                 return true;
             }
 

@@ -67,7 +67,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         private bool _started;
         private bool _stopped;
         private bool _retired;
-        //◆ Invariant:    The first valid closure fixes the last due tick. Its missed intervals are accounted once.
+        //◆ Invariant:    The first closure fixes the last due tick before timer or join work. Its missed intervals
+        //◆               are accounted once.
         private long? _closureThrough;
         private bool _accounted;
 
@@ -127,6 +128,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
             {
                 started = _started;
                 _stopped = true;
+                if (started) FreezeClosureThroughLocked();
                 if (sourceCutoff != null) _cutoff = sourceCutoff;
                 timer = _timer;
             }
@@ -153,6 +155,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
                 started = _started;
                 timer = _retired ? null : _timer;
                 _retired = true;
+                if (started) FreezeClosureThroughLocked();
                 _timer = null;
             }
             if (timer != null) timer.Dispose();
@@ -591,13 +594,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         //◆               outside the lock before that claim. A racing loser does not merge its stamp.
         private void AccountClosure()
         {
-            long measuredThrough = CappedDueTick();
             long target;
             lock (_custody)
             {
                 if (!_started || _accounted || _seriesUnavailable) return;
-                if (!_closureThrough.HasValue) _closureThrough = measuredThrough;
-                target = _closureThrough.Value;
+                target = FreezeClosureThroughLocked();
                 if (ClosureChargeLocked(target) == 0)
                 {
                     _accounted = true;
@@ -615,6 +616,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
                 _lastTick = Math.Max(_lastTick, target);
                 if (charge > 0) MergeLocked(observed, charge, 0, 0);
             }
+        }
+
+        private long FreezeClosureThroughLocked()
+        {
+            if (!_closureThrough.HasValue) _closureThrough = CappedDueTick();
+            return _closureThrough.Value;
         }
 
         private long ClosureChargeLocked(long target)

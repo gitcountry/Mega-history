@@ -557,7 +557,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             {
                 Assert.Equal(CaptureStanding.Started, owned.Series.Start(owned.Activation(Second),
                     owned.Admission, owned.Cut(Run), CancellationToken.None).Standing);
-                owned.Clock.Advance(Second);
+                owned.Clock.Advance(Second + TimeSpan.FromMilliseconds(1));
                 owned.Source.HoldNextClockRead();
                 ObservationTime cutoff = ScriptedResourceSource.At(900000000L);
                 Exception stopFault = null;
@@ -600,6 +600,36 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     Assert.NotNull(whileHeld.Gap);
                     Assert.Equal(retired.Gap.Reason, whileHeld.Gap.Reason);
                 }
+            });
+        }
+
+        //◆ Scope: A timer disable crossing the next due tick after Stop does not create another owed interval.
+        [Fact]
+        public void Stop_CountsOnlyTheTicksDueBeforeDisablingTheTimer()
+        {
+            var owned = new ResourceSeriesUnderTest();
+            owned.Run(() =>
+            {
+                owned.Source.Script(owned.Found(owned.Reading(34.0, 6400)));
+                owned.Admission.Script(owned.Written());
+                Assert.Equal(CaptureStanding.Started, owned.Series.Start(owned.Activation(Second),
+                    owned.Admission, owned.Cut(Run), CancellationToken.None).Standing);
+
+                owned.Clock.Advance(Second);
+                Assert.True(owned.Wake());
+                Assert.Equal("tick-1", owned.Admission.SampleAt(0).TickId);
+                owned.Clock.Advance(TimeSpan.FromMilliseconds(999));
+                owned.ArmedWake().AfterDisable = () => owned.Clock.Advance(TimeSpan.FromMilliseconds(2));
+
+                SeriesStopAnswer stopped = owned.Series.Stop(null);
+
+                Assert.Equal(CaptureStanding.StopRequested, stopped.Standing);
+                Assert.Null(stopped.Gap);
+                Assert.Equal(1, owned.Source.Requests);
+                Assert.Equal(1, owned.Admission.Offers);
+                SeriesStopAnswer retired = owned.Series.Retire(owned.Cut(Patience), CancellationToken.None);
+                Assert.Equal(CaptureStanding.Retired, retired.Standing);
+                Assert.Null(retired.Gap);
             });
         }
 
