@@ -32,7 +32,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         private TimeSpan _cadence;
         private long _origin;
         private ITimer _timer;
-        //◆ Invariant:    One monotone high-water mark covers served ticks and ticks already merged into the gap.
+        //◆ Invariant:    One monotone high-water mark accounts for due ticks within the frozen sampling window.
         private long _lastTick;
         //◆ Invariant:    The last accepted machine reading opens the next CPU interval. Other port consumers cannot
         //◆               advance this series' predecessor.
