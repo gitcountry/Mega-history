@@ -1,17 +1,20 @@
 //◆ Scope: Checks the real browser-loss join through native video publication and public assessment.
 //◆ Best-known arts: real-owner integration; interposed fault at a documented bound; positive producer witnesses.
-//◇ Minimal sufficiency: one held delivery and one blocking boundary drive the whole slice without a runner child.
+//◇ Minimal sufficiency: existing box offers drive frame delivery and page-loss cases without a runner child.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.TestExecution.Controls_LiveExecution;
+using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecution.Settles_ExecutionObligations;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
@@ -39,6 +42,221 @@ namespace Mega.Tests.CooperationGuarantees
         private static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(800);
         private static readonly TimeSpan RetireStep = TimeSpan.FromMilliseconds(50);
         private static readonly TimeSpan ReconcileAttempt = TimeSpan.FromSeconds(2);
+        private const string CrashTarget = "chrome://crash";
+        private const string CrashAttempt = "external-page-crash";
+
+        [Fact]
+        public void ObservedPageLossWithoutInterruptionVideoPolicyPublishesNoVideo()
+        { PageLossPolicy(false); }
+
+        [Fact]
+        public void ObservedPageLossWithInterruptionVideoPolicyPublishesRetainedLeadIn()
+        { PageLossPolicy(true); }
+
+        //◆ Scope:        Real Live, Browser, Capture, Record and Recovery, with a fault outside authored dispatch.
+        //◆   Excludes:   Shipping entry, exact renderer PID, native worker launch and measured encoder admission.
+        //◆ Precondition: Obtain the root run owner's QUIET GO before starting Chrome or the encoder.
+        private static void PageLossPolicy(bool includeInterruption)
+        {
+            var course = new ReadSelectionRecordCourse(includeInterruption ? "crash-video-on" : "crash-video-off");
+            course.RetainOwnedInputs();
+            course.Run(c => CapturedFootageParticipants.Run(c, participants =>
+            {
+                string settings = Path.Combine(c.OwnedRoot, "evidence.settings");
+                WritePageLossPolicy(settings, includeInterruption);
+                IRunControl live = participants.Live(EvidenceSettingsBox.Create(new EvidenceSettingsOptions(
+                    settings, c.Clock)), out LiveObligationsOffer obligations);
+                ReviewReadsOffer review = c.Reviews(participants.Records.Read);
+                var runner = participants.Owned.Read.ReadMembers(participants.Scope).Self;
+                Assert.NotNull(runner);
+                var activate = new RunActivationRequest(c.InvocationId,
+                    new ExternalReferences("page-crash-run", "PageCrash", "attempt-1"), true, Budget,
+                    false, 0, runner, null, c.Cut());
+                Exception primary = null;
+                bool active = false;
+                string[] leadIn = null;
+                BrowserLoss loss = null;
+                try
+                {
+                    RunActivationAnswer activated = live.Activate(activate, null, CancellationToken.None);
+                    active = activated.Status == RunActivationStatus.Activated || activated.Status == RunActivationStatus.Existing;
+                    Assert.Equal(RunActivationStatus.Activated, activated.Status);
+                    Assert.Equal(FrozenPolicyKind.Resolved, activated.Policy);
+                    Assert.Equal(c.Binding.ExecutionId, activated.Binding.ExecutionId);
+                    Assert.Equal(c.Binding.ActivationId, activated.Binding.ActivationId);
+                    string page = CapturedFootageParticipants.ChangingPage();
+                    LineAnswer opened = live.Execute(new ExecuteRequest(c.Binding, "open", Line("open", 1,
+                        CommandIntent.EstablishSession, page)), CancellationToken.None);
+                    Assert.Equal(LineStatus.Passed, opened.Status);
+                    ReviewSlice before = review.Review.ReadReview(c.Rows(), CancellationToken.None);
+                    Assert.Equal(ReviewStatus.Found, before.Status);
+                    ObservedSession boundSession = Assert.Single(before.Timeline.Where(row =>
+                        row.Command?.Result?.Kind == ObjectiveResultKind.Succeeded)).Command.Result.Observations.Session;
+                    Assert.NotNull(boundSession);
+                    var session = new SessionRef(c.Binding.ExecutionId, boundSession.SessionId, boundSession.Occurrence);
+                    leadIn = WaitFor(() => FrameNames(participants), frames => frames.Length >= 3);
+                    Assert.True(leadIn.Length >= 3, "The live execution did not spool three real pre-loss frames.");
+
+                    participants.Browser.Effects.Perform(new PerformRequest(session, CommandIntent.Navigate,
+                        CrashTarget, "", ImmutableArray<string>.Empty, participants.Attempt(CrashAttempt, 100),
+                        TimeSpan.Zero, participants.Cut(TimeSpan.FromSeconds(10)), NoRead()), CancellationToken.None);
+                    BrowserBoundaryReading observed = WaitFor(() => participants.Browser.Sessions.ReadBoundary(
+                        new ReadBoundaryRequest(c.Binding, 0, c.Cut()), CancellationToken.None), candidate =>
+                        candidate?.Status == BoundaryReadingStatus.Read && !candidate.Losses.IsDefault
+                        && candidate.Losses.Any(item => item.Kind == BrowserLossKind.PageClosed));
+                    Assert.Equal(BoundaryReadingStatus.Read, observed.Status);
+                    loss = Assert.Single(observed.Losses.Where(item => item.Kind == BrowserLossKind.PageClosed));
+                    Assert.Equal(ClosureScope.None, loss.ClosureScope);
+                    Assert.DoesNotContain(observed.Losses, item => item.Kind == BrowserLossKind.ControlDisconnected);
+                    LineAnswer after = live.Execute(new ExecuteRequest(c.Binding, "observe-loss", Line("observe-loss", 2,
+                        CommandIntent.VerifyProperty, "#b")), CancellationToken.None);
+                    Assert.Equal(LineStatus.Unestablished, after.Status);
+                    ReviewSlice consumed = review.Review.ReadReview(c.Rows(), CancellationToken.None);
+                    Assert.Equal(ReviewStatus.Found, consumed.Status);
+                    Assert.Contains(consumed.Timeline, row => row.Command?.Uncertainty == UncertaintyKind.ProviderLost
+                        && row.Command.Admission.Reference.AdmissionId == "observe-loss");
+                    LifecycleFact retained = Assert.Single(consumed.Timeline.Select(row => row.Lifecycle)
+                        .Where(fact => fact?.Boundary == BoundaryKind.PageLifecycle && fact.Command != null));
+                    Assert.Equal(loss.Received.ReceiptTick, retained.Observed.ReceiptTick);
+                    Assert.Equal("observe-loss", retained.Command.AdmissionId);
+                    Assert.DoesNotContain(consumed.Timeline, row => row.Lifecycle?.Kind == LifecycleFactKind.NormalEnd);
+                }
+                catch (Exception error) { primary = error; throw; }
+                finally
+                {
+                    try { EndAndRetire(c, live, obligations, active); }
+                    catch (Exception cleanup)
+                    {
+                        if (primary != null) throw new AggregateException(primary, cleanup);
+                        throw;
+                    }
+                }
+
+                WindowFact[] windows = Evidence(c, participants.Records).Where(row => row.Window != null)
+                    .Select(row => row.Window).ToArray();
+                if (!includeInterruption) Assert.Empty(windows);
+                else
+                {
+                    Assert.NotEmpty(windows);
+                    Assert.All(windows, window => Assert.Equal(TriggerClass.InterruptionOrBoundaryLoss, window.TriggerClass));
+                    Assert.Contains(windows, window => window.LifecycleFactIdentity != null
+                        && window.Mark.ReceiptTick == loss.Received.ReceiptTick
+                        && window.Frames.Any(frame => leadIn.Contains(Path.GetFileName(frame.RelativePath))));
+                }
+
+                Reconciled(participants, c);
+                ReviewAnswer published = review.Review.OpenReview(new OpenReviewRequest(c.Binding, c.Cut()),
+                    CancellationToken.None);
+                Assert.Equal(ReviewStatus.Found, published.Status);
+                Assert.Equal(ReadinessKind.Published, published.Readiness.Kind);
+                Assert.Equal(TerminalOutcome.Failed, published.Overview.Terminal.Outcome);
+                if (!includeInterruption)
+                    Assert.DoesNotContain(Evidence(c, participants.Records), row => row.Job != null);
+                else
+                {
+                    ReadPublished(c, participants, out JobProgress completed, out QualifiedArtifact artifact, out VideoJob job);
+                    Assert.Equal(JobStanding.Completed, completed.Standing);
+                    Assert.Equal(job.JobId, artifact.JobId);
+                    Assert.Contains(windows, window => window.LifecycleFactIdentity != null && job.WindowIds.Contains(window.WindowId));
+                    string file = Path.Combine(c.PublicationRoot, c.Binding.ExecutionId.ToLowerInvariant(), artifact.RelativePath);
+                    byte[] bytes = File.ReadAllBytes(file);
+                    Assert.Equal(artifact.Content.Length, bytes.LongLength);
+                    using (SHA256 hash = SHA256.Create())
+                        Assert.Equal(artifact.Content.Sha256, string.Concat(hash.ComputeHash(bytes).Select(unit => unit.ToString("x2"))));
+                }
+            }, facts => new PageCrashAuthorization(c.Binding, facts.Commands), liveScope: true));
+        }
+
+        private static void EndAndRetire(ReadSelectionRecordCourse course, IRunControl live,
+            LiveObligationsOffer obligations, bool active)
+        {
+            if (active)
+            {
+                var endRequest = new EndRequest(course.Binding, "end", course.Cut(), true);
+                EndAnswer end = WaitFor(() => live.End(endRequest, CancellationToken.None), answer => answer?.Terminal != null);
+                Assert.NotNull(end.Terminal);
+                var release = new AwaitReleaseRequest(course.Binding, end.Terminal.Identity, course.Cut());
+                Assert.Equal(ReleaseStatus.Released, WaitFor(() => live.AwaitRelease(release, CancellationToken.None),
+                    answer => answer?.Status == ReleaseStatus.Released).Status);
+            }
+            var retire = new RunRetireRequest(course.Cut());
+            Assert.Equal(RunRetireStatus.Retired, WaitFor(() => live.Retire(retire, CancellationToken.None),
+                answer => answer?.Status == RunRetireStatus.Retired).Status);
+            Assert.Equal(KickRetireStatus.Retired, obligations.KickRetirement.Retire(course.Cut(),
+                CancellationToken.None).Status);
+        }
+
+        private static T WaitFor<T>(Func<T> read, Predicate<T> ready)
+        {
+            var elapsed = Stopwatch.StartNew();
+            T value = read();
+            while (!ready(value) && elapsed.Elapsed < TimeSpan.FromSeconds(12))
+            {
+                Thread.Sleep(50);
+                value = read();
+            }
+            return value;
+        }
+
+        private static string[] FrameNames(CapturedFootageParticipants participants)
+        {
+            string path = participants.ExecutionPath("frames");
+            return Directory.Exists(path) ? Directory.GetFiles(path, "frame-*.jpg")
+                .Where(file => new FileInfo(file).Length > 0).Select(Path.GetFileName).ToArray() : new string[0];
+        }
+
+        private static BrowserReadSelection NoRead()
+        { return new BrowserReadSelection(BrowserReadKind.None, null, null, ImmutableArray<string>.Empty); }
+
+        private static AuthoredLine Line(string id, int row, CommandIntent intent, string target)
+        {
+            bool verify = intent == CommandIntent.VerifyProperty;
+            return new AuthoredLine(id, row, intent.ToString(), intent, WaitIntent.NotAWait, null, target,
+                verify ? "text" : "", verify ? ImmutableArray.Create("") : ImmutableArray<string>.Empty,
+                "Browser", "PageCrash", ImmutableArray.Create(intent.ToString(), target), null,
+                verify ? new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty) : NoRead());
+        }
+
+        private static void WritePageLossPolicy(string path, bool includeInterruption)
+        {
+            string[] lines = {
+                "MEGA-EVIDENCE-SETTINGS-V1", "schema=mega-evidence-terms/v1", "frame-cadence-ms=200",
+                "frame-width=800", "frame-height=600", "jpeg-quality=55", "max-jpeg-bytes=196608",
+                "lead-in-ms=10000", "active-protection-maximum-ms=90000", "max-frames-per-window=404",
+                "max-windows=8", "max-execution-frames=4096", "evidence-byte-bound=805306368",
+                "required-reserve-bytes=2097152", "max-owed-records=256", "video-width=800", "video-height=600",
+                "video-fps=4", "video-target-bits-per-second=700000", "max-video-bytes=100663296",
+                "admission-start-below-cpu-percent=60", "admission-pause-at-cpu-percent=85",
+                "admission-exclusion-scope=machine", "admission-worker-idle-bound-ms=30000",
+                "obligation=ResourceSeries,Required,run", "obligation=BrowserDiagnostics,Required,run",
+                "obligation=LifecycleObservations,Required,run", "obligation=VerificationStills,Optional,run",
+                "obligation=FailureVideo,Required,BlockingFailure", "obligation=FailureVideo,Required,ContinuedFailure"
+            };
+            File.WriteAllLines(path, lines.Concat(includeInterruption
+                ? new[] { "obligation=FailureVideo,Optional,InterruptionOrBoundaryLoss", "end" } : new[] { "end" }));
+        }
+
+        //◆ Scope: Authorizes exactly one externally induced crash. Ordinary authored effects use real Record.
+        private sealed class PageCrashAuthorization : IEffectAuthorization
+        {
+            private readonly ExecutionBinding _binding;
+            private readonly IEffectAuthorization _record;
+            private readonly IssuingAuthorization _fault = new IssuingAuthorization();
+            private int _issued;
+            internal PageCrashAuthorization(ExecutionBinding binding, IEffectAuthorization record)
+            { _binding = binding; _record = record; }
+
+            public IssueAnswer Issue(CommandReference command, OperationBinding operation, string attemptId,
+                EffectReason reason, string justification, MonotonicCut cut, CancellationToken cancellation)
+            {
+                if (attemptId == CrashAttempt && command.AdmissionId == "adm-" + CrashAttempt
+                    && command.ExecutionId == _binding.ExecutionId && operation.Binding.ActivationId == _binding.ActivationId
+                    && operation.Intent == CommandIntent.Navigate && operation.AuthoredTarget == CrashTarget
+                    && Interlocked.Exchange(ref _issued, 1) == 0)
+                    return _fault.Issue(command, operation, attemptId, reason, justification, cut, cancellation);
+                return _record.Issue(command, operation, attemptId, reason, justification, cut, cancellation);
+            }
+        }
 
         //◆ Precondition: Obtain the root run owner’s QUIET GO before launching real Chrome and the native encoder.
         [Fact]
