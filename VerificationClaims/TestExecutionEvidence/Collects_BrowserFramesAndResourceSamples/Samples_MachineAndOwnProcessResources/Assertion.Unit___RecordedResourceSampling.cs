@@ -603,7 +603,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ Scope: A timer disable crossing the next due tick after Stop does not create another owed interval.
+        //◆ Scope:        A timer disable crossing the next due tick after Stop does not create another owed interval.
         [Fact]
         public void Stop_CountsOnlyTheTicksDueBeforeDisablingTheTimer()
         {
@@ -618,6 +618,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 owned.Clock.Advance(Second);
                 Assert.True(owned.Wake());
                 Assert.Equal("tick-1", owned.Admission.SampleAt(0).TickId);
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Start disabling 1 ms before the next tick and let the call take 2 ms.
+                //◇   Because:    A reading after the timer call would count a tick due after admission closed.
                 owned.Clock.Advance(TimeSpan.FromMilliseconds(999));
                 owned.ArmedWake().AfterDisable = () => owned.Clock.Advance(TimeSpan.FromMilliseconds(2));
 
@@ -630,6 +633,33 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 SeriesStopAnswer retired = owned.Series.Retire(owned.Cut(Patience), CancellationToken.None);
                 Assert.Equal(CaptureStanding.Retired, retired.Standing);
                 Assert.Null(retired.Gap);
+            });
+        }
+
+        //◆ Scope:        Retire can be the first closure. Timer disposal cannot extend the interval it accounts.
+        [Fact]
+        public void Retire_CountsOnlyTheTicksDueBeforeDisposingTheTimer()
+        {
+            var owned = new ResourceSeriesUnderTest();
+            owned.Run(() =>
+            {
+                Assert.Equal(CaptureStanding.Started, owned.Series.Start(owned.Activation(Second),
+                    owned.Admission, owned.Cut(Run), CancellationToken.None).Standing);
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Leave tick 1 unserved and cross tick 2 only inside disposal.
+                //◇   Because:    The count distinguishes retaining the earlier miss from charging the later tick.
+                owned.Clock.Advance(Second + TimeSpan.FromMilliseconds(999));
+                owned.ArmedWake().AfterDisable = () => owned.Clock.Advance(TimeSpan.FromMilliseconds(2));
+
+                SeriesStopAnswer retired = owned.Series.Retire(owned.Cut(Patience), CancellationToken.None);
+
+                Assert.Equal(CaptureStanding.Retired, retired.Standing);
+                Assert.Equal(1, owned.ArmedWake().Disposals);
+                Assert.Equal(0, owned.Source.Requests);
+                Assert.Equal(0, owned.Admission.Offers);
+                Assert.NotNull(retired.Gap);
+                Assert.Equal(GapKind.Missing, retired.Gap.Kind);
+                Assert.Equal("resource series: missed intervals 1;", retired.Gap.Reason);
             });
         }
 

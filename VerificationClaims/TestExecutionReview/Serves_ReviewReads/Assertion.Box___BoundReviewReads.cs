@@ -463,10 +463,10 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             });
         }
 
-        //◆ Scope:        Keep the source's clock domain and unknown resource readings across the sample and gap
-        //◆               continuation.
+        //◆ Scope:        Keep the source's clock domain and unknown resource readings across series pages.
+        //◆               Carry the recorded gap reason into coverage in the bound overview.
         [Fact]
-        public void ReadSeries_PreservesClockDomainCoverageAndUnknownSampleCount()
+        public void ResourceReview_PreservesSeriesPagesAndExplainsTheGapInOverview()
         {
             new LocateWaitRoot("review-series").Run(root =>
             {
@@ -542,7 +542,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                     item => item.Source == EvidenceSourceKind.ResourceSeries);
                 Assert.Equal(1L, coverage.Present);
                 Assert.Equal(CoverageStanding.Missing, coverage.Standing);
-                Assert.Equal(second.Gaps[0].Reason, coverage.Reason);
+                Assert.Equal("no interval was sampled", coverage.Reason);
             });
         }
 

@@ -72,6 +72,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             internal TimeSpan DueTime { get; private set; }
             internal TimeSpan Period { get; private set; }
             internal int ChangeCount { get; private set; }
+            //◆ Scope:        Run on the caller's thread after a disabling Change or Dispose takes effect.
             internal Action AfterDisable { get; set; }
 
             public bool Change(TimeSpan dueTime, TimeSpan period)
@@ -104,6 +105,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Disposals++;
                 Disposed = true;
                 _enabled = false;
+                AfterDisable?.Invoke();
             }
 
             public ValueTask DisposeAsync()

@@ -785,11 +785,12 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 null, null, requirement, standing, null);
         }
 
-        //◆ Invariant:    Fold a typed obligation-matched gap without parsing Source. Known loss demotes by requirement.
-        //◆               Unknown remains unknown and Withdrawn leaves the standing unchanged.
         //◆ Invariant:    Exclude browser-frame and unplaceable unassigned losses from obligation folding. Their reach
         //◆               is assessed separately across consumers.
-        //◆ Invariant:    Retain a typed gap that establishes or corroborates the selected standing.
+        //◆ Invariant:    Match typed obligations, skip Withdrawn and keep the first gap at the selected standing.
+        //◆ Duty:
+        //◆   Actor:      Caller.
+        //◆   Do:         Apply StandingOfGap to a selected gap. Keep the original standing when none is selected.
         private static GapFact GapForStanding(ImmutableArray<GapFact> gaps, EvidenceSourceKind source,
             TriggerClass? triggerClass, EvidenceRequirement requirement, CoverageStanding standing)
         {
@@ -804,7 +805,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                     continue;
                 CoverageStanding fromGap = StandingOfGap(gap, requirement);
                 if (Severity(fromGap) > Severity(standing)
-                    || (fromGap == standing && (selected == null || string.IsNullOrEmpty(selected.Reason))))
+                    || (fromGap == standing && selected == null))
                 {
                     standing = fromGap;
                     selected = gap;
@@ -813,6 +814,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             return selected;
         }
 
+        //◆ Invariant:    Unknown stays Unknown. Known loss demotes by requirement.
         private static CoverageStanding StandingOfGap(GapFact gap, EvidenceRequirement requirement)
         {
             if (gap.Kind == GapKind.Unknown) return CoverageStanding.Unknown;
