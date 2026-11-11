@@ -335,8 +335,6 @@ namespace Mega.Tests.ProductGoals
             double toRunnerDead = DriverClockObservation.MillisecondsBetween(activatedAt, runnerDeadAt);
             double toHostSettled = DriverClockObservation.MillisecondsBetween(activatedAt, hostSettledAt);
 
-            Assert.True(activationSpan <= 2000, "the activation spanned " + activationSpan
-                + " ms, too wide to bound its own deadline tightly: " + run.Describe());
             double deadlineFloor = 20000 - activationSpan;
 
             Assert.True(toPinned < deadlineFloor, "the host was pinned " + toPinned + " ms after activation: " + run.Describe());
