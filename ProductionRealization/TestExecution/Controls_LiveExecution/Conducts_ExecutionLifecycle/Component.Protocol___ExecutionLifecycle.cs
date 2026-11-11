@@ -284,11 +284,22 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 LifecycleFact observed = ObservedBoundaryFact(activation, request);
                 bool runnerLoss = request.Boundary == BoundaryKind.Runner
                     && request.Observation == BoundaryObservationKind.Disconnected;
-                if (runnerLoss && !_state.TryRetainRunnerLoss(observed, RunnerExitFact(activation, request),
-                    out ObservationAnswer declined)) return declined;
+                bool laterRunnerExit = request.Boundary == BoundaryKind.Runner
+                    && request.Observation == BoundaryObservationKind.ProcessExitObserved;
+                LifecycleFact runnerExit = runnerLoss || laterRunnerExit ? RunnerExitFact(activation, request) : null;
+                if (runnerLoss && !_state.TryRetainRunnerLoss(observed, runnerExit, out ObservationAnswer declined))
+                    return declined;
+                if (laterRunnerExit && (runnerExit == null || !_state.TryRetainRunnerExit(runnerExit)))
+                    return ObservationAnswer.Ignored;
+                //◆ Invariant:    An exact runner death closes live admission before a pending append can delay it.
+                if (runnerExit != null && _state.IsActivationAcknowledged() && !Ending())
+                {
+                    CloseAdmissionAndStopSources(activation, cut, cancellation, runnerExit: runnerExit);
+                    RequestProgressQuietly();
+                }
                 SettlePendingCommandWrite(cut, cancellation);
                 if (_state.ReadPendingCommit() != null) return ObservationAnswer.Owed;
-                if (runnerLoss) return DrainRunnerLoss(cut, cancellation)
+                if (runnerLoss || laterRunnerExit) return DrainRunnerLoss(cut, cancellation)
                     ? ObservationAnswer.Recorded : ObservationAnswer.Owed;
                 //◆ Invariant:    Ask for this original boundary's evidence window before the fallible command-log
                 //◆               append.
@@ -1352,23 +1363,28 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //◆               lapse is reported once however it is discovered. Every End reaches this and the retained
         //◆               cut stays lapsed once it has lapsed, so an ungated offer would repeat on every later End.
         private void CloseAdmissionAndStopSources(ActivationSnapshot activation, MonotonicCut cut,
-            CancellationToken cancellation, bool permitFailureTail = false)
+            CancellationToken cancellation, bool permitFailureTail = false, LifecycleFact runnerExit = null)
         {
             ClockReading reading = ReadClockQuietly();
-            ObservationTime observed = reading != null ? reading.Observed : null;
-            bool firstClose = _state.CloseAdmission(observed);
-            ObservationTime cutoff = _state.ReadAdmissionClosure();
+            ObservationTime observed = reading?.Observed ?? runnerExit?.Observed;
             MonotonicCut? retainedCut = LiveExecutionCut();
-            bool lapsed = reading != null && retainedCut.HasValue
-                && retainedCut.Value.Lapsed(ElapsedTo(retainedCut.Value, reading));
+            bool lapsed = retainedCut.HasValue && (reading != null || runnerExit != null)
+                && retainedCut.Value.Lapsed(reading != null ? ElapsedTo(retainedCut.Value, reading)
+                    : _time.GetElapsedTime(retainedCut.Value.EntryTimestamp));
+            LifecycleFact cause = null;
+            if (observed != null)
+                cause = runnerExit != null && !lapsed
+                    ? RunnerLostCause(activation, runnerExit, observed)
+                    : EndingCause(activation, lapsed, observed);
+            bool firstClose = _state.CloseAdmission(observed, cause);
+            if (runnerExit != null && !firstClose) return;
+            ObservationTime cutoff = _state.ReadAdmissionClosure();
             BrowserInterveneAnswer intervened = InterveneQuietly(activation, cut, cancellation);
             bool configuredTail = HasFailureTail(activation);
             bool holdTail = configuredTail && permitFailureTail && firstClose && !lapsed && cutoff != null
                 && retainedCut.HasValue && LiveFailureTailOffer(cut, retainedCut.Value, cancellation);
             StopCaptureSourcesQuietly(configuredTail ? observed ?? cutoff : cutoff, holdTail);
             RequestDeadlineStopQuietly();
-            if (cutoff != null)
-                _state.RetainEndingCause(EndingCause(activation, lapsed, cutoff));
             if (lapsed && firstClose) AnswerRunnerTimeout(activation, intervened, cutoff);
         }
 
@@ -1589,6 +1605,16 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 LifecycleFactIdentity.OfPurpose(activation.Binding.ActivationId, lapsed ? "deadline" : "normal-end"),
                 kind, BoundaryKind.None, BoundaryObservationKind.None, ObservedEffect.None,
                 TerminalDeliveryStanding.None, null, activation.Host, null, observed, observed, observed,
+                OwnClosureScope.Execution, null, null, 0);
+        }
+
+        //◆ Invariant:    The disconnected-channel fact owns its footage request. This fact names the owner's ending.
+        private static LifecycleFact RunnerLostCause(ActivationSnapshot activation, LifecycleFact exit,
+            ObservationTime cutoff)
+        {
+            return new LifecycleFact(LifecycleFactIdentity.OfPurpose(activation.Binding.ActivationId, "runner-lost"),
+                LifecycleFactKind.RunnerLost, BoundaryKind.Runner, BoundaryObservationKind.None, ObservedEffect.None,
+                TerminalDeliveryStanding.None, "runner", exit.Participant, null, exit.Observed, exit.Source, cutoff,
                 OwnClosureScope.Execution, null, null, 0);
         }
 

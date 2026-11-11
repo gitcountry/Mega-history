@@ -207,6 +207,76 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         }
 
         [Fact]
+        public void ObserveBoundary_OnlyTheExactRunnerExitClosesAnActiveExecution_AndLatchesItsCauseBeforeStopping()
+        {
+            using (var arranged = new LifecycleUnderTest())
+            {
+                Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
+                arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                    LifecycleValues.Summary(0, false, 0),
+                    LifecycleValues.Proposal(TerminalOutcome.Interrupted, 0, 800, BasisKind.Lifecycle, "runner-lost"));
+                ParticipantIdentity identity = arranged.Activation.Runner;
+                var runner = new ProcessRef(identity.Pid, identity.StartTime, null);
+                var disconnected = new BoundaryObservationRequest("invocation-1", arranged.Activation.Binding,
+                    BoundaryKind.Runner, BoundaryObservationKind.Disconnected, runner, LifecycleValues.At(810));
+                Assert.Equal(ObservationAnswer.Recorded,
+                    arranged.Subject.ObserveBoundary(disconnected, CancellationToken.None));
+                Assert.Equal(LifecyclePhase.Admitting, arranged.Standing.ReadPhase());
+
+                var otherBirth = new ProcessRef(identity.Pid, identity.StartTime.AddTicks(1), null);
+                Assert.Equal(ObservationAnswer.Ignored, arranged.Subject.ObserveBoundary(
+                    new BoundaryObservationRequest("invocation-1", arranged.Activation.Binding, BoundaryKind.Runner,
+                        BoundaryObservationKind.ProcessExitObserved, otherBirth, LifecycleValues.At(811), true),
+                    CancellationToken.None));
+                Assert.Equal(LifecyclePhase.Admitting, arranged.Standing.ReadPhase());
+                Assert.Empty(arranged.Cleanup.CaptureStopRequests);
+
+                int stopCalls = 0;
+                LifecyclePhase phaseAtStop = LifecyclePhase.Starting;
+                LifecycleFact causeAtStop = null;
+                arranged.Cleanup.BeforeInterveneAnswer = () =>
+                {
+                    stopCalls++;
+                    phaseAtStop = arranged.Standing.ReadPhase();
+                    causeAtStop = arranged.Standing.ReadEndingCause();
+                };
+                var exited = new BoundaryObservationRequest("invocation-1", arranged.Activation.Binding,
+                    BoundaryKind.Runner, BoundaryObservationKind.ProcessExitObserved, runner,
+                    LifecycleValues.At(812), true);
+                Assert.Equal(ObservationAnswer.Recorded, arranged.Subject.ObserveBoundary(exited, CancellationToken.None));
+                Assert.Equal(1, stopCalls);
+                Assert.Equal(LifecyclePhase.Ending, phaseAtStop);
+                Assert.Equal(LifecycleFactKind.RunnerLost, causeAtStop.Kind);
+                Assert.False(Assert.Single(arranged.Cleanup.FailureTailOffers));
+                Assert.Equal(ObservationAnswer.Ignored, arranged.Subject.ObserveBoundary(exited, CancellationToken.None));
+                Assert.Equal(1, stopCalls);
+                arranged.Subject.AdvanceLifecycle();
+
+                Assert.Equal(TerminalOutcome.Interrupted, arranged.Standing.ReadAcceptedTerminal().Outcome);
+                Assert.Equal(BoundaryObservationKind.Disconnected,
+                    Assert.Single(arranged.Cleanup.BoundaryCauses).Observation);
+            }
+        }
+
+        [Fact]
+        public void ObserveBoundary_WhenTheOriginalCutAlreadyLapsed_KeepsTheDeadlineCause()
+        {
+            using (var arranged = new LifecycleUnderTest())
+            {
+                arranged.SeedActivation(TimeSpan.FromSeconds(1), 4);
+                arranged.Time.Advance(TimeSpan.FromSeconds(2));
+                ParticipantIdentity identity = arranged.Activation.Runner;
+                var exit = new BoundaryObservationRequest("invocation-1", arranged.Activation.Binding,
+                    BoundaryKind.Runner, BoundaryObservationKind.ProcessExitObserved,
+                    new ProcessRef(identity.Pid, identity.StartTime, null), LifecycleValues.At(810), true);
+                arranged.Subject.ObserveBoundary(exit, CancellationToken.None);
+
+                Assert.Equal(LifecycleFactKind.Deadline, arranged.Standing.ReadEndingCause().Kind);
+                Assert.False(Assert.Single(arranged.Cleanup.FailureTailOffers));
+            }
+        }
+
+        [Fact]
         public void Retire_AfterDefinitivelyRefusedRunnerExit_ClosesTheHealthyRecord()
         {
             using (var arranged = new LifecycleUnderTest())
@@ -292,8 +362,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     LifecycleValues.Summary(0, false, 0),
                     LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 800, BasisKind.Lifecycle, "end"));
                 var loss = new BoundaryObservationRequest("invocation-1", arranged.Activation.Binding,
-                    BoundaryKind.Runner, BoundaryObservationKind.Disconnected, LifecycleValues.Process(1111),
-                    LifecycleValues.At(810));
+                    BoundaryKind.Runner, BoundaryObservationKind.ProcessExitObserved, LifecycleValues.Process(1111),
+                    LifecycleValues.At(810), true);
                 ObservationAnswer? late = null;
                 arranged.Record.BeforeRecordingClose = () =>
                 {
@@ -311,6 +381,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.True(arranged.Subject.AdvanceLifecycle().Released);
                 Assert.Null(FindBoundary(arranged, 1111));
                 Assert.Equal(ObservationAnswer.Ignored, arranged.Subject.ObserveBoundary(loss, CancellationToken.None));
+                Assert.Equal(LifecycleFactKind.NormalEnd, arranged.Standing.ReadEndingCause().Kind);
+                Assert.Equal(TerminalOutcome.Succeeded, arranged.Standing.ReadAcceptedTerminal().Outcome);
             }
         }
 

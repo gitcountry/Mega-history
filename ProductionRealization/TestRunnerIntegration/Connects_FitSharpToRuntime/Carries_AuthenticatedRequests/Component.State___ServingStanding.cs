@@ -1,4 +1,4 @@
-//◆ Scope: Owns serving admission, named binding and the one loss report.
+//◆ Scope: Owns serving admission, named binding and pending peer-exit observation.
 //◆ Best-known arts: monotonic state transitions; exact identity.
 //◇ Minimal sufficiency: one-shot admission and loss latch; no session registry.
 using Mega.TestExecution.Controls_LiveExecution;
@@ -16,6 +16,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         private readonly object _gate = new object();
         private bool _admissionClaimed;
         private bool _lossClaimed;
+        private bool _peerExitPending;
         private ProcessRef _runner;
         private string _invocationId;
         private ExecutionBinding _binding;
@@ -63,14 +64,22 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
 
         internal RunActivationAnswer ClosingActivation { get { lock (_gate) return _closingActivation; } }
 
-        internal bool TryClaimLoss()
+        internal bool TryClaimLoss(bool observePeerExit)
         {
             lock (_gate)
             {
                 if (_lossClaimed) return false;
                 _lossClaimed = true;
+                _peerExitPending = observePeerExit;
                 return true;
             }
+        }
+
+        internal bool PeerExitPending { get { lock (_gate) return _peerExitPending; } }
+
+        internal void FinishPeerExitObservation()
+        {
+            lock (_gate) _peerExitPending = false;
         }
 
         internal ProcessRef Runner { get { lock (_gate) return _runner; } }

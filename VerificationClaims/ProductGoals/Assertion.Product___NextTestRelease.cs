@@ -273,10 +273,10 @@ namespace Mega.Tests.ProductGoals
         { throw new System.NotImplementedException(); }
 
         //◆ Scope:
-        //◆   Covers:     Observed death of the pinned runner, the original host's deadline and honest unknown tail.
-        //◆   Excludes:   Absence as exit, a fabricated NormalEnd or an extension from rearming at loss.
+        //◆   Covers:     Observed death of the pinned runner, prompt host retirement and exact durable attribution.
+        //◆   Excludes:   Absence as exit, a fabricated NormalEnd or waiting for the original deadline.
         [Fact]
-        public void RunnerProcessLoss_PersistsExactExit_WhileItsLiveHostEndsByTheExistingDeadline()
+        public void RunnerProcessLoss_PersistsExactExit_AndRetiresItsLiveHostBeforeDeadline()
         {
             var runnerCase = new StockRunnerCase();
             SlimRun run = runnerCase.Run(
@@ -294,7 +294,7 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("observe-clock", "pinned"),
                 //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Allow time between activation and the exact runner kill.
-                //◇   Because:    The original-deadline and loss-rearmed exit windows become disjoint. The pinned host
+                //◇   Because:    It leaves a separate interval before the deadline. The pinned host
                 //◇               exit, not the wait itself, is the witness.
                 StockRunnerCase.Step("pause", "12000"),
                 StockRunnerCase.Step("kill-runner"),
@@ -350,17 +350,9 @@ namespace Mega.Tests.ProductGoals
             Assert.NotNull(hostExit[4]);
             Assert.Null(hostExit[5]);
 
-            //◇ JustifyNonobviousChoice:
-            //◇   Choice:     Require observed host exit inside the original deadline bracket and before a loss-rearmed
-            //◇               deadline could expire.
-            //◇   Because:    It excludes a restart of the execution timer at runner death.
-            Assert.True(toHostSettled >= deadlineFloor,
-                "the host ended " + toHostSettled + " ms after activation, before its own deadline could arrive at "
-                    + deadlineFloor + " ms, so with the loss at " + toRunnerDead
-                    + " ms that end can only be loss-driven: " + run.Describe());
-            Assert.True(toHostSettled < toRunnerDead + 20000,
-                "the host ended " + toHostSettled + " ms after activation, no earlier than a deadline re-armed at "
-                    + "the loss at " + toRunnerDead + " ms would allow: " + run.Describe());
+            Assert.True(toHostSettled < deadlineFloor && toHostSettled - toRunnerDead <= 5000,
+                "the host ended " + (toHostSettled - toRunnerDead) + " ms after exact runner death,"
+                    + " which must retire it promptly before the original deadline: " + run.Describe());
 
             Assert.True(run.Drained, run.Describe());
             string execution = run.Answers[2];
@@ -370,7 +362,13 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(host.Pid, recordedPid);
             Assert.Equal(host.CreatedTicks, recordedBirth);
             var exitUtc = new DateTimeOffset(exitOccurrence, TimeSpan.Zero);
+            CommandRun finalWait = runnerCase.Command(read, "--mega-final-wait", "--report-file",
+                runnerCase.NewFile("runner-loss-final-wait.txt"), "--execution", execution, activation,
+                "--timeout-seconds", "20", "--poll-ms", "500");
+            Assert.True(finalWait.Launch.NormalCompletion && finalWait.Launch.SingleProcess, finalWait.Describe());
+            Assert.Equal(0, finalWait.Launch.ExitCode);
             string evidencePrefix;
+            string endingIdentity;
             using (RowsView rows = Rows(runnerCase, read, execution, activation))
             {
                 _output.WriteLine("Rows view of {0}: {1} real page(s) [{2}], {3} established row(s).",
@@ -384,8 +382,15 @@ namespace Mega.Tests.ProductGoals
                 JsonElement exitedRunner = exit.GetProperty("participant");
                 Assert.Equal(run.RunnerPid, exitedRunner.GetProperty("pid").GetInt32());
                 Assert.Equal(run.RunnerCreatedTicks, exitedRunner.GetProperty("startTime").GetDateTimeOffset().UtcTicks);
-                JsonElement deadline = OnlyLifecycle(rows.Timeline, "Deadline", null, null);
-                Assert.True(ObservedUtcAfter(disconnect) < ObservedUtcBefore(deadline), disconnect.GetRawText());
+                JsonElement ending = OnlyLifecycle(rows.Timeline, "RunnerLost", "Runner", null);
+                endingIdentity = ending.GetProperty("identity").GetString();
+                Assert.DoesNotContain(rows.Timeline, row =>
+                {
+                    JsonElement lifecycle = row.GetProperty("lifecycle");
+                    if (lifecycle.ValueKind == JsonValueKind.Null) return false;
+                    string kind = lifecycle.GetProperty("kind").GetString();
+                    return kind == "Deadline" || kind == "NormalEnd";
+                });
                 JsonElement source = exit.GetProperty("source");
                 Assert.False(source.GetProperty("sourceKnown").GetBoolean());
                 Assert.Equal("Observed", source.GetProperty("utcDisposition").GetString());
@@ -397,7 +402,7 @@ namespace Mega.Tests.ProductGoals
             }
 
             //◆ Scope:
-            //◆   Covers:     Host samples before and after observed runner death over one pinned Evidence prefix.
+            //◆   Covers:     Host samples before observed runner death over one pinned Evidence prefix.
             //◆               Follow Capacity with a progressing cursor until Found/None completes the series.
             //◆   Excludes:   An owned counter row for the external runner. A stalled read cannot establish a whole
             //◆               series.
@@ -449,7 +454,6 @@ namespace Mega.Tests.ProductGoals
                     pages.Count, samples.Count);
 
                 bool beforeExit = false;
-                bool afterExit = false;
                 foreach (JsonElement sample in samples)
                 {
                     if (sample.GetProperty("cpuPercent").GetProperty("disposition").GetString() != "Observed"
@@ -464,14 +468,26 @@ namespace Mega.Tests.ProductGoals
                         if (own.GetProperty("processorTime").GetProperty("disposition").GetString() != "Observed"
                             || own.GetProperty("privateBytes").GetProperty("disposition").GetString() != "Observed") continue;
                         beforeExit |= ObservedUtcAfter(sample) < exitUtc;
-                        afterExit |= ObservedUtcBefore(sample) > exitUtc;
                     }
                 }
-                Assert.True(beforeExit && afterExit, "expected exact host and machine readings on both sides of runner exit");
+                Assert.True(beforeExit, "expected exact host and machine readings before runner exit");
             }
             finally
             {
                 foreach (JsonDocument document in pages) document.Dispose();
+            }
+
+            CommandRun overview = runnerCase.Command(read, "--mega-review", "overview", "--execution", execution,
+                "--activation", activation, "--format", "json");
+            Assert.True(overview.Launch.NormalCompletion && overview.Launch.SingleProcess, overview.Describe());
+            Assert.Equal(0, overview.Launch.ExitCode);
+            using (JsonDocument document = JsonDocument.Parse(overview.Output))
+            {
+                JsonElement answer = document.RootElement.GetProperty("answer");
+                Assert.Equal("Published", answer.GetProperty("readiness").GetProperty("kind").GetString());
+                JsonElement terminal = answer.GetProperty("overview").GetProperty("terminal");
+                Assert.Equal("Interrupted", terminal.GetProperty("outcome").GetString());
+                Assert.Equal(endingIdentity, terminal.GetProperty("basis").GetProperty("factId").GetString());
             }
         }
 
