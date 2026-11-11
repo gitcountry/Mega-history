@@ -92,7 +92,11 @@ terms omit `failureTailTicks` when zero and emit it as a tick string when positi
   unknownExcluded,after}`. All five row groups remain distinct and related.
   Timeline is a command aggregate or an original lifecycle/terminal/unassigned
   diagnostic row. Index contains qualified artifact or visibly unqualified
-  raw-input metadata, never an authority to retrieve raw bytes.
+  raw-input metadata, never an authority to retrieve raw bytes. For a video,
+  follow the `VideoOutput` index entry's `jobIds` to the matching `jobs[].job`.
+  Its `clockDomain`, `firstTick` and `lastTick` locate the represented span on
+  the execution timeline. Check related gaps for coverage. Player time is
+  relative to the clip.
 - **series:** request is `{binding,source,maximumItems,maximumBytes,after}`.
   Answer is `{status,fault,reason,source,samples,gaps,after}`. Samples retain all
   original machine CPU/busy/capacity/memory/disk and exact own-process readings,
@@ -203,11 +207,15 @@ EndpointComplete false or interrupted/uncollected coverage cannot establish no50
 The renderer preserves these facts; ordinary CI adapters parse only supported
 versioned kinds and join separately recorded run/runner/profile provenance.
 
-Lifecycle process facts retain exact PID, birth and role/association. An observed
-OS exit, not-present process, connection loss and unavailable observation remain
-distinct; no filename/name-based death inference or manufactured causal diagnosis.
-Human output displays failure items, pending jobs, gaps, source/final state and
-direct qualified references from the same facts as JSON.
+Lifecycle process facts retain exact PID, birth and role/association. For a
+prior video worker, follow the execution's `rows` pages and match
+`lifecycle.boundary` (`SharedVideoWorker`) and the participant's PID and start
+time. `ProcessNotPresent` records when that identity was found absent.
+`ProcessExitObserved` records an observed exit and carries source timing when
+established. Connection loss and unavailable observations have separate
+standings. Attribute each observation to the recorded identity. Human output
+displays failure items, pending jobs, gaps, source/final state and direct
+qualified references from the same facts as JSON.
 
 ## Removed vocabulary
 
