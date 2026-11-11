@@ -237,10 +237,12 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             CoverageStanding standing = samples == null ? CoverageStanding.Unknown
                 : samples.Value > 0 ? CoverageStanding.Complete
                 : captureClosed ? CoverageStanding.Missing : CoverageStanding.Pending;
-            standing = FoldGaps(gaps, EvidenceSourceKind.ResourceSeries, null, EvidenceRequirement.Required, standing);
+            GapFact gap = GapForStanding(gaps, EvidenceSourceKind.ResourceSeries, null,
+                EvidenceRequirement.Required, standing);
+            if (gap != null) standing = StandingOfGap(gap, EvidenceRequirement.Required);
             return new CoverageItem(EvidenceSourceKind.ResourceSeries, null, null, samples,
                 samples == 0 ? 1 : (long?)null, null, samples == null ? 1 : (long?)null,
-                EvidenceRequirement.Required, standing, null);
+                EvidenceRequirement.Required, standing, gap?.Reason);
         }
 
         private static CoverageItem VerificationStillsItem(CompletenessFacts facts, EvidenceObligation obligation,
@@ -324,7 +326,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 : captureClosed ? (obligation.Requirement == EvidenceRequirement.Required
                     ? CoverageStanding.Missing : CoverageStanding.Degraded)
                 : CoverageStanding.Pending;
-            standing = FoldGaps(facts.Gaps, EvidenceSourceKind.LifecycleObservations, null, obligation.Requirement, standing);
+            GapFact gap = GapForStanding(facts.Gaps, EvidenceSourceKind.LifecycleObservations, null,
+                obligation.Requirement, standing);
+            if (gap != null) standing = StandingOfGap(gap, obligation.Requirement);
             return new CoverageItem(EvidenceSourceKind.LifecycleObservations, null, null, present, null, null, null,
                 obligation.Requirement, standing, null);
         }
@@ -772,7 +776,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             CoverageStanding standing = missing <= 0 ? CoverageStanding.Complete
                 : !captureClosed ? CoverageStanding.Pending
                 : requirement == EvidenceRequirement.Required ? CoverageStanding.Missing : CoverageStanding.Degraded;
-            standing = FoldGaps(gaps, source, triggerClass, requirement, standing);
+            GapFact gap = GapForStanding(gaps, source, triggerClass, requirement, standing);
+            if (gap != null) standing = StandingOfGap(gap, requirement);
             CoverageStanding scaled = reached == CoverageStanding.Missing
                 && requirement != EvidenceRequirement.Required ? CoverageStanding.Degraded : reached;
             if (Severity(scaled) > Severity(standing)) standing = scaled;
@@ -784,9 +789,11 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
         //◆               Unknown remains unknown and Withdrawn leaves the standing unchanged.
         //◆ Invariant:    Exclude browser-frame and unplaceable unassigned losses from obligation folding. Their reach
         //◆               is assessed separately across consumers.
-        private static CoverageStanding FoldGaps(ImmutableArray<GapFact> gaps, EvidenceSourceKind source,
+        //◆ Invariant:    Retain a typed gap that establishes or corroborates the selected standing.
+        private static GapFact GapForStanding(ImmutableArray<GapFact> gaps, EvidenceSourceKind source,
             TriggerClass? triggerClass, EvidenceRequirement requirement, CoverageStanding standing)
         {
+            GapFact selected = null;
             foreach (GapFact gap in gaps)
             {
                 EvidenceObligation obligation = gap.Obligation;
@@ -795,12 +802,21 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 if (obligation == null || obligation.Source != source || obligation.TriggerClass != triggerClass
                     || gap.Kind == GapKind.Withdrawn)
                     continue;
-                CoverageStanding fromGap = gap.Kind == GapKind.Unknown ? CoverageStanding.Unknown
-                    : requirement == EvidenceRequirement.Required ? CoverageStanding.Missing : CoverageStanding.Degraded;
-                if (Severity(fromGap) > Severity(standing))
+                CoverageStanding fromGap = StandingOfGap(gap, requirement);
+                if (Severity(fromGap) > Severity(standing)
+                    || (fromGap == standing && (selected == null || string.IsNullOrEmpty(selected.Reason))))
+                {
                     standing = fromGap;
+                    selected = gap;
+                }
             }
-            return standing;
+            return selected;
+        }
+
+        private static CoverageStanding StandingOfGap(GapFact gap, EvidenceRequirement requirement)
+        {
+            if (gap.Kind == GapKind.Unknown) return CoverageStanding.Unknown;
+            return requirement == EvidenceRequirement.Required ? CoverageStanding.Missing : CoverageStanding.Degraded;
         }
 
         private static int Severity(CoverageStanding standing)

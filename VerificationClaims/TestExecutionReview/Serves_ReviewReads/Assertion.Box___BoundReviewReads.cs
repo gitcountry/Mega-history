@@ -534,6 +534,15 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 Assert.Equal("resource", second.Gaps[0].Source);
                 Assert.Equal(GapKind.Missing, second.Gaps[0].Kind);
                 Assert.Null(second.After);
+
+                ReviewAnswer overview = offer.Review.OpenReview(new OpenReviewRequest(binding, Cut()),
+                    CancellationToken.None);
+                Assert.Equal(ReviewStatus.Found, overview.Status);
+                CoverageItem coverage = Assert.Single(overview.Overview.Completeness.Items,
+                    item => item.Source == EvidenceSourceKind.ResourceSeries);
+                Assert.Equal(1L, coverage.Present);
+                Assert.Equal(CoverageStanding.Missing, coverage.Standing);
+                Assert.Equal(second.Gaps[0].Reason, coverage.Reason);
             });
         }
 
