@@ -77,7 +77,7 @@ namespace Mega.Tests.ProductGoals
                         if (fault == null)
                         {
                             int id = 0;
-                            bool awaitingNoReply = false;
+                            bool replyUncollected = false;
                             string clockDomain = null;
                             List<SlimMember> observed = null;
                             var table = new List<List<string>>();
@@ -196,7 +196,7 @@ namespace Mega.Tests.ProductGoals
                                     table.Add(cells);
                                     continue;
                                 }
-                                if (awaitingNoReply) throw new InvalidDataException("the prior Slim reply is still uncollected");
+                                if (replyUncollected) throw new InvalidDataException("the prior Slim reply is still uncollected");
                                 var instruction = new List<string> { "i" + Number(++id) };
                                 //◆ Invariant:    Forward decoded trailing fields unchanged as the stock constructor's
                                 //◆               arguments. Without fields, make sends no arguments.
@@ -240,15 +240,20 @@ namespace Mega.Tests.ProductGoals
                                 if (parts[0] == "send-call")
                                 {
                                     //◆ Precondition: The course will kill the exact runner before any next exchange.
-                                    SendInstruction(input, instruction);
-                                    awaitingNoReply = true;
+                                    Bounded(() =>
+                                    {
+                                        SendInstruction(input, instruction);
+                                        return null;
+                                    }, Left(budget, stepsBudgetMs, AnswerBoundMs), out fault);
+                                    if (fault != null) break;
+                                    replyUncollected = true;
                                     continue;
                                 }
                                 string result = Bounded(() => Exchange(input, output, instruction), Left(budget, stepsBudgetMs, AnswerBoundMs), out fault);
                                 if (fault != null) break;
                                 report.Add("answer " + ChildText.Encode(result));
                             }
-                            if (awaitingNoReply && !runnerKilled && fault == null)
+                            if (replyUncollected && !runnerKilled && fault == null)
                                 fault = "a sent-only call was not followed by the expected runner kill";
                         }
                         if (fault == null && !runnerKilled) Send(input, Encoding.ASCII.GetBytes("bye"));
