@@ -301,7 +301,7 @@ namespace Mega.Tests.ProductGoals
         {
             var commands = new List<JsonElement>();
             var cursors = new HashSet<string>(StringComparer.Ordinal);
-            string source = null;
+            (string Commands, string Evidence, bool Final)? source = null;
             string after = null;
             do
             {
@@ -312,11 +312,14 @@ namespace Mega.Tests.ProductGoals
                 {
                     JsonElement body = rows.RootElement.GetProperty("answer");
                     JsonElement boundSource = body.GetProperty("source");
-                    JsonElement binding = boundSource.GetProperty("commands").GetProperty("binding");
+                    JsonElement boundCommands = boundSource.GetProperty("commands");
+                    JsonElement binding = boundCommands.GetProperty("binding");
                     Assert.Equal(execution, binding.GetProperty("executionId").GetString());
                     Assert.Equal(activation, binding.GetProperty("activationId").GetString());
-                    if (source == null) source = boundSource.GetRawText();
-                    else Assert.Equal(source, boundSource.GetRawText());
+                    var pageSource = (boundCommands.GetRawText(), boundSource.GetProperty("evidence").GetRawText(),
+                        boundSource.GetProperty("final").GetBoolean());
+                    if (source.HasValue) Assert.Equal(source.Value, pageSource);
+                    else source = pageSource;
 
                     Assert.Equal("None", body.GetProperty("fault").GetString());
                     JsonElement timeline = body.GetProperty("timeline");
