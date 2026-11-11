@@ -121,10 +121,11 @@ namespace Mega.Tests.ProductGoals
             string activation = Activation(runnerCase, read, execution, out activationHost);
 
             //◆ BoundInference:
-            //◆   From:       One accepted job and no progress row or output before a later owner runs.
-            //◆   Warrants:   Durable job acceptance without a recorded progress row or encoded outcome.
+            //◆   From:       One accepted job with no output before a later owner runs.
+            //◆   Warrants:   Durable job acceptance without an encoded outcome. A CPU hold can already stand.
             //◆   LeavesOpen: The worker's native phase.
             string jobId;
+            string pendingReason;
             string authoredRows;
             string killedIdentityKey;
             string killedIdentityParticipant;
@@ -136,7 +137,16 @@ namespace Mega.Tests.ProductGoals
                 JsonElement jobs = answer.GetProperty("jobs");
                 Assert.Equal(1, jobs.GetArrayLength());
                 JsonElement entry = jobs[0];
-                Assert.Equal(JsonValueKind.Null, entry.GetProperty("progress").ValueKind);
+                JsonElement progress = entry.GetProperty("progress");
+                if (progress.ValueKind == JsonValueKind.Null)
+                    pendingReason = "accepted; no progress recorded";
+                else
+                {
+                    pendingReason = "Held for processor capacity";
+                    Assert.Equal("Pending", progress.GetProperty("standing").GetString());
+                    Assert.Equal(pendingReason, progress.GetProperty("reason").GetString());
+                    Assert.Equal(JsonValueKind.Null, progress.GetProperty("output").ValueKind);
+                }
                 jobId = entry.GetProperty("job").GetProperty("jobId").GetString();
                 Assert.False(string.IsNullOrEmpty(jobId));
                 Assert.Equal(0, Roles(answer, "VideoOutput").Count);
@@ -169,7 +179,7 @@ namespace Mega.Tests.ProductGoals
             Assert.True(pendingText.Launch.NormalCompletion && pendingText.Launch.SingleProcess, pendingText.Describe());
             Assert.Equal(0, pendingText.Launch.ExitCode);
             Assert.Contains("readiness: TerminalPendingWork pendingJobs: 1", pendingText.Output);
-            Assert.Contains("pending job: " + jobId + " standing: Pending reason: accepted; no progress recorded",
+            Assert.Contains("pending job: " + jobId + " standing: Pending reason: " + pendingReason,
                 pendingText.Output);
 
             //◆ Scope:

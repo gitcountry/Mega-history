@@ -1153,15 +1153,15 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 bool appended;
                 string arm;
                 ReconcileAnswer stopped;
-                //◆ Invariant:    Only a prefix with no progress at all for this job may read its artifacts instead.
-                //◆               A progress row without a usable output keeps its own encode arm.
+                //◆ Invariant:    Outputless Pending reports a hold and does not hide an accepted artifact.
+                //◆               Other progress without a usable output keeps its own encode arm.
                 if (standing != null && standing.Output != null
                     && !string.IsNullOrEmpty(standing.Output.RelativePath)
                     && !string.IsNullOrEmpty(standing.AttemptId))
                     stopped = Resumed(binding, control, work, activation, evidence, job, standing.Output,
                         standing.AttemptId, standing.Worker, standing.Encoder, standing.Reason, stamp,
                         out appended, out arm, cut, cancellation);
-                else if (standing == null)
+                else if (standing == null || (standing.Standing == JobStanding.Pending && standing.Output == null))
                     stopped = Materialized(binding, control, work, activation, evidence, job, stamp,
                         out appended, out arm, cut, cancellation);
                 else
@@ -2042,6 +2042,24 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                         _custody.ReleaseAttempt(binding, control, job.JobId);
                 }
                 owed = "this execution's job is not encoded yet: its media surface answered " + Named(encoded);
+                //◆ Invariant:    Record the first observed CPU hold at most once for this job. A known refusal
+                //◆               leaves the hold advisory, and an unknown write retains the record's safety stop.
+                if (encoded.Status == VideoProcessingStatus.Pending && encoded.Pending == VideoPendingReason.Cpu
+                    && ProgressOf(evidence, job.JobId) == null)
+                {
+                    ObservationTime observed = Stamp();
+                    if (observed == null) return null;
+                    FactWriteAnswer recorded = work.RecordProgress(new JobProgress(job.JobId, attemptId,
+                        JobStanding.Pending, null, null, "Held for processor capacity", null, observed),
+                        cut, cancellation);
+                    ReconcileAnswer failed = Append(recorded, "this execution's first processor capacity observation");
+                    if (failed != null)
+                    {
+                        if (recorded == null || recorded.Status != FactWriteStatus.Refused) return failed;
+                        owed = Merged(owed, failed.Reason);
+                    }
+                    else appended = recorded.Status == FactWriteStatus.Committed;
+                }
                 return null;
             }
             if (encoded.VerifiedOutput == null || encoded.VerifiedOutput.Content == null

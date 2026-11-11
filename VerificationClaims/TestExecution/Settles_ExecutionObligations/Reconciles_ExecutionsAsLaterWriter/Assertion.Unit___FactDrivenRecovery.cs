@@ -1769,6 +1769,40 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Contains("native tail", again.Reason);
         }
 
+        //◆ Scope:        A refused CPU observation leaves recovery pending. Unknown commitment still stops the pass.
+        [Fact]
+        public void ReconcileExecution_DistinguishesARefusedCpuObservationFromAnUnknownWrite()
+        {
+            CheckCpuObservationWrite(FactWriteStatus.Refused, RecordFault.Capacity, ReconcileStatus.Pending);
+            CheckCpuObservationWrite(FactWriteStatus.Uncertain, RecordFault.IoFailure, ReconcileStatus.Unavailable);
+        }
+
+        private static void CheckCpuObservationWrite(FactWriteStatus status, RecordFault fault,
+            ReconcileStatus expected)
+        {
+            var offers = new RecordCourseOffers();
+            offers.ScriptProgressAnswers(new FactWriteAnswer(status, fault, null));
+            var read = new ScriptedRecordRead();
+            var video = new ScriptedVideo();
+            video.ScriptEncode(ScriptedVideo.Deferred(VideoPendingReason.Cpu));
+            var host = new ScriptedHostObservation();
+            host.ScriptAdvancing();
+            Settling(read);
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
+                new ScriptedOutcomePolicy(), Assessed(), video, new ScriptedWorkFiles(), new ScriptedQualifier(),
+                Successor(), host);
+
+            ReconcileAnswer answer = recovery.ReconcileExecution(
+                Request(Binding("exec-01", "activation-01")), CancellationToken.None);
+
+            Assert.Equal(expected, answer.Status);
+            var course = Assert.Single(offers.Created);
+            JobProgress progress = Assert.Single(course.Progress);
+            Assert.Equal(JobStanding.Pending, progress.Standing);
+            Assert.Equal("Held for processor capacity", progress.Reason);
+            Assert.Empty(course.Artifacts);
+        }
+
         //◆ BoundInference:
         //◆   From:       A scripted Pending/AttemptEnded with established scratch absence.
         //◆   Warrants:   The exact reservation frees so the sibling reaches media in the same pass. Only the sibling's
