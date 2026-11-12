@@ -318,6 +318,167 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
+        //◇ CiteReliedOnFact:
+        //◇   Source:     Contract.Interface___RuntimeCommandLine.md, storage root lengths.
+        //◇   Fact:       The line names the setting, its maximum and the observed normalized length, and no path.
+        private const string DataRootRefusal = "deployment refused: MEGA_DATA_ROOT must be at most 118 characters"
+            + " after normalization for local video work (got 119)";
+        private const string PublicationRootRefusal = "deployment refused: MEGA_PUBLICATION_ROOT must be at most 44"
+            + " characters after normalization for staged video publication (got 45)";
+
+        //◆ Scope:
+        //◆   Covers:     SharedWorker, Recovery and Live refusal of a canonical data root of 119 characters and of a
+        //◆               canonical publication root of 45, each beside a root at its own limit: the exact bounded
+        //◆               line, exit 2, empty stdout and unchanged roots. A worker over roots of exactly 118 and 44
+        //◆               then drains with exit 0.
+        //◆   Excludes:   Paths beneath an admitted root, which the WorkFiles owner cases establish.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Run the worker refusals first, at a zero idle bound.
+        //◇   Because:    Without admission the worker drains and exits 0, so the case fails there before it could
+        //◇               launch a recovery worker or wait for a live peer.
+        [Fact]
+        public void ProducingModes_RefuseAStorageRootOverItsShippingLengthWithExit2_BeforeAnyProducerWork()
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                string data118 = AtLength(command.DataRootOfLength(118), 118);
+                string data119 = AtLength(command.DataRootOfLength(119), 119);
+                string publication44 = AtLength(command.PublicationRootOfLength(44), 44);
+                string publication45 = AtLength(command.PublicationRootOfLength(45), 45);
+                string execution = "mega-" + Guid.NewGuid().ToString("N");
+                string digest = new string('a', 64);
+
+                RefusedBeforeProducerWork(command, data119, publication44, DataRootRefusal,
+                    "--mega-shared-worker", data119, execution, "a1", "0");
+                RefusedBeforeProducerWork(command, data118, publication45, PublicationRootRefusal,
+                    "--mega-shared-worker", data118, execution, "a1", "0");
+                RefusedBeforeProducerWork(command, data119, publication44, DataRootRefusal,
+                    "--mega-recover", execution, "a1");
+                RefusedBeforeProducerWork(command, data118, publication45, PublicationRootRefusal,
+                    "--mega-recover", execution, "a1");
+                RefusedBeforeProducerWork(command, data119, publication44, DataRootRefusal, "ep", "1", "0", digest);
+                RefusedBeforeProducerWork(command, data118, publication45, PublicationRootRefusal,
+                    "ep", "1", "0", digest);
+
+                CommandRun admitted = command.Run(Roots(command, data118, publication44), 60000,
+                    "--mega-shared-worker", data118, execution, "a1", "0");
+                Assert.True(admitted.Launch.NormalCompletion && admitted.Launch.SingleProcess, admitted.Describe());
+                Assert.True(admitted.Launch.ExitCode == 0, admitted.Describe());
+                Assert.Equal("", admitted.Error);
+            });
+        }
+
+        //◆ Scope:
+        //◆   Covers:     One shipping worker over a 118-character data root and a distinct 44-character publication
+        //◆               root, with shipping execution identities, publishing a finalized crash state's Record pair.
+        //◆   Excludes:   Video. The staged video at both limits is established at the WorkFiles owner.
+        [Fact]
+        public void SharedWorker_PublishesAStagedCrashState_WhenItsRootsAreExactlyAtTheirShippingLengths()
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                string data118 = AtLength(command.DataRootOfLength(118), 118);
+                string publication44 = AtLength(command.PublicationRootOfLength(44), 44);
+                ExecutionBinding published = PublishAndDischargeStagedCrashState(command, data118, publication44);
+                Assert.Equal(64, published.ExecutionId.Length);
+                Assert.True(File.Exists(Path.Combine(publication44, published.ExecutionId.ToLowerInvariant(),
+                    "commands.mrf")), "the published namespace holds no Commands stream at " + publication44);
+            });
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Admission counts the canonical root: a reducible segment and a trailing separator that make
+        //◆               the configured text longer than the limit are admitted. A short 8.3 alias of a 45-character
+        //◆               publication root is refused with its normalized length.
+        //◆ Precondition:
+        //◆   Requires:   The test volume gives the 45-character root a shorter 8.3 alias.
+        //◆   By:         ShippingRuntimeCommand.ShortAliasOf fails the arrangement otherwise.
+        [Fact]
+        public void ProducingModes_CountTheNormalizedStorageRoot_NotItsConfiguredSpelling()
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                string data118 = AtLength(command.DataRootOfLength(118), 118);
+                string publication44 = AtLength(command.PublicationRootOfLength(44), 44);
+                string publication45 = AtLength(command.PublicationRootOfLength(45), 45);
+                string reducible = data118 + "\\.";
+                string separated = publication44 + "\\";
+                Assert.True(reducible.Length > 118 && separated.Length > 44, reducible + " | " + separated);
+
+                CommandRun admitted = command.Run(Roots(command, reducible, separated), 60000,
+                    "--mega-shared-worker", data118, "mega-" + Guid.NewGuid().ToString("N"), "a1", "0");
+                Assert.True(admitted.Launch.NormalCompletion && admitted.Launch.SingleProcess, admitted.Describe());
+                Assert.True(admitted.Launch.ExitCode == 0, admitted.Describe());
+                Assert.Equal("", admitted.Error);
+
+                string alias = ShippingRuntimeCommand.ShortAliasOf(publication45);
+                Assert.True(alias.Length <= 44, alias);
+                RefusedBeforeProducerWork(command, command.DataRoot, alias, PublicationRootRefusal,
+                    "--mega-shared-worker", command.DataRoot, "mega-" + Guid.NewGuid().ToString("N"), "a1", "0");
+            });
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Review and FinalWait read as before over a 119-character data root and a 45-character
+        //◆               publication root.
+        [Fact]
+        public void ReadOnlyModes_ReadAsBefore_WhenTheStorageRootsExceedTheProducingLengths()
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                Dictionary<string, string> overlong = Roots(command,
+                    AtLength(command.DataRootOfLength(119), 119), AtLength(command.PublicationRootOfLength(45), 45));
+                CommandRun review = command.Run(overlong, 30000,
+                    "--mega-review", "locate", "--max-items", "1", "--max-bytes", "1048576");
+                Assert.True(review.Launch.NormalCompletion && review.Launch.SingleProcess, review.Describe());
+                Assert.True(review.Launch.ExitCode == 0, review.Describe());
+                Assert.Contains("items: 0", review.Output);
+                Assert.Equal("", review.Error);
+
+                string report = Path.Combine(command.Root, "overlong-roots-report.txt");
+                CommandRun wait = command.Run(overlong, 30000,
+                    "--mega-final-wait", "--empty", "--report-file", report, "--timeout-seconds", "0", "--poll-ms", "50");
+                Assert.True(wait.Launch.NormalCompletion && wait.Launch.SingleProcess, wait.Describe());
+                Assert.True(wait.Launch.ExitCode == 0, wait.Describe());
+                Assert.Contains("exit: Ready (0)", File.ReadAllText(report));
+            });
+        }
+
+        //◆ Invariant:    The decisive length is asserted here on the canonical text, not taken from the arrangement.
+        private static string AtLength(string root, int length)
+        {
+            Assert.Equal(length, Path.GetFullPath(root).TrimEnd('\\').Length);
+            return root;
+        }
+
+        private static Dictionary<string, string> Roots(ShippingRuntimeCommand command, string dataRoot,
+            string publicationRoot)
+        {
+            Dictionary<string, string> environment = command.CompleteEnvironment();
+            environment["MEGA_DATA_ROOT"] = dataRoot;
+            environment["MEGA_PUBLICATION_ROOT"] = publicationRoot;
+            return environment;
+        }
+
+        //◆ Invariant:    A refusal leaves both configured roots exactly as they were and names neither path.
+        private static void RefusedBeforeProducerWork(ShippingRuntimeCommand command, string dataRoot,
+            string publicationRoot, string expected, params string[] arguments)
+        {
+            string[] dataBefore = Directory.GetFileSystemEntries(dataRoot, "*", SearchOption.AllDirectories);
+            string[] publicationBefore = Directory.GetFileSystemEntries(publicationRoot, "*",
+                SearchOption.AllDirectories);
+            CommandRun run = command.Run(Roots(command, dataRoot, publicationRoot), 30000, arguments);
+            Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
+            Assert.True(run.Launch.ExitCode == 2, run.Describe());
+            Assert.Equal("", run.Output);
+            Assert.Equal(expected, run.Error.Trim());
+            Assert.DoesNotContain(dataRoot, run.Error, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(publicationRoot, run.Error, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(dataBefore, Directory.GetFileSystemEntries(dataRoot, "*", SearchOption.AllDirectories));
+            Assert.Equal(publicationBefore, Directory.GetFileSystemEntries(publicationRoot, "*",
+                SearchOption.AllDirectories));
+        }
+
         //◆ Scope:
         //◆   Covers:     The shipping live host with real composition and this process as the expected runner, which
         //◆               never connects. The host exits 1 through the unused admission and joined cleanup route.
@@ -557,100 +718,109 @@ namespace Mega.Tests.ProductGoals
         public void SharedWorker_PublishesAndDischargesAStagedCrashState_WhenItsOwnerFinalizedBeforeItsFirstPublicationRow()
         {
             ShippingRuntimeCommand.WithRoots("data", command =>
+                PublishAndDischargeStagedCrashState(command, command.DataRoot, command.PublicationRoot));
+        }
+
+        //◆ Duty:
+        //◆   Actor:      Staged crash-state course.
+        //◆   Do:         Seed the finalized, departed owner under dataRoot. Launch one shipping worker configured
+        //◆               with dataRoot and publicationRoot, then assert its publication, handoff and release.
+        private static ExecutionBinding PublishAndDischargeStagedCrashState(ShippingRuntimeCommand command,
+            string dataRoot, string publicationRoot)
+        {
+            var seed = new RecordedExecutionSeed(dataRoot,
+                "invocation-crash-" + Guid.NewGuid().ToString("N"));
+            Assert.Equal(RecordOpenStatus.Opened, seed.Open().Status);
+            Assert.Equal(FactWriteStatus.Committed, seed.Activate().Status);
+            var basis = new TerminalBasis(BasisKind.Lifecycle, "cause-crash-window");
+            var cause = new LifecycleFact("cause-crash-window", LifecycleFactKind.Deadline, BoundaryKind.None,
+                BoundaryObservationKind.None, ObservedEffect.None, TerminalDeliveryStanding.None, null, null,
+                null, seed.Observed(70000000L), null, null, OwnClosureScope.None, null, null, 1L);
+            Assert.Equal(FactWriteStatus.Committed, seed.RecordLifecycle(cause,
+                new TerminalProposal(TerminalOutcome.Failed, 1L, seed.Observed(70000000L), basis)).Status);
+            Assert.Equal(FactWriteStatus.Committed, seed.RecordSample(Sample(seed)).Status);
+            Assert.Equal(FactWriteStatus.Committed, seed.CloseRecording(
+                new RecordingClosure("rc-crash-window", basis, seed.Observed(80000000L))).Status);
+            SourceRead staged = seed.ReadSources();
+            Assert.Equal(RecordReadStatus.Read, staged.Status);
+            Assert.NotNull(staged.Evidence);
+            Assert.Equal(FactWriteStatus.Committed, seed.Finalize(new FinalizedFact("final-crash-window",
+                basis, staged.Evidence, EvidenceCompleteness.Owed, ObservedEffect.Unknown,
+                seed.Observed(90000000L))).Status);
+            RecordCloseAnswer departed = seed.Close();
+            Assert.True(departed.CommandsClosed && departed.EvidenceClosed, "the staged owner did not"
+                + " release both streams: " + departed.Fault);
+
+            //◆ Invariant:    The staged state is finalized with its own bound Evidence extent and holds
+            //◆               no publication and no handoff.
+            SourceRead before = seed.ReadSources();
+            Assert.NotNull(before.Finalized);
+            Assert.NotNull(before.Finalized.Evidence);
+            Assert.NotNull(before.FinalizedCommands);
+            Assert.Empty(RowsOf(seed, CommandFactKind.Publication));
+            Assert.Empty(RowsOf(seed, CommandFactKind.Handoff));
+
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Freeze IDLE_MS at zero for this launch.
+            //◇   Because:    The worker can retire on a matching census without an additional idle wait.
+            CommandRun run = command.Run(Roots(command, dataRoot, publicationRoot), 120000,
+                "--mega-shared-worker", dataRoot, seed.Binding.ExecutionId,
+                seed.Binding.ActivationId, "0");
+            Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
+
+            //◆ Invariant:    Each of the two published rows names the finalized row's own two extents,
+            //◆               read back through the record's own file and reader.
+            RecordedCommand[] published = RowsOf(seed, CommandFactKind.Publication);
+            Assert.Equal(2, published.Length);
+            PublicationFact local = Published(published, PublicationScope.Local);
+            PublicationFact configured = Published(published, PublicationScope.Configured);
+            Assert.Equal("recovered-published-local-" + seed.Binding.ExecutionId, local.Identity);
+            Assert.Equal("recovered-published-configured-" + seed.Binding.ExecutionId, configured.Identity);
+            Assert.Equal(PublicationStanding.Verified, local.Standing);
+            Assert.Equal(PublicationStanding.Verified, configured.Standing);
+            Assert.Equal(publicationRoot, configured.Destination);
+            foreach (RecordedCommand row in published)
             {
-                var seed = new RecordedExecutionSeed(command.DataRoot,
-                    "invocation-crash-" + Guid.NewGuid().ToString("N"));
-                Assert.Equal(RecordOpenStatus.Opened, seed.Open().Status);
-                Assert.Equal(FactWriteStatus.Committed, seed.Activate().Status);
-                var basis = new TerminalBasis(BasisKind.Lifecycle, "cause-crash-window");
-                var cause = new LifecycleFact("cause-crash-window", LifecycleFactKind.Deadline, BoundaryKind.None,
-                    BoundaryObservationKind.None, ObservedEffect.None, TerminalDeliveryStanding.None, null, null,
-                    null, seed.Observed(70000000L), null, null, OwnClosureScope.None, null, null, 1L);
-                Assert.Equal(FactWriteStatus.Committed, seed.RecordLifecycle(cause,
-                    new TerminalProposal(TerminalOutcome.Failed, 1L, seed.Observed(70000000L), basis)).Status);
-                Assert.Equal(FactWriteStatus.Committed, seed.RecordSample(Sample(seed)).Status);
-                Assert.Equal(FactWriteStatus.Committed, seed.CloseRecording(
-                    new RecordingClosure("rc-crash-window", basis, seed.Observed(80000000L))).Status);
-                SourceRead staged = seed.ReadSources();
-                Assert.Equal(RecordReadStatus.Read, staged.Status);
-                Assert.NotNull(staged.Evidence);
-                Assert.Equal(FactWriteStatus.Committed, seed.Finalize(new FinalizedFact("final-crash-window",
-                    basis, staged.Evidence, EvidenceCompleteness.Owed, ObservedEffect.Unknown,
-                    seed.Observed(90000000L))).Status);
-                RecordCloseAnswer departed = seed.Close();
-                Assert.True(departed.CommandsClosed && departed.EvidenceClosed, "the staged owner did not"
-                    + " release both streams: " + departed.Fault);
+                Assert.Equal(before.FinalizedCommands.End, row.Publication.Commands.End);
+                Assert.Equal(before.FinalizedCommands.ChainDigest, row.Publication.Commands.ChainDigest);
+                Assert.Equal(before.Finalized.Evidence.End, row.Publication.Evidence.End);
+                Assert.Equal(before.Finalized.Evidence.ChainDigest, row.Publication.Evidence.ChainDigest);
+            }
 
-                //◆ Invariant:    The staged state is finalized with its own bound Evidence extent and holds
-                //◆               no publication and no handoff.
-                SourceRead before = seed.ReadSources();
-                Assert.NotNull(before.Finalized);
-                Assert.NotNull(before.Finalized.Evidence);
-                Assert.NotNull(before.FinalizedCommands);
-                Assert.Empty(RowsOf(seed, CommandFactKind.Publication));
-                Assert.Empty(RowsOf(seed, CommandFactKind.Handoff));
+            //◆ Invariant:    The finalization stands exactly as it was, and the handoff this worker bound
+            //◆               sits in the operational tail claiming no Evidence extent of its own.
+            SourceRead after = seed.ReadSources();
+            Assert.Equal(before.Finalized.Identity, after.Finalized.Identity);
+            Assert.Equal(before.Finalized.Evidence.End, after.Finalized.Evidence.End);
+            Assert.Equal(before.FinalizedCommands.End, after.FinalizedCommands.End);
+            RecordedCommand handoffRow = Assert.Single(RowsOf(seed, CommandFactKind.Handoff));
+            HandoffFact handoff = handoffRow.Handoff;
+            Assert.Equal("recovered-handoff-" + seed.Binding.ExecutionId, handoff.Identity);
+            Assert.Null(handoff.Evidence);
+            Assert.Equal(RecordFault.Unestablished, handoff.EvidenceFault);
 
-                //◇ JustifyNonobviousChoice:
-                //◇   Choice:     Freeze IDLE_MS at zero for this launch.
-                //◇   Because:    The worker can retire on a matching census without an additional idle wait.
-                CommandRun run = command.Run(command.CompleteEnvironment(), 120000,
-                    "--mega-shared-worker", command.DataRoot, seed.Binding.ExecutionId,
-                    seed.Binding.ActivationId, "0");
-                Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
+            //◆ BoundInference:
+            //◆   From:       WriterExcluded observed independently after that process exited.
+            //◆   Warrants:   No writer holds this execution's own Commands file, and the handoff is
+            //◆               readable there.
+            ReleaseRead release = seed.ReleasedHandoff();
+            Assert.Equal(ReleaseReadStatus.WriterExcluded, release.Status);
+            Assert.NotNull(release.Handoff);
 
-                //◆ Invariant:    Each of the two published rows names the finalized row's own two extents,
-                //◆               read back through the record's own file and reader.
-                RecordedCommand[] published = RowsOf(seed, CommandFactKind.Publication);
-                Assert.Equal(2, published.Length);
-                PublicationFact local = Published(published, PublicationScope.Local);
-                PublicationFact configured = Published(published, PublicationScope.Configured);
-                Assert.Equal("recovered-published-local-" + seed.Binding.ExecutionId, local.Identity);
-                Assert.Equal("recovered-published-configured-" + seed.Binding.ExecutionId, configured.Identity);
-                Assert.Equal(PublicationStanding.Verified, local.Standing);
-                Assert.Equal(PublicationStanding.Verified, configured.Standing);
-                Assert.Equal(command.PublicationRoot, configured.Destination);
-                foreach (RecordedCommand row in published)
-                {
-                    Assert.Equal(before.FinalizedCommands.End, row.Publication.Commands.End);
-                    Assert.Equal(before.FinalizedCommands.ChainDigest, row.Publication.Commands.ChainDigest);
-                    Assert.Equal(before.Finalized.Evidence.End, row.Publication.Evidence.End);
-                    Assert.Equal(before.Finalized.Evidence.ChainDigest, row.Publication.Evidence.ChainDigest);
-                }
-
-                //◆ Invariant:    The finalization stands exactly as it was, and the handoff this worker bound
-                //◆               sits in the operational tail claiming no Evidence extent of its own.
-                SourceRead after = seed.ReadSources();
-                Assert.Equal(before.Finalized.Identity, after.Finalized.Identity);
-                Assert.Equal(before.Finalized.Evidence.End, after.Finalized.Evidence.End);
-                Assert.Equal(before.FinalizedCommands.End, after.FinalizedCommands.End);
-                RecordedCommand handoffRow = Assert.Single(RowsOf(seed, CommandFactKind.Handoff));
-                HandoffFact handoff = handoffRow.Handoff;
-                Assert.Equal("recovered-handoff-" + seed.Binding.ExecutionId, handoff.Identity);
-                Assert.Null(handoff.Evidence);
-                Assert.Equal(RecordFault.Unestablished, handoff.EvidenceFault);
-
-                //◆ BoundInference:
-                //◆   From:       WriterExcluded observed independently after that process exited.
-                //◆   Warrants:   No writer holds this execution's own Commands file, and the handoff is
-                //◆               readable there.
-                ReleaseRead release = seed.ReleasedHandoff();
-                Assert.Equal(ReleaseReadStatus.WriterExcluded, release.Status);
-                Assert.NotNull(release.Handoff);
-
-                //◆ BoundInference:
-                //◆   From:       Settled and Discharged from the real release observer over that same record.
-                //◆   Warrants:   The predecessor a successor would be refused for is settled.
-                LiveObligationsOffer live = ExecutionObligationsBox.CreateLive(TimeSpan.FromSeconds(30),
-                    TimeProvider.System, seed.Read, new DepartedHostReading(seed.Host), new UnlaunchedWorker());
-                ILiveHandoff observer = live.Handoff;
-                SettlementAnswer settled = observer.ReadSettlement(new SettlementRequest(seed.Binding,
-                    handoff.Terminal.FactId, true, seed.Host, seed.Cut()), CancellationToken.None);
-                Assert.Equal(SettlementStatus.Settled, settled.Status);
-                Assert.Equal(SettlementBasis.Discharged, settled.Basis);
-                Assert.Empty(settled.Blockers);
-                Assert.True(run.Launch.ExitCode == 0, "the shared worker did not report a clean exit after"
-                    + " publication, handoff and writer release: " + run.Describe());
-            });
+            //◆ BoundInference:
+            //◆   From:       Settled and Discharged from the real release observer over that same record.
+            //◆   Warrants:   The predecessor a successor would be refused for is settled.
+            LiveObligationsOffer live = ExecutionObligationsBox.CreateLive(TimeSpan.FromSeconds(30),
+                TimeProvider.System, seed.Read, new DepartedHostReading(seed.Host), new UnlaunchedWorker());
+            ILiveHandoff observer = live.Handoff;
+            SettlementAnswer settled = observer.ReadSettlement(new SettlementRequest(seed.Binding,
+                handoff.Terminal.FactId, true, seed.Host, seed.Cut()), CancellationToken.None);
+            Assert.Equal(SettlementStatus.Settled, settled.Status);
+            Assert.Equal(SettlementBasis.Discharged, settled.Basis);
+            Assert.Empty(settled.Blockers);
+            Assert.True(run.Launch.ExitCode == 0, "the shared worker did not report a clean exit after"
+                + " publication, handoff and writer release: " + run.Describe());
+            return seed.Binding;
         }
 
         //◆ Invariant:    Establishes a real Evidence stream and closes no capture. Only the readings a
