@@ -22,10 +22,12 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆   From:       Exit 2 for startup admission.
         //◆   Warrants:   The invocation or required deployment was refused before root/native admission.
         private const int RefusedExit = 2;
-        //◆ Invariant:    Refusal categories are fixed literals distinguishing argument and deployment admission. They
-        //◆               contain no supplied input.
+        //◆ Invariant:    Refusal categories are fixed literals distinguishing argument admission, deployment admission
+        //◆               and staged-output failure. They contain no supplied input.
         private const string InvalidInvocation = "invalid invocation";
         private const string DeploymentRefused = "deployment refused";
+        private const string OutputRefused = "output refused";
+        private const string PublishFailure = "the stdout document failed or is partial; no second document follows";
         private const int ReasonBound = 200;
 
         //◆ Invariant:    Malformed startup refuses before native admission and root construction.
@@ -65,9 +67,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         }
 
         //◆ Duty:
-        //◆   Actor:      Startup entry.
+        //◆   Actor:      Runtime command entry.
         //◆   Do:         Write one bounded human line to stderr and return the selected exit 2, even if the diagnostic
-        //◆               write fails. Leave stdout untouched. Omit input vectors, credentials, paths and exception
+        //◆               write fails. Write nothing to stdout. Omit input vectors, credentials, paths and exception
         //◆               stacks.
         private static int Refuse(string category, string reason)
         {
@@ -527,16 +529,31 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆ Duty:
         //◆   Actor:      Review entry.
         //◆   Do:         Publish once after Complete reports Verified. Return output-failure exit 2 on an unverified
-        //◆               stage or failed or partial Publish. Publish a verified failure document through the same path.
+        //◆               stage or failed or partial Publish, and name that failure on one bounded stderr line as
+        //◆               Contract.Format___OfflineReviewJson.md requires. Publish a verified failure document through
+        //◆               the same path, silently.
         private static int FinishOutput(ReviewRoot root, int exit)
         {
             long length;
             string digest;
             OutputStageStatus completed = root.Output.Complete(out length, out digest);
-            if (completed != OutputStageStatus.Verified) return 2;
+            if (completed != OutputStageStatus.Verified) return Refuse(OutputRefused, StageFailure(completed));
             OutputPublishStatus published = root.Output.Publish();
-            if (published != OutputPublishStatus.Published) return 2;
+            if (published != OutputPublishStatus.Published) return Refuse(OutputRefused, PublishFailure);
             return exit;
+        }
+
+        //◆ Invariant:    Each unverified-stage answer keeps its own fixed reason. No byte reaches stdout for an
+        //◆               unverified stage, so these reasons stay distinct from a publication's possible prefix.
+        private static string StageFailure(OutputStageStatus completed)
+        {
+            if (completed == OutputStageStatus.Refused)
+                return "the rendered document exceeded this command's output bound";
+            if (completed == OutputStageStatus.Expired)
+                return "the output budget ended before the document was verified";
+            if (completed == OutputStageStatus.Cancelled)
+                return "output was withdrawn before the document was verified";
+            return "the output stage could not be opened, written or verified";
         }
 
         private static string ViewName(ReviewView view)

@@ -116,6 +116,11 @@ namespace Mega.Tests.ProductGoals
                 CommandRun refused = command.Run(environment, 30000, arguments);
                 Assert.True(refused.Launch.NormalCompletion && refused.Launch.SingleProcess, refused.Describe());
                 Assert.Equal(2, refused.Launch.ExitCode);
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Require silent stderr beside this exit 2.
+                //◇   Because:    The refusal is the answer, and this whole document reached stdout; only an output
+                //◇               failure may name itself there.
+                Assert.Equal("", refused.Error);
                 using (JsonDocument document = JsonDocument.Parse(refused.Output))
                 {
                     JsonElement answer = document.RootElement.GetProperty("answer");
@@ -1239,8 +1244,9 @@ namespace Mega.Tests.ProductGoals
 
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Prove the create denial on the staged leaf and repeat there after restoring permissions.
-        //◇   Because:    Exit 2 and empty stdout could also result from output-budget expiry. The positive denial probe
-        //◇               and restored same-leaf twin identify the intended fault.
+        //◇   Because:    Exit 2 and empty stdout could also result from output-budget expiry. The positive denial
+        //◇               probe, the exact refusal line naming an unopened stage and the restored same-leaf twin
+        //◇               identify the intended fault.
         [Fact]
         public void OfflineReview_FailedStageCreationPreservesParentAndAllowsHealthyFollowup()
         {
@@ -1286,6 +1292,8 @@ namespace Mega.Tests.ProductGoals
                     Assert.Equal(payload, File.ReadAllBytes(deniedOut));
                     Assert.Equal(2, denied.Launch.ExitCode);
                     Assert.Equal("", denied.Output);
+                    Assert.Equal("output refused: the output stage could not be opened, written or verified",
+                        denied.Error.Trim());
                     Assert.True(Directory.Exists(leaf), "the refusal must not remove its own stage parent");
                     string[] leftover = Directory.GetFileSystemEntries(leaf);
                     Assert.True(leftover.Length == 0, "the refused stage left " + string.Join(", ", leftover));
@@ -1305,6 +1313,7 @@ namespace Mega.Tests.ProductGoals
                     "--max-bytes", maxBytes, "--out-file", healthyOut, "--format", "json");
                 Assert.True(served.Launch.NormalCompletion && served.Launch.SingleProcess, served.Describe());
                 Assert.Equal(0, served.Launch.ExitCode);
+                Assert.Equal("", served.Error);
                 Assert.True(File.Exists(healthyOut), "the healthy extraction did not publish its destination");
                 Assert.Equal(payload, File.ReadAllBytes(healthyOut));
                 using (JsonDocument document = JsonDocument.Parse(served.Output))
