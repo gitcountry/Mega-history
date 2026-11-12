@@ -1108,7 +1108,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             private EncodeOutcome End(MonotonicCut cut, CancellationToken cancellation, bool finalize)
             {
                 EncodeStatus refused;
-                object result = _owner.Run(Key, Job, Path, cut, cancellation, () => Close(finalize),
+                object result = _owner.Run(Key, Job, Path, cut, cancellation, () => Close(finalize, cut, cancellation),
                     finalize ? NativeStep.Finalize : NativeStep.Abandon, finalize ? 1 : 0, this, out refused);
                 if (result == null)
                 {
@@ -1305,7 +1305,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
             //◆ Invariant:    Release must establish cleanup before a clean Failed, Finalized or Abandoned can be
             //◆               cached. Native effects and uncertain releases cannot be replayed.
-            private object Close(bool finalize)
+            private object Close(bool finalize, MonotonicCut cut, CancellationToken cancellation)
             {
                 if (_ended != null) return _ended;
                 if (_finalizeObserved != null)
@@ -1333,6 +1333,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     Release();
                     return _ended = _operationFault;
                 }
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Return null here, not Admit's CutStopped throw.
+                //◇   Because:    That throw would be caught below and latch this session Unresumable for a routine
+                //◇               lapse, instead of the paused-without-an-answer path the owner already retries.
+                if (!_owner.Admitted(cut, cancellation)) return null;
                 try
                 {
                     Native.Check(_writer.DoFinalize(), "Finalize");
