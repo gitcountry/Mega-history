@@ -1,4 +1,4 @@
-//◆ Scope: Append capture promises and its closed job set to Evidence only.
+//◆ Scope: Offers Evidence capture writes and the observation of an unestablished Evidence end.
 //◆ Best-known arts: interface segregation; immutable provenance; deterministic end-of-capture union.
 //◇ Minimal sufficiency: one inline sample and original uncertain value replace producer and batch platforms.
 using System.Threading;

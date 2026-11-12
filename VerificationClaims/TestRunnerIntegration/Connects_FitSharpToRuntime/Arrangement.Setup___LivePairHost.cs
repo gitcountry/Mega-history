@@ -1,4 +1,4 @@
-//◆ Scope: Composes one in-process lifecycle and Record course with passive witnesses.
+//◆ Scope: Composes in-process Lifecycle, Record and optional real Capture for authenticated runner pairs.
 //◆ Best-known arts: public-factory-only composition; passive pass-through observation; owner-driven cleanup.
 //◇ Minimal sufficiency: neighbours answer only what they actually hold, and no run controller is simulated.
 using System;
@@ -21,8 +21,8 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 {
     //◆ Scope:
-    //◆   Covers:     One in-process lifecycle and Record course per fixture with its own storage root. Passive
-    //◆               witnesses forward Record and run-control calls and retain the observed crossings.
+    //◆   Covers:     One course per owned root. Passive witnesses forward Record and run-control calls and retain
+    //◆               the observed crossings. A supplied frame source selects real Capture.
     //◆   Excludes:   Native host launch, a simulated controller or reading a predecessor's release from the successor's
     //◆               root.
     internal sealed class LivePairHost : IDisposable

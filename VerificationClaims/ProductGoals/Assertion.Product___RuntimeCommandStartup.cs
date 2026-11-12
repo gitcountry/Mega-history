@@ -1,4 +1,4 @@
-//◆ Scope: Checks current native startup admission, refusal and final-report meaning.
+//◆ Scope: Checks startup admission, owned exit, review output and final reports through the shipping runtime.
 //◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
 //◇ Minimal sufficiency: Native path admission avoids deleted private per-store path quotas.
 using System;
