@@ -83,10 +83,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         public FactWriteAnswer RecordSample(ResourceSample sample, MonotonicCut cut, CancellationToken cancellation)
         { throw new NotSupportedException("Resource samples belong to the capture owner, not the lifecycle."); }
 
-        //◆ Invariant:    The unknown observer gap uses the same scripted acknowledgement and retry convergence as
-        //◆               diagnostic batches.
         public bool IsEvidenceEndUnestablished() { return false; }
 
+        //◆ Invariant:    The unknown observer gap uses the same scripted acknowledgement and retry convergence as
+        //◆               diagnostic batches.
         public FactWriteAnswer RecordGap(GapFact gap, MonotonicCut cut, CancellationToken cancellation)
         {
             Gaps.Add(gap);
