@@ -2311,8 +2311,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     //◆   From:       Started with every interval written, observed on a fresh cut right after
                     //◆               Unfinished.
                     //◆   Warrants:   No native finalize began on this elapsed cut and no stale answer
-                    //◆               blocks the session. Busy here would mean the owner already finalized and
-                    //◆               retained that answer.
+                    //◆               blocks the session.
                     EncodeSlice resumed = session.EncodeFor(TimeSpan.FromSeconds(120), Cut(clock, 30),
                         CancellationToken.None);
                     Assert.True(resumed.Status == EncodeStatus.Started && resumed.AllFramesWritten,
