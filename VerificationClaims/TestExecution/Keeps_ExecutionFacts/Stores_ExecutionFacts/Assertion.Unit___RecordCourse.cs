@@ -1024,6 +1024,17 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     arrangement.Handoff("handoff-1", new RecordPrefix(arrangement.Binding, RecordStream.Evidence,
                         "not-this-source", 48L, 1L, evidence.ChainDigest), RecordFault.None),
                     arrangement.Cut(), CancellationToken.None).Fault);
+                //◆ BoundInference:
+                //◆   From:       Conflict with ForeignBinding over an otherwise exact Evidence extent.
+                //◆   Warrants:   A descriptor naming the origin root in another spelling is a different logical
+                //◆               binding, because a later read binds through the root exactly as supplied.
+                FactWriteAnswer shiftedRoot = commands.BindHandoff(arrangement.Handoff("handoff-1",
+                    new RecordPrefix(new ExecutionBinding(new StorageRoot(arrangement.RootPath.ToUpperInvariant()),
+                        arrangement.ExecutionId, arrangement.Binding.ActivationId), RecordStream.Evidence,
+                        evidence.SourceId, evidence.End, evidence.LastSequence, evidence.ChainDigest),
+                    RecordFault.None), arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Conflict, shiftedRoot.Status);
+                Assert.Equal(RecordFault.ForeignBinding, shiftedRoot.Fault);
                 FactWriteAnswer bound = commands.BindHandoff(
                     arrangement.Handoff("handoff-1", evidence, RecordFault.None), arrangement.Cut(),
                     CancellationToken.None);
@@ -2091,6 +2102,19 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(RecordFault.None, released.Fault);
                 Assert.Equal("handoff-AB", released.Handoff.Identity);
                 Assert.Equal(evidence.SourceId, released.Handoff.Evidence.SourceId);
+
+                //◆ BoundInference:
+                //◆   From:       Refused with ForeignBinding over an otherwise exact Commands extent.
+                //◆   Warrants:   A descriptor naming another execution is a different logical binding even where
+                //◆               the walk under this one authenticates the same source, extent and digests.
+                ReleaseRead foreignExecution = read.ReadReleasedHandoff(arrangement.Binding,
+                    new RecordPrefix(new ExecutionBinding(arrangement.Root, arrangement.ExecutionId + "-other",
+                        arrangement.Binding.ActivationId), RecordStream.Commands, bound.Prefix.SourceId,
+                        bound.Prefix.End, bound.Prefix.LastSequence, bound.Prefix.ChainDigest),
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(ReleaseReadStatus.Refused, foreignExecution.Status);
+                Assert.Equal(RecordFault.ForeignBinding, foreignExecution.Fault);
+                Assert.Null(foreignExecution.Handoff);
 
                 arrangement.Course(out IRecordControl reopened, out IRecordCommands reopenedCommands,
                     out IRecordRead reopenedRead);
@@ -4871,6 +4895,51 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(PublicationStanding.Verified, page.Facts[5].Publication.Standing);
                 Assert.Equal(ReaderCloseStatus.Retired,
                     reader.Close(arrangement.Cut(), CancellationToken.None).Status);
+
+                //◆ Invariant:    A reopened finalized course publishes against the descriptors decoded from its own
+                //◆               finalized row, and accepts an execution named in another ASCII case while
+                //◆               persisting exactly the spelling supplied.
+                arrangement.Course(out IRecordControl reopened, out IRecordCommands reopenedCommands,
+                    out IRecordCapture reopenedCapture, out IRecordWork reopenedWork, out IRecordRead reopenedRead);
+                Assert.Equal(RecordOpenStatus.Opened, reopened.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                Assert.Equal(FactWriteStatus.Committed, reopenedWork.RecordPublication(
+                    arrangement.Publication("pub-reopened", sources.FinalizedCommands, sources.Finalized.Evidence,
+                        PublicationScope.Local, PublicationStanding.Verified, null), arrangement.Cut(),
+                    CancellationToken.None).Status);
+
+                string alias = arrangement.ExecutionId.ToUpperInvariant();
+                Assert.NotEqual(arrangement.ExecutionId, alias);
+                var aliased = new ExecutionBinding(arrangement.Root, alias, arrangement.Binding.ActivationId);
+                Assert.Equal(FactWriteStatus.Committed, reopenedWork.RecordPublication(
+                    arrangement.Publication("pub-aliased",
+                        new RecordPrefix(aliased, RecordStream.Commands, sources.FinalizedCommands.SourceId,
+                            sources.FinalizedCommands.End, sources.FinalizedCommands.LastSequence,
+                            sources.FinalizedCommands.ChainDigest),
+                        new RecordPrefix(aliased, RecordStream.Evidence, sources.Finalized.Evidence.SourceId,
+                            sources.Finalized.Evidence.End, sources.Finalized.Evidence.LastSequence,
+                            sources.Finalized.Evidence.ChainDigest),
+                        PublicationScope.Local, PublicationStanding.Verified, null), arrangement.Cut(),
+                    CancellationToken.None).Status);
+                Assert.True(reopened.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+
+                SourceRead afterAlias = reopenedRead.ReadSources(arrangement.Root, arrangement.Binding,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, afterAlias.Status);
+                Assert.Equal(RecordReadStatus.Read, reopenedRead.OpenCommands(arrangement.Root,
+                    afterAlias.Commands, out ICommandFactReader aliasReader, arrangement.Cut(),
+                    CancellationToken.None));
+                arrangement.Retain(aliasReader);
+                CommandPage persisted = aliasReader.ReadNext(20, arrangement.MaximumRowBytes * 8,
+                    arrangement.Cut(), CancellationToken.None);
+                RecordedCommand aliasRow = persisted.Facts[8];
+                Assert.Equal(CommandFactKind.Publication, aliasRow.Kind);
+                Assert.Equal("pub-aliased", aliasRow.Publication.Identity);
+                Assert.Equal(alias, aliasRow.Publication.Commands.Binding.ExecutionId);
+                Assert.Equal(alias, aliasRow.Publication.Evidence.Binding.ExecutionId);
+                Assert.Equal(arrangement.RootPath, aliasRow.Publication.Commands.Binding.Root.Identity);
+                Assert.Equal(ReaderCloseStatus.Retired,
+                    aliasReader.Close(arrangement.Cut(), CancellationToken.None).Status);
             }
         }
 
@@ -5185,9 +5254,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ Scope:        Refuse an absent existing Evidence stream without touching its folder, and refuse a
-        //◆               zero-length one on the single read that finds no head, creating nothing, appending
-        //◆               nothing and releasing the handle it was handed.
+        //◆ Scope:        Refuse a missing Evidence file, and refuse a zero-length one on the single read that
+        //◆               finds no head, creating nothing and releasing the handle this course was handed.
         [Fact]
         public void EstablishExistingEvidence_CreatesNothingWhenAbsent_AndRefusesAZeroLengthStreamAsDamage()
         {

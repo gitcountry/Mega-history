@@ -972,12 +972,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             if (string.Equals(stage.Identity, commands.Binding.Root.Identity,
                 StringComparison.OrdinalIgnoreCase)) return false;
             if (evidence == null) return true;
-            return evidence.Stream == RecordStream.Evidence && evidence.Binding != null
-                && evidence.Binding.Root != null
-                && string.Equals(evidence.Binding.Root.Identity, commands.Binding.Root.Identity)
-                && string.Equals(evidence.Binding.ExecutionId, commands.Binding.ExecutionId,
-                    StringComparison.OrdinalIgnoreCase)
-                && string.Equals(evidence.Binding.ActivationId, commands.Binding.ActivationId);
+            return evidence.Stream == RecordStream.Evidence
+                && SameBinding(evidence.Binding, commands.Binding);
         }
 
         //◆ Invariant:    Validate the supplied prefix at the origin, copy exactly its bytes and verify the result at
@@ -1369,8 +1365,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆ Invariant:    Walk the stream forward from its genesis chain to the requested bound or current end. Only
         //◆               acquiring open folds accepted locators. The authenticated head must name the expected stream.
         //◆ Invariant:    The walk submits no file mutation. Creating a head is the acquiring writer's own act, so no
-        //◆               entry that reaches this walk can bring a stream into existence or extend one, and a later
-        //◆               read of the same stream establishes its head once a writer has written one.
+        //◆               entry that reaches this walk can bring a stream into existence or extend one.
         //◆ BoundInference:
         //◆   From:       A trusted retained extent on a stopped scan.
         //◆   Warrants:   The walk reached a torn tail after authenticating the head while scanning to the current end.
@@ -1504,7 +1499,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             //◆   Warrants:   These bytes carry no source identity, so nothing here can be read, bound or repaired.
             //◆   LeavesOpen: Whether the stream is damaged. A reader shares the file with its writer, so an empty
             //◆               stream may equally be one whose owner has not appended its head yet. This answer is
-            //◆               never latched, and the next read of the same source corrects it.
+            //◆               never latched: a later read can establish a valid head if one has since appeared.
             if (sourceId == null) { standing = FileIoStanding.Failed; fault = RecordFault.Corrupt; return null; }
             if (limit >= 0 && at != limit) { standing = FileIoStanding.Failed; fault = RecordFault.Corrupt; return null; }
             facts = new ScanFacts(format, activation, handoff, finalized, finalizedCommands);
@@ -1953,13 +1948,29 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     revision, terminal.Observed, terminal.Basis);
         }
 
-        //◆ Invariant:    Stable prefix comparison uses stream, source identity, extent, sequence and chain digest.
+        //◆ Invariant:    Stable prefix comparison uses the logical binding, stream, source identity, extent,
+        //◆               sequence and chain digest.
+        //◆ Precondition: A supplied descriptor names the exact original logical binding with a valid execution id,
+        //◆               because every later read binds through the one it carries. A descriptor naming any other
+        //◆               binding is refused as foreign and is never rewritten to the accepted one.
         private static bool SamePrefix(RecordPrefix accepted, RecordPrefix supplied)
         {
             return accepted != null && supplied != null && accepted.Stream == supplied.Stream
+                && SameBinding(accepted.Binding, supplied.Binding)
+                && RecordNames.ValidExecutionId(supplied.Binding.ExecutionId)
                 && string.Equals(accepted.SourceId, supplied.SourceId)
                 && string.Equals(accepted.ChainDigest, supplied.ChainDigest)
                 && accepted.End == supplied.End && accepted.LastSequence == supplied.LastSequence;
+        }
+
+        //◆ Invariant:    One logical binding is the same origin root and activation exactly, with the same execution
+        //◆               under the folder's own ASCII case aliasing.
+        private static bool SameBinding(ExecutionBinding first, ExecutionBinding second)
+        {
+            return first != null && second != null && first.Root != null && second.Root != null
+                && string.Equals(first.ExecutionId, second.ExecutionId, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(first.ActivationId, second.ActivationId)
+                && string.Equals(first.Root.Identity, second.Root.Identity);
         }
 
         private static ReleaseReadStatus ReleaseStatusOf(FileIoStanding standing, RecordFault fault)
@@ -1978,11 +1989,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         private bool BindsThisCourse(ExecutionBinding binding)
         {
-            ExecutionBinding own = _binding;
-            return binding != null && own != null && binding.Root != null && own.Root != null
-                && string.Equals(binding.ExecutionId, own.ExecutionId, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(binding.ActivationId, own.ActivationId)
-                && string.Equals(binding.Root.Identity, own.Root.Identity);
+            return SameBinding(binding, _binding);
         }
 
         //◆ Precondition: Exact command identity includes execution, admission identity and sequence.
