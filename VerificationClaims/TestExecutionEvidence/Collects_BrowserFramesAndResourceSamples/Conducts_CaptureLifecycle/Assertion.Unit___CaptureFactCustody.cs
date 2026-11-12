@@ -1653,6 +1653,223 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Script every sample append Uncertain and move the clock past the sample's own one-second cut.
+        //◇   Because:    The release must follow the lapse of that original cut, not a later definite answer, and the
+        //◇               live-cut pass in the same case is the control for today's Owed answer.
+        [Fact]
+        public void Retire_ReleasesTheHeldSampleWhenItsOriginalCutLapsedBeforeTheAcceptedClosure()
+        {
+            var clock = new UndeliveredTimerClock();
+            var lapsing = new CaptureLifecycleArrangement("sample-lapse-release", clock);
+            lapsing.Run(() =>
+            {
+                ICaptureControl control = lapsing.Capture();
+                GapFact gap = lapsing.Gap("resource-gap-" + lapsing.ExecutionId, GapKind.Unknown);
+                lapsing.Series.AnswerRetireGap(gap);
+                lapsing.Record.ScriptSample(FactWriteStatus.Uncertain);
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(lapsing.Activation(2,
+                    CaptureLifecycleArrangement.Series_(EvidenceRequirement.Required)), lapsing.Cut(),
+                    lapsing.Cut(), CancellationToken.None).Standing);
+                ResourceSample held = lapsing.UnknownSample("tick-1", 1000L);
+                var sampleCut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1));
+                SampleAdmissionAnswer owed = lapsing.Series.Admission.Admit(held, sampleCut,
+                    CancellationToken.None);
+                Assert.Equal(SampleAdmissionStanding.Owed, owed.Standing);
+                Assert.Equal(FactWriteStatus.Uncertain, owed.Write.Status);
+                Assert.Same(held, Assert.Single(lapsing.Record.Samples));
+
+                //◆ BoundInference:
+                //◆   From:       The retirement taken while that sample's own cut is still live.
+                //◆   Warrants:   Capture resubmits the exact original value, freezes and closes its membership, and
+                //◆               reports the still retryable sample debt as Owed.
+                TerminalSnapshot terminal = lapsing.Terminal(TerminalOutcome.Failed);
+                CaptureAnswer live = control.RetireCapture(terminal, lapsing.Sample(8000L), lapsing.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(CaptureStanding.Owed, live.Standing);
+                Assert.Equal(RecordFault.Unestablished, live.Fault);
+                Assert.Contains("an append's outcome is still unknown", live.Reason);
+                Assert.Equal(2, lapsing.Record.Samples.Count);
+                Assert.Same(held, lapsing.Record.Samples[1]);
+                Assert.Equal(sampleCut.EntryTimestamp, lapsing.Record.SampleCuts[1].EntryTimestamp);
+                Assert.Equal(sampleCut.Bound, lapsing.Record.SampleCuts[1].Bound);
+                Assert.Same(gap, Assert.Single(lapsing.Record.Gaps));
+                CaptureClosure closure = Assert.Single(lapsing.Record.Closures);
+                Assert.Same(closure, live.Closure);
+                Assert.True(lapsing.Journal.Before("record.gap", "record.close"));
+
+                //◆ BoundInference:
+                //◆   From:       The next retirement after that original cut elapsed.
+                //◆   Warrants:   Capture submits the sample no further, releases its uncertain custody under the
+                //◆               series' recorded gap and the accepted closure, and retires with that same closure.
+                clock.Advance(TimeSpan.FromSeconds(1));
+                CaptureAnswer retired = control.RetireCapture(terminal, lapsing.Sample(8000L), lapsing.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(CaptureStanding.Retired, retired.Standing);
+                Assert.Equal(RecordFault.None, retired.Fault);
+                Assert.Null(retired.Reason);
+                Assert.Same(closure, retired.Closure);
+                Assert.Equal(2, lapsing.Record.Samples.Count);
+                Assert.Same(gap, Assert.Single(lapsing.Record.Gaps));
+                Assert.Equal(2, lapsing.Record.Closures.Count);
+                Assert.Same(closure, lapsing.Record.Closures[1]);
+
+                //◆ BoundInference:
+                //◆   From:       A further retirement call after the release.
+                //◆   Warrants:   The completed retirement answers from its frozen closure and submits nothing more.
+                CaptureAnswer again = control.RetireCapture(terminal, lapsing.Sample(9000L), lapsing.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(CaptureStanding.Retired, again.Standing);
+                Assert.Same(closure, again.Closure);
+                Assert.Equal(2, lapsing.Record.Closures.Count);
+                Assert.Equal(2, lapsing.Record.Samples.Count);
+                Assert.Equal(2, lapsing.Series.RetireCalls);
+            });
+
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Refuse the series gap permanently and let only its disclosure land.
+            //◇   Because:    The durable disclosure of that tick, not the gap row itself, is what the release relies
+            //◇               on, and this is the one accepted route where the gap identity never reaches the Record.
+            var disclosedClock = new UndeliveredTimerClock();
+            var disclosed = new CaptureLifecycleArrangement("sample-lapse-disclosed-gap", disclosedClock);
+            disclosed.Run(() =>
+            {
+                ICaptureControl control = disclosed.Capture();
+                GapFact gap = disclosed.Gap("resource-gap-" + disclosed.ExecutionId, GapKind.Unknown);
+                disclosed.Series.AnswerRetireGap(gap);
+                disclosed.Record.ConflictingGapId = gap.Identity;
+                disclosed.Record.ScriptSample(FactWriteStatus.Uncertain);
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(disclosed.Activation(2,
+                    CaptureLifecycleArrangement.Series_(EvidenceRequirement.Required)), disclosed.Cut(),
+                    disclosed.Cut(), CancellationToken.None).Standing);
+                Assert.Equal(SampleAdmissionStanding.Owed, disclosed.Series.Admission.Admit(
+                    disclosed.UnknownSample("tick-1", 1000L),
+                    new MonotonicCut(disclosedClock.GetTimestamp(), TimeSpan.FromSeconds(1)),
+                    CancellationToken.None).Standing);
+                disclosedClock.Advance(TimeSpan.FromSeconds(1));
+
+                CaptureAnswer retired = control.RetireCapture(disclosed.Terminal(TerminalOutcome.Failed),
+                    disclosed.Sample(8000L), disclosed.Cut(), CancellationToken.None);
+                Assert.Equal(CaptureStanding.Retired, retired.Standing);
+                Assert.Single(disclosed.Record.Samples);
+                Assert.Equal(2, disclosed.Record.GapAttempts.Count);
+                GapFact disclosure = Assert.Single(disclosed.Record.Gaps);
+                Assert.NotEqual(gap.Identity, disclosure.Identity);
+                Assert.Equal(disclosure.Identity, Assert.Single(retired.Closure.GapIds));
+            });
+        }
+
+        //◆ BoundInference:
+        //◆   From:       An elapsed original sample cut with the final gap or the closure unestablished.
+        //◆   Warrants:   Capture keeps that uncertain custody and its occupied slot, and no later pass may claim the
+        //◆               release before both land.
+        [Fact]
+        public void Retire_KeepsTheLapsedHeldSampleUntilItsGapAndClosureAreEstablished()
+        {
+            var gapClock = new UndeliveredTimerClock();
+            var gapOwed = new CaptureLifecycleArrangement("sample-lapse-gap-owed", gapClock);
+            RunLapsedHeldSample(gapOwed, gapClock, 2, (control, terminal) =>
+            {
+                gapOwed.Series.AnswerRetireGap(gapOwed.Gap("resource-gap-" + gapOwed.ExecutionId, GapKind.Unknown));
+                gapOwed.Record.LeaveNextGapUncertain = true;
+                CaptureAnswer first = control.RetireCapture(terminal, gapOwed.Sample(8000L), gapOwed.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(CaptureStanding.Owed, first.Standing);
+                Assert.Equal(RecordFault.IoFailure, first.Fault);
+                Assert.Contains("a final capture gap is not established", first.Reason);
+                Assert.Empty(gapOwed.Record.Gaps);
+                Assert.Empty(gapOwed.Record.Closures);
+                Assert.Single(gapOwed.Record.Samples);
+
+                CaptureAnswer retired = control.RetireCapture(terminal, gapOwed.Sample(8000L), gapOwed.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(CaptureStanding.Retired, retired.Standing);
+                Assert.Single(gapOwed.Record.Gaps);
+                Assert.Single(gapOwed.Record.Samples);
+            });
+
+            var closeClock = new UndeliveredTimerClock();
+            var closeOwed = new CaptureLifecycleArrangement("sample-lapse-close-owed", closeClock);
+            RunLapsedHeldSample(closeOwed, closeClock, 2, (control, terminal) =>
+            {
+                closeOwed.Series.AnswerRetireGap(closeOwed.Gap("resource-gap-" + closeOwed.ExecutionId,
+                    GapKind.Unknown));
+                closeOwed.Record.ScriptClose(FactWriteStatus.Uncertain, FactWriteStatus.Committed);
+                CaptureAnswer first = control.RetireCapture(terminal, closeOwed.Sample(8000L), closeOwed.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(CaptureStanding.Owed, first.Standing);
+                Assert.Equal(RecordFault.Unestablished, first.Fault);
+                Assert.Contains("this capture's closure is not established", first.Reason);
+                CaptureClosure closure = Assert.Single(closeOwed.Record.Closures);
+                Assert.Single(closeOwed.Record.Gaps);
+
+                CaptureAnswer retired = control.RetireCapture(terminal, closeOwed.Sample(8000L), closeOwed.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(CaptureStanding.Retired, retired.Standing);
+                Assert.Same(closure, retired.Closure);
+                Assert.Equal(2, closeOwed.Record.Closures.Count);
+                Assert.Single(closeOwed.Record.Samples);
+            });
+
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Fill a one-record owed bound and offer a second admissible sample after the lapse.
+            //◇   Because:    Only an admission attempt distinguishes releasing the slot at the retirement tail from
+            //◇               releasing it on elapsed time alone at the next flush.
+            var heldClock = new UndeliveredTimerClock();
+            var held = new CaptureLifecycleArrangement("sample-lapse-keeps-slot", heldClock);
+            RunLapsedHeldSample(held, heldClock, 1, (control, terminal) =>
+            {
+                held.Series.AnswerRetireGap(held.Gap("resource-gap-" + held.ExecutionId, GapKind.Unknown));
+                SampleAdmissionAnswer deferred = held.Series.Admission.Admit(held.UnknownSample("tick-2", 2000L),
+                    held.Cut(), CancellationToken.None);
+                Assert.Equal(SampleAdmissionStanding.Deferred, deferred.Standing);
+                Assert.Null(deferred.Write);
+                Assert.Single(held.Record.Samples);
+
+                Assert.Equal(CaptureStanding.Retired, control.RetireCapture(terminal, held.Sample(8000L),
+                    held.Cut(), CancellationToken.None).Standing);
+                Assert.Single(held.Record.Samples);
+            });
+
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Let the joined series report no final gap at all.
+            //◇   Because:    Nothing else establishes that the release needs that series' own recorded disclosure of
+            //◇               the tick rather than the mere arrival of the closure after the lapse.
+            var undisclosedClock = new UndeliveredTimerClock();
+            var undisclosed = new CaptureLifecycleArrangement("sample-lapse-no-series-gap", undisclosedClock);
+            RunLapsedHeldSample(undisclosed, undisclosedClock, 2, (control, terminal) =>
+            {
+                CaptureAnswer answer = control.RetireCapture(terminal, undisclosed.Sample(8000L),
+                    undisclosed.Cut(), CancellationToken.None);
+                Assert.Equal(CaptureStanding.Owed, answer.Standing);
+                Assert.Contains("an append's outcome is still unknown", answer.Reason);
+                Assert.Empty(undisclosed.Record.Gaps);
+                Assert.Empty(Assert.Single(undisclosed.Record.Closures).GapIds);
+                Assert.Single(undisclosed.Record.Samples);
+            });
+        }
+
+        //◆ Scope:        Starts a series-only capture, holds one uncertain sample and elapses that sample's own cut
+        //◆               before handing the case its retirement stimulus. The case states the series' own final gap.
+        private static void RunLapsedHeldSample(CaptureLifecycleArrangement arrangement, UndeliveredTimerClock clock,
+            int owedBound, Action<ICaptureControl, TerminalSnapshot> body)
+        {
+            arrangement.Run(() =>
+            {
+                ICaptureControl control = arrangement.Capture();
+                arrangement.Record.ScriptSample(FactWriteStatus.Uncertain);
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(arrangement.Activation(owedBound,
+                    CaptureLifecycleArrangement.Series_(EvidenceRequirement.Required)), arrangement.Cut(),
+                    arrangement.Cut(), CancellationToken.None).Standing);
+                Assert.Equal(SampleAdmissionStanding.Owed, arrangement.Series.Admission.Admit(
+                    arrangement.UnknownSample("tick-1", 1000L),
+                    new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1)),
+                    CancellationToken.None).Standing);
+                clock.Advance(TimeSpan.FromSeconds(1));
+                body(control, arrangement.Terminal(TerminalOutcome.Failed));
+            });
+        }
+
         //◆ BoundInference:
         //◆   From:       A known fault from the first controlled stop request.
         //◆   Warrants:   Capture still asks the other started source to stop with the same cutoff. It neither joins

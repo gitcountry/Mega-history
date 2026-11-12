@@ -415,10 +415,31 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             FactWriteAnswer closed = _record.CloseCapture(closure, cut, cancellation);
             if (!Landed(closed)) return new CaptureAnswer(CaptureStanding.Owed, closure, Fault(closed),
                 "this capture's closure is not established");
+            SettleLapsedSample(series);
             if (_state.OwedCount > 0) return new CaptureAnswer(CaptureStanding.Owed, closure,
                 RecordFault.Unestablished, "this capture is closed and an append's outcome is still unknown");
             _state.MarkCompleted();
             return new CaptureAnswer(CaptureStanding.Retired, closure, RecordFault.None, null);
+        }
+
+        //◆ BoundInference:
+        //◆   From:       A held sample whose original cut elapsed, with this joined series' own final gap or its
+        //◆               disclosure recorded, reached after this call's closure was accepted.
+        //◆   Warrants:   Capture may never submit that value again and that tick's uncertainty is durably disclosed,
+        //◆               so this sample is no longer retryable named work (O75).
+        //◆   LeavesOpen: Whether that row was appended before the fault.
+        private void SettleLapsedSample(SeriesStopAnswer series)
+        {
+            if (series == null || series.Gap == null) return;
+            ImmutableArray<string> recorded = _state.GapIds();
+            string disclosure = CapturePending.GapDisclosureIdentity(series.Gap.Identity);
+            bool disclosed = false;
+            for (int at = 0; at < recorded.Length && !disclosed; at++)
+                disclosed = recorded[at] == series.Gap.Identity || recorded[at] == disclosure;
+            ResourceSample sample;
+            MonotonicCut sampleCut;
+            if (disclosed && _state.PeekUncertainSample(out sample, out sampleCut) && Lapsed(sampleCut))
+                _state.SettleUncertainSample();
         }
 
         //◆ Duty:
