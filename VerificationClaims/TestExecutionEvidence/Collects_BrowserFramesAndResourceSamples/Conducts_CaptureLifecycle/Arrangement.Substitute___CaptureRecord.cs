@@ -184,6 +184,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal string ConflictingGapId { get; set; }
         internal List<GapFact> GapAttempts { get; } = new List<GapFact>();
 
+        public bool IsEvidenceEndUnestablished() { return false; }
+
         public FactWriteAnswer RecordGap(GapFact gap, MonotonicCut cut, CancellationToken cancellation)
         {
             lock (_gate)

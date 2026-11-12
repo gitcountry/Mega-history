@@ -45,6 +45,22 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         internal string CommandsPath { get { return Path.Combine(RootPath, ExecutionId, "commands.mrf"); } }
         internal string EvidencePath { get { return Path.Combine(RootPath, ExecutionId, "evidence.mrf"); } }
 
+        internal FileStream HoldAppendRange(RecordStream stream, long end, long length)
+        {
+            string path = stream == RecordStream.Commands ? CommandsPath : EvidencePath;
+            var reader = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            try
+            {
+                reader.Lock(end, length);
+                return reader;
+            }
+            catch
+            {
+                reader.Dispose();
+                throw;
+            }
+        }
+
         internal MonotonicCut Cut() { return new MonotonicCut(Clock.GetTimestamp(), TimeSpan.FromMinutes(2)); }
 
         //◆ Invariant:    A zero cut lapses on its first observation without waiting for real time.

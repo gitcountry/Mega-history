@@ -8,6 +8,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
 {
     public interface IRecordCapture
     {
+        //◆ BoundInference:
+        //◆   From:       A true Evidence-end observation.
+        //◆   Warrants:   This open course can no longer establish the end of an Evidence append.
+        //◆   LeavesOpen: Physical closure, repair and the fate of the submitted row. False withholds the witness.
+        bool IsEvidenceEndUnestablished();
+
         //◆ Precondition: Promise only contained frame bytes whose flush was established.
         //◆ Duty:
         //◆   When:       A promise append is uncertain.
