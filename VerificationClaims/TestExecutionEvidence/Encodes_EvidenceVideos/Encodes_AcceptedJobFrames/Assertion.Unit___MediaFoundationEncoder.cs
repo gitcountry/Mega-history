@@ -3147,6 +3147,76 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Ask for the literal extreme even dimensions whose unchecked 64-bit BGRA product wraps to a
+        //◇               negative value, beside neighbours whose product stays positive and above the array bound.
+        //◇   Because:    A preflight that multiplies in place refuses the neighbours and admits the wrapping pair, so
+        //◇               only that pair separates a proved bound from an arithmetic accident.
+        [Fact]
+        public void Begin_RefusesAnUnrepresentableFrameBufferBeforeAnyNativeSubmission_ThenOrdinaryDimensionsEncode()
+        {
+            using (var roots = new OwnedEncoderRootsSetup())
+            {
+                Exception primary = null;
+                try
+                {
+                    TimeProvider time = TimeProvider.System;
+                    var jpeg = new FramingRulesSubstitute();
+                    MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
+                    CaptureTerms capture = EncodeJobsTestData.ProductCapture();
+
+                    const string FrameName = "frames/frame-000000000001.jpg";
+                    byte[] frameBytes = roots.WriteOwnedJpeg(roots.InExecution("exec-a", FrameName), 64, 48,
+                        Color.FromArgb(0x1A, 0x7A, 0xBA), Color.FromArgb(0xBA, 0x3A, 0x1A));
+                    WindowFact window = EncodeJobsTestData.Window("w1", "exec-a", 0L, 2500000L,
+                        EncodeJobsTestData.Frame(0L, FrameName, frameBytes.Length,
+                            OwnedEncoderRootsSetup.Digest(frameBytes)));
+                    Assert.Equal(1, EncodeTimeline.Represented(ImmutableArray.Create(window)).Length);
+                    string scratch = roots.ScratchLocator("attempt-1.mp4");
+
+                    VideoSpecification[] unrepresentable =
+                    {
+                        new VideoSpecification(2, 268435456, 4, 700000, 100663296L),
+                        new VideoSpecification(268435456, 2, 4, 700000, 100663296L),
+                        new VideoSpecification(2147483646, 2147483646, 4, 700000, 100663296L)
+                    };
+                    foreach (VideoSpecification over in unrepresentable)
+                    {
+                        EncodeOutcome refused = encoder.Begin(EncodeJobsTestData.Job(roots.SourceRoot, "exec-a",
+                            "act-1", "job-1", "attempt-1", scratch, over, capture, window),
+                            Cut(time, 120), CancellationToken.None, out IEncodeSession none);
+                        Assert.True(refused.Status == EncodeStatus.Failed, "expected the declared pre-native refusal"
+                            + " for " + over.Width + "x" + over.Height + ", observed " + refused.Status
+                            + "; Failure=" + (refused.Failure ?? "(none)"));
+                        Assert.Null(none);
+                        Assert.Equal(scratch, refused.ScratchLocator);
+                        Assert.NotNull(refused.Failure);
+                        Assert.Null(refused.NativeCall);
+                        Assert.False(refused.NativeHResult.HasValue);
+                    }
+                    Assert.Empty(jpeg.Calls());
+                    Assert.False(OwnedEncoderRootsSetup.FilePresent(scratch));
+
+                    EncodeOutcome opened = encoder.Begin(EncodeJobsTestData.Job(roots.SourceRoot, "exec-a",
+                        "act-1", "job-1", "attempt-1", scratch, EncodeJobsTestData.ProductVideo(), capture, window),
+                        Cut(time, 120), CancellationToken.None, out IEncodeSession session);
+                    Assert.Equal(EncodeStatus.Started, opened.Status);
+                    Assert.NotNull(session);
+                    Assert.True(session.EncodeFor(TimeSpan.FromSeconds(90), Cut(time, 120),
+                        CancellationToken.None).AllFramesWritten);
+                    Assert.Equal(EncodeStatus.Finalized,
+                        session.Finalize(Cut(time, 120), CancellationToken.None).Status);
+                    Assert.Equal(1, jpeg.Calls().Length);
+                    Assert.Equal(1, roots.OwnedDecoder().Decode(scratch, 3).Frames.Count);
+
+                    Assert.Equal(EncoderRetirementStatus.Retired,
+                        encoder.Retire(Cut(time, 120), CancellationToken.None).Status);
+                }
+                catch (Exception thrown) { primary = thrown; }
+                roots.Settle(primary);
+            }
+        }
+
         //◆ Scope:        Compare one relative spelling in two execution folders and refuse absolute, drive-relative,
         //◆               stream and traversal forms. Historical candidate selection belongs to the caller.
         [Fact]

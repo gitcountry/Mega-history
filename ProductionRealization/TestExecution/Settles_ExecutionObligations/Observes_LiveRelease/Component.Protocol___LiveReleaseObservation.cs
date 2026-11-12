@@ -54,9 +54,13 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Observes_LiveRelease
             if (release.Status == ReleaseReadStatus.Cancelled) return Answer(SettlementStatus.Cancelled);
             //◆ BoundInference:
             //◆   From:       WriterExcluded on the exact reread.
-            //◆   Warrants:   The origin writer was excluded at the named extent. The read covers no appends beyond that
-            //◆               extent.
-            //◆   LeavesOpen: Whether a later writer appends to the source.
+            //◆   Warrants:   Origin writer exclusion at the named extent.
+            //◆   LeavesOpen: Later appends outside that extent.
+            //◆ Invariant:    Busy names a present holder only here, where the exact host is already positively
+            //◆               Exited or NotPresent. A refused, unavailable or unknown origin establishes no
+            //◆               holder and keeps the older blocker.
+            if (release.Status == ReleaseReadStatus.Busy)
+                return Blocked(SettlementStatus.Owed, SettlementBlocker.OriginWriterBusy);
             if (release.Status != ReleaseReadStatus.WriterExcluded)
                 return Blocked(release.Status == ReleaseReadStatus.Unavailable
                     ? SettlementStatus.Unavailable : SettlementStatus.Owed,

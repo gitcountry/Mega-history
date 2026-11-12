@@ -19,6 +19,15 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         //◆   Warrants:   There was no activation expectation. The exact host was observed Exited and a readable source
         //◆               had no activation. NotPresent is not an exit observation. A missing source cannot establish no
         //◆               activation.
+        //◆ Invariant:    Exactly one named blocker travels with an unsettled answer.
+        //◆ BoundInference:
+        //◆   From:       OriginWriterBusy.
+        //◆   Warrants:   A writer now holds the exact origin after that host was observed gone.
+        //◆   LeavesOpen: Whether later settlement will establish handoff or release.
+        //◆ Duty:
+        //◆   When:       An unsettled answer names OriginWriterBusy.
+        //◆   Actor:      Handoff reader.
+        //◆   Do:         Re-read only on this blocker and within the existing cut.
         //◆ Scope:
         //◆   Covers:     original live source release and handoff only.
         //◆   Excludes:   foreground cleanup, terminal delivery, evidence completeness, background completion and

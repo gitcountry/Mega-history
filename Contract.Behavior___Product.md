@@ -692,6 +692,8 @@ While a job waits:
 **Confidence: V. These are values in the inspected selected evidence profile, not universal redesign constants.
 H applies to the obligation to make bounds explicit and keep them fixed for an execution.**
 
+The [selected evidence settings](BuildVerification/evidence.settings.default) give capture and video values for that profile. The capture window follows [REQ-027](#req-027). Configured cadence does not guarantee independently fresh images. The [runtime command contract](ProductionRealization/TestExecution/Runs_RuntimeCommands/Contract.Interface___RuntimeCommandLine.md) carries the private wire bound and operator final-wait limits.
+
 | Item | Inspected profile or recorded requirement |
 |---|---|
 | Encoding queue profile | **60 frames / 11,796,480 bytes — 11.25 MiB** |
@@ -702,10 +704,7 @@ H applies to the obligation to make bounds explicit and keep them fixed for an e
 | Supported-command record count | **10,000 commands per execution** |
 | Durable execution-fact count | **10,000 facts per execution**; this is a separate count, not permission for each command to add 10,000 facts |
 | Durable record size | **256 KiB** base record limit; current framed records permit **524,800 bytes**. The older guide's blanket 256-KiB description is incomplete; neither is a whole-execution storage limit |
-| Investigation lookup page | Ordinary listed payload lengths consume the selected byte budget in [COMMAND-LINE.md](ProductionRealization/TestExecution/Runs_RuntimeCommands/COMMAND-LINE.md#review-selection); oversized items may still appear as metadata explicitly marked over-bound, without fetching their payload, and continuation is explicit |
-| Operation timeout | Default **10 seconds**, configurable **100 ms–90 seconds** |
-| Whole-execution deadline | Default **20 minutes**, permitted override **20 seconds–20 minutes** |
-| Soft-failure continuation | Default **4**; override **0–4**; failure **N + 1** terminates |
+| Investigation lookup page | The [selected read profile](ProductionRealization/TestExecution/Runs_RuntimeCommands/Contract.Interface___RuntimeCommandLine.md#review-selection) initially defaults to 20 items. Ordinary listed payload lengths consume the selected byte budget. An oversized item can appear as metadata marked over-bound without fetching its payload. Continuation is explicit |
 
 Additional operational rules:
 

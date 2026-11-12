@@ -2591,6 +2591,165 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
+        //◆ Scope:
+        //◆   Covers:     Refuse all four authored command rows on a genuine retained V6 recovery course, for its own
+        //◆               retained admission as well as a new one, leaving its bytes and its own-layout reader
+        //◆               intact, while the same authored admission commits on a current live course.
+        //◆   Excludes:   Every other row family, which has its own builder, and any unsupported historical layout
+        //◆               beyond this V6 fixture.
+        [Fact]
+        public void AdmitIssueResultAndUncertainty_AreRefusedOnARetainedV6Course_AndLeaveItsBytesAndReaderIntact()
+        {
+            using (var arrangement = new RecordCourseArrangement("format-retained-admit"))
+            {
+                //◆ Invariant:    The fixture is the deployed V6 head text with the genuine V6 admission payload at
+                //◆               sequence 2, so the refusal is judged against real retained bytes rather than a
+                //◆               relabelled current stream.
+                byte[] retained = RetainedStreamWithPayload(arrangement,
+                    arrangement.Activation("meaning-V6-admit"), RetainedV6AdmissionPayload, (byte)'6');
+                Directory.CreateDirectory(Path.GetDirectoryName(arrangement.CommandsPath));
+                File.WriteAllBytes(arrangement.CommandsPath, retained);
+
+                arrangement.Course(out IRecordControl live, out IRecordCommands liveCommands, out _);
+                RecordOpenAnswer refusedLive = live.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordOpenStatus.Refused, refusedLive.Status);
+                Assert.True(refusedLive.UnsupportedFormat);
+                //◆ Invariant:    A course that never opened still refuses on its closed tenure, so the live refusal
+                //◆               is not the one under test here.
+                CommandWriteAnswer unopened = liveCommands.Admit(arrangement.Admission("adm-v6-unopened", 3L,
+                    "#unopened"), arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Refused, unopened.Write.Status);
+                Assert.Equal(RecordFault.Closed, unopened.Write.Fault);
+
+                arrangement.Course(out IRecordControl recovery, out IRecordCommands recoveryCommands,
+                    out IRecordRead recoveryRead);
+                RecordOpenAnswer opened = recovery.Open(arrangement.Binding, RecordOpenPurpose.Recovery,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordOpenStatus.Opened, opened.Status);
+                Assert.False(opened.UnsupportedFormat);
+                Assert.Equal(2L, opened.Commands.LastSequence);
+                Assert.Equal((long)retained.Length, opened.Commands.End);
+                Assert.Equal("meaning-V6-admit", opened.Activation.MeaningDigest);
+
+                CommandWriteAnswer authored = recoveryCommands.Admit(arrangement.Admission("adm-v6-new", 3L,
+                    "#new"), arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Refused, authored.Write.Status);
+                Assert.Equal(RecordFault.Invalid, authored.Write.Fault);
+                Assert.Null(authored.Write.Prefix);
+                Assert.Null(authored.Command);
+
+                //◆ Invariant:    The same refusal covers the three siblings acting on this stream's own retained
+                //◆               admission, whose exact reference and meaning come from the fixture's own decoded
+                //◆               bytes so each call satisfies its prerequisites and reaches the shared guard.
+                RecordedCommandDecode retainedRow = RecordFactPayloads.DecodeCommand(
+                    ImmutableArray.Create(RetainedV6AdmissionPayload), 2L, RecordFormat.V6);
+                Assert.True(retainedRow.Valid);
+                CommandReference retainedCommand = retainedRow.Fact.Command.Admission.Reference;
+                ProtectedCommandMeaning retainedAuthored = retainedRow.Fact.Command.Admission.Meaning;
+
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Contrast the retained reference with one this course never admitted.
+                //◇   Because:    Invalid separates the shared format guard from the earlier prerequisite, attempt
+                //◇               and binding refusals, so this pair establishes that each sibling reached the guard
+                //◇               with a real retained row rather than stopping before it.
+                CommandWriteAnswer unknownCommand = recoveryCommands.RecordResult(
+                    new CommandReference(retainedCommand.ExecutionId, "adm-never-admitted", 9L), null,
+                    arrangement.LocallyFailed("no such admission"), ContinuationKind.Continue, 0, null,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Refused, unknownCommand.Write.Status);
+                Assert.Equal(RecordFault.PrerequisiteMissing, unknownCommand.Write.Fault);
+
+                IssueAnswer issued = recoveryCommands.Issue(retainedCommand,
+                    new OperationBinding(arrangement.Binding, retainedAuthored.Intent, retainedAuthored.SessionId,
+                        retainedAuthored.OriginalTarget, retainedAuthored.ProtectedInputDigest),
+                    "attempt-retained", EffectReason.First, "the retained admission was reached", arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Refused, issued.Write.Status);
+                Assert.Equal(RecordFault.Invalid, issued.Write.Fault);
+                //◆ Invariant:    A refused issuance authorizes no effect, so nothing may be dispatched for this
+                //◆               retained command.
+                Assert.Equal(IssueStatus.Refused, issued.Status);
+                Assert.Null(issued.Issuance);
+                Assert.Null(issued.ExistingResult);
+
+                CommandWriteAnswer settled = recoveryCommands.RecordResult(retainedCommand, null,
+                    arrangement.LocallyFailed("the retained attempt was settled"), ContinuationKind.Continue, 0,
+                    null, arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Refused, settled.Write.Status);
+                Assert.Equal(RecordFault.Invalid, settled.Write.Fault);
+                Assert.Null(settled.Command);
+
+                CommandWriteAnswer unknownReply = recoveryCommands.RecordUncertainty(retainedCommand, null,
+                    UncertaintyKind.DeliveryUnconfirmed, arrangement.LostObservations("provider-code-retained"),
+                    ContinuationKind.Stop, 0, null, arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Refused, unknownReply.Write.Status);
+                Assert.Equal(RecordFault.Invalid, unknownReply.Write.Fault);
+                Assert.Null(unknownReply.Command);
+
+                //◆ Invariant:    No refusal reached a byte effect. Length is observed while the course still holds
+                //◆               the file, because each accepted append is flushed through before it answers.
+                Assert.Equal((long)retained.Length, new FileInfo(arrangement.CommandsPath).Length);
+                Assert.True(recovery.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+                Assert.Equal(retained, BytesAfter("the four refused authored rows", arrangement.CommandsPath));
+
+                //◆ Invariant:    The retained stream keeps its own reader: its row still decodes by the stated V6
+                //◆               layout, with no current pattern vector.
+                arrangement.Course(out _, out _, out IRecordRead retainedRead);
+                SourceRead sources = retainedRead.ReadSources(arrangement.Root, arrangement.Binding,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, sources.Status);
+                Assert.Equal(2L, sources.Commands.LastSequence);
+                Assert.Equal(RecordReadStatus.Read, retainedRead.OpenCommands(arrangement.Root, sources.Commands,
+                    out ICommandFactReader reader, arrangement.Cut(), CancellationToken.None));
+                arrangement.Retain(reader);
+                CommandPage page = reader.ReadNext(8, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, page.Status);
+                Assert.Equal(2, page.Facts.Length);
+                Assert.Equal(CommandFactKind.Admission, page.Facts[1].Kind);
+                ProtectedCommandMeaning retainedMeaning = page.Facts[1].Command.Admission.Meaning;
+                Assert.NotNull(retainedMeaning.ReadSelection);
+                Assert.True(retainedMeaning.ExpectedPatternFlags.IsDefault);
+                Assert.Equal(ReaderCloseStatus.Retired,
+                    reader.Close(arrangement.Cut(), CancellationToken.None).Status);
+                Assert.Equal(retained, BytesAfter("the retained read", arrangement.CommandsPath));
+            }
+
+            //◆ Invariant:    The same authored admission shape commits on an ordinary current live course, so the
+            //◆               refusal follows the stream's stated format and not the request.
+            using (var arrangement = new RecordCourseArrangement("format-current-admit"))
+            {
+                arrangement.Course(out IRecordControl current, out IRecordCommands currentCommands,
+                    out IRecordRead currentRead);
+                Assert.Equal(RecordOpenStatus.Opened, current.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                Assert.Equal(FactWriteStatus.Committed, currentCommands.Activate(
+                    arrangement.Activation("meaning-V7-admit"), arrangement.Cut(), CancellationToken.None).Status);
+                CommandWriteAnswer committed = currentCommands.Admit(arrangement.Admission("adm-v6-new", 3L,
+                    "#new"), arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, committed.Write.Status);
+                Assert.Equal(RecordFault.None, committed.Write.Fault);
+                Assert.NotNull(committed.Command);
+                Assert.Equal("adm-v6-new", committed.Command.Admission.Reference.AdmissionId);
+                Assert.True(current.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+
+                SourceRead written = currentRead.ReadSources(arrangement.Root, arrangement.Binding,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, written.Status);
+                Assert.Equal(RecordReadStatus.Read, currentRead.OpenCommands(arrangement.Root, written.Commands,
+                    out ICommandFactReader reader, arrangement.Cut(), CancellationToken.None));
+                arrangement.Retain(reader);
+                CommandPage page = reader.ReadNext(8, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, page.Status);
+                Assert.Equal(2, page.Facts.Length);
+                Assert.Equal("adm-v6-new", page.Facts[1].Command.Admission.Reference.AdmissionId);
+                Assert.Equal(ReaderCloseStatus.Retired,
+                    reader.Close(arrangement.Cut(), CancellationToken.None).Status);
+            }
+        }
+
         //◇ CiteReliedOnFact:
         //◇   Source:     Hand-authored retained V4 admission layout.
         //◇   Fact:       The 160-byte fixture has TextContent and no attribute, probe, single-observation, comparison
@@ -3595,6 +3754,111 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(accepted.Commands.ChainDigest, good.Commands.ChainDigest);
                 Assert.Equal((int)accepted.Commands.End,
                     (int)new FileInfo(arrangement.StagedPath(healthy, "commands.mrf")).Length);
+            }
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Refuse a staged pair whose two prefixes carry identical execution and activation strings but
+        //◆               two different original roots, before any stage file or folder exists, while each origin's
+        //◆               own pair still copies and rebinds through ordinary ReadSources.
+        //◆   Excludes:   Payload membership and the caller's own stage removal.
+        [Fact]
+        public void CopyStablePrefixes_RefusesAPairFromTwoOriginsBeforeStagingAndStillCopiesEachOriginsOwnPair()
+        {
+            using (var arrangement = new RecordCourseArrangement("source-copy-two-origins"))
+            {
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
+                    out IRecordWork work, out IRecordRead read);
+                Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                commands.Activate(arrangement.Activation("meaning-AS"), arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, commands.Admit(arrangement.Admission("adm-140", 1L, "#user"),
+                    arrangement.Cut(), CancellationToken.None).Write.Status);
+                Assert.Equal(FactWriteStatus.Committed, capture.RecordSample(arrangement.Sample("tick-AS", 41.5),
+                    arrangement.Cut(), CancellationToken.None).Status);
+                control.Close(arrangement.Cut(), CancellationToken.None);
+                SourceRead first = read.ReadSources(arrangement.Root, arrangement.Binding, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, first.Status);
+                Assert.NotNull(first.Evidence);
+
+                //◆ Invariant:    The second origin is a real Record written by its own course at its own physical
+                //◆               root under the identical execution and activation text, so only the persisted
+                //◆               original root separates the two authentic pairs. Its rows are its own; the
+                //◆               fixture's activation snapshot belongs to the first origin and is not written here.
+                StorageRoot secondRoot = arrangement.StageRoot("origin-second");
+                var secondBinding = new ExecutionBinding(secondRoot, arrangement.ExecutionId,
+                    arrangement.Binding.ActivationId);
+                arrangement.Course(out IRecordControl secondControl, out IRecordCommands secondCommands,
+                    out IRecordCapture secondCapture, out IRecordWork secondWork, out IRecordRead secondRead);
+                Assert.Equal(RecordOpenStatus.Opened, secondControl.Open(secondBinding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                Assert.Equal(FactWriteStatus.Committed, secondCommands.Admit(
+                    arrangement.Admission("adm-141", 1L, "#elsewhere"), arrangement.Cut(), CancellationToken.None)
+                    .Write.Status);
+                Assert.Equal(FactWriteStatus.Committed, secondCapture.RecordSample(arrangement.Sample("tick-AT",
+                    42.5), arrangement.Cut(), CancellationToken.None).Status);
+                secondControl.Close(arrangement.Cut(), CancellationToken.None);
+                SourceRead second = secondRead.ReadSources(secondRoot, secondBinding, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, second.Status);
+                Assert.NotNull(second.Evidence);
+
+                //◆ Invariant:    Both authenticated pairs are genuine and distinct: equal identity text, unequal
+                //◆               original roots and unequal stream identities.
+                Assert.Equal(first.Commands.Binding.ExecutionId, second.Commands.Binding.ExecutionId);
+                Assert.Equal(first.Commands.Binding.ActivationId, second.Evidence.Binding.ActivationId);
+                Assert.NotEqual(first.Commands.Binding.Root.Identity, second.Evidence.Binding.Root.Identity);
+                Assert.NotEqual(first.Evidence.SourceId, second.Evidence.SourceId);
+                Assert.NotEqual(first.Commands.SourceId, second.Commands.SourceId);
+
+                StorageRoot crossed = arrangement.StageRoot("crossed-origins");
+                SourceRead refused = work.CopyStablePrefixes(first.Commands, second.Evidence, crossed,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Refused, refused.Status);
+                Assert.Equal(RecordFault.Invalid, refused.Fault);
+                Assert.Null(refused.Commands);
+                Assert.Null(refused.Evidence);
+                //◆ Invariant:    Refusal precedes every stage effect, so the stage folder the copy would have
+                //◆               created does not exist.
+                Assert.False(Directory.Exists(crossed.Identity),
+                    "the refused cross-origin pair still reached the stage: " + crossed.Identity);
+
+                StorageRoot reversed = arrangement.StageRoot("crossed-reversed");
+                SourceRead refusedReverse = secondWork.CopyStablePrefixes(second.Commands, first.Evidence, reversed,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Refused, refusedReverse.Status);
+                Assert.Equal(RecordFault.Invalid, refusedReverse.Fault);
+                Assert.False(Directory.Exists(reversed.Identity),
+                    "the refused reversed pair still reached the stage: " + reversed.Identity);
+
+                //◆ Invariant:    One origin's own pair stages and then rebinds together under that single original
+                //◆               binding at the stage, which is what the cross-origin pair could never do.
+                StorageRoot stage = arrangement.StageRoot("one-origin");
+                SourceRead copied = work.CopyStablePrefixes(first.Commands, first.Evidence, stage,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, copied.Status);
+                Assert.Equal(RecordFault.None, copied.Fault);
+                SourceRead staged = read.ReadSources(stage, arrangement.Binding, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, staged.Status);
+                Assert.Equal(RecordFault.None, staged.Fault);
+                Assert.Equal(first.Commands.ChainDigest, staged.Commands.ChainDigest);
+                Assert.Equal(first.Commands.End, staged.Commands.End);
+                Assert.Equal(first.Evidence.ChainDigest, staged.Evidence.ChainDigest);
+                Assert.Equal(first.Evidence.End, staged.Evidence.End);
+
+                StorageRoot secondStage = arrangement.StageRoot("origin-second-copy");
+                SourceRead secondCopied = secondWork.CopyStablePrefixes(second.Commands, second.Evidence,
+                    secondStage, arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, secondCopied.Status);
+                Assert.Equal(RecordFault.None, secondCopied.Fault);
+                SourceRead secondStaged = secondRead.ReadSources(secondStage, secondBinding, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, secondStaged.Status);
+                Assert.Equal(second.Commands.ChainDigest, secondStaged.Commands.ChainDigest);
+                Assert.Equal(second.Evidence.ChainDigest, secondStaged.Evidence.ChainDigest);
+                Assert.Equal(second.Evidence.End, secondStaged.Evidence.End);
             }
         }
 

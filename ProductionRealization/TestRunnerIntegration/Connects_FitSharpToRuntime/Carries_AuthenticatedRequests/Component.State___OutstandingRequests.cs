@@ -1,8 +1,9 @@
-//◆ Scope: Owns one open request, its first answer and a bounded send queue.
+//◆ Scope: Owns one open request, the operation it dispatches, its first answer and a bounded send queue.
 //◆ Best-known arts: first-writer wins; bounded state machine.
-//◇ Minimal sufficiency: no I/O under the state lock; no multi-request dispatcher.
+//◇ Minimal sufficiency: no I/O or encoding under the state lock; one named operation per admission, not a registry.
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
@@ -11,6 +12,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◆               answers ChannelGone.
     //◆ Invariant:    An ID occupies admission until the writer takes its winning answer and any begun dispatch returns.
     //◆               A later request receives Busy without waiting. A first answer before dispatch prevents dispatch.
+    //◆ Invariant:    Each admission takes the next identity of its own, distinct from the peer's frame-ID string,
+    //◆               which the peer may repeat, and meaningful only while that admission is the open one. An
+    //◆               admission names at most one dispatched operation, by invocation or by binding.
     //◆ BoundInference:
     //◆   From:       The most recent recorded write.
     //◆   Warrants:   One bounded diagnostic that a later refusal can replace. The runner witnesses a received
@@ -22,6 +26,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         private bool _closed;
         private bool _open;
         private string _openId;
+        private long _admission;
+        private string _dispatchedInvocationId;
+        private ExecutionBinding _dispatchedBinding;
         private bool _answered;
         private bool _dispatchBegun;
         private bool _answerTaken;
@@ -50,6 +57,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                 {
                     _open = true;
                     _openId = requestId;
+                    ++_admission;
+                    _dispatchedInvocationId = null;
+                    _dispatchedBinding = null;
                     _answered = false;
                     _dispatchBegun = false;
                     _answerTaken = false;
@@ -84,24 +94,96 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             }
         }
 
+        //◆ Duty:
+        //◆   When:       The owner has validly decoded the open request's typed operation and is about to call its
+        //◆               callee.
+        //◆   Actor:      Outstanding requests.
+        //◆   Do:         Name the one operation identity that frame dispatches, so a stop carrying that operation's
+        //◆               answer can find this exact admission. Name nothing for another ID, a closed channel or a
+        //◆               frame that opened no admission.
+        //◆ Precondition: Exactly one of invocationId and binding is supplied. Activate names its invocation before any
+        //◆               binding is published; an authored line names its decoded binding.
+        internal void ScopeDispatch(string requestId, string invocationId, ExecutionBinding binding)
+        {
+            lock (_gate)
+            {
+                if (_closed || !_open || !string.Equals(_openId, requestId)) return;
+                _dispatchedInvocationId = invocationId;
+                _dispatchedBinding = binding;
+            }
+        }
+
+        //◆ Duty:
+        //◆   When:       A stop names the invocation or the execution binding whose answer it carries.
+        //◆   Actor:      Outstanding requests.
+        //◆   Do:         Report the open admission that validly dispatched exactly that operation, with its frame ID
+        //◆               and its own admission identity. Report nothing otherwise.
+        //◆ BoundInference:
+        //◆   From:       No reported admission.
+        //◆   Warrants:   No open request dispatches that operation now.
+        //◆   LeavesOpen: The closure latch and any delivery standing.
+        internal bool TryResolveDispatch(string invocationId, ExecutionBinding binding, out string requestId, out long dispatch)
+        {
+            lock (_gate)
+            {
+                requestId = null;
+                dispatch = 0;
+                if (_closed || !_open) return false;
+                if (!Named(_dispatchedInvocationId, invocationId) && !Same(_dispatchedBinding, binding)) return false;
+                requestId = _openId;
+                dispatch = _admission;
+                return true;
+            }
+        }
+
+        private static bool Named(string dispatched, string named)
+        {
+            return dispatched != null && named != null && string.Equals(dispatched, named);
+        }
+
+        //◆ Invariant:    Two bindings are the same only when root identity, execution and activation all match. The
+        //◆               value carries no equality of its own and the named one arrives decoded from the peer's frame.
+        private static bool Same(ExecutionBinding dispatched, ExecutionBinding named)
+        {
+            if (dispatched == null || named == null || dispatched.Root == null || named.Root == null) return false;
+            return string.Equals(dispatched.Root.Identity, named.Root.Identity)
+                && string.Equals(dispatched.ExecutionId, named.ExecutionId)
+                && string.Equals(dispatched.ActivationId, named.ActivationId);
+        }
+
         internal AnswerAdmission TryAnswerFirst(string requestId, ChannelReply reply, MonotonicCut cut)
         {
             lock (_gate)
             {
                 if (_closed) return AnswerAdmission.ChannelGone;
-                if (_open && string.Equals(_openId, requestId))
-                {
-                    if (_answered) return AnswerAdmission.AlreadyAnswered;
-                    _answered = true;
-                    _answer = new QueuedReply(reply, cut);
-                    _answerOrder = ++_order;
-                    _hasLastAnswered = true;
-                    _lastAnsweredId = requestId;
-                    return AnswerAdmission.First;
-                }
+                if (_open && string.Equals(_openId, requestId)) return AdmitFirst(reply, cut);
                 if (_hasLastAnswered && string.Equals(_lastAnsweredId, requestId)) return AnswerAdmission.AlreadyAnswered;
                 return AnswerAdmission.NoOutstanding;
             }
+        }
+
+        //◆ Invariant:    Only the named admission, while it is still the open one, can take the first answer. A later
+        //◆               admission reusing the same frame-ID string is a different dispatch and takes nothing.
+        internal AnswerAdmission TryAnswerDispatchFirst(long dispatch, ChannelReply reply, MonotonicCut cut)
+        {
+            lock (_gate)
+            {
+                if (_closed) return AnswerAdmission.ChannelGone;
+                if (_open && _admission == dispatch) return AdmitFirst(reply, cut);
+                return AnswerAdmission.NoOutstanding;
+            }
+        }
+
+        //◆ Precondition: Hold _gate with the request this answer is for already open.
+        private AnswerAdmission AdmitFirst(ChannelReply reply, MonotonicCut cut)
+        {
+            if (_answered) return AnswerAdmission.AlreadyAnswered;
+            _answered = true;
+            _answer = new QueuedReply(reply, cut);
+            _answerOrder = ++_order;
+            _hasLastAnswered = true;
+            _lastAnsweredId = _openId;
+            return AnswerAdmission.First;
         }
 
         //◆ Invariant:    The sole writer takes the earliest queued item. No item is returned after Close.
@@ -137,6 +219,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             if (!_answerTaken || (_dispatchBegun && !_dispatchReturned)) return;
             _open = false;
             _openId = null;
+            _dispatchedInvocationId = null;
+            _dispatchedBinding = null;
         }
 
         internal void RecordWrite(string requestId, TransportStatus outcome)
@@ -170,6 +254,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                 _closed = true;
                 _open = false;
                 _openId = null;
+                _dispatchedInvocationId = null;
+                _dispatchedBinding = null;
                 _answer = null;
                 _refusal = null;
             }

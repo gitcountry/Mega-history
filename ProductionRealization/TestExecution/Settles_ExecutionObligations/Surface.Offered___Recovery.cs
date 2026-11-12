@@ -10,6 +10,25 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
 {
     public interface IRecovery
     {
+        //◆ RecoveredEnding [REQ-017, REQ-034]
+        //◆ Duty:
+        //◆   When:       A durable terminal stands and this prefix holds no handoff, including on a record
+        //◆               already finalized.
+        //◆   Actor:      The later writer.
+        //◆   Do:         Complete the ending its stopped owner left open, before every arm that may defer:
+        //◆               the logical recording closure, then the handoff, naming the exact accepted terminal
+        //◆               basis, that terminal's own observation and the durable activation's host.
+        //◆ Invariant:    This writer's unobserved foreground cleanup, terminal delivery and own Evidence
+        //◆               extent stay unclaimed rather than guessed, and a handoff this prefix already holds,
+        //◆               from any writer, is preserved.
+        //◆ CourseRelease [REQ-017, REQ-034]
+        //◆ Precondition: Release only once that ending is durable, nothing of this pass's own is left
+        //◆               unacknowledged, and the one arm still owed is accepted materialization or the
+        //◆               capture closure this pass just appended.
+        //◆ BoundInference:
+        //◆   From:       A released pass.
+        //◆   Warrants:   Only the record course was given back. A held media attempt stays held and disclosed. A later
+        //◆               pass with work to append must reacquire the course.
         ReconcileAnswer ReconcileExecution(ReconcileRequest request, CancellationToken cancellation);
         //◆ Scope:
         //◆   Covers:     only actual unclosed native courses and attempts.

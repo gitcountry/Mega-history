@@ -419,7 +419,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         //◆   LeavesOpen: Whether an append was already waiting, runner receipt, competing dispatch or first-answer
         //◆               arbitration.
         [Fact]
-        public void AnswerTimeout_IsFirstAnswerWinsWithoutWaitingForBlockedDispatchOrRecordIo()
+        public void AnswerTimeout_RequestsTheStopBeforeTheHeldLifecycleAppendCanComplete()
         {
             //◇ JustifyNonobviousChoice:
             //◇   Choice:     Use a controlled clock that delivers wakes.
@@ -443,24 +443,33 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                 var lapsing = System.Threading.Tasks.Task.Run(
                     () => clock.Advance(System.TimeSpan.FromMinutes(20)));
 
-                Assert.True(world.ScriptStop.Answered.Wait(System.TimeSpan.FromSeconds(10)));
-                ScriptStopRequest notice = Assert.Single(world.ScriptStop.Requests);
-                Assert.Equal(0, world.Kick.Calls);
-                Assert.Equal(0, world.Commands.BoundHandoffCount);
+                try
+                {
+                    //◆ BoundInference:
+                    //◆   From:       The observed stop-port call before release of the append barrier.
+                    //◆   Warrants:   The timeout path did not wait for a handoff or kick.
+                    Assert.True(world.ScriptStop.Answered.Wait(System.TimeSpan.FromSeconds(10)));
+                    ScriptStopRequest notice = Assert.Single(world.ScriptStop.Requests);
+                    Assert.Equal(0, world.Kick.Calls);
+                    Assert.Equal(0, world.Commands.BoundHandoffCount);
 
-                Assert.Equal(world.Binding.ExecutionId, notice.Binding.ExecutionId);
-                Assert.Equal("invocation-1", notice.RequestId);
-                Assert.NotNull(notice.Notice);
-                Assert.NotNull(notice.Notice.Lapsed);
-                Assert.Equal(TerminalPersistence.Unconfirmed, notice.Notice.Persistence);
-                Assert.Null(notice.Notice.Terminal);
+                    Assert.Equal(world.Binding.ExecutionId, notice.Binding.ExecutionId);
+                    Assert.Equal("invocation-1", notice.InvocationId);
+                    Assert.NotNull(notice.Notice);
+                    Assert.NotNull(notice.Notice.Lapsed);
+                    Assert.Equal(TerminalPersistence.Unconfirmed, notice.Notice.Persistence);
+                    Assert.Null(notice.Notice.Terminal);
+                }
+                finally
+                {
+                    world.Commands.Held.Set();
+                    Assert.True(lapsing.Wait(System.TimeSpan.FromSeconds(30)));
+                }
 
                 //◆ BoundInference:
                 //◆   From:       One recorded port call after later ending passes.
                 //◆   Warrants:   The lifecycle did not request a second notice.
-                //◆   LeavesOpen: Runner receipt of the notice.
-                world.Commands.Held.Set();
-                Assert.True(lapsing.Wait(System.TimeSpan.FromSeconds(30)));
+                //◆   LeavesOpen: Receipt of the requested notice by a runner.
                 clock.Advance(System.TimeSpan.FromSeconds(1));
                 world.RunControl.AwaitRelease(
                     new AwaitReleaseRequest(world.Binding, null, world.Cut()), CancellationToken.None);

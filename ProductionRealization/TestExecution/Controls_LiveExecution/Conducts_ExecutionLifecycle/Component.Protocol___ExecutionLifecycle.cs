@@ -135,8 +135,18 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 {
                     SettlementAnswer settled = ReadPredecessorSettlement(predecessor, request.Cut, cancellation);
                     if (settled == null || settled.Status != SettlementStatus.Settled)
+                    {
+                        //◆ Invariant:    No handover is recorded, so a later refused successor hands the same
+                        //◆               owed work over again, and no worker launch is claimed here at all.
+                        //◇ JustifyNonobviousChoice:
+                        //◇   Choice:     Pass no idle bound for the predecessor.
+                        //◇   Because:    Its frozen policy is not this activation's to read, and an existing
+                        //◇               shared worker keeps the bound it was launched with.
+                        if (Departed(predecessor, settled))
+                            KickOwedWorkQuietly(predecessor.Execution, null);
                         return new RunActivationAnswer(UnsettledStatus(settled), null, null,
                             RefusalExplanation.None);
+                    }
                 }
 
                 ClockReading reading = ReadClockQuietly();
@@ -1336,12 +1346,15 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //◆   Do:         Latch the first observed or unestablished admission cutoff, request all source stops and
         //◆               retain the original ending cause. Later closes cannot restamp the cutoff or replace an elected
         //◆               cause.
+        //◆ Invariant:    Only the close that actually performed the latch offers the runner's timeout answer, so one
+        //◆               lapse is reported once however it is discovered. Every End reaches this and the retained
+        //◆               cut stays lapsed once it has lapsed, so an ungated offer would repeat on every later End.
         private void CloseAdmissionAndStopSources(ActivationSnapshot activation, MonotonicCut cut,
             CancellationToken cancellation)
         {
             ClockReading reading = ReadClockQuietly();
             ObservationTime observed = reading != null ? reading.Observed : null;
-            _state.CloseAdmission(observed);
+            bool firstClose = _state.CloseAdmission(observed);
             ObservationTime cutoff = _state.ReadAdmissionClosure();
             MonotonicCut? retainedCut = LiveExecutionCut();
             bool lapsed = reading != null && retainedCut.HasValue
@@ -1351,7 +1364,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             RequestDeadlineStopQuietly();
             if (cutoff != null)
                 _state.RetainEndingCause(EndingCause(activation, lapsed, cutoff));
-            if (lapsed) AnswerRunnerTimeout(activation, intervened, cutoff);
+            if (lapsed && firstClose) AnswerRunnerTimeout(activation, intervened, cutoff);
         }
 
         //◆ Invariant:    A wake follows an actual lapse of the original cut. End independently reads that same cut. The
@@ -1367,8 +1380,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 
         //◆ Duty:
         //◆   Actor:      Lifecycle.
-        //◆   Do:         Offer the timeout notice to the retained stop port without waiting for dispatch or Record I/O.
-        //◆               Include only terminal durability known at that point.
+        //◆   Do:         Send the runner's timeout answer without waiting on blocked dispatch or record I/O. Report
+        //◆               only terminal durability actually known at that instant.
+        //◆               Interpret the stop result under ScriptStopAnswer in Value.Data___RunControl.
         private void AnswerRunnerTimeout(ActivationSnapshot activation, BrowserInterveneAnswer intervened,
             ObservationTime observed)
         {
@@ -1382,7 +1396,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 ScriptStopAnswer answered = stop.AnswerTimeout(new ScriptStopRequest(activation.Binding,
                     activation.InvocationId, notice));
                 _state.RetainDeliveryStanding(answered == ScriptStopAnswer.ChannelGone
-                    ? TerminalDeliveryStanding.Undeliverable : TerminalDeliveryStanding.Delivered);
+                    ? TerminalDeliveryStanding.Undeliverable : TerminalDeliveryStanding.None);
             }
             catch (Exception error) { RememberFault(CategoryOf(error), LifecycleFaultStep.Delivery); }
         }
@@ -1497,11 +1511,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 if (!handoffOwed)
                 {
                     //◆ BoundInference:
-                    //◆   From:       A kick after durable handoff.
-                    //◆   Warrants:   It requests dispatch. Busy admits nothing, and foreground release proceeds without
-                    //◆               waiting for settlement.
-                    //◆   LeavesOpen: The worker’s eventual settlement.
-                    KickOwedWorkQuietly(activation);
+                    //◆   From:       A kick of finite durable handoff.
+                    //◆   Warrants:   An attempt to dispatch. Busy admitted no dispatch.
+                    //◆   LeavesOpen: Whether the handed-off work settled.
+                    KickOwedWorkQuietly(activation.Binding, FrozenWorkerIdleBound(activation));
                     RecordCloseAnswer closed = CloseRecordQuietly(cut, cancellation);
                     recordCloseOwed = closed == null || !closed.CommandsClosed || !closed.EvidenceClosed;
                 }
@@ -1782,6 +1795,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (settled == null) return RunActivationStatus.PredecessorUnsettled;
             if (settled.Status == SettlementStatus.Expired) return RunActivationStatus.Expired;
             if (settled.Status == SettlementStatus.Cancelled) return RunActivationStatus.Cancelled;
+            if (settled.Status == SettlementStatus.Owed && !settled.Blockers.IsDefault
+                && settled.Blockers.Length == 1
+                && settled.Blockers[0] == SettlementBlocker.OriginWriterBusy)
+                return RunActivationStatus.PredecessorWriterBusy;
             return RunActivationStatus.PredecessorUnsettled;
         }
 
@@ -1897,6 +1914,19 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         {
             try { return _observation.ReadClock(); }
             catch (Exception) { return null; }
+        }
+
+        //◆ Invariant:    Only the presence of a reported terminal identity is read here, never its
+        //◆               durability or verification. The recovery owner validates the durable terminal
+        //◆               before it authors anything.
+        private static bool Departed(RunnerPredecessor predecessor, SettlementAnswer settled)
+        {
+            return settled != null && settled.Status == SettlementStatus.Owed
+                && !settled.Blockers.IsDefault && settled.Blockers.Length == 1
+                && settled.Blockers[0] == SettlementBlocker.HandoffNotBound
+                && !string.IsNullOrEmpty(predecessor.ReportedTerminalIdentity)
+                && predecessor.Execution != null && predecessor.Execution.Root != null
+                && !string.IsNullOrEmpty(predecessor.Execution.ExecutionId);
         }
 
         private SettlementAnswer ReadPredecessorSettlement(RunnerPredecessor predecessor, MonotonicCut cut,
@@ -2115,9 +2145,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
         }
 
-        private void KickOwedWorkQuietly(ActivationSnapshot activation)
+        private void KickOwedWorkQuietly(ExecutionBinding binding, TimeSpan? workerIdleBound)
         {
-            try { _kick.Kick(new KickRequest(activation.Binding, FrozenWorkerIdleBound(activation))); }
+            try { _kick.Kick(new KickRequest(binding, workerIdleBound)); }
             catch (Exception error) { RememberFault(CategoryOf(error), LifecycleFaultStep.Kick); }
         }
 
