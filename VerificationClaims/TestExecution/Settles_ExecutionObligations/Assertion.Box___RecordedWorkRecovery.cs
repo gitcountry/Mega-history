@@ -1,4 +1,4 @@
-//◆ Scope: Check held recovery custody and progress of independent bindings or eligible siblings.
+//◆ Scope: Checks real Record recovery, torn Evidence, held custody, handoff and progress of eligible work.
 //◆ Best-known arts: public contract testing; OS-level fault injection; exact native ownership.
 //◇ Minimal sufficiency: Accepted facts need no durable scheduler, grant store or second job catalog.
 using System;
@@ -30,7 +30,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
     //◆   Covers:     Observe independent recovery progress beside a held course, and exact sibling admission after a
     //◆               session-ended answer. Observe too the recovered handoff and the pass-boundary release of the
     //◆               origin's Commands writer, a retained media attempt crossing that reopen, and publication,
-    //◆               settlement and discharge of a record finalized before its first publication row.
+    //◆               settlement and discharge of a record finalized before its first publication row. The torn
+    //◆               Evidence case checks repair against the exact accepted prefix and later release.
     //◆   Excludes:   Missed or Busy kick discovery, native encoder ending and the killed-owner Product course.
     public sealed class RecordedWorkRecoveryTest
     {
@@ -431,6 +432,77 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 throw new AggregateException("the case failed; its owned inputs are retained at " + owned, errors);
             }
             Removed(owned, Cleanup(null, new Task[0], null, producers));
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Real Record and Recovery after a torn Evidence tail. The first pass preserves accepted
+        //◆               bytes, and a later pass records the recovered Commands handoff.
+        //◆   Excludes:   A killed production process or a native video encode.
+        [Fact]
+        public void Recovery_RepairsOnlyTheTornEvidenceTail_ThenBindsTheRecoveredHandoff()
+        {
+            string owned = Path.Combine(Path.GetTempPath(), "mi31-box", "torn-" + Token());
+            string rootPath = Path.Combine(owned, "origin");
+            Directory.CreateDirectory(rootPath);
+            var root = new StorageRoot(rootPath);
+            ExecutionBinding binding = ExecutionIdentity.BindInvocation(root, "invocation-torn-" + Token());
+            var producers = new List<IRecordControl>();
+            IRecovery recovery = null;
+            try
+            {
+                ExecutionFactsOffer record = Departed(root, binding, producers, out _);
+                SourceRead accepted = record.Read.ReadSources(root, binding, Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, accepted.Status);
+                Assert.NotNull(accepted.Evidence);
+                string evidencePath = SoleFileOfLength(rootPath, accepted.Evidence.End);
+                byte[] acceptedBytes = File.ReadAllBytes(evidencePath);
+                using (var tail = new FileStream(evidencePath, FileMode.Append, FileAccess.Write, FileShare.None))
+                    tail.WriteByte(0);
+                SourceRead torn = record.Read.ReadSources(root, binding, Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Incomplete, torn.Status);
+                Assert.Equal(RecordFault.IncompleteTail, torn.Fault);
+                Assert.Null(torn.Evidence);
+                Assert.Equal(accepted.Commands.ChainDigest, torn.Commands.ChainDigest);
+
+                recovery = Worker(root, rootPath, Path.Combine(owned, "published"));
+                ReconcileAnswer repaired = recovery.ReconcileExecution(new ReconcileRequest(binding, Cut()),
+                    CancellationToken.None);
+                Assert.True(repaired.Status == ReconcileStatus.Pending,
+                    "the torn-tail pass answered " + repaired.Status + ": " + repaired.Reason);
+                Assert.True(repaired.NativeCustodyOwed);
+                SourceRead readback = record.Read.ReadSources(root, binding, Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, readback.Status);
+                Assert.Equal(accepted.Commands.End, readback.Commands.End);
+                Assert.Equal(accepted.Commands.ChainDigest, readback.Commands.ChainDigest);
+                Assert.Equal(accepted.Evidence.LastSequence, readback.Evidence.LastSequence);
+                Assert.Equal(accepted.Evidence.ChainDigest, readback.Evidence.ChainDigest);
+                Assert.Equal<byte>(acceptedBytes, File.ReadAllBytes(evidencePath));
+                Assert.Equal(ReleaseReadStatus.Busy, record.Read.ReadReleasedHandoff(binding,
+                    readback.Commands, Cut(), CancellationToken.None).Status);
+                Assert.Empty(HandoffsOf(record, root, binding));
+
+                ReconcileAnswer continued = recovery.ReconcileExecution(new ReconcileRequest(binding, Cut()),
+                    CancellationToken.None);
+                Assert.Equal(ReconcileStatus.Pending, continued.Status);
+                ReconcileAnswer handed = recovery.ReconcileExecution(new ReconcileRequest(binding, Cut()),
+                    CancellationToken.None);
+                Assert.Contains(ReconcilePending.JobsPending, handed.Pending);
+                Assert.False(handed.NativeCustodyOwed);
+                Assert.Single(HandoffsOf(record, root, binding));
+                TerminalSnapshot terminal = TerminalOf(record, root, binding);
+                SettlementAnswer settled = Observer(record, binding).ReadSettlement(Settlement(binding,
+                    terminal.Identity), CancellationToken.None);
+                Assert.Equal(SettlementStatus.Settled, settled.Status);
+                Assert.Equal(SettlementBasis.Discharged, settled.Basis);
+            }
+            catch (Exception primary)
+            {
+                var errors = new List<Exception> { primary };
+                List<string> owed = Cleanup(null, new Task[0], recovery, producers);
+                if (owed.Count > 0) errors.Add(new InvalidOperationException(string.Join("; ", owed)));
+                throw new AggregateException("the case failed; its owned inputs are retained at " + owned, errors);
+            }
+            Removed(owned, Cleanup(null, new Task[0], recovery, producers));
         }
 
         //◆ Scope:
