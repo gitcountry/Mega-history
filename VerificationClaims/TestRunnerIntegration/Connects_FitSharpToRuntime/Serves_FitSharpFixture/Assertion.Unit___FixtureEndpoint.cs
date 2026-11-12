@@ -1012,7 +1012,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             unencodable.Codec.ExecuteExceedsTheFrameBound = true;
             ScriptRowAnswer overFrame = unencodable.Subject.Execute(Supported(), CancellationToken.None);
             Assert.Equal(ScriptRowStatus.Refused, overFrame.Status);
-            Assert.Equal("Refused: the line cannot be encoded within the frame bound", overFrame.Message);
+            Assert.StartsWith("Refused: the line cannot be encoded within the frame bound", overFrame.Message);
             Assert.DoesNotContain(unencodable.Kinds(), kind => kind == ChannelFrameKind.Execute);
             Assert.True(EndReports(unencodable), "an unencodable supported line reported no completion failure");
 
@@ -1119,12 +1119,12 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(ScriptRowStatus.Unestablished, answer.Status);
             Assert.False(answer.Passed);
             Assert.False(answer.ContinueScript);
-            Assert.Equal("Unestablished: unresolved", answer.Message);
+            Assert.Equal("Unestablished: unresolved; call #1; source row 4", answer.Message);
             ScriptRowAnswer later = c.Subject.Execute(Row("ActivateTarget", "#later"), CancellationToken.None);
             Assert.Equal(ScriptRowStatus.Refused, later.Status);
             Assert.False(later.Passed);
             Assert.False(later.ContinueScript);
-            Assert.Equal("Refused: an earlier row stopped the script; nothing was sent", later.Message);
+            Assert.Equal("Refused: an earlier row stopped the script; nothing was sent; call #2 stopped by call #1 (Unestablished); source row 4", later.Message);
             Assert.Equal(1, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
             Assert.Equal(PredecessorStanding.Unreleased, c.Gate.Read().Standing);
             c.ReleasedEnd();
@@ -1146,11 +1146,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(ScriptRowStatus.FailedContinue, answer.Status);
             Assert.False(answer.Passed);
             Assert.False(answer.ContinueScript);
-            Assert.Equal("FailedContinue: the wait condition did not settle", answer.Message);
+            Assert.Equal("FailedContinue: the wait condition did not settle; call #1; source row 4", answer.Message);
             ScriptRowAnswer later = c.Subject.Execute(Row("ActivateTarget", "#next"), CancellationToken.None);
             Assert.Equal(ScriptRowStatus.Refused, later.Status);
             Assert.False(later.ContinueScript);
-            Assert.Equal("Refused: an earlier row stopped the script; nothing was sent", later.Message);
+            Assert.Equal("Refused: an earlier row stopped the script; nothing was sent; call #2 stopped by call #1 (FailedContinue); source row 4", later.Message);
             Assert.Equal(1, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
 
             var ordinary = new Case();
@@ -1176,6 +1176,54 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             ScriptRowAnswer next = c.Subject.Execute(Row("ActivateTarget", "#next"), CancellationToken.None);
             Assert.True(next.Passed);
             Assert.Equal(2, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
+        }
+
+        [Fact]
+        public void RejectEntryRow_ReportsTheActualStopCallAndKeepsUnnumberedRowsDistinctFromSourceZero()
+        {
+            var c = new Case();
+            c.Activated();
+            PassLines(c, 1);
+            var unnumbered = new ScriptRowRequest(0, ImmutableArray.Create("HResetPollingTimeout"), null, null,
+                Budget, hasSourceRow: false);
+            Assert.True(c.Subject.Execute(unnumbered, CancellationToken.None).Passed);
+
+            const string entryRefusal = "Mega row refused: sourceRow is not a decimal row number";
+            const string stopped = "Mega row refused: an earlier row was refused, so the script stopped; nothing was sent.";
+            Assert.Equal(entryRefusal + "; call #2", c.Subject.RejectEntryRow(entryRefusal, null));
+            Assert.Equal(stopped, c.Subject.EntryRowStopMessage);
+            ScriptRowAnswer pfbn = c.Subject.Execute(unnumbered, CancellationToken.None);
+            Assert.Equal(ScriptRowStatus.Refused, pfbn.Status);
+            Assert.Equal(stopped + "; call #3 stopped by call #2 (Refused)", pfbn.Message);
+
+            var sourceZero = new ScriptRowRequest(0, ImmutableArray.Create("EndSession", ""), "g", "p", Budget);
+            ScriptRowAnswer packed = c.Subject.Execute(sourceZero, CancellationToken.None);
+            Assert.Equal(stopped + "; call #4 stopped by call #2 (Refused); source row 0", packed.Message);
+            Assert.Single(c.Channel.Sent.Where(frame => frame.Kind == ChannelFrameKind.Execute));
+
+            c.ReleasedEnd();
+            Assert.Equal(ScriptEndStatus.Released, c.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None).Status);
+            Assert.False(ReportedCompletionFailure(c));
+            Assert.Equal(PredecessorStanding.None, c.Gate.Read().Standing);
+            Assert.Equal(stopped, c.Subject.Execute(unnumbered, CancellationToken.None).Message);
+        }
+
+        [Fact]
+        public void RejectEntryRow_AfterAnEndpointStop_KeepsTheLocalErrorAndTheFirstStop()
+        {
+            var c = new Case();
+            c.Activated();
+            ScriptRowAnswer first = c.Subject.Execute(Row("NotACommand", "#save"), CancellationToken.None);
+            Assert.Equal(ScriptRowStatus.Refused, first.Status);
+            Assert.Contains("call #1", first.Message);
+
+            const string argument = "Mega PFBN row refused: seconds is not a decimal number of whole seconds";
+            Assert.Equal(argument + "; call #2 stopped by call #1 (Refused)", c.Subject.RejectEntryRow(argument, null));
+            Assert.Null(c.Subject.EntryRowStopMessage);
+            ScriptRowAnswer later = c.Subject.Execute(Row("ActivateTarget", "#later"), CancellationToken.None);
+            Assert.StartsWith("Refused: an earlier row stopped the script; nothing was sent", later.Message);
+            Assert.Contains("call #3 stopped by call #1 (Refused)", later.Message);
+            Assert.DoesNotContain(c.Channel.Sent, frame => frame.Kind == ChannelFrameKind.Execute);
         }
 
         [Fact]
@@ -1691,7 +1739,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(ScriptRowStatus.FailedStop, answer.Status);
             Assert.False(answer.Passed);
             Assert.False(answer.ContinueScript);
-            Assert.Equal("ReplaceText(txtNewUserName): FailedStop: value mismatch", answer.Message);
+            Assert.StartsWith("ReplaceText(txtNewUserName): FailedStop: value mismatch", answer.Message);
             Assert.DoesNotContain("s3cr3t", answer.Message);
             Assert.Equal(4, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
         }
@@ -1709,7 +1757,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             c.Answer(new LineAnswer(LineStatus.Cancelled, "the caller withdrew this line", ContinuationKind.Stop, null, TerminalPersistence.NotApplicable));
             ScriptRowAnswer answer = c.Subject.Execute(LoginRow(), CancellationToken.None);
             Assert.Equal(ScriptRowStatus.Cancelled, answer.Status);
-            Assert.Equal("ReplaceText(txtCompanyId): Cancelled: the caller withdrew this line", answer.Message);
+            Assert.StartsWith("ReplaceText(txtCompanyId): Cancelled: the caller withdrew this line", answer.Message);
             Assert.Equal(2, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
         }
 
@@ -1733,14 +1781,16 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                 Assert.Equal(shape.Item3, answer.Status);
                 Assert.False(answer.Passed);
                 Assert.False(answer.ContinueScript);
-                Assert.Equal("WaitCondition(feature toolbar visible): " + shape.Item3 + ": wrong credentials: no toolbar", answer.Message);
+                Assert.StartsWith("WaitCondition(feature toolbar visible): " + shape.Item3 + ": wrong credentials: no toolbar", answer.Message);
+                Assert.Contains("call #1", answer.Message);
                 ChannelFrame[] sent = c.Channel.Sent.Where(frame => frame.Kind == ChannelFrameKind.Execute).ToArray();
                 Assert.Equal(8, sent.Length);
                 Assert.DoesNotContain(sent, frame => c.Codec.DecodeExecute(frame.Payload, frame.RequestId).Line.Intent == CommandIntent.ResetOperationTimeout);
                 ScriptRowAnswer later = c.Subject.Execute(Row("ActivateTarget", "#next"), CancellationToken.None);
                 Assert.Equal(ScriptRowStatus.Refused, later.Status);
                 Assert.False(later.ContinueScript);
-                Assert.Equal("Refused: an earlier row stopped the script; nothing was sent", later.Message);
+                Assert.StartsWith("Refused: an earlier row stopped the script; nothing was sent", later.Message);
+                Assert.Contains("call #2 stopped by call #1 (" + shape.Item3 + ")", later.Message);
                 Assert.Equal(8, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
             }
         }
@@ -1765,7 +1815,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                 ScriptRowAnswer answer = c.Subject.Execute(LoginRow(), withdrawal.Token);
                 Assert.Equal(ScriptRowStatus.Cancelled, answer.Status);
                 Assert.False(answer.ContinueScript);
-                Assert.Equal("ReplaceText(txtCompanyId): Cancelled: withdrawn before this line was sent", answer.Message);
+                Assert.StartsWith("ReplaceText(txtCompanyId): Cancelled: withdrawn before this line was sent", answer.Message);
                 Assert.Equal(1, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
                 Assert.Equal(0, c.Channel.PendingReplies);
             }
@@ -1785,7 +1835,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                 ScriptRowAnswer answer = c.Subject.Execute(Row("ActivateTarget", "#save"), withdrawal.Token);
                 Assert.Equal(ScriptRowStatus.Cancelled, answer.Status);
                 Assert.False(answer.ContinueScript);
-                Assert.Equal("Cancelled: withdrawn before this line was sent", answer.Message);
+                Assert.StartsWith("Cancelled: withdrawn before this line was sent", answer.Message);
                 Assert.Empty(c.Channel.Sent.Where(frame => frame.Kind == ChannelFrameKind.Execute));
             }
         }

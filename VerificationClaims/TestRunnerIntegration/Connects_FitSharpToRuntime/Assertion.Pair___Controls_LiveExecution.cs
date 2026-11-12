@@ -451,7 +451,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                     Assert.True(refusedRow.Status == ScriptRowStatus.Refused && !refusedRow.ContinueScript,
                         OverFrame + " was not refused before dispatch: " + refusedRow.Status + " "
                             + refusedRow.Message);
-                    Assert.Equal("Refused: the line cannot be encoded within the frame bound", refusedRow.Message);
+                    Assert.Equal("Refused: the line cannot be encoded within the frame bound; call #1; source row 4", refusedRow.Message);
 
                     ScriptEndAnswer failed =
                         overFramePairing.Fixture.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
@@ -474,7 +474,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                     ScriptRowAnswer malformedRow = authoringPairing.Fixture.Execute(
                         Row(ImmutableArray.Create("NotACommand", "#name")), CancellationToken.None);
                     Assert.Equal(ScriptRowStatus.Refused, malformedRow.Status);
-                    Assert.Equal("Refused: unsupported command NotACommand", malformedRow.Message);
+                    Assert.Equal("Refused: unsupported command NotACommand; call #1; source row 4", malformedRow.Message);
                     ScriptEndAnswer authoringEnd =
                         authoringPairing.Fixture.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
                     Assert.True(authoringEnd.Status == ScriptEndStatus.Released, BadVocabulary
@@ -531,6 +531,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 
                     HeldClockHost held = null;
                     LivePairHost outage = Host(hosts, "clockoutage", real => held = new HeldClockHost(real));
+                    outage.Served.ObserveRelease = true;
                     ChannelPairing outagePairing = pairings.Create(runner, outage.Served);
                     Assert.Equal(StartRuntimeStatus.Started, outagePairing.Start().Status);
                     AssertTheRuntimeActivated(
@@ -554,10 +555,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                         + unestablished.Message);
                     Assert.Equal(1, outage.Served.Executes.Count);
 
+                    long endStarted = TimeProvider.System.GetTimestamp();
                     ScriptEndAnswer failed =
                         outagePairing.Fixture.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
                     Assert.True(failed.Status == ScriptEndStatus.Released, ClockOutage + " was not released: end="
-                        + failed.Status + " message=" + failed.Message + " " + Course(outage));
+                        + failed.Status + " message=" + failed.Message + " " + Course(outage)
+                        + (failed.Status == ScriptEndStatus.Released ? "" : " elapsedMs="
+                            + (long)TimeProvider.System.GetElapsedTime(endStarted).TotalMilliseconds
+                            + " " + outage.Served.ReleaseObservations()));
                     Assert.True(outage.Served.Ends.Single().SupportedCompletionFailed,
                         ClockOutage + " ended without reporting the completion the runtime could not establish: "
                             + Course(outage));
@@ -675,7 +680,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                         //◆   LeavesOpen: Receipt by the stock runner process.
                         Assert.Equal(ScriptRowStatus.Expired, row.Result.Status);
                         Assert.False(row.Result.ContinueScript);
-                        Assert.Equal("Expired: the execution deadline answered this line", row.Result.Message);
+                        Assert.Equal("Expired: the execution deadline answered this line; call #1; source row 4", row.Result.Message);
 
                         //◆ BoundInference:
                         //◆   From:       The one authored line that reached run control.

@@ -175,7 +175,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         private static bool Valid(ExecutionBinding binding)
         {
-            return binding != null && binding.Root != null && !string.IsNullOrEmpty(binding.Root.Identity) && !string.IsNullOrEmpty(binding.ExecutionId);
+            return binding != null && binding.Root != null && !string.IsNullOrEmpty(binding.Root.Identity)
+                && ExecutionIdentity.IsAsciiExecutionId(binding.ExecutionId);
         }
 
         private static bool Same(ExecutionBinding owned, ExecutionBinding other)

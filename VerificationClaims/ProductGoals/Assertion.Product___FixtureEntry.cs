@@ -556,8 +556,10 @@ namespace Mega.Tests.ProductGoals
             AssertSlimRan(run, 13);
             Assert.StartsWith("Passed: ", run.Answers[2]);
             Assert.StartsWith("Passed: ", run.Answers[3]);
-            Assert.Equal("Refused: the line cannot be encoded within the frame bound", Thrown(run.Answers[4]));
-            Assert.Equal("Refused: an earlier row stopped the script; nothing was sent", Thrown(run.Answers[5]));
+            Assert.Equal("Refused: the line cannot be encoded within the frame bound; call #3; source row 3",
+                Thrown(run.Answers[4]));
+            Assert.Equal("Refused: an earlier row stopped the script; nothing was sent; call #4 stopped by call #3 (Refused); source row 4",
+                Thrown(run.Answers[5]));
             Assert.Contains(run.Answers[6], new[] { "Released: Failed", "Released: outcome unknown" });
             Assert.Equal(Void, run.Answers[7]);
             Assert.StartsWith("Passed: ", run.Answers[10]);
@@ -570,44 +572,60 @@ namespace Mega.Tests.ProductGoals
         {
             var runner = new StockRunnerCase();
             var steps = new List<string>();
-            foreach (string fixture in new[] { "vocabulary", "entry", "healthy" })
+            foreach (string fixture in new[] { "vocabulary", "entry", "pfbn", "healthy" })
             {
                 steps.Add(StockRunnerCase.Step("make-as", fixture));
                 steps.Add(StockRunnerCase.Step("call-as", fixture, "BeginExecution", fixture + "-attempt", "",
                     fixture + "-invocation", "end-note-run", fixture + "-test", "", "", ""));
                 steps.Add(StockRunnerCase.Step("call-as", fixture, "ExecuteAuthoredRow", "End page", "1", "Rows",
                     "SetOperationTimeout", "\t10000"));
-                if (fixture != "healthy")
+                if (fixture == "pfbn")
+                {
+                    steps.Add(StockRunnerCase.Step("call-as", fixture, "HSetPollingTimeout", "1.5"));
+                    steps.Add(StockRunnerCase.Step("call-as", fixture, "HSetPollingTimeout", "invalid"));
+                }
+                else if (fixture != "healthy")
                 {
                     steps.Add(StockRunnerCase.Step("call-as", fixture, "ExecuteAuthoredRow", "End page",
                         fixture == "entry" ? "bad-row" : "2", "Rows", "VerifyProperty", "#field\tvalue"));
-                    steps.Add(StockRunnerCase.Step("call-as", fixture, "ExecuteAuthoredRow", "End page", "3", "Rows",
-                        "SetOperationTimeout", "\t5000"));
+                    steps.Add(fixture == "entry"
+                        ? StockRunnerCase.Step("call-as", fixture, "ExecuteAuthoredRow", "End page", "3", "Rows",
+                            "SetOperationTimeout", "\t5000")
+                        : StockRunnerCase.Step("call-as", fixture, "HSetPollingTimeout", "invalid"));
                 }
                 steps.Add(StockRunnerCase.Step("call-as", fixture, "EndExecution"));
                 steps.Add(StockRunnerCase.Step("call-as", fixture, "Dispose"));
             }
 
             SlimRun run = runner.Run(steps.ToArray());
-            AssertSlimRan(run, 19);
+            AssertSlimRan(run, 26);
             Assert.StartsWith("Passed: ", run.Answers[2]);
-            Assert.Equal("Refused: missing field for VerifyProperty", Thrown(run.Answers[3]));
-            Assert.Equal("Refused: an earlier row stopped the script; nothing was sent", Thrown(run.Answers[4]));
+            Assert.Equal("Refused: missing field for VerifyProperty; call #2; source row 2", Thrown(run.Answers[3]));
+            Assert.Equal("Mega PFBN row refused: seconds is not a decimal number of whole seconds; call #3 stopped by call #2 (Refused)",
+                Thrown(run.Answers[4]));
             Assert.Equal("Released: Succeeded: fixture rows stopped before End", run.Answers[5]);
             Assert.Equal(Void, run.Answers[6]);
 
             Assert.StartsWith("Passed: ", run.Answers[9]);
-            Assert.Equal("Mega row refused: sourceRow is not a decimal row number", Thrown(run.Answers[10]));
-            Assert.Equal(RowsStopped, Thrown(run.Answers[11]));
+            Assert.Equal("Mega row refused: sourceRow is not a decimal row number; call #2", Thrown(run.Answers[10]));
+            Assert.Equal(RowsStopped + "; call #3 stopped by call #2 (Refused); source row 3", Thrown(run.Answers[11]));
             Assert.Equal("Released: Succeeded: entry refused an authored row before dispatch", run.Answers[12]);
             Assert.Equal(Void, run.Answers[13]);
 
-            Assert.StartsWith("Mega ", run.Answers[15]);
-            Assert.NotEqual(run.Answers[1], run.Answers[15]);
-            Assert.NotEqual(run.Answers[8], run.Answers[15]);
             Assert.StartsWith("Passed: ", run.Answers[16]);
-            Assert.Equal("Released: Succeeded", run.Answers[17]);
-            Assert.Equal(Void, run.Answers[18]);
+            Assert.Equal("Mega PFBN row refused: seconds is not a decimal number of whole seconds; call #2",
+                Thrown(run.Answers[17]));
+            Assert.Equal(RowsStopped + "; call #3 stopped by call #2 (Refused)", Thrown(run.Answers[18]));
+            Assert.Equal("Released: Succeeded: entry refused an authored row before dispatch", run.Answers[19]);
+            Assert.Equal(Void, run.Answers[20]);
+
+            Assert.StartsWith("Mega ", run.Answers[22]);
+            Assert.NotEqual(run.Answers[1], run.Answers[22]);
+            Assert.NotEqual(run.Answers[8], run.Answers[22]);
+            Assert.NotEqual(run.Answers[15], run.Answers[22]);
+            Assert.StartsWith("Passed: ", run.Answers[23]);
+            Assert.Equal("Released: Succeeded", run.Answers[24]);
+            Assert.Equal(Void, run.Answers[25]);
 
             string execution = run.Answers[1].Substring("Mega ".Length);
             Dictionary<string, string> read = runner.CompleteEnvironment();

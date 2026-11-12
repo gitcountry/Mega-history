@@ -21,8 +21,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
         //◆ BoundInference:
         //◆   From:       A definite contradiction in the accepted bytes.
         //◆   Warrants:   Irrecoverable.
-        //◆ Invariant:    One attempt acts at a time. A matching execution, activation, job and attempt resumes its
-        //◆               retained inputs and scratch locator. Other work waits while the attempt acts.
+        //◆ Invariant:    One attempt acts at a time. Matching encoding work resumes its retained inputs and scratch
+        //◆               locator. A retained verification still owns its attempt, so encoding waits.
         //◆ Precondition: Fresh measured machine observations are judged against this execution's own frozen admission
         //◆               terms. Absent terms remain unknown.
         VideoProcessingAnswer ProcessVideo(ProcessVideoRequest request, CancellationToken cancellation);
@@ -33,7 +33,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
         //◆ Duty:
         //◆   Actor:      The accepting, publication or recovery caller.
         //◆   Do:         Select the exact accepted job and attempt's published candidate. Reuse its execution-relative
-        //◆               path and frozen byte limit on retry. The offer uses both from the current request.
+        //◆               path and frozen byte limit on retry.
+        //◆ Invariant:    A retained verification uses its original windows, path and byte limit. An admitted retry
+        //◆               with a different path or byte limit is refused without dropping that verification.
         //◆ BoundInference:
         //◆   From:       A verification of the execution-relative path.
         //◆   Warrants:   The offered verification reads the named bytes and reports the resulting candidate facts.

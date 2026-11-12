@@ -124,7 +124,10 @@ namespace Mega.Tests.ProductGoals
         [Fact]
         public void StockRunnerScript_DrivesAnOwnedChromeSessionToASucceededEnd_ThenReleasesAndPublishes()
         {
-            var runnerCase = new StockRunnerCase();
+            var runnerCase = StockRunnerCase.OwnStage();
+            var policy = new List<string>(StockRunnerCase.EvidenceSettings);
+            policy.Insert(policy.Count - 1, "obligation=BrowserDiagnostics,Required,run");
+            File.WriteAllText(runnerCase.SettingsFile, string.Join("\n", policy) + "\n", new UTF8Encoding(false));
             SlimRun run = runnerCase.Run(
                 StockRunnerCase.Step("make"),
                 StockRunnerCase.Step("call", "BeginExecution", "sb-attempt-1", "", "sb-invocation-1",
@@ -211,12 +214,14 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(0, overview.Launch.ExitCode);
             string commands;
             string evidence;
+            JsonElement diagnostics;
             using (JsonDocument document = JsonDocument.Parse(overview.Output))
             {
                 JsonElement answer = document.RootElement.GetProperty("answer");
                 Assert.Equal("Found", answer.GetProperty("status").GetString());
                 Assert.Equal("Published", answer.GetProperty("readiness").GetProperty("kind").GetString());
                 JsonElement overviewBody = answer.GetProperty("overview");
+                diagnostics = CompletenessItem(overviewBody.GetProperty("completeness"), "BrowserDiagnostics").Clone();
                 Assert.Equal("Succeeded", overviewBody.GetProperty("terminal").GetProperty("outcome").GetString());
                 JsonElement local = overviewBody.GetProperty("localPublication");
                 Assert.NotEqual(JsonValueKind.Null, local.ValueKind);
@@ -270,6 +275,12 @@ namespace Mega.Tests.ProductGoals
                 }
             } while (after != null);
             Assert.Equal(new[] { 1, 2, 3, 4 }, settledRows);
+            Assert.Equal("Required", diagnostics.GetProperty("requirement").GetString());
+            string expected = (settledRows.Count + 1).ToString(CultureInfo.InvariantCulture);
+            Assert.Equal(expected, diagnostics.GetProperty("expected").GetString());
+            Assert.Equal(expected, diagnostics.GetProperty("present").GetString());
+            Assert.Equal("Complete", diagnostics.GetProperty("standing").GetString());
+            Assert.Equal(JsonValueKind.Null, diagnostics.GetProperty("missing").ValueKind);
         }
 
 

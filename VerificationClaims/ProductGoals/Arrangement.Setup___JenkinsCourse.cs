@@ -114,7 +114,8 @@ namespace Mega.Tests.ProductGoals
     }
 
     //◆ Scope:
-    //◆   Covers:     One loopback target for T10 with actual 200/500 and the same unrelated console 500 control.
+    //◆   Covers:     One loopback target for T10 with actual 200/500, a browser status marker, and the unrelated
+    //◆               console 500 control.
     //◆   Excludes:   Routing or a shared listener pool.
     internal sealed class JenkinsCourseHttpProbe : IDisposable
     {
@@ -149,6 +150,8 @@ namespace Mega.Tests.ProductGoals
             byte[] body = Encoding.UTF8.GetBytes(
                 "<!doctype html><html><head><meta charset=\"utf-8\"></head><body>" +
                 "<p id=\"t10-marker\">t10-probe</p>" +
+                "<script>document.getElementById('t10-marker').textContent = " +
+                "String(performance.getEntriesByType('navigation')[0].responseStatus);</script>" +
                 "<script>console.log('500 (control console text only; never an HTTP fact)');</script>" +
                 "</body></html>");
             context.Response.StatusCode = _status;

@@ -6,6 +6,7 @@ using System.Collections.Immutable;
 using System.IO;
 using System.Threading;
 using Mega.SharedPrimitives.Binds_ContentBytes;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
@@ -24,8 +25,8 @@ namespace Mega.Tests.CooperationGuarantees
     //◆ Scope:
     //◆   Covers:     Publishing cases use real Record, union, assessor, WorkFiles and no-replace publication with
     //◆               controlled scratch bytes.
-    //◆   Excludes:   Native encode, qualification, native retirements and measured host readings. Those ports are
-    //◆               controlled.
+    //◆   Excludes:   Native encode in the controlled scratch cases. The held verification case runs the real
+    //◆               video box and its retirement with controlled host readings.
     public sealed class RecoveryRebuildsRecordJobsCooperationTest
     {
         private const string WindowId = "window-recovered-1";
@@ -181,6 +182,86 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(ReconcileStatus.Settled, recovery.Retire(course.Cut(), CancellationToken.None).Status);
             });
         }
+
+        [Fact]
+        public void Recovery_ResumesTheRealHeldPublishedVerificationWithoutReencoding()
+        {
+            new ReadSelectionRecordCourse("HeldPublishedVerification").Run(course =>
+                QueuedVideoMedia.Run(course, 16 * 1024 * 1024, media =>
+            {
+                ExecutionFactsOffer facts = course.Records();
+                RecordOpenAnswer opened = course.Open(facts);
+                Assert.Equal(RecordOpenStatus.Opened, opened.Status);
+                Committed("activate", facts.Commands.Activate(media.Activation(course.Binding), course.Cut(),
+                    CancellationToken.None));
+                const string admission = "admission-published-verify";
+                const string windowId = "window-published-verify";
+                Committed("admit", facts.Commands.Admit(course.Admission(admission, 1L, BrowserReadKind.TableRow),
+                    course.Cut(), CancellationToken.None).Write);
+                WindowFact window = media.Window(windowId,
+                    new CommandReference(course.Binding.ExecutionId, admission, 1L));
+                Committed("window", facts.Capture.RecordWindow(window, course.Cut(), CancellationToken.None));
+                Committed("capture close", facts.Capture.CloseCapture(course.Closure("cc-published-verify", windowId),
+                    course.Cut(), CancellationToken.None));
+                LifecycleFact ending = course.BoundaryCause(Cause);
+                var terminal = new TerminalProposal(TerminalOutcome.Failed, 1L, ending.Observed,
+                    new TerminalBasis(BasisKind.Lifecycle, ending.Identity));
+                Committed("terminal", facts.Commands.RecordLifecycle(ending, terminal, course.Cut(),
+                    CancellationToken.None));
+                Departed(course, facts);
+
+                var observed = new HoldsPublishedVerification(course, media.Processing);
+                IRecovery recovery = Spine(course, facts, observed, media.Retirement);
+                ReconcileAnswer retired = null;
+                try
+                {
+                    var cut = new MonotonicCut(course.Clock.GetTimestamp(), TimeSpan.FromSeconds(20));
+                    recovery.ReconcileExecution(new ReconcileRequest(course.Binding, cut), CancellationToken.None);
+                    Assert.Equal(1, observed.EncodeCalls);
+                    Assert.Equal(1, observed.VerifyCalls);
+                    Assert.Equal(VideoPendingReason.NativeTail, observed.HeldAnswer.Pending);
+                    Assert.Equal(cut, observed.First.Cut);
+
+                    RecordedEvidenceRead before = ReadAcceptedEvidence(course, facts);
+                    Assert.DoesNotContain(before.Rows, row => row.Artifact != null
+                        || (row.JobProgress != null && row.JobProgress.Standing == JobStanding.Completed));
+                    recovery.ReconcileExecution(new ReconcileRequest(course.Binding, course.Cut()),
+                        CancellationToken.None);
+                    Assert.Equal(1, observed.EncodeCalls);
+                    Assert.Equal(2, observed.VerifyCalls);
+                    Assert.Equal(observed.First.AttemptId, observed.Resumed.AttemptId);
+                    Assert.Equal(observed.First.Job.JobId, observed.Resumed.Job.JobId);
+                    Assert.Equal(observed.First.OutputRelativePath, observed.Resumed.OutputRelativePath);
+                    Assert.Equal(VideoProcessingStatus.Verified, observed.ResumedAnswer.Status);
+
+                    RecordedEvidenceRead after = ReadAcceptedEvidence(course, facts);
+                    RecordedEvidence artifact = Assert.Single(after.Rows, row => row.Artifact != null);
+                    RecordedEvidence completed = Assert.Single(after.Rows, row => row.JobProgress != null
+                        && row.JobProgress.Standing == JobStanding.Completed);
+                    Assert.Equal(observed.First.OutputRelativePath, artifact.Artifact.RelativePath);
+                    Assert.Equal(observed.Expected.Length, artifact.Artifact.Content.Length);
+                    Assert.Equal(observed.Expected.Sha256, artifact.Artifact.Content.Sha256);
+                    Assert.Equal(artifact.Artifact.ArtifactId, completed.JobProgress.Output.ArtifactId);
+                    Assert.Equal(observed.First.AttemptId, completed.JobProgress.AttemptId);
+                }
+                finally { retired = recovery.Retire(course.Cut(), CancellationToken.None); }
+                Assert.Equal(ReconcileStatus.Settled, retired.Status);
+                Assert.False(retired.NativeCustodyOwed);
+                Assert.Empty(recovery.ReadRetainedBindings());
+            }, course.RootPath));
+        }
+
+        private static RecordedEvidenceRead ReadAcceptedEvidence(ReadSelectionRecordCourse course,
+            ExecutionFactsOffer facts)
+        {
+            RecordedEvidenceRead read = QueuedVideoMedia.ReadEvidence(course, facts);
+            Assert.Equal(RecordReadStatus.Read, read.SourceStatus);
+            Assert.Equal(RecordReadStatus.Read, read.OpenStatus);
+            Assert.Equal(RecordReadStatus.End, read.EndStatus);
+            Assert.Equal(ReaderCloseStatus.Retired, read.CloseStatus);
+            return read;
+        }
+
 
         private static void WriteClosedCapture(ReadSelectionRecordCourse course, ExecutionFactsOffer facts,
             params WindowFact[] windows)
@@ -820,13 +901,13 @@ namespace Mega.Tests.CooperationGuarantees
         }
 
         private static IRecovery Spine(ReadSelectionRecordCourse course, ExecutionFactsOffer facts,
-            IVideoProcessing encoder)
+            IVideoProcessing encoder, IVideoRetirement retirement = null)
         {
             var options = new WorkerOptions(course.Root, course.RootPath, 16, course.PublicationRoot, course.Clock);
             WorkerObligationsOffer worker = ExecutionObligationsBox.CreateWorker(options, facts.Courses,
                 facts.Read, facts.Outcome, CaptureBox.CreateWindowUnion(),
                 CaptureBox.CreateCleanup(new CaptureOptions(course.Root, course.Clock)), encoder,
-                new ControlledVideoRetirement(), new UnstartedQualification(),
+                retirement ?? new ControlledVideoRetirement(), new UnstartedQualification(),
                 new ControlledQualificationRetirement(),
                 ReviewReadsBox.CreateCompleteness(), new ControlledProcessRead(),
                 new ControlledHostClock(course.Activation().Host));

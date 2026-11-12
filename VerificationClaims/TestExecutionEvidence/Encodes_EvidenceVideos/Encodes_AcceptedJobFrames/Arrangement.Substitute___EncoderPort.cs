@@ -1,6 +1,6 @@
-//◆ Scope: Script this unit's encoder and issued session, recording the exact arguments they receive.
+//◆ Scope: Script encoder and session replies or advance the clock at a real decode call.
 //◆ Best-known arts: scripted collaborator protocol; recorded actual arguments; refusing unscripted members.
-//◇ Minimal sufficiency: only the decode-back and retirement protocol its consumers reach; no media claim.
+//◇ Minimal sufficiency: the expiry control forwards every native outcome unchanged.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -287,6 +287,54 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             internal readonly EncodeOutcome Answer;
             internal readonly EncoderSessionPort Session;
         }
+    }
+
+    //◆ Scope:
+    //◆   Covers:     Advance a live cut at the next actual DecodeBack call when the case asks.
+    //◆   Excludes:   Changing the request or supplying the native outcome.
+    internal sealed class ExpiringDecodePort : IEncoder
+    {
+        private readonly IEncoder _actual;
+        private readonly ManualClock _clock;
+        private bool _expireAtEntry;
+
+        internal ExpiringDecodePort(IEncoder actual, ManualClock clock)
+        {
+            _actual = actual;
+            _clock = clock;
+        }
+
+        internal int DecodeCalls { get; private set; }
+        internal DecodeBackStatus LastStatus { get; private set; }
+        internal void ExpireNextDecode() { _expireAtEntry = true; }
+
+        public DecodeBackOutcome DecodeBack(VideoDecodeTarget target, int expectedFrames, MonotonicCut cut,
+            CancellationToken cancellation)
+        {
+            if (_expireAtEntry)
+            {
+                _expireAtEntry = false;
+                TimeSpan remaining = cut.Remaining(_clock.GetElapsedTime(cut.EntryTimestamp));
+                if (remaining <= TimeSpan.Zero) throw new InvalidOperationException("the cut had already lapsed");
+                _clock.Advance(remaining);
+            }
+            DecodeCalls++;
+            DecodeBackOutcome answer = _actual.DecodeBack(target, expectedFrames, cut, cancellation);
+            LastStatus = answer.Status;
+            return answer;
+        }
+
+        public EncodeOutcome Begin(EncodeJob job, MonotonicCut cut, CancellationToken cancellation,
+            out IEncodeSession session) => _actual.Begin(job, cut, cancellation, out session);
+
+        public CleanupOutcome RemoveScratch(string scratchLocator, MonotonicCut cut, CancellationToken cancellation) =>
+            _actual.RemoveScratch(scratchLocator, cut, cancellation);
+
+        public void PrepareScratchRoot(MonotonicCut cut, CancellationToken cancellation) =>
+            _actual.PrepareScratchRoot(cut, cancellation);
+
+        public EncoderRetirement Retire(MonotonicCut cut, CancellationToken cancellation) =>
+            _actual.Retire(cut, cancellation);
     }
 
     //◆ Scope:

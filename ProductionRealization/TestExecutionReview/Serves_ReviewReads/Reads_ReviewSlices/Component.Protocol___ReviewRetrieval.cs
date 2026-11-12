@@ -1244,7 +1244,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     ImmutableArray.Create<VideoJob>(), ImmutableArray.Create<JobProgress>(),
                     ImmutableArray.Create<QualifiedArtifact>(), ImmutableArray.Create<GapFact>(),
                     null, null, SourcesComplete(sources.Status), ObservedEffect.Unknown, null, finalized: false)
-                : fold.Coverage(SourcesComplete(sources.Status));
+                : fold.Coverage(SourcesComplete(sources.Status), sweep.FrontierStream == EvidenceStream);
             CompletenessAssessment assessed = this.completeness.Assess(coverage);
             return this.readiness.Derive(new ReadinessFacts(commandsStatus, commandsFault, evidenceStatus,
                 evidenceFault, fold == null ? null : fold.Activation, fold == null ? null : fold.Terminal,
@@ -1897,7 +1897,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 else this.configuredPublication = fact;
             }
 
-            public CompletenessFacts Coverage(bool? sourcesComplete)
+            public CompletenessFacts Coverage(bool? sourcesComplete, bool commandsReachedEnd)
             {
                 int? frozenSoftFailureMaximum = this.activation == null || this.activation.Settings == null
                     ? null : (int?)this.activation.Settings.SoftFailureMaximum;
@@ -1912,7 +1912,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     ImmutableArray.Create(this.artifactList.ToArray()),
                     ImmutableArray.Create(this.gapList.ToArray()),
                     this.resourceSamples, this.captureClosed == null ? (bool?)null : true, sourcesComplete,
-                    this.cleanup, frozenSoftFailureMaximum, this.finalized != null);
+                    this.cleanup, frozenSoftFailureMaximum, this.finalized != null, commandsReachedEnd);
             }
 
             //◆ Invariant:    An irrecoverable job is settled and belongs in failures. A completed Evidence read
@@ -1931,7 +1931,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     foreach (VideoJob job in this.jobList)
                     {
                         if (!this.progressSlots.ContainsKey(job.JobId))
-                            pending.Add(new PendingJob(job.JobId, JobStanding.Pending, "accepted; no progress recorded"));
+                            pending.Add(new PendingJob(job.JobId, JobStanding.Pending,
+                                "accepted; no progress recorded (no encode outcome or delay reason)"));
                     }
                 }
                 return ImmutableArray.Create(pending.ToArray());

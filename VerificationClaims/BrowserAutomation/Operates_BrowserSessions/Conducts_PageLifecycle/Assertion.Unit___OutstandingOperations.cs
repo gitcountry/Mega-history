@@ -70,6 +70,21 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
 
         [Fact]
+        public void OutstandingOperations_RefusesANonAsciiExecutionIdBeforeTakingTheSlot()
+        {
+            var clock = new ArmedTimerClock();
+            var operations = new OutstandingOperations(clock);
+            var invalid = new ExecutionBinding(Owned.Root, "exec-\u00c4", Owned.ActivationId);
+            Assert.Equal(OperationRegistrationStatus.Invalid,
+                operations.Register(invalid, Cut(clock, Budget), CancellationToken.None, out IOutstandingOperation bad));
+            Assert.Null(bad);
+            Assert.Equal(BindingStanding.Unbound, operations.ReadBinding(Owned));
+
+            IOutstandingOperation healthy = Registered(operations, clock, CancellationToken.None);
+            Assert.Equal(OperationFinishStatus.Finished, healthy.Finish(Cut(clock, Budget), CancellationToken.None));
+        }
+
+        [Fact]
         public void OutstandingOperations_RefusesAForeignBinding_WithoutChangingTheOwnedOne()
         {
             var clock = new ArmedTimerClock();

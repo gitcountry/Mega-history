@@ -214,8 +214,8 @@ namespace Mega.Automation.RunnerIntegration
 
         private ScriptRowAnswer SubmitRawRow(ImmutableArray<string> cells)
         {
-            if (_rowsRefused) throw new ArgumentException(RowsStopped);
-            return Execution.Execute(new ScriptRowRequest(UnnumberedRow, cells, null, null, _budgets.Row),
+            ThrowIfEntryStopped();
+            return Execution.Execute(new ScriptRowRequest(UnnumberedRow, cells, null, null, _budgets.Row, hasSourceRow: false),
                 CancellationToken.None);
         }
 
@@ -228,7 +228,7 @@ namespace Mega.Automation.RunnerIntegration
         //◆ Duty:
         //◆   Actor:      PFBN entry.
         //◆   Do:         Throw the row's message for an unsuccessful read. Apply the shared endpoint's continuation and
-        //◆               the entry's own invalid-argument refusal.
+        //◆               the entry's invalid-argument refusal through the endpoint latch.
         //◆ Duty:
         //◆   When:       A value mismatch must drive Mega's failure evidence.
         //◆   Actor:      Caller.
@@ -236,7 +236,7 @@ namespace Mega.Automation.RunnerIntegration
         //◆               after Mega has answered.
         public string HGetElementAttributeAndAttributeName(string cssSelector, string attributeName)
         {
-            if (_rowsRefused) throw new ArgumentException(RowsStopped);
+            ThrowIfEntryStopped();
             if (string.IsNullOrEmpty(cssSelector)) throw StopRowsAndRefuse("cssSelector is empty");
             if (string.IsNullOrEmpty(attributeName)) throw StopRowsAndRefuse("attributeName is empty");
             ScriptRowAnswer answer = SubmitRawRow(ImmutableArray.Create(
@@ -255,7 +255,7 @@ namespace Mega.Automation.RunnerIntegration
         //◆               runtime range admission.
         public string HSetPollingTimeout(string seconds)
         {
-            if (_rowsRefused) throw new ArgumentException(RowsStopped);
+            ThrowIfEntryStopped();
             long value = Digits(seconds, int.MaxValue);
             if (value < 0) throw StopRowsAndRefuse("seconds is not a decimal number of whole seconds");
             ScriptRowAnswer answer = SubmitRawRow(ImmutableArray.Create("HSetPollingTimeout", seconds));
@@ -266,7 +266,7 @@ namespace Mega.Automation.RunnerIntegration
         //◆ Invariant:    Reset restores the default operation timeout and clears the verification point.
         public string HResetPollingTimeout()
         {
-            if (_rowsRefused) throw new ArgumentException(RowsStopped);
+            ThrowIfEntryStopped();
             ScriptRowAnswer answer = SubmitRawRow(ImmutableArray.Create("HResetPollingTimeout"));
             if (answer.Status != ScriptRowStatus.Passed) throw new ArgumentException(answer.Message);
             return answer.Message;
@@ -319,7 +319,7 @@ namespace Mega.Automation.RunnerIntegration
         //◆   By:         Verified refuses an absent expected value before sending.
         private bool Verified(string command, string cssSelector, string attributeName, string expected)
         {
-            if (_rowsRefused) throw new ArgumentException(RowsStopped);
+            ThrowIfEntryStopped();
             if (string.IsNullOrEmpty(cssSelector)) throw StopRowsAndRefuse("cssSelector is empty");
             if (string.IsNullOrEmpty(attributeName)) throw StopRowsAndRefuse("attributeName is empty");
             if (expected == null) throw StopRowsAndRefuse("expected is absent");
@@ -337,11 +337,10 @@ namespace Mega.Automation.RunnerIntegration
         //◆ Duty:
         //◆   When:       Local PFBN argument refusal.
         //◆   Actor:      PFBN entry.
-        //◆   Do:         Send nothing and refuse all later rows on this fixture before dispatch.
+        //◆   Do:         Give the local refusal to the endpoint's row latch without dispatch.
         private ArgumentException StopRowsAndRefuse(string cause)
         {
-            _rowsRefused = true;
-            return new ArgumentException(PfbnRefused + cause);
+            return new ArgumentException(Execution.RejectEntryRow(PfbnRefused + cause, null));
         }
     }
 }

@@ -1502,11 +1502,16 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 if (_state.ReadPendingCommit() != null) writersOwed = true;
                 if (recordingSealed && !writersOwed)
                 {
-                    FactWriteAnswer bound = CommitFact(PendingCommandKind.Handoff, null, null, null,
-                        BoundHandoff(activation, terminal, captured, cut, cancellation), null, 0, cut,
-                        cancellation);
-                    handoffOwed = bound == null || !Accepted(bound.Status);
-                    if (_state.ReadPendingCommit() != null) writersOwed = true;
+                    //◆ Invariant:    Once Record accepts the handoff, retry its close without deriving a new
+                    //◆               handoff payload from a later Evidence read.
+                    if (!_state.IsHandoffAcknowledged())
+                    {
+                        CommitFact(PendingCommandKind.Handoff, null, null, null,
+                            BoundHandoff(activation, terminal, captured, cut, cancellation), null, 0, cut,
+                            cancellation);
+                        if (_state.ReadPendingCommit() != null) writersOwed = true;
+                    }
+                    handoffOwed = !_state.IsHandoffAcknowledged();
                 }
                 if (!handoffOwed)
                 {
