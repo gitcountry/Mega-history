@@ -2310,7 +2310,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     //◆ BoundInference:
                     //◆   From:       Started with every interval written, observed on a fresh cut right after
                     //◆               Unfinished.
-                    //◆   Warrants:   No native finalize reached this withdrawn submission and no stale answer
+                    //◆   Warrants:   No native finalize began on this elapsed cut and no stale answer
                     //◆               blocks the session. Busy here would mean the owner already finalized and
                     //◆               retained that answer.
                     EncodeSlice resumed = session.EncodeFor(TimeSpan.FromSeconds(120), Cut(clock, 30),
@@ -2355,9 +2355,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(EncodeStatus.Unfinished, unfinished.Status);
 
                     //◆ BoundInference:
-                    //◆   From:       Busy on the same session's own key right after Unfinished.
-                    //◆   Warrants:   The owner's release already ran and retained that answer; release is not
-                    //◆               gated by the caller's cut.
+                    //◆   From:       Busy after Unfinished, then Abandoned on the exact retry and Retired.
+                    //◆   Warrants:   The owner retained the Abandon answer and its retirement completed.
                     EncodeSlice stillBusy = session.EncodeFor(TimeSpan.FromSeconds(120), Cut(clock, 30),
                         CancellationToken.None);
                     Assert.Equal(EncodeStatus.Busy, stillBusy.Status);
