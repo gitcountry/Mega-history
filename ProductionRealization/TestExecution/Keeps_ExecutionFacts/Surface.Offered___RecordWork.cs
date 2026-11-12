@@ -57,6 +57,13 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         //◆ Invariant:    The recovered handoff is bound as supplied, apart from the live selection law. A supplied
         //◆               Evidence extent must be the accepted one on a first write.
         FactWriteAnswer BindRecoveredHandoff(HandoffFact handoff, MonotonicCut cut, CancellationToken cancellation);
+        //◆ Precondition:
+        //◆   Requires:   Before sealing, the caller has settled the applicable lost-capture and materialization
+        //◆               duties and established completeness against the exact Evidence extent it binds. Settled
+        //◆               completeness can include an accepted deficit. No reader infers Complete or materialization
+        //◆               from the format, its authentication or a Verified publication alone.
+        //◆   By:         Recovery, the production caller. Record checks only its structural and persistence
+        //◆               prerequisites.
         //◆ BoundInference:
         //◆   From:       The Finalize acknowledgment.
         //◆   Warrants:   Its first successful commit returns the post-append Commands prefix. An exact retry may return
