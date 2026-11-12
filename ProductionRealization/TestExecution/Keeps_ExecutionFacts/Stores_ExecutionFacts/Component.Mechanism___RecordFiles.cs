@@ -25,7 +25,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆ Invariant:    The writer excludes other writers and admits readers. A recovery open takes the same exclusion
         //◆               and can authorize a later proven torn-tail repair.
         public FileOpenAnswer Open(ExecutionBinding binding, RecordStream stream, RecordOpenPurpose purpose,
-            MonotonicCut cut, CancellationToken cancellation, out IRecordFile file)
+            bool createMissing, MonotonicCut cut, CancellationToken cancellation, out IRecordFile file)
         {
             file = null;
             if (!RecordNames.ValidExecutionId(binding.ExecutionId) || binding.Root == null

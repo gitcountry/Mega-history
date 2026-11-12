@@ -4039,7 +4039,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
                 var files = new RecordFiles(arrangement.Clock);
                 FileOpenAnswer liveOpen = files.Open(arrangement.Binding, RecordStream.Commands,
-                    RecordOpenPurpose.Live, arrangement.Cut(), CancellationToken.None, out IRecordFile live);
+                    RecordOpenPurpose.Live, true, arrangement.Cut(), CancellationToken.None, out IRecordFile live);
                 Assert.Equal(FileIoStanding.Completed, liveOpen.Standing);
                 Assert.Equal((long)torn, liveOpen.Length);
                 FileWriteAnswer refusedLive = live.TruncateIncomplete(torn, retainedEnd, arrangement.Cut(),
@@ -4052,7 +4052,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal((long)torn, new FileInfo(arrangement.CommandsPath).Length);
 
                 FileOpenAnswer recoveryOpen = files.Open(arrangement.Binding, RecordStream.Commands,
-                    RecordOpenPurpose.Recovery, arrangement.Cut(), CancellationToken.None, out IRecordFile repairing);
+                    RecordOpenPurpose.Recovery, true, arrangement.Cut(), CancellationToken.None,
+                    out IRecordFile repairing);
                 Assert.Equal(FileIoStanding.Completed, recoveryOpen.Standing);
 
                 ExecutionBinding sibling = arrangement.SiblingBinding();
