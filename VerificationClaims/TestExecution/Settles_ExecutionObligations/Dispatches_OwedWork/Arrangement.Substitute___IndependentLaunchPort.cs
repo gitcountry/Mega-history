@@ -1,6 +1,4 @@
 //◆ Scope: Scripts the one independent-launch port this kick receives and can hold its call open.
-//◆ Best-known arts: recording test double; deterministic rendezvous rather than timing.
-//◇ Minimal sufficiency: one bounded hold and one scripted answer; no clock, queue or worker simulation.
 using System;
 using System.Threading;
 using Mega.TestExecution.Controls_OwnedProcesses;

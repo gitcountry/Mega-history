@@ -1,6 +1,4 @@
-//◆ Scope: Preserve typed facts in independent append streams and latch the first proposed terminal.
-//◆ Best-known arts: append-only log; single-writer exclusion; atomic first-writer-wins terminal.
-//◇ Minimal sufficiency: ordinary owned file handles replace grants, catalogs and a transaction framework.
+//◆ Scope: Appends and serves two independent fact streams, latches the first terminal and verifies staged copies.
 using System;
 using System.Collections.Immutable;
 using System.Threading;

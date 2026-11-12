@@ -1,6 +1,4 @@
 //◆ Scope: Checks exact descendants and observed-empty termination in fresh Windows Jobs.
-//◆ Best-known arts: native containment tests; positive calibration.
-//◇ Minimal sufficiency: watchdog Job nesting is disclosed; no Chrome or Pair claim.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

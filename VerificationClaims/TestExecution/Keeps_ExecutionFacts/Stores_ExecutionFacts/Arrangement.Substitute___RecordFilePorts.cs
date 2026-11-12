@@ -1,6 +1,4 @@
 //◆ Scope: Forward healthy Record file calls while counting them and scripting exact faults.
-//◆ Best-known arts: adapter over the real port; mechanical per-instance observation; one named local fault.
-//◇ Minimal sufficiency: a forwarding record of actual offsets replaces a production counter, ETW or a watcher.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

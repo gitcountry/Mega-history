@@ -1,6 +1,4 @@
 //◆ Scope: Admits JPEGs from bounded headers, measured decoder facts and exact binding.
-//◆ Best-known arts: validate before allocation; explicit uncertainty.
-//◇ Minimal sufficiency: one JPEG qualification path; no generic image validator.
 
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
 {

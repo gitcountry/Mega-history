@@ -1,6 +1,4 @@
-//◆ Scope: Measures resource cost of the same workload with and without video.
-//◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
-//◇ Minimal sufficiency: A fixed paired workload avoids a general benchmark framework.
+//◆ Scope: Measures workload cost with and without video, and checks execution deadline behavior.
 using System;
 using System.Collections.Generic;
 using System.Globalization;

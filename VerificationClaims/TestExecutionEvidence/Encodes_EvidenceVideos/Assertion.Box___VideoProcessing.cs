@@ -1,6 +1,4 @@
 //◆ Scope: Verifies encoding, existing outputs and native retirement through public offers.
-//◆ Best-known arts: owner-local contract cases; independent observations; healthy progression.
-//◇ Minimal sufficiency: public-offer-only cases; local fail-loud stand-ins replace obsolete private ones.
 using System;
 using System.IO;
 using System.Security.Cryptography;

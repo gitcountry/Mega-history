@@ -1,6 +1,4 @@
 //◆ Scope: Decode MP4 into NV12 samples with provider-negotiated geometry for independent observation.
-//◆ Best-known arts: round-trip oracle; real Media Foundation decoding; documented 2D-buffer contiguous copy.
-//◇ Minimal sufficiency: one owned reader and the standard buffer APIs; no media abstraction or format inference.
 using System;
 using System.Collections.Generic;
 using System.Globalization;

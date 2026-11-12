@@ -1,6 +1,4 @@
 //◆ Scope: Observe selected execution readiness under one original final-wait cut.
-//◆ Best-known arts: bounded polling; explicit result classification.
-//◇ Minimal sufficiency: reads never initiate encoding, recovery or publication.
 using System;
 using System.Threading;
 using System.Collections.Immutable;

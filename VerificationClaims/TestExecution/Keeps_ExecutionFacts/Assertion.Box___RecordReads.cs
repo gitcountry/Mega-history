@@ -1,6 +1,4 @@
 //◆ Scope: Verifies bounded authenticated fact pages, ordered continuation and exact release observations.
-//◆ Best-known arts: streaming boundary testing; independent corruption controls.
-//◇ Minimal sufficiency: Chosen pages need no per-key genesis scans or cumulative payload cache.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

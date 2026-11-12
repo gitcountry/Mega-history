@@ -1,4 +1,4 @@
-//◆ Scope: Exact selected frame membership and native temporary-write custody.
+//◆ Scope: Carries protection and write answers, selected frames and their missing extents.
 using System.Collections.Immutable;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 

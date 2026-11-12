@@ -1,6 +1,4 @@
-//◆ Scope: Checks live box admission, exact record observations and foreground release.
-//◆ Best-known arts: public contract testing; causal concurrency controls.
-//◇ Minimal sufficiency: Foreground cleanup is independent of media completion and needs no grant platform.
+//◆ Scope: Checks live box admission, recorded observations, foreground release and prevention of uncertain replay.
 using System.Collections.Immutable;
 using System.Threading;
 using Xunit;

@@ -1,6 +1,4 @@
 //◆ Scope: Checks literal coverage-union boundaries, empty tails and unrelated clocks.
-//◆ Best-known arts: set-algebra boundary tests; independent examples.
-//◇ Minimal sufficiency: finite input intervals only; no capture or codec claim.
 using System;
 using System.Collections.Immutable;
 using System.Linq;

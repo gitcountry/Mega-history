@@ -1,6 +1,4 @@
 //◆ Scope: Offer the case's exact frames through the real capture sink and expose their ingress marks.
-//◆ Best-known arts: controlled boundary inputs; deterministic ordering.
-//◇ Minimal sufficiency: synchronous offers isolate capacity from browser delivery timing.
 using System;
 using System.Collections.Immutable;
 using System.Threading;

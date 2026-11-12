@@ -1,6 +1,4 @@
 //◆ Scope: Run one provider-settlement arm in a child with pinned Chrome and SDK driver.
-//◆ Best-known arts: cross-process provider probe; owned containment; exact process identity.
-//◇ Minimal sufficiency: the public SDK's own Task is observed in a child whose Job proves its tree is gone.
 using System;
 using System.Collections;
 using System.Collections.Generic;

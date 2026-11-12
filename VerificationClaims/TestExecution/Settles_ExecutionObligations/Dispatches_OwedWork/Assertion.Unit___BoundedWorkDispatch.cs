@@ -1,6 +1,4 @@
 //◆ Scope: Checks one bounded dispatch pass: target first, real Run exclusion, bounded page and disclosed reads.
-//◆ Best-known arts: counted-work testing; deterministic resource ownership; test-owned rendezvous.
-//◇ Minimal sufficiency: One coalesced Run/Waiter protocol needs no permanent watcher or queue database.
 using System;
 using System.Collections.Immutable;
 using System.IO;

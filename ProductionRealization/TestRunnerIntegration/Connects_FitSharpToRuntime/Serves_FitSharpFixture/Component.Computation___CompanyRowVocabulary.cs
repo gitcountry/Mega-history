@@ -1,6 +1,4 @@
 //◆ Scope: Recognizes, validates and translates every company-only fixture row spelling.
-//◆ Best-known arts: anti-corruption layer; one-way dependency.
-//◇ Minimal sufficiency: one company-row home; FitSharpVocabulary keeps generic dispatch/grammar/decoding.
 using System;
 using System.Collections.Immutable;
 using Mega.TestExecution.Controls_LiveExecution;

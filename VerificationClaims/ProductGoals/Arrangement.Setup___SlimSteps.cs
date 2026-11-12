@@ -1,6 +1,4 @@
 //◆ Scope: Drives actual stock Slim exchanges and records neutral observed answers and owned members.
-//◆ Best-known arts: protocol testing; bounded structured cleanup.
-//◇ Minimal sufficiency: One driver keeps course oracles out of transport mechanics.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;

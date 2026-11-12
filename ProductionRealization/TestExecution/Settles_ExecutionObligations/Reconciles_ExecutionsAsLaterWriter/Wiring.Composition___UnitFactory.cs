@@ -1,6 +1,4 @@
 //◆ Scope: Compose recovery over independent record courses and narrow native and pure capabilities.
-//◆ Best-known arts: composition root; interface segregation; ownership-driven cleanup.
-//◇ Minimal sufficiency: one stalled native owner stays retained while another independent execution may progress.
 using System;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;

@@ -1,6 +1,4 @@
 //◆ Scope: Bind ingress and retire delivery after callbacks and admitted work join.
-//◆ Best-known arts: explicit lifecycle; producer-consumer separation.
-//◇ Minimal sufficiency: one received queue and delivery owner; no duplicate frame pipeline.
 using System;
 using System.Collections.Immutable;
 using System.Threading;

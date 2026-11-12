@@ -1,6 +1,4 @@
 //◆ Scope: Own native temporary frame writes, one rolling frame removal and selective later-writer cleanup.
-//◆ Best-known arts: bounded native ownership; validated contained paths; idempotent delete; join before release.
-//◇ Minimal sufficiency: ordinary files and exact promised membership replace transfer tokens and whole-folder deletion.
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

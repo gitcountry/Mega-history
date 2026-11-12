@@ -1,6 +1,4 @@
 //◆ Scope: Verifies stock-runner browser work, foreground release, exact host exit and public readiness.
-//◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
-//◇ Minimal sufficiency: One stock runner and local page avoid a custom runner implementation.
 using System;
 using System.Collections.Generic;
 using System.Globalization;

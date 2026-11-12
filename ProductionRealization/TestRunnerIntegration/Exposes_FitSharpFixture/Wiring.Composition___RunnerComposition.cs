@@ -1,6 +1,4 @@
 //◆ Scope: Constructs the stock fixture's runner-scoped dependencies from acquired options.
-//◆ Best-known arts: composition root; explicit lifetime scoping.
-//◇ Minimal sufficiency: one runner scope behind the pinned fixture; no per-row root rebuild.
 using System;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;

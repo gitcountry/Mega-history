@@ -1,6 +1,4 @@
 //◆ Scope: Records Start/Retire and returns the case's selected private-host launch outcome.
-//◆ Best-known arts: recording launch-port substitute.
-//◇ Minimal sufficiency: launches no process.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;

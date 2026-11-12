@@ -1,6 +1,4 @@
 //◆ Scope: Calculate bounded protection and canonical merged jobs over closed passive window facts.
-//◆ Best-known arts: functional core; interval union; lossless timing provenance.
-//◇ Minimal sufficiency: no scheduler, copied frame catalog or duplicate live/recovery implementation.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Computes_ValueDigests;

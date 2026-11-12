@@ -1,6 +1,4 @@
 //◆ Scope: Compare provider observations with authored expectations in cell order.
-//◆ Best-known arts: pure functions; explicit comparison policy.
-//◇ Minimal sufficiency: four measured literal rules over code units; no pattern engine or provider-side policy.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;

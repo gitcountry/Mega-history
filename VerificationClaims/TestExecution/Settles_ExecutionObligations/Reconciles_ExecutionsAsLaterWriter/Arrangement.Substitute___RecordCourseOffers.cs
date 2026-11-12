@@ -1,6 +1,4 @@
 //◆ Scope: Script Record courses, read cursors and Recovery collaborators, and record the requests they receive.
-//◆ Best-known arts: test double for one collaborator protocol; scripted outcome per instance.
-//◇ Minimal sufficiency: counts and scripted answers only; it holds no file and proves no native custody.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -89,7 +87,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
     }
 
     //◆ Scope:
-    //◆   Covers:     Script Evidence open, selected read and close answers.
+    //◆   Covers:     Script Commands and Evidence opens, selected reads and close answers.
     //◆   Excludes:   Real cursor paging and an OS close stall. A scripted Owed answer only exercises Recovery's
     //◆               handling of unobserved close.
     internal sealed class ScriptedRecordRead : IRecordRead

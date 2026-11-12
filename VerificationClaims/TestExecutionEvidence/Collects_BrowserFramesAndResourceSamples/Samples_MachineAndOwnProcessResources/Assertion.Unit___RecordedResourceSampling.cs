@@ -1,6 +1,4 @@
 //◆ Scope: Check series cadence, original-sample custody, missingness and nonblocking closure.
-//◆ Best-known arts: controlled logical time; independent observation oracle; causal rendezvous.
-//◇ Minimal sufficiency: One original sample per tick needs no sample queue or batch identity.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

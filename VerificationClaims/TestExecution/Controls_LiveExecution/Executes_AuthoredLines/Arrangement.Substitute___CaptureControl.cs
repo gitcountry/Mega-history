@@ -1,6 +1,4 @@
 //◆ Scope: Records line capture boundaries and answers on the caller's original cut.
-//◆ Best-known arts: recording test double; evidence degradation kept separate from automation outcome.
-//◇ Minimal sufficiency: one boundary recorder replaces real frame sources, windows and retirement.
 using System.Collections.Generic;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

@@ -1,6 +1,4 @@
 //◆ Scope: Invokes the standalone Jenkins evidence tool through Query, Report and Compare.
-//◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
-//◇ Minimal sufficiency: reuses TestFacilities' JobLaunch Job-contained launcher; no new helper file or tool.
 using System;
 using System.Collections;
 using System.Collections.Generic;

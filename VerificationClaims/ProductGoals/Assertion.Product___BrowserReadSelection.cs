@@ -1,6 +1,4 @@
-//◆ Scope: Checks stock-runner browser reads, patterns, table meaning and Neutral wait expiry.
-//◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
-//◇ Minimal sufficiency: One local page needs no external application-server dependency.
+//◆ Scope: Checks stock-runner browser reads, pattern and table meaning, widget states and wait budgets.
 using System;
 using System.Collections.Generic;
 using System.IO;

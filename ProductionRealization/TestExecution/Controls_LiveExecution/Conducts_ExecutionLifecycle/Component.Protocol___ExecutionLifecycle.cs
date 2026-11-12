@@ -1,6 +1,4 @@
 //◆ Scope: Orders activation, the original deadline, terminal election, handoff and observed foreground release.
-//◆ Best-known arts: explicit protocol; functional outcome rule; ownership-based cleanup.
-//◇ Minimal sufficiency: foreground cleanup and release do not wait for media or publication.
 using System;
 using System.Collections.Immutable;
 using System.Threading;

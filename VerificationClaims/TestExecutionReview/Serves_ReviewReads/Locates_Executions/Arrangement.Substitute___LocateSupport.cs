@@ -1,6 +1,4 @@
 //◆ Scope: Control folder, record and review answers while counting the Locate protocol's asks.
-//◆ Best-known arts: counting test double; forward-only reader protocol.
-//◇ Minimal sufficiency: these are managed source-bound ports; actual native enumeration is proved at its own scope.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

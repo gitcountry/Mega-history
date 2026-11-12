@@ -1,6 +1,4 @@
 //◆ Scope: Holds one authored loopback navigation request until its test releases the response.
-//◆ Best-known arts: positive rendezvous; bounded socket custody.
-//◇ Minimal sufficiency: A case-local listener answers one owned nonce without a web server.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;

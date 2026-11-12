@@ -1,6 +1,4 @@
 //◆ Scope: Record issuance, script standing and compare actual binding with admitted meaning.
-//◆ Best-known arts: recording test double; semantic argument checking.
-//◇ Minimal sufficiency: One scripted authorization port avoids durable issuance setup.
 using System;
 using System.Collections.Generic;
 using System.Threading;

@@ -1,6 +1,4 @@
 //◆ Scope: Owns the original deadline callback through admission closure and actual join.
-//◆ Best-known arts: owner-driven shutdown; monotonic original cut; explicit callback custody.
-//◇ Minimal sufficiency: one owned deadline callback; no event bus or permanent scheduler.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

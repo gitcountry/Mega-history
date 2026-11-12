@@ -1,6 +1,4 @@
 //◆ Scope: Encode and decode the canonical payloads of preserved Record facts.
-//◆ Best-known arts: canonical length-framed encoding; exact field boundaries; lossless raw UTF-16 code units.
-//◇ Minimal sufficiency: explicit per-field writes replace a serialization framework, schema registry or reflection.
 using System;
 using System.Collections.Immutable;
 using System.IO;

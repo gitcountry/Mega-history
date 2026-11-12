@@ -1,6 +1,4 @@
 //◆ Scope: Runs this assembly's compiled child to acquire and publish a real producing-clock domain.
-//◆ Best-known arts: cross-process integration probe; owned containment.
-//◇ Minimal sufficiency: uses product acquisition, not a fabricated domain.
 using System;
 using System.IO;
 using Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock;

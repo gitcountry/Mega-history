@@ -1,6 +1,4 @@
 //◆ Scope: Checks retirement whose caller wait ends before its independently budgeted cleanup.
-//◆ Best-known arts: controlled interleavings; real-child cleanup observations.
-//◇ Minimal sufficiency: separate caller and cleanup budgets; no global timing harness.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;

@@ -1,6 +1,4 @@
-//◆ Scope: Owns authored JPEG inputs, the frozen profile and the native video box over one record.
-//◆ Best-known arts: real-file native scenario; owned temporary resources; owner-confirmed release.
-//◇ Minimal sufficiency: one media owner beside the existing record course; no shared corpus and no second root.
+//◆ Scope: Owns the native video box and authored inputs, and reads Evidence for video and recovery cases.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

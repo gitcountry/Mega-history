@@ -1,6 +1,4 @@
 //◆ Scope: Waits one bounded clock interval before a permitted re-ask.
-//◆ Best-known arts: cooperative waiting; bounded backoff.
-//◇ Minimal sufficiency: owns only the pause; no retry policy or scheduler.
 using System;
 using System.Threading;
 using System.Threading.Tasks;

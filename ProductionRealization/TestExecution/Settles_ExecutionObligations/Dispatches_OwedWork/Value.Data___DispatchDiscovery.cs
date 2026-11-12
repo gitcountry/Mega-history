@@ -1,4 +1,4 @@
-//◆ Scope: One bounded observed folder page and the existing worker launch budget.
+//◆ Scope: Carries bounded execution-folder pages and worker-exclusion standing.
 using System.Collections.Immutable;
 
 namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork

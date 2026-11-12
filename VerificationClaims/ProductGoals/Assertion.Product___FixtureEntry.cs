@@ -1,6 +1,4 @@
 //◆ Scope: Checks real fixture refusal, forwarding and live-host facts through shipping review.
-//◆ Best-known arts: public-entry acceptance; independent authored inputs.
-//◇ Minimal sufficiency: Neutral refusal cases need no browser or evidence store.
 using System;
 using System.Collections.Generic;
 using System.Globalization;

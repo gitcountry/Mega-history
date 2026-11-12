@@ -1,6 +1,4 @@
-//◆ Scope: Checks authored row/trace mapping and independently written malformed/missing/extra twins.
-//◆ Best-known arts: table-driven grammar tests; independent outward examples.
-//◇ Minimal sufficiency: no channel or product execution required.
+//◆ Scope: Checks FitSharp row and answer mapping, company aliases, and direct locator construction.
 using System;
 using System.Collections.Immutable;
 using System.Linq;

@@ -1,6 +1,4 @@
-//◆ Scope: Scripts only this case's diagnostic Evidence appends and exact acknowledgements.
-//◆ Best-known arts: idempotent append with canonical retry identity; one independent slot per append stream.
-//◇ Minimal sufficiency: an in-memory slot proves the acknowledgement protocol; it claims no file or flush.
+//◆ Scope: Scripts diagnostic and gap appends, their acknowledgements and the Evidence-end observation.
 using System;
 using System.Collections.Generic;
 using System.Threading;

@@ -1,6 +1,4 @@
 //◆ Scope: Checks native process facts and owned-process recovery on exact live or exited Windows children.
-//◆ Best-known arts: real-OS integration tests; exact-identity observations.
-//◇ Minimal sufficiency: host reads launch/kill nothing; ownership cases end only adopted children.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;

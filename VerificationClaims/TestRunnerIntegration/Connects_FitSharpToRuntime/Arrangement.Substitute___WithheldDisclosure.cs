@@ -1,6 +1,4 @@
 //◆ Scope: Withholds one named disclosure while forwarding every other write to the real Record.
-//◆ Best-known arts: targeted fault injection; real collaborator forwarding.
-//◇ Minimal sufficiency: Only the named disclosure write is withheld.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

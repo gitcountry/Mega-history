@@ -1,6 +1,4 @@
 //◆ Scope: Check real PageLifecycle, OutstandingOperations and BoundaryLosses with scripted neighboring ports.
-//◆ Best-known arts: test scope isolation; causal regression controls.
-//◇ Minimal sufficiency: Unit evidence does not claim Box, Pair or real-browser behavior.
 using System;
 using System.Collections.Immutable;
 using System.Runtime.ExceptionServices;

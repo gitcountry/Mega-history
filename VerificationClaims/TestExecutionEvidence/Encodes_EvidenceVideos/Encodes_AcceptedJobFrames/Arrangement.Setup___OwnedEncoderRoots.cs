@@ -1,6 +1,4 @@
 //◆ Scope: Owns the fresh source and scratch directories one encoder case addresses, and removes only them.
-//◆ Best-known arts: per-case filesystem isolation; owner-driven cleanup; absolute process-local paths.
-//◇ Minimal sufficiency: two owned roots and plain file writes; no generic media or fixture platform.
 using System;
 using System.Collections.Generic;
 using System.Drawing;

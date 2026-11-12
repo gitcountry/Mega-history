@@ -1,6 +1,4 @@
 //◆ Scope: Constructs the live lifecycle with one owned deadline and the original execution record ports.
-//◆ Best-known arts: composition root; dependency inversion; explicit ownership.
-//◇ Minimal sufficiency: no separate grant authority or background completion enters foreground release.
 using System;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;

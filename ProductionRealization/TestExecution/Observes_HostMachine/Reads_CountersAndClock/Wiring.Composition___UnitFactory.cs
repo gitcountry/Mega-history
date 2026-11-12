@@ -1,6 +1,4 @@
 //◆ Scope: Constructs Windows observation and clock-context sources without starting activity.
-//◆ Best-known arts: composition root; explicit clock-domain ownership.
-//◇ Minimal sufficiency: one supplied context; no background sampler.
 using System;
 
 namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock

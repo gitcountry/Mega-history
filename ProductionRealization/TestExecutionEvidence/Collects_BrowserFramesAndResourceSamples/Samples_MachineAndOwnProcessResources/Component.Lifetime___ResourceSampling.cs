@@ -1,6 +1,4 @@
 //◆ Scope: Run the independent cadence activity and retain its one original sample until accepted or disclosed.
-//◆ Best-known arts: owner-driven stop and join; original-cut admission; honest missingness.
-//◇ Minimal sufficiency: sampler receives only sample admission, never RecordCapture closure or job authority.
 using System;
 using System.Collections.Immutable;
 using System.Globalization;

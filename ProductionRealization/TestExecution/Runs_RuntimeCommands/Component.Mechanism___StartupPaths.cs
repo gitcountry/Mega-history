@@ -1,6 +1,4 @@
 //◆ Scope: Admits canonical physical paths and owns any native validation that returns late.
-//◆ Best-known arts: native boundary validation; owned cleanup.
-//◇ Minimal sufficiency: one path course rejects unsafe or missing deployment paths without repairing them.
 using System;
 using System.Collections.Generic;
 using System.IO;

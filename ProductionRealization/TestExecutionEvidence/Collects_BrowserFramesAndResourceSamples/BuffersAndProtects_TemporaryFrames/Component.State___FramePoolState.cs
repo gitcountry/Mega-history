@@ -1,6 +1,4 @@
 //◆ Scope: Track unique frame charges, bounded extents, promises, owed removals and loss tallies under one lock.
-//◆ Best-known arts: explicit state invariants; bounded memory; unique ownership; reclaim only what is established.
-//◇ Minimal sufficiency: pending optional claims and two totals share the existing frame custody.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

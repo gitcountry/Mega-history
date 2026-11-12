@@ -1,6 +1,4 @@
 //◆ Scope: Checks observed runner loss and release and locates the owed native ending-store intersection.
-//◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
-//◇ Minimal sufficiency: One actual runner and native gate need no replacement-runner scheduler.
 using System;
 using System.Collections.Generic;
 using System.Globalization;

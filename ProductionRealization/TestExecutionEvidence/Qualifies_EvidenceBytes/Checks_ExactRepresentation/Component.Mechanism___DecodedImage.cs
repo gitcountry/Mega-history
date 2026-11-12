@@ -1,6 +1,4 @@
 //◆ Scope: Owns one outstanding platform JPEG decode on its native thread.
-//◆ Best-known arts: thread affinity; structured resource lifetime.
-//◇ Minimal sufficiency: one decode at a time; no decoder pool.
 using System;
 using System.Runtime.InteropServices;
 using System.Threading;

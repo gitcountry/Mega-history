@@ -1,6 +1,4 @@
 //◆ Scope: Retains one lifecycle attempt and its facts while admission stays independent of record I/O.
-//◆ Best-known arts: explicit state machine; short critical sections; original-value retention.
-//◇ Minimal sufficiency: one host state replaces an orchestration framework and cross-owner storage locks.
 using System;
 using System.Collections.Generic;
 using System.Threading;

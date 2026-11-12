@@ -1,6 +1,4 @@
 //◆ Scope: Owns autonomous live evidence and ending passes until foreground release and host retirement.
-//◆ Best-known arts: explicit activity ownership; event-driven progress; nonblocking stop request.
-//◇ Minimal sufficiency: one activity carries both duties without a second scheduler, watcher or queue.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

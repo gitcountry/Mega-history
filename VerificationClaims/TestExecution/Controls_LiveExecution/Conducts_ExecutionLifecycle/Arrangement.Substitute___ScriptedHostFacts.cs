@@ -1,6 +1,4 @@
 //◆ Scope: Scripts host time, predecessor, owed-work kick, frozen policy and runner stop answers.
-//◆ Best-known arts: injected observation; explicit unavailable readings; scripted collaborator protocol.
-//◇ Minimal sufficiency: readings follow the case's own controlled clock, so no host timing enters an assertion.
 using System;
 using System.Collections.Generic;
 using System.Threading;

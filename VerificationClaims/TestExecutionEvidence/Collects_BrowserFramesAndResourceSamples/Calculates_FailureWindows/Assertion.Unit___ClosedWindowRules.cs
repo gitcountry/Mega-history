@@ -1,6 +1,4 @@
 //◆ Scope: Checks protected bounds and canonical closed-window union.
-//◆ Best-known arts: interval algebra; independent boundary-value oracle.
-//◇ Minimal sufficiency: One pure rule serves Capture and Recovery without duplicated grouping logic.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -93,7 +91,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 rules.OnExecutionBoundary(terms, ImmutableArray.Create(protection), failure).From.ReceiptTick);
         }
 
-        //◆ Scope:        Literal bounds for failed, not-performed and healthy endings and hard-cut timeout.
+        //◆ Scope:        Literal bounds for failed and healthy endings, including the protection-budget clamp.
         [Fact]
         public void OnEnd_ClampsToProtectionBudgetAndKeepsZeroTrail()
         {
@@ -369,9 +367,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(3, transitiveJobs[0].WindowIds.Length);
         }
 
-        //◆ Scope:        Clock and profile boundaries prevent union even when numeric ticks coincide.
+        //◆ Scope:        Profiles and clock domains split jobs, and mixed executions make the union unestablished.
         [Fact]
-        public void Merge_KeepsDisjointProfilesDomainsAndExecutionsSeparate()
+        public void Merge_SeparatesProfilesAndClockDomains_AndRefusesMixedExecutions()
         {
             var union = Union();
             var disjoint = ImmutableArray.Create(
@@ -428,10 +426,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(2, retried[0].WindowIds.Length);
         }
 
-        //◆ Scope:        Conflicting duplicate ids, mixed executions and malformed entries leave the union
-        //◆               unestablished.
+        //◆ Scope:        Conflicting duplicate IDs and malformed entries leave the union unestablished.
         [Fact]
-        public void Merge_ReturnsDefault_ForConflictingDuplicateWindowIdsOrMixedExecutions()
+        public void Merge_RefusesConflictingDuplicateIdsAndMalformedWindows()
         {
             var union = Union();
             var conflicting = ImmutableArray.Create(

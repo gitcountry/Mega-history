@@ -1,6 +1,4 @@
 //◆ Scope: Retires native acquisition and cleanup activities for the composing process root.
-//◆ Best-known arts: interface segregation; cooperative shutdown.
-//◇ Minimal sufficiency: root-only retirement capability; ordinary callers cannot stop the owner.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 

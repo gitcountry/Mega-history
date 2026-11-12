@@ -1,6 +1,4 @@
 //◆ Scope: Creates contained processes and pins native identities through handle release.
-//◆ Best-known arts: Windows Job Objects; handle-based identity; least privilege.
-//◇ Minimal sufficiency: CreateProcess with inheritance disabled; no Process.Start shortcut.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

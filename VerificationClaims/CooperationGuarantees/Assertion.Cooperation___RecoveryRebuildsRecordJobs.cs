@@ -1,6 +1,4 @@
 //◆ Scope: Checks real later-writer job rebuild, publication and confirmed release of record custody.
-//◆ Best-known arts: public-composition cooperation test; real append log; crash-consistent later-writer rebuild.
-//◇ Minimal sufficiency: real Record and Recovery, with one test-side refusal before a completion write.
 using System;
 using System.Collections.Immutable;
 using System.IO;

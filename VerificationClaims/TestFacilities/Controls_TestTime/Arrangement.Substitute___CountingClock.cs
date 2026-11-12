@@ -1,6 +1,4 @@
 //◆ Scope: Places a lapse or outside stimulus at one counted timestamp reading.
-//◆ Best-known arts: deterministic clock fault injection.
-//◇ Minimal sufficiency: one controlled threshold and step callback; no background timer.
 using System;
 using System.Threading;
 

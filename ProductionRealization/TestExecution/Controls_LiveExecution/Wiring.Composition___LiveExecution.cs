@@ -1,6 +1,4 @@
 //◆ Scope: Composes foreground execution with narrow record ports, capture, browser and recovery settlement.
-//◆ Best-known arts: composition root; single policy owner; capability segregation.
-//◇ Minimal sufficiency: one immutable root and original clock replace holder, epoch and catalog configuration.
 using System;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;

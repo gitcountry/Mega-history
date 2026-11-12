@@ -1,6 +1,4 @@
-//◆ Scope: Check actual Commands exclusion, independent Evidence progress and native retirement.
-//◆ Best-known arts: real-effect testing; explicit resource ownership; owned-Job process containment.
-//◇ Minimal sufficiency: Two append streams need no grants, epoch store or producer registry.
+//◆ Scope: Checks writer exclusion, Evidence progress, damaged records, process identity and native retirement.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

@@ -1,6 +1,4 @@
 //◆ Scope: Exercises recovery decisions, course custody, handoff and job progress with scripted collaborators.
-//◆ Best-known arts: idempotency testing; deterministic fault injection; narrow collaboration.
-//◇ Minimal sufficiency: One accepted-fact fold replaces catalog, census, projection and grant adapters.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

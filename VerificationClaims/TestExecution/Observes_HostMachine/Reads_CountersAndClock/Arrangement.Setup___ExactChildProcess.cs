@@ -1,6 +1,4 @@
 //◆ Scope: Owns a PowerShell child that reports identity, awaits stop and exits with a chosen code.
-//◆ Best-known arts: owned process containment; explicit handshake.
-//◇ Minimal sufficiency: the case holds the child handle; no global process lookup.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;

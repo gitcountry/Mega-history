@@ -1,6 +1,4 @@
 //◆ Scope: Tests held connection-cut attempt state with scripted outcomes.
-//◆ Best-known arts: state-transition testing; explicit scope limits.
-//◇ Minimal sufficiency: No browser or Pair behavior is inferred from the state cases.
 using Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle;
 using Xunit;
 

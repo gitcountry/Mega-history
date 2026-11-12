@@ -1,6 +1,4 @@
 //◆ Scope: Scripts the record read, the recovery and the folder/exclusion ports one dispatch pass receives.
-//◆ Best-known arts: recording test double; deterministic rendezvous rather than timing.
-//◇ Minimal sufficiency: one scripted answer per execution and one bounded hold; no record, worker or OS model.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

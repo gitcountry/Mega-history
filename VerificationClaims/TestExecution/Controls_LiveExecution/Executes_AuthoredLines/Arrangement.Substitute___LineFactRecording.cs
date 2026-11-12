@@ -1,6 +1,4 @@
 //◆ Scope: Records line facts and scripts the fact owner's write, continuation and terminal answers.
-//◆ Best-known arts: recording test double; single policy owner kept outside the subject.
-//◇ Minimal sufficiency: one scripted sink replaces a real record, outcome rule and whole lifecycle.
 using System.Collections.Generic;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

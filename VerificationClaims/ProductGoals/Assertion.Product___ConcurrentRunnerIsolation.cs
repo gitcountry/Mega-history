@@ -1,6 +1,4 @@
-//◆ Scope: Checks concurrent stock-runner isolation and healthy peer progress after one host loss.
-//◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
-//◇ Minimal sufficiency: One shared-root campaign needs no distributed execution orchestrator.
+//◆ Scope: Checks runner isolation, progress after host or runner loss, and publication of orphaned runs.
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;

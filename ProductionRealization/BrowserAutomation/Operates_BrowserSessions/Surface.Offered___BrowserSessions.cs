@@ -1,6 +1,4 @@
 //◆ Scope: Own exact UI sessions for one execution.
-//◆ Best-known arts: identity-bound operations; resource ownership.
-//◇ Minimal sufficiency: one active session and one issuance port replace grants and provider replay.
 using System.Threading;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions

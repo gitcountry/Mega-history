@@ -1,6 +1,4 @@
 //◆ Scope: Maps company widget IDs, option and widget text, and grid coordinates to literal-safe targets.
-//◆ Best-known arts: anti-corruption boundary; literal-safe query construction.
-//◇ Minimal sufficiency: fixed company predicates; Browser owns strict effect selection.
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpFixture
 {
     //◆ Invariant:    Company IDs compose page, type and identifier. Leading * chooses its literal suffix. A Grid with

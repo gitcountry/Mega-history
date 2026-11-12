@@ -1,6 +1,4 @@
 //◆ Scope: Owns one fresh temp root for exclusion files and observations, and one held native Run open on it.
-//◆ Best-known arts: per-case filesystem isolation; owner-driven cleanup; release and join before removal.
-//◇ Minimal sufficiency: one owned root with named subdirectories and one existing neutral oplock facility.
 using System;
 using System.IO;
 using System.Threading;

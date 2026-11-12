@@ -1,6 +1,4 @@
 //◆ Scope: Renders bounded plain and JSON output into an owned verified stage and publishes it.
-//◆ Best-known arts: bounded streaming; verified publication; exact encoding.
-//◇ Minimal sufficiency: direct view writes need no full strings, Measure twins or secondary DTO graph.
 using System;
 using System.Threading;
 using System.Collections.Immutable;

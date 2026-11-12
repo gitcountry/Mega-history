@@ -1,6 +1,4 @@
 //◆ Scope: Composes the public video box, and owns the real-file native job scenario its cases run.
-//◆ Best-known arts: composition-root testing; owned temporary resources; fail-loud collaborator stand-in.
-//◇ Minimal sufficiency: one scenario home; no foreign box factory, shared corpus or decoder of its own.
 using System;
 using System.Collections.Immutable;
 using System.Drawing;

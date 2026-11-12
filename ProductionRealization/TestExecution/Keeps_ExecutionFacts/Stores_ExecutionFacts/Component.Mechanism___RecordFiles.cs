@@ -1,6 +1,4 @@
-//◆ Scope: Open the exact two native append files with their one in-flight operation and owned completion.
-//◆ Best-known arts: single-writer exclusion; crash-consistent append; explicit native resource ownership.
-//◇ Minimal sufficiency: ordinary file handles, exact EOF and flush replace grants, database tables and catalogs.
+//◆ Scope: Opens Record readers and writers and owns each handle's I/O, flush, repair and close.
 using System;
 using System.Collections.Immutable;
 using System.IO;
