@@ -644,8 +644,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Covers:     Refuse unadmitted rules, foreign or escaping inputs, and missing stage or content. Verify
-        //◆               an admitted copy and the exact JPEG and MP4 identifiers.
+        //◆   Covers:     Refuse unadmitted rules, foreign or escaping inputs, and missing content or stage bindings.
+        //◆               Verify an admitted copy and the exact JPEG and MP4 identifiers.
         //◆   Excludes:   Detection of semantic changes that keep the same identifier.
         [Fact]
         public void CopyRetainedArtifact_RefusesUnqualifiedForeignOrEscapingPayloads_AndThenCopiesAHealthyOne()

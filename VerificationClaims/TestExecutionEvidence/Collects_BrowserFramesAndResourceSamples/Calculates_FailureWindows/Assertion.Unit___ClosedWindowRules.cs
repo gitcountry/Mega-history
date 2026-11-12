@@ -91,7 +91,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 rules.OnExecutionBoundary(terms, ImmutableArray.Create(protection), failure).From.ReceiptTick);
         }
 
-        //◆ Scope:        Literal bounds for failed and healthy endings, including the hard-cut clamp.
+        //◆ Scope:        Literal bounds for failed and healthy endings, including the protection-budget clamp.
         [Fact]
         public void OnEnd_ClampsToProtectionBudgetAndKeepsZeroTrail()
         {
