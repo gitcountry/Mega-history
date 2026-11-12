@@ -481,6 +481,20 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Conflict, foreignPrefix.Status);
                 Assert.Equal(RecordFault.ForeignBinding, foreignPrefix.Fault);
 
+                //◆ BoundInference:
+                //◆   From:       Conflict with ForeignBinding over an otherwise exact finalized extent.
+                //◆   Warrants:   A descriptor naming another activation of this execution is a different logical
+                //◆               binding, and publication reports only the pair its own finalized row names.
+                RecordPrefix otherActivation = new RecordPrefix(
+                    new ExecutionBinding(binding.Root, binding.ExecutionId, binding.ActivationId + "-other"),
+                    RecordStream.Commands, finalizedCommands.SourceId, finalizedCommands.End,
+                    finalizedCommands.LastSequence, finalizedCommands.ChainDigest);
+                FactWriteAnswer foreignActivation = offer.Work.RecordPublication(
+                    Publication(arrangement, "pub-4", otherActivation, PublicationScope.Local, "local-dest",
+                        PublicationStanding.Verified), arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Conflict, foreignActivation.Status);
+                Assert.Equal(RecordFault.ForeignBinding, foreignActivation.Fault);
+
                 ImmutableArray<RecordedCommand> facts = ReadCommands(arrangement, offer, binding);
                 PublicationFact readLocal = facts.Single(f => f.Kind == CommandFactKind.Publication
                     && f.Publication.Identity == "pub-1").Publication;
