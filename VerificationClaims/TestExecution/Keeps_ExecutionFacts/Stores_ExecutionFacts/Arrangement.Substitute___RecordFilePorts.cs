@@ -34,6 +34,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         private int _appends;
         private int _evidenceAppends;
         private int _flushes;
+        private int _evidenceFlushes;
         private IRecordControl _closeDuringAppend;
         private RecordStream _closeDuringAppendStream;
         private RecordCloseAnswer _closeDuringAppendAnswer;
@@ -77,12 +78,15 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         internal void ReleaseHeldClose() { _closeHeld = false; }
 
-        //◆ Invariant:    Count Append and Flush separately so re-flush without a new append is visible.
+        //◆ Invariant:    Count Append and Flush separately so re-flush without a new append is visible, and count the
+        //◆               two streams independently so one stream's silence is its own fact.
         internal int Appends { get { return _appends; } }
 
         internal int EvidenceAppends { get { return _evidenceAppends; } }
 
         internal int Flushes { get { return _flushes; } }
+
+        internal int EvidenceFlushes { get { return _evidenceFlushes; } }
 
         //◆ Invariant:    The reentrant close runs inside the next named stream append, while the protocol still owns
         //◆               the slot.
@@ -130,6 +134,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         {
             if (stream != RecordStream.Commands)
             {
+                _evidenceFlushes++;
                 if (_evidenceFlushFaultsOwed <= 0) return false;
                 _evidenceFlushFaultsOwed--;
                 return true;

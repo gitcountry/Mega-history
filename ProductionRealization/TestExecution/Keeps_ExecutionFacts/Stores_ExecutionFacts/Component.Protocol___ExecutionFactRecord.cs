@@ -870,7 +870,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
             FileIoStanding standing;
             RecordFault fault;
-            RecordPrefix actual = Scan(file, binding, RecordStream.Evidence, opened.Length, supplied.End, true, cut,
+            RecordPrefix actual = Scan(file, binding, RecordStream.Evidence, supplied.End, true, cut,
                 cancellation, out standing, out fault, out _, out _, out _);
             ReaderCloseAnswer released = Release(file, cut, cancellation);
             if (actual == null) return Answer(WriteStatusOf(standing, fault), fault);
@@ -1177,7 +1177,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             FileIoStanding standing;
             RecordFault fault;
             ScanFacts facts;
-            RecordPrefix actual = Scan(file, binding, RecordStream.Commands, opened.Length, commands.End, false, cut,
+            RecordPrefix actual = Scan(file, binding, RecordStream.Commands, commands.End, false, cut,
                 cancellation, out standing, out fault, out facts, out _, out _);
             Release(file, cut, cancellation);
             if (actual == null) return new ReleaseRead(ReleaseStatusOf(standing, fault), fault, null, null);
@@ -1228,10 +1228,17 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             FileIoStanding standing;
             RecordFault fault;
             ScanFacts facts;
-            RecordPrefix trusted;
-            RecordPrefix commandsPrefix = Scan(commandsFile, binding, RecordStream.Commands, commandsOpen.Length,
-                -1, true, cut, cancellation, out standing, out fault, out facts, out trusted,
-                out bool unsupportedFormat);
+            RecordPrefix trusted = null;
+            bool unsupportedFormat = false;
+            RecordPrefix commandsPrefix;
+            //◆ Invariant:    This open holds the writer exclusion, so a stream it observed empty gets its head here.
+            //◆               Every other length is walked, and the walk writes nothing.
+            if (commandsOpen.Length == 0)
+                commandsPrefix = Created(commandsFile, binding, RecordStream.Commands, cut, cancellation,
+                    out standing, out fault, out facts);
+            else
+                commandsPrefix = Scan(commandsFile, binding, RecordStream.Commands, -1, true, cut, cancellation,
+                    out standing, out fault, out facts, out trusted, out unsupportedFormat);
             //◆ Invariant:    Only the exclusive recovery course may repair a proven torn tail. Other stops retain their
             //◆               existing standing.
             if (commandsPrefix == null)
@@ -1274,8 +1281,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return standing == FileIoStanding.Completed ? null : Answer(WriteStatusOf(standing, fault), fault);
         }
 
-        //◆ Precondition: Acquisition needs no owed native custody. Existing-only refuses a zero-length stream before
-        //◆               the walk, because a walk to the current end of an empty stream appends its head frame.
+        //◆ Precondition: Acquisition needs no owed native custody. Only create mode may give an empty stream its
+        //◆               head; existing-only walks whatever is there and never creates or appends.
         //◆ BoundInference:
         //◆   From:       Completed.
         //◆   Warrants:   This course now holds the Evidence writer handle, the stream's stated format and its
@@ -1295,17 +1302,16 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 fault = opened.Fault;
                 return opened.Standing;
             }
-            if (!createMissing && opened.Length == 0)
-            {
-                Release(file, cut, cancellation);
-                fault = RecordFault.Invalid;
-                return FileIoStanding.Failed;
-            }
             FileIoStanding standing;
             ScanFacts stated;
-            RecordPrefix trusted;
-            RecordPrefix prefix = Scan(file, binding, RecordStream.Evidence, opened.Length, -1, true, cut,
-                cancellation, out standing, out fault, out stated, out trusted, out _);
+            RecordPrefix trusted = null;
+            RecordPrefix prefix;
+            if (createMissing && opened.Length == 0)
+                prefix = Created(file, binding, RecordStream.Evidence, cut, cancellation, out standing, out fault,
+                    out stated);
+            else
+                prefix = Scan(file, binding, RecordStream.Evidence, -1, true, cut, cancellation, out standing,
+                    out fault, out stated, out trusted, out _);
             if (prefix == null)
             {
                 //◆ Invariant:    An existing-only walk that ended on this operation's own cut keeps that exact
@@ -1364,12 +1370,14 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         //◆ Invariant:    Walk the stream forward from its genesis chain to the requested bound or current end. Only
         //◆               acquiring open folds accepted locators. The authenticated head must name the expected stream.
+        //◆ Invariant:    The walk only reads. Creating a head is the writer's own act, so no entry that reaches this
+        //◆               walk can bring a stream into existence or extend one.
         //◆ BoundInference:
         //◆   From:       A trusted retained extent on a stopped scan.
         //◆   Warrants:   The walk reached a torn tail after authenticating the head while scanning to the current end.
         //◆               Complete corruption, foreign binding, read failure and a fixed reader bound are
         //◆               each excluded by that walk.
-        private RecordPrefix Scan(IRecordFile file, ExecutionBinding binding, RecordStream stream, long length,
+        private RecordPrefix Scan(IRecordFile file, ExecutionBinding binding, RecordStream stream,
             long limit, bool fold, MonotonicCut cut, CancellationToken cancellation,
             out FileIoStanding standing, out RecordFault fault, out ScanFacts facts, out RecordPrefix trusted,
             out bool unsupportedFormat)
@@ -1384,13 +1392,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             FinalizedFact finalized = null;
             RecordPrefix finalizedCommands = null;
             RecordPrefix finalizedEvidence = null;
-            if (length == 0 && limit < 0)
-            {
-                RecordPrefix head = AppendHead(file, binding, stream, cut, cancellation, out standing, out fault);
-                if (head != null)
-                    facts = new ScanFacts(RecordFactPayloads.WriteFormat, null, null, null, null);
-                return head;
-            }
             RecordFormat format = RecordFactPayloads.WriteFormat;
             long at = 0;
             string chain = RecordFraming.GenesisChainDigest;
@@ -1499,6 +1500,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 lastSequence = frame.Sequence;
                 at = at + RecordFraming.FrameBytes(scan.PayloadLength);
             }
+            //◆ BoundInference:
+            //◆   From:       An end reached with no authenticated head.
+            //◆   Warrants:   These bytes carry no source identity, so nothing here can be read, bound or repaired.
+            //◆   LeavesOpen: Whether the stream is damaged. A reader shares the file with its writer, so an empty
+            //◆               stream may equally be one whose owner has not appended its head yet. This answer is
+            //◆               never latched, and the next read of the same source corrects it.
             if (sourceId == null) { standing = FileIoStanding.Failed; fault = RecordFault.Corrupt; return null; }
             if (limit >= 0 && at != limit) { standing = FileIoStanding.Failed; fault = RecordFault.Corrupt; return null; }
             facts = new ScanFacts(format, activation, handoff, finalized, finalizedCommands);
@@ -1603,6 +1610,22 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 _commandsFormat);
             if (!decoded.Valid || decoded.Fact.Command == null) { standing = FileIoStanding.Failed; fault = RecordFault.Corrupt; return null; }
             return decoded.Fact.Command;
+        }
+
+        //◆ Precondition: Only an acquiring writer holding this stream's exclusion creates its head, and only for the
+        //◆               zero length its own open observed. No read entry reaches this.
+        //◆ BoundInference:
+        //◆   From:       No prefix from this acquisition.
+        //◆   Warrants:   Head creation stopped, and it answers in the walk's own out shape, so the caller's existing
+        //◆               refusal tail restates the standing and releases the handle exactly as it always has.
+        private RecordPrefix Created(IRecordFile file, ExecutionBinding binding, RecordStream stream,
+            MonotonicCut cut, CancellationToken cancellation, out FileIoStanding standing, out RecordFault fault,
+            out ScanFacts facts)
+        {
+            facts = null;
+            RecordPrefix head = AppendHead(file, binding, stream, cut, cancellation, out standing, out fault);
+            if (head != null) facts = new ScanFacts(RecordFactPayloads.WriteFormat, null, null, null, null);
+            return head;
         }
 
         private RecordPrefix AppendHead(IRecordFile file, ExecutionBinding binding, RecordStream stream,
@@ -1783,7 +1806,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             FileIoStanding standing;
             RecordFault fault;
             ScanFacts facts;
-            RecordPrefix prefix = Scan(file, binding, RecordStream.Commands, opened.Length, -1, false, cut,
+            RecordPrefix prefix = Scan(file, binding, RecordStream.Commands, -1, false, cut,
                 cancellation, out standing, out fault, out facts, out _, out bool unsupportedFormat);
             Release(file, cut, cancellation);
             if (prefix == null) return new ActivationRead(ReadStatusOf(standing, fault), fault, null, null, unsupportedFormat);
@@ -1808,7 +1831,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             FileOpenAnswer opened = _files.OpenRead(readRoot, binding, stream, false, cut, cancellation, out file);
             if (opened.Standing != FileIoStanding.Completed)
             { standing = opened.Standing; fault = opened.Fault; return null; }
-            RecordPrefix prefix = Scan(file, binding, stream, opened.Length, -1, false, cut, cancellation,
+            RecordPrefix prefix = Scan(file, binding, stream, -1, false, cut, cancellation,
                 out standing, out fault, out facts, out _, out _);
             close = Release(file, cut, cancellation);
             return prefix;
@@ -1842,7 +1865,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             FileIoStanding standing;
             RecordFault fault;
             ScanFacts ignored;
-            RecordPrefix actual = Scan(opening, prefix.Binding, stream, opened.Length, prefix.End, false, cut,
+            RecordPrefix actual = Scan(opening, prefix.Binding, stream, prefix.End, false, cut,
                 cancellation, out standing, out fault, out ignored, out _, out _);
             if (actual == null)
             {
