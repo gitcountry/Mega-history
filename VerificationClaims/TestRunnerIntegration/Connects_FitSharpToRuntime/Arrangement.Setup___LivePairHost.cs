@@ -1,4 +1,4 @@
-//◆ Scope: Composes one in-process lifecycle and Record course with passive witnesses.
+//◆ Scope: Composes in-process Lifecycle, Record and optional real Capture for authenticated runner pairs.
 //◆ Best-known arts: public-factory-only composition; passive pass-through observation; owner-driven cleanup.
 //◇ Minimal sufficiency: neighbours answer only what they actually hold, and no run controller is simulated.
 using System;
@@ -21,8 +21,8 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 {
     //◆ Scope:
-    //◆   Covers:     One in-process lifecycle and Record course per fixture with its own storage root. Passive
-    //◆               witnesses forward Record and run-control calls and retain the observed crossings.
+    //◆   Covers:     One course per owned root. Passive witnesses forward Record and run-control calls and retain
+    //◆               the observed crossings. A supplied frame source selects real Capture.
     //◆   Excludes:   Native host launch, a simulated controller or reading a predecessor's release from the successor's
     //◆               root.
     internal sealed class LivePairHost : IDisposable
@@ -95,6 +95,50 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 
         internal MonotonicCut Cut()
         { return new MonotonicCut(_time.GetTimestamp(), TimeSpan.FromMinutes(2)); }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Identify the Evidence file by the extent that actually grew under a public Evidence append.
+        //◇   Because:    This Pair does not own the Record file name or codec.
+        internal FactWriteAnswer AppendGapWithLockedEvidence(GapFact beforeFault, GapFact blocked)
+        {
+            var initial = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            foreach (string path in Directory.GetFiles(Root.Identity, "*", SearchOption.AllDirectories))
+                initial.Add(path, new FileInfo(path).Length);
+            MonotonicCut cut = Cut();
+            FactWriteAnswer seeded = null;
+            bool answered = SpinWait.SpinUntil(() =>
+            {
+                seeded = _facts.Capture.RecordGap(beforeFault, cut, CancellationToken.None);
+                return seeded != null && seeded.Fault != RecordFault.Busy;
+            }, TimeSpan.FromSeconds(3));
+            if (!answered || seeded.Status != FactWriteStatus.Committed || seeded.Prefix == null)
+                throw new InvalidDataException("The real Evidence append did not establish a prefix.");
+
+            string grown = null;
+            foreach (string path in Directory.GetFiles(Root.Identity, "*", SearchOption.AllDirectories))
+            {
+                long length = new FileInfo(path).Length;
+                if (length != seeded.Prefix.End
+                    || (initial.TryGetValue(path, out long previous) && previous == length)) continue;
+                if (grown != null) throw new InvalidDataException("Two files match the accepted Evidence extent.");
+                grown = path;
+            }
+            if (grown == null) throw new InvalidDataException("No file matches the accepted Evidence extent.");
+            using (var reader = new FileStream(grown, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+                reader.Lock(seeded.Prefix.End, MaximumRowBytes);
+                return _facts.Capture.RecordGap(blocked, cut, CancellationToken.None);
+            }
+        }
+
+        internal ReleaseRead ReadReleasedHandoff(string invocationId)
+        {
+            MonotonicCut cut = Cut();
+            ExecutionBinding binding = Binding(invocationId);
+            SourceRead sources = _facts.Read.ReadSources(Root, binding, cut, CancellationToken.None);
+            if (sources.Commands == null) throw new InvalidDataException("No authenticated Commands extent.");
+            return _facts.Read.ReadReleasedHandoff(binding, sources.Commands, cut, CancellationToken.None);
+        }
 
         //◆ BoundInference:
         //◆   From:       Commands returned by the public typed reader.

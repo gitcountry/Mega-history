@@ -2858,7 +2858,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆   Do:         Count the strict locator under the original cut. Poll zero within that cut; two or more
             //◆               gives the settled target-duplicate refusal; one permits one strict dispatch. Check elapsed
             //◆               before interpreting a count. Withdrawal or a count failure leaves completion unknown;
-            //◆               timeout proves neither absence nor that no effect was sent.
+            //◆               timeout proves neither absence nor that no effect was sent. Recheck admission before each
+            //◆               count, including the first.
             //◇ JustifyNonobviousChoice:
             //◇   Choice:     Dispatch once without resolving again.
             //◇   Because:    The count cannot pin a changing DOM, and SDK exception text cannot establish a negative.
@@ -2867,6 +2868,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 code = "target-unresolved";
                 while (true)
                 {
+                    ProviderOperationStatus admitted = Admitted(cut, cancellation);
+                    if (admitted != ProviderOperationStatus.Completed) return admitted;
                     Task<int> count = _owner.Run(() => Target(authoredTarget).CountAsync());
                     Ended ended = _owner.Await(count, cut, cancellation);
                     if (ended != Ended.Completed)

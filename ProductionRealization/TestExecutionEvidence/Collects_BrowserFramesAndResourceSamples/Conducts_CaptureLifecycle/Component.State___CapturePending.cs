@@ -186,6 +186,26 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             }
         }
 
+        //◆ BoundInference:
+        //◆   From:       TryCloseBlockedAdmission returns true.
+        //◆   Warrants:   No boundary submission and no command ending claim was acting, and fresh admission is now
+        //◆               closed under this same gate. A tail no owner holds is inert by these facts alone, and every
+        //◆               held tail, unsettled row and protection is left exactly as it stands.
+        //◆   LeavesOpen: Whether any of those rows can ever settle.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Admit a held tail here, unlike TryMarkRetired.
+        //◇   Because:    The caller of this gate may not materialize a tail, so requiring a settled one would hold
+        //◇               the capture owed for the rest of the process.
+        internal bool TryCloseBlockedAdmission()
+        {
+            lock (_gate)
+            {
+                if (_boundarySubmissions.Count != 0 || _endingKeys.Count != 0) return false;
+                _retired = true;
+                return true;
+            }
+        }
+
         //◆ Invariant:    The first submitter claims the identity before borrowing. A retry claims only its exact owed
         //◆               value.
         internal bool ClaimBoundarySubmission(string windowId, WindowFact retry)

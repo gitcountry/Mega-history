@@ -34,6 +34,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal Action<LifecycleFact> BeforeLifecycleWrite { get; set; }
         internal RecordFault LifecycleRefusalFault { get; set; } = RecordFault.Busy;
         internal Action BeforeRecordingClose { get; set; }
+        internal Action BeforeHandleClose { get; set; }
         internal List<string> Calls { get; } = new List<string>();
         internal List<CommandAdmission> Admitted { get; } = new List<CommandAdmission>();
         internal List<ResultSubmission> Results { get; } = new List<ResultSubmission>();
@@ -84,6 +85,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         {
             Calls.Add("close");
             CloseCalls++;
+            BeforeHandleClose?.Invoke();
             return new RecordCloseAnswer(CommandsClosed, EvidenceClosed,
                 CommandsClosed && EvidenceClosed ? RecordFault.None : RecordFault.Busy);
         }

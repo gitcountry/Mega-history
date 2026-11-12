@@ -77,6 +77,19 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             }
         }
 
+        internal bool CourseIsReserved(ExecutionBinding binding)
+        {
+            if (binding == null) throw new ArgumentNullException(nameof(binding));
+            lock (_gate)
+            {
+                for (int i = 0; i < _held.Count; i++)
+                {
+                    if (Same(_held[i].Binding, binding)) return _held[i].PassReserved;
+                }
+                return false;
+            }
+        }
+
         //◆ Precondition: Claim the exact held course before opening native work. An in-flight pass or an owed cursor
         //◆               precludes another pass.
         internal bool TryReservePass(ExecutionBinding binding, IRecordControl control)

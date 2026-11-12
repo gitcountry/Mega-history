@@ -37,6 +37,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal bool DomainUnavailable { get; set; }
         internal SettlementAnswer Settlement { get; set; }
         internal KickStatus KickStanding { get; set; } = KickStatus.Admitted;
+        internal Exception KickFailure { get; set; }
         internal ScriptStopAnswer StopAnswer { get; set; } = ScriptStopAnswer.Enqueued;
         internal PolicyResolutionResult Policy { get; set; }
 
@@ -76,6 +77,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         {
             KickCalls++;
             Kicked = request;
+            if (KickFailure != null) throw KickFailure;
             return new KickAnswer(KickStanding);
         }
 

@@ -1447,6 +1447,11 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(RecordReadStatus.Unavailable, nested.Status);
                 Assert.Equal(RecordFault.Unestablished, nested.Fault);
                 Assert.Null(nested.Activation);
+                FactWriteAnswer lazy = reopenedCapture.RecordSample(arrangement.Sample("sample-drain-owed", 7.5),
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Unavailable, lazy.Status);
+                Assert.Equal(RecordFault.Unestablished, lazy.Fault);
+                Assert.False(reopenedCapture.IsEvidenceEndUnestablished());
                 Assert.False(stillOwed.CommandsClosed);
                 Assert.False(stillOwed.EvidenceClosed);
 
@@ -5139,6 +5144,84 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         [Fact]
+        public void EvidenceEndObservation_WitnessesAnUnknownNativeAppendEndUntilTheCourseCloses()
+        {
+            using (var arrangement = new RecordCourseArrangement("evidence-append-end"))
+            {
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands,
+                    out IRecordCapture capture, out IRecordRead read);
+                MonotonicCut cut = arrangement.Cut();
+                CancellationToken token = CancellationToken.None;
+                Assert.False(capture.IsEvidenceEndUnestablished());
+                Assert.Equal(RecordOpenStatus.Opened,
+                    control.Open(arrangement.Binding, RecordOpenPurpose.Live, cut, token).Status);
+                Assert.Equal(FactWriteStatus.Committed,
+                    commands.Activate(arrangement.Activation("active"), cut, token).Status);
+                FactWriteAnswer sample = capture.RecordSample(arrangement.Sample("sample-before", 7.5), cut, token);
+                Assert.Equal(FactWriteStatus.Committed, sample.Status);
+                Assert.False(capture.IsEvidenceEndUnestablished());
+
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Submit a row larger than the writer buffer against a locked append range.
+                //◇   Because:    A buffered small write can succeed and leave only its flush uncertain.
+                GapFact gap = arrangement.Gap("gap-blocked", GapKind.Unknown, new string('x', 16384), null);
+                using (arrangement.HoldAppendRange(RecordStream.Evidence, sample.Prefix.End,
+                    arrangement.MaximumRowBytes))
+                {
+                    FactWriteAnswer lost = capture.RecordGap(gap, cut, token);
+                    Assert.Equal(FactWriteStatus.Uncertain, lost.Status);
+                    Assert.Equal(RecordFault.IoFailure, lost.Fault);
+                    Assert.True(capture.IsEvidenceEndUnestablished());
+                    Assert.Equal(FactWriteStatus.Committed,
+                        commands.Admit(arrangement.Admission("admission-after", 1, "#value"), cut, token).Write.Status);
+                }
+
+                FactWriteAnswer stillUnavailable = capture.RecordGap(gap, cut, token);
+                Assert.Equal(FactWriteStatus.Unavailable, stillUnavailable.Status);
+                Assert.Equal(RecordFault.Unestablished, stillUnavailable.Fault);
+                RecordCloseAnswer closed = control.Close(cut, token);
+                Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
+                Assert.False(capture.IsEvidenceEndUnestablished());
+                SourceRead sources = read.ReadSources(arrangement.Root, arrangement.Binding, cut, token);
+                Assert.Equal(RecordReadStatus.Read, sources.Status);
+                Assert.Equal(sample.Prefix.End, sources.Evidence.End);
+                Assert.Equal(sample.Prefix.ChainDigest, sources.Evidence.ChainDigest);
+                Assert.Equal(2L, sources.Commands.LastSequence);
+            }
+        }
+
+        [Fact]
+        public void EvidenceEndObservation_DoesNotTreatAnUnknownCommandsAppendAsAnEvidenceFailure()
+        {
+            using (var arrangement = new RecordCourseArrangement("commands-append-end"))
+            {
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands,
+                    out IRecordCapture capture, out IRecordRead read);
+                MonotonicCut cut = arrangement.Cut();
+                CancellationToken token = CancellationToken.None;
+                Assert.Equal(RecordOpenStatus.Opened,
+                    control.Open(arrangement.Binding, RecordOpenPurpose.Live, cut, token).Status);
+                FactWriteAnswer activation = commands.Activate(arrangement.Activation("active"), cut, token);
+                Assert.Equal(FactWriteStatus.Committed, activation.Status);
+                using (arrangement.HoldAppendRange(RecordStream.Commands, activation.Prefix.End,
+                    arrangement.MaximumRowBytes))
+                {
+                    FactWriteAnswer lost = commands.Admit(
+                        arrangement.Admission("command-blocked", 1, new string('x', 16384)), cut, token).Write;
+                    Assert.Equal(FactWriteStatus.Uncertain, lost.Status);
+                    Assert.Equal(RecordFault.IoFailure, lost.Fault);
+                    Assert.False(capture.IsEvidenceEndUnestablished());
+                    Assert.Equal(FactWriteStatus.Committed,
+                        capture.RecordSample(arrangement.Sample("sample-after", 7.5), cut, token).Status);
+                }
+                RecordCloseAnswer closed = control.Close(cut, token);
+                Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
+                Assert.Equal(RecordReadStatus.Read, read.ReadSources(arrangement.Root, arrangement.Binding,
+                    cut, token).Status);
+            }
+        }
+
+        [Fact]
         public void CloseCapture_AcceptsTheOriginalGapAfterItsUncertainAppendIsReflushed()
         {
             using (var arrangement = new RecordCourseArrangement("capture-gap-uncertain"))
@@ -5162,6 +5245,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                         CancellationToken.None).Status);
                     Assert.Equal(0, ports.EvidenceFlushFaultsOwed);
                     Assert.Equal(before + 1, ports.EvidenceAppends);
+                    Assert.False(capture.IsEvidenceEndUnestablished());
                     Assert.Equal(FactWriteStatus.Existing, capture.RecordGap(gap, arrangement.Cut(),
                         CancellationToken.None).Status);
                     Assert.Equal(before + 1, ports.EvidenceAppends);

@@ -40,6 +40,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal int InterveneCalls { get; private set; }
         internal int MembersReadCalls { get; private set; }
         internal CaptureStanding CaptureRetirement { get; set; } = CaptureStanding.Retired;
+        internal RecordFault CaptureRetirementFault { get; set; }
         internal BrowserRetireStatus BrowserRetirement { get; set; } = BrowserRetireStatus.Retired;
         internal RetireOwnedStatus ProcessRetirement { get; set; } = RetireOwnedStatus.Retired;
         internal BrowserInterveneStatus Intervention { get; set; } = BrowserInterveneStatus.ClosedBeforeAdmission;
@@ -123,7 +124,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             CaptureRetireCutoffs.Add(sourceCutoff);
             CaptureJournal.Add("retire");
             if (CaptureRetirement == CaptureStanding.Retired) _retired = true;
-            return new CaptureAnswer(CaptureRetirement, Closure, RecordFault.None, null);
+            return new CaptureAnswer(CaptureRetirement, Closure, CaptureRetirementFault, null);
         }
 
         public SessionAnswer EstablishSession(EstablishSessionRequest request, CancellationToken cancellation)

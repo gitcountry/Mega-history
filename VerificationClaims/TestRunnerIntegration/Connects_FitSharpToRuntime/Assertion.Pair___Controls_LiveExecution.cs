@@ -98,6 +98,90 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             ProveCaptureGapDisclosure(true);
         }
 
+        //◆ Scope:
+        //◆   Covers:     An actual Evidence append failure, Commands-only handoff, writer exclusion and next test.
+        //◆   Excludes:   Native browser or external host exit. The real owners run together in the paired host.
+        [Fact]
+        public void EndExecution_ReleasesTheSameRunnerAfterARealEvidenceAppendEndBecomesUnestablished()
+        {
+            var hosts = new List<LivePairHost>();
+            Exception primary = null;
+            try
+            {
+                ChannelPairings.With(pairings =>
+                {
+                    RunnerScope runner = FitSharpToRuntimeBox.CreateRunnerScope();
+                    LivePairHost original = null;
+                    FactWriteAnswer failed = null;
+                    ReleaseRead whileOpen = null;
+                    bool endUnestablished = false;
+                    Exception injection = null;
+                    original = new LivePairHost("evidence-end-failure", ChannelPairing.SelfIdentity(),
+                        TimeProvider.System, new ProviderLossOnRetirement(), beforeLifecycleWrite: fact =>
+                        {
+                            if (fact.Kind != LifecycleFactKind.NormalEnd || failed != null || injection != null) return;
+                            try
+                            {
+                                var retained = new GapFact("pair-retained-gap", "BrowserFrames",
+                                    EvidenceSourceKind.BrowserFrames, GapKind.Unknown, "extent unestablished",
+                                    null, null, null, null, fact.Observed);
+                                var blocked = new GapFact("pair-blocked-gap", "BrowserFrames",
+                                    EvidenceSourceKind.BrowserFrames, GapKind.Unknown, new string('x', 16384),
+                                    null, null, null, null, fact.Observed);
+                                failed = original.AppendGapWithLockedEvidence(retained, blocked);
+                                endUnestablished = original.CaptureFacts.IsEvidenceEndUnestablished();
+                                whileOpen = original.ReadReleasedHandoff(Opening);
+                            }
+                            catch (Exception error) { injection = error; }
+                        });
+                    hosts.Add(original);
+                    ChannelPairing first = pairings.Create(runner, original.Served);
+                    Assert.Equal(StartRuntimeStatus.Started, first.Start().Status);
+                    AssertTheRuntimeActivated(first.Fixture.Activate(Activation(Opening, null),
+                        CancellationToken.None), original, Opening);
+
+                    ScriptEndAnswer end = first.Fixture.EndExecution(new ScriptEndRequest(TimeSpan.FromSeconds(5)),
+                        CancellationToken.None);
+                    Assert.Null(injection);
+                    Assert.NotNull(failed);
+                    Assert.Equal(FactWriteStatus.Uncertain, failed.Status);
+                    Assert.Equal(RecordFault.IoFailure, failed.Fault);
+                    Assert.True(endUnestablished);
+                    Assert.Equal(ReleaseReadStatus.Busy, whileOpen.Status);
+                    Assert.True(end.Status == ScriptEndStatus.Released, end.Message);
+                    Assert.False(original.CaptureFacts.IsEvidenceEndUnestablished());
+
+                    ReleaseRead released = original.ReadReleasedHandoff(Opening);
+                    Assert.Equal(ReleaseReadStatus.WriterExcluded, released.Status);
+                    Assert.Equal(RecordFault.None, released.Fault);
+                    HandoffFact handoff = released.Handoff;
+                    Assert.NotNull(handoff);
+                    Assert.Null(handoff.Capture);
+                    Assert.Null(handoff.Evidence);
+                    Assert.Equal(RecordFault.Unestablished, handoff.EvidenceFault);
+                    Assert.Equal(ObservedEffect.Observed, handoff.ForegroundCleanup);
+                    var commands = original.ReadCommandFacts(Opening, requireComplete: true);
+                    TerminalSnapshot terminal = commands.First(fact => fact.Terminal != null).Terminal;
+                    Assert.Equal(TerminalOutcome.Succeeded, terminal.Outcome);
+                    Assert.Equal(terminal.Basis.FactId, handoff.Terminal.FactId);
+                    var evidence = original.ReadEvidenceFacts(Opening);
+                    Assert.Single(evidence.Where(row => row.Gap?.Identity == "pair-retained-gap"));
+                    Assert.DoesNotContain(evidence, row => row.Kind == EvidenceFactKind.CaptureClosed
+                        || row.Gap?.Identity == "pair-blocked-gap");
+
+                    LivePairHost admitted = Host(hosts, "after-evidence-end-failure");
+                    ChannelPairing next = pairings.Create(runner, admitted.Served);
+                    Assert.Equal(StartRuntimeStatus.Started, next.Start().Status);
+                    AssertTheRuntimeActivated(next.Fixture.Activate(Activation(Successor, null),
+                        CancellationToken.None), admitted, Successor);
+                    Assert.Equal(ScriptEndStatus.Released,
+                        next.Fixture.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None).Status);
+                });
+            }
+            catch (Exception error) { primary = error; }
+            DisposeHosts(hosts, primary);
+        }
+
         private static void ProveCaptureGapDisclosure(bool withhold)
         {
             const string gapId = "gap-frames-Provider-Ordinary";

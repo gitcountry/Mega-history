@@ -1,4 +1,4 @@
-//◆ Scope: Reconcile accepted work as the exclusive later writer without replaying browser effects.
+//◆ Scope: Offers later-writer recovery and retirement of retained courses without replaying browser effects.
 //◆ Best-known arts: crash recovery; idempotent append; exact ownership-based reclamation.
 //◇ Minimal sufficiency: one fold per actual course; no historical tracking or projection registry.
 using System.Collections.Immutable;
@@ -36,8 +36,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         ImmutableArray<ExecutionBinding> ReadRetainedBindings();
         //◆ Duty:
         //◆   Actor:      Shutdown.
-        //◆   Do:         observe every retained course's Close; unfinished native ownership stays retained and
-        //◆               disclosed.
+        //◆   Do:         Leave a reserved pass its course and readers and report the owed join. Observe each course's
+        //◆               Close after its pass leaves. Retain and disclose unfinished native ownership.
         ReconcileAnswer Retire(MonotonicCut cut, CancellationToken cancellation);
     }
 }

@@ -1530,9 +1530,14 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 _courses.Create(out made, out madeCommands, out madeCapture, out madeWork);
                 if (made == null || madeCommands == null || madeWork == null) return answer;
             }
-            RecordCloseAnswer observed = control.Close(cut, cancellation);
-            if (!_custody.ConfirmRelinquished(binding, control, observed, made, madeCommands, madeWork))
-                return answer;
+            RecordCloseAnswer observed = null;
+            bool relinquished;
+            try { observed = control.Close(cut, cancellation); }
+            finally
+            {
+                relinquished = _custody.ConfirmRelinquished(binding, control, observed, made, madeCommands, madeWork);
+            }
+            if (!relinquished) return answer;
             if (!attemptHeld) return Released(answer);
             tenure.Held = made;
             return answer;
@@ -2241,7 +2246,13 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             if (still.Frame.Content == null || string.IsNullOrEmpty(still.Frame.Content.Sha256)) return null;
             string artifactId = MediaIdentity.StillArtifact(binding, still.Frame);
             if (artifactId == null) return null;
-            if (AlreadyQualified(evidence, artifactId)) return null;
+            //◆ Invariant:    This still is settled by an accepted artifact under its frame's identity and digest, or
+            //◆               by an accepted gap under this still's own identity. Either terminal is never qualified
+            //◆               again. A repeated refusal would re-author that one fixed gap identity with a later
+            //◆               observation, and Record answers that key by whole payload: it refuses the conflicting
+            //◆               write, which is no append at all and prevents this pass from sealing, or it answers
+            //◆               Existing for an exact retry, which is an append that defers the seal to a later pass.
+            if (AlreadyQualified(evidence, artifactId) || Gapped(evidence, still.StillId)) return null;
             CaptureTerms frozen = Capture(activation);
             if (frozen == null)
             {
@@ -2928,6 +2939,13 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             bool retiredOwners = !owed && !mediaFailed;
             for (int i = 0; i < retained.Length; i++)
             {
+                //◆ Invariant:    Closed admission prevents a new pass from reserving this course. A pass that
+                //◆               already holds it still owns both its cursors and the course.
+                if (_custody.CourseIsReserved(retained[i]))
+                {
+                    owed = true;
+                    continue;
+                }
                 IRecordControl cursorControl;
                 IEvidenceFactReader cursor;
                 if (_custody.TryReadOwedCursor(retained[i], out cursorControl, out cursor))

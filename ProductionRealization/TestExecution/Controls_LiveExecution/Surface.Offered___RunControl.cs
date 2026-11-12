@@ -33,6 +33,9 @@ namespace Mega.TestExecution.Controls_LiveExecution
         //◆   Actor:      Run control.
         //◆   Do:         Receive End before other work. Decide normal End or timeout by reading elapsed time against
         //◆               the original execution cut first.
+        //◆ BoundInference:
+        //◆   From:       End after Released.
+        //◆   Warrants:   The accepted terminal and absence of release blockers. The ending pass stays closed.
         EndAnswer End(EndRequest request, CancellationToken cancellation);
         //◆ BoundInference:
         //◆   From:       Released.
