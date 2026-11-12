@@ -33,7 +33,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆   Covers:     A contained candidate path for this execution.
         //◆   Excludes:   File reads, observations or producer binding checks.
         string CandidateLocator(ActivationSnapshot activation, FrameReference frame);
-        //◆ Precondition: The configured destination is at most 44 characters.
+        //◆ Precondition:
+        //◆   Requires:   The configured destination is at most 44 characters.
+        //◆   By:         The runtime's startup admission of a producing deployment.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Serve that configured path profile.
         //◇   Because:    The 64-character execution ID occurs twice, adding 215 characters under the ordinary platform

@@ -270,10 +270,12 @@ Record 'CurrentSourceSampledRowsMatchTheirReads' ($wrongSamples.Count -eq 0) $sa
 Record 'CurrentSourceModesAreTheFiveDeclared' (($sourceModes -join ' ') -ceq ($modes -join ' ')) $modes $sourceModes
 
 # -Prove configuration: the real source rows, then each refusal. Nothing launches; no -Prove runs.
-# The managed-review-small-v1 resource profile is retired with the settings it supplied: those dimensions are the
-# program's own internal profile now, checked against source by the generator itself. The one thing the profile
-# still owned, the publication-root character budget, is a named constant in the generator and is read from there.
-$publicationBudget = 46
+# The publication-root character budget is the generator's named constant. It must equal the Entry's own producing
+# limit in RuntimeDeployment, which refuses a longer root at startup; both are read from their sources here.
+$publicationBudget = 44
+$generatorBudget = @($ast.EndBlock.Statements | Where-Object { $_.Extent.Text -cmatch '^\$PublicationRootMaximum = (\d+)$' } | ForEach-Object { [int]$matches[1] })
+$runtimeLimit = @([IO.File]::ReadAllLines((Join-Path $repository 'ProductionRealization\TestExecution\Runs_RuntimeCommands\Value.Data___RuntimeDeployment.cs')) | Where-Object { $_ -cmatch '^\s*internal const int MaximumProducingPublicationRootLength = (\d+);\s*$' } | ForEach-Object { [int]$matches[1] })
+Record 'ProvePublicationBudgetEqualsTheRuntimeProducingLimit' ($generatorBudget.Count -eq 1 -and $runtimeLimit.Count -eq 1 -and $generatorBudget[0] -eq $publicationBudget -and $runtimeLimit[0] -eq $publicationBudget) "generator and runtime both $publicationBudget" ("generator $($generatorBudget -join ',') runtime $($runtimeLimit -join ',')")
 function ProveCases([string]$Pub = 'C:\p\pub') { return @(Get-ProveCases 'C:\p\x.exe' 'C:\p\data' $Pub 'C:\p\s' 'C:\p\s\r.txt') }
 $realThrown = ''; $realCases = @()
 try { $realCases = @(ProveCases); Assert-ProveArrangement $realCases $sourceRows $publicationBudget } catch { $realThrown = $_.Exception.Message }
@@ -281,11 +283,11 @@ Record 'ProveRealArrangementsAreComplete' ($realCases.Count -eq 11 -and $realThr
 function ProveRow([string]$Setting, [string]$Live, [string]$Review) { return [pscustomobject]@{ setting = $Setting; Live = $Live; SharedWorker = $Live; Recovery = $Live; Review = $Review; FinalWait = 'Ignored' } }
 $proveRows = @((ProveRow 'MEGA_A' 'Required' 'Required'), (ProveRow 'MEGA_B' 'Required' 'Ignored'))
 function ProveCase([object[]]$Arguments, $Held, [string]$Text = 't', $Omits = $null) { return ,@(,@('c', $Arguments, $Held, @(2), $Text, $null, $Omits)) }
-CheckThrows 'ProveMissingKeyInPositiveCaseIsRefused' { Assert-ProveArrangement @((ProveCase @('x') @{ MEGA_A = '1' })) $proveRows 46 } 'lacks MEGA_B for Live'
-CheckThrows 'ProveOmitAllCaseHoldingAKeyIsRefused' { Assert-ProveArrangement @((ProveCase @('x') @{ MEGA_A = '1' } 'deployment refused: MEGA_A is missing' 'all')) $proveRows 46 } 'names every setting omitted'
-CheckThrows 'ProveOmitAllRefusesOnItsFirstRequiredRead' { Assert-ProveArrangement @((ProveCase @('x') @{} 'deployment refused: MEGA_B is missing' 'all')) $proveRows 46 } 'so it refuses on MEGA_A'
-CheckThrows 'ProveCaseBeforeAnyReadHoldingASettingIsRefused' { Assert-ProveArrangement @((ProveCase @() @{ MEGA_A = '1' })) $proveRows 46 } 'refuses before any read but holds settings'
-CheckThrows 'ProveModeWithoutARequiredRowIsRefused' { Assert-ProveArrangement @((ProveCase @('x') @{})) @() 46 } 'has no Required row for Live'
+CheckThrows 'ProveMissingKeyInPositiveCaseIsRefused' { Assert-ProveArrangement @((ProveCase @('x') @{ MEGA_A = '1' })) $proveRows 44 } 'lacks MEGA_B for Live'
+CheckThrows 'ProveOmitAllCaseHoldingAKeyIsRefused' { Assert-ProveArrangement @((ProveCase @('x') @{ MEGA_A = '1' } 'deployment refused: MEGA_A is missing' 'all')) $proveRows 44 } 'names every setting omitted'
+CheckThrows 'ProveOmitAllRefusesOnItsFirstRequiredRead' { Assert-ProveArrangement @((ProveCase @('x') @{} 'deployment refused: MEGA_B is missing' 'all')) $proveRows 44 } 'so it refuses on MEGA_A'
+CheckThrows 'ProveCaseBeforeAnyReadHoldingASettingIsRefused' { Assert-ProveArrangement @((ProveCase @() @{ MEGA_A = '1' })) $proveRows 44 } 'refuses before any read but holds settings'
+CheckThrows 'ProveModeWithoutARequiredRowIsRefused' { Assert-ProveArrangement @((ProveCase @('x') @{})) @() 44 } 'has no Required row for Live'
 $modeSource = ([IO.File]::ReadAllText((Join-Path $repository 'ProductionRealization\TestExecution\Settles_ExecutionObligations\Value.Data___WorkerLaunchTerms.cs'))) + "`n" +
   ([IO.File]::ReadAllText((Join-Path $repository 'ProductionRealization\TestExecution\Runs_RuntimeCommands\Component.Computation___RuntimeArguments.cs')))
 $modeConstants = @('SharedWorkerMode = "--mega-shared-worker"', 'RecoverFlag = "--mega-recover"', 'ReviewFlag = "--mega-review"', 'FinalWaitFlag = "--mega-final-wait"')
@@ -297,15 +299,15 @@ Record 'ProveModeFollowsTheEntryArguments' ($modeSame -and @($modeConstants | Wh
 # operator dimensions that are the program's internal profile now, so there is no profile text left to refuse.
 # What survived it is checked here instead - that a -Prove case cannot hold a setting no Entry row reads, and the
 # publication-root character budget's behavioural enforcement.
-$unreadAnswer = ''; try { Assert-ProveArrangement @((ProveCase @('x') @{ MEGA_A = '1'; MEGA_B = '1'; MEGA_Z = '1' })) $proveRows 46 } catch { $unreadAnswer = $_.Exception.Message }
+$unreadAnswer = ''; try { Assert-ProveArrangement @((ProveCase @('x') @{ MEGA_A = '1'; MEGA_B = '1'; MEGA_Z = '1' })) $proveRows 44 } catch { $unreadAnswer = $_.Exception.Message }
 Record 'ProveCaseHoldingAnUnreadSettingIsRefused' ($unreadAnswer -clike '*holds MEGA_Z, which no Entry row reads*') 'refused' $unreadAnswer
 # The budget is the generator's own named constant now, and this keeps the independent literal expectation plus the
 # real behavioural enforcement by Assert-ProveArrangement.
-$atBudget = 'C:\' + ('p' * 43)
+$atBudget = 'C:\' + ('p' * 41)
 $budgetRows = @($proveRows) + @((ProveRow 'MEGA_PUBLICATION_ROOT' 'Required' 'Optional'))
-function BudgetAnswer([object[]]$Arguments, [string]$Root) { try { Assert-ProveArrangement @((ProveCase $Arguments @{ MEGA_A = '1'; MEGA_B = '1'; MEGA_PUBLICATION_ROOT = $Root })) $budgetRows 46; return '' } catch { return $_.Exception.Message } }
+function BudgetAnswer([object[]]$Arguments, [string]$Root) { try { Assert-ProveArrangement @((ProveCase $Arguments @{ MEGA_A = '1'; MEGA_B = '1'; MEGA_PUBLICATION_ROOT = $Root })) $budgetRows 44; return '' } catch { return $_.Exception.Message } }
 $budgetAnswers = @((BudgetAnswer @('x') $atBudget), (BudgetAnswer @('x') ($atBudget + 'p')), (BudgetAnswer @('--mega-review') ($atBudget + 'p')), (BudgetAnswer @('--mega-shared-worker') ($atBudget + 'p')), (BudgetAnswer @('--mega-recover') ($atBudget + 'p')))
-Record 'ProvePublicationBudgetIsEnforcedForProducingModes' ($publicationBudget -eq 46 -and $atBudget.Length -eq 46 -and $budgetAnswers[0] -ceq '' -and $budgetAnswers[1] -clike '*over the budget of 46*' -and $budgetAnswers[2] -ceq '' -and $budgetAnswers[3] -clike '*over the budget of 46*' -and $budgetAnswers[4] -clike '*over the budget of 46*') 'budget 46 enforced for producing modes only' ($budgetAnswers -join ' | ')
+Record 'ProvePublicationBudgetIsEnforcedForProducingModes' ($publicationBudget -eq 44 -and $atBudget.Length -eq 44 -and $budgetAnswers[0] -ceq '' -and $budgetAnswers[1] -clike '*over the budget of 44*' -and $budgetAnswers[2] -ceq '' -and $budgetAnswers[3] -clike '*over the budget of 44*' -and $budgetAnswers[4] -clike '*over the budget of 44*') 'budget 44 enforced for producing modes only' ($budgetAnswers -join ' | ')
 $proveBlock = @($ast.EndBlock.Statements | Where-Object { $_.Extent.Text.StartsWith('if ($Prove) {') })
 $proveText = if ($proveBlock.Count -eq 1) { $proveBlock[0].Extent.Text } else { '' }
 $proveOrder = @('$cases = @(Get-ProveCases $exe $data $pub $scratch $report)', 'Assert-ProveArrangement $cases @($m.settings.entry) $PublicationRootMaximum', 'catch { $configurationProblem = $_.Exception.Message }', 'configurationComplete = ($null -eq $configurationProblem)', 'configurationProblem = $configurationProblem', 'if ($null -ne $configurationProblem) { Save-JobEvidence $json $record; Fail ', 'foreach ($case in $cases) {', 'RunWithEnvironment(')

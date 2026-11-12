@@ -97,6 +97,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 && string.Equals(publicationRoot, dataRootPath, StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException(RuntimeDeployment.PublicationRootSetting + " must be distinct from "
                     + RuntimeDeployment.DataRootSetting);
+            if (producing) RequireProducingLength(RuntimeDeployment.DataRootSetting, dataRootPath,
+                RuntimeDeployment.MaximumProducingDataRootLength, "local video work");
+            if (producing) RequireProducingLength(RuntimeDeployment.PublicationRootSetting, publicationRoot,
+                RuntimeDeployment.MaximumProducingPublicationRootLength, "staged video publication");
             //◆ Invariant:    Admit standard process TEMP for every mode. The review stage and live browser profiles use
             //◆               it. Read modes leave the optional PublicationRoot read-only.
             string operatorStageRoot = RequirePath(paths, RuntimeDeployment.OperatorStageRootSetting, true, true);
@@ -142,6 +146,20 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 return null;
             }
             return answer.CanonicalPath;
+        }
+
+        //◆ Duty:
+        //◆   Actor:      Startup entry.
+        //◆   Do:         Refuse an admitted canonical root longer than its producing limit, counted without a
+        //◆               trailing separator. Name the setting, the limit and the observed length, never the path.
+        private static void RequireProducingLength(string settingName, string canonicalPath, int maximum,
+            string purpose)
+        {
+            int length = canonicalPath.TrimEnd('\\').Length;
+            if (length > maximum)
+                throw new ArgumentException(settingName + " must be at most "
+                    + maximum.ToString(CultureInfo.InvariantCulture) + " characters after normalization for "
+                    + purpose + " (got " + length.ToString(CultureInfo.InvariantCulture) + ")");
         }
 
         //◆ Invariant:    Derive the worker image from this program's admitted deployment directory. Refuse an

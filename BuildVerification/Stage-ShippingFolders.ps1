@@ -217,11 +217,10 @@ function Get-ProveMode([object[]]$Arguments) {
   if ($first.StartsWith('--mega-', [StringComparison]::Ordinal)) { return $null }
   return 'Live'
 }
-# The publication-root character budget the producing-mode cases must stay inside. It was carried by the
-# retired managed-review-small-v1 resource profile; the profile is gone because the dimensions it supplied are
-# the program's own internal profile now (checked against source above), so the budget survives here as the one
-# thing that profile actually still owned.
-$PublicationRootMaximum = 46
+# The publication-root character budget the producing-mode cases must stay inside: the Entry's own producing limit
+# (RuntimeDeployment.MaximumProducingPublicationRootLength), above which it refuses at startup. The sibling data root
+# is one character longer, far inside its own 118-character limit.
+$PublicationRootMaximum = 44
 # Each case declares its own exit and output. A startup refusal requires its exact single stderr line and empty
 # stdout. A successful case checks its declared report file or stdout. 'all' omits every setting on purpose.
 function Get-ProveCases([string]$Exe, [string]$Data, [string]$Pub, [string]$Scratch, [string]$Report) {
@@ -639,6 +638,8 @@ function Get-MethodRows([string[]]$Statements, [string[]]$Modes, [hashtable]$Nam
   $noOp = @(
     'StorageRoot dataRoot = new StorageRoot\(dataRootPath\)',
     'if \(producing && publicationRoot != null && string\.Equals\(publicationRoot, dataRootPath, StringComparison\.OrdinalIgnoreCase\)\) throw new ArgumentException\(RuntimeDeployment\.PublicationRootSetting \+ " must be distinct from " \+ RuntimeDeployment\.DataRootSetting\)',
+    'if \(producing\) RequireProducingLength\(RuntimeDeployment\.DataRootSetting, dataRootPath, RuntimeDeployment\.MaximumProducingDataRootLength, "local video work"\)',
+    'if \(producing\) RequireProducingLength\(RuntimeDeployment\.PublicationRootSetting, publicationRoot, RuntimeDeployment\.MaximumProducingPublicationRootLength, "staged video publication"\)',
     'string workerExclusionDirectory = dataRootPath \+ "\\\\" \+ RuntimeDeployment\.WorkerExclusionFolderName',
     'string encoderExclusionDirectory = producing \? RequireCommonApplicationData\(paths\) \+ "\\\\" \+ RuntimeDeployment\.EncoderExclusionFolderName : null'
   )

@@ -92,6 +92,33 @@ namespace Mega.Tests.ProductGoals
             return path;
         }
 
+        //◆ Precondition:
+        //◆   Requires:   This case's own root leaves at least one character for a fresh leaf at the requested full
+        //◆               length.
+        //◆   By:         Fail the arrangement instead of shortening the path.
+        internal string DataRootOfLength(int length)
+        {
+            string parent = Path.GetFullPath(_root).TrimEnd('\\');
+            int leaf = length - parent.Length - 1;
+            if (leaf < 1) throw new InvalidOperationException("the case root " + parent + " leaves no room for a " + length + "-character root");
+            return NewDirectory(parent, leaf, "");
+        }
+
+        //◆ Precondition:
+        //◆   Requires:   The volume gives this existing directory an 8.3 alias shorter than its full path.
+        //◆   By:         Fail the arrangement. Without an alias there is no shorter spelling of the same directory.
+        internal static string ShortAliasOf(string path)
+        {
+            var alias = new StringBuilder(260);
+            uint written = GetShortPathName(path, alias, (uint)alias.Capacity);
+            if (written == 0 || written >= alias.Capacity)
+                throw new IOException("no short path for " + path + ": " + Marshal.GetLastWin32Error());
+            string shorter = alias.ToString();
+            if (shorter.Length >= Path.GetFullPath(path).TrimEnd('\\').Length)
+                throw new InvalidOperationException("this volume gives " + path + " no shorter 8.3 alias");
+            return shorter;
+        }
+
         //◆ Duty:
         //◆   Actor:      Shipping command case.
         //◆   Do:         Deny only file creation for the test principal on one new, contained non-reparse leaf.
@@ -301,6 +328,9 @@ namespace Mega.Tests.ProductGoals
         [DllImport("kernel32.dll", EntryPoint = "CreateDirectoryW", CharSet = CharSet.Unicode, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool CreateDirectory(string path, IntPtr securityAttributes);
+
+        [DllImport("kernel32.dll", EntryPoint = "GetShortPathNameW", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern uint GetShortPathName(string longPath, StringBuilder shortPath, uint bufferLength);
     }
 
     internal sealed class CommandRun
