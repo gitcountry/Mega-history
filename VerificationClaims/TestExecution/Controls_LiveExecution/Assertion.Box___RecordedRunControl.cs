@@ -20,7 +20,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         [Fact]
         public void Activate_RejectsConflictingOrForeignRequestsBeforeAnyEffect()
         {
-            using (var world = new LiveExecutionArrangement("activate", "invocation-1"))
+            LiveExecutionArrangement.Run(new LiveExecutionArrangement("activate", "invocation-1"), world =>
             {
                 ProcessRef runnerA = world.Runner(4100);
                 //◇ JustifyNonobviousChoice:
@@ -37,8 +37,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
 
                 //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Snapshot mutating calls after successful activation.
-                //◇   Because:    Activation legitimately starts capture and the autonomous pace can read browser
-                //◇               ledgers without producing effects.
+                //◇   Because:    Activation legitimately starts capture without producing session or browser effects.
                 Assert.Equal(0, world.Sessions.MutatingCalls);
                 Assert.Equal(0, world.Sessions.EstablishDispatchCount);
                 Assert.Equal(0, world.Effects.PerformCalls);
@@ -62,12 +61,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                 Assert.Equal(0, world.Sessions.EstablishDispatchCount);
                 Assert.Equal(effectsAfterActivate, world.Effects.PerformCalls);
                 Assert.Equal(captureAfterActivate, world.Capture.Calls);
-            }
+            });
 
             //◇ JustifyNonobviousChoice:
             //◇   Choice:     Use a never-activated box for the foreign twin.
             //◇   Because:    An already activated box would conflict before the real Record sees its foreign header.
-            using (var foreignWorld = new LiveExecutionArrangement("activate-foreign", "invocation-2"))
+            LiveExecutionArrangement.Run(new LiveExecutionArrangement("activate-foreign", "invocation-2"),
+                foreignWorld =>
             {
                 foreignWorld.SeedForeignActivation();
                 RunActivationRequest foreignInvocation = foreignWorld.ActivationRequest(foreignWorld.Runner(4100),
@@ -80,7 +80,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                 Assert.Equal(0, foreignWorld.Sessions.MutatingCalls);
                 Assert.Equal(0, foreignWorld.Effects.PerformCalls);
                 Assert.Equal(0, foreignWorld.Capture.Calls);
-            }
+            });
         }
 
         //◆ BoundInference:
@@ -90,7 +90,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         [Fact]
         public void Execute_ProtectsBeforeDispatchAndNeverRepeatsUncertainEffects()
         {
-            using (var world = new LiveExecutionArrangement("execute", "invocation-1"))
+            LiveExecutionArrangement.Run(new LiveExecutionArrangement("execute", "invocation-1"), world =>
             {
                 RunActivationAnswer activated = world.RunControl.Activate(
                     world.ActivationRequest(world.Runner(4100), System.TimeSpan.FromMinutes(20), 3),
@@ -133,7 +133,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                 Assert.Null(uncertain[0].Command.Result);
                 Assert.NotNull(uncertain[0].Command.Issuance);
                 Assert.False(string.IsNullOrEmpty(uncertain[0].Command.Issuance.AttemptId));
-            }
+            });
         }
 
         //◆ BoundInference:
@@ -147,7 +147,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
             //◆   Warrants:   Real record append, read and close with one clock domain.
             //◆   LeavesOpen: Autonomous timer delivery or native elapsed progress.
             var clock = new UndeliveredTimerClock();
-            using (var world = new LiveExecutionArrangement("end", "invocation-1", clock))
+            LiveExecutionArrangement.Run(new LiveExecutionArrangement("end", "invocation-1", clock), world =>
             {
                 RunActivationAnswer activated = world.RunControl.Activate(
                     world.ActivationRequest(world.Runner(4100), System.TimeSpan.FromMinutes(20), 3),
@@ -223,17 +223,18 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                     new AwaitReleaseRequest(world.Binding, retry.Terminal.Identity, world.Cut()),
                     CancellationToken.None);
                 Assert.Equal(ReleaseStatus.Released, released.Status);
-            }
+            });
         }
 
         //◆ BoundInference:
         //◆   From:       Scripted retirement Owed then Retired, with kick held Busy.
         //◆   Warrants:   The live box waits for foreground retirement and can release with the kick unadmitted.
-        //◆   LeavesOpen: Native process custody, actual queued video or the next runner test.
+        //◆   LeavesOpen: Autonomous timer delivery, native process custody, actual queued video or the next
+        //◆               runner test.
         [Fact]
         public void AwaitRelease_WaitsForNativeCustodyButNotQueuedMedia()
         {
-            using (var world = new LiveExecutionArrangement("await-release", "invocation-1"))
+            LiveExecutionArrangement.Run(new LiveExecutionArrangement("await-release", "invocation-1"), world =>
             {
                 world.Kick.Standing = KickStatus.Busy;
                 world.Processes.OweRetirementUntilReleased();
@@ -272,7 +273,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                 Assert.Equal(KickStatus.Busy, world.Kick.Standing);
                 Assert.True(world.Kick.Calls > 0);
                 Assert.Equal(1, world.Commands.BoundHandoffCount);
-            }
+            });
         }
 
         //◆ BoundInference:
@@ -282,7 +283,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         public void Release_ProgressesAutonomouslyWithoutAnotherPublicCall()
         {
             //◆ Precondition: Use the system clock so the autonomous timer delivers its own wake.
-            using (var world = new LiveExecutionArrangement("release", "invocation-1"))
+            LiveExecutionArrangement.Run(new LiveExecutionArrangement("release", "invocation-1",
+                System.TimeProvider.System), world =>
             {
                 //◆ Invariant:    Retain failure records without skipping owner cleanup.
                 world.RetainRecordsForDiagnosis = true;
@@ -336,7 +338,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                 }
                 Assert.True(world.Sessions.RetireBrowserCalls >= 2);
                 world.RetainRecordsForDiagnosis = false;
-            }
+            });
         }
 
         //◆ BoundInference:
@@ -345,7 +347,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         [Fact]
         public void ObserveBoundary_PreservesExactBirthSessionOwnCloseAndUnknownLoss()
         {
-            using (var world = new LiveExecutionArrangement("observe-boundary", "invocation-1"))
+            LiveExecutionArrangement.Run(new LiveExecutionArrangement("observe-boundary", "invocation-1"), world =>
             {
                 RunActivationAnswer activated = world.RunControl.Activate(
                     world.ActivationRequest(world.Runner(4100), System.TimeSpan.FromMinutes(20), 3),
@@ -408,7 +410,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                 Assert.Contains(4203, pids);
                 Assert.Contains(4204, pids);
                 for (int at = 0; at < observed.Count; at++) Assert.Null(observed[at].Command);
-            }
+            });
         }
 
         //◆ BoundInference:
@@ -424,7 +426,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
             //◇   Because:    The real callback must reach the stop port while Record remains the genuine downstream
             //◇               append/read/close owner.
             var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
-            using (var world = new LiveExecutionArrangement("answer-timeout", "invocation-1", clock))
+            LiveExecutionArrangement.Run(new LiveExecutionArrangement("answer-timeout", "invocation-1", clock), world =>
             {
                 RunActivationAnswer activated = world.RunControl.Activate(
                     world.ActivationRequest(world.Runner(4100), System.TimeSpan.FromMinutes(20), 3),
@@ -473,7 +475,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                     new AwaitReleaseRequest(world.Binding, null, world.Cut()), CancellationToken.None);
 
                 Assert.Single(world.ScriptStop.Requests);
-            }
+            });
         }
 
     }

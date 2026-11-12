@@ -3,12 +3,14 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecution.Controls_LiveExecution;
 using Mega.TestExecution.Controls_OwnedProcesses;
+using Mega.Tests.TestFacilities.Controls_TestTime;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution
 {
@@ -21,9 +23,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
 
         //◆ Precondition: Use the canonical invocation binding and one clock for the case's Record, LiveExecutionBox,
         //◆               host observation and operation cuts. Inject timer delivery only when a case requires it.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Default to a clock whose timers never fire.
+        //◇   Because:    An owed call asks for autonomous progress, which may take the pass. A case then owns every
+        //◇               pass, so a single call's answer and the teardown stay exact.
         internal LiveExecutionArrangement(string caseName, string invocationId, TimeProvider clock = null)
         {
-            Clock = clock ?? TimeProvider.System;
+            Clock = clock ?? new UndeliveredTimerClock();
             _base = Path.Combine(Path.GetTempPath(), "mi31-live-box", caseName + "-" + Token());
             string rootPath = Path.Combine(_base, "origin");
             Directory.CreateDirectory(rootPath);
@@ -204,6 +210,24 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
             ReaderCloseAnswer closed = reader.Close(cut, CancellationToken.None);
             if (closed.Status == ReaderCloseStatus.Retired) _readers.Remove(reader);
             return closed;
+        }
+
+        //◆ Duty:
+        //◆   Actor:      Arrangement.
+        //◆   Do:         Run one case body, then dispose its arrangement. A cleanup failure joins the body's failure
+        //◆               and never replaces it.
+        internal static void Run(LiveExecutionArrangement world, Action<LiveExecutionArrangement> body)
+        {
+            Exception primary = null;
+            try { body(world); }
+            catch (Exception failure) { primary = failure; }
+            try { world.Dispose(); }
+            catch (Exception cleanup)
+            {
+                if (primary == null) throw;
+                throw new AggregateException(primary, cleanup);
+            }
+            if (primary != null) ExceptionDispatchInfo.Capture(primary).Throw();
         }
 
         //◆ Duty:
