@@ -2094,7 +2094,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 acting.Record.HoldNextWindow(entered, release);
                 CaptureAnswer loss = null;
                 Thread claim = acting.Start(() => loss = control.RecordExecutionBoundary(
-                    OriginalLoss(acting, "life-loss-1", 9000L), acting.Cut(), CancellationToken.None));
+                    Cause(acting, "life-loss-1", LifecycleFactKind.BoundaryObservation, BoundaryKind.Runner,
+                        BoundaryObservationKind.Disconnected, OwnClosureScope.None, 9000L), acting.Cut(),
+                    CancellationToken.None));
                 Assert.True(entered.Wait(GateBound));
                 WindowFact boundary = Assert.Single(acting.Record.Windows);
                 Assert.Null(boundary.Command);
@@ -2116,11 +2118,15 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Same(boundary, Assert.Single(acting.Record.Windows));
 
                 //◆ BoundInference:
-                //◆   From:       A command boundary start admitted after that owed answer.
-                //◆   Warrants:   The refusal closed no fresh admission, and this start needs no Evidence submission.
+                //◆   From:       A command start reaches the joined pool's own refusal.
+                //◆   Warrants:   Capture still admits the call. The retired pool creates no new protection.
                 acting.Rules.AnswerOnStart(acting.Protection(1000L, 100000L));
-                Assert.Equal(CaptureStanding.Protected, Boundary(control, acting, acting.Command("adm-1", 1L),
-                    BoundaryPhase.Start, null, false, 9600L).Standing);
+                acting.Pool.RefuseProtect();
+                CaptureAnswer afterOwed = Boundary(control, acting, acting.Command("adm-1", 1L),
+                    BoundaryPhase.Start, null, false, 9600L);
+                Assert.Equal(CaptureStanding.Degraded, afterOwed.Standing);
+                Assert.Equal("the frame pool refused this command's protected extent", afterOwed.Reason);
+                Assert.Equal(1, acting.Journal.Count("pool.protect"));
                 Assert.Same(boundary, Assert.Single(acting.Record.Windows));
 
                 //◆ BoundInference:
@@ -2162,10 +2168,14 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Empty(expiring.Record.Windows);
 
                 //◆ BoundInference:
-                //◆   From:       A command boundary start admitted after that expired answer.
-                //◆   Warrants:   The expired recheck closed no fresh admission, with no Evidence submission involved.
-                Assert.Equal(CaptureStanding.Protected, Boundary(control, expiring, expiring.Command("adm-1", 1L),
-                    BoundaryPhase.Start, null, false, 8100L).Standing);
+                //◆   From:       A command start reaches the joined pool's own refusal after the expired answer.
+                //◆   Warrants:   Capture still admits the call. The retired pool creates no new protection.
+                expiring.Pool.RefuseProtect();
+                CaptureAnswer afterExpiry = Boundary(control, expiring, expiring.Command("adm-1", 1L),
+                    BoundaryPhase.Start, null, false, 8100L);
+                Assert.Equal(CaptureStanding.Degraded, afterExpiry.Standing);
+                Assert.Equal("the frame pool refused this command's protected extent", afterExpiry.Reason);
+                Assert.Equal(1, expiring.Journal.Count("pool.protect"));
                 Assert.Empty(expiring.Record.Windows);
             });
         }
