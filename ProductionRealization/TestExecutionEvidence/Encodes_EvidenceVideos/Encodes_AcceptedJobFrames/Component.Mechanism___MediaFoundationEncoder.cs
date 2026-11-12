@@ -296,6 +296,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             try
             {
                 if (Absent(full)) return CleanupOutcome.AlreadyAbsent;
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Re-check admission here, not only before the attributes probe above.
+                //◇   Because:    The probe and the delete are separate submissions; a probe admitted before the cut
+                //◇               ended must not itself authorize a delete submitted after it ended.
+                if (!Admitted(cut, cancellation)) return CleanupOutcome.Remaining;
                 File.Delete(full);
                 return Absent(full) ? CleanupOutcome.Removed : CleanupOutcome.RemovalUnconfirmed;
             }
