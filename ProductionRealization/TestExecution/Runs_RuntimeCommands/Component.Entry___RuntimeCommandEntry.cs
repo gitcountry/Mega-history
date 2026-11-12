@@ -593,7 +593,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     RequestedExecution requested = invocation.WaitSelection[at];
                     ExecutionBinding resolved;
                     bool found = TryResolveBinding(root, deployment, requested.ExecutionId, requested.ActivationId,
-                        OutputCut(deployment, time), out resolved, out _);
+                        new MonotonicCut(time.GetTimestamp(), deployment.ReadBudget), out resolved, out _);
                     selectionArray[at] = found ? resolved
                         : new ExecutionBinding(deployment.DataRoot, requested.ExecutionId, requested.ActivationId);
                 }
