@@ -1,6 +1,4 @@
 //◆ Scope: Observe pending-request settlement when the cached browser SDK owner disposes its driver.
-//◆ Best-known arts: provider contract testing; differential route controls.
-//◇ Minimal sufficiency: the real public request and the real losses, with no Mega production on the path.
 using Xunit;
 using Xunit.Abstractions;
 

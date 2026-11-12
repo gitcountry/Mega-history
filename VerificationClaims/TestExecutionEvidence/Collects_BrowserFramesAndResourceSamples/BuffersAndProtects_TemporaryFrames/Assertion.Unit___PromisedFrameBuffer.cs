@@ -1,6 +1,4 @@
 //◆ Scope: Frame admission, protection, unique charge, bounded rolling retention on disk and native retirement.
-//◆ Best-known arts: explicit resource ownership; boundary-value testing; real resource obstruction.
-//◇ Minimal sufficiency: One retained frame replaces pin registries, duplicate files and guessed memory gates.
 using System;
 using System.Collections.Immutable;
 using System.IO;

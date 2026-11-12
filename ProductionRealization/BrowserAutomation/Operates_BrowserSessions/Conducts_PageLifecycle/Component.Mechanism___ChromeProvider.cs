@@ -1,6 +1,4 @@
 //◆ Scope: Adapt owned Chrome pages to Playwright CDP operations over the SDK connection.
-//◆ Best-known arts: adapter pattern; explicit native resource custody.
-//◇ Minimal sufficiency: one provider adapter; SDK objects remain private.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

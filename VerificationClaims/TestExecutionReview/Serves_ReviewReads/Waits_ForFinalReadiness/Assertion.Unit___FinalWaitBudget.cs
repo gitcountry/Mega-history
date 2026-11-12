@@ -1,6 +1,4 @@
 //◆ Scope: Check original-cut rounds, classification and precedence with controlled review and pause ports.
-//◆ Best-known arts: controlled logical time; deterministic callback delivery.
-//◇ Minimal sufficiency: One owned poll pause needs no scheduler or whole-machine quiet test.
 using System;
 using System.Collections.Immutable;
 using System.Threading;

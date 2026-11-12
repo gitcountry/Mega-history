@@ -1,4 +1,4 @@
-//◆ Scope: Carry a provider frame or degradation event and the decoded sample selected from it.
+//◆ Scope: Carries frame and degradation events, decoded samples, and subscription standing.
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 

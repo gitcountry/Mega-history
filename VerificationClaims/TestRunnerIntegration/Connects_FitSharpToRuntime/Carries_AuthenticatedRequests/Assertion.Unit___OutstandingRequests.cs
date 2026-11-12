@@ -1,6 +1,4 @@
 //◆ Scope: Checks one open request, its dispatched operation, first-answer ownership, two queued sends and closure.
-//◆ Best-known arts: state-transition tests; bounded-queue invariants.
-//◇ Minimal sufficiency: one connection's state; no server or transport simulation.
 using System;
 using System.Collections.Immutable;
 using System.Linq;

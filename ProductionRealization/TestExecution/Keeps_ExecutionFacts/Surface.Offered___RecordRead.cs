@@ -1,6 +1,4 @@
-//◆ Scope: Read fixed authenticated fact prefixes through bounded forward-only readers.
-//◆ Best-known arts: sequential streaming; immutable prefix identity; bounded pages.
-//◇ Minimal sufficiency: no reader mutation, public census, projection registry or per-key genesis scan.
+//◆ Scope: Offers activation discovery, authenticated source and release reads, and bounded forward-only cursors.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
@@ -29,6 +27,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         //◆   From:       FinalizedCommands.
         //◆   Warrants:   It ends immediately after Finalized. Current Commands can extend farther for operational
         //◆               facts.
+        //◆ BoundInference:
+        //◆   From:       A returned authenticated prefix.
+        //◆   Warrants:   The exact visible extent for that stream.
+        //◆   LeavesOpen: Whether its writer observed the original durable acknowledgement.
         SourceRead ReadSources(StorageRoot readRoot,
             ExecutionBinding binding,
             MonotonicCut cut,

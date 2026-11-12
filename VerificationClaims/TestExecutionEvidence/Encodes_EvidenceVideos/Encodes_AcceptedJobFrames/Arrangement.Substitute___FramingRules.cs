@@ -1,6 +1,4 @@
 //◆ Scope: Stands in for the received framing rule and records exactly what the encoder submitted to it.
-//◆ Best-known arts: received-Contract substitute; recorded calls; scripted answer.
-//◇ Minimal sufficiency: one scripted answer and a call log; the rule's own correctness is proved in its own home.
 using System.Collections.Generic;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 

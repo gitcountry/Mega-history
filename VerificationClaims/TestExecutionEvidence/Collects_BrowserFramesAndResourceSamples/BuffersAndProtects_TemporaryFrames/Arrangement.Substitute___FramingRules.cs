@@ -1,6 +1,4 @@
 //◆ Scope: Scripts one JPEG framing answer and records the bounds and bytes the pool handed the rules port.
-//◆ Best-known arts: one-collaborator protocol substitute; recorded interaction.
-//◇ Minimal sufficiency: one scripted refusal and the received-call record; no decoder, corpus or digest.
 using System;
 using System.Collections.Generic;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;

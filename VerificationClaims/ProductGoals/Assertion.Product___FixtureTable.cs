@@ -1,6 +1,4 @@
 //◆ Scope: Checks native table authoring: refused lifecycles, verbatim cells, stop summary and the next table.
-//◆ Best-known arts: public-entry acceptance through the unmodified provider; independent authored inputs.
-//◇ Minimal sufficiency: The existing stock-runner case and review command answer this; no FitNesse stand-in.
 using System;
 using System.Collections.Generic;
 using System.Globalization;

@@ -1,6 +1,4 @@
-//◆ Scope: Checks lifecycle activation, commits, deadline and foreground release through scripted ports.
-//◆ Best-known arts: controlled logical time; explicit resource lifetime.
-//◇ Minimal sufficiency: One lifecycle and owned ending activity need no background media supervisor.
+//◆ Scope: Checks activation, commits, deadlines, loss attribution and release over scripted collaborators.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -21,7 +19,7 @@ using Mega.TestExecution.Controls_OwnedProcesses;
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
     //◆ Scope:
-    //◆   Covers:     Real lifecycle activation, commit, timing and release over scripted collaborators.
+    //◆   Covers:     Real lifecycle activation, commit, loss attribution, timing and release over scripted ports.
     //◆   Excludes:   Physical browser, capture, process and file joins, Record durability and real policy decisions.
     public sealed class RecordedExecutionLifecycleTest
     {

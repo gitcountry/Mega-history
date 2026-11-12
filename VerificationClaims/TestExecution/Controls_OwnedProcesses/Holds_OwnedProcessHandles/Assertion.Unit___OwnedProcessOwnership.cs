@@ -1,6 +1,4 @@
 //◆ Scope: Checks reservations, retained processes, exclusive native use and elapsed-first ownership answers.
-//◆ Best-known arts: state-transition tests over the own-unit process port.
-//◇ Minimal sufficiency: scripted host facts; no OS-handle claim.
 using System;
 using System.Linq;
 using System.Threading;

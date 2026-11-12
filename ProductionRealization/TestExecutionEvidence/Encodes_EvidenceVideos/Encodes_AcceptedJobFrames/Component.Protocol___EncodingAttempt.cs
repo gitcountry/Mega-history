@@ -1,6 +1,4 @@
 //◆ Scope: Drive one actual native encode attempt through admission, verification and physical retirement.
-//◆ Best-known arts: explicit state machine; owned native lifetime; finite resource admission.
-//◇ Minimal sufficiency: native observations return to Worker; no record writer, catalog or memory-estimate platform.
 using System;
 using System.Collections.Immutable;
 using System.Threading;

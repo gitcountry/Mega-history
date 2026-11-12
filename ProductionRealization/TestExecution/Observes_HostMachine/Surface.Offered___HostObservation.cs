@@ -1,6 +1,4 @@
 //◆ Scope: Exposes exact host observations with unavailable values kept explicit.
-//◆ Best-known arts: explicit uncertainty; observation-policy separation.
-//◇ Minimal sufficiency: read-only facts; no automation or guessed failure policy.
 using System.Threading;
 
 namespace Mega.TestExecution.Observes_HostMachine

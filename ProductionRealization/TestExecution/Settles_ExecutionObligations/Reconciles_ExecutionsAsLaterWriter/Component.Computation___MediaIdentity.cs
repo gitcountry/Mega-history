@@ -1,6 +1,4 @@
 //◆ Scope: Derive recovery's stable names: one worker process, one media attempt, artifacts and inputs.
-//◆ Best-known arts: deterministic domain-separated identity; functional core; content-addressed convergence.
-//◇ Minimal sufficiency: bounded pure derivations over values the caller already holds; no catalog or registry.
 using System.Collections.Immutable;
 using System.Globalization;
 using Mega.SharedPrimitives.Binds_ContentBytes;

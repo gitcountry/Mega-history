@@ -1,10 +1,10 @@
-//◆ Scope: Supplies literal duration tables observed from this host's actual Media Foundation sink.
+//◆ Scope: Supplies encoder duration inputs and recorded Media Foundation sink outputs.
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
     //◇ CiteReliedOnFact:
     //◇   Source:     sink-observation/probe-dev16.txt, the recorded software H.264/MPEG-4 sink probe.
-    //◇   Fact:       Literal host observations from 100 ns inputs. Tiny distinguishes rounding. Quarter and Jitter
-    //◇               expose drift.
+    //◇   Fact:       Tiny, Quarter and generated Jitter are 100 ns inputs to recorded sink observations.
+    //◇               Tiny distinguishes rounding. Quarter and Jitter expose drift.
     internal static class SinkObservationsTestData
     {
         internal static readonly long[] Tiny = { 2500000, 3750, 3750, 3750, 2500000, 6250, 6250, 6250, 2500000 };

@@ -1,6 +1,4 @@
 //◆ Scope: Judge one execution identity and derive its single storage folder and the two fixed stream file names.
-//◆ Best-known arts: strict identity validation at the boundary; explicit filesystem case aliasing.
-//◇ Minimal sufficiency: two fixed names under one derived folder replace a location catalogue or discovery index.
 namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 {
     internal static class RecordNames

@@ -1,6 +1,4 @@
 //◆ Scope: Continues the execution's live evidence drain and foreground ending.
-//◆ Best-known arts: owner-driven completion; explicit lifetime; stop independent from native waits.
-//◇ Minimal sufficiency: one owned activity replaces a persistent service, queue or periodic probe framework.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 

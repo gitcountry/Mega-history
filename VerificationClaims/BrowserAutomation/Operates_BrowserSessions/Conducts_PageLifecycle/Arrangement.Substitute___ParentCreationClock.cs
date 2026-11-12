@@ -1,6 +1,4 @@
 //◆ Scope: Lapse or withdraw at the first timestamp after the profile parent exists.
-//◆ Best-known arts: deterministic rendezvous; boundary fault injection.
-//◇ Minimal sufficiency: A semantic filesystem point avoids an ordinal clock script.
 using System;
 using System.IO;
 using System.Threading;

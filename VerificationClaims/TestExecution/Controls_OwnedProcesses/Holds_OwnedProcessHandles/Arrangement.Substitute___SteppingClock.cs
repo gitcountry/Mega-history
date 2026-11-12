@@ -1,6 +1,4 @@
 //◆ Scope: Counts readings and advances one day at a chosen reading, without a timer.
-//◆ Best-known arts: deterministic clock injection.
-//◇ Minimal sufficiency: one scripted timestamp transition; no scheduler.
 using System;
 using System.Threading;
 

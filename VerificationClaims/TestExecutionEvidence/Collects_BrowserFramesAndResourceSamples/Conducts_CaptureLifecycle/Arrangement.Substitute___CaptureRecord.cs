@@ -1,6 +1,4 @@
 //◆ Scope: Scripts append answers, storage faults and the Evidence-end witness, keeping each submitted value and cut.
-//◆ Best-known arts: one-collaborator protocol substitute; recorded interaction; deterministic fault injection.
-//◇ Minimal sufficiency: scripted statuses, controlled append holds and known failures; no append course or file.
 using System.Collections.Generic;
 using System.IO;
 using System.Threading;

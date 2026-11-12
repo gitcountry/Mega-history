@@ -1,6 +1,4 @@
-//◆ Scope: Scripts the host-observation port this unit samples through, recording the exact request it received.
-//◆ Best-known arts: scripted collaborator protocol; recorded actual arguments; refusing unscripted members.
-//◇ Minimal sufficiency: only SampleMachine, the one member this unit reaches; no host counter claim at all.
+//◆ Scope: Scripts host samples and records the root, prior sample and owned-process presence and count.
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -8,8 +6,6 @@ using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    //◆ Scope:        Record the actual storage root, previous sample and cut so a case can check the scratch volume and
-    //◆               prior reading.
     internal sealed class HostObservationPort : IHostObservation
     {
         private readonly List<MachineSampleResult> _samples = new List<MachineSampleResult>();

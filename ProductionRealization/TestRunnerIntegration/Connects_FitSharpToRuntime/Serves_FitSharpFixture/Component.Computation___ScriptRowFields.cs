@@ -1,6 +1,4 @@
 //◆ Scope: Shared row-shape and line-construction primitives both fixture vocabularies genuinely need.
-//◆ Best-known arts: pure functional core; one shared primitive instead of a cross-vocabulary call.
-//◇ Minimal sufficiency: names no command spelling and knows neither vocabulary, so it adds no second parser.
 using System;
 using System.Collections.Immutable;
 using Mega.TestExecution.Controls_LiveExecution;

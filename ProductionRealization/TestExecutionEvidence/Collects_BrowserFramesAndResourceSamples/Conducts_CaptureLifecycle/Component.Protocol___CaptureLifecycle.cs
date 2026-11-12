@@ -1,6 +1,4 @@
-//◆ Scope: Orders source start, stop and join and appends exact windows, stills and capture closure.
-//◆ Best-known arts: imperative shell; interface segregation; durable promise before reclamation.
-//◇ Minimal sufficiency: necessary submissions only; no producer registry, batch or generic queue.
+//◆ Scope: Coordinates capture source lifetime and records windows, stills, samples, gaps and capture closure.
 using System;
 using System.Collections.Immutable;
 using System.Threading;

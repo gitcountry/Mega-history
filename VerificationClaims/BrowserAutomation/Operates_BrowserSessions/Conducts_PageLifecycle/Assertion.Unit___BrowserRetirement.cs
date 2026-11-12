@@ -1,6 +1,4 @@
 //◆ Scope: Check retirement over PageLifecycle and its real outstanding-operation owner.
-//◆ Best-known arts: deterministic concurrency testing; causal regression controls.
-//◇ Minimal sufficiency: Scripted ports avoid filesystem and browser runs for Unit decisions.
 using System;
 using System.Collections.Immutable;
 using System.Runtime.ExceptionServices;

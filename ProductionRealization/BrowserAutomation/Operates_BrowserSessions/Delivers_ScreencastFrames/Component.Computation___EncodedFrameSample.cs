@@ -1,6 +1,4 @@
 //◆ Scope: Bound encoded screencast samples before decoding the selected one.
-//◆ Best-known arts: the framework base64 decoder; length arithmetic before allocation.
-//◇ Minimal sufficiency: one pure sample owner; no codec of our own, no image library, no decode port.
 using System;
 using System.Collections.Immutable;
 

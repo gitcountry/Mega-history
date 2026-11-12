@@ -1,6 +1,4 @@
 //◆ Scope: Calibrates the test clock and its deliberately undelivered callbacks.
-//◆ Best-known arts: positive and negative calibration; controlled time.
-//◇ Minimal sufficiency: The firing control distinguishes silence from a timer that was never armed.
 using System;
 using System.Threading;
 using Microsoft.Extensions.Time.Testing;

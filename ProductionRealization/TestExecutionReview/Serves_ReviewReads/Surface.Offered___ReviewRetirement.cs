@@ -1,6 +1,4 @@
 //◆ Scope: Close review admission and observe actual reader and payload activity retirement.
-//◆ Best-known arts: owned resources; explicit shutdown.
-//◇ Minimal sufficiency: one retirement covers the existing read owners, not a background monitor.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Keeps_ExecutionFacts;

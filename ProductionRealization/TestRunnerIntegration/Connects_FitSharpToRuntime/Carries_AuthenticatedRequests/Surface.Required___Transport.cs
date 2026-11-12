@@ -1,6 +1,4 @@
 //◆ Scope: Authenticates exact peers and carries bounded byte frames.
-//◆ Best-known arts: authenticated IPC; owned transport lifetime.
-//◇ Minimal sufficiency: one transport connection; no broker or routing service.
 using System;
 using System.Collections.Immutable;
 using System.Threading;

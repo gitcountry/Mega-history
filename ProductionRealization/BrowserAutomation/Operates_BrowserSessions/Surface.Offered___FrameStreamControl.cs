@@ -1,6 +1,4 @@
 //◆ Scope: Deliver bounded browser frames to the capture sink supplied by its owner.
-//◆ Best-known arts: bounded producer/consumer flow; ownership transfer.
-//◇ Minimal sufficiency: one stream discloses loss without a frame-message bus.
 using System.Threading;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions

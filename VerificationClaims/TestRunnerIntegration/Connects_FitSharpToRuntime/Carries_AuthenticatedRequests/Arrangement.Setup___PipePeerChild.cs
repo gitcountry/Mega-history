@@ -1,6 +1,4 @@
 //◆ Scope: Owns an independent compiled raw-pipe peer with hand-written frames in the test Job.
-//◆ Best-known arts: native protocol calibration; process containment.
-//◇ Minimal sufficiency: control-file handshake and bounded waits; no production wire-codec oracle.
 using System;
 using System.Diagnostics;
 using System.IO;

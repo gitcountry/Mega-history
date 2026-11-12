@@ -1,6 +1,4 @@
 //◆ Scope: Checks public policy resolution, distinct outcomes, exact digests and frozen redeployment answers.
-//◆ Best-known arts: public-contract integration tests; real deployed-file snapshots.
-//◇ Minimal sufficiency: real reader/grammar; no private settings-unit access.
 using System;
 using System.Collections.Generic;
 using System.IO;

@@ -1,6 +1,4 @@
 //◆ Scope: Own native file access and completion for the two record streams.
-//◆ Best-known arts: dependency inversion; bounded native custody; flush before durable acknowledgement.
-//◇ Minimal sufficiency: file read, append, re-flush and repair primitives replace a general storage engine.
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

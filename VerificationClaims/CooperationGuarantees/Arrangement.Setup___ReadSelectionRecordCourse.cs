@@ -1,6 +1,4 @@
 //◆ Scope: Owns isolated Record courses, public Review retirements and fixture data.
-//◆ Best-known arts: public-root composition; owner-driven confirmed cleanup; per-case resource isolation.
-//◇ Minimal sufficiency: one owned directory plus public box factories; no substitute record and no shared fixture.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -119,7 +117,7 @@ namespace Mega.Tests.CooperationGuarantees
             return new ReadReviewRequest(Binding, Unconstrained(), 64, 8 * 1024 * 1024, null, Cut());
         }
 
-        //◆ Scope:        Authors an established resource measurement and appends it through real Record.
+        //◆ Scope:        Builds the test's established resource sample at its controlled observation time.
         internal ResourceSample Sample(int ordinal)
         {
             return new ResourceSample("tick-" + ordinal.ToString("D5", CultureInfo.InvariantCulture),

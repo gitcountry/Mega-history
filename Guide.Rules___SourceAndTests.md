@@ -124,17 +124,15 @@ One rule covers every authored C# source: production, tests, TestFacilities and 
   - `◇ JustifyNonobviousChoice` — Choice, Because. Name the choice and the benefit or trap that makes it worth explaining.
   - `◇ CiteReliedOnFact` — Source, Fact. Cite the scoped observation, measured result or constraint this decision depends on.
   - Use `//◆ Role:` and ordered field rows for multiple fields. Put three spaces after the symbol on field rows. With one field, put its value on the role line. Values and wraps start at column 19 from the first slash. Use one block per claim.
-- **Header applicability.** Every authored Component (all six kinds), Wiring.Composition, Surface.Offered/Required, Assertion (all seven scopes), Arrangement.Setup/Substitute and C# tooling source in ArchitectureChecks starts with exactly these three comment lines before its first code or directive:
+- **File Scope.** Every authored Component, Wiring.Composition, Surface.Offered/Required, Value.Data, Assertion, Arrangement and C# tooling source in `ArchitectureChecks/` starts with one Scope line before its first code or directive.
 
   ```csharp
   //◆ Scope: <one-line purpose>
-  //◆ Best-known arts: <an established approach that actually applies>
-  //◇ Minimal sufficiency: <the simpler alternative or unnecessary generalization omitted>
   ```
 
-  Use one space after each header label. Blank lines do not permit an extra leading comment. Passive Value.Data and Arrangement.TestData use one purpose line; behavior belongs in the proper role rather than in an exempt data file. Generated/vendor sources, inert specimens, configuration and documentation do not receive engineering headers; descriptive comments in inert C# specimens retain the existing symbol grammar. Authored non-C# tooling follows equivalent concise meaning in its own syntax through review, without another parser.
+  Use one space after `Scope:`. The next nonblank line starts code or a directive. Generated and vendor sources, inert specimens, configuration and documentation are outside this header rule. Descriptive comments in inert C# specimens follow the same symbol grammar. Authored non-C# tooling uses equivalent concise scope in its own syntax through review.
 
-  Each applicable file states its actual local engineering basis and minimality reason. A bare group reference or boilerplate conformity claim is insufficient. Keep only the cross-file reasons that headers cannot state in the [proof and review procedure](Guide.Procedure___ChangeProofAndReview.md#owner-specific-review-considerations). Leave out repeated tutorials. Never repeat the path, kind, type list or dependency inventory. A test header names its actual proof scope; an owed skeleton states intended design, never completed conformity. Existing member-level guarantees still have one canonical home and are not deleted merely because a header names a pattern.
+  State the file's actual responsibility. A test header names the behavior exercised and any material proof limit. A substitute names what it scripts. An empty test file identifies itself as a placeholder. An owed skeleton says it is owed and names the intended work. Keep an irreducible local design reason with the declaration it governs. Evaluate established engineering practices and minimal sufficiency in [review](Guide.Procedure___ChangeProofAndReview.md#owner-specific-review-considerations).
 - **Admission.** Every comment earns its place only if it is:
   - necessary: names, types, code and assertions do not already say it;
   - nonredundant: the fact has one home;
@@ -174,7 +172,7 @@ One rule covers every authored C# source: production, tests, TestFacilities and 
   - A comment is never rewritten to excuse code.
   - A comment that a build script reads is an interface. Changing it is an interface migration bound to its consumer: the old and new block, the consumer, and equal extracted settings. It is not ordinary review.
 
-MEGA017 checks the existing envelope in every authored C# source, the guard's own sources and TestData specimens included: the two marks, whole-line form, the 120-column width and, where a file's role requires a header, its line count with its Best-known arts and Minimal sufficiency fields. It does not check role names, field rows, the header's `Scope:` label or alignment; review verifies them. Review and discriminating tests establish meaning.
+MEGA017 checks the two marks, whole-line form and 120-column width, including in the guard's own sources and inert TestData specimens. Where a file requires Scope it checks the first-line label, its unpadded value and the absence of additional header lines. Review verifies member comment roles, fields and alignment, and checks Scope against code and discriminating tests.
 
 ## Shared runtime and native profile
 
@@ -215,7 +213,7 @@ All of these are NotConfigurable: NoWarn, pragma and severity configuration do n
 | MEGA008 | test markers agree with their arrangement |
 | MEGA009 | unit-test exports carry no private authority |
 | MEGA010 | no reuse of another assertion class, within or across assemblies; a class's own helpers remain allowed |
-| MEGA017 | Enforces the [Source comments grammar and width](#source-comments-specification-and-rationale), and the presence and field prefixes of the role-dependent header. One implementation (`CommentGrammar`) reads every tree under the two roots, authored assembly-attribute files included; every `.cs` under `ArchitectureChecks/`, through the guard self-check; and every `TestData` specimen, parsed and never compiled. Only build-generated fragments outside those folders are skipped, each admitted at its exact path (by `build.ps1` for a skeleton compilation, by the guard for its self-check). Meaning stays review; a comment in disabled preprocessor text or directive message text (`#region`, `#warning`, `#error`) is not seen |
+| MEGA017 | Enforces the [source comment form, width and file Scope](#source-comments-specification-and-rationale). `CommentGrammar` reads every tree under the two roots, including authored assembly-attribute files, every `.cs` under `ArchitectureChecks/` through the guard self-check, and every `TestData` specimen as parsed inert text. Only build-generated fragments outside those folders are skipped. Each is admitted at its exact path by `build.ps1` for a skeleton compilation or by the guard for its self-check. Review verifies meaning. Disabled preprocessor text and directive messages (`#region`, `#warning`, `#error`) supply no comment trivia |
 
 - **Facts:** LINK001 and EDGE001, collected by `build.ps1` into `links.json` and `edges.json`.
 - **Violations:** v01-v09, v13-v21, v31-v41, t01-t09, c13.

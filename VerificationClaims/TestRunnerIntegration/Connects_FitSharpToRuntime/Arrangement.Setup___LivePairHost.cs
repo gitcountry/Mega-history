@@ -1,6 +1,4 @@
 //◆ Scope: Composes in-process Lifecycle, Record and optional real Capture for authenticated runner pairs.
-//◆ Best-known arts: public-factory-only composition; passive pass-through observation; owner-driven cleanup.
-//◇ Minimal sufficiency: neighbours answer only what they actually hold, and no run controller is simulated.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

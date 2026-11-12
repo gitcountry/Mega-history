@@ -1,4 +1,4 @@
-//◆ Scope: Bounded typed pages of one fixed source prefix; visibility is not a prior durable acknowledgement.
+//◆ Scope: Carries observed source and writer-exclusion standings, typed rows and pages, and reader-close answers.
 using System.Collections.Immutable;
 
 namespace Mega.TestExecution.Keeps_ExecutionFacts

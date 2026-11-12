@@ -1,6 +1,4 @@
 //◆ Scope: Read a retained file against its accepted content binding and own its native tail.
-//◆ Best-known arts: content-address verification; owned I/O.
-//◇ Minimal sufficiency: one range reader, not a qualification service or raw-frame fallback.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;

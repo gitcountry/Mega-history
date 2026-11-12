@@ -1,6 +1,4 @@
 //◆ Scope: Checks start/continue/pause/defer decisions through the unit's real offer on supplied samples.
-//◆ Best-known arts: decision-table tests; independently written expected outcomes.
-//◇ Minimal sufficiency: controlled inputs prove policy, not real machine capacity.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;

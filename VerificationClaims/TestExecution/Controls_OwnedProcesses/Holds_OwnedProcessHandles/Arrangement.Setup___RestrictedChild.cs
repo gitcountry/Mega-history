@@ -1,6 +1,4 @@
 //◆ Scope: Owns a real child whose DACL grants exactly the requested access mask.
-//◆ Best-known arts: least-privilege calibration; exact owned cleanup.
-//◇ Minimal sufficiency: use the creating handle for emergency cleanup only. Failed cooperation fails the case.
 using System;
 using System.Globalization;
 using System.Runtime.InteropServices;

@@ -1,6 +1,4 @@
 //◆ Scope: Checks native launch, pin and termination through owned compiled children and observed Jobs.
-//◆ Best-known arts: real-OS integration tests; independent cleanup watchdogs.
-//◇ Minimal sufficiency: one owned process tree per case; no machine-wide cleanup.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

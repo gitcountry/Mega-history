@@ -1,6 +1,4 @@
 //◆ Scope: Own digest-checked payload range I/O and its actual close.
-//◆ Best-known arts: bounded streaming; exact content binding; resource ownership.
-//◇ Minimal sufficiency: one streamed digest verifies each range without a second index or requalification.
 using System;
 using System.Collections.Generic;
 using System.IO;

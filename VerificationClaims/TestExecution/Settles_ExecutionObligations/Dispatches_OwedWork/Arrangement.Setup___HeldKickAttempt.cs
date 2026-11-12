@@ -1,6 +1,4 @@
 //◆ Scope: Owns one arranged kick: its launch port, the kick and retirement, and the end of its launch call.
-//◆ Best-known arts: explicit resource lifetime; composed primary and cleanup failures.
-//◇ Minimal sufficiency: one scope ends the one activity, so the cases need no duplicated try/finally leg.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

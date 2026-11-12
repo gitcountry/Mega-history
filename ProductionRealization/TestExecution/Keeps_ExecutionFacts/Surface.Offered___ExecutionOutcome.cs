@@ -1,6 +1,4 @@
 //◆ Scope: Propose automation outcome from accepted command and lifecycle facts without I/O.
-//◆ Best-known arts: functional core; one policy owner for live and recovered outcome.
-//◇ Minimal sufficiency: one pure live/recovery policy; Record only latches its first terminal.
 
 namespace Mega.TestExecution.Keeps_ExecutionFacts
 {

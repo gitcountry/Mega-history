@@ -1,6 +1,4 @@
 //◆ Scope: Exercises ROOT_JENKINS_COURSE_RULING66: 3 real stock runners, 10 scripts, T10's real HTTP 200-vs-500.
-//◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
-//◇ Minimal sufficiency: reuses StockRunnerCase/SlimSteps/JobLaunch and the pinned evidence tool fully.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -427,9 +425,9 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Covers:     Export the exact authored Unicode source group. Exercise a name requiring HTML and URL
-        //◆               escaping and containing an astral code point.
-        //◆   Excludes:   Reading that name back in this Fact. The campaign's exact-name query owns that oracle.
+        //◆   Covers:     Author the Unicode source group checked in the review export and a separate test name
+        //◆               requiring HTML and URL escaping.
+        //◆   Excludes:   Lookup by the escaped test name.
         private static ScriptOccurrence BuildT09(List<string> steps, string runnerId, string page)
         {
             ScriptOccurrence occ = NewScript(steps, "T09", "Jenkins.Script.T09 escaped <&\"'> %2F#? café 雪 \U0001F642", runnerId);

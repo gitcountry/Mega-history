@@ -1,6 +1,4 @@
-//◆ Scope: Scripts authored-line facts through the actual lifecycle sink.
-//◆ Best-known arts: producer-declared sink; immutable retry values; scripted collaborator protocol.
-//◇ Minimal sufficiency: no browser or provider is involved, so this proves the sink protocol and nothing native.
+//◆ Scope: Scripts authored-line facts, owed settlement and command attribution for lifecycle tests.
 using System;
 using System.Collections.Generic;
 using System.Threading;

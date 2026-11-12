@@ -1,6 +1,4 @@
 //◆ Scope: Own browser retirement through profile cleanup and actual join.
-//◆ Best-known arts: single resource owner; cooperative shutdown.
-//◇ Minimal sufficiency: one retirement course; no external browser supervisor.
 using System;
 using System.Collections.Immutable;
 using System.Threading;

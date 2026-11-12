@@ -1,6 +1,4 @@
 //◆ Scope: Checks public process control and independent launch on real owned waitfor processes.
-//◆ Best-known arts: public-contract integration tests; owned native effects.
-//◇ Minimal sufficiency: each case observes its own launch/retirement, not foreign processes.
 using System;
 using System.Diagnostics;
 using System.Linq;

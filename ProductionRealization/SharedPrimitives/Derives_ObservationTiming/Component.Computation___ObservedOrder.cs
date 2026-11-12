@@ -1,6 +1,4 @@
 //◆ Scope: Orders source observations only when their coordinates establish a strict relation.
-//◆ Best-known arts: partial ordering; interval uncertainty.
-//◇ Minimal sufficiency: unknown remains unordered; no guessed total chronology.
 
 namespace Mega.SharedPrimitives.Derives_ObservationTiming
 {

@@ -1,6 +1,4 @@
 //◆ Scope: Construct resource sampling independently of optional frame capture.
-//◆ Best-known arts: composition root; producer-declared sink; dependency inversion.
-//◇ Minimal sufficiency: no Lifecycle or RecordCapture back-reference enters the sampling unit.
 using System;
 using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecution.Controls_OwnedProcesses;

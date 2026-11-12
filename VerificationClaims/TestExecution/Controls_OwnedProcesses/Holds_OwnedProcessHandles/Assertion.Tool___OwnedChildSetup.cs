@@ -1,6 +1,4 @@
 //◆ Scope: Calibrates owned-child cleanup against a real Windows deletion refusal.
-//◆ Best-known arts: positive/negative tool calibration.
-//◇ Minimal sufficiency: proves arrangement cleanup only, not product ownership.
 using System;
 using System.IO;
 using Mega.Tests.TestFacilities.Controls_TestProcesses;

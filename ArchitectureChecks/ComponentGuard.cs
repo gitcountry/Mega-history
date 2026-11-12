@@ -1,6 +1,4 @@
 //◆ Scope: Checks component roles and resolved operations against the shared admission catalogue.
-//◆ Best-known arts: least authority; closed-world operation admission.
-//◇ Minimal sufficiency: one symbol policy covers implicit and explicit calls; no per-file exceptions.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

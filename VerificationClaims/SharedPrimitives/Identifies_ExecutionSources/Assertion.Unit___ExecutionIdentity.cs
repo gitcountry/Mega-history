@@ -1,6 +1,4 @@
 //◆ Scope: Tests BindInvocation's stable, domain-separated, location-independent tagged identifiers.
-//◆ Best-known arts: independent oracle; representation boundary testing.
-//◇ Minimal sufficiency: External literal digests avoid calculating expectations with the subject.
 using System.Collections.Generic;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Xunit;

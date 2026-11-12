@@ -1,6 +1,4 @@
-//◆ Scope: Check real no-replace output, retained-payload staging, namespace publication and selective cleanup.
-//◆ Best-known arts: filesystem integration tests; no-replace rename; commit-before-reclamation ordering.
-//◇ Minimal sufficiency: isolated owned directories per case; no record course, encoder or recovery composition.
+//◆ Scope: Checks native payload staging, output verification, no-replace publication and selective cleanup.
 using System;
 using System.Collections.Immutable;
 using System.IO;
@@ -20,8 +18,8 @@ using Xunit;
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsAsLaterWriter
 {
     //◆ Scope:
-    //◆   Covers:     Exercise actual no-replace output and namespace publication, retained-payload copying and eligible
-    //◆               cleanup.
+    //◆   Covers:     Actual candidate naming, retained-payload copying, output verification, no-replace publication
+    //◆               and eligible cleanup.
     //◆   Excludes:   Raw-prefix authentication and the full recovery course.
     //◇ JustifyNonobviousChoice:
     //◇   Choice:     Use an isolated case-owned root and zero-bound cuts.
@@ -646,7 +644,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Covers:     Refuse unadmitted rules and pin the admitted JPEG and MP4 identifier literals.
+        //◆   Covers:     Refuse unadmitted rules, foreign or escaping inputs, and missing content or stage bindings.
+        //◆               Verify an admitted copy and the exact JPEG and MP4 identifiers.
         //◆   Excludes:   Detection of semantic changes that keep the same identifier.
         [Fact]
         public void CopyRetainedArtifact_RefusesUnqualifiedForeignOrEscapingPayloads_AndThenCopiesAHealthyOne()

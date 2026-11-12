@@ -1,6 +1,4 @@
 //◆ Scope: Own frame selection, ingress custody and loss summaries.
-//◆ Best-known arts: bounded buffer; latest-sample selection; explicit backpressure.
-//◇ Minimal sufficiency: two slots with loss accounting; no unbounded backlog and no second schedule owner.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;

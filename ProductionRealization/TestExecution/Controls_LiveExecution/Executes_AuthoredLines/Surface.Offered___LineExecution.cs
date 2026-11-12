@@ -1,6 +1,4 @@
 //◆ Scope: Runs one authored line and retains its original unsettled facts until recorded.
-//◆ Best-known arts: idempotent request handling; immutable observed facts; separation of effect and settlement.
-//◇ Minimal sufficiency: one line and its original owed values; no work registry or replay queue.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;

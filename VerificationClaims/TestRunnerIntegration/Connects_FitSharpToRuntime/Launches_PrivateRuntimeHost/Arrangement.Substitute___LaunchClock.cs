@@ -1,6 +1,4 @@
 //◆ Scope: Controls launch time, held timer setup, callback delivery, arming faults and disposal observation.
-//◆ Best-known arts: deterministic clock and fault injection.
-//◇ Minimal sufficiency: no background timer scheduling.
 using System;
 using System.Collections.Generic;
 using System.Threading;

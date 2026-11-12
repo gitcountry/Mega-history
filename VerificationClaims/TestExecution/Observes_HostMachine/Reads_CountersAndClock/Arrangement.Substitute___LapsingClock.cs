@@ -1,6 +1,4 @@
 //◆ Scope: Lapses after a chosen monotonic reading count while retaining system UTC.
-//◆ Best-known arts: deterministic clock fault injection.
-//◇ Minimal sufficiency: one reading threshold; no timer machinery.
 using System;
 using System.Diagnostics;
 using System.Threading;

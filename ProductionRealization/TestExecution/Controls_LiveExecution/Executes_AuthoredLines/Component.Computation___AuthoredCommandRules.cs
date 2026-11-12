@@ -1,6 +1,4 @@
 //◆ Scope: Resolves authored intent, classification and timeout meaning before command admission.
-//◆ Best-known arts: functional core; parse once; semantic identity rather than textual replay.
-//◇ Minimal sufficiency: command preparation only; outcome policy has one shared owner.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Computes_ValueDigests;

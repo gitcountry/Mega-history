@@ -1,6 +1,4 @@
 //◆ Scope: Own read admission and closure without charging a speculative CLR object graph.
-//◆ Best-known arts: bounded concurrency; state encapsulation.
-//◇ Minimal sufficiency: one call slot owner, not per-view reservations or a global memory allocator.
 using System;
 using System.Collections.Generic;
 using Mega.TestExecution.Keeps_ExecutionFacts;

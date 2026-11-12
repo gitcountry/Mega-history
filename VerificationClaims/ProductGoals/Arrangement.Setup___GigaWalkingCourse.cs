@@ -1,6 +1,4 @@
 //◆ Scope: Drives GIGA's real external-runner courses and retains their observations for the pinned-wiki oracle.
-//◆ Best-known arts: independent business oracle; external-runner isolation.
-//◇ Minimal sufficiency: the driver carries observations, never expected business verdicts.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -262,7 +260,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Covers:     Complete public rows, overview and final-wait observations across all continuations.
+        //◆   Covers:     Public rows and resource series across their continuations, plus overview and final wait.
         //◆   Excludes:   The independent business verdict.
         private static void ReadShippingReview(string caseRoot, Dictionary<string, string> environment, string executionId, string activationId, CourseRecord record)
         {

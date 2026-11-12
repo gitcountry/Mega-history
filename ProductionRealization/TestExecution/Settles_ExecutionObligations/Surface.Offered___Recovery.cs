@@ -1,6 +1,4 @@
 //◆ Scope: Offers later-writer recovery and retirement of retained courses without replaying browser effects.
-//◆ Best-known arts: crash recovery; idempotent append; exact ownership-based reclamation.
-//◇ Minimal sufficiency: one fold per actual course; no historical tracking or projection registry.
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

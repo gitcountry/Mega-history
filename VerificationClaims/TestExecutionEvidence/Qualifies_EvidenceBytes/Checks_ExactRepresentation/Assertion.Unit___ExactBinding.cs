@@ -1,6 +1,4 @@
 //◆ Scope: Checks read outcomes, byte bounds, producer length and digest binding.
-//◆ Best-known arts: pure-function boundary tests; independent expected values.
-//◇ Minimal sufficiency: no storage mechanism needed.
 using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation;

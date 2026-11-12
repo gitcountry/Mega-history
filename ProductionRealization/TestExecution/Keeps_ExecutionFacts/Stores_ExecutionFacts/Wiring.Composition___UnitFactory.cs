@@ -1,6 +1,4 @@
 //◆ Scope: Construct one execution record course with independently owned Commands and Evidence operations.
-//◆ Best-known arts: composition root; explicit bounded resource ownership.
-//◇ Minimal sufficiency: one record instance exposes narrow ports without forwarding wrappers or registries.
 using System;
 
 namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts

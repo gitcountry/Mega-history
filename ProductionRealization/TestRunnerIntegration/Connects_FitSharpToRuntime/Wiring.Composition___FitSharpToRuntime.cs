@@ -1,6 +1,4 @@
 //◆ Scope: Composes fixture translation, authenticated channel, private launch and runner admission.
-//◆ Best-known arts: composition root; separation of runtime and compatibility policy.
-//◇ Minimal sufficiency: one gate per runner; no second execution controller.
 using System;
 using Mega.TestExecution.Controls_LiveExecution;
 using Mega.TestExecution.Controls_OwnedProcesses;

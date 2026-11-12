@@ -1,6 +1,4 @@
 //◆ Scope: Checks decode-before-dispatch, serving, receipt cuts, timeout correlation, refusals, loss and retirement.
-//◆ Best-known arts: controlled protocol tests; real codec/outstanding-request state.
-//◇ Minimal sufficiency: literal payloads, fake time and rendezvous gates; no native-pipe claim.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

@@ -1,6 +1,4 @@
 //◆ Scope: Checks shared JPEG framing, declared image bounds and borrowed-input preservation.
-//◆ Best-known arts: grammar boundary cases; own-unit testing; independent literal oracles.
-//◇ Minimal sufficiency: framing facts never claim platform decodability or complete byte qualification.
 using System.Collections.Generic;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_JpegFraming;

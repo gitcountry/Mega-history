@@ -1,6 +1,4 @@
 //◆ Scope: Acquire and close one execution course over Commands and Evidence.
-//◆ Best-known arts: single-writer append log; explicit resource lifetime.
-//◇ Minimal sufficiency: two owned files replace grants, catalogs, registries and database transactions.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;

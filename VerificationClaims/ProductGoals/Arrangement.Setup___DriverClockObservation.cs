@@ -1,6 +1,4 @@
 //◆ Scope: Reads optional driver-clock marks without inventing product occurrence times.
-//◆ Best-known arts: clock-domain separation; explicit absence.
-//◇ Minimal sufficiency: One same-domain duration avoids cross-clock subtraction.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
