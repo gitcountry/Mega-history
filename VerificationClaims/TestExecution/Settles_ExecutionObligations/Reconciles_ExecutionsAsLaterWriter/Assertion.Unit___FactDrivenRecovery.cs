@@ -140,10 +140,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Covers:     A later pass over a record the real Record accepts, holding its closure, finalization over
-        //◆               its exact Evidence prefix and both publications bound to that finalized pair. The pass
-        //◆               authors only its handoff and answers Settled with its course retained, opening no Evidence
-        //◆               cursor and asking no completeness assessment.
+        //◆   Covers:     A later pass over a finalized, published record whose visible Evidence prefix is exactly
+        //◆               the extent its Finalized fact sealed. It authors only its handoff and answers Settled with
+        //◆               its course retained, opening no Evidence cursor and asking no completeness assessment.
         //◆   Excludes:   A finalized record that still owes publication, which folds Evidence to stage its payloads.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Count Evidence cursor opens and assessor requests, not only the answer.
@@ -156,7 +155,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             ScriptedCompleteness completeness = Assessed();
             var video = new ScriptedVideo();
             var files = new ScriptedWorkFiles();
-            AlreadyPublished(read);
+            offers.ScriptActivationHost(new ParticipantIdentity(777, HostBirth, "runtime-host"));
+            Published(read, false);
             IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
                 new ScriptedOutcomePolicy(), completeness, video, files);
             ReconcileAnswer again = recovery.ReconcileExecution(
@@ -174,6 +174,35 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Empty(files.Published);
             Assert.Empty(video.Encodes);
             Assert.Empty(video.Verifications);
+        }
+
+        //◆ Scope:
+        //◆   Covers:     The same published record after its origin Evidence was cut back at a valid row boundary
+        //◆               before CaptureClosed, beside a durable exact host loss. Its visible prefix differs from the
+        //◆               sealed extent, so the pass folds what it sees and answers as the unchanged route does: it
+        //◆               asks the missing capture closure once and reports the finalized Record's refusal.
+        //◆   Excludes:   Naming the truncation, which the source read does not compare against the sealed extent.
+        [Fact]
+        public void ReconcileExecution_FoldsVisibleEvidence_WhenItDiffersFromTheSealedExtent()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            ScriptedCompleteness completeness = Assessed();
+            offers.ScriptActivationHost(new ParticipantIdentity(777, HostBirth, "runtime-host"));
+            //◆ Invariant:    A finalized Record refuses every new Evidence row as Closed.
+            offers.ScriptCaptureClosureAnswer(new FactWriteAnswer(FactWriteStatus.Refused, RecordFault.Closed,
+                null));
+            Published(read, true);
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
+                new ScriptedOutcomePolicy(), completeness, new ScriptedVideo(), new ScriptedWorkFiles());
+            ReconcileAnswer again = recovery.ReconcileExecution(
+                Request(Binding("exec-01", "activation-01")), CancellationToken.None);
+            Assert.True(again.Status == ReconcileStatus.Refused, again.Status + ": " + again.Reason);
+            Assert.True(again.NativeCustodyOwed);
+            Assert.Contains("did not accept the recovered capture closure", again.Reason);
+            Assert.Single(read.Opened);
+            Assert.Empty(completeness.Asked);
+            Assert.Equal(Handed("capture-closed:capture-closed-exec-01"), offers.Created[0].Appends);
         }
 
         //◇ JustifyNonobviousChoice:
@@ -3947,31 +3976,59 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 RecordReadStatus.End);
         }
 
-        //◆ Invariant:    A prior world the real Record accepts: this writer's own closure, finalization over the exact
-        //◆               Evidence prefix the source read discovers, then local and configured publication under
-        //◆               their own identities, each bound to that finalized Commands and Evidence pair. No handoff
-        //◆               stands, which the Record permits, so a later pass still has one ending row to author.
-        private static void AlreadyPublished(ScriptedRecordRead read)
+        //◆ Invariant:    A prior world the real Record can hold: its own closure and an exact host loss, then
+        //◆               finalization over the Evidence extent it sealed, whose Commands boundary ends at that
+        //◆               Finalized row, then local and configured publication under their own identities bound to
+        //◆               that boundary and extent. The current Commands prefix runs past the boundary to hold both.
+        //◆               No handoff stands, which the Record permits, so a later pass authors that ending row.
+        //◆ Invariant:    A truncated origin keeps only the window before CaptureClosed. Its visible prefix is a
+        //◆               shorter valid extent with its own end, sequence and chain digest.
+        private static void Published(ScriptedRecordRead read, bool truncated)
         {
             ExecutionBinding binding = Binding("exec-01", "activation-01");
-            RecordPrefix commands = ScriptedCourse.PrefixFor(binding, RecordStream.Commands);
-            RecordPrefix evidence = ScriptedCourse.PrefixFor(binding, RecordStream.Evidence);
+            var sealedEvidence = new RecordPrefix(binding, RecordStream.Evidence, "source-01", 6144, 6,
+                "chain-evidence-6");
+            var finalCommands = new RecordPrefix(binding, RecordStream.Commands, "source-01", 5120, 5,
+                "chain-commands-5");
+            var commands = new RecordPrefix(binding, RecordStream.Commands, "source-01", 7168, 7,
+                "chain-commands-7");
             Finished(read);
+            RecordPrefix visible = sealedEvidence;
+            if (truncated)
+            {
+                visible = new RecordPrefix(binding, RecordStream.Evidence, "source-01", 1024, 1,
+                    "chain-evidence-1");
+                read.ScriptRows(Rows(WindowRow(1, "window-a", "frame-a", "frame-b")), RecordReadStatus.End);
+            }
             var finalized = new FinalizedFact("recovered-finalized-exec-01",
-                new TerminalBasis(BasisKind.Lifecycle, "cause-1"), evidence, EvidenceCompleteness.Complete,
+                new TerminalBasis(BasisKind.Lifecycle, "cause-1"), sealedEvidence, EvidenceCompleteness.Complete,
                 ObservedEffect.Unknown, null);
-            read.ScriptFinalized(finalized);
+            read.ScriptSources(new SourceRead(RecordReadStatus.Read, RecordFault.None, commands, visible,
+                finalized, finalCommands));
             read.ScriptCommandRows(CommandRows(
                 CommandRow(1, Accepted("admission-1", 1, CommandStage.Completed, CommandIntent.EnterText,
                     Session("session-1", 1), ObjectiveResultKind.Failed)),
                 LifecycleRow(2, "cause-1", null, Latched("term-1", "cause-1")),
                 ClosureRow(3, "recovered-recording-closed-exec-01"),
-                new RecordedCommand(4, CommandFactKind.Finalized, null, null, null, null, null, null, finalized,
+                HostLossRow(4),
+                new RecordedCommand(5, CommandFactKind.Finalized, null, null, null, null, null, null, finalized,
                     null, null),
-                PublicationRow(5, "recovered-published-local-exec-01", commands, evidence, PublicationScope.Local),
-                PublicationRow(6, "recovered-published-configured-exec-01", commands, evidence,
+                PublicationRow(6, "recovered-published-local-exec-01", finalCommands, sealedEvidence,
+                    PublicationScope.Local),
+                PublicationRow(7, "recovered-published-configured-exec-01", finalCommands, sealedEvidence,
                     PublicationScope.Configured)),
                 RecordReadStatus.End);
+        }
+
+        //◆ Scope:        Arrange this Recovery's own durable observation that the activation host exited.
+        private static RecordedCommand HostLossRow(long sequence)
+        {
+            var host = new ParticipantIdentity(777, HostBirth, "runtime-host");
+            var fact = new LifecycleFact("recovered-host-observed-exec-01", LifecycleFactKind.Participant,
+                BoundaryKind.RuntimeHost, BoundaryObservationKind.ProcessExitObserved, ObservedEffect.None,
+                TerminalDeliveryStanding.None, host.Role, host, null, Finding(9100000L), null, null,
+                OwnClosureScope.None, null, null, 1L);
+            return LifecycleRow(sequence, fact);
         }
 
         private static void Unlatched(ScriptedRecordRead read, params RecordedCommand[] causes)
