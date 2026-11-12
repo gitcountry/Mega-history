@@ -169,6 +169,8 @@ identity stay in normal runner input, not here.
 | MEGA_PUBLICATION_ROOT | producing modes; configured distinct destination, optional for read-only review |
 | MEGA_BROWSER_EXECUTABLE | Live; the pinned browser provided on this host |
 
+**Storage root lengths.** In producing modes the canonical data root may be at most 118 characters and the canonical publication root at most 44, counted on the fully qualified path without a trailing separator. The limits follow from the 259-character file path limit of the ordinary Windows profile: local video work adds 141 characters to the data root, and staged video publication adds 215 to the publication root. A longer root is refused at startup with exit 2. The diagnostic names the setting, the maximum and the observed length, and no path text. Read-only review and final wait are not bound by these limits.
+
 `TEMP` is also required in every mode: the standard process value the launcher
 supplies, used for operator report stages and Live browser profiles. It is a
 normal Windows value, not a Mega setting.
