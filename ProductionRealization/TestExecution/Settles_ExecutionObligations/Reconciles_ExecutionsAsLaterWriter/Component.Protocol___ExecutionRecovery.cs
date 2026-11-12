@@ -192,16 +192,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
 
         //◆ Duty:
         //◆   Actor:      Recovery.
-        //◆   Do:         Discover the exact source pair afresh, fold Evidence to accepted end, ask for the cursor
-        //◆               close, then submit jobs absent from the durable set.
-        //◆ Precondition: To form jobs require CaptureClosed with an established window set, every named window
-        //◆               observed, and an established shared union.
-        //◆ BoundInference:
-        //◆   From:       Read with a missing Evidence prefix.
-        //◆   Warrants:   Lazy absence supplies no facts or capture standing. It establishes no healthy empty capture.
-        //◆ Scope:
-        //◆   Covers:     A one-row-page forward fold bounded by the accepted prefix's row count.
-        //◆   Excludes:   A whole-prefix page, second cache or invented quota.
+        //◆   Do:         Discover the exact source pair afresh. Fold an unfinalized source's Evidence before its
+        //◆               Commands, and a finalized source's Commands first.
         private ReconcileAnswer Classified(ExecutionBinding binding, IRecordControl control, IRecordWork work,
             RecordOpenAnswer opened, MonotonicCut cut, CancellationToken cancellation, PassTenure tenure)
         {
@@ -237,9 +229,39 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     opened))
                 return Answer(ReconcileStatus.Refused, true,
                     "the discovered source pair is not bound to this exact execution and activation");
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Leave a finalized source's Evidence unfolded until its Commands fold is read.
+            //◇   Because:    Only that fold shows whether its configured publication already stands, and then the
+            //◇               sealed Evidence has nothing left to decide.
+            if (sources.Finalized != null)
+                return RemainingRecovery(binding, control, work, opened, sources, null, cut, cancellation, tenure);
+            FoldedEvidence evidence;
+            ReconcileAnswer unfolded = Evidenced(binding, control, work, sources, cut, cancellation, out evidence);
+            return unfolded ?? RemainingRecovery(binding, control, work, opened, sources, evidence, cut,
+                cancellation, tenure);
+        }
+
+        //◆ Duty:
+        //◆   Actor:      Recovery.
+        //◆   Do:         Fold Evidence to accepted end, ask for the cursor close, then submit jobs absent from the
+        //◆               durable set.
+        //◆ Precondition: To form jobs require CaptureClosed with an established window set, every named window
+        //◆               observed, and an established shared union.
+        //◆ BoundInference:
+        //◆   From:       Read with a missing Evidence prefix.
+        //◆   Warrants:   Lazy absence supplies no facts or capture standing. It establishes no healthy empty capture.
+        //◆ Scope:
+        //◆   Covers:     A one-row-page forward fold bounded by the accepted prefix's row count.
+        //◆   Excludes:   A whole-prefix page, second cache or invented quota.
+        private ReconcileAnswer Evidenced(ExecutionBinding binding, IRecordControl control, IRecordWork work,
+            SourceRead sources, MonotonicCut cut, CancellationToken cancellation, out FoldedEvidence evidence)
+        {
+            evidence = null;
             if (sources.Evidence == null)
-                return RemainingRecovery(binding, control, work, opened, sources, Unestablished(), cut,
-                    cancellation, tenure);
+            {
+                evidence = Unestablished();
+                return null;
+            }
             long rows = sources.Evidence.LastSequence + 1;
             if (rows < 1 || rows > int.MaxValue)
                 return Answer(ReconcileStatus.Unavailable, true,
@@ -390,9 +412,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 Exact(progress, progressHeld), Exact(artifacts, artifactsHeld), Exact(stills, stillsHeld),
                 Exact(gaps, gapsHeld), Exact(absences, absencesHeld), Exact(diagnosed, diagnosedHeld), samples,
                 closed != null, default(ImmutableArray<VideoJob>), false);
-            if (closed == null || closed.WindowIds.IsDefault)
-                return RemainingRecovery(binding, control, work, opened, sources, folded, cut, cancellation,
-                    tenure);
+            evidence = folded;
+            if (closed == null || closed.WindowIds.IsDefault) return null;
             var selected = new WindowFact[held];
             int chose = 0;
             for (int i = 0; i < held; i++)
@@ -403,15 +424,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             }
             //◆ Invariant:    If the fold missed a window named by CaptureClosed, the job set remains unestablished
             //◆               rather than empty.
-            if (chose != closed.WindowIds.Length)
-                return RemainingRecovery(binding, control, work, opened, sources, folded, cut, cancellation,
-                    tenure);
+            if (chose != closed.WindowIds.Length) return null;
             var exact = new WindowFact[chose];
             for (int i = 0; i < chose; i++) exact[i] = selected[i];
             ImmutableArray<VideoJob> jobs = _union.Merge(ImmutableArray.Create(exact));
-            if (jobs.IsDefault)
-                return RemainingRecovery(binding, control, work, opened, sources, folded, cut, cancellation,
-                    tenure);
+            if (jobs.IsDefault) return null;
             bool grew = false;
             for (int i = 0; i < jobs.Length; i++)
             {
@@ -429,8 +446,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                         "this execution's derived job was not accepted by its own record");
                 if (appended.Status == FactWriteStatus.Committed) grew = true;
             }
-            return RemainingRecovery(binding, control, work, opened, sources,
-                folded.Deriving(jobs, grew), cut, cancellation, tenure);
+            evidence = folded.Deriving(jobs, grew);
+            return null;
         }
 
         private static FoldedEvidence Unestablished()
@@ -462,10 +479,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆               cause, command and session facts to the shared outcome policy.
         //◆ Invariant:    A named cause selects that exact command's latest revision and own session end. Without a
         //◆               named command use the admitted frontier and its matching succeeded session end.
+        //◆ Precondition: Evidence is null only for a finalized source, whose Evidence this pass folds after Commands
+        //◆               unless its configured publication already stands.
         //◆ Scope:
         //◆   Covers:     Record-only outcome recovery.
         //◆   Excludes:   Browser replay, reissued effects or claims that media, completeness, finalization and
-        //◆               publication already settled.
+        //◆               publication settled beyond their own accepted facts.
         private ReconcileAnswer RemainingRecovery(ExecutionBinding binding, IRecordControl control,
             IRecordWork work, RecordOpenAnswer opened, SourceRead sources,
             FoldedEvidence evidence, MonotonicCut cut, CancellationToken cancellation, PassTenure tenure)
@@ -574,6 +593,15 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 acceptedTerminal, localPublication, configuredPublication, recordingClosed, handoff);
             //◆ Invariant:    One pass clock observation stamps all its newly authored facts.
             ObservationTime stamp = Stamp();
+            if (evidence == null)
+            {
+                if (PublicationSettled(opened.Activation, sources, folded))
+                    return Resettled(binding, control, work, opened, sources, folded, stamp, cut, cancellation,
+                        tenure);
+                ReconcileAnswer unfolded = Evidenced(binding, control, work, sources, cut, cancellation,
+                    out evidence);
+                if (unfolded != null) return unfolded;
+            }
             //◆ Invariant:    Preserve the accepted terminal while allowing remaining arms to advance.
             if (acceptedTerminal != null)
                 return Settling(binding, control, work, opened, sources, evidence, folded, stamp, cut,
@@ -697,9 +725,36 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             RecordOpenAnswer opened, SourceRead sources, FoldedEvidence evidence, FoldedCommands folded,
             ObservationTime stamp, MonotonicCut cut, CancellationToken cancellation, PassTenure tenure)
         {
-            //◇ JustifyNonobviousChoice:
-            //◇   Choice:     Complete the closure here even on an already finalized record.
-            //◇   Because:    That record already holds its closure, so this is a read of the durable fact.
+            string disclosed;
+            LifecycleFact hostLoss;
+            ReconcileAnswer unended = Ended(binding, control, work, opened, sources, folded, stamp, tenure,
+                out disclosed, out hostLoss, cut, cancellation);
+            if (unended != null) return unended;
+            LifecycleFact loss = hostLoss ?? LifecycleOf(folded, Identity("host-observed", binding));
+            ReconcileAnswer recovered = CloseLostCapture(binding, work, opened.Activation.Host, evidence, loss,
+                tenure, cut, cancellation);
+            if (recovered != null) return recovered;
+            if (folded.AcceptedTerminal == null && ExactHostLoss(opened.Activation.Host, hostLoss))
+                return Pending(ReconcilePending.FinalizationOwed,
+                    "the host loss was accepted; outcome election uses the next commands fold");
+            return Settle(binding, control, work, opened, sources, evidence, folded, stamp, disclosed, tenure,
+                cut, cancellation);
+        }
+
+        //◆ Duty:
+        //◆   Actor:      Recovery.
+        //◆   Do:         Complete an accepted terminal's closure and then its handoff, and record inert participant
+        //◆               evidence.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Complete the closure here even on an already finalized record.
+        //◇   Because:    That record already holds its closure, so this is a read of the durable fact.
+        private ReconcileAnswer Ended(ExecutionBinding binding, IRecordControl control, IRecordWork work,
+            RecordOpenAnswer opened, SourceRead sources, FoldedCommands folded, ObservationTime stamp,
+            PassTenure tenure, out string disclosed, out LifecycleFact hostLoss, MonotonicCut cut,
+            CancellationToken cancellation)
+        {
+            disclosed = null;
+            hostLoss = null;
             if (folded.AcceptedTerminal != null)
             {
                 ReconcileAnswer unclosed = Closed(binding, control, work, folded,
@@ -711,20 +766,47 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 if (unhanded != null) return unhanded;
                 tenure.RecoveredHandoff = recoveredHandoff;
             }
+            return Participants(binding, work, opened, sources, folded, stamp, out disclosed, out hostLoss, cut,
+                cancellation);
+        }
+
+        //◆ Duty:
+        //◆   Actor:      Recovery.
+        //◆   Do:         Complete the ending of an execution whose configured publication already stands, then
+        //◆               answer Settled with its course retained.
+        //◆ Scope:
+        //◆   Covers:     The ending and participant disclosure that a finalized record still owes each pass.
+        //◆   Excludes:   Evidence materialization, completeness assessment, finalization and publication, which its
+        //◆               accepted facts already settled.
+        private ReconcileAnswer Resettled(ExecutionBinding binding, IRecordControl control, IRecordWork work,
+            RecordOpenAnswer opened, SourceRead sources, FoldedCommands folded, ObservationTime stamp,
+            MonotonicCut cut, CancellationToken cancellation, PassTenure tenure)
+        {
             string disclosed;
             LifecycleFact hostLoss;
-            ReconcileAnswer unobserved = Participants(binding, work, opened, sources, folded, stamp,
+            ReconcileAnswer unended = Ended(binding, control, work, opened, sources, folded, stamp, tenure,
                 out disclosed, out hostLoss, cut, cancellation);
-            if (unobserved != null) return unobserved;
-            LifecycleFact loss = hostLoss ?? LifecycleOf(folded, Identity("host-observed", binding));
-            ReconcileAnswer recovered = CloseLostCapture(binding, work, opened.Activation.Host, evidence, loss,
-                tenure, cut, cancellation);
-            if (recovered != null) return recovered;
-            if (folded.AcceptedTerminal == null && ExactHostLoss(opened.Activation.Host, hostLoss))
-                return Pending(ReconcilePending.FinalizationOwed,
-                    "the host loss was accepted; outcome election uses the next commands fold");
-            return Settle(binding, control, work, opened, sources, evidence, folded, stamp, disclosed, tenure,
-                cut, cancellation);
+            if (unended != null) return unended;
+            //◆ Invariant:    Participant notes change only the reason. Alive or unreadable participants do not reopen
+            //◆               finalized or published work.
+            return Noted(Answer(ReconcileStatus.Settled, true,
+                "this execution's facts are reconciled, finalized and published"), disclosed);
+        }
+
+        //◆ BoundInference:
+        //◆   From:       A finalized source with its final Commands boundary, an accepted terminal basis, a frozen
+        //◆               policy, a stage nameable under the configured destination and configured Verified
+        //◆               publication.
+        //◆   Warrants:   Every gate the settlement checks before publishing already holds, and the publication
+        //◆               already stands.
+        //◆   LeavesOpen: Whether the configured namespace still holds those bytes. No pass reverifies a standing one.
+        private bool PublicationSettled(ActivationSnapshot activation, SourceRead sources, FoldedCommands folded)
+        {
+            return activation != null && activation.Policy != null && sources.Finalized != null
+                && sources.FinalizedCommands != null && folded.AcceptedTerminal != null
+                && folded.AcceptedTerminal.Basis != null && folded.ConfiguredPublication != null
+                && folded.ConfiguredPublication.Standing == PublicationStanding.Verified
+                && !string.IsNullOrEmpty(_destination) && _files.PublicationStage(activation, _destination) != null;
         }
 
         private static bool ExactHostLoss(ParticipantIdentity host, LifecycleFact loss)
