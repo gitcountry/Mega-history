@@ -776,8 +776,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆               answer Settled with its course retained.
         //◆ Scope:
         //◆   Covers:     The ending and participant disclosure that a finalized record still owes each pass.
-        //◆   Excludes:   Evidence materialization, completeness assessment, finalization and publication, which its
-        //◆               accepted facts already settled.
+        //◆   Excludes:   The Evidence fold, lost-capture closure, materialization, completeness assessment and
+        //◆               publication that Recovery's own settlement passed before it finalized this extent, a
+        //◆               reliance PublicationSettled states.
         private ReconcileAnswer Resettled(ExecutionBinding binding, IRecordControl control, IRecordWork work,
             RecordOpenAnswer opened, SourceRead sources, FoldedCommands folded, ObservationTime stamp,
             MonotonicCut cut, CancellationToken cancellation, PassTenure tenure)
@@ -801,9 +802,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆               configured destination.
         //◆   Warrants:   The Record accepted this execution's finalization and then its configured publication, and
         //◆               the Evidence this pass can read is exactly the extent they bind.
-        //◆   LeavesOpen: Whether the configured namespace still holds those bytes, and whether every job and still
-        //◆               in the sealed extent is terminal: Recovery's own finalizing route ensures that, the Record
-        //◆               does not. No pass reverifies either.
+        //◆   LeavesOpen: Whether the configured namespace still holds those bytes. No pass reverifies a standing one.
+        //◆ Precondition: Recovery's own settlement is the only finalizer, so the sealed extent already passed its
+        //◆               lost-capture closure, unfinished-materialization and established-completeness gates. A
+        //◆               finalization by any other author is not covered.
         private bool PublicationSettled(ActivationSnapshot activation, SourceRead sources, FoldedCommands folded)
         {
             return activation != null && activation.Policy != null && sources.Finalized != null
@@ -1705,9 +1707,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆ Duty:
         //◆   Actor:      Recovery.
         //◆   Do:         Verify the exact stable pair in its own stage before optional configured publication.
-        //◆ Precondition: Once its destination and stage are named, no configured publication stands Verified.
-        //◆               PublicationSettled sends that pass to Resettled before any Evidence fold, and only a
-        //◆               finalized source can hold that row.
         //◆ BoundInference:
         //◆   From:       Local Verified.
         //◆   Warrants:   This pass checked the staged prefix pair against the exact request. AlreadyPresent itself
@@ -1727,6 +1726,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 return Pending(ReconcilePending.PublicationOwed,
                     "this execution's own publication stage could not be named under the configured"
                     + " destination, so nothing is copied into one");
+            if (folded.ConfiguredPublication != null
+                && folded.ConfiguredPublication.Standing == PublicationStanding.Verified)
+                return Answer(ReconcileStatus.Settled, true,
+                    "this execution's facts are reconciled, finalized and published"
+                        + (owed == null ? "" : ", with one arm still owed: " + owed));
             //◇ JustifyNonobviousChoice:
             //◇   Choice:     Verify the existing configured publication before rebuilding a stage.
             //◇   Because:    A rename with a lost reply may already have published it and consumed the stage.
