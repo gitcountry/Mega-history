@@ -1,4 +1,4 @@
-//◆ Scope: Orders source start, stop and join and appends exact windows, stills and capture closure.
+//◆ Scope: Coordinates capture source lifetime and records windows, stills, samples, gaps and capture closure.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
