@@ -5193,13 +5193,16 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(RecordOpenStatus.Refused,
                     emptyWork.EstablishExistingEvidence(cut, token, out RecordFault zeroLength));
 
-                Assert.Equal(RecordFault.Invalid, zeroLength);
                 //◆ BoundInference:
-                //◆   From:       No Evidence read and no Evidence append after an opened zero-length stream.
-                //◆   Warrants:   The refusal preceded the authenticated walk, which appends the head frame when it
-                //◆               reaches the current end of an empty stream.
-                Assert.Empty(emptyPorts.EvidenceReads);
+                //◆   From:       Corrupt with one Evidence read, no append and no flush.
+                //◆   Warrants:   The walk read the stream, found no authenticated head and refused. An empty stream
+                //◆               carries the same fault for this writer as it does for any reader of it.
+                Assert.Equal(RecordFault.Corrupt, zeroLength);
+                Assert.Single(emptyPorts.EvidenceReads);
+                Assert.Equal(0L, emptyPorts.EvidenceReads[0].Offset);
+                Assert.Equal(0, emptyPorts.EvidenceReads[0].Returned);
                 Assert.Equal(0, emptyPorts.EvidenceAppends);
+                Assert.Equal(0, emptyPorts.EvidenceFlushes);
                 Assert.Equal(0L, new FileInfo(arrangement.EvidencePath).Length);
                 Released(arrangement, 0L);
                 Assert.True(empty.Close(cut, token).CommandsClosed);
@@ -5358,6 +5361,204 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.True(lapsed.Close(cut, token).CommandsClosed);
                 Assert.Equal(healthy.Length, File.ReadAllBytes(arrangement.EvidencePath).Length);
                 Released(arrangement, healthy.Length);
+            }
+        }
+
+        //◆ Scope:        Read an empty Commands stream with no supplied binding: damage, not a created header and
+        //◆               not a throw, and distinct from absence, a healthy head-only stream and a torn head.
+        [Fact]
+        public void DiscoverActivation_ReadsAnEmptyCommandsStreamAsDamage_AndKeepsAbsenceAndATornHeadDistinct()
+        {
+            using (var arrangement = new RecordCourseArrangement("read-empty-commands"))
+            {
+                MonotonicCut cut = arrangement.Cut();
+                CancellationToken token = CancellationToken.None;
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Give the reading course the instrumented port and never open it.
+                //◇   Because:    Every count this case reads then belongs to the read entries alone, so a zero
+                //◇               append and flush count is the reader's own fact rather than an arithmetic result.
+                var ports = new RecordFilePorts(arrangement.Clock);
+                arrangement.InstrumentedCourse(ports, out IRecordControl unopened,
+                    out IRecordCommands unopenedCommands, out IRecordCapture unopenedCapture,
+                    out IRecordWork unopenedWork, out IRecordRead read);
+
+                ActivationRead absent = read.DiscoverActivation(arrangement.Root, arrangement.ExecutionId, cut,
+                    token);
+                Assert.Equal(RecordReadStatus.Absent, absent.Status);
+                Assert.Equal(RecordFault.Missing, absent.Fault);
+                Assert.False(Directory.Exists(Path.GetDirectoryName(arrangement.CommandsPath)));
+
+                Directory.CreateDirectory(Path.GetDirectoryName(arrangement.CommandsPath));
+                File.WriteAllBytes(arrangement.CommandsPath, new byte[0]);
+
+                ActivationRead empty = read.DiscoverActivation(arrangement.Root, arrangement.ExecutionId, cut,
+                    token);
+
+                Assert.Equal(RecordReadStatus.Unavailable, empty.Status);
+                Assert.Equal(RecordFault.Corrupt, empty.Fault);
+                Assert.Null(empty.Activation);
+                Assert.Null(empty.Commands);
+                Assert.Equal(0, ports.Appends);
+                Assert.Equal(0, ports.Flushes);
+                //◆ BoundInference:
+                //◆   From:       An exclusive reopen of a still-empty Commands file after the read.
+                //◆   Warrants:   The read released its handle and created no header, so a zero-byte stream stays
+                //◆               exactly that for its own writer to finish.
+                using (FileStream released = File.Open(arrangement.CommandsPath, FileMode.Open,
+                    FileAccess.ReadWrite, FileShare.None))
+                    Assert.Equal(0L, released.Length);
+
+                //◆ BoundInference:
+                //◆   From:       Opened over that same empty file, then NoActivation on the next read.
+                //◆   Warrants:   An acquiring writer still gives a stream it observed empty its authenticated head.
+                //◆               Only the writer does, and the reader that follows reads it.
+                arrangement.Course(out IRecordControl live, out IRecordCommands liveCommands,
+                    out IRecordRead liveRead);
+                Assert.Equal(RecordOpenStatus.Opened,
+                    live.Open(arrangement.Binding, RecordOpenPurpose.Live, cut, token).Status);
+                Assert.True(live.Close(cut, token).CommandsClosed);
+                byte[] headOnly = File.ReadAllBytes(arrangement.CommandsPath);
+                Assert.True(headOnly.Length > 0);
+
+                ActivationRead headRead = read.DiscoverActivation(arrangement.Root, arrangement.ExecutionId, cut,
+                    token);
+                Assert.Equal(RecordReadStatus.NoActivation, headRead.Status);
+                Assert.Equal(RecordFault.None, headRead.Fault);
+                Assert.Equal(0L, headRead.Commands.LastSequence);
+                Assert.Equal(arrangement.ExecutionId, headRead.Commands.Binding.ExecutionId);
+
+                File.WriteAllBytes(arrangement.CommandsPath, new byte[] { headOnly[0] });
+                ActivationRead torn = read.DiscoverActivation(arrangement.Root, arrangement.ExecutionId, cut,
+                    token);
+                Assert.Equal(RecordReadStatus.Incomplete, torn.Status);
+                Assert.Equal(RecordFault.IncompleteTail, torn.Fault);
+                Assert.Equal(1L, new FileInfo(arrangement.CommandsPath).Length);
+                Assert.Equal(0, ports.Appends);
+                Assert.Equal(0, ports.Flushes);
+            }
+        }
+
+        //◆ Scope:        Read an empty Evidence stream beside valid Commands as damage, keeping the accepted
+        //◆               Commands prefix and writing nothing.
+        [Fact]
+        public void ReadSources_ReadsAnEmptyEvidenceStreamAsDamage_AndKeepsTheAcceptedCommandsPrefix()
+        {
+            using (var arrangement = new RecordCourseArrangement("read-empty-evidence"))
+            {
+                MonotonicCut cut = arrangement.Cut();
+                CancellationToken token = CancellationToken.None;
+                arrangement.Course(out IRecordControl live, out IRecordCommands liveCommands,
+                    out IRecordRead liveRead);
+                Assert.Equal(RecordOpenStatus.Opened,
+                    live.Open(arrangement.Binding, RecordOpenPurpose.Live, cut, token).Status);
+                Assert.Equal(FactWriteStatus.Committed,
+                    liveCommands.Activate(arrangement.Activation("meaning-XV"), cut, token).Status);
+                Assert.True(live.Close(cut, token).CommandsClosed);
+                Assert.False(File.Exists(arrangement.EvidencePath));
+                File.WriteAllBytes(arrangement.EvidencePath, new byte[0]);
+
+                var ports = new RecordFilePorts(arrangement.Clock);
+                arrangement.InstrumentedCourse(ports, out IRecordControl unopened,
+                    out IRecordCommands unopenedCommands, out IRecordCapture unopenedCapture,
+                    out IRecordWork unopenedWork, out IRecordRead read);
+
+                SourceRead sources = read.ReadSources(arrangement.Root, arrangement.Binding, cut, token);
+
+                Assert.Equal(RecordReadStatus.Unavailable, sources.Status);
+                Assert.Equal(RecordFault.Corrupt, sources.Fault);
+                Assert.Null(sources.Evidence);
+                Assert.NotNull(sources.Commands);
+                Assert.Equal(1L, sources.Commands.LastSequence);
+                Assert.Equal(0, ports.EvidenceAppends);
+                Assert.Equal(0, ports.EvidenceFlushes);
+                Assert.Equal(0L, new FileInfo(arrangement.EvidencePath).Length);
+                Released(arrangement, 0L);
+            }
+        }
+
+        //◆ Scope:        Keep both acquiring writers' head-creation failure answers, their untouched streams and
+        //◆               their healthy next try.
+        [Fact]
+        public void HeadCreation_KeepsItsInterruptedAndUnprovedAnswers_AndSucceedsOnTheHealthyRetry()
+        {
+            using (var arrangement = new RecordCourseArrangement("head-creation-failure"))
+            {
+                MonotonicCut cut = arrangement.Cut();
+                CancellationToken token = CancellationToken.None;
+                var ports = new RecordFilePorts(arrangement.Clock);
+                arrangement.InstrumentedCourse(ports, out IRecordControl first, out IRecordCommands firstCommands,
+                    out IRecordCapture firstCapture, out IRecordWork firstWork, out IRecordRead firstRead);
+                Assert.Equal(RecordOpenStatus.Opened,
+                    first.Open(arrangement.Binding, RecordOpenPurpose.Live, cut, token).Status);
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Arm the expiry through a later accepted append on this same port.
+                //◇   Because:    A head append is its own course's first submission, so the only way to interrupt
+                //◇               one with the existing hook is to arm it while another course is still writing.
+                ports.ExpireAfterNextAppend(RecordStream.Commands);
+                Assert.Equal(FactWriteStatus.Committed,
+                    firstCommands.Activate(arrangement.Activation("meaning-XH"), cut, token).Status);
+                Assert.True(first.Close(cut, token).CommandsClosed);
+
+                ExecutionBinding interruptedBinding = arrangement.SiblingBinding();
+                string interruptedPath = Path.Combine(arrangement.RootPath, interruptedBinding.ExecutionId,
+                    "commands.mrf");
+                arrangement.InstrumentedCourse(ports, out IRecordControl interrupted,
+                    out IRecordCommands interruptedCommands, out IRecordCapture interruptedCapture,
+                    out IRecordWork interruptedWork, out IRecordRead interruptedRead);
+
+                RecordOpenAnswer stopped = interrupted.Open(interruptedBinding, RecordOpenPurpose.Live, cut, token);
+
+                Assert.Equal(RecordOpenStatus.Unavailable, stopped.Status);
+                Assert.Equal(RecordFault.None, stopped.Fault);
+                Assert.Null(stopped.Commands);
+                Assert.Equal(0L, new FileInfo(interruptedPath).Length);
+                using (FileStream released = File.Open(interruptedPath, FileMode.Open, FileAccess.ReadWrite,
+                    FileShare.None))
+                    Assert.Equal(0L, released.Length);
+                arrangement.InstrumentedCourse(ports, out IRecordControl retried,
+                    out IRecordCommands retriedCommands, out IRecordCapture retriedCapture,
+                    out IRecordWork retriedWork, out IRecordRead retriedRead);
+                Assert.Equal(RecordOpenStatus.Opened,
+                    retried.Open(interruptedBinding, RecordOpenPurpose.Live, cut, token).Status);
+                Assert.True(new FileInfo(interruptedPath).Length > 0);
+                Assert.True(retried.Close(cut, token).CommandsClosed);
+
+                ExecutionBinding unprovedBinding = arrangement.SiblingBinding();
+                string unprovedPath = Path.Combine(arrangement.RootPath, unprovedBinding.ExecutionId,
+                    "evidence.mrf");
+                var unprovedPorts = new RecordFilePorts(arrangement.Clock);
+                arrangement.InstrumentedCourse(unprovedPorts, out IRecordControl unproved,
+                    out IRecordCommands unprovedCommands, out IRecordCapture unprovedCapture,
+                    out IRecordWork unprovedWork, out IRecordRead unprovedRead);
+                Assert.Equal(RecordOpenStatus.Opened,
+                    unproved.Open(unprovedBinding, RecordOpenPurpose.Live, cut, token).Status);
+                unprovedPorts.FaultNextEvidenceFlush();
+
+                FactWriteAnswer owed = unprovedCapture.RecordSample(arrangement.Sample("tick-XH1", 11.0), cut,
+                    token);
+
+                Assert.Equal(FactWriteStatus.Unavailable, owed.Status);
+                Assert.Equal(RecordFault.IoFailure, owed.Fault);
+                Assert.Equal(1, unprovedPorts.EvidenceAppends);
+                Assert.Equal(1, unprovedPorts.EvidenceFlushes);
+                Assert.True(unproved.Close(cut, token).EvidenceClosed);
+
+                //◆ BoundInference:
+                //◆   From:       Committed on the next course over the same Evidence file.
+                //◆   Warrants:   The refused creation left a stream its own retry can authenticate and extend. The
+                //◆               head reached the file through the released handle, not through a second append.
+                var retryPorts = new RecordFilePorts(arrangement.Clock);
+                arrangement.InstrumentedCourse(retryPorts, out IRecordControl healthy,
+                    out IRecordCommands healthyCommands, out IRecordCapture healthyCapture,
+                    out IRecordWork healthyWork, out IRecordRead healthyRead);
+                Assert.Equal(RecordOpenStatus.Opened,
+                    healthy.Open(unprovedBinding, RecordOpenPurpose.Live, cut, token).Status);
+                FactWriteAnswer committed = healthyCapture.RecordSample(arrangement.Sample("tick-XH2", 22.0), cut,
+                    token);
+                Assert.Equal(FactWriteStatus.Committed, committed.Status);
+                Assert.Equal(1L, committed.Prefix.LastSequence);
+                Assert.Equal(1, retryPorts.EvidenceAppends);
+                Assert.True(File.Exists(unprovedPath));
             }
         }
 
