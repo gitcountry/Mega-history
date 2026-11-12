@@ -1364,8 +1364,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         //◆ Invariant:    Walk the stream forward from its genesis chain to the requested bound or current end. Only
         //◆               acquiring open folds accepted locators. The authenticated head must name the expected stream.
-        //◆ Invariant:    The walk submits no file mutation. Creating a head is the acquiring writer's own act, so no
-        //◆               entry that reaches this walk can bring a stream into existence or extend one.
+        //◆ Invariant:    The walk submits no file mutation. Only the acquiring writer creates a head, on its
+        //◆               separate path for a stream observed empty.
         //◆ BoundInference:
         //◆   From:       A trusted retained extent on a stopped scan.
         //◆   Warrants:   The walk reached a torn tail after authenticating the head while scanning to the current end.
