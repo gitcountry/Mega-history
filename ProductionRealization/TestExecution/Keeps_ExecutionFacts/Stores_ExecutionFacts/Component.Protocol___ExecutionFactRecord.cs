@@ -673,9 +673,38 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return null;
         }
 
+        //◆ Invariant:    Existing-only acquisition shares this course's Evidence establishment and differs only by
+        //◆               refusing to create and by refusing a stream with no authenticated head. The caller's
+        //◆               exclusion and pre-Close law is the offer's; this owner checks its own purpose and end state
+        //◆               and answers from state alone while it already holds the handle.
         public RecordOpenStatus EstablishExistingEvidence(MonotonicCut cut, CancellationToken cancellation,
             out RecordFault fault)
-        { throw new System.NotImplementedException(); }
+        {
+            fault = RecordFault.None;
+            if (!_state.TryBegin(RecordStream.Evidence)) return Unacquired(RecordFault.Busy, out fault);
+            try
+            {
+                if (!_state.Opened) return Unacquired(RecordFault.Closed, out fault);
+                if (_purpose != RecordOpenPurpose.Recovery)
+                    return Unacquired(RecordFault.PrerequisiteMissing, out fault);
+                if (_state.Finalized && _evidenceFile == null) return Unacquired(RecordFault.Closed, out fault);
+                if (_state.Unestablished(RecordStream.Evidence)
+                    || _state.UncertainEnd(RecordStream.Evidence) != 0)
+                    return Unacquired(RecordFault.Unestablished, out fault);
+                if (_evidenceFile != null) return RecordOpenStatus.Opened;
+                FileIoStanding standing = Acquired(false, cut, cancellation, out fault);
+                return standing == FileIoStanding.Completed
+                    ? RecordOpenStatus.Opened
+                    : OpenStatusOf(standing, fault);
+            }
+            finally { _state.EndOperation(RecordStream.Evidence); }
+        }
+
+        private static RecordOpenStatus Unacquired(RecordFault refused, out RecordFault fault)
+        {
+            fault = refused;
+            return OpenStatusOf(FileIoStanding.Failed, refused);
+        }
 
         //◆ Invariant:    A recovered lifecycle observation retains its own proposal. Exact retry converges, changed
         //◆               payload conflicts, and the accepted first terminal remains latched.
@@ -1240,36 +1269,58 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         private FactWriteAnswer Establish(MonotonicCut cut, CancellationToken cancellation)
         {
             if (_evidenceFile != null) return null;
-            if (Drain(cut, cancellation).Status != ReaderCloseStatus.Retired)
-                return Answer(FactWriteStatus.Unavailable, RecordFault.Unestablished);
+            RecordFault fault;
+            FileIoStanding standing = Acquired(true, cut, cancellation, out fault);
+            return standing == FileIoStanding.Completed ? null : Answer(WriteStatusOf(standing, fault), fault);
+        }
+
+        //◆ Precondition: Acquisition needs no owed native custody. Existing-only refuses a zero-length stream before
+        //◆               the walk, because a walk to the current end of an empty stream appends its head frame.
+        //◆ BoundInference:
+        //◆   From:       Completed.
+        //◆   Warrants:   This course now holds the Evidence writer handle, the stream's stated format and its
+        //◆               authenticated prefix. Every other standing released the handle the port transferred, or
+        //◆               left that close owed, and installed nothing.
+        private FileIoStanding Acquired(bool createMissing, MonotonicCut cut, CancellationToken cancellation,
+            out RecordFault fault)
+        {
+            fault = RecordFault.Unestablished;
+            if (Drain(cut, cancellation).Status != ReaderCloseStatus.Retired) return FileIoStanding.Failed;
             ExecutionBinding binding = _binding;
             IRecordFile file;
-            FileOpenAnswer opened = _files.Open(binding, RecordStream.Evidence, _purpose, true, cut, cancellation,
-                out file);
+            FileOpenAnswer opened = _files.Open(binding, RecordStream.Evidence, _purpose, createMissing, cut,
+                cancellation, out file);
             if (opened.Standing != FileIoStanding.Completed)
-                return Answer(WriteStatusOf(opened.Standing, opened.Fault), opened.Fault);
+            {
+                fault = opened.Fault;
+                return opened.Standing;
+            }
+            if (!createMissing && opened.Length == 0)
+            {
+                Release(file, cut, cancellation);
+                fault = RecordFault.Invalid;
+                return FileIoStanding.Failed;
+            }
             FileIoStanding standing;
-            RecordFault fault;
             ScanFacts stated;
             RecordPrefix trusted;
             RecordPrefix prefix = Scan(file, binding, RecordStream.Evidence, opened.Length, -1, true, cut,
                 cancellation, out standing, out fault, out stated, out trusted, out _);
             if (prefix == null)
             {
-                FileIoStanding repairStanding;
-                RecordFault repairFault;
-                prefix = Repaired(file, _purpose, opened.Length, trusted, fault, cut, cancellation,
-                    out repairStanding, out repairFault);
+                prefix = Repaired(file, _purpose, opened.Length, trusted, fault, cut, cancellation, out standing,
+                    out fault);
                 if (prefix == null)
                 {
                     Release(file, cut, cancellation);
-                    return Answer(WriteStatusOf(repairStanding, repairFault), repairFault);
+                    return standing;
                 }
             }
             _evidenceFormat = stated.Format;
             _evidenceFile = file;
             _state.AcceptPrefix(prefix);
-            return null;
+            fault = RecordFault.None;
+            return FileIoStanding.Completed;
         }
 
         //◆ Precondition: Repair needs recovery purpose, exclusive ownership, an authenticated retained prefix, a proven

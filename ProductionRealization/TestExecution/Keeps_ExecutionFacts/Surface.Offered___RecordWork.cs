@@ -1,4 +1,4 @@
-//◆ Scope: Append actual background, recovery, completion and publication observations.
+//◆ Scope: Acquire existing recovery Evidence and append background, recovery, completion and publication observations.
 //◆ Best-known arts: least authority; crash-consistent commit before reclamation.
 //◇ Minimal sufficiency: work cannot admit or issue commands, replay browser work, or replace an accepted terminal.
 using System.Threading;
@@ -17,24 +17,29 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         FactWriteAnswer RecordAbsence(InputAbsence absence, MonotonicCut cut, CancellationToken cancellation);
         FactWriteAnswer RecordGap(GapFact gap, MonotonicCut cut, CancellationToken cancellation);
         //◆ Precondition:
-        //◆   Requires:   A recovery-purpose tenure with an established Evidence end and no unproved Evidence
-        //◆               flush. A live or closed course, a finalized course holding no Evidence handle, an
-        //◆               unknown end and an unproved flush each refuse with their own existing standing.
-        //◆   By:         Record, from its own accepted open. No authority is inferred from the caller.
+        //◆   Requires:   The accepted recovery course still owns its Commands exclusion and has not attempted this
+        //◆               tenure's Close. Record additionally requires its own recovery purpose, no unknown Evidence
+        //◆               append end and no owed Evidence flush. No earlier authenticated Evidence end is required:
+        //◆               with no handle held, acquisition authenticates the actual file.
+        //◆   By:         The recovery caller for the first two; Record for its own.
         //◆ Invariant:    Acquire only an Evidence stream that already exists. No file or directory is created, no
-        //◆               row is appended and no flush unrelated to the repair is submitted. A proven torn tail is
-        //◆               dropped to its authenticated end. A zero-byte file, an unauthenticated head and committed
-        //◆               damage keep their exact bytes.
+        //◆               row is appended and no flush unrelated to the proven repair is submitted. A same-length
+        //◆               proven torn tail drops to its authenticated end. A zero-byte stream, an unauthenticated
+        //◆               head and committed damage are never written.
         //◆ BoundInference:
-        //◆   From:       Opened.
-        //◆   Warrants:   Record holds this course's existing authenticated Evidence prefix and its writer handle
+        //◆   From:       Opened while the course already holds Evidence.
+        //◆   Warrants:   Its accepted prefix stands as the course recorded it. Nothing was opened, read, truncated
+        //◆               or flushed.
+        //◆ BoundInference:
+        //◆   From:       Opened after acquisition.
+        //◆   Warrants:   Record holds this course's authenticated existing Evidence prefix and its writer handle
         //◆               for the rest of the tenure, and no physical tail extends past that prefix. It claims no
         //◆               fact and no row.
         //◆ Duty:
         //◆   When:       Any answer other than Opened.
         //◆   Actor:      Record.
-        //◆   Do:         Submit any handle this operation acquired for close and retain it as owed custody until
-        //◆               that close is observed.
+        //◆   Do:         Submit every handle the file port transferred to this course for close and keep an
+        //◆               unobserved close owed. A native stream the port never handed over is its own cleanup.
         RecordOpenStatus EstablishExistingEvidence(MonotonicCut cut, CancellationToken cancellation,
             out RecordFault fault);
         //◆ Precondition: Recovered closure or outcome needs verified end of live ownership.
