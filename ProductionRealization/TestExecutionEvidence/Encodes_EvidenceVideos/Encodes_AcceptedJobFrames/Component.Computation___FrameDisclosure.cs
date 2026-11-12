@@ -1,6 +1,4 @@
 //◆ Scope: Derives visible disclosure cards, borders and bands for represented intervals.
-//◆ Best-known arts: pure presentation policy; explicit provenance.
-//◇ Minimal sufficiency: disclosures follow the timeline; no separate rendering state.
 using System.Collections.Immutable;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 

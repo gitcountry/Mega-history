@@ -1,6 +1,4 @@
 //◆ Scope: Owns one live execution from original activation through observed foreground release.
-//◆ Best-known arts: single lifecycle owner; one original deadline; exact-request idempotency.
-//◇ Minimal sufficiency: two append courses replace write grants; no next-test wait for background media.
 using System.Threading;
 
 

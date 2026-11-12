@@ -1,6 +1,4 @@
 //◆ Scope: Owns an idle compiled child that inherits every currently inheritable parent handle.
-//◆ Best-known arts: native positive calibration; exact-process cleanup.
-//◇ Minimal sufficiency: needed to expose inheritance; the explicit-handle-list launcher cannot.
 using System;
 using System.Diagnostics;
 using System.IO;

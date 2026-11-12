@@ -1,6 +1,4 @@
 //◆ Scope: Evaluate one authored text pattern against one observed value through the framework engine.
-//◆ Best-known arts: invariant culture; bounded match timeout; stateless evaluation.
-//◇ Minimal sufficiency: two static framework calls; no cache, handle, session or option surface.
 using System;
 using System.Text.RegularExpressions;
 

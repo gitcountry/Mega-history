@@ -1,6 +1,4 @@
 //◆ Scope: Record delivery calls, script stop standing and hold a wake inside ingress.
-//◆ Best-known arts: scripted test double; deterministic callback rendezvous.
-//◇ Minimal sufficiency: One held wake exposes acting-callback retirement without a scheduler model.
 using System;
 using System.Collections.Generic;
 using System.Threading;

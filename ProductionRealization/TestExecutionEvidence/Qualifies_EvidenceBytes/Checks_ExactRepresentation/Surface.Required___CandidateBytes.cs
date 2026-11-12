@@ -1,6 +1,4 @@
 //◆ Scope: Read one bounded candidate within its allowed physical scope.
-//◆ Best-known arts: least authority; exact content binding.
-//◇ Minimal sufficiency: no stream escapes and a filename never establishes qualified content.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 

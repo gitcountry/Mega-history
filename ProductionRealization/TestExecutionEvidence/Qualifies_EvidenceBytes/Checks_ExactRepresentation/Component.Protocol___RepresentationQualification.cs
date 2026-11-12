@@ -1,6 +1,4 @@
 //◆ Scope: Qualifies one candidate snapshot using exact binding, grammar and decoder facts.
-//◆ Best-known arts: policy-mechanism separation; fail-closed validation.
-//◇ Minimal sufficiency: one snapshot per request; no cached qualification.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

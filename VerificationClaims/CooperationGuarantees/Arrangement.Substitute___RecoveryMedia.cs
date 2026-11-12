@@ -1,6 +1,4 @@
 //◆ Scope: Supplies controlled host, departure and media conditions for real recovery.
-//◆ Best-known arts: controlled producer at one seam; real artefact under test; explicit substitution boundary.
-//◇ Minimal sufficiency: one retained output or controlled producer plus host readings; no substitute Recovery.
 using System;
 using System.Collections.Immutable;
 using System.IO;

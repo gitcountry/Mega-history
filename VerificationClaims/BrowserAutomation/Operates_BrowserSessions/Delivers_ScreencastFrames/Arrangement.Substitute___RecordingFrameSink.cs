@@ -1,6 +1,4 @@
 //◆ Scope: Record offers and hold, fault or probe one call.
-//◆ Best-known arts: recording test double; deterministic rendezvous.
-//◇ Minimal sufficiency: One consumer port avoids image processing or a second delivery queue.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;

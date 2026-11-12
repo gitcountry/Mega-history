@@ -1,6 +1,4 @@
 //◆ Scope: Derives deterministic lifecycle identities and the frozen activation digest.
-//◆ Best-known arts: canonical content identity; functional core.
-//◇ Minimal sufficiency: the protocol kind may not form integral text, and a counter would break retry convergence.
 using System;
 using System.Collections.Immutable;
 using System.Globalization;

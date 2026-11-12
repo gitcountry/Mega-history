@@ -1,6 +1,4 @@
 //◆ Scope: Checks complete stock-runner report records without starting Mega.
-//◆ Best-known arts: independent parser fixtures; explicit incomplete and unknown partitions.
-//◇ Minimal sufficiency: One neutral report consumer needs no Jenkins or browser course.
 using System;
 using System.Globalization;
 using System.IO;

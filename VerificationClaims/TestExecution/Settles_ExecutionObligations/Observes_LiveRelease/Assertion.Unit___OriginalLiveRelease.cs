@@ -1,6 +1,4 @@
 //◆ Scope: Proves origin-bound handoff validity, exact host-exit observation and the order of the two reads.
-//◆ Best-known arts: state-transition testing; controlled observation partitions.
-//◇ Minimal sufficiency: One read-only settlement route needs no writer epoch or publication lookup.
 using System;
 using System.Collections.Immutable;
 using System.Threading;

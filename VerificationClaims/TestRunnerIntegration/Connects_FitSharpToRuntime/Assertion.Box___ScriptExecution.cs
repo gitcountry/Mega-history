@@ -1,6 +1,4 @@
 //◆ Scope: Checks fixture/server cooperation over a real pipe through activation, row, end and release.
-//◆ Best-known arts: public-contract integration tests; channel-loss injection.
-//◇ Minimal sufficiency: the pair runs in-process; no shipped host-entry or real execution claim.
 using System;
 using System.Collections.Immutable;
 using System.Linq;

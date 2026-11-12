@@ -1,6 +1,4 @@
 //◆ Scope: Read one bounded settings file under the original caller cut.
-//◆ Best-known arts: bounded I/O; resource ownership.
-//◇ Minimal sufficiency: the port reads bytes rather than inventing valid policy or fallback.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 

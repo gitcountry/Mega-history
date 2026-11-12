@@ -1,6 +1,4 @@
 //◆ Scope: Check frozen capture startup and later-writer cleanup against exact promised frame membership.
-//◆ Best-known arts: public contract testing; actual resource observations.
-//◇ Minimal sufficiency: the public box over controlled received ports and real owned files; no harness.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

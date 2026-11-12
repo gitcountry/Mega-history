@@ -1,6 +1,4 @@
 //◆ Scope: Own the exact native encode/decode attempt, scratch access and bounded physical retirement.
-//◆ Best-known arts: explicit resource ownership; immutable verification hold; callback and thread join.
-//◇ Minimal sufficiency: one native attempt and scoped files replace catalog reads or a managed-memory estimate system.
 using System;
 using System.Collections.Immutable;
 using System.Threading;

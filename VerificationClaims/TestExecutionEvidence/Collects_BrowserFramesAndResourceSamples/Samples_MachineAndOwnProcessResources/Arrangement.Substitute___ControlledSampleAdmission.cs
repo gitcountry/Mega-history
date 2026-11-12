@@ -1,6 +1,4 @@
 //◆ Scope: Records each offered sample with its cut, answers a scripted standing, and can hold one offer open.
-//◆ Best-known arts: test double; explicit rendezvous; bounded hold with its own failure path.
-//◇ Minimal sufficiency: one gate and one answer list replace a fake Record, a queue or a retry engine.
 using System;
 using System.Collections.Generic;
 using System.Threading;

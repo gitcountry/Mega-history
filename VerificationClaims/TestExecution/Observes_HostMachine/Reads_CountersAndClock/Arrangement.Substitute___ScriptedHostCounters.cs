@@ -1,6 +1,4 @@
 //◆ Scope: Supplies case-selected counter rows, machine/clock readings and optional post-return stimuli.
-//◆ Best-known arts: coherent native-port substitute.
-//◇ Minimal sufficiency: no real machine facts or timing conclusions are invented.
 using System;
 using System.Collections.Immutable;
 using System.Threading;

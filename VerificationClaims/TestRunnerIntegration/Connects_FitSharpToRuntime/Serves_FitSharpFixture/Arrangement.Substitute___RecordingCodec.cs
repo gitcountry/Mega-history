@@ -1,6 +1,4 @@
 //◆ Scope: Records encoded values as opaque tokens and returns the requested recorded value or null.
-//◆ Best-known arts: consumer-local recording codec.
-//◇ Minimal sufficiency: not production wire bytes; actual encoding belongs to codec-unit tests.
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

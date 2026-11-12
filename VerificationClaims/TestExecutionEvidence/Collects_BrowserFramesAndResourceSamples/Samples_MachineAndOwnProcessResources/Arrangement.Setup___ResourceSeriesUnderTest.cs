@@ -1,6 +1,4 @@
 //◆ Scope: Owns one resource series under test with its controlled clock, scripted ports and confirmed exit.
-//◆ Best-known arts: per-case resource isolation; owner-driven cleanup; product-aware value arrangement.
-//◇ Minimal sufficiency: one owned series plus plain value builders replace a shared fixture or a value donor.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

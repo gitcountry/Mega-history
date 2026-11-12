@@ -1,6 +1,4 @@
 //◆ Scope: Retain only the actual record courses whose native custody has not retired.
-//◆ Best-known arts: linear resource ownership; explicit state transitions; independent consistency boundaries.
-//◇ Minimal sufficiency: unfinished owners only, with no discovered job history or scheduler registry.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

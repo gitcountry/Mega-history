@@ -1,6 +1,4 @@
 //◆ Scope: Proves one merged failure video from real authored rows with the optional capture tail off and on.
-//◆ Best-known arts: paired real-path acceptance; independent time and artifact assertions.
-//◇ Minimal sufficiency: stock runner, one local page and public review replace a separate browser or media harness.
 using System;
 using System.Collections.Generic;
 using System.Globalization;

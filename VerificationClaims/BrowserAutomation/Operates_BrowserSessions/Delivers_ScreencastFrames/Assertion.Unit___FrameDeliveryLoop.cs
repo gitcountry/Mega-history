@@ -1,6 +1,4 @@
 //◆ Scope: Check delivery cadence, final repaint, queue-gate isolation and joined drain.
-//◆ Best-known arts: deterministic concurrency testing; controlled logical time; explicit resource ownership.
-//◇ Minimal sufficiency: The real thread and queue need only one recording sink and one controlled clock.
 using System;
 using System.Diagnostics;
 using System.Linq;

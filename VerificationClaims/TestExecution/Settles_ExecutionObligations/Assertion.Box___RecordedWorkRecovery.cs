@@ -1,6 +1,4 @@
 //◆ Scope: Check held recovery custody and progress of independent bindings or eligible siblings.
-//◆ Best-known arts: public contract testing; OS-level fault injection; exact native ownership.
-//◇ Minimal sufficiency: Accepted facts need no durable scheduler, grant store or second job catalog.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

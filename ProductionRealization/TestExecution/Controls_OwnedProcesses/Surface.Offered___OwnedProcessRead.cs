@@ -1,6 +1,4 @@
 //◆ Scope: Reads exact process custody without granting process control.
-//◆ Best-known arts: interface segregation; least authority.
-//◇ Minimal sufficiency: observation-only capability; no terminate operation.
 
 namespace Mega.TestExecution.Controls_OwnedProcesses
 {

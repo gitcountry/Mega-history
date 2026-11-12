@@ -1,6 +1,4 @@
 //◆ Scope: Compose the execution record ports and the shared pure outcome rule.
-//◆ Best-known arts: composition root; capability segregation; single writer per append stream.
-//◇ Minimal sufficiency: two append files and one pure rule replace four retired storage and publication platforms.
 using System;
 
 namespace Mega.TestExecution.Keeps_ExecutionFacts

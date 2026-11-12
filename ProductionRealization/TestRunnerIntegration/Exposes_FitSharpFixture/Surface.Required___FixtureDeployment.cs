@@ -1,6 +1,4 @@
 //◆ Scope: Supplies this fixture package's own host image and optional per-test timing settings.
-//◆ Best-known arts: least authority; platform adapter behind a port.
-//◇ Minimal sufficiency: fixed deployment inputs with no caller-supplied path.
 using System;
 
 namespace Mega.Automation.RunnerIntegration

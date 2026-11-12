@@ -1,6 +1,4 @@
 //◆ Scope: Construct independent unopened record courses over the same frozen clock and legal row bound.
-//◆ Best-known arts: construction-only composition; linear ownership; explicit open and close.
-//◇ Minimal sufficiency: no active-course registry, discovery, lease, epoch or I/O occurs in this factory.
 using System;
 
 namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts

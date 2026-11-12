@@ -1,6 +1,4 @@
 //◆ Scope: Checks reader/dispatcher/writer startup, loss handling and joined Stop over controlled transport.
-//◆ Best-known arts: controlled interleavings; real outstanding-request state.
-//◇ Minimal sufficiency: fake time moves between events; no native connection claim.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

@@ -1,6 +1,4 @@
 //◆ Scope: Own profile roots and junction stimuli with child launch refused.
-//◆ Best-known arts: real-filesystem testing; explicit resource ownership.
-//◇ Minimal sufficiency: No browser is needed to test profile storage.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

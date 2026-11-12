@@ -1,6 +1,4 @@
 //◆ Scope: Checks channel-envelope bytes against independently written literal vectors.
-//◆ Best-known arts: golden-vector framing tests.
-//◇ Minimal sufficiency: payloads stay opaque; no payload-codec duplication.
 using System.Collections.Immutable;
 using System.Linq;
 using System.Text;

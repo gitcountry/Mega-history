@@ -1,6 +1,4 @@
 //◆ Scope: Require one bounded evaluation from a stateless text-pattern engine.
-//◆ Best-known arts: dependency inversion; explicit bounded external work.
-//◇ Minimal sufficiency: two operations over one received budget; no session, cache or option surface.
 using System;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle

@@ -1,6 +1,4 @@
 //◆ Scope: Checks whole settings versions, absence/unavailability, replacement, ceilings and closed handles.
-//◆ Best-known arts: filesystem integration tests; admission boundary cases.
-//◇ Minimal sufficiency: one owned root and real reader; no deployment service.
 using System;
 using System.Collections.Generic;
 using System.IO;

@@ -1,6 +1,4 @@
 //◆ Scope: Checks the in-memory custody state alone: held offers, retry/foreign-activation exclusion and close.
-//◆ Best-known arts: linear resource ownership proof; never-called collaborator stubs for a pure state owner.
-//◇ Minimal sufficiency: the 9 FactDrivenRecoveryTest cases already own the whole Reconcile/Retire protocol.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

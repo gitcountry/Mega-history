@@ -1,6 +1,4 @@
 //◆ Scope: Owns an isolated evidence-candidate directory and reports refused teardown deletion.
-//◆ Best-known arts: per-case filesystem isolation; fail-visible cleanup.
-//◇ Minimal sufficiency: one case root; no machine-wide cleanup.
 using System;
 using System.IO;
 using System.Threading;

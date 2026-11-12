@@ -1,6 +1,4 @@
-//◆ Scope: Proves the later writer's course custody and open standings.
-//◆ Best-known arts: idempotency testing; deterministic fault injection; narrow collaboration.
-//◇ Minimal sufficiency: One accepted-fact fold replaces catalog, census, projection and grant adapters.
+//◆ Scope: Checks recovery decisions and course custody over scripted Record, process, media and file ports.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

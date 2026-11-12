@@ -1,6 +1,4 @@
 //◆ Scope: Own a pinned suspended Chrome root in a kill-on-close Job with no inherited handles.
-//◆ Best-known arts: OS containment; explicit process ownership.
-//◇ Minimal sufficiency: This is Unit cleanup machinery, not B1 or Product proof.
 using System;
 using System.Collections.Immutable;
 using System.ComponentModel;

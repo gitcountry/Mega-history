@@ -1,6 +1,4 @@
 //◆ Scope: Tests monotonic cuts at boundaries and elapsed-first precedence.
-//◆ Best-known arts: boundary-value testing; controlled logical time.
-//◇ Minimal sufficiency: One controllable clock avoids wall-time sleeps.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

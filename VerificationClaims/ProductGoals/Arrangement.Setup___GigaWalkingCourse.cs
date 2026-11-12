@@ -1,6 +1,4 @@
 //◆ Scope: Drives GIGA's real external-runner courses and retains their observations for the pinned-wiki oracle.
-//◆ Best-known arts: independent business oracle; external-runner isolation.
-//◇ Minimal sufficiency: the driver carries observations, never expected business verdicts.
 using System;
 using System.Collections.Generic;
 using System.Globalization;

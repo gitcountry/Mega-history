@@ -1,6 +1,4 @@
 //◆ Scope: Checks typed settings, raw digests, cadence defaults, obligation rules and rejected schemas/numbers.
-//◆ Best-known arts: literal grammar tests; independently expected digests.
-//◇ Minimal sufficiency: pure parsing cases; no file deployment required.
 using System;
 using System.IO;
 using System.Text;

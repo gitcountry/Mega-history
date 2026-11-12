@@ -1,6 +1,4 @@
 //◆ Scope: Owns requested scope stops until resources are observed ended and released.
-//◆ Best-known arts: cooperative shutdown; exact resource ownership.
-//◇ Minimal sufficiency: one cleanup course; no process supervision service.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

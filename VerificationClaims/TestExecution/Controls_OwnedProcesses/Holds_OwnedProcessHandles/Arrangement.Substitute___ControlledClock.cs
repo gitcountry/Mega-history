@@ -1,6 +1,4 @@
 //◆ Scope: Moves readings manually and delivers timers only by case action, including refused and held steps.
-//◆ Best-known arts: deterministic time; explicit callback delivery.
-//◇ Minimal sufficiency: a case controls only the events it needs; no background timer.
 using System;
 using System.Collections.Generic;
 using System.Threading;

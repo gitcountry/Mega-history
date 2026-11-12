@@ -1,6 +1,4 @@
 //◆ Scope: Checks actual contained-browser retirement and separately observed control/member loss.
-//◆ Best-known arts: real-owner integration; causal process intervention.
-//◇ Minimal sufficiency: One owned root proves native retirement without a full runner course.
 using System;
 using System.Collections.Immutable;
 using System.IO;

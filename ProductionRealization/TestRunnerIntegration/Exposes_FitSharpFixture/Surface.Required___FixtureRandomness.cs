@@ -1,6 +1,4 @@
 //◆ Scope: Supplies the fixture entry's invocation labels and launch secrets.
-//◆ Best-known arts: cryptographic randomness; capability authentication.
-//◇ Minimal sufficiency: one randomness source for both needs; no credential store, no identity registry.
 namespace Mega.Automation.RunnerIntegration
 {
     internal interface IFixtureRandomness

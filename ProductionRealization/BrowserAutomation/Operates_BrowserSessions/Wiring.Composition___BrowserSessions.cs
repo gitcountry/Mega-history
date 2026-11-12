@@ -1,6 +1,4 @@
 //◆ Scope: Construct browser lifecycle, native provider and bounded frame delivery.
-//◆ Best-known arts: composition root; explicit capabilities.
-//◇ Minimal sufficiency: one session owner and one frame stream need no outcome policy.
 using System;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Keeps_ExecutionFacts;

@@ -1,6 +1,4 @@
-//◆ Scope: Check real no-replace output, retained-payload staging, namespace publication and selective cleanup.
-//◆ Best-known arts: filesystem integration tests; no-replace rename; commit-before-reclamation ordering.
-//◇ Minimal sufficiency: isolated owned directories per case; no record course, encoder or recovery composition.
+//◆ Scope: Checks native payload staging, output verification, no-replace publication and selective cleanup.
 using System;
 using System.Collections.Immutable;
 using System.IO;

@@ -1,6 +1,4 @@
 //◆ Scope: Construct evidence-settings resolution over its bounded file reader.
-//◆ Best-known arts: dependency inversion; one configuration owner.
-//◇ Minimal sufficiency: one file and one validated policy need no configuration service.
 using System;
 
 namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings

@@ -1,6 +1,4 @@
 //◆ Scope: Recover the accepted course, hand over its ending, resume media, reclaim safely and finalize it.
-//◆ Best-known arts: idempotent recovery; functional outcome/completeness; explicit native ownership.
-//◇ Minimal sufficiency: no browser replay, duplicate union, second record read per pass or scheduler state.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

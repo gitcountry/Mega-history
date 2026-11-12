@@ -1,6 +1,4 @@
 //◆ Scope: Owns one isolated physical read root holding real execution folders, and its confirmed removal.
-//◆ Best-known arts: per-case resource isolation; owner-driven confirmed cleanup.
-//◇ Minimal sufficiency: the assertion home holds no native call, so real folders and their root live here.
 using System;
 using System.Collections.Generic;
 using System.IO;

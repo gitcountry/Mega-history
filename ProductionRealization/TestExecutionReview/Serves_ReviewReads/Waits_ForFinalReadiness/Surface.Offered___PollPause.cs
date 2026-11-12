@@ -1,6 +1,4 @@
 //◆ Scope: Own the final wait's bounded pause activity and its join.
-//◆ Best-known arts: cooperative cancellation; owned activity.
-//◇ Minimal sufficiency: one supplied-clock pause is sufficient; no scheduler or recurring watcher.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

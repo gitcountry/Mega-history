@@ -1,6 +1,4 @@
 //◆ Scope: Owns this scenario's held frame open, held loopback navigation and the background stock-runner course.
-//◆ Best-known arts: positive rendezvous; exception-safe ownership of one socket, one handle and one join.
-//◇ Minimal sufficiency: One case-local listener and the existing oplock avoid a web server or a scheduler.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;

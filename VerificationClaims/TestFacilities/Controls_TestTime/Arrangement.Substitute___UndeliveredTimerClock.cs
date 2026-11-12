@@ -1,6 +1,4 @@
 //◆ Scope: Supplies manually controlled time with armed timers whose callbacks stay silent.
-//◆ Best-known arts: test double; controlled logical time.
-//◇ Minimal sufficiency: One silent timer model exposes missed wakes without a callback scheduler.
 
 namespace Mega.Tests.TestFacilities.Controls_TestTime
 {

@@ -1,6 +1,4 @@
 //◆ Scope: Script encoder and session replies or advance the clock at a real decode call.
-//◆ Best-known arts: scripted collaborator protocol; recorded actual arguments; refusing unscripted members.
-//◇ Minimal sufficiency: the expiry control forwards every native outcome unchanged.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

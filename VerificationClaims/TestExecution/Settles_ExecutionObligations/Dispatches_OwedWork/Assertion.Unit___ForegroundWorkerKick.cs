@@ -1,6 +1,4 @@
 //◆ Scope: Check the one admitted launch attempt, its original cut and retirement's account of the call.
-//◆ Best-known arts: state-transition testing; held-call rendezvous; exact process identity.
-//◇ Minimal sufficiency: a real join decides a lapsed or generous cut, so no controlled clock or sleep is added.
 using System;
 using System.Threading;
 using Xunit;

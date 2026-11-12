@@ -1,6 +1,4 @@
 //◆ Scope: Parses mode-specific arguments without filesystem access or inferred policy.
-//◆ Best-known arts: pure parsing; fail-closed validation.
-//◇ Minimal sufficiency: one typed selection replaces legacy source, generation and producer switches.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;

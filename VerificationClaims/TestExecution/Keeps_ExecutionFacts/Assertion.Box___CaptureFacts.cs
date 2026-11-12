@@ -1,6 +1,4 @@
-//◆ Scope: Tests capture promises and session observations through the public Box boundary.
-//◆ Best-known arts: public contract testing; independent interval oracle; field-by-field readback.
-//◇ Minimal sufficiency: Canonical windows need no duplicate frame catalog or batch platform.
+//◆ Scope: Checks recorded capture promises, session observations and recovery job definition through Box offers.
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;

@@ -1,6 +1,4 @@
 //◆ Scope: Selects one runtime mode, admits deployment and dispatches to its exact composed root.
-//◆ Best-known arts: composition root; explicit startup boundary.
-//◇ Minimal sufficiency: one executable selects the required modes without another host service.
 using System;
 using System.Globalization;
 using System.IO;

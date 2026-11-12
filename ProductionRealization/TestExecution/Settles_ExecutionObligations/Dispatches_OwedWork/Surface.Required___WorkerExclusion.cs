@@ -1,6 +1,4 @@
 //◆ Scope: Own the existing Run and Waiter exclusions.
-//◆ Best-known arts: explicit native resource ownership.
-//◇ Minimal sufficiency: no general lock service is introduced.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Keeps_ExecutionFacts;

@@ -1,6 +1,4 @@
 //◆ Scope: Scripts shared window-rule answers and records which ports capture invokes.
-//◆ Best-known arts: one-collaborator protocol substitute; recorded interaction; independent expected values.
-//◇ Minimal sufficiency: supplies decisions and one test rendezvous; arithmetic and union stay in the rule unit.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

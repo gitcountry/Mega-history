@@ -1,6 +1,4 @@
 //◆ Scope: Renders a bounded review result into an owned, verified stage before stdout.
-//◆ Best-known arts: bounded streaming; verified staging; one semantic representation.
-//◇ Minimal sufficiency: no Measure twins, secondary DTO graph or generic serializer framework.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecutionReview.Serves_ReviewReads;
