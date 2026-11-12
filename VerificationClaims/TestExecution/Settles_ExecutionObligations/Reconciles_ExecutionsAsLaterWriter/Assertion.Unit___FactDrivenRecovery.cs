@@ -1,4 +1,4 @@
-//◆ Scope: Proves the later writer's course custody and open standings.
+//◆ Scope: Exercises recovery decisions, course custody, handoff and job progress with scripted collaborators.
 //◆ Best-known arts: idempotency testing; deterministic fault injection; narrow collaboration.
 //◇ Minimal sufficiency: One accepted-fact fold replaces catalog, census, projection and grant adapters.
 using System;
@@ -1024,8 +1024,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Empty(read.Opened);
             Assert.Equal(0, union.Merges);
             Assert.Equal(0, offers.Created[0].DefinedJobs.Count);
+            ReaderCloseAnswer retired = ScriptedEvidenceCursor.Retired();
             read.ScriptSources(new SourceRead(RecordReadStatus.Incomplete, RecordFault.IncompleteTail, null, null,
-                null, null));
+                null, null, retired));
             ReconcileAnswer damaged = recovery.ReconcileExecution(Request(binding), CancellationToken.None);
             Assert.Equal(ReconcileStatus.Unavailable, damaged.Status);
             Assert.True(damaged.NativeCustodyOwed);
@@ -1036,6 +1037,57 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(ReconcileStatus.Refused,
                 recovery.ReconcileExecution(Request(binding), CancellationToken.None).Status);
             Assert.Equal(0, offers.Created[0].DefinedJobs.Count);
+            Assert.Equal(ReconcileStatus.Settled, recovery.Retire(Healthy(), CancellationToken.None).Status);
+        }
+
+        [Fact]
+        public void ReconcileExecution_AcquiresTornEvidenceOnceAfterTheProbeCloses_AndRereadsOnALaterPass()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var union = new ScriptedWindowUnion();
+            ExecutionBinding binding = Binding("exec-01", "activation-01");
+            RecordPrefix commands = ScriptedCourse.PrefixFor(binding, RecordStream.Commands);
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, union);
+            ReconcileRequest request = Request(binding);
+
+            read.ScriptSources(new SourceRead(RecordReadStatus.Incomplete, RecordFault.IncompleteTail,
+                commands, null, null, null, ScriptedEvidenceCursor.Unreturned(RecordFault.Busy)));
+            Assert.Equal(ReconcileStatus.Unavailable, recovery.ReconcileExecution(request, CancellationToken.None)
+                .Status);
+            ScriptedCourse course = Assert.Single(offers.Created);
+
+            ReaderCloseAnswer retired = ScriptedEvidenceCursor.Retired();
+            RecordPrefix foreign = ScriptedCourse.PrefixFor(Binding("exec-99", "activation-01"),
+                RecordStream.Commands);
+            read.ScriptSources(new SourceRead(RecordReadStatus.Incomplete, RecordFault.IncompleteTail,
+                foreign, null, null, null, retired));
+            Assert.Equal(ReconcileStatus.Unavailable, recovery.ReconcileExecution(request, CancellationToken.None)
+                .Status);
+            Assert.Equal(0, course.EvidenceAcquisitions);
+
+            course.AllowEvidenceAcquisition = true;
+            read.ScriptSources(new SourceRead(RecordReadStatus.Incomplete, RecordFault.IncompleteTail,
+                commands, null, null, null, retired));
+            int readsBeforeRepair = read.SourceReads;
+            ReconcileAnswer repaired = recovery.ReconcileExecution(request, CancellationToken.None);
+            Assert.Equal(ReconcileStatus.Pending, repaired.Status);
+            Assert.True(repaired.NativeCustodyOwed);
+            Assert.Equal(readsBeforeRepair + 1, read.SourceReads);
+            Assert.Equal(1, course.EvidenceAcquisitions);
+            Assert.Empty(read.Opened);
+            Assert.Empty(course.Appends);
+            Assert.Equal(0, union.Merges);
+
+            read.ScriptSources(null);
+            read.ScriptRows(Rows(WindowRow(1, "window-a"),
+                CaptureClosedRow(2, ImmutableArray.Create("window-a"))), RecordReadStatus.End);
+            union.ScriptJobs(Jobs("job-1"));
+            Reached(recovery, request);
+            Assert.Equal(readsBeforeRepair + 2, read.SourceReads);
+            Assert.Equal(1, course.EvidenceAcquisitions);
+            Assert.Single(read.Opened);
+            Assert.Equal(new[] { "job-1" }, course.DefinedJobs);
             Assert.Equal(ReconcileStatus.Settled, recovery.Retire(Healthy(), CancellationToken.None).Status);
         }
 

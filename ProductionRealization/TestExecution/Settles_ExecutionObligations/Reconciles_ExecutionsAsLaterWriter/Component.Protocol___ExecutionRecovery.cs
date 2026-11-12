@@ -215,9 +215,26 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 return Answer(ReconcileStatus.Unavailable, true,
                     "this execution's record gave no source read answer");
             if (sources.Status != RecordReadStatus.Read)
+            {
+                //◆ Duty:
+                //◆   When:       Exact Commands stand beside a torn Evidence tail and the probe has closed.
+                //◆   Actor:      Recovery.
+                //◆   Do:         Ask the reserved course once to acquire existing Evidence. Reread on a later pass.
+                if (sources.Status == RecordReadStatus.Incomplete && sources.Fault == RecordFault.IncompleteTail
+                    && sources.Commands != null && sources.Commands.Stream == RecordStream.Commands
+                    && ThisExecution(sources.Commands, binding, opened) && sources.Evidence == null
+                    && sources.Close != null && sources.Close.Status == ReaderCloseStatus.Retired)
+                {
+                    RecordOpenStatus acquired = work.EstablishExistingEvidence(cut, cancellation, out _);
+                    if (acquired == RecordOpenStatus.Opened)
+                        return Owing("existing Evidence stands under this recovery writer; reread on a later pass");
+                    return Answer(Reported(acquired), true,
+                        "this execution's existing Evidence did not open; its own standing is this answer's status");
+                }
                 return Answer(ReportedRead(sources.Status), true,
                     "this execution's accepted source pair was not read; its own standing is this answer's"
                         + " status");
+            }
             if (!ThisExecution(sources.Commands, binding, opened) || !ThisExecution(sources.Evidence, binding,
                     opened))
                 return Answer(ReconcileStatus.Refused, true,
