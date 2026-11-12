@@ -480,7 +480,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆ Invariant:    A named cause selects that exact command's latest revision and own session end. Without a
         //◆               named command use the admitted frontier and its matching succeeded session end.
         //◆ Precondition: Evidence is null only for a finalized source, whose Evidence this pass folds after Commands
-        //◆               unless its configured publication already stands.
+        //◆               unless PublicationSettled holds.
         //◆ Scope:
         //◆   Covers:     Record-only outcome recovery.
         //◆   Excludes:   Browser replay, reissued effects or claims that media, completeness, finalization and
@@ -794,15 +794,20 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         }
 
         //◆ BoundInference:
-        //◆   From:       A finalized source with its final Commands boundary, an accepted terminal basis, a frozen
-        //◆               policy, a stage nameable under the configured destination and configured Verified
-        //◆               publication.
-        //◆   Warrants:   Every gate the settlement checks before publishing already holds, and the publication
-        //◆               already stands.
-        //◆   LeavesOpen: Whether the configured namespace still holds those bytes. No pass reverifies a standing one.
+        //◆   From:       The source read's Finalized fact and final Commands boundary, a visible Evidence prefix
+        //◆               equal in stream, source, end, sequence and chain digest to the extent that fact sealed, or
+        //◆               both absent, and in this pass's complete Commands fold an accepted terminal basis and a
+        //◆               configured Verified publication, with a frozen policy and a stage nameable under the
+        //◆               configured destination.
+        //◆   Warrants:   The Record accepted this execution's finalization and then its configured publication, and
+        //◆               the Evidence this pass can read is exactly the extent they bind.
+        //◆   LeavesOpen: Whether the configured namespace still holds those bytes, and whether every job and still
+        //◆               in the sealed extent is terminal: Recovery's own finalizing route ensures that, the Record
+        //◆               does not. No pass reverifies either.
         private bool PublicationSettled(ActivationSnapshot activation, SourceRead sources, FoldedCommands folded)
         {
             return activation != null && activation.Policy != null && sources.Finalized != null
+                && SamePrefix(sources.Evidence, sources.Finalized.Evidence)
                 && sources.FinalizedCommands != null && folded.AcceptedTerminal != null
                 && folded.AcceptedTerminal.Basis != null && folded.ConfiguredPublication != null
                 && folded.ConfiguredPublication.Standing == PublicationStanding.Verified

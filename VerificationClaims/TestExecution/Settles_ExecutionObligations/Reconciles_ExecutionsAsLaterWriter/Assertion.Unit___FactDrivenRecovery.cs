@@ -3963,9 +3963,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         private static void Settled(ScriptedRecordRead read)
         {
             Finished(read);
+            //◆ Invariant:    Finalization latches the exact Evidence extent the source read discovers.
             read.ScriptFinalized(new FinalizedFact("recovered-finalized-exec-01",
-                new TerminalBasis(BasisKind.Lifecycle, "cause-1"), null, EvidenceCompleteness.Complete,
-                ObservedEffect.Unknown, null));
+                new TerminalBasis(BasisKind.Lifecycle, "cause-1"),
+                ScriptedCourse.PrefixFor(Binding("exec-01", "activation-01"), RecordStream.Evidence),
+                EvidenceCompleteness.Complete, ObservedEffect.Unknown, null));
             read.ScriptCommandRows(CommandRows(
                 CommandRow(1, Accepted("admission-1", 1, CommandStage.Completed, CommandIntent.EnterText,
                     Session("session-1", 1), ObjectiveResultKind.Failed)),
