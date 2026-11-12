@@ -1700,6 +1700,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆ Duty:
         //◆   Actor:      Recovery.
         //◆   Do:         Verify the exact stable pair in its own stage before optional configured publication.
+        //◆ Precondition: Once its destination and stage are named, no configured publication stands Verified.
+        //◆               PublicationSettled sends that pass to Resettled before any Evidence fold, and only a
+        //◆               finalized source can hold that row.
         //◆ BoundInference:
         //◆   From:       Local Verified.
         //◆   Warrants:   This pass checked the staged prefix pair against the exact request. AlreadyPresent itself
@@ -1719,11 +1722,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 return Pending(ReconcilePending.PublicationOwed,
                     "this execution's own publication stage could not be named under the configured"
                     + " destination, so nothing is copied into one");
-            if (folded.ConfiguredPublication != null
-                && folded.ConfiguredPublication.Standing == PublicationStanding.Verified)
-                return Answer(ReconcileStatus.Settled, true,
-                    "this execution's facts are reconciled, finalized and published"
-                        + (owed == null ? "" : ", with one arm still owed: " + owed));
             //◇ JustifyNonobviousChoice:
             //◇   Choice:     Verify the existing configured publication before rebuilding a stage.
             //◇   Because:    A rename with a lost reply may already have published it and consumed the stage.
