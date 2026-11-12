@@ -912,7 +912,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         //◆   Covers:     The established-assessment composition with the supplied media port and this worker's
         //◆               own fixed identity, which a pass needs to name a media attempt. A null destination
         //◆               leaves publication unconfigured.
-        //◆   Excludes:   Everything the plain overload already excludes, except the media answers supplied.
+        //◆   Excludes:   Real encoding beyond what the supplied media port answers, qualification, native video and
+        //◆               qualification retirement, and host readings, which stay unstarted or unestablished.
         private static IRecovery Worker(StorageRoot root, string rootPath, string destination,
             IVideoProcessing media)
         {

@@ -140,9 +140,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Covers:     A later pass over a record whose finalization and configured publication already stand
-        //◆               Verified completes its ending and answers Settled with its course retained, opening no
-        //◆               Evidence cursor and asking no completeness assessment.
+        //◆   Covers:     A later pass over a record the real Record accepts, holding its closure, finalization over
+        //◆               its exact Evidence prefix and both publications bound to that finalized pair. The pass
+        //◆               authors only its handoff and answers Settled with its course retained, opening no Evidence
+        //◆               cursor and asking no completeness assessment.
         //◆   Excludes:   A finalized record that still owes publication, which folds Evidence to stage its payloads.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Count Evidence cursor opens and assessor requests, not only the answer.
@@ -155,7 +156,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             ScriptedCompleteness completeness = Assessed();
             var video = new ScriptedVideo();
             var files = new ScriptedWorkFiles();
-            Settled(read);
+            AlreadyPublished(read);
             IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
                 new ScriptedOutcomePolicy(), completeness, video, files);
             ReconcileAnswer again = recovery.ReconcileExecution(
@@ -166,7 +167,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Empty(completeness.Asked);
             Assert.Equal(1, read.SourceReads);
             Assert.Single(read.OpenedCommands);
-            Assert.Equal(Ending(), offers.Created[0].Appends);
+            Assert.Equal(Handed(), offers.Created[0].Appends);
             Assert.Equal(0, offers.Created[0].Closes);
             Assert.Empty(files.Staged);
             Assert.Empty(files.Verified);
@@ -3946,6 +3947,33 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 RecordReadStatus.End);
         }
 
+        //◆ Invariant:    A prior world the real Record accepts: this writer's own closure, finalization over the exact
+        //◆               Evidence prefix the source read discovers, then local and configured publication under
+        //◆               their own identities, each bound to that finalized Commands and Evidence pair. No handoff
+        //◆               stands, which the Record permits, so a later pass still has one ending row to author.
+        private static void AlreadyPublished(ScriptedRecordRead read)
+        {
+            ExecutionBinding binding = Binding("exec-01", "activation-01");
+            RecordPrefix commands = ScriptedCourse.PrefixFor(binding, RecordStream.Commands);
+            RecordPrefix evidence = ScriptedCourse.PrefixFor(binding, RecordStream.Evidence);
+            Finished(read);
+            var finalized = new FinalizedFact("recovered-finalized-exec-01",
+                new TerminalBasis(BasisKind.Lifecycle, "cause-1"), evidence, EvidenceCompleteness.Complete,
+                ObservedEffect.Unknown, null);
+            read.ScriptFinalized(finalized);
+            read.ScriptCommandRows(CommandRows(
+                CommandRow(1, Accepted("admission-1", 1, CommandStage.Completed, CommandIntent.EnterText,
+                    Session("session-1", 1), ObjectiveResultKind.Failed)),
+                LifecycleRow(2, "cause-1", null, Latched("term-1", "cause-1")),
+                ClosureRow(3, "recovered-recording-closed-exec-01"),
+                new RecordedCommand(4, CommandFactKind.Finalized, null, null, null, null, null, null, finalized,
+                    null, null),
+                PublicationRow(5, "recovered-published-local-exec-01", commands, evidence, PublicationScope.Local),
+                PublicationRow(6, "recovered-published-configured-exec-01", commands, evidence,
+                    PublicationScope.Configured)),
+                RecordReadStatus.End);
+        }
+
         private static void Unlatched(ScriptedRecordRead read, params RecordedCommand[] causes)
         {
             Settling(read);
@@ -4192,6 +4220,15 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         {
             var publication = new PublicationFact("recovered-published-exec-01", null, null, scope, Destination,
                 standing, "its own recorded standing", null);
+            return new RecordedCommand(sequence, CommandFactKind.Publication, null, null, null, null, null, null,
+                null, publication, null);
+        }
+
+        private static RecordedCommand PublicationRow(long sequence, string identity, RecordPrefix commands,
+            RecordPrefix evidence, PublicationScope scope)
+        {
+            var publication = new PublicationFact(identity, commands, evidence, scope, Destination,
+                PublicationStanding.Verified, "its own recorded standing", null);
             return new RecordedCommand(sequence, CommandFactKind.Publication, null, null, null, null, null, null,
                 null, publication, null);
         }
