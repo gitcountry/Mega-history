@@ -1067,6 +1067,45 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(ReleaseReadStatus.Refused, shifted.Status);
                 Assert.Equal(RecordFault.ForeignBinding, shifted.Fault);
+
+                //◆ Scope:
+                //◆   Covers:     A fresh Record instance that probes this departed producer and then opens for a
+                //◆               distinct successor, while its own probe close stays unacknowledged.
+                //◆   Excludes:   A held native close. The port forwards the physical close and withholds only its
+                //◆               acknowledgement, so nothing here establishes a retained operating-system handle.
+                var ports = new RecordFilePorts(arrangement.Clock);
+                arrangement.InstrumentedCourse(ports, out IRecordControl successor,
+                    out IRecordCommands successorCommands, out IRecordCapture successorCapture,
+                    out IRecordWork successorWork, out IRecordRead successorRead);
+                ExecutionBinding next = arrangement.SiblingBinding();
+                string nextFolder = Path.Combine(arrangement.RootPath, next.ExecutionId);
+                try
+                {
+                    ports.HoldNextCloseOwed();
+                    ReleaseRead owed = successorRead.ReadReleasedHandoff(arrangement.Binding, bound.Prefix,
+                        arrangement.Cut(), CancellationToken.None);
+                    Assert.Equal(ReleaseReadStatus.WriterExcluded, owed.Status);
+                    Assert.Equal(RecordFault.None, owed.Fault);
+                    Assert.Equal("handoff-1", owed.Handoff.Identity);
+                    Assert.Equal(evidence.SourceId, owed.Handoff.Evidence.SourceId);
+
+                    //◆ BoundInference:
+                    //◆   From:       Unavailable with Unestablished and no successor folder.
+                    //◆   Warrants:   This instance's own unacknowledged probe close refuses its next acquisition
+                    //◆               before any native open, so one Record cannot admit a successor while it still
+                    //◆               owes custody from reading the predecessor.
+                    RecordOpenAnswer refused = successor.Open(next, RecordOpenPurpose.Live, arrangement.Cut(),
+                        CancellationToken.None);
+                    Assert.Equal(RecordOpenStatus.Unavailable, refused.Status);
+                    Assert.Equal(RecordFault.Unestablished, refused.Fault);
+                    Assert.Null(refused.Commands);
+                    Assert.False(Directory.Exists(nextFolder));
+                }
+                finally { ports.ReleaseHeldClose(); }
+
+                Assert.Equal(RecordOpenStatus.Opened, successor.Open(next, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                Assert.True(File.Exists(Path.Combine(nextFolder, "commands.mrf")));
             }
         }
 
@@ -5146,10 +5185,11 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ Scope:        Refuse an absent and a zero-length existing Evidence stream without creating, appending,
-        //◆               walking or holding anything.
+        //◆ Scope:        Refuse an absent existing Evidence stream without touching its folder, and refuse a
+        //◆               zero-length one on the single read that finds no head, creating nothing, appending
+        //◆               nothing and releasing the handle it was handed.
         [Fact]
-        public void EstablishExistingEvidence_CreatesNothingWhenAbsent_AndRefusesAZeroLengthStreamBeforeTheWalk()
+        public void EstablishExistingEvidence_CreatesNothingWhenAbsent_AndRefusesAZeroLengthStreamAsDamage()
         {
             using (var arrangement = new RecordCourseArrangement("existing-evidence-absent"))
             {
@@ -5474,8 +5514,9 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
-        //◆ Scope:        Keep both acquiring writers' head-creation failure answers, their untouched streams and
-        //◆               their healthy next try.
+        //◆ Scope:        Keep both acquiring writers' head-creation failure answers and their healthy next try. An
+        //◆               interrupted append leaves its stream empty; an unproved flush leaves behind the head its
+        //◆               own retry authenticates, so only the first stream is untouched.
         [Fact]
         public void HeadCreation_KeepsItsInterruptedAndUnprovedAnswers_AndSucceedsOnTheHealthyRetry()
         {
