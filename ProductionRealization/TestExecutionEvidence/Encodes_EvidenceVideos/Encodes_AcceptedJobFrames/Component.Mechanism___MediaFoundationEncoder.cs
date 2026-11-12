@@ -1,4 +1,4 @@
-//◆ Scope: Owns Media Foundation encoding, source reads and painting on one native thread.
+//◆ Scope: Owns Media Foundation encoding and verification, the held media resources and bounded scratch cleanup.
 //◆ Best-known arts: thread affinity; single native resource owner.
 //◇ Minimal sufficiency: one attempt thread and scratch owner; no media pipeline framework.
 using System;
