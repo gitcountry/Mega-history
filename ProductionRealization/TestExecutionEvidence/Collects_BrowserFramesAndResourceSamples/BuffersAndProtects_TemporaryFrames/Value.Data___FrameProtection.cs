@@ -1,4 +1,4 @@
-//◆ Scope: Carries protection outcomes, selected frames and missing extents, and temporary-write custody.
+//◆ Scope: Carries protection and write answers, selected frames and their missing extents.
 using System.Collections.Immutable;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 
