@@ -46,6 +46,44 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆               retries.
         ProviderCloseOutcome Retire(OwnedScope retiredScope, RetireOwnedResult retired, MonotonicCut cut, CancellationToken cancellation);
 
+        //◆ Duty:
+        //◆   Actor:      Provider
+        //◆   Do:         Close Open admission, request each own page's existing closure once, and join the context
+        //◆               close tasks this provider already owns within the caller's own cut and token. Make no
+        //◆               connection or driver teardown, no relay, no quiet wait and no evidence sealing here, and take
+        //◆               no page from the caller's own table.
+        //◆ Duty:
+        //◆   When:       The caller will retire owned processes
+        //◆   Actor:      Retirement caller
+        //◆   Do:         Join here first, under that same cut and token, so an own close can still complete over a
+        //◆               live connection. Then issue the owned-process request regardless of this answer.
+        //◆ BoundInference:
+        //◆   From:       Done
+        //◆   Warrants:   Every own page close actually joined its own context closure, or this provider holds no page.
+        //◆               The reported count is this provider's acting work at the answer, which this operation never
+        //◆               waits for, so it carries no completion promise of its own.
+        //◆   LeavesOpen: Every other retirement join, including setup, driver, callbacks and profiles.
+        //◆ BoundInference:
+        //◆   From:       Failed or Closed
+        //◆   Warrants:   A close settled without its own join. A faulted or unattributed close is never own-close
+        //◆               success, and the loss it implies stays visible to Retire's own accounting.
+        ProviderCloseOutcome CloseOwnPages(MonotonicCut cut, CancellationToken cancellation);
+
+        //◆ Duty:
+        //◆   When:       Immediately before the owned-process stop, on that caller's own cut and token
+        //◆   Actor:      Provider
+        //◆   Do:         Join the own page closes exactly as CloseOwnPages does, then start the connection teardown,
+        //◆               in that order, within this one operation. Attempt the teardown start even when the join
+        //◆               throws. Make no quiet wait, relay, driver-handshake resume or evidence sealing here.
+        //◆ BoundInference:
+        //◆   From:       This answer
+        //◆   Warrants:   Exactly what CloseOwnPages warrants about the join. It says nothing about the teardown, which
+        //◆               is started and not awaited here, and nothing about any process having stopped.
+        //◆ Invariant:    The caller owes the owned-process request after this returns or throws, with its exact cut
+        //◆               and token, and must add no wait of its own. A genuinely stuck own close may consume that cut,
+        //◆               which moves observation of termination to a later pass rather than skipping the request.
+        ProviderCloseOutcome JoinOwnPagesThenDetach(MonotonicCut cut, CancellationToken cancellation);
+
         //◆ Invariant:    Read retained console/page-error events without blocking. The independent durable cursor,
         //◆               scope and coverage rules belong to IBrowserSessions.ReadSessionDiagnostics.
         SessionDiagnosticsReading ReadSessionDiagnostics(long afterSequence);

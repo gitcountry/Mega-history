@@ -189,35 +189,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         //◆ Duty:
         //◆   Actor:      Provider
-        //◆   Do:         Request each page stop before disconnecting. Only the first Retire can wait for closes under
-        //◆               its own cut; an exhausted cut disconnects at once. Relayed exit evidence changes no SDK join
-        //◆               obligation.
+        //◆   Do:         Open with the page-close prefix CloseOwnPages owns, then disconnect; an exhausted cut
+        //◆               disconnects at once. Relayed exit evidence changes no SDK join obligation. This answer still
+        //◆               depends only on quiet, driver exit and closed evidence admission, never on the prefix answer.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Leave browser process exit to B1.
         //◇   Because:    A browser-side close would look like a crash to this owner.
         public ProviderCloseOutcome Retire(OwnedScope retiredScope, RetireOwnedResult retired, MonotonicCut cut, CancellationToken cancellation)
         {
-            SdkPage[] pages;
-            bool first;
-            lock (_gate)
-            {
-                first = !_retired;
-                _retired = true;
-                pages = _pages.ToArray();
-            }
-            foreach (SdkPage owned in pages)
-            {
-                try { owned.RequestClose(); }
-                catch (Exception) { }
-            }
-            if (first)
-            {
-                foreach (SdkPage owned in pages)
-                {
-                    Task close = owned.Closing();
-                    if (close != null) Await(close, cut, cancellation);
-                }
-            }
+            CloseOwnPages(cut, cancellation);
             ResumeDriverHandshake(cut, cancellation);
             DisconnectOwned();
             //◇ JustifyNonobviousChoice:
@@ -237,6 +217,71 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             if (ended == Ended.Completed && running == 0) return new ProviderCloseOutcome(drained, running);
             if (ended == Ended.Cancelled) return new ProviderCloseOutcome(ProviderStatus.Unknown, running);
             return new ProviderCloseOutcome(ProviderStatus.Expired, running);
+        }
+
+        //◆ Invariant:    Every call requests the one closure each page already owns and joins it under the caller's own
+        //◆               cut. A request after the first changes nothing, and an already settled task joins at once, so
+        //◆               repetition adds no wait. Holding no page answers immediately.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Read each page's own established join under the gate for the answer.
+        //◇   Because:    A returned task alone cannot distinguish a completed close from one whose own context closure
+        //◇               never arrived, and only the page's own established join may be called success.
+        public ProviderCloseOutcome CloseOwnPages(MonotonicCut cut, CancellationToken cancellation)
+        {
+            SdkPage[] pages;
+            lock (_gate)
+            {
+                _retired = true;
+                pages = _pages.ToArray();
+            }
+            foreach (SdkPage owned in pages)
+            {
+                try { owned.RequestClose(); }
+                catch (Exception) { }
+            }
+            Ended ended = Ended.Completed;
+            foreach (SdkPage owned in pages)
+            {
+                Ended joined = owned.JoinOwnClose(cut, cancellation);
+                if (ended == Ended.Completed) ended = joined;
+            }
+            if (ended != Ended.Completed)
+                return new ProviderCloseOutcome(ended == Ended.Expired ? ProviderStatus.Expired : ProviderStatus.Unknown, Acting());
+            bool established = true;
+            lock (_gate)
+            {
+                foreach (SdkPage owned in pages)
+                {
+                    if (!owned.JoinedOwnContextCloseLocked()) established = false;
+                }
+            }
+            if (established) return new ProviderCloseOutcome(ProviderStatus.Done, Acting());
+            return new ProviderCloseOutcome(Disconnected() ? ProviderStatus.Closed : ProviderStatus.Failed, Acting());
+        }
+
+        //◆ Invariant:    This operation owns the order of its own two steps, so no caller can start the teardown
+        //◆               before the join. The detach attempt is owed even when the join throws, it is attempted once
+        //◆               either way, and the join's own fault stays the caller's first fault.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Order the join and the teardown start inside one operation rather than offering them apart.
+        //◇   Because:    Caller-held order between these two is the exact defect this seam replaces.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Keep the detach out of a finally and drop its own refusal on the failing path.
+        //◇   Because:    The detach reads this provider's injected clock, so it can refuse synchronously, and a
+        //◇               finally body or a rethrow after it would replace the join fault that caused the failure.
+        //◇               Teardown keeps the first failure for the same reason.
+        public ProviderCloseOutcome JoinOwnPagesThenDetach(MonotonicCut cut, CancellationToken cancellation)
+        {
+            ProviderCloseOutcome joined;
+            try { joined = CloseOwnPages(cut, cancellation); }
+            catch (Exception)
+            {
+                try { DisconnectOwned(); }
+                catch (Exception) { }
+                throw;
+            }
+            DisconnectOwned();
+            return joined;
         }
 
         public ProviderDisconnect ReadDisconnect()
@@ -720,10 +765,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
             Task<IPlaywright> starting;
             string staged = null;
-            string priorOptions = null;
-            string priorAdmission = null;
-            bool admissionSet = false;
-            bool optionsSet = false;
             try
             {
                 staged = StageWitnessDirectory();
@@ -732,39 +773,45 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     providerCode = "witness-stage-refused";
                     return ProviderStatus.Failed;
                 }
-                else
+                string priorOptions = Environment.GetEnvironmentVariable(NodeOptionsVariable);
+                string priorAdmission = Environment.GetEnvironmentVariable(WitnessVariable);
+                bool admissionSet = false;
+                bool optionsSet = false;
+                //◆ Invariant:    This scope is the whole lifetime of the staged process environment: it ends at the
+                //◆               submission that inherits it, before identification waits on the same cut.
+                try
                 {
                     //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Transfer channel custody before synchronous CreateAsync submission.
                     //◇   Because:    Submission may spend the whole cut before any identification step runs.
-                    priorOptions = Environment.GetEnvironmentVariable(NodeOptionsVariable);
-                    priorAdmission = Environment.GetEnvironmentVariable(WitnessVariable);
                     Environment.SetEnvironmentVariable(WitnessVariable, Admission(staged, asset, priorOptions, cut));
                     admissionSet = true;
                     Environment.SetEnvironmentVariable(NodeOptionsVariable, Required(priorOptions, asset));
                     optionsSet = true;
+                    //◆ Invariant:    Submission is this start’s first irreversible act and consumes the sole attempt.
+                    //◆               Admit it on the original cut and token after staging, so an elapsed or withdrawn
+                    //◆               start submits no driver, retains no custody and leaves its stage to drain.
+                    Ended admission = Admitted(cut, cancellation);
+                    if (admission != Ended.Completed) return Unsettled(admission, "driver-not-admitted", ref providerCode);
                     Retain(new DriverCustody(staged));
                     lock (_gate) _driverCreated = true;
                     starting = Run(() => Playwright.CreateAsync());
                     lock (_gate) _startingDriver = starting;
-                    Identify(scope, cut, cancellation);
-                }
-            }
-            finally
-            {
-                try
-                {
-                    if (optionsSet) Environment.SetEnvironmentVariable(NodeOptionsVariable, priorOptions);
                 }
                 finally
                 {
                     try
                     {
+                        if (optionsSet) Environment.SetEnvironmentVariable(NodeOptionsVariable, priorOptions);
+                    }
+                    finally
+                    {
                         if (admissionSet) Environment.SetEnvironmentVariable(WitnessVariable, priorAdmission);
                     }
-                    finally { ReleaseStagedWitness(staged); }
                 }
+                Identify(scope, cut, cancellation);
             }
+            finally { ReleaseStagedWitness(staged); }
             Ended ended = Await(starting, cut, cancellation);
             if (ended != Ended.Completed) return Unsettled(ended, "driver", ref providerCode);
             if (starting.Status != TaskStatus.RanToCompletion || starting.Result == null)
@@ -2615,14 +2662,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             public ProviderCloseOutcome Close(MonotonicCut cut, CancellationToken cancellation)
             {
                 RequestClose();
-                Task close;
-                lock (_owner._gate) close = _close;
-                Ended ended = close == null ? Ended.Completed : _owner.Await(close, cut, cancellation);
+                Ended ended = JoinOwnClose(cut, cancellation);
                 Ended cast = AwaitCast(cut, cancellation);
                 int running = CastActing();
+                Task close;
                 bool closedContext;
                 lock (_owner._gate)
                 {
+                    close = _close;
                     closedContext = _contextClosed;
                     SettleDiagnosticClose(final: false);
                 }
@@ -2635,7 +2682,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             internal void SettleDiagnosticClose(bool final)
             {
                 if (_closeCoverageSettled || _close == null || !_close.IsCompleted) return;
-                bool joined = JoinedOwnContextClose();
+                bool joined = JoinedOwnContextCloseLocked();
                 if (!joined && !final && _close.Status == TaskStatus.RanToCompletion) return;
                 _closeCoverageSettled = true;
                 if (joined && _closureDuringOwnClose) _closure = new ProviderPageClosure(false, null);
@@ -2644,7 +2691,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 _closureDuringOwnClose = false;
             }
 
-            private bool JoinedOwnContextClose()
+            internal bool JoinedOwnContextCloseLocked()
             {
                 return _close != null && _close.Status == TaskStatus.RanToCompletion && _contextClosed
                     && !_crashed && !_owner._disconnect.Disconnected;
@@ -2668,9 +2715,28 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 return true;
             }
 
-            internal Task Closing()
+            //◆ Invariant:    One bounded join for this page's own close, used by an ordinary close and by retirement
+            //◆               alike. A claim whose task is not published yet is still this page's acting close, so the
+            //◆               join waits for that publication on the existing poll instead of reading no task and
+            //◆               calling the close absent. It joins within the caller's own cut and token only, and
+            //◆               requests nothing itself.
+            //◆ BoundInference:
+            //◆   From:       Completed
+            //◆   Warrants:   Either no close was ever claimed, or the published task has settled. The settlement's own
+            //◆               outcome and the context closure stay separate questions.
+            internal Ended JoinOwnClose(MonotonicCut cut, CancellationToken cancellation)
             {
-                lock (_owner._gate) return _close;
+                while (true)
+                {
+                    Task close;
+                    bool claimed;
+                    lock (_owner._gate) { close = _close; claimed = _closing; }
+                    if (close != null) return _owner.Await(close, cut, cancellation);
+                    if (!claimed) return Ended.Completed;
+                    Ended admitted = _owner.Admitted(cut, cancellation);
+                    if (admitted != Ended.Completed) return admitted;
+                    _owner.Pause(EndpointPoll, cut, cancellation);
+                }
             }
 
             //◆ BoundInference:
@@ -3214,7 +3280,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         _attached = false;
                         if (crash) _crashed = true;
                         if (!duringOwnClose) _owner._losses++;
-                        if (_closure.Closed || duringOwnClose && JoinedOwnContextClose()) return;
+                        if (_closure.Closed || duringOwnClose && JoinedOwnContextCloseLocked()) return;
                         _closure = new ProviderPageClosure(true, reading == null ? null : reading.Observed);
                         _closureDuringOwnClose = duringOwnClose && !_closeCoverageSettled;
                     }

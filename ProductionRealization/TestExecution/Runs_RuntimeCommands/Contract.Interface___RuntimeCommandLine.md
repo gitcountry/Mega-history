@@ -109,11 +109,23 @@ raw VideoInput bytes never become a fallback. Output uses CreateNew, preserves
 existing files and is advertised only after actual Written and retirement.
 It does not create the selected output directory or repair unsafe paths.
 
+To find the exact reference for a video, use `--mega-review rows` with the
+same execution and activation, `--role VideoOutput` and `--format json`.
+Follow `after` if the answer is partial. In the matching `answer.index`
+entry, take `--artifact` from `identity`, `--role` from `role`,
+`--representation` from `artifact.representation`, and `--rule` from
+`artifact.qualificationRule`. Take `--length` and `--sha256` from
+`artifact.content.length` and `artifact.content.sha256`.
+
 Read DataRoot is a physical location. Record discovers and validates the original
 logical binding from its own header, then checks requested execution/activation.
 Portable-copy reads retain original source identity/digests without rewriting
 headers, copying back or requiring the original physical path. A copy never
 proves origin writer release and never authorizes recovery, repair or writing.
+On Windows, extract the archive under a short local path. If a deeply nested
+copy cannot resolve a known binding, copy the complete data tree to a short
+path, point `MEGA_DATA_ROOT` at that copy and retry with the same execution
+and activation IDs. Preserve the execution directories and their contents.
 
 ## Final waiting
 

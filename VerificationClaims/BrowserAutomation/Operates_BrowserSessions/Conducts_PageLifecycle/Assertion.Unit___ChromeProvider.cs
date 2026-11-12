@@ -2277,13 +2277,26 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         private static int AnnouncedPid(string channel)
         {
             string text = File.ReadAllText(Path.Combine(channel, "announce.json"));
-            const string key = "\"pid\":";
-            int at = text.IndexOf(key, StringComparison.Ordinal);
-            Assert.True(at >= 0, "the announcement carries no identifier: " + text);
-            int from = at + key.Length;
+            int pid = AnnouncedNumber(text, "pid");
+            Assert.True(pid > 0, "the announcement carries no identifier: " + text);
+            return pid;
+        }
+
+        //◆ BoundInference:
+        //◆   From:       Announced number
+        //◆   Warrants:   The decimal value this document records for exactly this key, or -1 when it records none
+        //◆               readably. The value alone establishes no identity, parentage or liveness.
+        private static int AnnouncedNumber(string text, string key)
+        {
+            if (text == null) return -1;
+            string quoted = "\"" + key + "\":";
+            int at = text.IndexOf(quoted, StringComparison.Ordinal);
+            if (at < 0) return -1;
+            int from = at + quoted.Length;
             int to = from;
             while (to < text.Length && (char.IsDigit(text[to]) || text[to] == ' ')) to++;
-            return int.Parse(text.Substring(from, to - from).Trim(), CultureInfo.InvariantCulture);
+            int value;
+            return int.TryParse(text.Substring(from, to - from).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out value) ? value : -1;
         }
 
         //◇ JustifyNonobviousChoice:
@@ -2293,7 +2306,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void ChromeProvider_IdentifiesAndObservesItsStartedDriver_WhenItsWorkCutLapsedBeforeTheFirstAnnounceWasRead()
         {
-            var clock = new AnnouncedWitnessClock(TimeSpan.FromMinutes(10));
+            var clock = new WitnessChannelClock(TimeSpan.FromMinutes(10));
             using (var launcher = new JobLaunchedChrome())
             {
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
@@ -2381,7 +2394,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void ChromeProvider_ReleasesAnUnidentifiableCustodyAndDisposesItsDriver_WhenTheOneCleanupLeaseEnded()
         {
-            var clock = new AnnouncedWitnessClock(TimeSpan.FromMinutes(10));
+            var clock = new WitnessChannelClock(TimeSpan.FromMinutes(10));
             using (var launcher = new JobLaunchedChrome())
             {
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
@@ -2448,7 +2461,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void ChromeProvider_OpensTheCustodyBoundAndStillDisposesItsDriver_WhenAnAdmittedRetirementFindsTheSetupActing()
         {
-            var clock = new AnnouncedWitnessClock(TimeSpan.FromMinutes(10), true);
+            var clock = new WitnessChannelClock(TimeSpan.FromMinutes(10), true);
             using (var launcher = new JobLaunchedChrome())
             {
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
@@ -2521,6 +2534,342 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
+        //◆ Invariant:    These are the process variables a start stages for its driver; the subject keeps their names
+        //◆               private, so this case names them itself.
+        private const string NodeOptionsVariable = "NODE_OPTIONS";
+        private const string WitnessVariable = "MEGA_PW_WITNESS";
+
+        //◆ Scope:
+        //◆   Covers:     The staged process environment observed from outside the start, at the one established moment
+        //◆               after real submission, and the same start's actual driver adoption and page.
+        //◆   Excludes:   What any concurrently spawned peer inherited, and every other interval.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Compare the two variables against the values read before Open, not against absence.
+        //◇   Because:    A host NODE_OPTIONS must survive the start, so absence would be the wrong oracle and an
+        //◇               inherited value would hide a requirement still held through identification.
+        [Fact]
+        public void ChromeProvider_RestoresTheStagedAdmissionEnvironmentAtSubmission_AndStillIdentifiesItsRealDriver()
+        {
+            var clock = new WitnessChannelClock(TimeSpan.Zero, true, WitnessLatch.Announced);
+            string foreign = null;
+            try
+            {
+                ForeignChannel(announced: true, channel: out foreign);
+                string priorOptions = Environment.GetEnvironmentVariable(NodeOptionsVariable);
+                string priorWitness = Environment.GetEnvironmentVariable(WitnessVariable);
+                using (var launcher = new JobLaunchedChrome())
+                {
+                    var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
+                    Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
+                    IProviderPage opened = null;
+                    string openedCode = null;
+                    var opening = new Background<ProviderStatus>(() =>
+                    {
+                        IProviderPage page;
+                        ImmutableArray<ProcessRef> members;
+                        string code;
+                        ProviderDiagnostics diagnostics;
+                        ProviderStatus answer = provider.Open(Terms(), Scope, Session, clock.Cut(Budget), CancellationToken.None, out page, out members, out code, out diagnostics);
+                        opened = page;
+                        openedCode = code;
+                        return answer;
+                    });
+                    Exception failure = null;
+                    try
+                    {
+                        clock.Starter.AwaitEntered(() => "driver " + provider.ReadRetirementDiagnosis());
+                        string identifying = provider.ReadRetirementDiagnosis();
+                        _output.WriteLine("submitted start parked in identification as " + identifying);
+                        string channel = clock.Channel;
+                        Assert.NotNull(channel);
+                        Assert.True(Directory.Exists(channel), "the submitted start kept no channel: " + channel);
+                        Assert.NotEqual(foreign, channel);
+                        Assert.True(Directory.Exists(foreign), "a channel this process never staged was removed: " + foreign);
+                        using (Process node = Process.GetProcessById(AnnouncedPid(channel)))
+                        {
+                            Assert.NotEqual(IntPtr.Zero, node.Handle);
+                            Assert.False(node.HasExited, "the announcing driver had already exited");
+                        }
+                        Assert.NotEqual("none", Field(identifying, "startingDriver"));
+                        Assert.Equal("none", Field(identifying, "adopted"));
+
+                        Assert.Equal(priorOptions, Environment.GetEnvironmentVariable(NodeOptionsVariable));
+                        Assert.Equal(priorWitness, Environment.GetEnvironmentVariable(WitnessVariable));
+                    }
+                    catch (Exception primary) { failure = primary; }
+                    finally
+                    {
+                        clock.Starter.Release();
+                        try
+                        {
+                            Assert.Equal(ProviderStatus.Done, opening.Result());
+                            Assert.Equal("opened", openedCode);
+                            Assert.NotNull(opened);
+                            string identified = provider.ReadRetirementDiagnosis();
+                            _output.WriteLine("identified start settled as " + identified);
+                            Assert.StartsWith("registered;", identified);
+                            Assert.NotEqual("none", Field(identified, "adopted"));
+                            Assert.Equal("released", Field(identified, "custody"));
+                            Assert.Equal(1, launcher.Registrations);
+                            Assert.True(launcher.DriverPinHeld);
+                            Assert.False(Directory.Exists(clock.Channel), "the authenticated custody kept its channel: " + clock.Channel);
+
+                            Assert.Equal(ProviderOperationStatus.Completed,
+                                opened.Execute(CommandIntent.Navigate, GreetingPage(), null, clock.Cut(Budget), CancellationToken.None).Status);
+                            Assert.Equal("hello", Actual(Read(opened, BrowserReadKind.TextContent, "#greeting")));
+
+                            Assert.Equal(priorOptions, Environment.GetEnvironmentVariable(NodeOptionsVariable));
+                            Assert.Equal(priorWitness, Environment.GetEnvironmentVariable(WitnessVariable));
+                            RetiredWithAccountedCleanup(provider, launcher, clock);
+                        }
+                        catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException("identified start assertion and retirement failed", failure, cleanup); }
+                    }
+                    if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+                }
+            }
+            finally { RemoveForeignChannel(foreign); }
+        }
+
+        //◆ Scope:
+        //◆   Covers:     One ended work cut read at the last admission point before submission, with this start's own
+        //◆               absent driver task, custody, registration and stage.
+        //◆   Excludes:   Any claim about a start that already submitted, and the browser's own launch answer.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     End the work cut at the staged channel, before any announcement can exist.
+        //◇   Because:    That is the last moment the start can still refuse with no SDK driver of its own to own, so a
+        //◇               submitted driver here would be an unowned process.
+        [Fact]
+        public void ChromeProvider_SubmitsNoDriverAndDrainsItsStage_WhenTheWorkCutLapsedBeforeSubmission()
+        {
+            var clock = new WitnessChannelClock(TimeSpan.FromMinutes(10), false, WitnessLatch.Staged);
+            string priorOptions = Environment.GetEnvironmentVariable(NodeOptionsVariable);
+            string priorWitness = Environment.GetEnvironmentVariable(WitnessVariable);
+            using (var launcher = new JobLaunchedChrome())
+            {
+                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
+                Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
+                IProviderPage page;
+                ImmutableArray<ProcessRef> members;
+                string code;
+                ProviderDiagnostics diagnostics;
+                Assert.Equal(ProviderStatus.Expired,
+                    provider.Open(Terms(), Scope, Session, clock.Cut(Budget), CancellationToken.None, out page, out members, out code, out diagnostics));
+                Assert.Equal("driver-not-admitted:Expired", code);
+                Assert.Null(page);
+
+                string unsubmitted = provider.ReadRetirementDiagnosis();
+                _output.WriteLine("lapsed start refused submission as " + unsubmitted);
+                Assert.StartsWith("none;", unsubmitted);
+                Assert.Equal("none", Field(unsubmitted, "startingDriver"));
+                Assert.Equal("none", Field(unsubmitted, "custody"));
+                Assert.Equal("none", Field(unsubmitted, "adopted"));
+                Assert.Equal(0, launcher.Registrations);
+                Assert.False(launcher.DriverPinHeld);
+
+                string staged = clock.Channel;
+                Assert.NotNull(staged);
+                Assert.False(Directory.Exists(staged), "the unsubmitted start left its stage behind: " + staged);
+                Assert.Equal(priorOptions, Environment.GetEnvironmentVariable(NodeOptionsVariable));
+                Assert.Equal(priorWitness, Environment.GetEnvironmentVariable(WitnessVariable));
+
+                RetiredWithAccountedCleanup(provider, launcher, clock);
+            }
+        }
+
+        //◆ Scope:
+        //◆   Covers:     The same last admission point read for a withdrawn token instead of elapsed time.
+        //◆   Excludes:   Withdrawal at any other phase, and any already submitted start.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Withdraw the token while the start is parked at its own staged channel.
+        //◇   Because:    Cancellation is owed at the same point as elapsed time, and the park establishes that the
+        //◇               driver had not yet been submitted when the token was withdrawn.
+        [Fact]
+        public void ChromeProvider_SubmitsNoDriverAndDrainsItsStage_WhenItsTokenWasWithdrawnBeforeSubmission()
+        {
+            var clock = new WitnessChannelClock(TimeSpan.Zero, true, WitnessLatch.Staged);
+            string foreign = null;
+            try
+            {
+                ForeignChannel(announced: false, channel: out foreign);
+                string priorOptions = Environment.GetEnvironmentVariable(NodeOptionsVariable);
+                string priorWitness = Environment.GetEnvironmentVariable(WitnessVariable);
+                using (var withdrawn = new CancellationTokenSource())
+                using (var launcher = new JobLaunchedChrome())
+                {
+                    var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
+                    Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
+                    IProviderPage opened = null;
+                    string openedCode = null;
+                    var opening = new Background<ProviderStatus>(() =>
+                    {
+                        IProviderPage page;
+                        ImmutableArray<ProcessRef> members;
+                        string code;
+                        ProviderDiagnostics diagnostics;
+                        ProviderStatus answer = provider.Open(Terms(), Scope, Session, clock.Cut(Budget), withdrawn.Token, out page, out members, out code, out diagnostics);
+                        opened = page;
+                        openedCode = code;
+                        return answer;
+                    });
+                    Exception failure = null;
+                    try
+                    {
+                        clock.Starter.AwaitEntered(() => "driver " + provider.ReadRetirementDiagnosis());
+                        string staging = provider.ReadRetirementDiagnosis();
+                        _output.WriteLine("start parked at its staged channel as " + staging);
+                        string staged = clock.Channel;
+                        Assert.NotNull(staged);
+                        Assert.True(Directory.Exists(staged), "the park left no staged channel: " + staged);
+                        Assert.NotEqual(foreign, staged);
+                        Assert.True(Directory.Exists(foreign), "a channel this process never staged was removed: " + foreign);
+                        Assert.False(File.Exists(Path.Combine(staged, "announce.json")), "this start had already submitted its driver");
+                        Assert.Equal("none", Field(staging, "startingDriver"));
+                        Assert.Equal("none", Field(staging, "custody"));
+                        withdrawn.Cancel();
+                    }
+                    catch (Exception primary) { failure = primary; }
+                    finally
+                    {
+                        clock.Starter.Release();
+                        try
+                        {
+                            Assert.Equal(ProviderStatus.Unknown, opening.Result());
+                            Assert.Equal("driver-not-admitted:Cancelled", openedCode);
+                            Assert.Null(opened);
+                            string unsubmitted = provider.ReadRetirementDiagnosis();
+                            _output.WriteLine("withdrawn start settled as " + unsubmitted);
+                            Assert.StartsWith("none;", unsubmitted);
+                            Assert.Equal("none", Field(unsubmitted, "startingDriver"));
+                            Assert.Equal("none", Field(unsubmitted, "custody"));
+                            Assert.Equal("none", Field(unsubmitted, "adopted"));
+                            Assert.Equal(0, launcher.Registrations);
+                            Assert.False(Directory.Exists(clock.Channel), "the withdrawn start left its stage behind: " + clock.Channel);
+                            Assert.Equal(priorOptions, Environment.GetEnvironmentVariable(NodeOptionsVariable));
+                            Assert.Equal(priorWitness, Environment.GetEnvironmentVariable(WitnessVariable));
+                            RetiredWithAccountedCleanup(provider, launcher, clock);
+                        }
+                        catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException("withdrawn start assertion and retirement failed", failure, cleanup); }
+                    }
+                    if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+                }
+            }
+            finally { RemoveForeignChannel(foreign); }
+        }
+
+        //◆ Scope:
+        //◆   Covers:     One attached real page that already received and acknowledged a console event, hand-driven
+        //◆               through each exact retirement order: the old forced order that tore the connection down
+        //◆               before any join, and the joined order this owner now composes. Both end with the real
+        //◆               owned-process stop and the scoped provider passes, and both require owned cleanup.
+        //◆   Excludes:   Evidence policy, Record folding, any published row, and the caller choreography itself,
+        //◆               which this case hand-drives rather than observes. A genuine browser loss keeps its own
+        //◆               cases; neither arm establishes anything about loss attribution.
+        //◆ Invariant:    The forced arm's Interrupted standing is the defect this seam replaces, kept as its own
+        //◆               control. Its page standing is reported, not asserted, because the exact faulted close the
+        //◆               banked receipt observed is one native observation rather than a law.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Receive and acknowledge one real console event before either order runs.
+        //◇   Because:    A quiet session can reach the same aggregate through the separate unattached-prefix question,
+        //◇               so only an already observed collection discriminates the close join itself.
+        [Fact]
+        public void ChromeProvider_InterruptsItsSessionDiagnostics_WhenTheOldForcedOrderToreDownBeforeAnyJoin() { RetirementOrder(false); }
+
+        [Fact]
+        public void ChromeProvider_KeepsItsObservedSessionDiagnostics_WhenTheJoinedOrderClosesItsPageBeforeTheProcessesStop() { RetirementOrder(true); }
+
+        private void RetirementOrder(bool joined)
+        {
+            Exception failure = null;
+            using (var launcher = new JobLaunchedChrome())
+            {
+                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), TimeProvider.System);
+                try
+                {
+                    IProviderPage page = Opened(provider, launcher);
+                    Assert.Equal(ProviderOperationStatus.Completed,
+                        page.Execute(CommandIntent.Navigate, GreetingPage(), null, Cut(Budget), CancellationToken.None).Status);
+                    Assert.Equal("hello", Actual(Read(page, BrowserReadKind.TextContent, "#greeting")));
+
+                    SessionDiagnosticsReading received = null;
+                    Assert.True(Within(() =>
+                    {
+                        received = provider.ReadSessionDiagnostics(0);
+                        return received.Status == SessionDiagnosticsReadingStatus.Read && received.Events.Length != 0;
+                    }), "the navigated console event never reached this session's observer");
+                    Assert.Equal(DiagnosticsCollection.Observed, received.Collection);
+                    long acknowledged = received.LastSequence;
+                    SessionDiagnosticsReading drained = provider.ReadSessionDiagnostics(acknowledged);
+                    Assert.Empty(drained.Events);
+                    Assert.Equal(DiagnosticsCollection.Observed, drained.Collection);
+                    Assert.Equal(0L, drained.Dropped);
+
+                    //◆ Invariant:    No authored EndSession runs in either arm, and the joined arm authors no page
+                    //◆               close either. These are retirement's own requests, hand-driven in the exact
+                    //◆               order under test, and each zero-cut answer must be positively reached.
+                    if (joined)
+                    {
+                        ProviderCloseOutcome requested = provider.CloseOwnPages(Cut(TimeSpan.Zero), CancellationToken.None);
+                        _output.WriteLine("early close request answered " + requested.Status.ToString());
+                        ProviderCloseOutcome stage = provider.JoinOwnPagesThenDetach(Cut(Budget), CancellationToken.None);
+                        Assert.Equal(ProviderStatus.Done, stage.Status);
+                    }
+                    else
+                    {
+                        ProviderCloseOutcome stop = provider.Retire(null, null, Cut(TimeSpan.Zero), CancellationToken.None);
+                        Assert.NotEqual(ProviderStatus.Done, stop.Status);
+                        page.Unsubscribe(Cut(TimeSpan.Zero), CancellationToken.None);
+                        Assert.NotEqual(ProviderStatus.Done, page.Close(Cut(TimeSpan.Zero), CancellationToken.None).Status);
+                    }
+
+                    RetireOwnedResult settled = launcher.Retire(new RetireOwnedRequest(Scope, Cut(Budget)), CancellationToken.None);
+                    Assert.Equal(RetireOwnedStatus.Retired, settled.Status);
+                    Assert.False(settled.StillOwned.IsDefault);
+                    Assert.Empty(settled.StillOwned);
+
+                    int passes = 0;
+                    ProviderCloseOutcome retired = null;
+                    while (passes < RetirePasses)
+                    {
+                        retired = provider.Retire(Scope, settled, Cut(PassBudget), CancellationToken.None);
+                        passes++;
+                        if (retired.Status == ProviderStatus.Done && retired.CallbacksStillRunning == 0) break;
+                        if (retired.Status == ProviderStatus.Failed || retired.Status == ProviderStatus.Closed) break;
+                        if (passes < RetirePasses) Thread.Sleep(RetirePauseMilliseconds);
+                    }
+                    string standing = provider.ReadRetirementDiagnosis();
+                    _output.WriteLine((joined ? "joined" : "forced") + " order converged to " + retired.Status.ToString()
+                        + " after " + passes.ToString(CultureInfo.InvariantCulture) + " passes; pages " + Field(standing, "pages"));
+                    Assert.Equal(ProviderStatus.Done, retired.Status);
+                    Assert.Equal(0, retired.CallbacksStillRunning);
+                    if (joined)
+                    {
+                        Assert.Contains("close=RanToCompletion", Field(standing, "pages"));
+                        Assert.Contains("contextClosed=true", Field(standing, "pages"));
+                    }
+
+                    SessionDiagnosticsReading afterRetirement = provider.ReadSessionDiagnostics(acknowledged);
+                    _output.WriteLine("session diagnostics after the " + (joined ? "joined" : "forced") + " order: collection "
+                        + afterRetirement.Collection.ToString()
+                        + "; received " + afterRetirement.Received.ToString(CultureInfo.InvariantCulture)
+                        + "; dropped " + afterRetirement.Dropped.ToString(CultureInfo.InvariantCulture)
+                        + "; acting " + afterRetirement.CallbacksActing.ToString(CultureInfo.InvariantCulture));
+                    Assert.True(afterRetirement.Retired);
+                    Assert.Empty(afterRetirement.Events);
+                    Assert.Equal(0L, afterRetirement.Dropped);
+                    Assert.Equal(0, afterRetirement.CallbacksActing);
+                    Assert.True(afterRetirement.Received >= 1, "the acknowledged console event was not folded into the retired totals");
+                    Assert.Equal(joined ? DiagnosticsCollection.Observed : DiagnosticsCollection.Interrupted, afterRetirement.Collection);
+                }
+                catch (Exception primary) { failure = primary; }
+                finally
+                {
+                    try { AccountedCleanupAfterCustody(provider, launcher); }
+                    catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException("retirement-order assertion and cleanup failed", failure, cleanup); }
+                }
+            }
+            if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+        }
+
         private void AccountedCleanupAfterCustody(ChromeProvider provider, JobLaunchedChrome launcher)
         {
             AccountOwnedProfiles(provider);
@@ -2529,28 +2878,63 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(0, launcher.ActiveProcesses());
         }
 
-        //◆ Invariant:    Offset the real clock once on the first announcement in this case’s own new channel. Later
+        //◆ Invariant:    Staged is the channel this process's own start has staged and not yet submitted, read from
+        //◆               its own admission value. Announced is that same channel once its own driver announced this
+        //◆               process as its parent.
+        private enum WitnessLatch { Staged, Announced }
+
+        private static readonly int OwnPid = Process.GetCurrentProcess().Id;
+
+        //◆ Invariant:    Hand the caller this channel's path before the first write that can fail, so a refused
+        //◆               creation or announcement still leaves the case holding what it must remove.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Create one channel of the same shape that this process did not stage.
+        //◇   Because:    The latch must select by actual ownership rather than by shape or arrival order, and no case
+        //◇               may remove a channel another owner is still using.
+        private static void ForeignChannel(bool announced, out string channel)
+        {
+            channel = Path.Combine(Path.GetTempPath(), "mega-driver-witness-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(channel);
+            if (announced)
+                File.WriteAllText(Path.Combine(channel, "announce.json"),
+                    "{\"pid\":" + OwnPid.ToString(CultureInfo.InvariantCulture)
+                    + ",\"ppid\":0,\"execPath\":\"foreign\",\"secret\":\"foreign\"}");
+        }
+
+        private static void RemoveForeignChannel(string channel)
+        {
+            try { if (channel != null && Directory.Exists(channel)) Directory.Delete(channel, true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        //◆ Invariant:    Offset the real clock once on the first latched reading of this case’s own new channel. Later
         //◆               readings advance normally. SDK timers and the subject watch are unchanged.
-        private sealed class AnnouncedWitnessClock : TimeProvider
+        private sealed class WitnessChannelClock : TimeProvider
         {
             private readonly string[] _baseline;
             private readonly long _offsetTicks;
             private readonly bool _holdStarter;
+            private readonly WitnessLatch _at;
             private long _offset;
             private int _latched;
             private string _channel;
 
-            internal AnnouncedWitnessClock(TimeSpan lapse) : this(lapse, false)
+            internal WitnessChannelClock(TimeSpan lapse) : this(lapse, false, WitnessLatch.Announced)
             {
             }
 
-            //◆ Invariant:    holdStarter parks that one latching read before identification, after the channel and
-            //◆               offset are established.
-            internal AnnouncedWitnessClock(TimeSpan lapse, bool holdStarter)
+            internal WitnessChannelClock(TimeSpan lapse, bool holdStarter) : this(lapse, holdStarter, WitnessLatch.Announced)
+            {
+            }
+
+            //◆ Invariant:    holdStarter parks that one latching read, after the channel and offset are established.
+            internal WitnessChannelClock(TimeSpan lapse, bool holdStarter, WitnessLatch at)
             {
                 _baseline = Channels();
                 _offsetTicks = (long)(lapse.TotalSeconds * TimeProvider.System.TimestampFrequency);
                 _holdStarter = holdStarter;
+                _at = at;
             }
 
             internal Hold Starter { get; } = new Hold();
@@ -2561,7 +2945,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
             public override long GetTimestamp()
             {
-                Announced();
+                Latch();
                 return TimeProvider.System.GetTimestamp() + Interlocked.Read(ref _offset);
             }
 
@@ -2575,20 +2959,43 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 return new MonotonicCut(GetTimestamp(), bound);
             }
 
-            private void Announced()
+            private void Latch()
             {
                 if (Volatile.Read(ref _latched) != 0) return;
-                string announced = null;
+                string admission = _at == WitnessLatch.Staged ? Environment.GetEnvironmentVariable(WitnessVariable) : null;
+                if (_at == WitnessLatch.Staged && string.IsNullOrEmpty(admission)) return;
+                string reached = null;
                 foreach (string channel in Channels())
                 {
                     if (Array.IndexOf(_baseline, channel) >= 0) continue;
-                    if (File.Exists(Path.Combine(channel, "announce.json"))) announced = channel;
+                    if (!Ours(channel, admission)) continue;
+                    reached = channel;
                 }
-                if (announced == null) return;
+                if (reached == null) return;
                 if (Interlocked.Exchange(ref _latched, 1) != 0) return;
-                Volatile.Write(ref _channel, announced);
+                Volatile.Write(ref _channel, reached);
                 Interlocked.Add(ref _offset, _offsetTicks);
                 if (_holdStarter) Starter.Enter(CancellationToken.None, false);
+            }
+
+            //◆ BoundInference:
+            //◆   From:       Channel ownership
+            //◆   Warrants:   Staged: this process's own current admission value names this exact channel, so its own
+            //◆               start has staged it and has not yet submitted. Announced: the announcement in it records
+            //◆               this process as the driver's parent, which the witness writes only after checking it.
+            //◆               A channel of matching shape owned by anyone else satisfies neither test.
+            //◆   LeavesOpen: Which start inside this process staged it, were two ever admitted at once.
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Read the admission value and the announcement that already exist.
+            //◇   Because:    Shape and arrival order cannot distinguish an unrelated channel, and no production hook,
+            //◇               document format or shared temporary root may be added to tell them apart.
+            private bool Ours(string channel, string admission)
+            {
+                if (_at == WitnessLatch.Staged) return admission.IndexOf(Path.GetFileName(channel), StringComparison.Ordinal) >= 0;
+                string announced;
+                try { announced = File.ReadAllText(Path.Combine(channel, "announce.json")); }
+                catch (Exception) { return false; }
+                return AnnouncedNumber(announced, "ppid") == OwnPid;
             }
 
             private static string[] Channels()
