@@ -1871,9 +1871,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         }
 
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Keep one owed uncertain window and script the witness per read.
-        //◇   Because:    The bypass is only visible as the absence of the retry's own second append, and flipping the
-        //◇               witness back to withheld in the same case contrasts a known mark with a retryable unknown.
+        //◇   Choice:     Mark one course and never unmark it, and keep the unmarked control on its own course.
+        //◇   Because:    A real course's Evidence-end mark stands while that course is open, and after it closes the
+        //◇               course accepts no write, so one arrangement cannot truthfully witness both outcomes.
         [Fact]
         public void RetireCapture_ReportsUnestablishedEvidenceAndWritesNothingFurther_WhenTheCourseCannotEndAnAppend()
         {
@@ -1897,10 +1897,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 TerminalSnapshot terminal = owed.Terminal(TerminalOutcome.Failed);
 
                 //◆ BoundInference:
-                //◆   From:       The exact Evidence-end witness at both reads of one retirement.
+                //◆   From:       The exact witness of a course whose Evidence append end is already unestablished.
                 //◆   Warrants:   Capture joined its sources, reported the agreed exceptional answer, and submitted,
                 //◆               released and reclaimed nothing. The uncertain window stays owed and protected.
-                owed.Record.ScriptEvidenceEnd(true);
+                owed.Record.MarkEvidenceEndUnestablished();
                 CaptureAnswer blocked = control.RetireCapture(terminal, owed.Sample(8000L), owed.Cut(),
                     CancellationToken.None);
                 Assert.Equal(CaptureStanding.Degraded, blocked.Standing);
@@ -1923,14 +1923,18 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
                 //◆ BoundInference:
                 //◆   From:       A fresh sample and a fresh command boundary after that answer.
-                //◆   Warrants:   Fresh admission is closed, so neither can be admitted.
+                //◆   Warrants:   Fresh admission is closed, so Capture refuses each one before any Record submission.
                 Assert.Equal(SampleAdmissionStanding.Refused, owed.Series.Admission.Admit(
                     owed.UnknownSample("tick-1", 8500L), owed.Cut(), CancellationToken.None).Standing);
+                Assert.Empty(owed.Record.Samples);
                 CaptureAnswer refused = Boundary(control, owed, owed.Command("adm-2", 2L),
                     BoundaryPhase.Start, null, false, 8600L);
                 Assert.Equal(CaptureStanding.Refused, refused.Standing);
                 Assert.Contains("not running", refused.Reason);
 
+                //◆ BoundInference:
+                //◆   From:       A repeat of that retirement on the same marked course.
+                //◆   Warrants:   The answer repeats with no closure and no further submission of any kind.
                 CaptureAnswer again = control.RetireCapture(terminal, owed.Sample(8700L), owed.Cut(),
                     CancellationToken.None);
                 Assert.Equal(CaptureStanding.Degraded, again.Standing);
@@ -1938,25 +1942,47 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Null(again.Closure);
                 Assert.Same(original, Assert.Single(owed.Record.Windows));
                 Assert.Empty(owed.Record.Closures);
+            });
+
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Let the owed window's own retry inside this retirement carry the mark.
+            //◇   Because:    Only a withheld first observation with a marked second one shows which read the answer
+            //◇               rests on, and an uncertain Evidence append is what leaves that append end unestablished.
+            var marking = new CaptureLifecycleArrangement("evidence-end-marked-at-retry");
+            marking.Run(() =>
+            {
+                ICaptureControl control = marking.Capture();
+                marking.Rules.AnswerOnStart(marking.Protection(1000L, 100000L));
+                marking.Rules.AnswerOnEnd(marking.Window(1000L, 5000L, false));
+                marking.Pool.AnswerSelect(Borrowed(marking, 1L));
+                marking.Record.ScriptWindow(FactWriteStatus.Uncertain);
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(marking.Activation(64,
+                    CaptureLifecycleArrangement.Video(TriggerClass.BlockingFailure,
+                        EvidenceRequirement.Required)), marking.Cut(), marking.Cut(),
+                    CancellationToken.None).Standing);
+                CommandReference command = marking.Command("adm-1", 1L);
+                Boundary(control, marking, command, BoundaryPhase.Start, null, false, 1500L);
+                Assert.Equal(CaptureStanding.Owed, Boundary(control, marking, command, BoundaryPhase.EndFailed,
+                    TriggerClass.BlockingFailure, false, 5000L).Standing);
+                WindowFact original = Assert.Single(marking.Record.Windows);
+
+                marking.Record.MarkEvidenceEndOnNextWindowAnswer();
+                CaptureAnswer blocked = control.RetireCapture(marking.Terminal(TerminalOutcome.Failed),
+                    marking.Sample(8000L), marking.Cut(), CancellationToken.None);
+                Assert.Equal(CaptureStanding.Degraded, blocked.Standing);
+                Assert.Equal(RecordFault.Unestablished, blocked.Fault);
+                Assert.Null(blocked.Closure);
 
                 //◆ BoundInference:
-                //◆   From:       A withheld witness on the next retirement of the same capture.
-                //◆   Warrants:   Nothing was completed or closed, so the ordinary retryable pass resubmits the exact
-                //◆               original window and keeps its unsettled membership Owed.
-                owed.Record.ScriptEvidenceEnd(false);
-                CaptureAnswer retryable = control.RetireCapture(terminal, owed.Sample(8800L), owed.Cut(),
-                    CancellationToken.None);
-                Assert.Equal(CaptureStanding.Owed, retryable.Standing);
-                Assert.Equal(RecordFault.PrerequisiteMissing, retryable.Fault);
-                Assert.Contains("has not settled", retryable.Reason);
-                Assert.Equal(2, owed.Record.Windows.Count);
-                Assert.Same(original, owed.Record.Windows[1]);
-                Assert.Empty(owed.Record.Closures);
-
-                owed.Record.ScriptEvidenceEnd(true);
-                Assert.Equal(CaptureStanding.Degraded, control.RetireCapture(terminal, owed.Sample(8900L),
-                    owed.Cut(), CancellationToken.None).Standing);
-                Assert.Equal(2, owed.Record.Windows.Count);
+                //◆   From:       Exactly one further append of the same original window in this retirement.
+                //◆   Warrants:   The withheld first observation let the owed retry run, and the observation after the
+                //◆               joins is the one this answer rests on. Nothing after it was submitted.
+                Assert.Equal(2, marking.Record.Windows.Count);
+                Assert.Same(original, marking.Record.Windows[1]);
+                Assert.Empty(marking.Record.Gaps);
+                Assert.Empty(marking.Record.Closures);
+                Assert.Empty(marking.Pool.Promised);
+                Assert.Equal(2, marking.Journal.Count("record.evidenceEnd"));
             });
 
             //◇ JustifyNonobviousChoice:
@@ -1968,61 +1994,88 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             {
                 ICaptureControl control = tail.Capture();
                 CommandReference command = tail.Command("adm-1", 1L);
-                tail.Rules.AnswerOnStart(tail.Protection(1000L, 90000000L));
-                tail.Rules.AnswerOnEnd(tail.Window(1000L, 5000L, false), tail.Window(1000L, 15005000L, false));
-                tail.Pool.AnswerSelect(Borrowed(tail, 1L));
-                Assert.Equal(CaptureStanding.Started, control.StartCapture(tail.Activation(8,
-                    TimeSpan.FromMilliseconds(1500), CaptureLifecycleArrangement.Video(
-                        TriggerClass.BlockingFailure, EvidenceRequirement.Required)), tail.Cut(), tail.Cut(),
-                    CancellationToken.None).Standing);
-                Assert.Equal(CaptureStanding.Protected, Boundary(control, tail, command, BoundaryPhase.Start,
-                    null, false, 1500L).Standing);
-                CaptureAnswer ending = Boundary(control, tail, command, BoundaryPhase.EndFailed,
-                    TriggerClass.BlockingFailure, false, 5000L);
-                Assert.Equal(CaptureStanding.Owed, ending.Standing);
-                Assert.Contains("failure tail is still open", ending.Reason);
-                Assert.Equal(1, tail.Journal.Count("pool.hold-tail"));
-                Assert.Empty(tail.Record.Windows);
+                HoldOneFailureTail(control, tail, command);
                 TerminalSnapshot terminal = tail.Terminal(TerminalOutcome.Failed);
 
                 //◆ BoundInference:
                 //◆   From:       The exact witness with one inert held tail.
                 //◆   Warrants:   The tail is neither materialized nor ended, and Capture reports the exceptional
                 //◆               answer instead of staying owed for the rest of this process.
-                tail.Record.ScriptEvidenceEnd(true);
+                tail.Record.MarkEvidenceEndUnestablished();
                 CaptureAnswer blocked = control.RetireCapture(terminal, tail.Sample(8000L), tail.Cut(),
                     CancellationToken.None);
                 Assert.Equal(CaptureStanding.Degraded, blocked.Standing);
                 Assert.Equal(RecordFault.Unestablished, blocked.Fault);
                 Assert.Null(blocked.Closure);
                 Assert.Empty(tail.Record.Windows);
+                Assert.Empty(tail.Record.Gaps);
                 Assert.Empty(tail.Record.Closures);
                 Assert.Empty(tail.Pool.Promised);
                 Assert.Empty(tail.Pool.Endings);
+                Assert.Equal(0, tail.Journal.Count("pool.select"));
                 Assert.Equal(0, tail.Journal.Count("pool.release-optional"));
                 Assert.Equal(0, tail.Journal.Count("pool.losses"));
+                Assert.Equal(2, tail.Journal.Count("record.evidenceEnd"));
+            });
 
-                //◆ BoundInference:
-                //◆   From:       The same retirement once the witness is withheld again.
-                //◆   Warrants:   The left tail was still held and settleable, so the ordinary pass materializes it
-                //◆               and this capture reaches its own established closure.
-                tail.Record.ScriptEvidenceEnd(false);
-                CaptureAnswer retired = control.RetireCapture(terminal, tail.Sample(8100L), tail.Cut(),
-                    CancellationToken.None);
+            //◆ BoundInference:
+            //◆   From:       The same held-tail shape on a course that withholds the witness.
+            //◆   Warrants:   Both observations answer withheld, so this retirement materializes that tail and reaches
+            //◆               its own established closure. This unmarked course is the control for the branch above.
+            var healthy = new CaptureLifecycleArrangement("evidence-end-healthy-tail");
+            healthy.Run(() =>
+            {
+                ICaptureControl control = healthy.Capture();
+                CommandReference command = healthy.Command("adm-1", 1L);
+                HoldOneFailureTail(control, healthy, command);
+
+                CaptureAnswer retired = control.RetireCapture(healthy.Terminal(TerminalOutcome.Failed),
+                    healthy.Sample(8000L), healthy.Cut(), CancellationToken.None);
                 Assert.Equal(CaptureStanding.Retired, retired.Standing);
-                WindowFact materialized = Assert.Single(tail.Record.Windows);
+                Assert.Equal(RecordFault.None, retired.Fault);
+                WindowFact materialized = Assert.Single(healthy.Record.Windows);
                 Assert.Same(command, materialized.Command);
                 Assert.Equal(materialized.WindowId, Assert.Single(retired.Closure.WindowIds));
-                Assert.Same(retired.Closure, Assert.Single(tail.Record.Closures));
+                Assert.Same(retired.Closure, Assert.Single(healthy.Record.Closures));
+                Assert.Equal(2, healthy.Journal.Count("record.evidenceEnd"));
             });
         }
 
+        //◆ Scope:        Starts a frame-covered capture and leaves exactly one protected failure tail held, with no
+        //◆               window appended yet.
+        private static void HoldOneFailureTail(ICaptureControl control, CaptureLifecycleArrangement arrangement,
+            CommandReference command)
+        {
+            arrangement.Rules.AnswerOnStart(arrangement.Protection(1000L, 90000000L));
+            arrangement.Rules.AnswerOnEnd(arrangement.Window(1000L, 5000L, false),
+                arrangement.Window(1000L, 15005000L, false));
+            arrangement.Pool.AnswerSelect(Borrowed(arrangement, 1L));
+            Assert.Equal(CaptureStanding.Started, control.StartCapture(arrangement.Activation(8,
+                TimeSpan.FromMilliseconds(1500), CaptureLifecycleArrangement.Video(
+                    TriggerClass.BlockingFailure, EvidenceRequirement.Required)), arrangement.Cut(),
+                arrangement.Cut(), CancellationToken.None).Standing);
+            Assert.Equal(CaptureStanding.Protected, Boundary(control, arrangement, command, BoundaryPhase.Start,
+                null, false, 1500L).Standing);
+            CaptureAnswer ending = Boundary(control, arrangement, command, BoundaryPhase.EndFailed,
+                TriggerClass.BlockingFailure, false, 5000L);
+            Assert.Equal(CaptureStanding.Owed, ending.Standing);
+            Assert.Contains("failure tail is still open", ending.Reason);
+            Assert.Equal(1, arrangement.Journal.Count("pool.hold-tail"));
+            Assert.Empty(arrangement.Record.Windows);
+        }
+
         //◆ BoundInference:
-        //◆   From:       An acting owner claim or an ended retirement cut under the exact witness.
+        //◆   From:       An acting boundary submission or an ended retirement cut on a marked course.
         //◆   Warrants:   Capture closes no admission and reports no exceptional release at that call.
         [Fact]
-        public void RetireCapture_ClosesNoAdmission_WhenAClaimActsOrItsOwnCutEndedUnderTheEvidenceWitness()
+        public void RetireCapture_ClosesNoAdmission_WhenABoundaryClaimActsOrItsOwnCutEndedUnderTheWitness()
         {
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Hold delivery of an uncertain execution-boundary answer and mark the course while that
+            //◇               caller waits.
+            //◇   Because:    An original runner loss reaches this caller on its own route, so no resource-series
+            //◇               callback is held and a joined series stays truthful. The held answer was decided before
+            //◇               the mark, so the marked course accepts no write.
             var acting = new CaptureLifecycleArrangement("evidence-end-acting-claim");
             acting.Run(() =>
             {
@@ -2032,68 +2085,71 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 acting.Pool.AnswerSelect(Borrowed(acting, 1L));
                 acting.Record.ScriptWindow(FactWriteStatus.Uncertain);
                 Assert.Equal(CaptureStanding.Started, control.StartCapture(acting.Activation(64,
-                    CaptureLifecycleArrangement.Video(TriggerClass.ExecutionTimeout,
+                    CaptureLifecycleArrangement.Video(TriggerClass.InterruptionOrBoundaryLoss,
                         EvidenceRequirement.Required)), acting.Cut(), acting.Cut(),
                     CancellationToken.None).Standing);
-                Assert.Equal(CaptureStanding.Owed, control.RecordExecutionBoundary(
-                    Deadline(acting, "life-deadline-1", 9000L), acting.Cut(),
-                    CancellationToken.None).Standing);
-                WindowFact boundary = Assert.Single(acting.Record.Windows);
-                Assert.Null(boundary.Command);
 
-                //◇ JustifyNonobviousChoice:
-                //◇   Choice:     Hold the owed execution boundary's retry inside a sample admission.
-                //◇   Because:    Command boundaries are serialized with retirement, so the sample path is the actual
-                //◇               producer that can hold a boundary submission claim while a retirement runs.
-                acting.Record.ScriptEvidenceEnd(true);
                 var entered = acting.Gate();
                 var release = acting.Gate();
                 acting.Record.HoldNextWindow(entered, release);
-                SampleAdmissionAnswer retry = null;
-                Thread claim = acting.Start(() => retry = acting.Series.Admission.Admit(
-                    acting.UnknownSample("tick-1", 6000L), acting.Cut(), CancellationToken.None));
+                CaptureAnswer loss = null;
+                Thread claim = acting.Start(() => loss = control.RecordExecutionBoundary(
+                    OriginalLoss(acting, "life-loss-1", 9000L), acting.Cut(), CancellationToken.None));
                 Assert.True(entered.Wait(GateBound));
+                WindowFact boundary = Assert.Single(acting.Record.Windows);
+                Assert.Null(boundary.Command);
+                acting.Record.MarkEvidenceEndUnestablished();
                 TerminalSnapshot terminal = acting.Terminal(TerminalOutcome.Failed);
 
-                CaptureAnswer held = control.RetireCapture(terminal, acting.Sample(8000L), acting.Cut(),
+                CaptureAnswer held = control.RetireCapture(terminal, acting.Sample(9500L), acting.Cut(),
                     CancellationToken.None);
                 Assert.Equal(CaptureStanding.Owed, held.Standing);
                 Assert.Equal(RecordFault.Busy, held.Fault);
                 Assert.Contains("boundary submission or command ending claim", held.Reason);
                 Assert.Null(held.Closure);
                 Assert.Empty(acting.Record.Closures);
-                Assert.Equal(SampleAdmissionStanding.Written, acting.Series.Admission.Admit(
-                    acting.UnknownSample("tick-2", 8100L), acting.Cut(), CancellationToken.None).Standing);
+                Assert.Same(boundary, Assert.Single(acting.Record.Windows));
 
                 release.Set();
                 Assert.True(acting.Joined(claim));
-                Assert.Equal(SampleAdmissionStanding.Written, retry.Standing);
-                Assert.Same(boundary, acting.Record.Windows[1]);
+                Assert.Equal(CaptureStanding.Owed, loss.Standing);
+                Assert.Same(boundary, Assert.Single(acting.Record.Windows));
+
+                //◆ BoundInference:
+                //◆   From:       A command boundary start admitted after that owed answer.
+                //◆   Warrants:   The refusal closed no fresh admission, and this start needs no Evidence submission.
+                acting.Rules.AnswerOnStart(acting.Protection(1000L, 100000L));
+                Assert.Equal(CaptureStanding.Protected, Boundary(control, acting, acting.Command("adm-1", 1L),
+                    BoundaryPhase.Start, null, false, 9600L).Standing);
+                Assert.Same(boundary, Assert.Single(acting.Record.Windows));
 
                 //◆ BoundInference:
                 //◆   From:       The next retirement once no claim acts.
-                //◆   Warrants:   The same witness now yields the exceptional answer, so the refusal was the acting
-                //◆               claim alone.
-                CaptureAnswer blocked = control.RetireCapture(terminal, acting.Sample(8200L), acting.Cut(),
+                //◆   Warrants:   The same marked course then yields the exceptional answer, so that acting claim
+                //◆               alone held the refusal.
+                CaptureAnswer blocked = control.RetireCapture(terminal, acting.Sample(9700L), acting.Cut(),
                     CancellationToken.None);
                 Assert.Equal(CaptureStanding.Degraded, blocked.Standing);
                 Assert.Equal(RecordFault.Unestablished, blocked.Fault);
                 Assert.Null(blocked.Closure);
                 Assert.Empty(acting.Record.Closures);
+                Assert.Same(boundary, Assert.Single(acting.Record.Windows));
             });
 
             //◇ JustifyNonobviousChoice:
             //◇   Choice:     Lapse the shared clock at the counted reading after the retirement call's own entry.
-            //◇   Because:    The recheck after the join is the only remaining cut reading, so this places the lapse
+            //◇   Because:    The recheck after the joins is the only remaining cut reading, so this places the lapse
             //◇               there without a sleep or a second clock.
             var expiring = new CaptureLifecycleArrangement("evidence-end-expired-cut", new CountingClock(6));
             expiring.Run(() =>
             {
                 ICaptureControl control = expiring.Capture();
-                expiring.Record.ScriptEvidenceEnd(true);
-                Assert.Equal(CaptureStanding.Started, control.StartCapture(expiring.Activation(2,
-                    CaptureLifecycleArrangement.Series_(EvidenceRequirement.Required)), expiring.Cut(),
-                    expiring.Cut(), CancellationToken.None).Standing);
+                expiring.Rules.AnswerOnStart(expiring.Protection(1000L, 100000L));
+                expiring.Record.MarkEvidenceEndUnestablished();
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(expiring.Activation(64,
+                    CaptureLifecycleArrangement.Video(TriggerClass.BlockingFailure,
+                        EvidenceRequirement.Required)), expiring.Cut(), expiring.Cut(),
+                    CancellationToken.None).Standing);
 
                 CaptureAnswer expired = control.RetireCapture(expiring.Terminal(TerminalOutcome.Failed),
                     expiring.Sample(8000L), expiring.Cut(), CancellationToken.None);
@@ -2101,14 +2157,16 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Null(expired.Closure);
                 Assert.Single(expiring.Series.StopCutoffs);
                 Assert.Equal(1, expiring.Series.RetireCalls);
+                Assert.Equal(2, expiring.Journal.Count("record.evidenceEnd"));
                 Assert.Empty(expiring.Record.Closures);
+                Assert.Empty(expiring.Record.Windows);
 
                 //◆ BoundInference:
-                //◆   From:       A sample admitted after that expired answer.
-                //◆   Warrants:   The expired recheck closed no fresh admission.
-                Assert.Equal(SampleAdmissionStanding.Written, expiring.Series.Admission.Admit(
-                    expiring.UnknownSample("tick-1", 8100L), expiring.Cut(),
-                    CancellationToken.None).Standing);
+                //◆   From:       A command boundary start admitted after that expired answer.
+                //◆   Warrants:   The expired recheck closed no fresh admission, with no Evidence submission involved.
+                Assert.Equal(CaptureStanding.Protected, Boundary(control, expiring, expiring.Command("adm-1", 1L),
+                    BoundaryPhase.Start, null, false, 8100L).Standing);
+                Assert.Empty(expiring.Record.Windows);
             });
         }
 
