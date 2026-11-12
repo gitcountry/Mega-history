@@ -1,4 +1,4 @@
-//◆ Scope: Preserve typed facts in independent append streams and latch the first proposed terminal.
+//◆ Scope: Appends and serves two independent fact streams, latches the first terminal and verifies staged copies.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
