@@ -1,4 +1,4 @@
-//◆ Scope: Check actual Commands exclusion, independent Evidence progress and native retirement.
+//◆ Scope: Checks writer exclusion, Evidence progress, damaged records, process identity and native retirement.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

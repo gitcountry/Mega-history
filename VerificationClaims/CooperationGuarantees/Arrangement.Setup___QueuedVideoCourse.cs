@@ -1,4 +1,4 @@
-//◆ Scope: Owns authored JPEG inputs, the frozen profile and the native video box over one record.
+//◆ Scope: Owns the native video box and authored inputs, and reads Evidence for video and recovery cases.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

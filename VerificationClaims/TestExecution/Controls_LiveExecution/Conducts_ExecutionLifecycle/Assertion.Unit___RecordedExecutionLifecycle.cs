@@ -19,7 +19,7 @@ using Mega.TestExecution.Controls_OwnedProcesses;
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
     //◆ Scope:
-    //◆   Covers:     Real lifecycle activation, commit, timing and release over scripted collaborators.
+    //◆   Covers:     Real lifecycle activation, commit, loss attribution, timing and release over scripted ports.
     //◆   Excludes:   Physical browser, capture, process and file joins, Record durability and real policy decisions.
     public sealed class RecordedExecutionLifecycleTest
     {

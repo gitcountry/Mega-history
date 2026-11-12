@@ -105,9 +105,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 return true;
             }
 
-            //◆ Scope:
-            //◆   Covers:     Simulate a wake already queued when Dispose returned.
-            //◆   Excludes:   Normal arming or delivery.
+            //◆ Scope:        Delivers a normal wake or simulates a wake queued before disposal.
             internal void Deliver()
             { _callback(_state); }
 

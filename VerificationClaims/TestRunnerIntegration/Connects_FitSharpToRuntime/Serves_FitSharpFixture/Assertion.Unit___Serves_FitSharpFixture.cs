@@ -4,7 +4,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
 {
     //◆ Scope:
     //◆   Covers:     Navigation to NextTestGateUnitTest and FixtureEndpointUnitTest for gate and lifecycle cases, and
-    //◆               FitSharpVocabularyUnitTest for row trace, aliases and numeric refusal.
+    //◆               FitSharpVocabularyUnitTest for row trace, aliases, numeric refusal and direct locators.
     //◆   Excludes:   Executed cases in this file.
     internal sealed class Serves_FitSharpFixtureUnitTest
     {
