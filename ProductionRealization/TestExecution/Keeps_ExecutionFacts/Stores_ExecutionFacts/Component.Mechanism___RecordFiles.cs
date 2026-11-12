@@ -1,4 +1,4 @@
-//◆ Scope: Open the exact two native append files with their one in-flight operation and owned completion.
+//◆ Scope: Opens Record readers and writers and owns each handle's I/O, flush, repair and close.
 using System;
 using System.Collections.Immutable;
 using System.IO;
