@@ -20,8 +20,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private readonly List<FactWriteStatus?> _stillScript = new List<FactWriteStatus?>();
         private readonly List<FactWriteStatus?> _sampleScript = new List<FactWriteStatus?>();
         private readonly List<FactWriteStatus?> _closeScript = new List<FactWriteStatus?>();
-        private readonly List<bool> _evidenceEndScript = new List<bool>();
-        private int _evidenceEndReads;
+        private bool _evidenceEndMarked;
+        private bool _markOnWindowAnswer;
         private readonly object _gate = new object();
         private ManualResetEventSlim _entered;
         private ManualResetEventSlim _release;
@@ -116,6 +116,12 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 answer = Answer(_windowScript, Windows.Count);
                 busy = _busyOnWindow;
                 _busyOnWindow = false;
+                //◆ Invariant:    The answer is decided before the mark, so the marked course accepted no write.
+                if (_markOnWindowAnswer)
+                {
+                    _markOnWindowAnswer = false;
+                    _evidenceEndMarked = true;
+                }
             }
             _journal.Note("record.window");
             if (busy) return new FactWriteAnswer(FactWriteStatus.Refused, RecordFault.Busy, null);
@@ -186,26 +192,23 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal string ConflictingGapId { get; set; }
         internal List<GapFact> GapAttempts { get; } = new List<GapFact>();
 
-        //◆ Invariant:    With nothing scripted the course withholds the witness. A scripted sequence answers one
-        //◆               observation per read and then repeats its last answer.
-        internal void ScriptEvidenceEnd(params bool[] answers)
-        {
-            lock (_gate)
-            {
-                _evidenceEndScript.Clear();
-                for (int i = 0; i < answers.Length; i++) _evidenceEndScript.Add(answers[i]);
-            }
-        }
+        //◆ Precondition:
+        //◆   Requires:   Submit no further Evidence fact to this substitute once it is marked.
+        //◆   By:         The case.
+        //◆ Invariant:    An unmarked course withholds the witness. The mark is one way, as the real course's own
+        //◆               Evidence-end mark stands until that course physically closes and then accepts no write.
+        internal void MarkEvidenceEndUnestablished() { lock (_gate) { _evidenceEndMarked = true; } }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Let the next window answer carry the mark.
+        //◇   Because:    An uncertain Evidence append is what leaves that course's append end unestablished, so this
+        //◇               is the one truthful way a case can place the transition inside a running retirement.
+        internal void MarkEvidenceEndOnNextWindowAnswer() { lock (_gate) { _markOnWindowAnswer = true; } }
 
         public bool IsEvidenceEndUnestablished()
         {
             bool answer;
-            lock (_gate)
-            {
-                int at = _evidenceEndReads++;
-                if (at >= _evidenceEndScript.Count) at = _evidenceEndScript.Count - 1;
-                answer = at >= 0 && _evidenceEndScript[at];
-            }
+            lock (_gate) { answer = _evidenceEndMarked; }
             _journal.Note("record.evidenceEnd");
             return answer;
         }
