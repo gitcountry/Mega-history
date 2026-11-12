@@ -949,8 +949,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             //◆   From:       An aggregate source answer that is not Read.
             //◆   Warrants:   That damage is the Evidence standing, whatever prefix the selection carries. A null
             //◆               prefix beside it is not recorded absence, so no view may establish an absent artifact,
-            //◆               an empty group or a whole total from this fold. An earlier Commands stop keeps the
-            //◆               answer's own stop.
+            //◆               whole-source emptiness or a whole total. An earlier Commands stop keeps its standing.
             if (sources.Status != RecordReadStatus.Read)
             {
                 sweep.StopEvidence(sources.Status, sources.Fault);
