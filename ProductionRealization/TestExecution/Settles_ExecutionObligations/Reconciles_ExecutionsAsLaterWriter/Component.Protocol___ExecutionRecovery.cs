@@ -1152,13 +1152,21 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 }
                 bool appended;
                 string arm;
-                ReconcileAnswer stopped = standing != null && standing.Output != null
-                        && !string.IsNullOrEmpty(standing.Output.RelativePath)
-                        && !string.IsNullOrEmpty(standing.AttemptId)
-                    ? Resumed(binding, control, work, activation, evidence, job, standing, stamp, out appended,
-                        out arm, cut, cancellation)
-                    : Encoded(binding, control, work, activation, evidence, job, stamp, out appended, out arm,
-                        cut, cancellation);
+                ReconcileAnswer stopped;
+                //◆ Invariant:    Only a prefix with no progress at all for this job may read its artifacts instead.
+                //◆               A progress row without a usable output keeps its own encode arm.
+                if (standing != null && standing.Output != null
+                    && !string.IsNullOrEmpty(standing.Output.RelativePath)
+                    && !string.IsNullOrEmpty(standing.AttemptId))
+                    stopped = Resumed(binding, control, work, activation, evidence, job, standing.Output,
+                        standing.AttemptId, standing.Worker, standing.Encoder, standing.Reason, stamp,
+                        out appended, out arm, cut, cancellation);
+                else if (standing == null)
+                    stopped = Materialized(binding, control, work, activation, evidence, job, stamp,
+                        out appended, out arm, cut, cancellation);
+                else
+                    stopped = Encoded(binding, control, work, activation, evidence, job, stamp, out appended,
+                        out arm, cut, cancellation);
                 if (stopped != null) return stopped;
                 if (appended) grew = true;
                 if (arm != null && owed == null) owed = arm;
@@ -1759,12 +1767,107 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
 
         //◆ Duty:
         //◆   Actor:      Recovery.
+        //◆   Do:         Materialize the output of a job whose accepted prefix carries no progress at all: resume
+        //◆               the one usable video artifact already standing for it, or encode its first attempt.
+        //◆ Invariant:    An ambiguous, inadmissible or wrongly bound candidate elects no payload, requests no encode
+        //◆               beside it and leaves the job owed, with both rows exactly as they stand.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Verify under this successor's own attempt rather than the publisher's.
+        //◇   Because:    The attempt key folds the publishing worker's PID and start ticks through a one-way digest,
+        //◇               so a lost attempt is recoverable neither from the artifact nor from its published name, and
+        //◇               no process may inherit a dead worker's key. The media surface uses the attempt for its own
+        //◇               job exclusion and decode label, not to authenticate the file.
+        private ReconcileAnswer Materialized(ExecutionBinding binding, IRecordControl control, IRecordWork work,
+            ActivationSnapshot activation, FoldedEvidence evidence, VideoJob job, ObservationTime stamp,
+            out bool appended, out string owed, MonotonicCut cut, CancellationToken cancellation)
+        {
+            appended = false;
+            string unusable;
+            QualifiedArtifact stands = StandingVideo(evidence, job, out unusable);
+            if (unusable != null)
+            {
+                owed = unusable;
+                return null;
+            }
+            if (stands == null)
+                return Encoded(binding, control, work, activation, evidence, job, stamp, out appended, out owed,
+                    cut, cancellation);
+            //◆ Precondition: Name this successor's own attempt before verifying. An unestablished worker identity
+            //◆               verifies nothing under an invented one and encodes nothing beside what stands.
+            string attemptId = MediaIdentity.Attempt(binding, job, Worker(binding));
+            if (attemptId == null)
+            {
+                owed = "this worker's own process identity is not established, so the output already standing for"
+                    + " this execution's job was neither verified under an invented attempt nor encoded again";
+                return null;
+            }
+            //◆ Invariant:    A recovered terminal names the attempt that established completion and carries no
+            //◆               worker or encoder identity, because the attempt that published these bytes recorded
+            //◆               none and cannot be derived.
+            return Resumed(binding, control, work, activation, evidence, job, stands, attemptId, null, null,
+                RecoveredCompletion, stamp, out appended, out owed, cut, cancellation);
+        }
+
+        //◆ Precondition: Exactly one accepted artifact names this job, of the admitted video representation and
+        //◆               rule, completely bound, and carrying this job's own selected source inputs.
+        //◆ BoundInference:
+        //◆   From:       No accepted artifact naming this job, over this pass's own established fold.
+        //◆   Warrants:   No output of this job's media stands yet, so the caller's ordinary encode is unchanged.
+        //◆               An empty read membership is established and distinct from an unread one: an unread Evidence
+        //◆               prefix yields no job for this pass to settle, so absence here is absence in the record.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Count every artifact naming the job first, judge the single one after, and derive the job's
+        //◇               source digest only once one stands.
+        //◇   Because:    Filtering unadmitted rows out of the count could complete a job as though a row this owner
+        //◇               does not understand were absent. Stills name no job, so they never enter the count. The
+        //◇               digest is the only derivation here and the ordinary encode arm must not pay for it.
+        private static QualifiedArtifact StandingVideo(FoldedEvidence evidence, VideoJob job, out string unusable)
+        {
+            unusable = null;
+            QualifiedArtifact held = null;
+            string why = null;
+            int rows = evidence.Artifacts.IsDefault ? 0 : evidence.Artifacts.Length;
+            for (int i = 0; i < rows; i++)
+            {
+                QualifiedArtifact row = evidence.Artifacts[i];
+                if (row == null || string.IsNullOrEmpty(row.JobId)
+                    || !string.Equals(row.JobId, job.JobId, StringComparison.Ordinal))
+                    continue;
+                if (held != null)
+                {
+                    why = "more than one already stands for it";
+                    break;
+                }
+                held = row;
+            }
+            if (why == null && held == null) return null;
+            if (why == null && (!string.Equals(held.Representation, VideoRepresentation, StringComparison.Ordinal)
+                || !string.Equals(held.QualificationRule, VideoRules.Mp4V1RuleId, StringComparison.Ordinal)
+                || string.IsNullOrEmpty(held.ArtifactId) || string.IsNullOrEmpty(held.RelativePath)
+                || string.IsNullOrEmpty(held.SourceDigest)
+                || held.Content == null || string.IsNullOrEmpty(held.Content.Sha256)))
+                why = "the one that stands is not a completely bound output of the admitted representation and rule";
+            if (why == null && !string.Equals(held.SourceDigest,
+                    MediaIdentity.SourceInputs(WindowsOf(evidence, job)), StringComparison.Ordinal))
+                why = "the one that stands does not carry this job's own currently selected source inputs";
+            if (why == null) return held;
+            unusable = "this execution's prefix names no usable accepted video output for one of its own jobs ("
+                + why + "), so this pass completed that job on none and encoded nothing beside it";
+            return null;
+        }
+
+        //◆ Duty:
+        //◆   Actor:      Recovery.
         //◆   Do:         Verify the named existing output and require its exact accepted length and digest before
         //◆               appending the artifact and then completion.
         //◆ Invariant:    Changed or unestablished bytes do not rebind the artifact, complete its terminal slot or
         //◆               authorize removing the input in this path.
+        //◆ Precondition: The caller names the output that already stands and the attempt this pass verifies it
+        //◆               under: an output-bearing progress row supplies both with its worker, encoder and reason;
+        //◆               an artifact standing alone supplies the artifact, this successor's attempt and no identity.
         private ReconcileAnswer Resumed(ExecutionBinding binding, IRecordControl control, IRecordWork work,
-            ActivationSnapshot activation, FoldedEvidence evidence, VideoJob job, JobProgress standing,
+            ActivationSnapshot activation, FoldedEvidence evidence, VideoJob job, QualifiedArtifact output,
+            string attemptId, ParticipantIdentity worker, ParticipantIdentity encoder, string reason,
             ObservationTime stamp, out bool appended, out string owed, MonotonicCut cut,
             CancellationToken cancellation)
         {
@@ -1775,8 +1878,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 return Answer(before == CutEnd.Expired ? ReconcileStatus.Expired : ReconcileStatus.Cancelled,
                     true, "this execution's media was not resumed: the cut ended first");
             VideoProcessingAnswer verified = _video.VerifyExisting(new VideoVerificationRequest(binding, job,
-                WindowsOf(evidence, job), Specification(activation), Capture(activation), standing.AttemptId,
-                standing.Output.RelativePath, cut), cancellation);
+                WindowsOf(evidence, job), Specification(activation), Capture(activation), attemptId,
+                output.RelativePath, cut), cancellation);
             if (verified == null)
             {
                 owed = "this execution's media surface gave no answer for an output that already stands";
@@ -1785,8 +1888,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             if (verified.Status == VideoProcessingStatus.Irrecoverable)
             {
                 ReconcileAnswer rejected = Append(work.RecordProgress(new JobProgress(job.JobId,
-                    standing.AttemptId, JobStanding.Irrecoverable, standing.Worker, standing.Encoder,
-                    verified.IrrecoverableReason, standing.Output, stamp), cut, cancellation),
+                    attemptId, JobStanding.Irrecoverable, worker, encoder,
+                    verified.IrrecoverableReason, output, stamp), cut, cancellation),
                     "this execution's irrecoverable job standing");
                 if (rejected != null) return rejected;
                 appended = true;
@@ -1798,11 +1901,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     + Named(verified);
                 return null;
             }
-            if (!SameBytes(verified.VerifiedOutput, standing.Output.Content))
+            if (!SameBytes(verified.VerifiedOutput, output.Content))
             {
-                owed = "the bytes now at this execution's published output do not match the length and digest its"
-                    + " own accepted standing names, so no completion is recorded, its inputs are retained, and"
-                    + " that accepted artifact is not rebound to them";
+                owed = "the bytes now at this execution's published output do not match the length and digest the"
+                    + " accepted artifact standing for it names, so no completion is recorded, its inputs are"
+                    + " retained, and that accepted artifact is not rebound to them";
                 return null;
             }
             //◆ Invariant:    An existing artifact is retried verbatim. Retain the new completion with its original
@@ -1812,15 +1915,15 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             JobProgress completion;
             if (!_custody.TryReadPending(binding, job.JobId, out pending, out completion))
             {
-                if (!_custody.TryHoldAttempt(binding, control, job.JobId, standing.AttemptId, null))
+                if (!_custody.TryHoldAttempt(binding, control, job.JobId, attemptId, null))
                 {
                     owed = "an earlier media attempt of this execution may still be acting, so this job's own"
                         + " completion was not authored beside it";
                     return null;
                 }
-                pending = standing.Output;
-                completion = new JobProgress(job.JobId, standing.AttemptId, JobStanding.Completed,
-                    standing.Worker, standing.Encoder, standing.Reason, standing.Output, stamp);
+                pending = output;
+                completion = new JobProgress(job.JobId, attemptId, JobStanding.Completed,
+                    worker, encoder, reason, output, stamp);
                 _custody.RememberPending(binding, control, job.JobId, pending, completion);
             }
             ReconcileAnswer artifact = Append(work.RecordArtifact(pending, cut, cancellation),
@@ -2084,7 +2187,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 QualifiedArtifact durable = ArtifactOf(evidence, artifactId);
                 artifact = durable != null
                     ? durable
-                    : new QualifiedArtifact(artifactId, job.JobId, null, "Mp4",
+                    : new QualifiedArtifact(artifactId, job.JobId, null, VideoRepresentation,
                         VideoRules.Mp4V1RuleId, relativePath, delivered, inputs, stamp);
                 completion = new JobProgress(job.JobId, attemptId, JobStanding.Completed, null, null, null,
                     artifact, durable != null ? durable.Observed : stamp);
@@ -2232,6 +2335,16 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         }
 
         private const string StillGap = "recovered-still-";
+
+        private const string VideoRepresentation = "Mp4";
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Disclose a recovered completion in the progress row's existing reason.
+        //◇   Because:    Such a terminal names the attempt that established completion, not the unrecoverable one
+        //◇               that published the bytes. The row already carries a reason, so no new fact is persisted,
+        //◇               and only this arm sets it: an ordinary completion still carries none.
+        private const string RecoveredCompletion = "this completion was established by re-authenticating the exact"
+            + " accepted output of an earlier attempt of this job that recorded no completion of its own";
 
         //◆ BoundInference:
         //◆   From:       Verified output with a mismatched binding, or an Irrecoverable verification of the exact

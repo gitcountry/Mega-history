@@ -367,8 +367,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(BrowserRetireStatus.Retired, retired.Status);
                 Assert.Same(answered, world.Chrome.LastRelayedResult);
                 Assert.Same(world.Scope, world.Chrome.LastRelayedScope);
-                //◆ Invariant:    Stop fan-out precedes B1 retirement and must not relay a fact it does not yet have.
-                Assert.True(world.Chrome.Relays >= 2, "the stop fan-out and the pass retirement were expected as separate calls, saw " + world.Chrome.Relays);
+                Assert.Equal(1, world.Chrome.Relays);
+                Assert.InRange(world.Log.IndexOf("CloseOwnPages"), 0, world.Log.IndexOf("Retire") - 1);
             }
             catch (Exception primary) { failure = primary; }
             finally

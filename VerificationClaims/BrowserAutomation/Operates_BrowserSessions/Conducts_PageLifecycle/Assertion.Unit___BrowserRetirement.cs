@@ -27,7 +27,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             world.Host.ThrowOnRead = true;
             try { world.Pages.RetireBrowser(world.Retire(TimeSpan.Zero), CancellationToken.None); }
             catch (InvalidOperationException) { }
-            Assert.True(world.Log.Count("Retire") > 0, "clock failure omitted the provider stop");
+            Assert.True(world.Log.Count("CloseOwnPages") > 0, "clock failure omitted the provider stop");
             Assert.NotEmpty(world.Processes.Retires());
         }
 
@@ -164,7 +164,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             page.OnUnsubscribe = call => { throw new InvalidOperationException("scripted unsubscribe failure"); };
             Assert.Equal(BrowserRetireStatus.Retired, world.Pages.RetireBrowser(world.Retire(PageLifecycleWorld.Budget), CancellationToken.None).Status);
             Assert.True(world.Log.Count("throwing-page.Close") > 0);
-            Assert.True(world.Log.Count("Retire") > 0);
+            Assert.True(world.Log.Count("CloseOwnPages") > 0);
             Assert.NotEmpty(world.Processes.Retires());
         }
 
@@ -399,6 +399,70 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             world.Pages.RetireBrowser(world.Retire(PageLifecycleWorld.Budget), CancellationToken.None);
             var boundary = world.Pages.ReadBoundary(new ReadBoundaryRequest(world.Binding, 0, world.Cut(PageLifecycleWorld.Budget)), CancellationToken.None);
             Assert.Equal(ClosureScope.None, Assert.Single(boundary.Losses).ClosureScope);
+        }
+
+        [Fact]
+        public void RetireBrowser_StillStopsTheProcessesWithTheCallersExactCut_WhenItsOwnJoinedStageLapsed() { JoinedStageBeforeOwnedProcesses(0); }
+
+        [Fact]
+        public void RetireBrowser_StillStopsTheProcessesWithTheCallersExactCut_WhenItsOwnJoinedStageWasWithdrawn() { JoinedStageBeforeOwnedProcesses(1); }
+
+        [Fact]
+        public void RetireBrowser_StillStopsTheProcessesWithTheCallersExactCut_WhenItsOwnJoinedStageFailed() { JoinedStageBeforeOwnedProcesses(2); }
+
+        [Fact]
+        public void RetireBrowser_StillStopsTheProcessesWithTheCallersExactCut_WhenItsOwnJoinedStageThrew() { JoinedStageBeforeOwnedProcesses(3); }
+
+        //◆ Scope:
+        //◆   Covers:     The composed order on the public caller's own thread: the provider's joined stage is asked
+        //◆               for with that caller's exact cut and token, and the owned-process stop then goes out with
+        //◆               that same exact cut and token, for a lapsed, withdrawn, failed or thrown join. No full
+        //◆               retirement runs on that thread before the stop.
+        //◆   Excludes:   The provider's own close and teardown mechanics, which it orders within that one operation,
+        //◆               the activity thread's later passes, and any diagnostics standing.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Answer the joined stage unsuccessfully in four ways, and record only the caller's thread.
+        //◇   Because:    Each is a way the stop could be skipped and the browser processes stranded, and the
+        //◇               retirement activity issues the same sequence concurrently on its own thread, so only the
+        //◇               caller's own entries establish this order.
+        private void JoinedStageBeforeOwnedProcesses(int ending)
+        {
+            var world = World();
+            world.Chrome.Prepare(new ScriptedPage(world.Log, "order-page"));
+            world.Established();
+            int caller = Thread.CurrentThread.ManagedThreadId;
+            world.Chrome.OnJoinOwnPagesThenDetach = (cut, token) =>
+            {
+                if (Thread.CurrentThread.ManagedThreadId == caller) world.Log.Add("caller-join");
+                if (ending == 3) throw new InvalidOperationException("the joined stage threw");
+                return new ProviderCloseOutcome(ending == 0 ? ProviderStatus.Expired : ending == 1 ? ProviderStatus.Unknown : ProviderStatus.Failed, 1);
+            };
+            world.Processes.OnRetire = (ownedRequest, token) =>
+            {
+                if (Thread.CurrentThread.ManagedThreadId == caller) world.Log.Add("caller-owned");
+                return new RetireOwnedResult(RetireOwnedStatus.Retired, ImmutableArray<ProcessRef>.Empty);
+            };
+
+            RetireBrowserRequest request = world.Retire(PageLifecycleWorld.Budget);
+            using (var withdrawn = new CancellationTokenSource())
+            {
+                world.Pages.RetireBrowser(request, withdrawn.Token);
+
+                string[] calls = world.Log.Calls();
+                string order = string.Join(",", calls);
+                int join = Array.LastIndexOf(calls, "caller-join");
+                int owned = Array.IndexOf(calls, "caller-owned");
+                Assert.True(join >= 0, "the caller never asked for its joined stage: " + order);
+                Assert.True(owned > join, "the caller reached the process owner before its joined stage: " + order);
+                Assert.Equal(0, world.Chrome.RetiresOn(caller));
+
+                Assert.Contains(request.Cut, world.Chrome.JoinsOn(caller));
+                Assert.Contains(withdrawn.Token, world.Chrome.JoinTokensOn(caller));
+                RetireOwnedRequest[] stops = world.Processes.RetiresOn(caller);
+                Assert.NotEmpty(stops);
+                Assert.Equal(request.Cut, stops[stops.Length - 1].Cut);
+                Assert.Contains(withdrawn.Token, world.Processes.TokensOn(caller));
+            }
         }
     }
 }

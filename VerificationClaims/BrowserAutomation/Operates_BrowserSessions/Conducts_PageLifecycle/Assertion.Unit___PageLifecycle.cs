@@ -1965,7 +1965,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Empty(retired.StillOwned);
             Assert.Equal(0, retired.PageUsesActing);
             Assert.Equal(0, retired.OutstandingOperations);
-            int provider = world.Log.IndexOf("Retire");
+            int provider = world.Log.IndexOf("CloseOwnPages");
             Assert.InRange(provider, 0, world.Log.IndexOf("page1.Unsubscribe") - 1);
             Assert.True(world.Log.IndexOf("page1.Unsubscribe") < world.Log.IndexOf("page1.Close"));
             Assert.Same(world.Scope, Assert.Single(world.Processes.RetiresOn(Thread.CurrentThread.ManagedThreadId)).Scope);
@@ -2297,26 +2297,38 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             world.Established();
             world.Pages.RetireBrowser(world.Retire(TimeSpan.FromSeconds(5)), CancellationToken.None);
             Assert.True(Assert.Single(world.Processes.LiveOn(Thread.CurrentThread.ManagedThreadId)));
-            int provider = world.Log.IndexOf("Retire");
+            int provider = world.Log.IndexOf("CloseOwnPages");
             Assert.InRange(provider, 0, world.Log.IndexOf("page1.Close") - 1);
         }
 
-        //◆ Invariant:    The request pass grants no independent B1 budget.
+        //◆ Invariant:    The request pass grants no independent B1 budget, and the owned-process stop is requested no
+        //◆               later than this caller's own cut end, exactly once, with that same cut. A genuinely stuck own
+        //◆               close may consume that whole cut, which moves observation of termination to a later pass
+        //◆               rather than skipping, delaying or re-budgeting the stop.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Spend the whole caller cut inside the provider's joined stage, then release it.
+        //◇   Because:    That stage is the one call this caller makes before the stop, so it is the only place a stuck
+        //◇               own close can consume the cut; the released later pass shows the retirement still settles.
         [Fact]
-        public void PageLifecycle_RequestsProcessRetirementUnderTheLiveCut_WhenTheProviderRetireWaitsItsWholeCut()
+        public void PageLifecycle_StillRequestsOwnedProcessRetirement_WhenTheJoinedStageExhaustsTheCallerCut()
         {
             var world = World();
             int caller = Thread.CurrentThread.ManagedThreadId;
-            world.Chrome.OnRetire = (cut, token) =>
+            bool stuck = true;
+            world.Chrome.OnJoinOwnPagesThenDetach = (cut, token) =>
             {
-                if (Thread.CurrentThread.ManagedThreadId == caller)
-                    world.Clock.Advance(cut.Remaining(world.Clock.GetElapsedTime(cut.EntryTimestamp)));
-                return new ProviderCloseOutcome(ProviderStatus.Done, 0);
+                if (!stuck || Thread.CurrentThread.ManagedThreadId != caller) return new ProviderCloseOutcome(ProviderStatus.Done, 0);
+                world.Clock.Advance(cut.Remaining(world.Clock.GetElapsedTime(cut.EntryTimestamp)));
+                return new ProviderCloseOutcome(ProviderStatus.Expired, 1);
             };
             world.Established();
-            world.Pages.RetireBrowser(world.Retire(TimeSpan.FromSeconds(5)), CancellationToken.None);
-            Assert.True(Assert.Single(world.Processes.LiveOn(Thread.CurrentThread.ManagedThreadId)));
-            Assert.Equal(1, world.Chrome.RetiresOn(Thread.CurrentThread.ManagedThreadId));
+            BrowserRetireAnswer spent = world.Pages.RetireBrowser(world.Retire(TimeSpan.FromSeconds(5)), CancellationToken.None);
+            Assert.False(Assert.Single(world.Processes.LiveOn(caller)), "the stuck own close left the stop with budget it never had");
+            Assert.Equal(1, world.Chrome.JoinsOn(caller).Length);
+            Assert.Equal(0, world.Chrome.RetiresOn(caller));
+            Assert.NotEqual(BrowserRetireStatus.Retired, spent.Status);
+            stuck = false;
+            Assert.Equal(BrowserRetireStatus.Retired, world.Pages.RetireBrowser(world.Retire(Budget), CancellationToken.None).Status);
         }
 
         [Fact]
@@ -2332,7 +2344,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             world.Pages.RetireBrowser(world.Retire(Budget), CancellationToken.None);
             Assert.True(world.Log.Count("page2.Unsubscribe") >= 1);
             Assert.True(world.Log.Count("page2.Close") >= 1);
-            int provider = world.Log.IndexOf("Retire");
+            int provider = world.Log.IndexOf("CloseOwnPages");
             Assert.InRange(provider, 0, world.Log.IndexOf("page2.Close") - 1);
         }
 

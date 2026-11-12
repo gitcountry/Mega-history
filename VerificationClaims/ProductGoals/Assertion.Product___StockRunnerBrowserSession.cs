@@ -124,11 +124,27 @@ namespace Mega.Tests.ProductGoals
         [Fact]
         public void StockRunnerScript_DrivesAnOwnedChromeSessionToASucceededEnd_ThenReleasesAndPublishes()
         {
+            AssertOwnedChromeSessionRelease(explicitEndSession: true);
+        }
+
+        [Fact]
+        public void StockRunnerScript_RetiresAnAttachedChromeSessionWithoutAnAuthoredEndSession_AndPublishesCompleteDiagnostics()
+        {
+            AssertOwnedChromeSessionRelease(explicitEndSession: false);
+        }
+
+        private static void AssertOwnedChromeSessionRelease(bool explicitEndSession)
+        {
+            const string observedConsoleMessage = "mega-retirement-diagnostics-observed";
             var runnerCase = StockRunnerCase.OwnStage();
+            if (!explicitEndSession)
+                File.AppendAllText(new Uri(runnerCase.Page).LocalPath,
+                    "<script>console.log('" + observedConsoleMessage + "');</script>", new UTF8Encoding(false));
             var policy = new List<string>(StockRunnerCase.EvidenceSettings);
             policy.Insert(policy.Count - 1, "obligation=BrowserDiagnostics,Required,run");
             File.WriteAllText(runnerCase.SettingsFile, string.Join("\n", policy) + "\n", new UTF8Encoding(false));
-            SlimRun run = runnerCase.Run(
+            var steps = new List<string>
+            {
                 StockRunnerCase.Step("make"),
                 StockRunnerCase.Step("call", "BeginExecution", "sb-attempt-1", "", "sb-invocation-1",
                     "sb-runner-1", "sb-script-1", "", "", ""),
@@ -142,23 +158,26 @@ namespace Mega.Tests.ProductGoals
                     "VerifyProperty", "#greeting\ttext\tHello Mega"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "3", CourseGroup,
                     "VerifyProperty", "#field\tvalue\t"),
-                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "4", CourseGroup, "EndSession", ""),
-                StockRunnerCase.Step("call", "EndExecution"),
-                StockRunnerCase.Step("call", "Dispose"),
-                StockRunnerCase.Step("await-host-exit", runnerCase.RuntimeImage, "20000"));
+            };
+            if (explicitEndSession)
+                steps.Add(StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "4", CourseGroup, "EndSession", ""));
+            steps.Add(StockRunnerCase.Step("call", "EndExecution"));
+            steps.Add(StockRunnerCase.Step("call", "Dispose"));
+            steps.Add(StockRunnerCase.Step("await-host-exit", runnerCase.RuntimeImage, "20000"));
+            SlimRun run = runnerCase.Run(steps.ToArray());
 
             Assert.True(run.Launch.NormalCompletion, run.Describe());
             Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
-            Assert.Equal(8, run.Answers.Length);
+            Assert.Equal(explicitEndSession ? 8 : 7, run.Answers.Length);
             Assert.Equal("0", run.RunnerExit);
             Assert.True(run.Drained, run.Describe());
 
             Assert.Equal(PassedRow, run.Answers[2]);
             Assert.Equal(PassedRow, run.Answers[3]);
             Assert.Equal(PassedRow, run.Answers[4]);
-            Assert.Equal(PassedRow, run.Answers[5]);
-            Assert.Contains(run.Answers[6], new[] { "Released: Succeeded", "Released: outcome unknown" });
-            Assert.Equal(Void, run.Answers[7]);
+            if (explicitEndSession) Assert.Equal(PassedRow, run.Answers[5]);
+            Assert.Contains(run.Answers[run.Answers.Length - 2], new[] { "Released: Succeeded", "Released: outcome unknown" });
+            Assert.Equal(Void, run.Answers[run.Answers.Length - 1]);
 
             List<HostExit> hostExits = ReadHostExits(run);
             Assert.Equal(2, hostExits.Count);
@@ -239,6 +258,7 @@ namespace Mega.Tests.ProductGoals
             }
 
             var settledRows = new List<int>();
+            bool observedConsole = false;
             var seen = new HashSet<string>(StringComparer.Ordinal);
             string after = null;
             do
@@ -264,6 +284,17 @@ namespace Mega.Tests.ProductGoals
                         Assert.True(after.Length > 0 && seen.Add(after) && seen.Count < 10, rows.Describe());
                     foreach (JsonElement entry in answer.GetProperty("timeline").EnumerateArray())
                     {
+                        JsonElement diagnosticsRow = entry.GetProperty("diagnostics");
+                        if (!explicitEndSession && diagnosticsRow.ValueKind != JsonValueKind.Null)
+                        {
+                            JsonElement messages = diagnosticsRow.GetProperty("diagnostics");
+                            if (messages.ValueKind == JsonValueKind.Array)
+                            {
+                                foreach (JsonElement message in messages.EnumerateArray())
+                                    observedConsole |= message.GetProperty("kind").GetString() == "console.log"
+                                        && message.GetProperty("message").GetString() == observedConsoleMessage;
+                            }
+                        }
                         if (!entry.TryGetProperty("command", out JsonElement command)
                             || command.ValueKind == JsonValueKind.Null) continue;
                         JsonElement result = command.GetProperty("result");
@@ -274,7 +305,9 @@ namespace Mega.Tests.ProductGoals
                     }
                 }
             } while (after != null);
-            Assert.Equal(new[] { 1, 2, 3, 4 }, settledRows);
+            Assert.Equal(explicitEndSession ? new[] { 1, 2, 3, 4 } : new[] { 1, 2, 3 }, settledRows);
+            if (!explicitEndSession)
+                Assert.True(observedConsole, "The real browser console observation never reached the unassigned timeline.");
             Assert.Equal("Required", diagnostics.GetProperty("requirement").GetString());
             string expected = (settledRows.Count + 1).ToString(CultureInfo.InvariantCulture);
             Assert.Equal(expected, diagnostics.GetProperty("expected").GetString());
