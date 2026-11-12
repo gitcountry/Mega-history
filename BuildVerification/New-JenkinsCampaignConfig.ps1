@@ -29,7 +29,9 @@ $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
 $out=[IO.Path]::GetFullPath($OutputDirectory);$owned=[IO.Path]::GetFullPath($OwnedRoot).TrimEnd('\')
 if(Test-Path -LiteralPath $out){throw 'prepared output exists; refusing overwrite'}
 if(-not(Test-Path -LiteralPath $owned -PathType Container) -or ((Get-Item -LiteralPath $owned -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'plain existing owned root required'}
-if($owned.Length+1+9+1+16+2+2 -gt 44){throw 'owned root cannot fit the fixed short lane/publication profile'}
+# Each course TEMP is OwnedRoot\c<8 hex> (+10, Invoke-JenkinsCampaign.ps1). Under it the publication parent adds 9
+# and the data root 46 (LocalHttp) or 33 (Giga); see the guard there. The runtime refuses more than 44 and 118.
+if($owned.Length+10+9 -gt 44 -or $owned.Length+10+$(if($Course -eq 'Giga'){33}else{46}) -gt 118){throw 'owned root cannot fit the runtime producing root limits (publication 44, data 118) of its course TEMP'}
 if($Course -eq 'LocalHttp'){
  if(-not $StageRoot -or -not $StageManifestSha256 -or -not $JsonLibraryDirectory -or -not $UnsafeCompatibilityFile){throw 'the LocalHttp course requires StageRoot/StageManifestSha256/JsonLibraryDirectory/UnsafeCompatibilityFile'}
  if($GigaRoot -or $PSBoundParameters.ContainsKey('GigaRedCase') -or $PSBoundParameters.ContainsKey('GigaGreenCase') -or $PSBoundParameters.ContainsKey('GigaRepeats')){throw 'the LocalHttp course does not take Giga inputs'}
