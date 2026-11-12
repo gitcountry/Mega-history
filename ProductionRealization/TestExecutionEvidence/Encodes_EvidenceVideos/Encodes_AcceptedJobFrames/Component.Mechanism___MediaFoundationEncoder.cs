@@ -1334,9 +1334,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     return _ended = _operationFault;
                 }
                 //◇ JustifyNonobviousChoice:
-                //◇   Choice:     Return null here, not Admit's CutStopped throw.
-                //◇   Because:    That throw would be caught below and latch this session Unresumable for a routine
-                //◇               lapse, instead of the paused-without-an-answer path the owner already retries.
+                //◇   Choice:     Return no result when admission ends.
+                //◇   Because:    The live session remains available for an exact retry.
                 if (!_owner.Admitted(cut, cancellation)) return null;
                 try
                 {
