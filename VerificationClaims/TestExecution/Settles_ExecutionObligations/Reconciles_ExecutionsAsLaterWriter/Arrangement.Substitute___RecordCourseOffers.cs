@@ -702,6 +702,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             return _write;
         }
 
+        public RecordOpenStatus EstablishExistingEvidence(MonotonicCut cut, CancellationToken cancellation,
+            out RecordFault fault)
+        { throw Unreached("EstablishExistingEvidence"); }
+
         public FactWriteAnswer RecordRecoveredLifecycle(LifecycleFact fact, TerminalProposal terminal,
             MonotonicCut cut, CancellationToken cancellation)
         {
@@ -898,6 +902,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         public FactWriteAnswer RecordAbsence(InputAbsence absence, MonotonicCut cut,
             CancellationToken cancellation)
         { return _inner.RecordAbsence(absence, cut, cancellation); }
+
+        public RecordOpenStatus EstablishExistingEvidence(MonotonicCut cut, CancellationToken cancellation,
+            out RecordFault fault)
+        { return _inner.EstablishExistingEvidence(cut, cancellation, out fault); }
 
         public FactWriteAnswer RecordRecoveredLifecycle(LifecycleFact fact, TerminalProposal terminal,
             MonotonicCut cut, CancellationToken cancellation)
