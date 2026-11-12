@@ -25,7 +25,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
     //◆               where named.
     public sealed class CaptureFactCustodyTest
     {
-        private static readonly TimeSpan LineTimeout = TimeSpan.FromSeconds(10);
         private static readonly TimeSpan GateBound = TimeSpan.FromSeconds(60);
 
         [Fact]
@@ -986,6 +985,210 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Empty(arrangement.Record.Gaps);
                 Assert.Empty(closure.WindowIds);
                 Assert.Equal(0L, closure.AdmissionMark);
+            });
+        }
+
+        [Fact]
+        public void RecordCommandBoundary_KeepsFailureOpenWhileFollowingCommandCanProceed()
+        {
+            var arrangement = new CaptureLifecycleArrangement("continued-failure-tail");
+            arrangement.Run(() =>
+            {
+                ICaptureControl control = arrangement.Capture();
+                CommandReference failed = arrangement.Command("failed", 1L);
+                CommandReference following = arrangement.Command("following", 2L);
+                arrangement.Rules.AnswerOnStart(arrangement.Protection(1000L, 90000000L));
+                arrangement.Rules.AnswerOnEnd(arrangement.Window(1000L, 5000L, false),
+                    arrangement.Window(1000L, 15005000L, false));
+                var afterFailure = arrangement.Frame(1L, 12000000L);
+                arrangement.Pool.AnswerSelect(new WindowFrames(ProtectionStanding.Selected,
+                    ImmutableArray.Create(afterFailure), ImmutableArray<MissingExtent>.Empty));
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(arrangement.Activation(8,
+                    TimeSpan.FromMilliseconds(1500), CaptureLifecycleArrangement.Video(
+                        TriggerClass.ContinuedFailure, EvidenceRequirement.Required)), arrangement.Cut(),
+                    arrangement.Cut(), CancellationToken.None).Standing);
+                Assert.Equal(CaptureStanding.Protected, Boundary(control, arrangement, failed,
+                    BoundaryPhase.Start, null, false, 1500L).Standing);
+
+                Boundary(control, arrangement, failed, BoundaryPhase.EndFailed,
+                    TriggerClass.ContinuedFailure, false, 5000L);
+
+                Assert.Empty(arrangement.Record.Windows);
+                Assert.Empty(arrangement.Pool.Selections);
+                Assert.Equal(CaptureStanding.Protected, Boundary(control, arrangement, following,
+                    BoundaryPhase.Start, null, false, 6000L).Standing);
+                Assert.Empty(arrangement.Record.Windows);
+
+                Boundary(control, arrangement, following, BoundaryPhase.EndSucceeded, null, false, 15005000L);
+
+                WindowFact recorded = Assert.Single(arrangement.Record.Windows);
+                Assert.Same(failed, recorded.Command);
+                Assert.Equal(5000L, recorded.Mark.ReceiptTick);
+                Assert.Equal(15005000L, recorded.To.ReceiptTick);
+                Assert.Same(afterFailure, Assert.Single(recorded.Frames));
+                Assert.Single(arrangement.Pool.Selections);
+            });
+        }
+
+        [Fact]
+        public void RecordCommandBoundary_ReleasesTheTailExtentAfterItsStillSettlesDuringTheEndingClaim()
+        {
+            var arrangement = new CaptureLifecycleArrangement("tail-still-claim");
+            arrangement.Run(() =>
+            {
+                ICaptureControl control = arrangement.Capture();
+                CommandReference failed = arrangement.Command("failed", 1L);
+                CommandReference following = arrangement.Command("following", 2L);
+                arrangement.Rules.AnswerOnStart(arrangement.Protection(1000L, 90000000L));
+                arrangement.Rules.AnswerOnEnd(arrangement.Window(1000L, 5000L, false),
+                    arrangement.Window(1000L, 15005000L, false));
+                arrangement.Pool.AnswerSelect(Borrowed(arrangement, 1L));
+                arrangement.Record.ScriptStill(FactWriteStatus.Uncertain, FactWriteStatus.Uncertain,
+                    FactWriteStatus.Committed);
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(arrangement.Activation(8,
+                    TimeSpan.FromMilliseconds(1500), CaptureLifecycleArrangement.Video(
+                        TriggerClass.ContinuedFailure, EvidenceRequirement.Required),
+                    CaptureLifecycleArrangement.Stills(EvidenceRequirement.Required)), arrangement.Cut(),
+                    arrangement.Cut(), CancellationToken.None).Standing);
+                Assert.Equal(CaptureStanding.Protected, Boundary(control, arrangement, failed,
+                    BoundaryPhase.Start, null, false, 1500L).Standing);
+                Assert.Equal(CaptureStanding.Owed, Boundary(control, arrangement, failed,
+                    BoundaryPhase.EndFailed, TriggerClass.ContinuedFailure, true, 5000L).Standing);
+                Assert.Single(arrangement.Record.Stills);
+                Assert.Empty(arrangement.Pool.Endings);
+
+                arrangement.Pool.InterleaveBeforeEndAnswer(() =>
+                {
+                    Assert.Equal(ProtectionStanding.Unresolved, Assert.Single(arrangement.Pool.Endings));
+                    Assert.Equal(SampleAdmissionStanding.Written, arrangement.Series.Admission.Admit(
+                        arrangement.UnknownSample("flush", 15006000L), arrangement.Cut(), CancellationToken.None).Standing);
+                    Assert.Single(arrangement.Pool.Endings);
+                });
+                Boundary(control, arrangement, following, BoundaryPhase.EndSucceeded, null, false, 15005000L);
+
+                Assert.Single(arrangement.Record.Windows);
+                Assert.Equal(3, arrangement.Record.Stills.Count);
+                Assert.All(arrangement.Record.Stills, still => Assert.Same(arrangement.Record.Stills[0], still));
+                Assert.Equal(new[] { ProtectionStanding.Unresolved, ProtectionStanding.Selected },
+                    arrangement.Pool.Endings.ToArray());
+            });
+        }
+
+        [Fact]
+        public void RetireCapture_RecordsTheFullTailOnceWhenItBecomesDue() { RetireTail("due"); }
+
+        [Fact]
+        public void RetireCapture_ReportsTheRequestedTailMissingAfterAForcedStop() { RetireTail("forced"); }
+
+        [Fact]
+        public void RetireCapture_ForcedStopBeforeNormalOfferCannotReopenFrameCapture() { RetireTail("force-first"); }
+
+        [Fact]
+        public void RetireCapture_StopsAtTheDeadlineAndDisclosesTheMissingTail() { RetireTail("deadline"); }
+
+        [Fact]
+        public void RetireCapture_StopsAndDisclosesTheMissingTailWhenTimeCannotBeRead() { RetireTail("unreadable"); }
+
+        private static void RetireTail(string stop)
+        {
+            var clock = new UndeliveredTimerClock();
+            var arrangement = new CaptureLifecycleArrangement("tail-at-end", clock);
+            arrangement.Run(() =>
+            {
+                ICaptureControl control = arrangement.Capture();
+                CommandReference failed = arrangement.Command("failed", 1L);
+                arrangement.Rules.AnswerOnStart(arrangement.Protection(1000L, 90000000L));
+                arrangement.Rules.AnswerOnEnd(arrangement.Window(1000L, 5000L, false),
+                    arrangement.Window(1000L, 15005000L, false));
+                arrangement.Pool.AnswerSelect(Borrowed(arrangement, 1L));
+                TimeSpan executionBound = stop == "deadline" ? TimeSpan.FromMilliseconds(1) : TimeSpan.FromMinutes(2);
+                var execution = new MonotonicCut(clock.GetTimestamp(), executionBound);
+                var deadline = new DeadlineCoordinates(0L, arrangement.Domain, executionBound);
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(arrangement.Activation(8,
+                    TimeSpan.FromMilliseconds(1500), deadline, CaptureLifecycleArrangement.Video(
+                        TriggerClass.BlockingFailure, EvidenceRequirement.Required)), execution,
+                    arrangement.Cut(), CancellationToken.None).Standing);
+                Assert.Equal(CaptureStanding.Protected, Boundary(control, arrangement, failed,
+                    BoundaryPhase.Start, null, false, 1500L).Standing);
+                Assert.Equal(CaptureStanding.Owed, Boundary(control, arrangement, failed,
+                    BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, false, 5000L).Standing);
+                ObservationTime closing = arrangement.Sample(6000L);
+                TerminalSnapshot terminal = arrangement.Terminal(TerminalOutcome.Failed);
+                bool forcedFirst = stop == "force-first";
+                if (forcedFirst)
+                {
+                    Assert.Equal(CaptureStanding.StopRequested, control.StopCaptureSources(closing).Standing);
+                    Assert.Equal(CaptureStanding.StopRequested,
+                        control.StopCaptureSources(arrangement.Sample(7000L), true).Standing);
+                    Assert.All(arrangement.Stream.Cutoffs, at => Assert.Same(closing, at));
+                }
+                else
+                {
+                    Assert.Equal(CaptureStanding.StopRequested, control.StopCaptureSources(closing, true).Standing);
+                    Assert.Same(closing, Assert.Single(arrangement.Series.StopCutoffs));
+                    Assert.Equal(CaptureStanding.FinishingFailureTail, control.RetireCapture(terminal, closing,
+                        arrangement.Cut(), CancellationToken.None, arrangement.Sample(7000L)).Standing);
+                    Assert.Empty(arrangement.Stream.Cutoffs);
+                }
+                Assert.Empty(arrangement.Record.Windows);
+
+                ObservationTime actual = arrangement.Sample(stop == "due" ? 15005000L : 11000L);
+                if (stop == "forced") control.StopCaptureSources(actual);
+                if (stop == "deadline") clock.Advance(executionBound);
+                CaptureAnswer retired = control.RetireCapture(terminal, closing, arrangement.Cut(),
+                    CancellationToken.None, stop == "unreadable" ? null : actual);
+
+                Assert.Equal(CaptureStanding.Retired, retired.Standing);
+                Assert.Same(stop == "unreadable" || forcedFirst ? closing : actual, retired.Closure.SourceCutoff);
+                Assert.NotEmpty(arrangement.Stream.Cutoffs);
+                Assert.All(arrangement.Stream.Cutoffs, at => Assert.Same(retired.Closure.SourceCutoff, at));
+                WindowFact recorded = Assert.Single(arrangement.Record.Windows);
+                Assert.Same(failed, recorded.Command);
+                Assert.Equal(5000L, recorded.Mark.ReceiptTick);
+                Assert.Equal(15005000L, recorded.To.ReceiptTick);
+                if (stop == "due") Assert.Empty(recorded.Missing);
+                else
+                {
+                    MissingExtent missing = Assert.Single(recorded.Missing);
+                    long shortfallFrom = stop == "deadline" ? 10000L : retired.Closure.SourceCutoff.ReceiptTick;
+                    Assert.Equal(shortfallFrom, missing.From.ReceiptTick);
+                    Assert.Equal(15005000L, missing.To.ReceiptTick);
+                    Assert.Contains(stop == "deadline" ? "execution deadline" : "frame capture stopped", missing.Reason);
+                }
+            });
+        }
+
+        [Fact]
+        public void RecordCommandBoundary_ReportsMissingTailWhenThePoolCannotKeepItsProtection()
+        {
+            var arrangement = new CaptureLifecycleArrangement("refused-failure-tail");
+            arrangement.Run(() =>
+            {
+                ICaptureControl control = arrangement.Capture();
+                CommandReference failed = arrangement.Command("failed", 1L);
+                arrangement.Rules.AnswerOnStart(arrangement.Protection(1000L, 90000000L));
+                arrangement.Rules.AnswerOnEnd(arrangement.Window(1000L, 5000L, false),
+                    arrangement.Window(1000L, 15005000L, false));
+                arrangement.Pool.RefuseFailureTail();
+                arrangement.Pool.AnswerSelect(Borrowed(arrangement, 1L));
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(arrangement.Activation(8,
+                    TimeSpan.FromMilliseconds(1500), CaptureLifecycleArrangement.Video(
+                        TriggerClass.ContinuedFailure, EvidenceRequirement.Required)), arrangement.Cut(),
+                    arrangement.Cut(), CancellationToken.None).Standing);
+                Assert.Equal(CaptureStanding.Protected, Boundary(control, arrangement, failed,
+                    BoundaryPhase.Start, null, false, 1500L).Standing);
+
+                Assert.Equal(CaptureStanding.Recorded, Boundary(control, arrangement, failed,
+                    BoundaryPhase.EndFailed, TriggerClass.ContinuedFailure, false, 5000L).Standing);
+
+                WindowFact recorded = Assert.Single(arrangement.Record.Windows);
+                Assert.Equal(5000L, Assert.Single(arrangement.Pool.Selections).To.ReceiptTick);
+                Assert.Equal(15005000L, recorded.To.ReceiptTick);
+                MissingExtent missing = Assert.Single(recorded.Missing);
+                Assert.Equal(5000L, missing.From.ReceiptTick);
+                Assert.Equal(15005000L, missing.To.ReceiptTick);
+                Assert.Contains("could not retain", missing.Reason);
+                Assert.Equal(ProtectionStanding.Selected, Assert.Single(arrangement.Pool.Endings));
             });
         }
 
@@ -3206,7 +3409,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             CommandReference command, BoundaryPhase phase, TriggerClass? triggerClass, bool verification,
             long observedTick, MonotonicCut cut)
         {
-            return control.RecordCommandBoundary(command, phase, triggerClass, verification, LineTimeout,
+            return control.RecordCommandBoundary(command, phase, triggerClass, verification,
                 arrangement.Sample(observedTick), cut, CancellationToken.None);
         }
 

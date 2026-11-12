@@ -7,7 +7,7 @@ Operators change evidence settings by deploying one reviewed file at the configu
 - **Encoding:** UTF-8. One byte-order mark is accepted at the very start; malformed UTF-8 is refused, never repaired.
 - **Lines:** each line ends with LF or CRLF. A carriage return anywhere else is refused, and so is an empty line. The final `end` line may have its newline or not.
 - **First line:** exactly `MEGA-EVIDENCE-SETTINGS-V1`. A file that starts with the retired `MEGA-EVIDENCE-POLICY-V1` is refused as an old format and is not converted.
-- **Settings:** one `key=value` per line, no spaces around `=`. Every key below appears exactly once, in any order. Only `sample-cadence-ms` may be left out; it then means 1000 (one sample a second). Unknown, repeated or missing keys are refused.
+- **Settings:** one `key=value` per line, no spaces around `=`. Every key below appears exactly once, in any order. `sample-cadence-ms` and `failure-tail-ms` are optional. They mean 1000 and 0 respectively when omitted. Unknown, repeated or missing keys are refused.
 - **Obligations:** zero or more `obligation=Source,Requirement,ClassOrRun` lines. They may stand anywhere after the first line and before `end`, among the settings lines too, and are kept in the order written.
 - **Last line:** `end`. Nothing may follow it.
 - **Size:** at most 64 KiB. A larger file cannot be read and resolves as unavailable.
@@ -29,6 +29,7 @@ Numbers are plain decimal digits: no sign, exponent, separator or unit. `-ms` ke
 | `evidence-byte-bound` | evidence bytes for one execution | at least 1 |
 | `required-reserve-bytes` | headroom before optional footage or stills pin new frames | at least 0 (0: no reserve) |
 | `sample-cadence-ms` | resource sample interval (optional, 1000 when absent) | at least 1 |
+| `failure-tail-ms` | requested footage after a qualifying authored failure (optional, 0 when absent) | 0 to 10000 |
 | `max-owed-records` | window, still and sample records held at once | at least 1 |
 | `video-width`, `video-height`, `video-fps`, `video-target-bits-per-second` | MP4 encoding | at least 1 |
 | `max-video-bytes` | video bounds | at least 1 |

@@ -7,6 +7,7 @@ using System.Collections.Immutable;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames;
@@ -26,6 +27,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private ProtectionStanding _promise = ProtectionStanding.Protected;
         private bool _refuseOptional;
         private bool _refuseEnding;
+        private bool _refuseFailureTail;
         private WindowFrames _selection;
         private CaptureStanding _finish = CaptureStanding.Retired;
         private ImmutableArray<FrameLoss> _losses = ImmutableArray<FrameLoss>.Empty;
@@ -33,6 +35,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private int _interleaveAt;
         private Action _interleave;
         private Action _beforeProtectAnswer;
+        private Action _beforeEndAnswer;
         private int _dropped;
 
         internal FramePoolPorts(CaptureLifecycleArrangement.Calls journal)
@@ -78,6 +81,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         internal void AcceptEnding() { _refuseEnding = false; }
 
+        internal void InterleaveBeforeEndAnswer(Action other) { _beforeEndAnswer = other; }
+
         //◆ Invariant:    A null scripted selection answers Unresolved with unestablished membership and extents.
         internal void AnswerSelect(WindowFrames selection) { _selection = selection; }
 
@@ -116,6 +121,15 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             _beforeProtectAnswer = null;
             other?.Invoke();
             return new ProtectionAnswer(_protect, _protect == ProtectionStanding.Protected ? null : "scripted");
+        }
+
+        internal void RefuseFailureTail() { _refuseFailureTail = true; }
+
+        public ProtectionAnswer HoldFailureTail(CommandReference command, ObservationTime requestedEnd)
+        {
+            _journal.Note("pool.hold-tail");
+            return _refuseFailureTail ? new ProtectionAnswer(ProtectionStanding.Refused, "scripted")
+                : new ProtectionAnswer(ProtectionStanding.Protected, null);
         }
 
         internal void RefuseOptional() { _refuseOptional = true; }
@@ -163,6 +177,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             EndedCommands.Add(command);
             Endings.Add(standing);
             _journal.Note("pool.end");
+            Action other = _beforeEndAnswer;
+            _beforeEndAnswer = null;
+            other?.Invoke();
             if (_refuseEnding)
                 return new ProtectionAnswer(ProtectionStanding.Refused, "this command holds no active extent");
             if (standing != ProtectionStanding.Unresolved) _dropped++;

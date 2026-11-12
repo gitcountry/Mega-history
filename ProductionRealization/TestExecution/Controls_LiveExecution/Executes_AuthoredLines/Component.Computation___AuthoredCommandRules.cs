@@ -26,8 +26,12 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         internal static bool Overriding(AuthoredLine line)
         {
-            return line.Intent == CommandIntent.WaitCondition && line.OperationTimeout.HasValue
-                && (line.WaitIntent == WaitIntent.Verification || IsSelectorCountWait(line));
+            if (!line.OperationTimeout.HasValue) return false;
+            if (line.Intent == CommandIntent.WaitCondition)
+                return line.WaitIntent == WaitIntent.Verification || IsSelectorCountWait(line);
+            return line.WaitIntent == WaitIntent.NotAWait
+                && (line.Intent == CommandIntent.EstablishSession || line.Intent == CommandIntent.ReplaceText
+                    || line.Intent == CommandIntent.ActivateTarget);
         }
 
         private static bool IsSelectorCountWait(AuthoredLine line)

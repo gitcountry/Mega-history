@@ -227,7 +227,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◇ CiteReliedOnFact:
         //◇   Source:     The approved development login scope.
         //◇   Fact:       Authored company Login uses fake data. The password cell stays verbatim in OriginalFields.
-        internal static ImmutableArray<LoginCourseStep> TranslateLoginCourse(ScriptRowRequest row)
+        internal static ImmutableArray<LoginCourseStep> TranslateLoginCourse(ScriptRowRequest row, TimeSpan? loginStepTimeout)
         {
             ImmutableArray<string> cells = row.Cells;
             string authoredId = row.Row.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -239,25 +239,25 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             BrowserReadSelection noRead = ScriptRowFields.Selection(BrowserReadKind.None);
             ImmutableArray<LoginCourseStep> steps = ImmutableArray.Create(
                 new LoginCourseStep(
-                    ScriptRowFields.Line(row, authoredId, CommandIntent.EstablishSession, WaitIntent.NotAWait, null, webAddress, "", none, null, noRead),
+                    ScriptRowFields.Line(row, authoredId, CommandIntent.EstablishSession, WaitIntent.NotAWait, loginStepTimeout, webAddress, "", none, null, noRead),
                     "EstablishSession"),
                 new LoginCourseStep(
-                    ScriptRowFields.Line(row, authoredId, CommandIntent.ReplaceText, WaitIntent.NotAWait, null, LoginCompanyIdTarget, clientName, none, null, noRead),
+                    ScriptRowFields.Line(row, authoredId, CommandIntent.ReplaceText, WaitIntent.NotAWait, loginStepTimeout, LoginCompanyIdTarget, clientName, none, null, noRead),
                     "ReplaceText(txtCompanyId)"),
                 new LoginCourseStep(
-                    ScriptRowFields.Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null, LoginNextTarget, "", none, null, noRead),
+                    ScriptRowFields.Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, loginStepTimeout, LoginNextTarget, "", none, null, noRead),
                     "ActivateTarget(cmdLogin after client)"),
                 new LoginCourseStep(
-                    ScriptRowFields.Line(row, authoredId, CommandIntent.ReplaceText, WaitIntent.NotAWait, null, LoginUserNameTarget, userName, none, null, noRead),
+                    ScriptRowFields.Line(row, authoredId, CommandIntent.ReplaceText, WaitIntent.NotAWait, loginStepTimeout, LoginUserNameTarget, userName, none, null, noRead),
                     "ReplaceText(txtNewUserName)"),
                 new LoginCourseStep(
-                    ScriptRowFields.Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null, LoginNextTarget, "", none, null, noRead),
+                    ScriptRowFields.Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, loginStepTimeout, LoginNextTarget, "", none, null, noRead),
                     "ActivateTarget(cmdLogin after user)"),
                 new LoginCourseStep(
-                    ScriptRowFields.Line(row, authoredId, CommandIntent.ReplaceText, WaitIntent.NotAWait, null, LoginPasswordTarget, password, none, null, noRead),
+                    ScriptRowFields.Line(row, authoredId, CommandIntent.ReplaceText, WaitIntent.NotAWait, loginStepTimeout, LoginPasswordTarget, password, none, null, noRead),
                     "ReplaceText(txtNewUserPass)"),
                 new LoginCourseStep(
-                    ScriptRowFields.Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null, LoginNextTarget, "", none, null, noRead),
+                    ScriptRowFields.Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, loginStepTimeout, LoginNextTarget, "", none, null, noRead),
                     "ActivateTarget(cmdLogin after password)"),
                 new LoginCourseStep(
                     ScriptRowFields.Line(row, authoredId, CommandIntent.WaitCondition, WaitIntent.Verification, LoginToolbarTimeout, LoginToolbarTarget, "visible/v1", none, null, ScriptRowFields.Selection(BrowserReadKind.Visibility)),

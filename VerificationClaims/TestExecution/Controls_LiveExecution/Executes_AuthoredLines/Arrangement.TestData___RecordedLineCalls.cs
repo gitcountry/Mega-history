@@ -65,14 +65,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
     internal sealed class RecordedBoundary
     {
         internal RecordedBoundary(CommandReference command, BoundaryPhase phase, TriggerClass? triggerClass,
-            bool verification, System.TimeSpan lineTimeout, ObservationTime observed, MonotonicCut cut)
+            bool verification, ObservationTime observed, MonotonicCut cut)
         { Command = command; Phase = phase; TriggerClass = triggerClass; Verification = verification;
-          LineTimeout = lineTimeout; Observed = observed; Cut = cut; }
+          Observed = observed; Cut = cut; }
         internal CommandReference Command { get; }
         internal BoundaryPhase Phase { get; }
         internal TriggerClass? TriggerClass { get; }
         internal bool Verification { get; }
-        internal System.TimeSpan LineTimeout { get; }
         internal ObservationTime Observed { get; }
         internal MonotonicCut Cut { get; }
     }

@@ -98,6 +98,105 @@ namespace Mega.Tests.ProductGoals
         }
 
         [Fact]
+        public void CompanyLogin_UsesTheStageStepTimeoutOnTheNextBegin_AndLeavesOrdinaryRowsAmbient()
+        {
+            const string runName = "company-login-settings";
+            const string firstTest = "company-login-slow-ambient";
+            const string secondTest = "company-login-slow-configured";
+            const string firstAttempt = "settings-attempt-1";
+            const string firstBegan = "first-began";
+            const int markerBoundMs = 60000;
+            StockRunnerCase fixture = StockRunnerCase.OwnStage();
+            string settings = Path.GetDirectoryName(fixture.Deployment) + ".fixture.settings";
+            Assert.False(File.Exists(settings));
+            string first = Page(fixture, firstTest, false, firstClickDelayMs: 15000);
+            string second = Page(fixture, secondTest, false, firstClickDelayMs: 15000);
+            string marker = fixture.NewFile("fixture-settings-edited.txt");
+            string nonce = Guid.NewGuid().ToString("N");
+            StockRunnerAfterLabelObserver observer = null;
+            SlimRun run;
+            try
+            {
+                run = fixture.Run(fixture.CompleteEnvironment(),
+                    report => observer = new StockRunnerAfterLabelObserver(fixture, fixture.CompleteEnvironment(),
+                        report, firstBegan, markerBoundMs, marker, nonce, runName, firstTest, firstAttempt,
+                        (runner, read, execution, activation) => File.WriteAllText(settings,
+                            "MEGA-FIXTURE-SETTINGS-V1\r\nlogin-step-timeout-ms=30000\r\nend\r\n",
+                            new UTF8Encoding(true))),
+                    StockRunnerCase.Step("make-as", "first"),
+                    StockRunnerCase.Step("call-as", "first", "BeginExecution", firstAttempt, "",
+                        "settings-invocation-1", runName, firstTest, "", "", ""),
+                    StockRunnerCase.Step("observe-clock", firstBegan),
+                    StockRunnerCase.Step("await-marker", marker, nonce,
+                        markerBoundMs.ToString(CultureInfo.InvariantCulture)),
+                    StockRunnerCase.Step("call-as", "first", Login, first, "company", "qa-user", SyntheticPassword),
+                    StockRunnerCase.Step("call-as", "first", "HGetElementAttributeAndAttributeName",
+                        "#DAYFORCE_GLOBAL_HEADER", "textContent"),
+                    StockRunnerCase.Step("call-as", "first", "EndExecution"),
+                    StockRunnerCase.Step("call-as", "first", "Dispose"),
+                    StockRunnerCase.Step("make-as", "second"),
+                    StockRunnerCase.Step("call-as", "second", "BeginExecution", "settings-attempt-2", "",
+                        "settings-invocation-2", runName, secondTest, "", "", ""),
+                    StockRunnerCase.Step("call-as", "second", Login, second, "company", "qa-user", SyntheticPassword),
+                    StockRunnerCase.Step("call-as", "second", "HGetElementAttributeAndAttributeName",
+                        "#DAYFORCE_GLOBAL_HEADER", "textContent"),
+                    StockRunnerCase.Step("call-as", "second", "EndExecution"),
+                    StockRunnerCase.Step("call-as", "second", "Dispose"));
+            }
+            finally
+            {
+                if (observer != null)
+                {
+                    observer.Stop();
+                    observer.Join(30000);
+                }
+                File.Delete(settings);
+            }
+
+            Completed(run);
+            Assert.Equal(12, run.Answers.Length);
+            Assert.StartsWith(SlimException, run.Answers[2]);
+            Assert.Contains("ActivateTarget(cmdLogin after client)", run.Answers[2]);
+            Assert.StartsWith(SlimException, run.Answers[3]);
+            Assert.Contains("an earlier row stopped the script; nothing was sent", run.Answers[3]);
+            Assert.Equal("Released: Failed", run.Answers[4]);
+            Assert.Equal(Void, run.Answers[5]);
+            Assert.Equal(Void, run.Answers[8]);
+            Assert.Equal("Ready", run.Answers[9]);
+            Assert.Equal("Released: Succeeded", run.Answers[10]);
+            Assert.Equal(Void, run.Answers[11]);
+
+            List<JsonElement> ambient = Commands(fixture, firstTest, includeUncertain: true);
+            Assert.Equal(3, ambient.Count);
+            JsonElement expired = ambient[2];
+            Assert.Equal("ActivateTarget", Meaning(expired).GetProperty("intent").GetString());
+            Assert.Equal("100000000", Meaning(expired).GetProperty("effectiveTimeoutTicks").GetString());
+            JsonElement result = expired.GetProperty("result");
+            JsonElement observations = (result.ValueKind == JsonValueKind.Null ? expired : result)
+                .GetProperty("observations");
+            Assert.Contains(observations.GetProperty("providerCode").GetString(),
+                new[] { "call:Expired", "call:timeout" });
+            Assert.False(observations.GetProperty("effectObserved").GetBoolean());
+
+            List<JsonElement> configured = Commands(fixture, secondTest);
+            Assert.Equal(9, configured.Count);
+            AssertLogin(configured.Take(8).ToArray(), second, SyntheticPassword);
+            Assert.All(configured.Take(7), command =>
+            {
+                JsonElement meaning = Meaning(command);
+                Assert.Equal("300000000", meaning.GetProperty("effectiveTimeoutTicks").GetString());
+                Assert.Equal(meaning.GetProperty("authoredId").GetString(),
+                    meaning.GetProperty("timeoutSource").GetString());
+            });
+            JsonElement slow = configured[2].GetProperty("result").GetProperty("observations");
+            Assert.True(long.Parse(slow.GetProperty("elapsedTicks").GetString(), CultureInfo.InvariantCulture)
+                > TimeSpan.FromSeconds(10).Ticks);
+            Assert.Equal("ObserveValue", Meaning(configured[8]).GetProperty("intent").GetString());
+            Assert.Equal("100000000", Meaning(configured[8]).GetProperty("effectiveTimeoutTicks").GetString());
+            Assert.Equal("product-default", Meaning(configured[8]).GetProperty("timeoutSource").GetString());
+        }
+
+        [Fact]
         public void RequireVisibleWithin_PassesOnAnAlreadyVisibleTarget_AndStopsOnlyWhenItsOwnWaitGenuinelyExpires()
         {
             const string testName = "company-require-visible-within";
@@ -199,7 +298,8 @@ namespace Mega.Tests.ProductGoals
                 CultureInfo.InvariantCulture) > 0);
         }
 
-        private static List<JsonElement> Commands(StockRunnerCase fixture, string testName)
+        private static List<JsonElement> Commands(StockRunnerCase fixture, string testName,
+            bool includeUncertain = false)
         {
             CommandRun locate = fixture.Command("--mega-review", "locate", "--test", testName, "--format", "json");
             Assert.True(locate.Launch.NormalCompletion && locate.Launch.SingleProcess, locate.Describe());
@@ -214,7 +314,7 @@ namespace Mega.Tests.ProductGoals
                 activation = binding.GetProperty("activationId").GetString();
             }
             CommandRun wait = fixture.Command("--mega-final-wait", "--report-file",
-                fixture.NewFile("company-final-wait.txt"), "--execution", execution, activation,
+                fixture.NewFile(testName + "-final-wait.txt"), "--execution", execution, activation,
                 "--timeout-seconds", "30", "--poll-ms", "500");
             Assert.True(wait.Launch.NormalCompletion && wait.Launch.SingleProcess, wait.Describe());
             Assert.Equal(0, wait.Launch.ExitCode);
@@ -234,13 +334,15 @@ namespace Mega.Tests.ProductGoals
                 {
                     JsonElement command;
                     if (entry.TryGetProperty("command", out command) && command.ValueKind != JsonValueKind.Null
-                        && command.GetProperty("result").ValueKind != JsonValueKind.Null) commands.Add(command.Clone());
+                        && (command.GetProperty("result").ValueKind != JsonValueKind.Null
+                            || (includeUncertain && command.GetProperty("stage").GetString() == "Uncertain")))
+                        commands.Add(command.Clone());
                 }
             }
             return commands;
         }
 
-        private static string Page(StockRunnerCase fixture, string name, bool firstHidden)
+        private static string Page(StockRunnerCase fixture, string name, bool firstHidden, int firstClickDelayMs = 0)
         {
             string path = fixture.NewFile(name + ".html");
             string html = "<!doctype html><html><head><meta charset='utf-8'></head><body><div id='form'></div>"
@@ -258,7 +360,15 @@ namespace Mega.Tests.ProductGoals
                 + "<input id=\"Editor-Field-name\" value=\"seed\"><button id=\"Editor-Button-verify\" "
                 + "onclick=\"document.getElementById(&quot;status&quot;).textContent=&quot;clicked&quot;\">Verify</button>"
                 + "<div id=\"status\"></div>';}"
-                + "form();</script></body></html>";
+                + "form();"
+                + (firstClickDelayMs == 0 ? "" : "var button=document.getElementById('MainContent_loginUI_cmdLogin');"
+                    + "var company=document.getElementById(ids[0]);button.disabled=true;"
+                    + "company.addEventListener('input',enableAfterCompany);"
+                    + "function enableAfterCompany(){if(company.value!==values[0])return;"
+                    + "company.removeEventListener('input',enableAfterCompany);"
+                    + "setTimeout(function(){button.disabled=false;},"
+                    + firstClickDelayMs.ToString(CultureInfo.InvariantCulture) + ");}")
+                + "</script></body></html>";
             File.WriteAllText(path, html, new UTF8Encoding(false));
             return new Uri(path).AbsoluteUri;
         }

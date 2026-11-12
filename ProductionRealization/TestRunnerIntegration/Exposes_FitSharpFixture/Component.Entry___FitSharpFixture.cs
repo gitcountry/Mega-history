@@ -58,6 +58,8 @@ namespace Mega.Automation.RunnerIntegration
 
         private readonly FixtureBudgets _budgets;
         private readonly IFixtureRandomness _randomness;
+        private readonly IFixtureDeployment _deployment;
+        private TimeSpan? _releaseTimeout;
         private bool _started;
         private bool _acknowledged;
         private string _executionId;
@@ -71,6 +73,7 @@ namespace Mega.Automation.RunnerIntegration
             if (root.Refusal != null) throw Refused(root.Refusal);
             _budgets = root.Budgets;
             _randomness = root.Composition.Randomness;
+            _deployment = root.Deployment;
             Execution = RunnerComposition.CreateFixture(root.Composition);
         }
 
@@ -79,6 +82,7 @@ namespace Mega.Automation.RunnerIntegration
         }
 
         internal IScriptExecution Execution { get; }
+        private TimeSpan ReleaseBudget => _releaseTimeout ?? _budgets.Release;
 
         //◆ Invariant:    The first valid construction lazily acquires the root or a typed deployment refusal for the
         //◆               AppDomain's life.
@@ -111,7 +115,7 @@ namespace Mega.Automation.RunnerIntegration
             return new RootOrRefusal(RunnerComposition.Compose(options),
                 new FixtureBudgets(Milliseconds(ProfileStartBudgetMs), Milliseconds(ProfileActivateBudgetMs),
                     Milliseconds(ProfileReleaseBudgetMs), Milliseconds(ProfileRowBudgetMs),
-                    Milliseconds(ProfileRetireBudgetMs)), null);
+                    Milliseconds(ProfileRetireBudgetMs)), deployment, null);
         }
 
         private static TimeSpan Milliseconds(int value)
@@ -193,7 +197,7 @@ namespace Mega.Automation.RunnerIntegration
         //◇   Because:    Both expose the same observed end facts independently of an exception.
         private string Ended(out bool released)
         {
-            ScriptEndAnswer end = Execution.EndExecution(new ScriptEndRequest(_budgets.Release), CancellationToken.None);
+            ScriptEndAnswer end = Execution.EndExecution(new ScriptEndRequest(ReleaseBudget), CancellationToken.None);
             released = end.Status == ScriptEndStatus.Released;
             string message = end.Message;
             return end.Status + ": " + (end.OutcomeKnown ? end.Outcome.ToString() : "outcome unknown")
@@ -393,12 +397,17 @@ namespace Mega.Automation.RunnerIntegration
         {
             if (_started) return AlreadyStarted;
             if (terms.Refusal != null) return "Mega begin refused: " + terms.Refusal;
+            if (!_deployment.TryReadTiming(out TimeSpan? loginStepTimeout, out TimeSpan? releaseTimeout))
+                return "Mega begin refused: the deployed .fixture.settings is unreadable or malformed.";
+            _releaseTimeout = releaseTimeout;
             string credential = _randomness.DrawLaunchSecret();
             var bootstrap = new LaunchBootstrap(EndpointPrefix + _randomness.DrawLaunchSecret(), credential, ValueDigest.Of(ImmutableArray.Create(credential)));
             _started = true;
             StartRuntimeAnswer start = Execution.StartOwnedRuntime(new StartRuntimeRequest(terms.ScriptIdentity, _budgets.Start, bootstrap), CancellationToken.None);
             if (start.Status != StartRuntimeStatus.Started) return "Mega runtime did not start: " + start.Status;
-            ScriptActivateAnswer activation = Execution.Activate(new ScriptActivateRequest(terms.InvocationId, terms.References, durationOverride, null, _budgets.Activate, _budgets.Release), CancellationToken.None);
+            ScriptActivateAnswer activation = Execution.Activate(new ScriptActivateRequest(terms.InvocationId,
+                terms.References, durationOverride, null, _budgets.Activate, ReleaseBudget, loginStepTimeout),
+                CancellationToken.None);
             if (activation.Status != ScriptActivateStatus.Activated) return "Mega activation " + activation.Status + (string.IsNullOrEmpty(activation.Message) ? "" : ": " + activation.Message);
             _executionId = activation.ExecutionId;
             _acknowledged = true;
@@ -469,7 +478,7 @@ namespace Mega.Automation.RunnerIntegration
 
         private static RootOrRefusal Refuse(string setting, HostConfigurationProblem problem, string detail)
         {
-            return new RootOrRefusal(null, null, new HostConfigurationRefusal(setting, problem, detail));
+            return new RootOrRefusal(null, null, null, new HostConfigurationRefusal(setting, problem, detail));
         }
 
         private static long Digits(string text, long bound)
@@ -503,9 +512,12 @@ namespace Mega.Automation.RunnerIntegration
 
         private sealed class RootOrRefusal
         {
-            internal RootOrRefusal(RunnerComposition root, FixtureBudgets budgets, HostConfigurationRefusal refusal) { Composition = root; Budgets = budgets; Refusal = refusal; }
+            internal RootOrRefusal(RunnerComposition root, FixtureBudgets budgets, IFixtureDeployment deployment,
+                HostConfigurationRefusal refusal)
+            { Composition = root; Budgets = budgets; Deployment = deployment; Refusal = refusal; }
             internal RunnerComposition Composition { get; }
             internal FixtureBudgets Budgets { get; }
+            internal IFixtureDeployment Deployment { get; }
             internal HostConfigurationRefusal Refusal { get; }
         }
 

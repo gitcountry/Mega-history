@@ -104,6 +104,9 @@ archived run models require the actual complete build context.
 Each occurrence requires occurrenceId, testName, caseProfile, runnerId,
 decimal-text iteration, attemptId, invocationId, externalRun, externalAttempt,
 executionId, activationId, assertion, fitSharp, process, reads and evidence.
+External run and attempt may be null when omitted by the fixture. Both must
+exactly match the producer's references, including the distinction between
+null and empty text.
 Names use the public export's JSON string or `{encoding:"utf16le-base64",data}`
 tag; raw code units, null/default/empty arrays, Int64 text and measured raw values
 are retained. caseProfile declares variantId, oracleSha256 and parametersSha256
@@ -129,9 +132,12 @@ wire or process-memory guarantees. Excess refuses rather than silently truncates
 
 Evidence is `{role,status,readIndex,path,reason}`. Unavailable/Pending has no
 path and needs an explicit reason. Available names a zero-based readIndex for
-the actual public evidence export: matching binding and indexed reference,
-offset0, Bytes status, successful full-item digest check/CreateNew write,
-exact output path/length/SHA. Only those qualified bytes become media links.
+the actual V2 public evidence export. Both execution and activation identities
+must be known. Its artifact binding, role, identity, representation,
+qualification rule and content must agree with a qualified rows index entry.
+The request and answer offsets must be zero. Require Read,
+the exact byte count, a successful whole digest check and a Written output
+whose path, length and SHA match the file. Only those bytes become media links.
 A partial export, absent file or guessed local path is never usable evidence.
 
 ## Layers: a test assertion, a process exit, Mega readiness and cleanup are four different facts

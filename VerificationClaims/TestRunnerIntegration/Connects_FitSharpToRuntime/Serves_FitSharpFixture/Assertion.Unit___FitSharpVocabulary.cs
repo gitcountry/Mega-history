@@ -958,7 +958,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         public void LoginCourse_ExpandsToTheFixedSubsteps_WithTheSameRawRowOnEveryLine_AndThe60sOnlyOnTheWait()
         {
             ScriptRowRequest row = Row("LoginWithWebAddressClientNameUserNamePassword", "https://login.example/", "acme", "ada", "s3cr3t");
-            ImmutableArray<LoginCourseStep> steps = CompanyRowVocabulary.TranslateLoginCourse(row);
+            ImmutableArray<LoginCourseStep> steps = CompanyRowVocabulary.TranslateLoginCourse(row, null);
             Assert.Equal(8, steps.Length);
             string[] rawCells = { "LoginWithWebAddressClientNameUserNamePassword", "https://login.example/", "acme", "ada", "s3cr3t" };
             foreach (LoginCourseStep step in steps)

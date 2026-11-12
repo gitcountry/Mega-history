@@ -18,10 +18,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
     {
         private const long Max = long.MaxValue;
 
-        private static CaptureTerms Terms(TimeSpan leadIn, TimeSpan activeMaximum)
+        private static CaptureTerms Terms(TimeSpan leadIn, TimeSpan activeMaximum, TimeSpan failureTail = default)
         {
             return new CaptureTerms(TimeSpan.FromSeconds(1), 1, 1, 1, 1, leadIn, activeMaximum, 1, 1, 1, 1, 0,
-                TimeSpan.FromSeconds(1), 1);
+                TimeSpan.FromSeconds(1), 1, failureTail);
         }
 
         private static ObservationTime Time(string domain, long receiptTick, bool sourceKnown = true)
@@ -65,7 +65,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         {
             var terms = Terms(TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90));
             var operationStart = Time("proc-1", 1_000_000_000L);
-            var spec = Bounds().OnStart(terms, TimeSpan.FromSeconds(30), operationStart);
+            var spec = Bounds().OnStart(terms, operationStart);
 
             Assert.Equal(900_000_000L, spec.From.ReceiptTick);
             Assert.Equal("proc-1", spec.From.ClockDomain);
@@ -73,20 +73,24 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(Disposition.Unavailable, spec.From.UtcDisposition);
             Assert.Equal(TimeShape.Point, spec.From.Shape);
             Assert.Equal(TimeSpan.FromTicks(1), spec.From.Precision);
-            Assert.Equal(TimeSpan.FromSeconds(40), spec.Cap);
+            Assert.Equal(TimeSpan.FromSeconds(100), spec.Cap);
         }
 
-        //◆ Scope:        A timeout above active protection cannot extend the cap. Lead-in can yield a negative
-        //◆               coordinate.
         [Fact]
-        public void OnStart_CapsTheActivePartAtActiveProtectionMaximum()
+        public void OnEnd_PreservesFailureTailWhenObservationFollowsTheLineTimeout()
         {
-            var terms = Terms(TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90));
+            var terms = Terms(TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), TimeSpan.FromMilliseconds(1500));
             var operationStart = Time("proc-1", 50_000_000L);
-            var spec = Bounds().OnStart(terms, TimeSpan.FromSeconds(120), operationStart);
+            var failure = Time("proc-1", 150_078_843L);
+            IWindowRules rules = Bounds();
+            ProtectionSpec protection = rules.OnStart(terms, operationStart);
+            WindowDecision window = rules.OnEnd(terms, protection, BoundaryPhase.EndFailed, failure, true);
 
-            Assert.Equal(TimeSpan.FromSeconds(100), spec.Cap);
-            Assert.Equal(-50_000_000L, spec.From.ReceiptTick);
+            Assert.False(window.Clamped);
+            Assert.Equal(-50_000_000L, window.From.ReceiptTick);
+            Assert.Equal(165_078_843L, window.To.ReceiptTick);
+            Assert.Equal(window.From.ReceiptTick,
+                rules.OnExecutionBoundary(terms, ImmutableArray.Create(protection), failure).From.ReceiptTick);
         }
 
         //◆ Scope:        Literal bounds for failed, not-performed and healthy endings and hard-cut timeout.
@@ -119,6 +123,25 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             var negativeClamp = bounds.OnEnd(terms, negative, BoundaryPhase.EndFailed, Time("proc-1", -100));
             Assert.True(negativeClamp.Clamped);
             Assert.Equal(-500L, negativeClamp.To.ReceiptTick);
+        }
+
+        [Fact]
+        public void OnEnd_ExtendsTheRequestedFailureExtentWithoutErasingTheOriginalProtectionClamp()
+        {
+            var terms = Terms(TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), TimeSpan.FromMilliseconds(1));
+            var protection = new ProtectionSpec(Time("proc-1", 1000L), TimeSpan.FromTicks(500L));
+            IWindowRules rules = Bounds();
+            var end = Time("proc-1", 5000L);
+
+            WindowDecision withoutTail = rules.OnEnd(terms, protection, BoundaryPhase.EndFailed, end);
+            Assert.Equal(1500L, withoutTail.To.ReceiptTick);
+            WindowDecision withTail = rules.OnEnd(terms, protection, BoundaryPhase.EndFailed, end, true);
+            Assert.True(withTail.Clamped);
+            Assert.Equal(15000L, withTail.To.ReceiptTick);
+            Assert.False(withTail.To.SourceKnown);
+            Assert.Equal(Disposition.Unavailable, withTail.To.UtcDisposition);
+            Assert.Equal(WindowDecisionKind.Release,
+                rules.OnEnd(terms, protection, BoundaryPhase.EndSucceeded, end, true).Kind);
         }
 
         //◇ JustifyNonobviousChoice:

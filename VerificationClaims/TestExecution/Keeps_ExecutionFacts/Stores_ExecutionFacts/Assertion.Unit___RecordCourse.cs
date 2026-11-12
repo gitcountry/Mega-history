@@ -19,6 +19,28 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 {
     public sealed class RecordCourseTest
     {
+        [Fact]
+        public void ReadActivation_ReturnsTheFrozenFailureTailFromDurableBytes()
+        {
+            using (var arrangement = new RecordCourseArrangement("read-failure-tail"))
+            {
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
+                Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                ActivationSnapshot activation = arrangement.Activation("meaning-tail", TimeSpan.FromMilliseconds(1500));
+                Assert.Equal(FactWriteStatus.Committed, commands.Activate(activation, arrangement.Cut(),
+                    CancellationToken.None).Status);
+
+                ActivationRead stored = read.ReadActivation(arrangement.Root, arrangement.Binding, arrangement.Cut(),
+                    CancellationToken.None);
+
+                Assert.Equal(RecordReadStatus.Read, stored.Status);
+                Assert.Equal(1L, stored.Commands.LastSequence);
+                Assert.Equal(activation.Policy.Digest, stored.Activation.Policy.Digest);
+                Assert.Equal(TimeSpan.FromMilliseconds(1500), stored.Activation.Policy.Terms.Capture.FailureTail);
+            }
+        }
+
         //◆ Scope:        Round-trip a full admitted command through durable write, bounded read and confirmed close.
         [Fact]
         public void Course_RoundTripsActivationAdmissionIssuanceAndResultThroughABoundedAuthenticatedRead()
@@ -88,6 +110,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal("SuiteA.PageB", page.Facts[0].Activation.ExternalReferences.Test);
                 Assert.Equal(3, page.Facts[0].Activation.Settings.SoftFailureMaximum);
                 Assert.Equal(720, page.Facts[0].Activation.Policy.Terms.Capture.FrameHeight);
+                Assert.Equal(TimeSpan.Zero, page.Facts[0].Activation.Policy.Terms.Capture.FailureTail);
                 Assert.Equal(TriggerClass.BlockingFailure,
                     page.Facts[0].Activation.Policy.Terms.Obligations[1].TriggerClass);
                 Assert.Equal(4120, page.Facts[0].Activation.Host.Pid);

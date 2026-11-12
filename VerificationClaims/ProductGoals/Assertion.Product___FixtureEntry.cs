@@ -413,6 +413,48 @@ namespace Mega.Tests.ProductGoals
                 m => string.Equals(m.Image, derived, StringComparison.OrdinalIgnoreCase));
         }
 
+        [Fact]
+        public void FixtureEntryBegin_RefusesMalformedOrUnreadableTimingSettingsBeforeConsumingTheStart()
+        {
+            StockRunnerCase runner = StockRunnerCase.WithoutHostPackage();
+            string settings = System.IO.Path.GetDirectoryName(runner.Deployment) + ".fixture.settings";
+            string begin = StockRunnerCase.Step("call", "BeginExecution", "settings-attempt", "",
+                "settings-invocation", "settings-run", "settings-test", "", "", "");
+            try
+            {
+                string[] invalid =
+                {
+                    "login-step-timeout-ms=30000\nlogin-step-timeout-ms=45000\n",
+                    "release-timeout-ms=4999\n",
+                    "release-timeout-ms=600001\n",
+                    "release-timeout-ms=5000\nrelease-timeout-ms=60000\n",
+                    "browser-exit-grace-ms=5000\n",
+                    null,
+                };
+                foreach (string keys in invalid)
+                {
+                    bool unreadable = keys == null;
+                    System.IO.File.WriteAllText(settings, "MEGA-FIXTURE-SETTINGS-V1\n"
+                        + (keys ?? "login-step-timeout-ms=30000\n") + "end\n");
+                    using (var held = unreadable
+                        ? System.IO.File.Open(settings, System.IO.FileMode.Open, System.IO.FileAccess.Read,
+                            System.IO.FileShare.None) : null)
+                    {
+                        SlimRun run = runner.Run(runner.CompleteEnvironment(),
+                            StockRunnerCase.Step("make"), begin, begin, StockRunnerCase.Step("observe"),
+                            StockRunnerCase.Step("call", "Dispose"));
+                        AssertSlimRan(run, 4);
+                        const string refused = "Mega begin refused: the deployed .fixture.settings is unreadable or malformed.";
+                        Assert.Equal(refused, Thrown(run.Answers[1]));
+                        Assert.Equal(refused, Thrown(run.Answers[2]));
+                        Assert.DoesNotContain(Assert.Single(run.Observations).Members,
+                            m => string.Equals(m.Image, runner.RuntimeImage, StringComparison.OrdinalIgnoreCase));
+                    }
+                }
+            }
+            finally { System.IO.File.Delete(settings); }
+        }
+
         //◆ Scope:        Real-host carriage of exact authored cells including empty fields and significant whitespace.
         //◆               A supported failure continues. The rejected row and successor remain absent from the record.
         [Fact]

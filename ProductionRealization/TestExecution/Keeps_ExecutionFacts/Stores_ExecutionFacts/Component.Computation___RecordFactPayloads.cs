@@ -519,7 +519,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     TerminalSnapshot terminal = TakeTerminal(reader, cap);
                     var kind = (CommandFactKind)(code - 1);
                     if (kind == CommandFactKind.Activation)
-                        return Decoded(new RecordedCommand(sequence, kind, TakeActivation(reader, cap), null, null,
+                        return Decoded(new RecordedCommand(sequence, kind, TakeActivation(buffer, reader, cap, format), null, null,
                             terminal, null, null, null, null, null));
                     if (kind == CommandFactKind.RecordingClosed)
                         return Decoded(new RecordedCommand(sequence, kind, null, null, null, terminal,
@@ -2129,9 +2129,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             PutTime(writer, value.Activated);
             writer.Write(value.Revision);
             Put(writer, value.MeaningDigest);
+            CaptureTerms capture = value.Policy?.Terms?.Capture;
+            if (capture != null && capture.FailureTail > TimeSpan.Zero) PutSpan(writer, capture.FailureTail);
         }
 
-        private static ActivationSnapshot TakeActivation(BinaryReader reader, int cap)
+        private static ActivationSnapshot TakeActivation(MemoryStream buffer, BinaryReader reader, int cap,
+            RecordFormat format)
         {
             if (!reader.ReadBoolean()) return null;
             ExecutionBinding binding = TakeBinding(reader, cap);
@@ -2144,8 +2147,33 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             ParticipantIdentity runner = TakeParticipant(reader, cap);
             ObservationTime activated = TakeTime(reader, cap);
             long revision = reader.ReadInt64();
+            string meaning = TakeText(reader, cap);
+            long trailerBytes = buffer.Length - buffer.Position;
+            if (trailerBytes != 0) policy = TakeFailureTail(reader, format, policy, trailerBytes);
             return new ActivationSnapshot(binding, invocationId, external, settings, policy, deadline, host, runner,
-                activated, revision, TakeText(reader, cap));
+                activated, revision, meaning);
+        }
+
+        //◆ Invariant:    Only positive V7 tails add a trailer to the framed Activation. Omitted and zero settings
+        //◆               preserve the original payload bytes.
+        private static FrozenPolicyResolution TakeFailureTail(BinaryReader reader, RecordFormat format,
+            FrozenPolicyResolution policy, long trailerBytes)
+        {
+            PolicyTerms terms = policy?.Terms;
+            CaptureTerms capture = terms?.Capture;
+            if (format != RecordFormat.V7 || capture == null || trailerBytes != sizeof(long))
+                throw new InvalidDataException("The activation's failure tail trailer is invalid.");
+            long ticks = reader.ReadInt64();
+            if (ticks <= 0 || ticks % TimeSpan.TicksPerMillisecond != 0
+                || ticks / TimeSpan.TicksPerMillisecond > CaptureTerms.MaximumFailureTailMilliseconds)
+                throw new InvalidDataException("The activation's failure tail is outside the settings bound.");
+            var frozen = new CaptureTerms(capture.FrameCadence, capture.FrameWidth, capture.FrameHeight,
+                capture.JpegQuality, capture.MaxJpegBytes, capture.LeadIn, capture.ActiveProtectionMaximum,
+                capture.MaxFramesPerWindow, capture.MaxWindows, capture.MaxExecutionFrames, capture.EvidenceByteBound,
+                capture.RequiredReserveBytes, capture.SampleCadence, capture.MaxOwedRecords, new TimeSpan(ticks));
+            return new FrozenPolicyResolution(policy.Kind, policy.Digest,
+                new PolicyTerms(terms.SchemaVersion, terms.Obligations, frozen, terms.Video, terms.Admission),
+                policy.InvalidReason);
         }
     }
 }

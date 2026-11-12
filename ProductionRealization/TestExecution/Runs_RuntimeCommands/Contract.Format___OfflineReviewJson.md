@@ -61,7 +61,8 @@ order, with only the initial letter lowercased; TimeSpan adds Ticks. Null member
 are retained. Nested canonical command, lifecycle, resource, window, job, gap,
 artifact, activation and policy values retain every declared field recursively
 under these scalar rules. Writers are explicit typed methods; this rule is a
-fixed wire specification, not permission for runtime reflection.
+fixed wire specification, not permission for runtime reflection. Frozen capture
+terms omit `failureTailTicks` when zero and emit it as a tick string when positive.
 
 - **locate:** request is `{root,selector,maximumItems,maximumBytes,after}`.
   Answer is `{status,items,traversalComplete,after,unreadableFolders}`.

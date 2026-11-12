@@ -996,7 +996,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(BoundaryPhase.NotPerformed, boundaries[1].Phase);
             Assert.Equal(TriggerClass.BlockingFailure, boundaries[1].TriggerClass);
             Assert.False(boundaries[1].Verification);
-            Assert.Equal(TimeSpan.FromSeconds(10), boundaries[1].LineTimeout);
 
             world.Facts.Continuation = ContinuationKind.Continue;
             world.Run("r-2", Line(CommandIntent.Navigate, authoredId: "2", row: 2, command: "Navigate",
@@ -1105,7 +1104,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(4, boundaries.Length);
             Assert.Equal(BoundaryPhase.Start, boundaries[2].Phase);
             Assert.True(boundaries[2].Verification);
-            Assert.Equal(TimeSpan.FromSeconds(10), boundaries[2].LineTimeout);
             Assert.Equal(BoundaryPhase.EndSucceeded, boundaries[3].Phase);
             Assert.Null(boundaries[3].TriggerClass);
 
@@ -1423,7 +1421,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(world.ExecutionCut.EntryTimestamp, boundaries[3].Cut.EntryTimestamp);
             Assert.Equal(TimeSpan.FromMinutes(20), boundaries[3].Cut.Bound);
             Assert.Equal(TimeSpan.FromSeconds(10), boundaries[2].Cut.Bound);
-            Assert.Equal(TimeSpan.FromSeconds(10), boundaries[3].LineTimeout);
             Assert.Single(world.Capture.PromisedFailureWindows());
             Assert.Same(boundaries[3], world.Capture.PromisedFailureWindows()[0]);
             Assert.Equal("r-2", world.Capture.PromisedFailureWindows()[0].Command.AdmissionId);

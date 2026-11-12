@@ -82,9 +82,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                 return Subject.StartOwnedRuntime(new StartRuntimeRequest("script-1", Budget, Bootstrap), CancellationToken.None);
             }
 
-            internal ScriptActivateAnswer Activate(string invocation = "inv-1", string duration = null, string soft = null, TimeSpan? releaseBudget = null)
+            internal ScriptActivateAnswer Activate(string invocation = "inv-1", string duration = null, string soft = null,
+                TimeSpan? releaseBudget = null, TimeSpan? loginStepTimeout = null)
             {
-                return Subject.Activate(new ScriptActivateRequest(invocation, new ExternalReferences("run", "test", "1"), duration, soft, Budget, releaseBudget ?? Budget), CancellationToken.None);
+                return Subject.Activate(new ScriptActivateRequest(invocation, new ExternalReferences("run", "test", "1"),
+                    duration, soft, Budget, releaseBudget ?? Budget, loginStepTimeout), CancellationToken.None);
             }
 
             internal void Answer(RunActivationAnswer answer)
@@ -112,11 +114,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                 Channel.Queue(frame => new ChannelReply(status, frame.RequestId, default(ImmutableArray<byte>)));
             }
 
-            internal void Activated()
+            internal void Activated(TimeSpan? loginStepTimeout = null)
             {
                 Start();
                 Answer(new RunActivationAnswer(RunActivationStatus.Activated, E1, FrozenPolicyKind.Unavailable, RefusalExplanation.None));
-                Assert.Equal(ScriptActivateStatus.Activated, Activate().Status);
+                Assert.Equal(ScriptActivateStatus.Activated, Activate(loginStepTimeout: loginStepTimeout).Status);
             }
 
             internal void ReleasedEnd()
@@ -1726,6 +1728,30 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(8, sent.Select(frame => frame.RequestId).Distinct().Count());
             foreach (ChannelFrame frame in sent)
                 Assert.DoesNotContain("s3cr3t", c.Codec.DecodeExecute(frame.Payload, frame.RequestId).Line.Command ?? "");
+        }
+
+        [Fact]
+        public void ExecuteLoginCourse_UsesItsActivationTimeoutOnlyForTheSevenEarlySteps()
+        {
+            foreach (TimeSpan configured in new[] { TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(45) })
+            {
+                var c = new Case();
+                c.Activated(configured);
+                Assert.Equal(ScriptActivateStatus.Failed,
+                    c.Activate(loginStepTimeout: configured + TimeSpan.FromSeconds(1)).Status);
+                PassLines(c, 9);
+
+                Assert.True(c.Subject.Execute(LoginRow(), CancellationToken.None).Passed);
+                Assert.True(c.Subject.Execute(Row("ActivateTarget", "#save"), CancellationToken.None).Passed);
+                AuthoredLine[] lines = c.Channel.Sent.Where(frame => frame.Kind == ChannelFrameKind.Execute)
+                    .Select(frame => c.Codec.DecodeExecute(frame.Payload, frame.RequestId).Line).ToArray();
+                Assert.Equal(9, lines.Length);
+                Assert.All(lines.Take(7), line => Assert.Equal(configured, line.OperationTimeout));
+                Assert.Equal(TimeSpan.FromSeconds(60), lines[7].OperationTimeout);
+                Assert.Equal(CommandIntent.WaitCondition, lines[7].Intent);
+                Assert.Null(lines[8].OperationTimeout);
+                Assert.Equal(CommandIntent.ActivateTarget, lines[8].Intent);
+            }
         }
 
         [Fact]

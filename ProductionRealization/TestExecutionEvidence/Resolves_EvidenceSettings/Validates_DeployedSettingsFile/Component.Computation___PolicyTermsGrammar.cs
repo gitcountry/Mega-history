@@ -1,6 +1,6 @@
 //◆ Scope: Validates a complete evidence-policy snapshot or returns a typed failure.
 //◆ Best-known arts: strict parsing; immutable configuration snapshots.
-//◇ Minimal sufficiency: one grammar; only the declared sample cadence defaults.
+//◇ Minimal sufficiency: one grammar; omitted cadence and failure tail retain the compatible defaults.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Computes_ValueDigests;
@@ -34,7 +34,8 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
         private const int StartBelow = 19;
         private const int PauseAt = 20;
         private const int WorkerIdle = 21;
-        private const int NumericKeys = 22;
+        private const int FailureTail = 22;
+        private const int NumericKeys = 23;
 
         private const long LeadInMilliseconds = 10000;
         private const long ActiveProtectionMinimumMilliseconds = 90000;
@@ -47,7 +48,7 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
             "evidence-byte-bound", "required-reserve-bytes", "sample-cadence-ms", "max-owed-records", "video-width",
             "video-height", "video-fps", "video-target-bits-per-second", "max-video-bytes",
             "admission-start-below-cpu-percent", "admission-pause-at-cpu-percent",
-            "admission-worker-idle-bound-ms");
+            "admission-worker-idle-bound-ms", "failure-tail-ms");
 
         //◆ Invariant:    Accept strict UTF-8 with optional initial BOM and LF or CRLF. Hash the exact supplied bytes.
         //◆ Invariant:    Require one header, each scalar once, obligations in written order and end last. An ending
@@ -56,8 +57,8 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
         //◆   From:       Invalid or Incompatible.
         //◆   Warrants:   Invalid shape or retired layout, or fully validated terms with a different ordinal
         //◆               schema respectively. Neither answer carries typed terms.
-        //◆ Invariant:    Only omitted sample cadence defaults. Text values are nonempty and contain no control
-        //◆               characters.
+        //◆ Invariant:    Omitted cadence uses one second and omitted failure tail uses zero. Text values are
+        //◆               nonempty and contain no control characters.
         internal static PolicyResolutionResult Validate(SettingsSnapshot snapshot, PolicyResolutionRequest request)
         {
             byte[] bytes = snapshot.Bytes;
@@ -139,7 +140,7 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
             }
             for (int key = 0; key < NumericKeys; key++)
             {
-                if (!seen[key] || !InRange(key, values[key])) return Refused(digest, InvalidSettingsReason.Malformed);
+                if ((key != FailureTail && !seen[key]) || !InRange(key, values[key])) return Refused(digest, InvalidSettingsReason.Malformed);
             }
             if (values[StartBelow] > values[PauseAt]) return Refused(digest, InvalidSettingsReason.Malformed);
             for (int i = 0; i < obligations; i++)
@@ -157,7 +158,8 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
                 Milliseconds(values[FrameCadence]), (int)values[FrameWidth], (int)values[FrameHeight], (int)values[JpegQuality],
                 values[MaxJpegBytes], Milliseconds(values[LeadIn]), Milliseconds(values[ActiveProtection]),
                 (int)values[MaxFramesPerWindow], (int)values[MaxWindows], (int)values[MaxExecutionFrames], values[EvidenceByteBound],
-                values[RequiredReserve], Milliseconds(values[SampleCadence]), (int)values[MaxOwedRecords]);
+                values[RequiredReserve], Milliseconds(values[SampleCadence]), (int)values[MaxOwedRecords],
+                Milliseconds(values[FailureTail]));
             var video = new VideoSpecification(
                 (int)values[VideoWidth], (int)values[VideoHeight], (int)values[VideoFps], (int)values[VideoBits],
                 values[MaxVideoBytes]);
@@ -250,6 +252,7 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
             switch (key)
             {
                 case LeadIn: return value == LeadInMilliseconds;
+                case FailureTail: return value <= CaptureTerms.MaximumFailureTailMilliseconds;
                 case ActiveProtection: return value >= ActiveProtectionMinimumMilliseconds;
                 case JpegQuality: return value >= 1 && value <= 100;
                 case StartBelow:
