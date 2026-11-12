@@ -1,4 +1,4 @@
-//◆ Scope: Acquire existing recovery Evidence and append background, recovery, completion and publication observations.
+//◆ Scope: Offers recovery Evidence acquisition, work facts and stable prefix copies for publication.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
