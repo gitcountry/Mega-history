@@ -361,6 +361,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return ContinueDiscard(held, session, cut, cancellation);
         }
 
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Read the original cut before reporting NativeTail for a Remaining removal.
+        //◇   Because:    RemoveScratch returns Remaining for a cut that ended on this reached route exactly as it
+        //◇               does for genuinely held custody. NativeTail warrants an acting call, not an elapsed turn.
         private VideoProcessingAnswer ContinueDiscard(EncodeJob held, IEncodeSession session,
             MonotonicCut cut, CancellationToken cancellation)
         {
@@ -369,8 +373,12 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             {
                 CleanupOutcome removal = RemoveDiscardScratch(held, cut, cancellation);
                 if (removal == CleanupOutcome.Remaining)
+                {
+                    VideoProcessingAnswer elapsed = Ended(cut, cancellation);
+                    if (elapsed != null) return Keep(held, session, elapsed);
                     return Keep(held, session, new VideoProcessingAnswer(VideoProcessingStatus.Pending, null,
                         VideoPendingReason.NativeTail, null, removal));
+                }
                 verdict = new VideoProcessingAnswer(verdict.Status, null, Disposed(verdict.Pending, removal),
                     verdict.IrrecoverableReason, removal);
                 _discardVerdict = verdict;

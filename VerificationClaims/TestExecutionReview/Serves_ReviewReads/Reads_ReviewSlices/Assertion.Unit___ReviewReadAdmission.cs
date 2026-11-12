@@ -410,7 +410,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Refused(read.ReadReview(new ReadReviewRequest(binding, filter, 2, 65536, "not-a-continuation", cut), CancellationToken.None));
         }
 
-        //◆ Invariant:    Damage next to usable Commands leaves those rows intact and makes unread Evidence unknown.
+        //◆ Invariant:    Damage next to usable Commands leaves those rows intact and makes unread Evidence unknown,
+        //◆               whether or not the damaged answer still carries an Evidence prefix. Only a complete answer
+        //◆               with no prefix establishes the Evidence groups as empty.
         [Fact]
         public void ReadReview_KeepsUsableCommandsAndLeavesUnreadEvidenceUnknownOnADamagedSource()
         {
@@ -465,6 +467,47 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal("adm-1", again.Timeline[0].Command.Admission.Reference.AdmissionId);
             Assert.Equal(2, unavailable.CommandOpens);
             Assert.False(unavailable.Stacked);
+
+            //◆ Invariant:    A damaged answer carrying no Evidence prefix leaves those groups uninitialised. A null
+            //◆               prefix beside damage is not recorded absence, and the rows read never opened Evidence.
+            CountedRecordSource tornPair = new CountedRecordSource(commands, null, commandFacts, evidenceFacts,
+                FactBytes, 0, RecordReadStatus.Incomplete, RecordFault.IncompleteTail, true, 0, -1);
+            UnitFactory.Create(ReviewFacts.Root(), tornPair, new UnconsultedAssessments(),
+                new UnconsultedAssessments(), limits, TimeProvider.System, out IReviewRead tornRead,
+                out IReviewRetirement tornRetirement);
+            ReviewSlice torn = tornRead.ReadReview(
+                new ReadReviewRequest(binding, filter, 20, 65536, null, cut), CancellationToken.None);
+
+            Assert.Equal(ReviewStatus.Partial, torn.Status);
+            Assert.Equal(ReviewFault.Incomplete, torn.Fault);
+            Assert.Equal(2, torn.Timeline.Length);
+            Assert.True(torn.Index.IsDefault);
+            Assert.True(torn.Jobs.IsDefault);
+            Assert.True(torn.Gaps.IsDefault);
+            Assert.Contains("Evidence", torn.Reason, StringComparison.Ordinal);
+            Assert.Contains("Incomplete", torn.Reason, StringComparison.Ordinal);
+            Assert.Equal(0, tornPair.EvidenceOpens);
+
+            //◆ Invariant:    Only a complete answer with no Evidence prefix establishes those groups as empty. That
+            //◆               is the Read and Missing pair a never-written stream returns.
+            CountedRecordSource unwritten = new CountedRecordSource(commands, null, commandFacts, evidenceFacts,
+                FactBytes, 0, RecordReadStatus.Read, RecordFault.Missing, true, 0, -1);
+            UnitFactory.Create(ReviewFacts.Root(), unwritten, new UnconsultedAssessments(),
+                new UnconsultedAssessments(), limits, TimeProvider.System, out IReviewRead unwrittenRead,
+                out IReviewRetirement unwrittenRetirement);
+            ReviewSlice lawful = unwrittenRead.ReadReview(
+                new ReadReviewRequest(binding, filter, 20, 65536, null, cut), CancellationToken.None);
+
+            Assert.Equal(ReviewStatus.Found, lawful.Status);
+            Assert.Equal(ReviewFault.None, lawful.Fault);
+            Assert.Null(lawful.Reason);
+            Assert.Equal(2, lawful.Timeline.Length);
+            Assert.False(lawful.Index.IsDefault);
+            Assert.Equal(0, lawful.Index.Length);
+            Assert.Equal(0, lawful.Jobs.Length);
+            Assert.Equal(0, lawful.Gaps.Length);
+            Assert.Null(lawful.After);
+            Assert.Equal(0, unwritten.EvidenceOpens);
         }
 
         //◆ Scope:        Resume into Evidence after an earlier page delivered Commands. Keep the established Evidence
@@ -1266,6 +1309,103 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return page;
         }
 
+        //◆ Scope:
+        //◆   Covers:     The failure page of a damaged answer with no Evidence prefix: the first call keeps what
+        //◆               Commands established, offers no total and hands back the frontier the Commands fold
+        //◆               reached; following that exact token makes no new ground and refuses with the damage.
+        //◆   Excludes:   Any new cursor shape. The token is the existing frontier address of the same stopped source.
+        [Fact]
+        public void ReadFailureItems_OffersTheFrontierWithoutATotalAndThenRefusesNamingTheDamage_WhenNoEvidencePrefixIsReadable()
+        {
+            ExecutionBinding binding = ReviewFacts.Binding();
+            MonotonicCut cut = new MonotonicCut(0L, TimeSpan.FromSeconds(30));
+            RecordPrefix commands = ReviewFacts.Commands(binding, 2048, 1);
+            ImmutableArray<RecordedCommand> commandFacts = ImmutableArray.Create(
+                ReviewFacts.Activation(0, FrozenSoftFailureMaximum),
+                ReviewFacts.FailedResult(1, "adm-1", EffectiveClassification.Blocking, 0, true));
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Record an Evidence sample and a required gap that this unreadable prefix cannot reach.
+            //◇   Because:    The gap is a further failure item and the sample a further series item, so an
+            //◇               established total here would be a concrete false count, not an honest unknown.
+            ImmutableArray<RecordedEvidence> unreached = ImmutableArray.Create(
+                ReviewFacts.ResourceSample(0), ReviewFacts.ResourceGap(1, "gap-res"));
+            ReviewSource bound = new ReviewSource(commands, null, false);
+            ReviewReadLimits limits = new ReviewReadLimits(2, 16, 64, 65536, 8, 4096);
+
+            CountedRecordSource failures = new CountedRecordSource(commands, null, commandFacts, unreached,
+                FactBytes, 0, RecordReadStatus.Incomplete, RecordFault.IncompleteTail, true, 0, -1);
+            UnitFactory.Create(ReviewFacts.Root(), failures, new UnconsultedAssessments(),
+                new UnconsultedAssessments(), limits, TimeProvider.System, out IReviewRead failureRead,
+                out IReviewRetirement failureRetirement);
+
+            ReviewFailureItemsPage first = failureRead.ReadFailureItems(
+                new ReadReviewFailureItemsRequest(binding, bound, 64, 65536, null, cut), CancellationToken.None);
+            Assert.Equal(ReviewStatus.Partial, first.Status);
+            Assert.Equal(ReviewFault.Incomplete, first.Fault);
+            Assert.Equal(1, first.Items.Length);
+            Assert.Equal("command-failed", first.Items[0].Kind);
+            Assert.Null(first.Total);
+            Assert.False(string.IsNullOrEmpty(first.After));
+
+            ReviewFailureItemsPage next = failureRead.ReadFailureItems(
+                new ReadReviewFailureItemsRequest(binding, bound, 64, 65536, first.After, cut), CancellationToken.None);
+            Assert.Equal(ReviewStatus.Unavailable, next.Status);
+            Assert.Equal(ReviewFault.Incomplete, next.Fault);
+            Assert.True(next.Items.IsDefault);
+            Assert.Null(next.Total);
+            Assert.Null(next.After);
+            Assert.Contains("the fold stopped on the bound source: Incomplete", next.Reason, StringComparison.Ordinal);
+            Assert.Contains("no item and no further position are offered", next.Reason, StringComparison.Ordinal);
+            Assert.Equal(0, failures.EvidenceOpens);
+            Assert.Equal(failures.CommandOpens + failures.EvidenceOpens, failures.Closes);
+        }
+
+        //◆ Scope:
+        //◆   Covers:     The same first and next law for series on a damaged answer with no Evidence prefix.
+        //◆   Excludes:   Any new cursor shape, and any claim that the source holds no sample or gap.
+        [Fact]
+        public void ReadSeries_OffersTheFrontierAndThenRefusesNamingTheDamage_WhenNoEvidencePrefixIsReadable()
+        {
+            ExecutionBinding binding = ReviewFacts.Binding();
+            MonotonicCut cut = new MonotonicCut(0L, TimeSpan.FromSeconds(30));
+            RecordPrefix commands = ReviewFacts.Commands(binding, 2048, 1);
+            ImmutableArray<RecordedCommand> commandFacts = ImmutableArray.Create(
+                ReviewFacts.Activation(0, FrozenSoftFailureMaximum),
+                ReviewFacts.FailedResult(1, "adm-1", EffectiveClassification.Blocking, 0, true));
+            ImmutableArray<RecordedEvidence> unreached = ImmutableArray.Create(
+                ReviewFacts.ResourceSample(0), ReviewFacts.ResourceGap(1, "gap-res"));
+            ReviewSource bound = new ReviewSource(commands, null, false);
+            ReviewReadLimits limits = new ReviewReadLimits(2, 16, 64, 65536, 8, 4096);
+
+            CountedRecordSource series = new CountedRecordSource(commands, null, commandFacts, unreached,
+                FactBytes, 0, RecordReadStatus.Incomplete, RecordFault.IncompleteTail, true, 0, -1);
+            UnitFactory.Create(ReviewFacts.Root(), series, new UnconsultedAssessments(), new UnconsultedAssessments(),
+                limits, TimeProvider.System, out IReviewRead seriesRead, out IReviewRetirement seriesRetirement);
+
+            //◆ Invariant:    Series items live only in Evidence, so this page delivers none while still naming the
+            //◆               frontier. Its empty groups are this page's delivery, not an established empty source.
+            SeriesAnswer firstSeries = seriesRead.ReadSeries(
+                new ReadSeriesRequest(binding, bound, 64, 65536, null, cut), CancellationToken.None);
+            Assert.Equal(ReviewStatus.Partial, firstSeries.Status);
+            Assert.Equal(ReviewFault.Incomplete, firstSeries.Fault);
+            Assert.False(firstSeries.Samples.IsDefault);
+            Assert.Equal(0, firstSeries.Samples.Length);
+            Assert.Equal(0, firstSeries.Gaps.Length);
+            Assert.False(string.IsNullOrEmpty(firstSeries.After));
+
+            SeriesAnswer nextSeries = seriesRead.ReadSeries(
+                new ReadSeriesRequest(binding, bound, 64, 65536, firstSeries.After, cut), CancellationToken.None);
+            Assert.Equal(ReviewStatus.Unavailable, nextSeries.Status);
+            Assert.Equal(ReviewFault.Incomplete, nextSeries.Fault);
+            Assert.True(nextSeries.Samples.IsDefault);
+            Assert.True(nextSeries.Gaps.IsDefault);
+            Assert.Null(nextSeries.After);
+            Assert.Contains("the fold stopped on the bound source: Incomplete", nextSeries.Reason,
+                StringComparison.Ordinal);
+            Assert.Equal(0, series.EvidenceOpens);
+            Assert.Equal(series.CommandOpens + series.EvidenceOpens, series.Closes);
+        }
+
         //◆ Scope:        Check the fold supplies recorded terminal, unresolved policy and a required resource gap to
         //◆               the assessment port. Preserve established zero samples.
         [Fact]
@@ -1399,6 +1539,101 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(RecordFault.Missing, assessments.Derived.CommandsFault);
             Assert.Equal(RecordReadStatus.Absent, assessments.Derived.EvidenceStatus);
             Assert.Equal(RecordFault.Missing, assessments.Derived.EvidenceFault);
+        }
+
+        //◆ Scope:
+        //◆   Covers:     A damaged source answer that carries no Evidence prefix: the readiness Evidence standing is
+        //◆               that damage, the nested failure total stays unestablished, the folded Commands rows survive,
+        //◆               and real capacity exhaustion and an earlier Commands stop keep their precedence.
+        //◆   Excludes:   Physical Record bytes. Each aggregate answer used is one this source read returns.
+        //◇ CiteReliedOnFact:
+        //◇   Source:     ExecutionFactRecord.ReadSources.
+        //◇   Fact:       A torn Evidence stream answers Incomplete with IncompleteTail and a null Evidence prefix
+        //◇               beside the usable Commands prefix. A stream never written answers Read with Missing.
+        [Fact]
+        public void OpenReview_ReportsTheDamagedEvidenceStandingWithoutATotal_WhenTheAnswerCarriesNoEvidencePrefix()
+        {
+            ExecutionBinding binding = ReviewFacts.Binding();
+            MonotonicCut cut = new MonotonicCut(0L, TimeSpan.FromSeconds(30));
+            RecordPrefix commands = ReviewFacts.Commands(binding, 2048, 1);
+            ImmutableArray<RecordedCommand> commandFacts = ImmutableArray.Create(
+                ReviewFacts.Activation(0, FrozenSoftFailureMaximum),
+                ReviewFacts.FailedResult(1, "adm-1", EffectiveClassification.Blocking, 0, true));
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Keep a required Evidence gap in every arrangement, unreachable while the prefix is null.
+            //◇   Because:    It is a second failure item, so a nested total of one would be a concrete false count
+            //◇               rather than an honest unknown.
+            ImmutableArray<RecordedEvidence> unreached = ImmutableArray.Create(ReviewFacts.ResourceGap(0, "gap-res"));
+
+            CountedRecordSource torn = new CountedRecordSource(commands, null, commandFacts, unreached,
+                FactBytes, 0, RecordReadStatus.Incomplete, RecordFault.IncompleteTail, true, 0, -1);
+            RecordedAssessments assessments = new RecordedAssessments();
+            UnitFactory.Create(ReviewFacts.Root(), torn, assessments, assessments,
+                new ReviewReadLimits(2, 16, 64, 65536, 8, 4096), TimeProvider.System, out IReviewRead read,
+                out IReviewRetirement retirement);
+            ReviewAnswer answer = read.OpenReview(new OpenReviewRequest(binding, cut), CancellationToken.None);
+
+            Assert.Equal(ReviewStatus.Partial, answer.Status);
+            Assert.Equal(ReviewFault.Incomplete, answer.Fault);
+            Assert.Contains("the fold stopped on the bound source: Incomplete", answer.Reason, StringComparison.Ordinal);
+            //◆ Invariant:    The damage, not absence, reaches the readiness and completeness inputs.
+            Assert.Equal(RecordReadStatus.Incomplete, assessments.Derived.EvidenceStatus);
+            Assert.Equal(RecordFault.IncompleteTail, assessments.Derived.EvidenceFault);
+            Assert.Equal(RecordReadStatus.Read, assessments.Derived.CommandsStatus);
+            Assert.False(assessments.Assessed.SourcesComplete);
+            //◆ Invariant:    The folded Commands rows and their failure item survive, and a fold that never read
+            //◆               Evidence establishes no whole-source total.
+            Assert.NotNull(answer.Overview);
+            Assert.Equal(1L, answer.Overview.Counts.Timeline);
+            Assert.Equal(1, answer.FailureItems.Items.Length);
+            Assert.Equal("command-failed", answer.FailureItems.Items[0].Kind);
+            Assert.Null(answer.FailureItems.Total);
+            Assert.Equal(1, torn.CommandOpens);
+            Assert.Equal(0, torn.EvidenceOpens);
+            Assert.Equal(1, torn.Closes);
+
+            //◆ Invariant:    An actually exhausted page allowance still refuses with Capacity on the same damage.
+            CountedRecordSource exhausted = new CountedRecordSource(commands, null, commandFacts, unreached,
+                FactBytes, 0, RecordReadStatus.Incomplete, RecordFault.IncompleteTail, true, 0, -1);
+            UnitFactory.Create(ReviewFacts.Root(), exhausted, new RecordedAssessments(), new RecordedAssessments(),
+                new ReviewReadLimits(2, 16, 64, FactBytes, 8, FactBytes), TimeProvider.System,
+                out IReviewRead exhaustedRead, out IReviewRetirement exhaustedRetirement);
+            ReviewAnswer capacity = exhaustedRead.OpenReview(new OpenReviewRequest(binding, cut), CancellationToken.None);
+            Assert.Equal(ReviewStatus.Unavailable, capacity.Status);
+            Assert.Equal(ReviewFault.Capacity, capacity.Fault);
+            Assert.Null(capacity.Overview);
+            Assert.Equal(exhausted.CommandOpens + exhausted.EvidenceOpens, exhausted.Closes);
+
+            //◆ Invariant:    A Commands stop observed first keeps the answer's own stop, while the Evidence standing
+            //◆               still carries the damage.
+            CountedRecordSource lapsing = new CountedRecordSource(commands, null, commandFacts, unreached,
+                FactBytes, 0, RecordReadStatus.Incomplete, RecordFault.IncompleteTail, true, 1, -1);
+            RecordedAssessments lapsedAssessments = new RecordedAssessments();
+            UnitFactory.Create(ReviewFacts.Root(), lapsing, lapsedAssessments, lapsedAssessments,
+                new ReviewReadLimits(2, 16, 64, 65536, 8, 4096), TimeProvider.System, out IReviewRead lapsedRead,
+                out IReviewRetirement lapsedRetirement);
+            ReviewAnswer lapsed = lapsedRead.OpenReview(new OpenReviewRequest(binding, cut), CancellationToken.None);
+            Assert.Equal(ReviewStatus.Expired, lapsed.Status);
+            Assert.Null(lapsed.Overview);
+            Assert.Equal(RecordReadStatus.Expired, lapsedAssessments.Derived.CommandsStatus);
+            Assert.Equal(RecordReadStatus.Incomplete, lapsedAssessments.Derived.EvidenceStatus);
+            Assert.Equal(RecordFault.IncompleteTail, lapsedAssessments.Derived.EvidenceFault);
+
+            //◆ Invariant:    The never-written stream keeps recorded absence and its established total.
+            CountedRecordSource unwritten = new CountedRecordSource(commands, null, commandFacts, unreached,
+                FactBytes, 0, RecordReadStatus.Read, RecordFault.Missing, true, 0, -1);
+            RecordedAssessments lawfulAssessments = new RecordedAssessments();
+            UnitFactory.Create(ReviewFacts.Root(), unwritten, lawfulAssessments, lawfulAssessments,
+                new ReviewReadLimits(2, 16, 64, 65536, 8, 4096), TimeProvider.System, out IReviewRead lawfulRead,
+                out IReviewRetirement lawfulRetirement);
+            ReviewAnswer lawful = lawfulRead.OpenReview(new OpenReviewRequest(binding, cut), CancellationToken.None);
+            Assert.Equal(ReviewStatus.Found, lawful.Status);
+            Assert.Equal(ReviewFault.None, lawful.Fault);
+            Assert.Equal(RecordReadStatus.Absent, lawfulAssessments.Derived.EvidenceStatus);
+            Assert.Equal(RecordFault.Missing, lawfulAssessments.Derived.EvidenceFault);
+            Assert.Equal(1L, lawful.FailureItems.Total);
+            Assert.Equal(ReviewStatus.Found, lawful.FailureItems.Status);
+            Assert.Equal(0, unwritten.EvidenceOpens);
         }
 
         //◆ Scope:        Distinguish withdrawal, expiry and source no-fit without a partial overview. Observe all
@@ -1705,6 +1940,118 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 Assert.Equal(ReaderCloseStatus.Retired, retired.Status);
                 Assert.Equal(source.CommandOpens + source.EvidenceOpens, source.Closes);
             });
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Separate damaged Evidence from an unwritten stream at the artifact operation, with the real
+        //◆               accepted payload and a complete Commands prefix present in every arrangement.
+        //◆   Excludes:   Physical Record bytes; the aggregate answers are the ones Record's own source read returns.
+        //◇ CiteReliedOnFact:
+        //◇   Source:     ExecutionFactRecord.ReadSources.
+        //◇   Fact:       A torn Evidence stream answers Incomplete with IncompleteTail and other committed damage
+        //◇               answers Unavailable with its own fault, each carrying a null Evidence prefix beside the
+        //◇               usable Commands prefix. A stream that was never written answers Read with Missing.
+        [Fact]
+        public void ReadEvidence_DisclosesDamagedEvidenceInsteadOfAbsence_WhenTheAggregateSourceReadIsNotRead()
+        {
+            new QualifiedPayloadRoot("read-evidence-damaged").Run(root =>
+            {
+                byte[] payload = QualifiedPayloadRoot.Pattern(24);
+                ContentBinding accepted = root.WritePayload(PayloadPath, payload);
+                RecordPrefix commands = ReviewFacts.Commands(root.Binding, 512, 1);
+                RecordPrefix evidence = ReviewFacts.Evidence(root.Binding, 1024, 0);
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Keep the recorded artifact row and its real file in the damaged arrangements too.
+                //◇   Because:    The defect is answering Absent for an artifact that exists, so an arrangement
+                //◇               without it could not tell a correct refusal from a lucky one.
+                ImmutableArray<RecordedCommand> commandFacts = ImmutableArray.Create(
+                    ReviewFacts.Activation(0, FrozenSoftFailureMaximum), ReviewFacts.Result(1, "adm-1"));
+                ImmutableArray<RecordedEvidence> evidenceFacts = ImmutableArray.Create(
+                    ReviewFacts.ArtifactAt(0, "art-1", PayloadPath, accepted));
+                ReviewReadLimits limits = new ReviewReadLimits(2, 16, 64, 1048576, 8, 65536);
+                MonotonicCut cut = new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromMinutes(2));
+                ArtifactReference wanted = Artifact(root.Binding, ArtifactRole.VideoOutput, "art-1", accepted);
+
+                //◆ Invariant:    The control establishes that this exact request reaches the real accepted bytes while
+                //◆               the aggregate read is whole, and that an established Evidence walk without that
+                //◆               identity still answers Absent.
+                CountedRecordSource whole = CountedRecordSource.Healthy(commands, evidence, commandFacts,
+                    evidenceFacts, FactBytes);
+                ReviewRetrieval readable = Retrieval(root, whole, limits);
+                ReviewEvidenceAnswer served = readable.ReadEvidence(
+                    new ReviewEvidenceRequest(wanted, 0L, 4096L, cut), CancellationToken.None);
+                Assert.True(served.Status == PayloadReadStatus.Read,
+                    "the control evidence read answered " + served.Status + "/" + served.Fault + ": " + served.Reason);
+                Assert.Equal<byte>(payload, served.Bytes);
+                ReviewEvidenceAnswer unrecorded = readable.ReadEvidence(new ReviewEvidenceRequest(
+                    Artifact(root.Binding, ArtifactRole.VideoOutput, "art-other", accepted), 0L, 4096L, cut),
+                    CancellationToken.None);
+                Assert.Equal(PayloadReadStatus.Absent, unrecorded.Status);
+                Assert.Equal(ReviewFault.Missing, unrecorded.Fault);
+                Assert.Equal(whole.CommandOpens + whole.EvidenceOpens, whole.Closes);
+
+                //◆ Invariant:    A torn Evidence stream beside the same usable Commands prefix discloses the tear and
+                //◆               submits no payload read, so the present artifact is never reported absent.
+                CountedRecordSource torn = new CountedRecordSource(commands, null, commandFacts, evidenceFacts,
+                    FactBytes, 0, RecordReadStatus.Incomplete, RecordFault.IncompleteTail, true, 0, -1);
+                ReviewEvidenceAnswer tornAnswer = Retrieval(root, torn, limits).ReadEvidence(
+                    new ReviewEvidenceRequest(wanted, 0L, 4096L, cut), CancellationToken.None);
+                Assert.Equal(PayloadReadStatus.Unavailable, tornAnswer.Status);
+                Assert.Equal(ReviewFault.Incomplete, tornAnswer.Fault);
+                Assert.True(tornAnswer.Bytes.IsDefault);
+                Assert.Null(tornAnswer.Content);
+                Assert.Null(tornAnswer.WholeDigestMatched);
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Name the fault in the reason without pinning which refusal produced it.
+                //◇   Because:    This case's claim is the disclosed standing and the withheld bytes. The exact
+                //◇               stopped-source wording is pinned where the fold's own answers are checked.
+                Assert.Contains("Incomplete", tornAnswer.Reason, StringComparison.Ordinal);
+                Assert.Equal(0, torn.EvidenceOpens);
+                Assert.Equal(torn.CommandOpens + torn.EvidenceOpens, torn.Closes);
+
+                CountedRecordSource corrupt = new CountedRecordSource(commands, null, commandFacts, evidenceFacts,
+                    FactBytes, 0, RecordReadStatus.Unavailable, RecordFault.Corrupt, true, 0, -1);
+                ReviewEvidenceAnswer corruptAnswer = Retrieval(root, corrupt, limits).ReadEvidence(
+                    new ReviewEvidenceRequest(wanted, 0L, 4096L, cut), CancellationToken.None);
+                Assert.Equal(PayloadReadStatus.Unavailable, corruptAnswer.Status);
+                Assert.Equal(ReviewFault.Corrupt, corruptAnswer.Fault);
+                Assert.True(corruptAnswer.Bytes.IsDefault);
+                Assert.Null(corruptAnswer.Content);
+                Assert.Equal(0, corrupt.EvidenceOpens);
+
+                //◆ Invariant:    An unwritten Evidence stream beside a complete Commands walk still establishes that
+                //◆               no artifact of that identity was accepted.
+                CountedRecordSource unwritten = new CountedRecordSource(commands, null, commandFacts, evidenceFacts,
+                    FactBytes, 0, RecordReadStatus.Read, RecordFault.Missing, true, 0, -1);
+                ReviewEvidenceAnswer lazyAbsent = Retrieval(root, unwritten, limits).ReadEvidence(
+                    new ReviewEvidenceRequest(wanted, 0L, 4096L, cut), CancellationToken.None);
+                Assert.Equal(PayloadReadStatus.Absent, lazyAbsent.Status);
+                Assert.Equal(ReviewFault.Missing, lazyAbsent.Fault);
+                Assert.True(lazyAbsent.Bytes.IsDefault);
+                Assert.Equal(1, unwritten.CommandOpens);
+                Assert.Equal(0, unwritten.EvidenceOpens);
+                Assert.Equal(1, unwritten.Closes);
+
+                //◆ Invariant:    A final selection naming its own Evidence prefix keeps the refusal it already had
+                //◆               under the same aggregate damage.
+                CountedRecordSource selected = new CountedRecordSource(commands, null, commandFacts, evidenceFacts,
+                    FactBytes, 0, RecordReadStatus.Incomplete, RecordFault.IncompleteTail, true, 0, -1,
+                    ReviewFacts.Finalized(evidence), commands);
+                ReviewEvidenceAnswer finalAnswer = Retrieval(root, selected, limits).ReadEvidence(
+                    new ReviewEvidenceRequest(wanted, 0L, 4096L, cut), CancellationToken.None);
+                Assert.Equal(PayloadReadStatus.Unavailable, finalAnswer.Status);
+                Assert.Equal(ReviewFault.Incomplete, finalAnswer.Fault);
+                Assert.True(finalAnswer.Bytes.IsDefault);
+                Assert.Null(finalAnswer.Content);
+            });
+        }
+
+        //◆ Scope:        Bind one retrieval to its own admission and the real payload owner at the case's physical
+        //◆               read root.
+        private static ReviewRetrieval Retrieval(QualifiedPayloadRoot root, IRecordRead source, ReviewReadLimits limits)
+        {
+            return new ReviewRetrieval(root.Physical, source, new QualifiedPayloadFiles(TimeProvider.System),
+                new ReadAdmission(limits), new UnconsultedAssessments(), new UnconsultedAssessments(), limits);
         }
 
         //◆ Scope:

@@ -24,8 +24,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         //◆ Invariant:    The writer excludes other writers and admits readers. A recovery open takes the same exclusion
         //◆               and can authorize a later proven torn-tail repair.
+        //◆ Invariant:    Only a create-mode open makes the execution directory or the stream file. Existing-only takes
+        //◆               what is already there, so an absent file and an absent or unreachable origin keep their own
+        //◆               distinct standings instead of a generic failure. Create mode keeps its established mapping.
         public FileOpenAnswer Open(ExecutionBinding binding, RecordStream stream, RecordOpenPurpose purpose,
-            MonotonicCut cut, CancellationToken cancellation, out IRecordFile file)
+            bool createMissing, MonotonicCut cut, CancellationToken cancellation, out IRecordFile file)
         {
             file = null;
             if (!RecordNames.ValidExecutionId(binding.ExecutionId) || binding.Root == null
@@ -39,15 +42,30 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             //◆               the cut ends, close any handle this operation acquired as owned cleanup.
             CutEnd beforeDirectory = End(cut, cancellation, _time);
             if (beforeDirectory != CutEnd.None) return new FileOpenAnswer(Standing(beforeDirectory), RecordFault.None, 0);
-            try { Directory.CreateDirectory(folder); }
-            catch (IOException failure) { return Denied(failure); }
-            catch (UnauthorizedAccessException) { return Unopened(RecordFault.IoFailure); }
-            catch (NotSupportedException) { return Unopened(RecordFault.Invalid); }
-            catch (ArgumentException) { return Unopened(RecordFault.Invalid); }
+            if (createMissing)
+            {
+                try { Directory.CreateDirectory(folder); }
+                catch (IOException failure) { return Denied(failure); }
+                catch (UnauthorizedAccessException) { return Unopened(RecordFault.IoFailure); }
+                catch (NotSupportedException) { return Unopened(RecordFault.Invalid); }
+                catch (ArgumentException) { return Unopened(RecordFault.Invalid); }
+            }
             CutEnd beforeOpen = End(cut, cancellation, _time);
             if (beforeOpen != CutEnd.None) return new FileOpenAnswer(Standing(beforeOpen), RecordFault.None, 0);
             FileStream opened;
-            try { opened = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read); }
+            try
+            {
+                opened = new FileStream(path, createMissing ? FileMode.OpenOrCreate : FileMode.Open,
+                    FileAccess.ReadWrite, FileShare.Read);
+            }
+            //◆ BoundInference:
+            //◆   From:       A not-found failure under an existing-only open.
+            //◆   Warrants:   The named file, or the folder holding it, is absent. Under create mode the same failures
+            //◆               are a competing or failed creation and keep the established denial mapping.
+            catch (FileNotFoundException absent)
+            { return createMissing ? Denied(absent) : Unopened(RecordFault.Missing); }
+            catch (DirectoryNotFoundException absent)
+            { return createMissing ? Denied(absent) : Unreachable(binding.Root.Identity); }
             catch (IOException competing) { return Denied(competing); }
             catch (UnauthorizedAccessException) { return Unopened(RecordFault.IoFailure); }
             catch (NotSupportedException) { return Unopened(RecordFault.Invalid); }
@@ -123,11 +141,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         //◆ BoundInference:
         //◆   From:       Missing.
-        //◆   Warrants:   It requires a reachable read root. An unreachable root leaves record presence unestablished.
-        private static FileOpenAnswer Unreachable(string readRoot)
+        //◆   Warrants:   It requires a reachable root. An unreachable root leaves record presence unestablished.
+        private static FileOpenAnswer Unreachable(string root)
         {
             bool rootPresent;
-            try { rootPresent = Directory.Exists(readRoot); }
+            try { rootPresent = Directory.Exists(root); }
             catch (IOException) { rootPresent = false; }
             catch (UnauthorizedAccessException) { rootPresent = false; }
             return new FileOpenAnswer(FileIoStanding.Failed,

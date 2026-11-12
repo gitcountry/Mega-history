@@ -1,4 +1,4 @@
-//◆ Scope: Owns Media Foundation encoding, source reads and painting on one native thread.
+//◆ Scope: Owns Media Foundation encoding and verification, the held media resources and bounded scratch cleanup.
 //◆ Best-known arts: thread affinity; single native resource owner.
 //◇ Minimal sufficiency: one attempt thread and scratch owner; no media pipeline framework.
 using System;
@@ -296,6 +296,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             try
             {
                 if (Absent(full)) return CleanupOutcome.AlreadyAbsent;
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Re-check admission here, not only before the attributes probe above.
+                //◇   Because:    The probe and the delete are separate submissions; a probe admitted before the cut
+                //◇               ended must not itself authorize a delete submitted after it ended.
+                if (!Admitted(cut, cancellation)) return CleanupOutcome.Remaining;
                 File.Delete(full);
                 return Absent(full) ? CleanupOutcome.Removed : CleanupOutcome.RemovalUnconfirmed;
             }
@@ -2002,6 +2007,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 if (!Find(file, trak, trakEnd, "mdia", out mdia, out mdiaEnd)) return null;
                 if (!Find(file, mdia, mdiaEnd, "hdlr", out hdlr, out hdlrEnd) || hdlrEnd - hdlr < 12 || Ascii(file, hdlr + 8) != "vide") return null;
                 if (!Find(file, mdia, mdiaEnd, "mdhd", out mdhd, out mdhdEnd)) return null;
+                if (mdhdEnd <= mdhd) return null;
                 long timescale;
                 if (file[mdhd] == 1) { if (mdhdEnd - mdhd < 24) return null; timescale = U32(file, mdhd + 20); }
                 else { if (mdhdEnd - mdhd < 16) return null; timescale = U32(file, mdhd + 12); }
