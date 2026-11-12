@@ -16,8 +16,8 @@
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Controls_OwnedProcesses\Controls_OwnedProcesses.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Observes_HostMachine\Observes_HostMachine.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Settles_ExecutionObligations\Settles_ExecutionObligations.csproj" />
-    <!-- The existing neutral time facility: the ending case owns timer delivery through the clock the box
-         already takes, so it needs UndeliveredTimerClock. No Mega production or other test assembly. -->
+    <!-- The existing neutral time facility: the arrangement and the ending case own timer delivery through the
+         clock the box already takes, so they need UndeliveredTimerClock. No Mega production or other test assembly. -->
     <ProjectReference Include="..\..\TestFacilities\Controls_TestTime\Controls_TestTime.Tests.csproj" />
   </ItemGroup>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
