@@ -476,7 +476,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Equal(accepted.Commands.ChainDigest, readback.Commands.ChainDigest);
                 Assert.Equal(accepted.Evidence.LastSequence, readback.Evidence.LastSequence);
                 Assert.Equal(accepted.Evidence.ChainDigest, readback.Evidence.ChainDigest);
-                Assert.Equal<byte>(acceptedBytes, File.ReadAllBytes(evidencePath));
+                using (var stream = new FileStream(evidencePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (var reader = new BinaryReader(stream))
+                {
+                    Assert.Equal(acceptedBytes.LongLength, stream.Length);
+                    Assert.Equal<byte>(acceptedBytes, reader.ReadBytes(acceptedBytes.Length));
+                }
                 Assert.Equal(ReleaseReadStatus.Busy, record.Read.ReadReleasedHandoff(binding,
                     readback.Commands, Cut(), CancellationToken.None).Status);
                 Assert.Empty(HandoffsOf(record, root, binding));
