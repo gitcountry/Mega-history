@@ -115,11 +115,13 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private const int CopyStepBytes = 64 * 1024;
 
         //◆ Invariant:    Admit every probe, scratch open, borrowed read, scratch write and durable flush separately
-        //◆               against the caller's original cut, since an earlier submission may spend it. Scratch cleanup
-        //◆               still runs afterwards and no destination name is taken.
+        //◆               against the caller's original cut, since an earlier submission or the caller's own gate may
+        //◆               spend it. Scratch cleanup still runs afterwards and no destination name is taken.
         private OutputWriteStatus Create(string path, long remaining, int bufferBytes, Func<byte[], int, int> fill,
             MonotonicCut cut, CancellationToken cancellation)
         {
+            CutEnd beforeFileProbe = End(cut, cancellation);
+            if (beforeFileProbe != CutEnd.None) return Ended(beforeFileProbe);
             if (File.Exists(path)) return OutputWriteStatus.AlreadyExists;
             CutEnd beforeDirectoryProbe = End(cut, cancellation);
             if (beforeDirectoryProbe != CutEnd.None) return Ended(beforeDirectoryProbe);
@@ -187,14 +189,15 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return PublishScratch(owned, path, cut, cancellation);
         }
 
-        //◆ Invariant:    Admit the move before retirement closes admission and retain the admitted operation until it
-        //◆               returns.
+        //◆ Invariant:    Observe retirement's closed admission, then readmit against the original cut immediately
+        //◆               before the move, and retain the admitted operation until it returns. An elapsed or withdrawn
+        //◆               cut outranks the closed-admission answer.
         private OutputWriteStatus PublishScratch(Scratch owned, string path, MonotonicCut cut,
             CancellationToken cancellation)
         {
-            CutEnd beforeMove = End(cut, cancellation);
             bool admitted;
             lock (_gate) { admitted = !_closed; }
+            CutEnd beforeMove = End(cut, cancellation);
             if (beforeMove != CutEnd.None || !admitted)
             {
                 RemoveScratch(owned);
@@ -203,12 +206,19 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 
             try { File.Move(owned.Path, path); }
             catch (PathTooLongException) { RemoveScratch(owned); return OutputWriteStatus.Invalid; }
+            //◆ Duty:
+            //◆   When:       Only the two collision codes leave the destination name in question.
+            //◆   Actor:      Destination owner.
+            //◆   Do:         Retire this attempt's scratch first, then readmit before the fresh collision probe. With
+            //◆               no admitted probe, answer from the cut and claim neither the destination nor its type.
             catch (IOException fault)
             {
                 RemoveScratch(owned);
                 int code = fault.HResult & 0xFFFF;
-                return (code == ErrorFileExists || code == ErrorAlreadyExists) && !Directory.Exists(path)
-                    ? OutputWriteStatus.AlreadyExists : OutputWriteStatus.Unavailable;
+                if (code != ErrorFileExists && code != ErrorAlreadyExists) return OutputWriteStatus.Unavailable;
+                CutEnd beforeCollisionProbe = End(cut, cancellation);
+                if (beforeCollisionProbe != CutEnd.None) return Ended(beforeCollisionProbe);
+                return !Directory.Exists(path) ? OutputWriteStatus.AlreadyExists : OutputWriteStatus.Unavailable;
             }
             catch (UnauthorizedAccessException) { RemoveScratch(owned); return OutputWriteStatus.Unavailable; }
             catch (ArgumentException) { RemoveScratch(owned); return OutputWriteStatus.Invalid; }
