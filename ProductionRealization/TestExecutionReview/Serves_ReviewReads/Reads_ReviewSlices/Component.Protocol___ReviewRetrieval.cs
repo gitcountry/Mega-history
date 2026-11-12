@@ -1455,6 +1455,16 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             if (!CommandsUsable(sources, source))
                 return NoEvidence(PayloadStatus(sources.Status), SourceFault(sources.Status, sources.Fault),
                     "the bound source is not readable: " + sources.Status);
+            //◆ BoundInference:
+            //◆   From:       An aggregate source answer that is not Read.
+            //◆   Warrants:   The Evidence standing is damaged or unknown, so no fold over this pair can establish
+            //◆               that an artifact identity is absent. A usable Commands prefix is not an observation of
+            //◆               Evidence.
+            //◆ Invariant:    A lawfully unwritten Evidence stream answers Read with a Missing fault, so it still
+            //◆               reaches the fold and a complete walk can establish an absent artifact.
+            if (sources.Status != RecordReadStatus.Read)
+                return NoEvidence(PayloadStatus(sources.Status), SourceFault(sources.Status, sources.Fault),
+                    "the bound source reported damage beside its readable Commands prefix: " + sources.Status);
 
             //◆ Invariant:    Artifact lookup has no replay. Each ask uses the page byte allowance, and exhaustion
             //◆               refuses the lookup.

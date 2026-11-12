@@ -1708,6 +1708,114 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         }
 
         //◆ Scope:
+        //◆   Covers:     Separate damaged Evidence from an unwritten stream at the artifact operation, with the real
+        //◆               accepted payload and a complete Commands prefix present in every arrangement.
+        //◆   Excludes:   Physical Record bytes; the aggregate answers are the ones Record's own source read returns.
+        //◇ CiteReliedOnFact:
+        //◇   Source:     ExecutionFactRecord.ReadSources.
+        //◇   Fact:       A torn Evidence stream answers Incomplete with IncompleteTail and other committed damage
+        //◇               answers Unavailable with its own fault, each carrying a null Evidence prefix beside the
+        //◇               usable Commands prefix. A stream that was never written answers Read with Missing.
+        [Fact]
+        public void ReadEvidence_DisclosesDamagedEvidenceInsteadOfAbsence_WhenTheAggregateSourceReadIsNotRead()
+        {
+            new QualifiedPayloadRoot("read-evidence-damaged").Run(root =>
+            {
+                byte[] payload = QualifiedPayloadRoot.Pattern(24);
+                ContentBinding accepted = root.WritePayload(PayloadPath, payload);
+                RecordPrefix commands = ReviewFacts.Commands(root.Binding, 512, 1);
+                RecordPrefix evidence = ReviewFacts.Evidence(root.Binding, 1024, 0);
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Keep the recorded artifact row and its real file in the damaged arrangements too.
+                //◇   Because:    The defect is answering Absent for an artifact that exists, so an arrangement
+                //◇               without it could not tell a correct refusal from a lucky one.
+                ImmutableArray<RecordedCommand> commandFacts = ImmutableArray.Create(
+                    ReviewFacts.Activation(0, FrozenSoftFailureMaximum), ReviewFacts.Result(1, "adm-1"));
+                ImmutableArray<RecordedEvidence> evidenceFacts = ImmutableArray.Create(
+                    ReviewFacts.ArtifactAt(0, "art-1", PayloadPath, accepted));
+                ReviewReadLimits limits = new ReviewReadLimits(2, 16, 64, 1048576, 8, 65536);
+                MonotonicCut cut = new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromMinutes(2));
+                ArtifactReference wanted = Artifact(root.Binding, ArtifactRole.VideoOutput, "art-1", accepted);
+
+                //◆ Invariant:    The control establishes that this exact request reaches the real accepted bytes while
+                //◆               the aggregate read is whole, and that an established Evidence walk without that
+                //◆               identity still answers Absent.
+                CountedRecordSource whole = CountedRecordSource.Healthy(commands, evidence, commandFacts,
+                    evidenceFacts, FactBytes);
+                ReviewRetrieval readable = Retrieval(root, whole, limits);
+                ReviewEvidenceAnswer served = readable.ReadEvidence(
+                    new ReviewEvidenceRequest(wanted, 0L, 4096L, cut), CancellationToken.None);
+                Assert.True(served.Status == PayloadReadStatus.Read,
+                    "the control evidence read answered " + served.Status + "/" + served.Fault + ": " + served.Reason);
+                Assert.Equal<byte>(payload, served.Bytes);
+                ReviewEvidenceAnswer unrecorded = readable.ReadEvidence(new ReviewEvidenceRequest(
+                    Artifact(root.Binding, ArtifactRole.VideoOutput, "art-other", accepted), 0L, 4096L, cut),
+                    CancellationToken.None);
+                Assert.Equal(PayloadReadStatus.Absent, unrecorded.Status);
+                Assert.Equal(ReviewFault.Missing, unrecorded.Fault);
+                Assert.Equal(whole.CommandOpens + whole.EvidenceOpens, whole.Closes);
+
+                //◆ Invariant:    A torn Evidence stream beside the same usable Commands prefix discloses the tear and
+                //◆               submits no payload read, so the present artifact is never reported absent.
+                CountedRecordSource torn = new CountedRecordSource(commands, null, commandFacts, evidenceFacts,
+                    FactBytes, 0, RecordReadStatus.Incomplete, RecordFault.IncompleteTail, true, 0, -1);
+                ReviewEvidenceAnswer tornAnswer = Retrieval(root, torn, limits).ReadEvidence(
+                    new ReviewEvidenceRequest(wanted, 0L, 4096L, cut), CancellationToken.None);
+                Assert.Equal(PayloadReadStatus.Unavailable, tornAnswer.Status);
+                Assert.Equal(ReviewFault.Incomplete, tornAnswer.Fault);
+                Assert.True(tornAnswer.Bytes.IsDefault);
+                Assert.Null(tornAnswer.Content);
+                Assert.Null(tornAnswer.WholeDigestMatched);
+                Assert.Contains("Incomplete", tornAnswer.Reason, StringComparison.Ordinal);
+                Assert.Equal(0, torn.EvidenceOpens);
+                Assert.Equal(torn.CommandOpens + torn.EvidenceOpens, torn.Closes);
+
+                CountedRecordSource corrupt = new CountedRecordSource(commands, null, commandFacts, evidenceFacts,
+                    FactBytes, 0, RecordReadStatus.Unavailable, RecordFault.Corrupt, true, 0, -1);
+                ReviewEvidenceAnswer corruptAnswer = Retrieval(root, corrupt, limits).ReadEvidence(
+                    new ReviewEvidenceRequest(wanted, 0L, 4096L, cut), CancellationToken.None);
+                Assert.Equal(PayloadReadStatus.Unavailable, corruptAnswer.Status);
+                Assert.Equal(ReviewFault.Corrupt, corruptAnswer.Fault);
+                Assert.True(corruptAnswer.Bytes.IsDefault);
+                Assert.Null(corruptAnswer.Content);
+                Assert.Equal(0, corrupt.EvidenceOpens);
+
+                //◆ Invariant:    An unwritten Evidence stream beside a complete Commands walk still establishes that
+                //◆               no artifact of that identity was accepted.
+                CountedRecordSource unwritten = new CountedRecordSource(commands, null, commandFacts, evidenceFacts,
+                    FactBytes, 0, RecordReadStatus.Read, RecordFault.Missing, true, 0, -1);
+                ReviewEvidenceAnswer lazyAbsent = Retrieval(root, unwritten, limits).ReadEvidence(
+                    new ReviewEvidenceRequest(wanted, 0L, 4096L, cut), CancellationToken.None);
+                Assert.Equal(PayloadReadStatus.Absent, lazyAbsent.Status);
+                Assert.Equal(ReviewFault.Missing, lazyAbsent.Fault);
+                Assert.True(lazyAbsent.Bytes.IsDefault);
+                Assert.Equal(1, unwritten.CommandOpens);
+                Assert.Equal(0, unwritten.EvidenceOpens);
+                Assert.Equal(1, unwritten.Closes);
+
+                //◆ Invariant:    A final selection naming its own Evidence prefix keeps the refusal it already had
+                //◆               under the same aggregate damage.
+                CountedRecordSource selected = new CountedRecordSource(commands, null, commandFacts, evidenceFacts,
+                    FactBytes, 0, RecordReadStatus.Incomplete, RecordFault.IncompleteTail, true, 0, -1,
+                    ReviewFacts.Finalized(evidence), commands);
+                ReviewEvidenceAnswer finalAnswer = Retrieval(root, selected, limits).ReadEvidence(
+                    new ReviewEvidenceRequest(wanted, 0L, 4096L, cut), CancellationToken.None);
+                Assert.Equal(PayloadReadStatus.Unavailable, finalAnswer.Status);
+                Assert.Equal(ReviewFault.Incomplete, finalAnswer.Fault);
+                Assert.True(finalAnswer.Bytes.IsDefault);
+                Assert.Null(finalAnswer.Content);
+            });
+        }
+
+        //◆ Scope:        Bind one retrieval to its own admission and the real payload owner at the case's physical
+        //◆               read root.
+        private static ReviewRetrieval Retrieval(QualifiedPayloadRoot root, IRecordRead source, ReviewReadLimits limits)
+        {
+            return new ReviewRetrieval(root.Physical, source, new QualifiedPayloadFiles(TimeProvider.System),
+                new ReadAdmission(limits), new UnconsultedAssessments(), new UnconsultedAssessments(), limits);
+        }
+
+        //◆ Scope:
         //◆   Covers:     Check textual address refusal, changed content and ended cuts, with healthy use afterward.
         //◆   Excludes:   Physical reparse-point resolution or allocation measurement.
         [Fact]
