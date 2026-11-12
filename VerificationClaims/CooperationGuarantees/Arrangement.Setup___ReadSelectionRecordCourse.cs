@@ -202,10 +202,11 @@ namespace Mega.Tests.CooperationGuarantees
             return new StorageRoot(this.published);
         }
 
-        internal HandoffFact Handover(string identity, string lifecycleIdentity, RecordPrefix evidence)
+        //◆ Invariant:    The live handoff supplies no Evidence extent. Record selects the one it holds.
+        internal HandoffFact Handover(string identity, string lifecycleIdentity)
         {
             return new HandoffFact(identity, new TerminalBasis(BasisKind.Lifecycle, lifecycleIdentity),
-                ObservedEffect.Observed, TerminalDeliveryStanding.Delivered, null, evidence, RecordFault.None,
+                ObservedEffect.Observed, TerminalDeliveryStanding.Delivered, null, null, RecordFault.None,
                 new ParticipantIdentity(4120, Moment(8), "runtime-host"), Observed(79000000L));
         }
 

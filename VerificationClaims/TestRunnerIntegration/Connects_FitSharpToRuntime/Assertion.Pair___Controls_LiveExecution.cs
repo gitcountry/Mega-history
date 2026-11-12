@@ -180,6 +180,80 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             DisposeHosts(hosts, primary);
         }
 
+        //◆ Scope:
+        //◆   Covers:     Healthy Evidence beside a Commands-only fault on the lifecycle's combined history read, with
+        //◆               the real Commands writer and named probes, actual Record close and the next test.
+        //◆   Excludes:   Native browser or external host exit. The Record unit owns the exact row selection.
+        [Fact]
+        public void EndExecution_BindsTheHeldEvidenceAndReleasesTheSameRunner_WhenOnlyACommandsHistoryReadFails()
+        {
+            var hosts = new List<LivePairHost>();
+            Exception primary = null;
+            try
+            {
+                ChannelPairings.With(pairings =>
+                {
+                    RunnerScope runner = FitSharpToRuntimeBox.CreateRunnerScope();
+                    LivePairHost original = null;
+                    CommandsHistoryReadFault history = null;
+                    FactWriteAnswer appended = null;
+                    Exception injection = null;
+                    original = new LivePairHost("commands-history-fault", ChannelPairing.SelfIdentity(),
+                        TimeProvider.System, beforeLifecycleWrite: fact =>
+                        {
+                            if (fact.Kind != LifecycleFactKind.NormalEnd || appended != null || injection != null)
+                                return;
+                            try
+                            {
+                                appended = original.AppendGap(new GapFact("pair-healthy-gap", "BrowserFrames",
+                                    EvidenceSourceKind.BrowserFrames, GapKind.Unknown, "a healthy Evidence row",
+                                    null, null, null, null, fact.Observed));
+                            }
+                            catch (Exception error) { injection = error; }
+                        },
+                        arrangeRead: read => history = new CommandsHistoryReadFault(read));
+                    hosts.Add(original);
+                    ChannelPairing first = pairings.Create(runner, original.Served);
+                    Assert.Equal(StartRuntimeStatus.Started, first.Start().Status);
+                    AssertTheRuntimeActivated(first.Fixture.Activate(Activation(Opening, null),
+                        CancellationToken.None), original, Opening);
+
+                    ScriptEndAnswer end = first.Fixture.EndExecution(new ScriptEndRequest(TimeSpan.FromSeconds(5)),
+                        CancellationToken.None);
+                    Assert.Null(injection);
+                    Assert.NotNull(appended);
+                    Assert.Equal(FactWriteStatus.Committed, appended.Status);
+                    Assert.True(end.Status == ScriptEndStatus.Released, end.Message);
+
+                    ReleaseRead released = original.ReadReleasedHandoff(Opening);
+                    Assert.Equal(ReleaseReadStatus.WriterExcluded, released.Status);
+                    HandoffFact handoff = released.Handoff;
+                    Assert.NotNull(handoff);
+                    Assert.Equal(RecordFault.None, handoff.EvidenceFault);
+                    Assert.NotNull(handoff.Evidence);
+                    RecordPrefix held = original.ReadEvidencePrefix(Opening);
+                    Assert.Equal(held.SourceId, handoff.Evidence.SourceId);
+                    Assert.Equal(held.End, handoff.Evidence.End);
+                    Assert.Equal(held.LastSequence, handoff.Evidence.LastSequence);
+                    Assert.Equal(held.ChainDigest, handoff.Evidence.ChainDigest);
+                    Assert.True(handoff.Evidence.LastSequence >= appended.Prefix.LastSequence);
+                    Assert.Equal(0, history.SourceReads);
+                    var evidence = original.ReadEvidenceFacts(Opening);
+                    Assert.Single(evidence.Where(row => row.Gap?.Identity == "pair-healthy-gap"));
+
+                    LivePairHost admitted = Host(hosts, "after-commands-history-fault");
+                    ChannelPairing next = pairings.Create(runner, admitted.Served);
+                    Assert.Equal(StartRuntimeStatus.Started, next.Start().Status);
+                    AssertTheRuntimeActivated(next.Fixture.Activate(Activation(Successor, null),
+                        CancellationToken.None), admitted, Successor);
+                    Assert.Equal(ScriptEndStatus.Released,
+                        next.Fixture.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None).Status);
+                });
+            }
+            catch (Exception error) { primary = error; }
+            DisposeHosts(hosts, primary);
+        }
+
         private static void ProveCaptureGapDisclosure(bool withhold)
         {
             const string gapId = "gap-frames-Provider-Ordinary";
