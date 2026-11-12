@@ -1530,9 +1530,14 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 _courses.Create(out made, out madeCommands, out madeCapture, out madeWork);
                 if (made == null || madeCommands == null || madeWork == null) return answer;
             }
-            RecordCloseAnswer observed = control.Close(cut, cancellation);
-            if (!_custody.ConfirmRelinquished(binding, control, observed, made, madeCommands, madeWork))
-                return answer;
+            RecordCloseAnswer observed = null;
+            bool relinquished;
+            try { observed = control.Close(cut, cancellation); }
+            finally
+            {
+                relinquished = _custody.ConfirmRelinquished(binding, control, observed, made, madeCommands, madeWork);
+            }
+            if (!relinquished) return answer;
             if (!attemptHeld) return Released(answer);
             tenure.Held = made;
             return answer;
@@ -2934,6 +2939,13 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             bool retiredOwners = !owed && !mediaFailed;
             for (int i = 0; i < retained.Length; i++)
             {
+                //◆ Invariant:    Closed admission prevents a new pass from reserving this course. A pass that
+                //◆               already holds it still owns both its cursors and the course.
+                if (_custody.CourseIsReserved(retained[i]))
+                {
+                    owed = true;
+                    continue;
+                }
                 IRecordControl cursorControl;
                 IEvidenceFactReader cursor;
                 if (_custody.TryReadOwedCursor(retained[i], out cursorControl, out cursor))

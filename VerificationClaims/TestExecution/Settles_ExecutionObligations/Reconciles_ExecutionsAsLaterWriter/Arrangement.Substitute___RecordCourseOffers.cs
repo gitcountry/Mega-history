@@ -527,6 +527,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         internal void ScriptWrite(FactWriteAnswer write) { _write = write; }
 
+        internal Action BeforeCloseAnswer { get; set; }
+
         internal static RecordOpenAnswer Opened()
         {
             return new RecordOpenAnswer(RecordOpenStatus.Opened, RecordFault.None, null, null, null);
@@ -609,6 +611,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         public RecordCloseAnswer Close(MonotonicCut cut, CancellationToken cancellation)
         {
             Closes++;
+            BeforeCloseAnswer?.Invoke();
             return _close;
         }
 
@@ -817,6 +820,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         public bool IsEvidenceEndUnestablished() { return _inner.IsEvidenceEndUnestablished(); }
 
         internal int Opens { get; private set; }
+
+        internal int Closes { get { return _inner.Closes; } }
 
         public RecordOpenAnswer Open(ExecutionBinding binding, RecordOpenPurpose purpose, MonotonicCut cut,
             CancellationToken cancellation)

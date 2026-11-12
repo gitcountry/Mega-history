@@ -1673,6 +1673,43 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(1, offers.Created[1].Opens);
         }
 
+        //◆ BoundInference:
+        //◆   From:       The first relinquishment call leaves no answer.
+        //◆   Warrants:   The exact course stays close-owed. Its next pass must retry Close before source discovery.
+        [Fact]
+        public void ReconcileExecution_RetriesTheSameClose_WhenTheFirstCloseThrows()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var processes = new ScriptedProcessRead();
+            processes.ScriptNoSelf();
+            var custody = new RecoveryCustody();
+            Settling(read);
+            ExecutionBinding binding = Binding("exec-01", "activation-01");
+            IRecovery recovery = Recovery(offers, custody, read, Union(), new ScriptedOutcomePolicy(), Assessed(),
+                new ScriptedVideo(), new ScriptedWorkFiles(), new ScriptedQualifier(), processes,
+                new ScriptedHostObservation());
+            var course = new ScriptedCourse(ScriptedCourse.Opened(), ScriptedCourse.BothClosed());
+            var lost = new InvalidOperationException("lost scripted Close answer");
+            course.BeforeCloseAnswer = () => throw lost;
+            custody.Retain(binding, course, course, course);
+
+            Assert.Same(lost, Assert.Throws<InvalidOperationException>(() => recovery.ReconcileExecution(
+                Request(binding), CancellationToken.None)));
+            Assert.Equal(1, course.Closes);
+            int originalReads = read.SourceReads;
+            Assert.True(originalReads > 0);
+            Assert.Single(recovery.ReadRetainedBindings());
+
+            course.BeforeCloseAnswer = null;
+            ReconcileAnswer observed = recovery.ReconcileExecution(Request(binding), CancellationToken.None);
+            Assert.Equal(ReconcileStatus.Pending, observed.Status);
+            Assert.Equal(2, course.Closes);
+            Assert.Equal(originalReads, read.SourceReads);
+            Assert.False(observed.NativeCustodyOwed);
+            Assert.Empty(recovery.ReadRetainedBindings());
+        }
+
         //◆ Scope:        A fold of the exact closure under this writer's own key and observation discharges the
         //◆               remembered one; a closure under any other key discharges nothing.
         //◇ JustifyNonobviousChoice:
@@ -2489,6 +2526,43 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.False(result.NativeCustodyOwed);
             Assert.Empty(recovery.ReadRetainedBindings());
             Assert.Empty(cleanup.Swept);
+        }
+
+        //◆ Scope:
+        //◆   Covers:     A reserved pass when retirement skips a frame sweep for failed media or withheld cleanup.
+        //◆   Excludes:   Native encoder and file retirement, whose answers are controlled here.
+        [Fact]
+        public void Retire_LeavesTheExactCourseToItsActingPass_WhenTheFrameSweepIsSkipped()
+        {
+            foreach (bool mediaFailed in new[] { true, false })
+            {
+                var custody = new RecoveryCustody();
+                var cleanup = new ScriptedFrameCleanup();
+                var encoder = new ScriptedVideoRetirement();
+                if (mediaFailed) encoder.ScriptStatus(VideoRetirementStatus.Failed);
+                IRecovery recovery = Recovery(new RecordCourseOffers(), custody, new ScriptedRecordRead(), Union(),
+                    Assessed(), new ScriptedWorkFiles(), cleanup, encoder, new ScriptedQualificationRetirement());
+                ExecutionBinding binding = Binding("exec-01", "activation-01");
+                ReconcileAnswer overlapping = null;
+                var course = new ReentrantOpenCourse(() => overlapping = recovery.Retire(Healthy(),
+                    CancellationToken.None));
+                custody.Retain(binding, course, course, course);
+                if (!mediaFailed) custody.CleanupIsWithheld(binding, course, true);
+
+                Assert.Equal(ReconcileStatus.Busy, recovery.ReconcileExecution(Request(binding),
+                    CancellationToken.None).Status);
+                Assert.Equal(ReconcileStatus.Pending, overlapping.Status);
+                Assert.True(overlapping.NativeCustodyOwed);
+                Assert.Equal(0, course.Closes);
+                Assert.Single(recovery.ReadRetainedBindings());
+
+                ReconcileAnswer retired = recovery.Retire(Healthy(), CancellationToken.None);
+                Assert.Equal(1, course.Closes);
+                Assert.False(retired.NativeCustodyOwed);
+                Assert.Equal(new[] { ReconcilePending.CleanupOwed }, retired.Pending);
+                Assert.Empty(recovery.ReadRetainedBindings());
+                Assert.Empty(cleanup.Swept);
+            }
         }
 
         //◇ JustifyNonobviousChoice:
