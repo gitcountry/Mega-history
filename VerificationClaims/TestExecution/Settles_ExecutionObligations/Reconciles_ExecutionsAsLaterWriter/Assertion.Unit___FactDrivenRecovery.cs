@@ -2040,7 +2040,14 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var host = new ScriptedHostObservation();
             qualifier.ScriptResult(ScriptedQualifier.Refused(QualificationRefusal.Truncated));
             host.ScriptAdvancing();
-            Staging(read, Rows(StillRow(2, "still-2", "frame-b")), AcceptedStillGapRow(11, "still-2"));
+            ImmutableArray<RecordedEvidence> prefix =
+                Staging(read, Stills(Still("still-2", "frame-c")), "still-2");
+            //◆ Invariant:    Record authenticates only the next ordinal and refuses a closure naming an identity it
+            //◆               has not accepted, so this arrangement must be one contiguous prefix from 1 whose
+            //◆               closure names its sealed still and whose accepted gap is the row after that seal.
+            Assert.Equal(Ordinals(prefix.Length), Sequences(prefix));
+            Assert.Equal(new[] { "still-2" }, Ids(Closure(prefix).StillIds));
+            Assert.Equal(EvidenceFactKind.Gap, prefix[prefix.Length - 1].Kind);
             ReconcileAnswer settled = Recovery(offers, new RecoveryCustody(), read, Union(),
                 new ScriptedOutcomePolicy(), Assessed(), new ScriptedVideo(), new ScriptedWorkFiles(), qualifier,
                 new ScriptedProcessRead(), host)
@@ -2053,8 +2060,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Covers:     The same prefix with a second retained still inside the closure and no gap of its own,
-        //◆               answered first by an ordinary qualification and then by an unavailable changed read.
+        //◆   Covers:     The same prefix with a second retained still inside the closure, on its own frame and with
+        //◆               no gap of its own, answered first by an ordinary qualification and then by an unavailable
+        //◆               changed read.
         //◆   Excludes:   Real image bytes, decoding or file effects.
         //◆ BoundInference:
         //◆   From:       Exactly one qualification request, for the candidate without an accepted gap.
@@ -2067,22 +2075,28 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var healthyRead = new ScriptedRecordRead();
             var healthyQualifier = new ScriptedQualifier();
             healthyQualifier.ScriptResult(ScriptedQualifier.Qualified());
-            Staging(healthyRead, Rows(StillRow(2, "still-2", "frame-b"), StillRow(3, "still-3", "frame-a")),
-                AcceptedStillGapRow(11, "still-2"));
+            ImmutableArray<RecordedEvidence> prefix = Staging(healthyRead,
+                Stills(Still("still-2", "frame-c"), Still("still-3", "frame-d")), "still-2");
+            Assert.Equal(Ordinals(prefix.Length), Sequences(prefix));
+            //◆ Invariant:    The closure names every still it sealed and no identity accepted after it, so the
+            //◆               recovered gap is not one of its members.
+            Assert.Equal(new[] { "still-2", "still-3" }, Ids(Closure(prefix).StillIds));
+            Assert.Empty(Ids(Closure(prefix).GapIds));
             ReconcileAnswer progressed = Recovery(healthy, new RecoveryCustody(), healthyRead, Union(),
                 new ScriptedOutcomePolicy(), Assessed(), new ScriptedVideo(), new ScriptedWorkFiles(),
                 healthyQualifier, new ScriptedProcessRead(), new ScriptedHostObservation())
                 .ReconcileExecution(Request(Binding("exec-01", "activation-01")), CancellationToken.None);
             QualificationRequest asked = Assert.Single(healthyQualifier.Asked);
-            Assert.Equal("C:\\data\\exec-01\\frames/frame-a.jpg", asked.Locator);
+            Assert.Equal("C:\\data\\exec-01\\frames/frame-d.jpg", asked.Locator);
+            Assert.Equal("sha-256-of-frame-d", asked.Binding.Sha256);
             QualifiedArtifact qualified = Assert.Single(healthy.Created[0].Artifacts);
             //◆ Invariant:    A still artifact is named from its frame's identity and digest, never from the still id
             //◆               that an accepted gap uses.
             Assert.Equal("artifact-" + ValueDigest.Of(ImmutableArray.Create(new[]
-                { "mega-media-still-artifact-v1", "exec-01", "frame-a", "sha-256-of-frame-a" })),
+                { "mega-media-still-artifact-v1", "exec-01", "frame-d", "sha-256-of-frame-d" })),
                 qualified.ArtifactId);
             Assert.Empty(healthy.Created[0].Gaps);
-            Assert.Equal(Ending("artifact:frames/frame-a.jpg"), healthy.Created[0].Appends);
+            Assert.Equal(Ending("artifact:frames/frame-d.jpg"), healthy.Created[0].Appends);
             Assert.Equal(ReconcileStatus.Pending, progressed.Status);
 
             //◆ BoundInference:
@@ -2094,13 +2108,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var retryQualifier = new ScriptedQualifier();
             retryQualifier.ScriptResult(new QualificationResult(QualificationStatus.Unavailable,
                 QualificationRefusal.Changed));
-            Staging(retryRead, Rows(StillRow(2, "still-2", "frame-b"), StillRow(3, "still-3", "frame-a")),
-                AcceptedStillGapRow(11, "still-2"));
+            Staging(retryRead, Stills(Still("still-2", "frame-c"), Still("still-3", "frame-d")), "still-2");
             ReconcileAnswer owed = Recovery(retry, new RecoveryCustody(), retryRead, Union(),
                 new ScriptedOutcomePolicy(), Assessed(), new ScriptedVideo(), new ScriptedWorkFiles(),
                 retryQualifier, new ScriptedProcessRead(), new ScriptedHostObservation())
                 .ReconcileExecution(Request(Binding("exec-01", "activation-01")), CancellationToken.None);
-            Assert.Equal("C:\\data\\exec-01\\frames/frame-a.jpg", Assert.Single(retryQualifier.Asked).Locator);
+            Assert.Equal("C:\\data\\exec-01\\frames/frame-d.jpg", Assert.Single(retryQualifier.Asked).Locator);
             Assert.Empty(retry.Created[0].Artifacts);
             Assert.Empty(retry.Created[0].Gaps);
             Assert.Equal(Ending(), retry.Created[0].Appends);
@@ -3895,50 +3908,101 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 RecordReadStatus.End);
         }
 
-        private static void Staging(ScriptedRecordRead read, params RecordedEvidence[] afterClosure)
+        private static ImmutableArray<RecordedEvidence> Staging(ScriptedRecordRead read)
         {
-            Staging(read, ImmutableArray<RecordedEvidence>.Empty, afterClosure);
+            return Staging(read, ImmutableArray<StillFact>.Empty, null);
         }
 
-        //◆ Invariant:    Record seals new window and still promises at CaptureClosed and refuses a closure naming an
-        //◆               identity it has not accepted, so supplied stills take sequences 2 and 3 ahead of the closure
-        //◆               that names them. Later gaps stay outside the seal, from sequence 11.
-        private static void Staging(ScriptedRecordRead read, ImmutableArray<RecordedEvidence> stills,
-            params RecordedEvidence[] afterClosure)
+        //◆ Invariant:    Record authenticates each appended row at the previous sequence plus one and seals new
+        //◆               window and still promises at CaptureClosed, refusing a closure that names an identity it
+        //◆               has not accepted. So this prefix is numbered contiguously from 1 in append order: the
+        //◆               promised frames, every supplied still, the closure naming exactly those stills, then the
+        //◆               closed job's materialization and payloads, the reclaimed inputs and last, outside the
+        //◆               seal, the still gap an earlier recovery pass appended.
+        //◆ Invariant:    Only the window's own frames carry an input disposition. A still's frame is its own, so no
+        //◆               row claims a frame was both removed with the video's inputs and retained for a still.
+        private static ImmutableArray<RecordedEvidence> Staging(ScriptedRecordRead read,
+            ImmutableArray<StillFact> stills, string gappedStillId)
         {
-            var rows = new RecordedEvidence[8 + stills.Length + afterClosure.Length];
-            rows[0] = WindowRow(1, "window-a", "frame-a", "frame-b");
-            for (int i = 0; i < stills.Length; i++) rows[1 + i] = stills[i];
-            int at = 1 + stills.Length;
-            rows[at] = CaptureClosedRow(4, ImmutableArray.Create(new[] { "window-a" }), StillIds(stills));
-            rows[at + 1] = JobRow(5, Job("job-1", "window-a"));
-            rows[at + 2] = ProgressRow(6, "job-1", "attempt-1", JobStanding.Completed);
-            rows[at + 3] = ArtifactRow(7, "artifact-1", "job-1", "Mp4", VideoRules.Mp4V1RuleId,
+            var rows = new RecordedEvidence[8 + stills.Length + (gappedStillId == null ? 0 : 1)];
+            long at = 1;
+            rows[0] = WindowRow(at++, "window-a", "frame-a", "frame-b");
+            for (int i = 0; i < stills.Length; i++) rows[i + 1] = StillRow(at++, stills[i]);
+            int next = 1 + stills.Length;
+            rows[next] = CaptureClosedRow(at++, ImmutableArray.Create(new[] { "window-a" }), StillIds(stills));
+            rows[next + 1] = JobRow(at++, Job("job-1", "window-a"));
+            rows[next + 2] = ProgressRow(at++, "job-1", "attempt-1", JobStanding.Completed);
+            rows[next + 3] = ArtifactRow(at++, "artifact-1", "job-1", "Mp4", VideoRules.Mp4V1RuleId,
                 "videos/job-1.mp4");
-            rows[at + 4] = ArtifactRow(8, "artifact-2", null, "Jpeg", RepresentationRules.JpegV1RuleId,
+            rows[next + 4] = ArtifactRow(at++, "artifact-2", null, "Jpeg", RepresentationRules.JpegV1RuleId,
                 "stills/still-1.jpg");
-            rows[at + 5] = AbsenceRow(9, "frame-a", "job-1");
-            rows[at + 6] = AbsenceRow(10, "frame-b", "job-1");
-            for (int i = 0; i < afterClosure.Length; i++) rows[at + 7 + i] = afterClosure[i];
-            read.ScriptRows(ImmutableArray.Create(rows), RecordReadStatus.End);
+            rows[next + 5] = AbsenceRow(at++, "frame-a", "job-1");
+            rows[next + 6] = AbsenceRow(at++, "frame-b", "job-1");
+            if (gappedStillId != null) rows[next + 7] = AcceptedStillGapRow(at, gappedStillId);
+            ImmutableArray<RecordedEvidence> prefix = ImmutableArray.Create(rows);
+            read.ScriptRows(prefix, RecordReadStatus.End);
             read.ScriptCommandRows(CommandRows(
                 CommandRow(1, Accepted("admission-1", 1, CommandStage.Completed, CommandIntent.EnterText,
                     Session("session-1", 1), ObjectiveResultKind.Failed)),
                 LifecycleRow(2, "cause-1", null, Latched("term-1", "cause-1"))), RecordReadStatus.End);
+            return prefix;
         }
 
         private static RecordedEvidence StillRow(long sequence, string stillId, string frameId)
         {
-            var still = new StillFact(stillId, null, null, Frame(frameId));
+            return StillRow(sequence, Still(stillId, frameId));
+        }
+
+        private static RecordedEvidence StillRow(long sequence, StillFact still)
+        {
             return new RecordedEvidence(sequence, EvidenceFactKind.Still, null, null, still, null, null, null,
                 null, null, null);
         }
 
-        private static ImmutableArray<string> StillIds(ImmutableArray<RecordedEvidence> stills)
+        //◆ Invariant:    A verification still carries its own captured frame, not one of a window's promised frames.
+        private static StillFact Still(string stillId, string frameId)
+        {
+            return new StillFact(stillId, null, null, Frame(frameId));
+        }
+
+        private static ImmutableArray<StillFact> Stills(params StillFact[] stills)
+        {
+            return ImmutableArray.Create(stills);
+        }
+
+        private static string[] Ids(ImmutableArray<string> identities)
+        {
+            var found = new string[identities.Length];
+            for (int i = 0; i < identities.Length; i++) found[i] = identities[i];
+            return found;
+        }
+
+        private static ImmutableArray<string> StillIds(ImmutableArray<StillFact> stills)
         {
             var ids = new string[stills.Length];
-            for (int i = 0; i < stills.Length; i++) ids[i] = stills[i].Still.StillId;
+            for (int i = 0; i < stills.Length; i++) ids[i] = stills[i].StillId;
             return ImmutableArray.Create(ids);
+        }
+
+        private static long[] Sequences(ImmutableArray<RecordedEvidence> rows)
+        {
+            var found = new long[rows.Length];
+            for (int i = 0; i < rows.Length; i++) found[i] = rows[i].Sequence;
+            return found;
+        }
+
+        private static long[] Ordinals(int count)
+        {
+            var expected = new long[count];
+            for (int i = 0; i < count; i++) expected[i] = i + 1;
+            return expected;
+        }
+
+        private static CaptureClosure Closure(ImmutableArray<RecordedEvidence> rows)
+        {
+            for (int i = 0; i < rows.Length; i++)
+                if (rows[i].Kind == EvidenceFactKind.CaptureClosed) return rows[i].CaptureClosed;
+            return null;
         }
 
         //◆ Scope:

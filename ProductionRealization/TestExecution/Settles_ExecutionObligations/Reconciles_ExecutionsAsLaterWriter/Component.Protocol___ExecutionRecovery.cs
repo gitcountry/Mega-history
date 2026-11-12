@@ -2243,9 +2243,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             if (artifactId == null) return null;
             //◆ Invariant:    This still is settled by an accepted artifact under its frame's identity and digest, or
             //◆               by an accepted gap under this still's own identity. Either terminal is never qualified
-            //◆               again: a repeated refusal would re-author that one fixed gap identity with a later
-            //◆               observation, which Record compares as a conflicting payload, and would report an append
-            //◆               that defers the seal on every later pass.
+            //◆               again. A repeated refusal would re-author that one fixed gap identity with a later
+            //◆               observation, and Record answers that key by whole payload: it refuses the conflicting
+            //◆               write, which is no append at all and prevents this pass from sealing, or it answers
+            //◆               Existing for an exact retry, which is an append that defers the seal to a later pass.
             if (AlreadyQualified(evidence, artifactId) || Gapped(evidence, still.StillId)) return null;
             CaptureTerms frozen = Capture(activation);
             if (frozen == null)
