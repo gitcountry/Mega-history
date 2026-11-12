@@ -91,7 +91,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 rules.OnExecutionBoundary(terms, ImmutableArray.Create(protection), failure).From.ReceiptTick);
         }
 
-        //◆ Scope:        Literal bounds for failed, not-performed and healthy endings and hard-cut timeout.
+        //◆ Scope:        Literal bounds for failed and healthy endings, including the hard-cut clamp.
         [Fact]
         public void OnEnd_ClampsToProtectionBudgetAndKeepsZeroTrail()
         {
@@ -426,8 +426,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(2, retried[0].WindowIds.Length);
         }
 
-        //◆ Scope:        Conflicting duplicate ids, mixed executions and malformed entries leave the union
-        //◆               unestablished.
+        //◆ Scope:        Conflicting duplicate IDs and malformed entries leave the union unestablished.
         [Fact]
         public void Merge_ReturnsDefault_ForConflictingDuplicateWindowIdsOrMixedExecutions()
         {

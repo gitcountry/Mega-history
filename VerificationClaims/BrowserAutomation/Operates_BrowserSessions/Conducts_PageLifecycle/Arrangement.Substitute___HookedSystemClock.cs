@@ -1,4 +1,4 @@
-//◆ Scope: Offset system readings and run one action at the provider’s next timer arming.
+//◆ Scope: Provides an offset clock with an arming hook and a separate clock that can hold setup.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

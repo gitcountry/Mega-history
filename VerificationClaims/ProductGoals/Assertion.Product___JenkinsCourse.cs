@@ -427,7 +427,7 @@ namespace Mega.Tests.ProductGoals
         //◆ Scope:
         //◆   Covers:     Export the exact authored Unicode source group. Exercise a name requiring HTML and URL
         //◆               escaping and containing an astral code point.
-        //◆   Excludes:   Reading that name back in this Fact. The campaign's exact-name query owns that oracle.
+        //◆   Excludes:   Lookup by that exact name. The Fact checks its round trip in the review export.
         private static ScriptOccurrence BuildT09(List<string> steps, string runnerId, string page)
         {
             ScriptOccurrence occ = NewScript(steps, "T09", "Jenkins.Script.T09 escaped <&\"'> %2F#? café 雪 \U0001F642", runnerId);
