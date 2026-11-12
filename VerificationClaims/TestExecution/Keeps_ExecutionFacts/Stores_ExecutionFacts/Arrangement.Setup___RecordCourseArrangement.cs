@@ -170,7 +170,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return new ExecutionBinding(Root, "exec-" + Token(), "activation-" + Token());
         }
 
-        internal ActivationSnapshot Activation(string meaningDigest)
+        internal ActivationSnapshot Activation(string meaningDigest, TimeSpan failureTail = default)
         {
             var obligations = ImmutableArray.Create(
                 new EvidenceObligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null),
@@ -178,7 +178,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     TriggerClass.BlockingFailure));
             var terms = new PolicyTerms(EvidenceSettingsSchema.Current, obligations,
                 new CaptureTerms(TimeSpan.FromMilliseconds(250), 1280, 720, 70, 400000L, TimeSpan.FromSeconds(10),
-                    TimeSpan.FromSeconds(90), 400, 50, 9000, 4000000000L, 0L, TimeSpan.FromSeconds(5), 64),
+                    TimeSpan.FromSeconds(90), 400, 50, 9000, 4000000000L, 0L, TimeSpan.FromSeconds(5), 64,
+                    failureTail),
                 new VideoSpecification(1280, 720, 4, 1200000, 300000000L),
                 new AdmissionTerms(55, 85, "mega-video", TimeSpan.FromSeconds(30)));
             return new ActivationSnapshot(Binding, "invocation-1",

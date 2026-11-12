@@ -624,6 +624,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 "--user-data-dir=" + profile,
                 "--remote-debugging-port=0",
                 "--headless=new",
+                "--disable-gpu",
                 "--no-first-run",
                 "--no-default-browser-check",
                 "--disable-background-networking",

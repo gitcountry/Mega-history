@@ -62,14 +62,14 @@ namespace Mega.Tests.CooperationGuarantees
                     Assert.Equal(CaptureStanding.Started, capture.Control.StartCapture(activation, c.Cut(),
                         c.Cut(), CancellationToken.None).Standing);
                     Assert.Equal(CaptureStanding.Protected, capture.Control.RecordCommandBoundary(failure,
-                        BoundaryPhase.Start, null, false, TimeSpan.FromSeconds(3), c.Observed(330000000L),
+                        BoundaryPhase.Start, null, false, c.Observed(330000000L),
                         c.Cut(), CancellationToken.None).Standing);
                     kept = stream.Offer(new FrameOffer(FrameOfferKind.Frame, c.Binding.ExecutionId, session,
                         jpeg, 16, 16, c.Observed(335000000L), 1L));
                     refused = stream.Offer(new FrameOffer(FrameOfferKind.Frame, c.Binding.ExecutionId, session,
                         jpeg, 16, 16, c.Observed(336000000L), 2L));
                     Assert.Equal(CaptureStanding.Recorded, capture.Control.RecordCommandBoundary(failure,
-                        BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, false, TimeSpan.FromSeconds(3),
+                        BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, false,
                         c.Observed(340000000L), c.Cut(), CancellationToken.None).Standing);
                     Assert.Equal(CaptureStanding.StopRequested,
                         capture.Control.StopCaptureSources(cutoff).Standing);

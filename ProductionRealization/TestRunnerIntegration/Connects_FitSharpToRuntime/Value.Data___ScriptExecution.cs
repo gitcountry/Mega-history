@@ -68,7 +68,19 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
     public sealed class ScriptActivateRequest
     {
         public ScriptActivateRequest(string invocationId, ExternalReferences externalReferences, string durationOverride, string softMaximumOverride, TimeSpan budget, TimeSpan releaseBudget)
-        { InvocationId = invocationId; ExternalReferences = externalReferences; DurationOverride = durationOverride; SoftMaximumOverride = softMaximumOverride; Budget = budget; ReleaseBudget = releaseBudget; }
+            : this(invocationId, externalReferences, durationOverride, softMaximumOverride, budget, releaseBudget, null) { }
+
+        public ScriptActivateRequest(string invocationId, ExternalReferences externalReferences, string durationOverride,
+            string softMaximumOverride, TimeSpan budget, TimeSpan releaseBudget, TimeSpan? loginStepTimeout)
+        {
+            InvocationId = invocationId;
+            ExternalReferences = externalReferences;
+            DurationOverride = durationOverride;
+            SoftMaximumOverride = softMaximumOverride;
+            Budget = budget;
+            ReleaseBudget = releaseBudget;
+            LoginStepTimeout = loginStepTimeout;
+        }
         public string InvocationId { get; }
         public ExternalReferences ExternalReferences { get; }
         public string DurationOverride { get; }
@@ -77,6 +89,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
         //◆ Invariant:    Startup-failure delivery stamps a separate End and AwaitRelease cut using the same configured
         //◆               release duration as EndExecution.
         public TimeSpan ReleaseBudget { get; }
+        public TimeSpan? LoginStepTimeout { get; }
     }
 
     public enum ScriptActivateStatus { Activated, PredecessorUnsettled, Refused, Failed, Disconnected, Expired, Cancelled }

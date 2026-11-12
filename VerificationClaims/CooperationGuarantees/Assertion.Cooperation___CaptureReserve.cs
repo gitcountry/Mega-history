@@ -87,22 +87,22 @@ namespace Mega.Tests.CooperationGuarantees
                     Assert.Equal(CaptureStanding.Started,
                         capture.Control.StartCapture(activation, c.Cut(), c.Cut(), CancellationToken.None).Standing);
                     Assert.Equal(CaptureStanding.Protected, capture.Control.RecordCommandBoundary(optionalCommand,
-                        BoundaryPhase.Start, null, verification, TimeSpan.FromSeconds(3), c.Observed(200000000L),
+                        BoundaryPhase.Start, null, verification, c.Observed(200000000L),
                         c.Cut(), CancellationToken.None).Standing);
                     Assert.Equal(SinkAnswer.Accepted, stream.Offer(new FrameOffer(FrameOfferKind.Frame,
                         c.Binding.ExecutionId, session, jpeg, 16, 16, c.Observed(205000000L), 1L)));
                     optionalEnd = capture.Control.RecordCommandBoundary(optionalCommand,
                         optionalFailure ? BoundaryPhase.EndFailed : BoundaryPhase.EndSucceeded,
                         optionalFailure ? (TriggerClass?)TriggerClass.ContinuedFailure : null,
-                        verification, TimeSpan.FromSeconds(3), c.Observed(210000000L), c.Cut(),
+                        verification, c.Observed(210000000L), c.Cut(),
                         CancellationToken.None);
                     Assert.Equal(CaptureStanding.Protected, capture.Control.RecordCommandBoundary(failureCommand,
-                        BoundaryPhase.Start, null, false, TimeSpan.FromSeconds(3), c.Observed(330000000L),
+                        BoundaryPhase.Start, null, false, c.Observed(330000000L),
                         c.Cut(), CancellationToken.None).Standing);
                     requiredOffer = stream.Offer(new FrameOffer(FrameOfferKind.Frame, c.Binding.ExecutionId,
                         session, jpeg, 16, 16, c.Observed(335000000L), 2L));
                     Assert.Equal(CaptureStanding.Recorded, capture.Control.RecordCommandBoundary(failureCommand,
-                        BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, false, TimeSpan.FromSeconds(3),
+                        BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, false,
                         c.Observed(340000000L), c.Cut(), CancellationToken.None).Standing);
                     Assert.Equal(CaptureStanding.StopRequested, capture.Control.StopCaptureSources(cutoff).Standing);
                     CaptureAnswer close = capture.Control.RetireCapture(terminal, cutoff, c.Cut(),

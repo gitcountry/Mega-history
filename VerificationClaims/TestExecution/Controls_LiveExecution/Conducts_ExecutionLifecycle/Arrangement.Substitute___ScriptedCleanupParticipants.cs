@@ -29,11 +29,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         { _self = self; _time = time; }
 
         internal List<ObservationTime> CaptureStopRequests { get; } = new List<ObservationTime>();
+        internal List<bool> FailureTailOffers { get; } = new List<bool>();
         internal List<ObservationTime> CaptureRetireCutoffs { get; } = new List<ObservationTime>();
         internal List<MonotonicCut> InterveneCuts { get; } = new List<MonotonicCut>();
         internal int CaptureStartCalls { get; private set; }
         internal int CaptureRetireCalls { get; private set; }
         internal int BrowserRetireCalls { get; private set; }
+        internal int StopsBeforeBrowserRetire { get; private set; }
         internal int ProcessRetireCalls { get; private set; }
         internal int InterveneCalls { get; private set; }
         internal int MembersReadCalls { get; private set; }
@@ -41,6 +43,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal BrowserRetireStatus BrowserRetirement { get; set; } = BrowserRetireStatus.Retired;
         internal RetireOwnedStatus ProcessRetirement { get; set; } = RetireOwnedStatus.Retired;
         internal BrowserInterveneStatus Intervention { get; set; } = BrowserInterveneStatus.ClosedBeforeAdmission;
+        internal Action BeforeInterveneAnswer { get; set; }
         internal CaptureClosure Closure { get; set; }
         internal bool CaptureStartThrows { get; set; }
         //◆ Invariant:    Record the reached fault entry before throwing.
@@ -98,13 +101,14 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         }
 
         public CaptureAnswer RecordCommandBoundary(CommandReference command, BoundaryPhase phase,
-            TriggerClass? triggerClass, bool verification, TimeSpan lineTimeout, ObservationTime observed,
+            TriggerClass? triggerClass, bool verification, ObservationTime observed,
             MonotonicCut cut, CancellationToken cancellation)
         { throw new NotSupportedException("Capture window admission is a separate owed increment."); }
 
-        public CaptureAnswer StopCaptureSources(ObservationTime sourceCutoff)
+        public CaptureAnswer StopCaptureSources(ObservationTime sourceCutoff, bool permitFailureTail = false)
         {
             CaptureStopRequests.Add(sourceCutoff);
+            FailureTailOffers.Add(permitFailureTail);
             CaptureJournal.Add("stop");
             if (CaptureStopThrows)
                 throw new InvalidOperationException("Scripted capture stop-request failure.");
@@ -113,7 +117,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
         //◆ Invariant:    Only a Retired answer closes capture window admission. A stop request leaves it open.
         public CaptureAnswer RetireCapture(TerminalSnapshot terminal, ObservationTime sourceCutoff,
-            MonotonicCut cut, CancellationToken cancellation)
+            MonotonicCut cut, CancellationToken cancellation, ObservationTime frameDecisionObserved = null)
         {
             CaptureRetireCalls++;
             CaptureRetireCutoffs.Add(sourceCutoff);
@@ -171,6 +175,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         public BrowserRetireAnswer RetireBrowser(RetireBrowserRequest request, CancellationToken cancellation)
         {
             BrowserRetireCalls++;
+            StopsBeforeBrowserRetire = CaptureStopRequests.Count;
             if (BrowserRetireThrows)
                 throw new InvalidOperationException("Scripted browser retirement failure.");
             return new BrowserRetireAnswer(BrowserRetirement, ImmutableArray<ProcessRef>.Empty, 0, 0,
@@ -185,6 +190,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         {
             InterveneCalls++;
             InterveneCuts.Add(request.Cut);
+            Action before = BeforeInterveneAnswer;
+            BeforeInterveneAnswer = null;
+            before?.Invoke();
             return new BrowserInterveneAnswer(Intervention, null);
         }
 

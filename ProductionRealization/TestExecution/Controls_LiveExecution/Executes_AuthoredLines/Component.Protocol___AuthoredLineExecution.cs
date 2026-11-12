@@ -217,10 +217,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             CommandReference reference = _state.PendingAdmission.Reference;
             MonotonicCut lineCut = _state.PendingCut;
             ClockReading arrival = _state.PendingArrival;
-            TimeSpan budget = OperationalBudget(prepared);
 
             bool verification = Verification(line);
-            RecordBoundary(reference, BoundaryPhase.Start, null, verification, budget, arrival.Observed, lineCut,
+            RecordBoundary(reference, BoundaryPhase.Start, null, verification, arrival.Observed, lineCut,
                 cancellation);
 
             LineWork work = Work(binding, line, prepared, reference, lineCut, arrival, cancellation);
@@ -242,7 +241,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             //◆ Invariant:    Use the original storage cut for the end evidence boundary. The line can request owed
             //◆               failure footage after its provider cut lapses without extending either cut.
             RecordBoundary(reference, Phase(work, prepared.Classification),
-                executionExpired ? null : Trigger(work, prepared.Classification), verification, budget,
+                executionExpired ? null : Trigger(work, prepared.Classification), verification,
                 work.Observed ?? arrival.Observed, storageCut, cancellation);
 
             //◆ Invariant:    Retain the provider's positively named exact loss sequence even when the boundary details
@@ -773,12 +772,12 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //◆               keeps evidence degradation from blocking the admitted provider operation or discarding its
         //◆               original settlement or attribution.
         private void RecordBoundary(CommandReference command, BoundaryPhase phase, TriggerClass? trigger,
-            bool verification, TimeSpan lineTimeout, ObservationTime observed, MonotonicCut cut,
+            bool verification, ObservationTime observed, MonotonicCut cut,
             CancellationToken cancellation)
         {
             try
             {
-                _capture.RecordCommandBoundary(command, phase, trigger, verification, lineTimeout, observed, cut,
+                _capture.RecordCommandBoundary(command, phase, trigger, verification, observed, cut,
                     cancellation);
             }
             //◆ Invariant:    Only the capture call is guarded. Capture cancellation is contained. Exhausted-memory

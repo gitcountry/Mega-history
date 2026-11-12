@@ -17,7 +17,10 @@ $Utf8=[Text.UTF8Encoding]::new($false,$true)
 function Fail([string]$Reason) { throw [IO.InvalidDataException]::new($Reason) }
 function Is-Token($Value,[string]$Expected) { return $Value -is [string] -and [string]::Equals($Value,$Expected,[StringComparison]::Ordinal) }
 function In-Tokens($Value,[string[]]$Expected) { foreach($token in $Expected){if(Is-Token $Value $token){return $true}};return $false }
-function Same-Text($First,$Second) { return [string]::Equals((Text $First -Nullable),(Text $Second -Nullable),[StringComparison]::Ordinal) }
+function Same-Text($First,$Second) {
+ if($null -eq $First -or $null -eq $Second){return $null -eq $First -and $null -eq $Second}
+ return [string]::Equals((Text $First),(Text $Second),[StringComparison]::Ordinal)
+}
 function Sha([string]$Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() }
 function Check-Hash($Value) { if($Value -isnot [string] -or $Value -cnotmatch '^[0-9a-f]{64}\z'){Fail 'invalid-sha256'} }
 function Check-Id($Value) { if($Value -isnot [string] -or $Value -cnotmatch '^[A-Za-z0-9][A-Za-z0-9_-]{0,79}\z'){Fail 'invalid-bounded-identity'} }
@@ -304,14 +307,47 @@ function Check-Envelope($Value,$Occurrence,$Completion) {
  [void](Number $Value['entryExit'] 0 2)
  if(-not $Completion['exitKnown'] -or $Completion['exitCode'] -ne $Value['entryExit']){Fail 'read-exit-mismatch'}
  if($null -eq $Value['request'] -or $null -eq $Value['answer']){return $false}
- if($Value['view'] -cne 'locate'){Check-Binding $Value['request']['binding'] $Occurrence}
+ if($Value['view'] -ceq 'evidence'){
+  Check-Object $Value['request']['artifact']
+  Check-Binding $Value['request']['artifact']['binding'] $Occurrence
+ }elseif($Value['view'] -cne 'locate'){Check-Binding $Value['request']['binding'] $Occurrence}
  elseif($null -ne $Value['request']['selector']['externalReferences']){Check-References $Value['request']['selector']['externalReferences'] $Occurrence}
  return (Completion-Ready $Completion) -and $Value['entryExit'] -eq 0
+}
+function Get-WholeIndexedArtifact($Read,$Reads,$Role) {
+ $envelope=$Read['envelope']
+ if(-not $Read['qualified'] -or $envelope['view'] -cne 'evidence'){Fail 'evidence-not-whole-qualified-export'}
+ $request=$envelope['request'];$answer=$envelope['answer'];$reference=$request['artifact']
+ Keys $request @('artifact','offset','maximumBytes')
+ Keys $reference @('binding','role','identity','representation','qualificationRule','content')
+ Keys $reference['binding'] @('root','executionId','activationId')
+ if([string]::IsNullOrEmpty((Text $reference['binding']['executionId'] -Nullable)) -or [string]::IsNullOrEmpty((Text $reference['binding']['activationId'] -Nullable))){Fail 'evidence-binding-unknown'}
+ Keys $reference['binding']['root'] @('identity')
+ if((Text $reference['binding']['root']['identity']).Length -eq 0){Fail 'evidence-reference-mismatch'}
+ if(-not (In-Tokens $reference['role'] @('AdmittedStill','VideoOutput')) -or -not (Is-Token $reference['role'] $Role)){Fail 'evidence-role-mismatch'}
+ foreach($field in @('identity','representation','qualificationRule')){if((Text $reference[$field]).Length -eq 0){Fail 'evidence-reference-mismatch'}}
+ Keys $reference['content'] @('length','sha256')
+ $content=$reference['content'];Check-Hash $content['sha256'];$length=[long](Decimal-Text $content['length'])
+ $maximum=[long](Decimal-Text $request['maximumBytes'])
+ Keys $answer @('status','fault','reason','content','offset','byteCount','wholeDigestMatched','output')
+ Keys $answer['output'] @('requestedPath','writeStatus')
+ if(-not (Is-Token $answer['status'] 'Read') -or -not (Is-Token $answer['fault'] 'None') -or -not (Is-Token $answer['output']['writeStatus'] 'Written') -or -not (Flag $answer['wholeDigestMatched']) -or -not (Is-Token $request['offset'] '0') -or -not (Is-Token $answer['offset'] '0') -or $length -le 0 -or $maximum -lt $length -or -not (Is-Token $answer['byteCount'] $content['length'])){Fail 'evidence-not-whole-qualified-export'}
+ if(-not (Same-JsonValue $answer['content'] $content)){Fail 'evidence-reference-mismatch'}
+ foreach($candidate in $Reads){
+  $rows=$candidate['envelope']
+  if(-not $candidate['qualified'] -or $rows['view'] -cne 'rows' -or -not (In-Tokens $rows['answer']['status'] @('Found','Partial')) -or -not (Same-JsonValue $rows['request']['binding'] $reference['binding']) -or $null -eq $rows['answer']['index']){continue}
+  foreach($entry in (Array-Value $rows['answer']['index'])){
+   if($null -eq $entry -or -not (Is-Token $entry['role'] $Role) -or -not (Same-Text $entry['identity'] $reference['identity'])){continue}
+   $artifact=$entry['artifact']
+   if($null -ne $artifact -and (Same-Text $artifact['artifactId'] $reference['identity']) -and (Same-Text $artifact['representation'] $reference['representation']) -and (Same-Text $artifact['qualificationRule'] $reference['qualificationRule']) -and (Same-JsonValue $artifact['content'] $content)){return $reference}
+  }
+ }
+ Fail 'evidence-reference-not-in-public-index'
 }
 function Check-Occurrence($Value) {
  Keys $Value @('occurrenceId','testName','caseProfile','runnerId','iteration','attemptId','invocationId','externalRun','externalAttempt','executionId','activationId','assertion','fitSharp','process','reads','evidence') @('externalTest')
  foreach($field in @('occurrenceId','runnerId','attemptId','invocationId')){Check-Id $Value[$field]}
- [void](Text $Value['testName']);[void](Text $Value['externalRun']);[void](Text $Value['externalAttempt']);if($Value.ContainsKey('externalTest')){[void](Text $Value['externalTest'])};[void](Decimal-Text $Value['iteration'])
+ [void](Text $Value['testName']);[void](Text $Value['externalRun'] -Nullable);[void](Text $Value['externalAttempt'] -Nullable);if($Value.ContainsKey('externalTest')){[void](Text $Value['externalTest'])};[void](Decimal-Text $Value['iteration'])
  foreach($field in @('executionId','activationId')){if($null -ne $Value[$field] -and ($Value[$field] -isnot [string] -or $Value[$field].Length -eq 0)){Fail 'invalid-execution-identity'}}
  Keys $Value['caseProfile'] @('variantId','oracleSha256','parametersSha256')
  Check-Id $Value['caseProfile']['variantId'];Check-Hash $Value['caseProfile']['oracleSha256'];Check-Hash $Value['caseProfile']['parametersSha256']
@@ -641,15 +677,11 @@ function Report([switch]$InspectOnly) {
     if($asset['path'] -ne $null -or $asset['reason'] -isnot [string] -or $asset['reason'].Length -eq 0){Fail 'missing-unavailable-reason'}
     $evidence.Add([ordered]@{role=$asset['role'];status=$asset['status'];path=$null;url=$null;reason=$asset['reason'];reference=$null});continue
    }
-   $readIndex=Number $asset['readIndex'] 0 ($reads.Count-1);$read=$reads[[int]$readIndex];$env=$read['envelope']
-   if(-not $read['qualified'] -or $env['view'] -cne 'evidence' -or -not (Is-Token $env['answer']['status'] 'Bytes') -or -not (Is-Token $env['output']['write'] 'Written') -or $env['output']['referenceMatched'] -ne $true -or $env['output']['wholeItemDigestMatched'] -ne $true -or $env['request']['offset'] -cne '0'){Fail 'evidence-not-whole-qualified-export'}
-   $ref=$env['request']['item'];Check-Hash $ref['sha256'];[void](Decimal-Text $ref['length'])
-   if($ref['executionId'] -cne $occurrence['executionId'] -or $env['answer']['sha256'] -cne $ref['sha256'] -or $env['answer']['bytes']['length'] -cne $ref['length']){Fail 'evidence-reference-mismatch'}
-   $wasIndexed=$false
-   foreach($candidate in $reads){if($candidate['qualified'] -and $candidate['envelope']['view'] -ceq 'rows' -and $null -ne $candidate['envelope']['answer']['index']){foreach($item in $candidate['envelope']['answer']['index']){if($null -ne $item -and (Json-Text $item['item']) -ceq (Json-Text $ref)){$wasIndexed=$true}}}}
-   if(-not $wasIndexed){Fail 'evidence-reference-not-in-public-index'}
+   $readIndex=Number $asset['readIndex'] 0 ($reads.Count-1);$read=$reads[[int]$readIndex]
+   $reference=Get-WholeIndexedArtifact $read $reads.ToArray() $asset['role']
+   $ref=[ordered]@{sha256=$reference['content']['sha256'];length=$reference['content']['length'];executionId=$reference['binding']['executionId']}
    $source=Relative-Path $inputRoot $asset['path']
-   if($env['output']['requestedPath'] -cne $source -or $env['answer']['bytes']['file'] -cne $source -or (Get-Item -LiteralPath $source).Length -ne [long]$ref['length']){Fail 'evidence-output-path-or-length-mismatch'}
+   if(-not (Same-Text $read['envelope']['answer']['output']['requestedPath'] $source) -or (Get-Item -LiteralPath $source).Length -ne [long]$ref['length']){Fail 'evidence-output-path-or-length-mismatch'}
    $extension=[IO.Path]::GetExtension($source).ToLowerInvariant();if($extension -cnotin @('.jpg','.jpeg','.png','.mp4','.json','.jsonl','.bin')){Fail 'unsupported-evidence-file-extension'}
    $mediaRelative=$relative+'/media/item-'+$mediaIndex.ToString('000')+$extension;$url=$null
    if((Sha $source) -cne $ref['sha256']){Fail 'qualified-payload-hash-mismatch'}
@@ -793,6 +825,7 @@ function Check-Model($Model) {
    Keys $asset @('role','status','path','url','reason','reference')
    if(-not (In-Tokens $asset['status'] @('Available','Unavailable','Pending'))){Fail 'invalid-archived-evidence-standing'}
    if($asset['status'] -ceq 'Available'){
+    if($null -eq $item['executionId'] -or $null -eq $item['activationId']){Fail 'evidence-binding-unknown'}
     if($asset['path'] -cnotmatch ('^occurrences/'+[Regex]::Escape($item['occurrenceId'])+'/media/item-[0-9]+\.(jpg|jpeg|png|mp4|json|jsonl|bin)$') -or $asset['url'] -cne (Artifact-Url $Model['context']['buildUrl'] ('run/'+$Model['context']['runId']+'/'+$asset['path']))){Fail 'foreign-media-link'}
     Check-Hash $asset['reference']['sha256'];if($asset['reference']['executionId'] -cne $item['executionId']){Fail 'foreign-media-reference'}
    }elseif($asset['status'] -cnotin @('Unavailable','Pending') -or $null -ne $asset['path'] -or $null -ne $asset['url'] -or $asset['reason'] -isnot [string]){Fail 'invalid-archived-evidence-standing'}
