@@ -41,7 +41,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private bool _began;
         private bool _capExceeded;
         private bool _writeFailed;
-        private CutEnd _endedDuringRender;
+        //◆ Invariant:    Keep the one cut end this attempt observed, whether before its stage opened or during render.
+        //◆               Complete answers from it rather than collapsing an ended cut into an unavailable stage.
+        private CutEnd _endedThisAttempt;
         private long _written;
         private bool _completed;
         private bool _publishAttempted;
@@ -65,7 +67,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             _bufferBytes = bufferBytes;
             _maximumOutputBytes = maximumOutputBytes;
             _time = time;
-            _endedDuringRender = CutEnd.None;
+            _endedThisAttempt = CutEnd.None;
         }
 
         //◆ Invariant:    Open one stage per instance under a fresh unexposed name independent of the view text. Keep
@@ -74,8 +76,12 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         {
             if (_began || string.IsNullOrEmpty(view)) return OutputStageStatus.Refused;
             CutEnd before = End(cut, cancellation);
-            if (before != CutEnd.None) return Ended(before);
+            if (before != CutEnd.None) { _endedThisAttempt = before; return Ended(before); }
             string path = Path.Combine(_stageRoot, "review-" + Guid.NewGuid().ToString("N") + ".stage");
+            //◆ Invariant:    Readmit at the open itself: naming this attempt's fresh stage lies between the
+            //◆               entry check and the submission.
+            CutEnd beforeOpen = End(cut, cancellation);
+            if (beforeOpen != CutEnd.None) { _endedThisAttempt = beforeOpen; return Ended(beforeOpen); }
             FileStream stage;
             try { stage = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, _bufferBytes, FileOptions.None); }
             catch (IOException) { return OutputStageStatus.Unavailable; }
@@ -89,7 +95,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             _written = 0;
             _capExceeded = false;
             _writeFailed = false;
-            _endedDuringRender = CutEnd.None;
+            _endedThisAttempt = CutEnd.None;
             _completed = false;
             _publishAttempted = false;
             _publishFileAttempted = false;
@@ -170,19 +176,21 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆   Actor:      Review output owner.
         //◆   Do:         Verify the whole stage through the Begin handle. A cap or cut fault during render removes the
         //◆               stage. Admit the flush, the rewind and each readback step against the original cut; a lapse
-        //◆               at any of them removes the stage and refuses Verified. A repeat after Verified returns the
-        //◆               same length and digest without another read.
+        //◆               at any of them removes the stage and refuses Verified. Answer a cut that ended before the
+        //◆               stage opened with that end, and an actual stage-open denial as unavailable. A repeat after
+        //◆               Verified returns the same length and digest without another read.
         public OutputStageStatus Complete(out long length, out string digest)
         {
             length = 0;
             digest = null;
             if (_completed) { length = _completedLength; digest = _completedDigest; return OutputStageStatus.Verified; }
-            if (!_began) return OutputStageStatus.Unavailable;
+            if (!_began)
+                return _endedThisAttempt != CutEnd.None ? Ended(_endedThisAttempt) : OutputStageStatus.Unavailable;
             if (_writeFailed) { CleanupStage(); return OutputStageStatus.Unavailable; }
             if (_capExceeded) { CleanupStage(); return OutputStageStatus.Refused; }
-            if (_endedDuringRender != CutEnd.None)
+            if (_endedThisAttempt != CutEnd.None)
             {
-                CutEnd ended = _endedDuringRender;
+                CutEnd ended = _endedThisAttempt;
                 CleanupStage();
                 return Ended(ended);
             }
@@ -246,9 +254,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆ Duty:
         //◆   Actor:      Review output owner.
         //◆   Do:         Publish only after Verified, using the same stage handle from its start. Latch the attempt
-        //◆               before emitting any byte. Admit the rewind, the stdout open, each copy step and the final
-        //◆               flush against the original cut, which Complete's earlier verdict cannot authorize.
-        //◆               FailedOrPartial permits no second stdout document.
+        //◆               before emitting any byte. Admit the rewind, the stdout open, every stage read, every stdout
+        //◆               write and the final flush separately against the original cut, which Complete's earlier
+        //◆               verdict cannot authorize. FailedOrPartial permits no second stdout document.
         public OutputPublishStatus Publish()
         {
             if (!_completed || _stage == null || _publishAttempted) return OutputPublishStatus.FailedOrPartial;
@@ -268,6 +276,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                         int want = remaining < buffer.Length ? (int)remaining : buffer.Length;
                         int got = _stage.Read(buffer, 0, want);
                         if (got <= 0) return OutputPublishStatus.FailedOrPartial;
+                        if (End(_cut, _cancellation) != CutEnd.None) return OutputPublishStatus.FailedOrPartial;
                         standardOutput.Write(buffer, 0, got);
                         remaining = remaining - got;
                     }
@@ -352,9 +361,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆               Refusal or expiry prevents further stage bytes.
         private void Emit(string text)
         {
-            if (_stage == null || _writeFailed || _capExceeded || _endedDuringRender != CutEnd.None) return;
+            if (_stage == null || _writeFailed || _capExceeded || _endedThisAttempt != CutEnd.None) return;
             CutEnd end = End(_cut, _cancellation);
-            if (end != CutEnd.None) { _endedDuringRender = end; return; }
+            if (end != CutEnd.None) { _endedThisAttempt = end; return; }
             byte[] bytes = Utf8NoBom.GetBytes(text);
             if (_written + bytes.Length > _maximumOutputBytes) { _capExceeded = true; return; }
             try { _stage.Write(bytes, 0, bytes.Length); }
