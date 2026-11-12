@@ -114,10 +114,15 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 
         private const int CopyStepBytes = 64 * 1024;
 
+        //◆ Invariant:    Admit every probe, scratch open, borrowed read, scratch write and durable flush separately
+        //◆               against the caller's original cut, since an earlier submission may spend it. Scratch cleanup
+        //◆               still runs afterwards and no destination name is taken.
         private OutputWriteStatus Create(string path, long remaining, int bufferBytes, Func<byte[], int, int> fill,
             MonotonicCut cut, CancellationToken cancellation)
         {
             if (File.Exists(path)) return OutputWriteStatus.AlreadyExists;
+            CutEnd beforeDirectoryProbe = End(cut, cancellation);
+            if (beforeDirectoryProbe != CutEnd.None) return Ended(beforeDirectoryProbe);
             if (Directory.Exists(path)) return OutputWriteStatus.Unavailable;
 
             Scratch owned;
@@ -129,6 +134,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 //◇   Because:    It preserves the scratch identity after close.
                 string leaf = "." + Guid.NewGuid().ToString("N").Substring(0, 16) + ".mega-partial";
                 owned = new Scratch(Path.Combine(directory, leaf));
+                CutEnd beforeOpen = End(cut, cancellation);
+                if (beforeOpen != CutEnd.None) return Ended(beforeOpen);
                 owned.Stream = new FileStream(owned.Path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
             }
             catch (PathTooLongException) { return OutputWriteStatus.Invalid; }
@@ -143,11 +150,11 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             {
                 while (remaining > 0)
                 {
-                    CutEnd duringWrite = End(cut, cancellation);
-                    if (duringWrite != CutEnd.None)
+                    CutEnd beforeFill = End(cut, cancellation);
+                    if (beforeFill != CutEnd.None)
                     {
                         RemoveScratch(owned);
-                        return Ended(duringWrite);
+                        return Ended(beforeFill);
                     }
                     int want = (int)Math.Min(remaining, step.Length);
                     int got = fill(step, want);
@@ -156,8 +163,20 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                         RemoveScratch(owned);
                         return OutputWriteStatus.Unavailable;
                     }
+                    CutEnd beforeWrite = End(cut, cancellation);
+                    if (beforeWrite != CutEnd.None)
+                    {
+                        RemoveScratch(owned);
+                        return Ended(beforeWrite);
+                    }
                     owned.Stream.Write(step, 0, got);
                     remaining -= got;
+                }
+                CutEnd beforeFlush = End(cut, cancellation);
+                if (beforeFlush != CutEnd.None)
+                {
+                    RemoveScratch(owned);
+                    return Ended(beforeFlush);
                 }
                 owned.Stream.Flush(true);
             }
