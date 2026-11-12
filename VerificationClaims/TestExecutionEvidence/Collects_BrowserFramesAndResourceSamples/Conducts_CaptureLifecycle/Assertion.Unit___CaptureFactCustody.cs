@@ -1,4 +1,4 @@
-//◆ Scope: Checks capture custody, bounded pending promises and original uncertain values.
+//◆ Scope: Checks capture custody, bounded pending promises, original uncertain values and retirement answers.
 //◆ Best-known arts: bounded backpressure; deterministic fault injection.
 //◇ Minimal sufficiency: Required windows/stills take priority without a batch or producer platform.
 using System;
@@ -1867,6 +1867,248 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     CancellationToken.None).Standing);
                 clock.Advance(TimeSpan.FromSeconds(1));
                 body(control, arrangement.Terminal(TerminalOutcome.Failed));
+            });
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Keep one owed uncertain window and script the witness per read.
+        //◇   Because:    The bypass is only visible as the absence of the retry's own second append, and flipping the
+        //◇               witness back to withheld in the same case contrasts a known mark with a retryable unknown.
+        [Fact]
+        public void RetireCapture_ReportsUnestablishedEvidenceAndWritesNothingFurther_WhenTheCourseCannotEndAnAppend()
+        {
+            var owed = new CaptureLifecycleArrangement("evidence-end-owed-window");
+            owed.Run(() =>
+            {
+                ICaptureControl control = owed.Capture();
+                owed.Rules.AnswerOnStart(owed.Protection(1000L, 100000L));
+                owed.Rules.AnswerOnEnd(owed.Window(1000L, 5000L, false));
+                owed.Pool.AnswerSelect(Borrowed(owed, 1L));
+                owed.Record.ScriptWindow(FactWriteStatus.Uncertain);
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(owed.Activation(64,
+                    CaptureLifecycleArrangement.Video(TriggerClass.BlockingFailure,
+                        EvidenceRequirement.Required)), owed.Cut(), owed.Cut(),
+                    CancellationToken.None).Standing);
+                CommandReference command = owed.Command("adm-1", 1L);
+                Boundary(control, owed, command, BoundaryPhase.Start, null, false, 1500L);
+                Assert.Equal(CaptureStanding.Owed, Boundary(control, owed, command, BoundaryPhase.EndFailed,
+                    TriggerClass.BlockingFailure, false, 5000L).Standing);
+                WindowFact original = Assert.Single(owed.Record.Windows);
+                TerminalSnapshot terminal = owed.Terminal(TerminalOutcome.Failed);
+
+                //◆ BoundInference:
+                //◆   From:       The exact Evidence-end witness at both reads of one retirement.
+                //◆   Warrants:   Capture joined its sources, reported the agreed exceptional answer, and submitted,
+                //◆               released and reclaimed nothing. The uncertain window stays owed and protected.
+                owed.Record.ScriptEvidenceEnd(true);
+                CaptureAnswer blocked = control.RetireCapture(terminal, owed.Sample(8000L), owed.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(CaptureStanding.Degraded, blocked.Standing);
+                Assert.Equal(RecordFault.Unestablished, blocked.Fault);
+                Assert.Null(blocked.Closure);
+                Assert.Contains("can no longer establish the end of an Evidence append", blocked.Reason);
+                Assert.Same(original, Assert.Single(owed.Record.Windows));
+                Assert.Empty(owed.Record.Gaps);
+                Assert.Empty(owed.Record.Closures);
+                Assert.Empty(owed.Record.Samples);
+                Assert.Empty(owed.Pool.Promised);
+                Assert.Equal(0, owed.Journal.Count("pool.release-optional"));
+                Assert.Equal(0, owed.Journal.Count("pool.losses"));
+                Assert.False(owed.Pool.ReadLossesTooEarly);
+                Assert.Equal(new[] { ProtectionStanding.Unresolved }, owed.Pool.Endings.ToArray());
+                Assert.Equal(2, owed.Journal.Count("record.evidenceEnd"));
+                Assert.Equal(1, owed.Pool.FinishCalls);
+                Assert.Equal(1, owed.Series.RetireCalls);
+                Assert.Equal(2, owed.Stream.Cutoffs.Count);
+
+                //◆ BoundInference:
+                //◆   From:       A fresh sample and a fresh command boundary after that answer.
+                //◆   Warrants:   Fresh admission is closed, so neither can be admitted.
+                Assert.Equal(SampleAdmissionStanding.Refused, owed.Series.Admission.Admit(
+                    owed.UnknownSample("tick-1", 8500L), owed.Cut(), CancellationToken.None).Standing);
+                CaptureAnswer refused = Boundary(control, owed, owed.Command("adm-2", 2L),
+                    BoundaryPhase.Start, null, false, 8600L);
+                Assert.Equal(CaptureStanding.Refused, refused.Standing);
+                Assert.Contains("not running", refused.Reason);
+
+                CaptureAnswer again = control.RetireCapture(terminal, owed.Sample(8700L), owed.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(CaptureStanding.Degraded, again.Standing);
+                Assert.Equal(RecordFault.Unestablished, again.Fault);
+                Assert.Null(again.Closure);
+                Assert.Same(original, Assert.Single(owed.Record.Windows));
+                Assert.Empty(owed.Record.Closures);
+
+                //◆ BoundInference:
+                //◆   From:       A withheld witness on the next retirement of the same capture.
+                //◆   Warrants:   Nothing was completed or closed, so the ordinary retryable pass resubmits the exact
+                //◆               original window and keeps its unsettled membership Owed.
+                owed.Record.ScriptEvidenceEnd(false);
+                CaptureAnswer retryable = control.RetireCapture(terminal, owed.Sample(8800L), owed.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(CaptureStanding.Owed, retryable.Standing);
+                Assert.Equal(RecordFault.PrerequisiteMissing, retryable.Fault);
+                Assert.Contains("has not settled", retryable.Reason);
+                Assert.Equal(2, owed.Record.Windows.Count);
+                Assert.Same(original, owed.Record.Windows[1]);
+                Assert.Empty(owed.Record.Closures);
+
+                owed.Record.ScriptEvidenceEnd(true);
+                Assert.Equal(CaptureStanding.Degraded, control.RetireCapture(terminal, owed.Sample(8900L),
+                    owed.Cut(), CancellationToken.None).Standing);
+                Assert.Equal(2, owed.Record.Windows.Count);
+            });
+
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Leave one protected failure tail held and pass no frame decision.
+            //◇   Because:    The early active-tail rule needs a future tail observation, so a null one reaches the
+            //◇               branch with a tail that no owner is acting on.
+            var tail = new CaptureLifecycleArrangement("evidence-end-inert-tail");
+            tail.Run(() =>
+            {
+                ICaptureControl control = tail.Capture();
+                CommandReference command = tail.Command("adm-1", 1L);
+                tail.Rules.AnswerOnStart(tail.Protection(1000L, 90000000L));
+                tail.Rules.AnswerOnEnd(tail.Window(1000L, 5000L, false), tail.Window(1000L, 15005000L, false));
+                tail.Pool.AnswerSelect(Borrowed(tail, 1L));
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(tail.Activation(8,
+                    TimeSpan.FromMilliseconds(1500), CaptureLifecycleArrangement.Video(
+                        TriggerClass.BlockingFailure, EvidenceRequirement.Required)), tail.Cut(), tail.Cut(),
+                    CancellationToken.None).Standing);
+                Assert.Equal(CaptureStanding.Protected, Boundary(control, tail, command, BoundaryPhase.Start,
+                    null, false, 1500L).Standing);
+                CaptureAnswer ending = Boundary(control, tail, command, BoundaryPhase.EndFailed,
+                    TriggerClass.BlockingFailure, false, 5000L);
+                Assert.Equal(CaptureStanding.Owed, ending.Standing);
+                Assert.Contains("failure tail is still open", ending.Reason);
+                Assert.Equal(1, tail.Journal.Count("pool.hold-tail"));
+                Assert.Empty(tail.Record.Windows);
+                TerminalSnapshot terminal = tail.Terminal(TerminalOutcome.Failed);
+
+                //◆ BoundInference:
+                //◆   From:       The exact witness with one inert held tail.
+                //◆   Warrants:   The tail is neither materialized nor ended, and Capture reports the exceptional
+                //◆               answer instead of staying owed for the rest of this process.
+                tail.Record.ScriptEvidenceEnd(true);
+                CaptureAnswer blocked = control.RetireCapture(terminal, tail.Sample(8000L), tail.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(CaptureStanding.Degraded, blocked.Standing);
+                Assert.Equal(RecordFault.Unestablished, blocked.Fault);
+                Assert.Null(blocked.Closure);
+                Assert.Empty(tail.Record.Windows);
+                Assert.Empty(tail.Record.Closures);
+                Assert.Empty(tail.Pool.Promised);
+                Assert.Empty(tail.Pool.Endings);
+                Assert.Equal(0, tail.Journal.Count("pool.release-optional"));
+                Assert.Equal(0, tail.Journal.Count("pool.losses"));
+
+                //◆ BoundInference:
+                //◆   From:       The same retirement once the witness is withheld again.
+                //◆   Warrants:   The left tail was still held and settleable, so the ordinary pass materializes it
+                //◆               and this capture reaches its own established closure.
+                tail.Record.ScriptEvidenceEnd(false);
+                CaptureAnswer retired = control.RetireCapture(terminal, tail.Sample(8100L), tail.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(CaptureStanding.Retired, retired.Standing);
+                WindowFact materialized = Assert.Single(tail.Record.Windows);
+                Assert.Same(command, materialized.Command);
+                Assert.Equal(materialized.WindowId, Assert.Single(retired.Closure.WindowIds));
+                Assert.Same(retired.Closure, Assert.Single(tail.Record.Closures));
+            });
+        }
+
+        //◆ BoundInference:
+        //◆   From:       An acting owner claim or an ended retirement cut under the exact witness.
+        //◆   Warrants:   Capture closes no admission and reports no exceptional release at that call.
+        [Fact]
+        public void RetireCapture_ClosesNoAdmission_WhenAClaimActsOrItsOwnCutEndedUnderTheEvidenceWitness()
+        {
+            var acting = new CaptureLifecycleArrangement("evidence-end-acting-claim");
+            acting.Run(() =>
+            {
+                ICaptureControl control = acting.Capture();
+                acting.Stream.AnswerAdmitted(42L);
+                acting.Rules.AnswerOnExecutionBoundary(acting.Window(1000L, 9000L, false));
+                acting.Pool.AnswerSelect(Borrowed(acting, 1L));
+                acting.Record.ScriptWindow(FactWriteStatus.Uncertain);
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(acting.Activation(64,
+                    CaptureLifecycleArrangement.Video(TriggerClass.ExecutionTimeout,
+                        EvidenceRequirement.Required)), acting.Cut(), acting.Cut(),
+                    CancellationToken.None).Standing);
+                Assert.Equal(CaptureStanding.Owed, control.RecordExecutionBoundary(
+                    Deadline(acting, "life-deadline-1", 9000L), acting.Cut(),
+                    CancellationToken.None).Standing);
+                WindowFact boundary = Assert.Single(acting.Record.Windows);
+                Assert.Null(boundary.Command);
+
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Hold the owed execution boundary's retry inside a sample admission.
+                //◇   Because:    Command boundaries are serialized with retirement, so the sample path is the actual
+                //◇               producer that can hold a boundary submission claim while a retirement runs.
+                acting.Record.ScriptEvidenceEnd(true);
+                var entered = acting.Gate();
+                var release = acting.Gate();
+                acting.Record.HoldNextWindow(entered, release);
+                SampleAdmissionAnswer retry = null;
+                Thread claim = acting.Start(() => retry = acting.Series.Admission.Admit(
+                    acting.UnknownSample("tick-1", 6000L), acting.Cut(), CancellationToken.None));
+                Assert.True(entered.Wait(GateBound));
+                TerminalSnapshot terminal = acting.Terminal(TerminalOutcome.Failed);
+
+                CaptureAnswer held = control.RetireCapture(terminal, acting.Sample(8000L), acting.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(CaptureStanding.Owed, held.Standing);
+                Assert.Equal(RecordFault.Busy, held.Fault);
+                Assert.Contains("boundary submission or command ending claim", held.Reason);
+                Assert.Null(held.Closure);
+                Assert.Empty(acting.Record.Closures);
+                Assert.Equal(SampleAdmissionStanding.Written, acting.Series.Admission.Admit(
+                    acting.UnknownSample("tick-2", 8100L), acting.Cut(), CancellationToken.None).Standing);
+
+                release.Set();
+                Assert.True(acting.Joined(claim));
+                Assert.Equal(SampleAdmissionStanding.Written, retry.Standing);
+                Assert.Same(boundary, acting.Record.Windows[1]);
+
+                //◆ BoundInference:
+                //◆   From:       The next retirement once no claim acts.
+                //◆   Warrants:   The same witness now yields the exceptional answer, so the refusal was the acting
+                //◆               claim alone.
+                CaptureAnswer blocked = control.RetireCapture(terminal, acting.Sample(8200L), acting.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(CaptureStanding.Degraded, blocked.Standing);
+                Assert.Equal(RecordFault.Unestablished, blocked.Fault);
+                Assert.Null(blocked.Closure);
+                Assert.Empty(acting.Record.Closures);
+            });
+
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Lapse the shared clock at the counted reading after the retirement call's own entry.
+            //◇   Because:    The recheck after the join is the only remaining cut reading, so this places the lapse
+            //◇               there without a sleep or a second clock.
+            var expiring = new CaptureLifecycleArrangement("evidence-end-expired-cut", new CountingClock(6));
+            expiring.Run(() =>
+            {
+                ICaptureControl control = expiring.Capture();
+                expiring.Record.ScriptEvidenceEnd(true);
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(expiring.Activation(2,
+                    CaptureLifecycleArrangement.Series_(EvidenceRequirement.Required)), expiring.Cut(),
+                    expiring.Cut(), CancellationToken.None).Standing);
+
+                CaptureAnswer expired = control.RetireCapture(expiring.Terminal(TerminalOutcome.Failed),
+                    expiring.Sample(8000L), expiring.Cut(), CancellationToken.None);
+                Assert.Equal(CaptureStanding.Expired, expired.Standing);
+                Assert.Null(expired.Closure);
+                Assert.Single(expiring.Series.StopCutoffs);
+                Assert.Equal(1, expiring.Series.RetireCalls);
+                Assert.Empty(expiring.Record.Closures);
+
+                //◆ BoundInference:
+                //◆   From:       A sample admitted after that expired answer.
+                //◆   Warrants:   The expired recheck closed no fresh admission.
+                Assert.Equal(SampleAdmissionStanding.Written, expiring.Series.Admission.Admit(
+                    expiring.UnknownSample("tick-1", 8100L), expiring.Cut(),
+                    CancellationToken.None).Standing);
             });
         }
 

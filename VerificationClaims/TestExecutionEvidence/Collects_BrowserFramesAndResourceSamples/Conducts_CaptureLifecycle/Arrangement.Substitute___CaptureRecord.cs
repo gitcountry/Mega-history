@@ -1,4 +1,4 @@
-//◆ Scope: Scripts append answers and storage faults, keeping the exact submitted value and cut.
+//◆ Scope: Scripts append answers, storage faults and the Evidence-end witness, keeping each submitted value and cut.
 //◆ Best-known arts: one-collaborator protocol substitute; recorded interaction; deterministic fault injection.
 //◇ Minimal sufficiency: scripted statuses, controlled append holds and known failures; no append course or file.
 using System.Collections.Generic;
@@ -20,6 +20,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private readonly List<FactWriteStatus?> _stillScript = new List<FactWriteStatus?>();
         private readonly List<FactWriteStatus?> _sampleScript = new List<FactWriteStatus?>();
         private readonly List<FactWriteStatus?> _closeScript = new List<FactWriteStatus?>();
+        private readonly List<bool> _evidenceEndScript = new List<bool>();
+        private int _evidenceEndReads;
         private readonly object _gate = new object();
         private ManualResetEventSlim _entered;
         private ManualResetEventSlim _release;
@@ -184,7 +186,29 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal string ConflictingGapId { get; set; }
         internal List<GapFact> GapAttempts { get; } = new List<GapFact>();
 
-        public bool IsEvidenceEndUnestablished() { return false; }
+        //◆ Invariant:    With nothing scripted the course withholds the witness. A scripted sequence answers one
+        //◆               observation per read and then repeats its last answer.
+        internal void ScriptEvidenceEnd(params bool[] answers)
+        {
+            lock (_gate)
+            {
+                _evidenceEndScript.Clear();
+                for (int i = 0; i < answers.Length; i++) _evidenceEndScript.Add(answers[i]);
+            }
+        }
+
+        public bool IsEvidenceEndUnestablished()
+        {
+            bool answer;
+            lock (_gate)
+            {
+                int at = _evidenceEndReads++;
+                if (at >= _evidenceEndScript.Count) at = _evidenceEndScript.Count - 1;
+                answer = at >= 0 && _evidenceEndScript[at];
+            }
+            _journal.Note("record.evidenceEnd");
+            return answer;
+        }
 
         public FactWriteAnswer RecordGap(GapFact gap, MonotonicCut cut, CancellationToken cancellation)
         {
