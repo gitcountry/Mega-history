@@ -65,7 +65,7 @@ if($env:BUILD_NUMBER -notmatch '^[1-9][0-9]{0,8}$' -or -not $env:JOB_NAME){throw
 $buildUri=[Uri]$env:BUILD_URL
 if($buildUri.Scheme -cne 'http' -or $buildUri.Host -cne '127.0.0.1' -or $buildUri.Port -ne 4179 -or $buildUri.Query -or $buildUri.Fragment -or $buildUri.UserInfo -or -not $buildUri.AbsolutePath.EndsWith('/'+$env:BUILD_NUMBER+'/')){throw 'actual immutable loopback Jenkins URL required'}
 $temp=Join-Path $owned ('c'+[Guid]::NewGuid().ToString('N').Substring(0,8))
-if($temp.Length+1+16+2+2 -gt 46){throw 'course TEMP cannot fit the approved producing path profile'}
+if($temp.Length+1+16+2+2 -gt 44){throw 'course TEMP cannot fit the approved producing path profile'}
 if(Test-Path -LiteralPath $temp){throw 'course temp already exists; refusing identity reuse'}
 [IO.Directory]::CreateDirectory($temp)|Out-Null; Plain $temp
 # This campaign owns this subtree, including runner/publication roots; retain for evidence review, then Root removes it after verified process drain.

@@ -29,7 +29,7 @@ $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
 $out=[IO.Path]::GetFullPath($OutputDirectory);$owned=[IO.Path]::GetFullPath($OwnedRoot).TrimEnd('\')
 if(Test-Path -LiteralPath $out){throw 'prepared output exists; refusing overwrite'}
 if(-not(Test-Path -LiteralPath $owned -PathType Container) -or ((Get-Item -LiteralPath $owned -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'plain existing owned root required'}
-if($owned.Length+1+9+1+16+2+2 -gt 46){throw 'owned root cannot fit the fixed short lane/publication profile'}
+if($owned.Length+1+9+1+16+2+2 -gt 44){throw 'owned root cannot fit the fixed short lane/publication profile'}
 if($Course -eq 'LocalHttp'){
  if(-not $StageRoot -or -not $StageManifestSha256 -or -not $JsonLibraryDirectory -or -not $UnsafeCompatibilityFile){throw 'the LocalHttp course requires StageRoot/StageManifestSha256/JsonLibraryDirectory/UnsafeCompatibilityFile'}
  if($GigaRoot -or $PSBoundParameters.ContainsKey('GigaRedCase') -or $PSBoundParameters.ContainsKey('GigaGreenCase') -or $PSBoundParameters.ContainsKey('GigaRepeats')){throw 'the LocalHttp course does not take Giga inputs'}
