@@ -2820,6 +2820,121 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         }
 
         [Fact]
+        public void End_DoesNotCloseAnOrdinaryRecordOnAPassThatFaultedBeforeRelease()
+        {
+            using (var arranged = new LifecycleUnderTest())
+            {
+                arranged.SeedActivation(ExecutionDuration, 4);
+                arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                    LifecycleValues.Summary(0, false, 0),
+                    LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 901, BasisKind.Lifecycle, "end"));
+                arranged.Host.KickFailure = new InvalidOperationException("the launch thread did not start");
+                ExecutionBinding binding = arranged.Activation.Binding;
+                CancellationToken token = CancellationToken.None;
+
+                EndAnswer ended = arranged.Subject.End(new EndRequest(binding, "end-1",
+                    arranged.CallerCut(CallerBound), false), token);
+
+                Assert.Equal(EndStatus.TerminalReported, ended.Status);
+                Assert.Equal(TerminalOutcome.Succeeded, ended.Terminal.Outcome);
+                Assert.Contains(ReleaseBlocker.LifecycleFault, ended.Blockers);
+                Assert.Contains(ReleaseBlocker.RecordCloseOwed, ended.Blockers);
+                Assert.Equal(LifecycleFaultStep.Kick, ended.LastFault.Step);
+                Assert.Equal(0, arranged.Record.CloseCalls);
+                Assert.Single(arranged.Record.Handoffs);
+
+                arranged.Host.KickFailure = null;
+                ReleaseAnswer retried = arranged.Subject.AwaitRelease(new AwaitReleaseRequest(binding,
+                    ended.Terminal.Identity, arranged.CallerCut(CallerBound)), token);
+                Assert.Equal(ReleaseStatus.Released, retried.Status);
+                Assert.Equal(1, arranged.Record.CloseCalls);
+                Assert.Single(arranged.Record.Handoffs);
+            }
+        }
+
+        [Fact]
+        public void AwaitRelease_RequiresJoinedCaptureAndExactEvidenceFailureBeforeCommandsOnlyRelease()
+        {
+            using (var arranged = new LifecycleUnderTest())
+            {
+                arranged.SeedActivation(ExecutionDuration, 4);
+                arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                    LifecycleValues.Summary(0, false, 0),
+                    LifecycleValues.Proposal(TerminalOutcome.Failed, 0, 902, BasisKind.Lifecycle, "end"));
+                arranged.Cleanup.CaptureRetirement = CaptureStanding.Degraded;
+                arranged.Cleanup.CaptureRetirementFault = RecordFault.Unestablished;
+                ExecutionBinding binding = arranged.Activation.Binding;
+                CancellationToken token = CancellationToken.None;
+                EndAnswer end = arranged.Subject.End(new EndRequest(binding, "end-1",
+                    arranged.CallerCut(CallerBound), true), token);
+                Assert.Equal(TerminalOutcome.Failed, end.Terminal.Outcome);
+                Assert.Contains(ReleaseBlocker.CaptureOwed, end.Blockers);
+                Assert.Empty(arranged.Record.Handoffs);
+                Assert.Equal(0, arranged.Record.CloseCalls);
+
+                var request = new AwaitReleaseRequest(binding, end.Terminal.Identity,
+                    arranged.CallerCut(CallerBound));
+                arranged.Evidence.EvidenceEndUnestablished = true;
+                arranged.Cleanup.CaptureRetirement = CaptureStanding.Owed;
+                Assert.Contains(ReleaseBlocker.CaptureOwed, arranged.Subject.AwaitRelease(request, token).Blockers);
+                Assert.Empty(arranged.Record.Handoffs);
+
+                arranged.Cleanup.CaptureRetirement = CaptureStanding.Degraded;
+                Assert.True(arranged.Standing.TryBeginDiagnostics());
+                try
+                {
+                    Assert.Equal(ReleaseStatus.Owed, arranged.Subject.AwaitRelease(request, token).Status);
+                    Assert.Empty(arranged.Record.Handoffs);
+                    Assert.Equal(0, arranged.Record.CloseCalls);
+                }
+                finally { arranged.Standing.EndDiagnostics(); }
+
+                arranged.Record.CommandsClosed = false;
+                ReleaseAnswer closeOwed = arranged.Subject.AwaitRelease(request, token);
+                Assert.Equal(ReleaseStatus.Owed, closeOwed.Status);
+                Assert.Equal(ReleaseBlocker.RecordCloseOwed, Assert.Single(closeOwed.Blockers));
+                HandoffFact handoff = Assert.Single(arranged.Record.Handoffs);
+                Assert.Equal(end.Terminal.Basis.FactId, handoff.Terminal.FactId);
+                Assert.Equal(ObservedEffect.Observed, handoff.ForegroundCleanup);
+                Assert.Null(handoff.Capture);
+                Assert.Null(handoff.Evidence);
+                Assert.Equal(RecordFault.Unestablished, handoff.EvidenceFault);
+                Assert.Equal(1, arranged.Record.CloseCalls);
+
+                bool diagnosticsEntered = false;
+                arranged.Record.BeforeHandleClose = () =>
+                {
+                    diagnosticsEntered = arranged.Standing.TryBeginDiagnostics();
+                    if (diagnosticsEntered) arranged.Standing.EndDiagnostics();
+                    ((ILineFactRecording)arranged.Subject).RememberFault(
+                        new InvalidOperationException("late capture stop observation"),
+                        LifecycleFaultStep.CaptureBoundary);
+                };
+                arranged.Record.CommandsClosed = true;
+                ReleaseAnswer released = arranged.Subject.AwaitRelease(request, token);
+                arranged.Record.BeforeHandleClose = null;
+                Assert.Equal(ReleaseStatus.Released, released.Status);
+                Assert.False(diagnosticsEntered);
+                Assert.Equal(LifecycleFaultStep.CaptureBoundary, released.LastFault.Step);
+                Assert.Equal(2, arranged.Record.CloseCalls);
+                Assert.Single(arranged.Record.Handoffs);
+                arranged.Evidence.EvidenceEndUnestablished = false;
+                int captureCalls = arranged.Cleanup.CaptureRetireCalls;
+                int diagnosticReads = arranged.Cleanup.DiagnosticReads.Count;
+
+                EndAnswer repeated = arranged.Subject.End(new EndRequest(binding, "end-repeat",
+                    arranged.CallerCut(CallerBound), false), token);
+                Assert.Empty(repeated.Blockers);
+                Assert.Equal(end.Terminal.Identity, repeated.Terminal.Identity);
+                arranged.Subject.AdvanceLifecycle();
+                Assert.Equal(RunRetireStatus.Retired, arranged.Subject.Retire(
+                    new RunRetireRequest(arranged.CallerCut(CallerBound)), token).Status);
+                Assert.Equal(captureCalls, arranged.Cleanup.CaptureRetireCalls);
+                Assert.Equal(diagnosticReads, arranged.Cleanup.DiagnosticReads.Count);
+            }
+        }
+
+        [Fact]
         public void AwaitRelease_ClosesTheRecordAfterAnAcceptedHandoff_WhenALaterEvidenceReadIsUnavailable()
         {
             var cases = new[]

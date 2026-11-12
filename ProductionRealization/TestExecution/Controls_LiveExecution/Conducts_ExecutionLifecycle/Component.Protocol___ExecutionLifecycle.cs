@@ -323,6 +323,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             ActivationSnapshot activation = _state.ReadActivation();
             if (activation == null || !SameBinding(activation.Binding, request.Binding))
                 return new EndAnswer(EndStatus.Refused, null, true, NoBlockers(), _lastFault);
+            if (_state.ReadPhase() == LifecyclePhase.Released)
+                return new EndAnswer(EndStatus.TerminalReported, _state.ReadAcceptedTerminal(), false,
+                    NoBlockers(), _lastFault);
 
             //◆ Duty:
             //◆   Actor:      Lifecycle.
@@ -412,16 +415,20 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             //◆   From:       Channel loss or a retirement request.
             //◆   Warrants:   Channel loss supplies a boundary observation. Retirement asks to join the owners. Neither
             //◆               alone submits End, establishes runner death or binds handoff.
-            if (_state.IsActivationAcknowledged() && _state.ReadPhase() != LifecyclePhase.Released)
-                return Unfinished(cut, cancellation);
+            bool released = _state.ReadPhase() == LifecyclePhase.Released;
+            if (_state.IsActivationAcknowledged() && !released) return Unfinished(cut, cancellation);
             bool owed = false;
             RunRetireAnswer deadlineRetired = RetireDeadlineQuietly(cut, cancellation);
             if (deadlineRetired == null || deadlineRetired.Status != RunRetireStatus.Retired) owed = true;
             RunRetireAnswer progressRetired = RetireProgressQuietly(cut, cancellation);
             if (progressRetired == null || progressRetired.Status != RunRetireStatus.Retired) owed = true;
-            CaptureAnswer captured = RetireCaptureQuietly(_state.ReadAcceptedTerminal(),
-                _state.ReadAdmissionClosure(), cut, cancellation);
-            if (captured == null || captured.Standing != CaptureStanding.Retired) owed = true;
+            //◆ Invariant:    Released already established the Capture join, even when Evidence could not close.
+            if (!released)
+            {
+                CaptureAnswer captured = RetireCaptureQuietly(_state.ReadAcceptedTerminal(),
+                    _state.ReadAdmissionClosure(), cut, cancellation);
+                if (captured == null || captured.Standing != CaptureStanding.Retired) owed = true;
+            }
             if (activation != null)
             {
                 BrowserRetireAnswer browser = RetireBrowserQuietly(activation, cut, cancellation);
@@ -453,6 +460,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         {
             ActivationSnapshot activation = _state.ReadActivation();
             if (activation == null) return new LifecycleAdvanceAnswer(false, false);
+            if (_state.ReadPhase() == LifecyclePhase.Released) return new LifecycleAdvanceAnswer(false, true);
             long cursorBefore = _state.ReadDiagnosticsCursor();
             SessionDiagnosticsCoverage coverageBefore = _state.ReadAcknowledgedCoverage();
             bool unknownBefore = _state.IsDiagnosticsUnknownDisclosed();
@@ -739,6 +747,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (!_state.TryBeginDiagnostics()) return false;
             try
             {
+                if (_state.ReadPhase() == LifecyclePhase.Released) return true;
+                if (_captureFacts.IsEvidenceEndUnestablished()) return false;
                 PendingSessionDiagnostics retained = _state.ReadPendingDiagnostics();
                 if (retained != null)
                 {
@@ -1431,6 +1441,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         private ImmutableArray<ReleaseBlocker> DriveEndingPass(ActivationSnapshot activation, MonotonicCut cut,
             CancellationToken cancellation)
         {
+            if (_state.ReadPhase() == LifecyclePhase.Released) return NoBlockers();
             int faultsBefore = _state.ReadFaultGeneration();
             bool writersOwed = false;
             bool terminalOwed = false;
@@ -1493,6 +1504,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             bool finishingTail = configuredTail && captured != null
                 && captured.Standing == CaptureStanding.FinishingFailureTail;
             bool captureOwed = captured == null || captured.Standing != CaptureStanding.Retired;
+            bool captureJoinedWithoutClosure = captured != null && captured.Standing == CaptureStanding.Degraded
+                && captured.Fault == RecordFault.Unestablished && captured.Closure == null;
             bool browserOwed = boundaryOwed;
             bool cleanupNotObserved = false;
             bool diagnosticsOwed = _state.ReadPendingDiagnostics() != null;
@@ -1518,70 +1531,84 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                     || (!diagnosticsDrained && !producerUnestablished);
             }
 
-            bool recordCloseOwed = true;
-            bool handoffOwed = true;
-            //◆ Invariant:    Recheck reader custody after terminal election.
-            if (_state.ReadOutstandingReader() != null) readerOwed = true;
-            //◆ Invariant:    Propose final sealing facts only after foreground joins are observed so a retry never
-            //◆               rewrites their cleanup standing.
-            bool readyToSeal = terminal != null && !writersOwed && !readerOwed && !captureOwed && !browserOwed
-                && !cleanupNotObserved && !diagnosticsOwed && !lineFactsOwed;
-            if (readyToSeal && !_state.TryCloseRunnerLossAdmission()) writersOwed = true;
-            if (readyToSeal && !writersOwed)
+            bool observeEvidenceFailure = (!captureOwed || captureJoinedWithoutClosure)
+                && _captureFacts.IsEvidenceEndUnestablished();
+            bool ownsDiagnostics = observeEvidenceFailure && _state.TryBeginDiagnostics();
+            try
             {
-                FactWriteAnswer closedRecording = CommitFact(PendingCommandKind.RecordingClosed, null, null,
-                    SealedRecording(activation, terminal, cutoff), null, null, 0, cut, cancellation);
-                bool recordingSealed = closedRecording != null && Accepted(closedRecording.Status);
-                if (_state.ReadPendingCommit() != null) writersOwed = true;
-                if (recordingSealed && !writersOwed)
+                bool evidenceEndUnestablished = ownsDiagnostics && _captureFacts.IsEvidenceEndUnestablished();
+                if (observeEvidenceFailure)
                 {
-                    //◆ Invariant:    Once Record accepts the handoff, retry its close without deriving a new
-                    //◆               handoff payload from a later Evidence read.
-                    if (!_state.IsHandoffAcknowledged())
-                    {
-                        CommitFact(PendingCommandKind.Handoff, null, null, null,
-                            BoundHandoff(activation, terminal, captured, cut, cancellation), null, 0, cut,
-                            cancellation);
-                        if (_state.ReadPendingCommit() != null) writersOwed = true;
-                    }
-                    handoffOwed = !_state.IsHandoffAcknowledged();
+                    //◆ Invariant:    A permanent Evidence fault replaces retained diagnostics with a handoff fault
+                    //◆               only while no diagnostics call can still act. No cursor is acknowledged.
+                    diagnosticsOwed = !evidenceEndUnestablished;
+                    if (evidenceEndUnestablished) captureOwed = false;
                 }
-                if (!handoffOwed)
-                {
-                    //◆ BoundInference:
-                    //◆   From:       A kick of finite durable handoff.
-                    //◆   Warrants:   An attempt to dispatch. Busy admitted no dispatch.
-                    //◆   LeavesOpen: Whether the handed-off work settled.
-                    KickOwedWorkQuietly(activation.Binding, FrozenWorkerIdleBound(activation));
-                    RecordCloseAnswer closed = CloseRecordQuietly(cut, cancellation);
-                    recordCloseOwed = closed == null || !closed.CommandsClosed || !closed.EvidenceClosed;
-                }
-            }
 
-            //◆ Invariant:    An outstanding reader keeps the record close owed.
-            if (readerOwed) recordCloseOwed = true;
-            //◆ Invariant:    An outstanding optional Evidence row keeps RecordCloseOwed. It cannot become WritersOwed
-            //◆               or gate terminal election or boundary drain.
-            if (diagnosticsOwed) recordCloseOwed = true;
-            bool lifecycleFault = _state.ReadFaultGeneration() != faultsBefore;
-            int count = Counted(captureOwed) + Counted(browserOwed) + Counted(cleanupNotObserved)
-                + Counted(writersOwed) + Counted(handoffOwed) + Counted(recordCloseOwed) + Counted(terminalOwed)
-                + Counted(lineFactsOwed) + Counted(lineFactRefused) + Counted(lifecycleFault);
-            ReleaseBlocker[] found = new ReleaseBlocker[count];
-            int at = 0;
-            if (captureOwed) found[at++] = ReleaseBlocker.CaptureOwed;
-            if (browserOwed) found[at++] = ReleaseBlocker.BrowserOwed;
-            if (cleanupNotObserved) found[at++] = ReleaseBlocker.CleanupNotObserved;
-            if (writersOwed) found[at++] = ReleaseBlocker.WritersOwed;
-            if (handoffOwed) found[at++] = ReleaseBlocker.HandoffOwed;
-            if (recordCloseOwed) found[at++] = ReleaseBlocker.RecordCloseOwed;
-            if (terminalOwed) found[at++] = ReleaseBlocker.TerminalOwed;
-            if (lineFactsOwed) found[at++] = ReleaseBlocker.LineFactsOwed;
-            if (lineFactRefused) found[at++] = ReleaseBlocker.LineFactRefused;
-            if (lifecycleFault) found[at++] = ReleaseBlocker.LifecycleFault;
-            _lastEndingBlockers = count;
-            if (count == 0) _state.EnterReleased();
-            return ImmutableArray.Create(found);
+                bool handoffOwed = true;
+                if (_state.ReadOutstandingReader() != null) readerOwed = true;
+                //◆ Invariant:    Propose sealing only after foreground joins. The retry keeps their observed standing.
+                bool readyToSeal = terminal != null && !writersOwed && !readerOwed && !captureOwed && !browserOwed
+                    && !cleanupNotObserved && !diagnosticsOwed && !lineFactsOwed && !lineFactRefused;
+                if (readyToSeal && !_state.TryCloseRunnerLossAdmission()) writersOwed = true;
+                if (readyToSeal && !writersOwed)
+                {
+                    FactWriteAnswer closedRecording = CommitFact(PendingCommandKind.RecordingClosed, null, null,
+                        SealedRecording(activation, terminal, cutoff), null, null, 0, cut, cancellation);
+                    bool recordingSealed = closedRecording != null && Accepted(closedRecording.Status);
+                    if (_state.ReadPendingCommit() != null) writersOwed = true;
+                    if (recordingSealed && !writersOwed)
+                    {
+                        //◆ Invariant:    An accepted handoff fixes the payload before the next Record close attempt.
+                        if (!_state.IsHandoffAcknowledged())
+                        {
+                            CommitFact(PendingCommandKind.Handoff, null, null, null,
+                                BoundHandoff(activation, terminal, captured, evidenceEndUnestablished, cut,
+                                    cancellation), null, 0, cut, cancellation);
+                            if (_state.ReadPendingCommit() != null) writersOwed = true;
+                        }
+                        handoffOwed = !_state.IsHandoffAcknowledged();
+                    }
+                    if (!handoffOwed && !writersOwed)
+                    {
+                        KickOwedWorkQuietly(activation.Binding, FrozenWorkerIdleBound(activation));
+                        //◆ Duty:
+                        //◆   Actor:      Lifecycle ending.
+                        //◆   Do:         Leave the Record open if this pass faulted. Once actual close completes,
+                        //◆               publish Released without a second decision on later observations.
+                        if (_state.ReadFaultGeneration() == faultsBefore)
+                        {
+                            RecordCloseAnswer closed = CloseRecordQuietly(cut, cancellation);
+                            if (closed != null && closed.CommandsClosed && closed.EvidenceClosed)
+                            {
+                                _lastEndingBlockers = 0;
+                                _state.EnterReleased();
+                                return NoBlockers();
+                            }
+                        }
+                    }
+                }
+
+                bool lifecycleFault = _state.ReadFaultGeneration() != faultsBefore;
+                int count = 1 + Counted(captureOwed) + Counted(browserOwed) + Counted(cleanupNotObserved)
+                    + Counted(writersOwed) + Counted(handoffOwed) + Counted(terminalOwed)
+                    + Counted(lineFactsOwed) + Counted(lineFactRefused) + Counted(lifecycleFault);
+                ReleaseBlocker[] found = new ReleaseBlocker[count];
+                int at = 0;
+                if (captureOwed) found[at++] = ReleaseBlocker.CaptureOwed;
+                if (browserOwed) found[at++] = ReleaseBlocker.BrowserOwed;
+                if (cleanupNotObserved) found[at++] = ReleaseBlocker.CleanupNotObserved;
+                if (writersOwed) found[at++] = ReleaseBlocker.WritersOwed;
+                if (handoffOwed) found[at++] = ReleaseBlocker.HandoffOwed;
+                found[at++] = ReleaseBlocker.RecordCloseOwed;
+                if (terminalOwed) found[at++] = ReleaseBlocker.TerminalOwed;
+                if (lineFactsOwed) found[at++] = ReleaseBlocker.LineFactsOwed;
+                if (lineFactRefused) found[at++] = ReleaseBlocker.LineFactRefused;
+                if (lifecycleFault) found[at++] = ReleaseBlocker.LifecycleFault;
+                _lastEndingBlockers = count;
+                return ImmutableArray.Create(found);
+            }
+            finally { if (ownsDiagnostics) _state.EndDiagnostics(); }
         }
 
         private LifecycleFact EnsureEndingCause(ActivationSnapshot activation)
@@ -1666,15 +1693,15 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //◆               prefix or its fault.
         //◆   LeavesOpen: Background completion and publication.
         private HandoffFact BoundHandoff(ActivationSnapshot activation, TerminalSnapshot terminal,
-            CaptureAnswer captured, MonotonicCut cut, CancellationToken cancellation)
+            CaptureAnswer captured, bool evidenceEndUnestablished, MonotonicCut cut, CancellationToken cancellation)
         {
-            SourceRead sources = ReadSourcesQuietly(activation, cut, cancellation);
+            SourceRead sources = evidenceEndUnestablished ? null : ReadSourcesQuietly(activation, cut, cancellation);
             return new HandoffFact(
                 LifecycleFactIdentity.OfPurpose(activation.Binding.ActivationId, "handoff"),
                 terminal.Basis,
                 ObservedEffect.Observed,
                 _state.ReadDeliveryStanding(),
-                captured != null ? captured.Closure : null,
+                !evidenceEndUnestablished && captured != null ? captured.Closure : null,
                 sources != null ? sources.Evidence : null,
                 sources != null ? sources.Fault : RecordFault.Unestablished,
                 activation.Host,

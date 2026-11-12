@@ -1,4 +1,4 @@
-//◆ Scope: Scripts append answers and storage faults, keeping the exact submitted value and cut.
+//◆ Scope: Scripts append answers, storage faults and the Evidence-end witness, keeping each submitted value and cut.
 //◆ Best-known arts: one-collaborator protocol substitute; recorded interaction; deterministic fault injection.
 //◇ Minimal sufficiency: scripted statuses, controlled append holds and known failures; no append course or file.
 using System.Collections.Generic;
@@ -20,6 +20,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private readonly List<FactWriteStatus?> _stillScript = new List<FactWriteStatus?>();
         private readonly List<FactWriteStatus?> _sampleScript = new List<FactWriteStatus?>();
         private readonly List<FactWriteStatus?> _closeScript = new List<FactWriteStatus?>();
+        private bool _evidenceEndMarked;
+        private bool _markOnWindowAnswer;
         private readonly object _gate = new object();
         private ManualResetEventSlim _entered;
         private ManualResetEventSlim _release;
@@ -114,6 +116,12 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 answer = Answer(_windowScript, Windows.Count);
                 busy = _busyOnWindow;
                 _busyOnWindow = false;
+                //◆ Invariant:    The answer is decided before the mark, so the marked course accepted no write.
+                if (_markOnWindowAnswer)
+                {
+                    _markOnWindowAnswer = false;
+                    _evidenceEndMarked = true;
+                }
             }
             _journal.Note("record.window");
             if (busy) return new FactWriteAnswer(FactWriteStatus.Refused, RecordFault.Busy, null);
@@ -183,6 +191,27 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal bool LeaveNextGapUncertain { get; set; }
         internal string ConflictingGapId { get; set; }
         internal List<GapFact> GapAttempts { get; } = new List<GapFact>();
+
+        //◆ Precondition:
+        //◆   Requires:   Submit no further Evidence fact to this substitute once it is marked.
+        //◆   By:         The case.
+        //◆ Invariant:    An unmarked course withholds the witness. The mark is one way, as the real course's own
+        //◆               Evidence-end mark stands until that course physically closes and then accepts no write.
+        internal void MarkEvidenceEndUnestablished() { lock (_gate) { _evidenceEndMarked = true; } }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Let the next window answer carry the mark.
+        //◇   Because:    An uncertain Evidence append is what leaves that course's append end unestablished, so this
+        //◇               is the one truthful way a case can place the transition inside a running retirement.
+        internal void MarkEvidenceEndOnNextWindowAnswer() { lock (_gate) { _markOnWindowAnswer = true; } }
+
+        public bool IsEvidenceEndUnestablished()
+        {
+            bool answer;
+            lock (_gate) { answer = _evidenceEndMarked; }
+            _journal.Note("record.evidenceEnd");
+            return answer;
+        }
 
         public FactWriteAnswer RecordGap(GapFact gap, MonotonicCut cut, CancellationToken cancellation)
         {

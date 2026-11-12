@@ -1,4 +1,4 @@
-//◆ Scope: Checks current native startup admission, refusal and final-report meaning.
+//◆ Scope: Checks startup admission, owned exit, review output and final reports through the shipping runtime.
 //◆ Best-known arts: real-path acceptance testing; independent expected values and reached-phase witnesses.
 //◇ Minimal sufficiency: Native path admission avoids deleted private per-store path quotas.
 using System;
@@ -159,7 +159,8 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Covers:     An exact empty-locate stdout document and empty operator staging root afterwards.
+        //◆   Covers:     An exact empty-locate stdout document, silent stderr and empty operator staging root
+        //◆               afterwards.
         //◆   Excludes:   The retired public output-ceiling control. Page bounds do not configure the output writer
         //◆               ceiling.
         [Fact]
@@ -176,6 +177,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(healthy.Launch.NormalCompletion && healthy.Launch.SingleProcess, healthy.Describe());
                 Assert.Equal(0, healthy.Launch.ExitCode);
                 Assert.Equal(Expected, healthy.Output);
+                Assert.Equal("", healthy.Error);
                 Assert.Empty(Directory.GetFileSystemEntries(environment["TEMP"]));
             });
         }

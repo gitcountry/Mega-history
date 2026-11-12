@@ -21,7 +21,7 @@ namespace Mega.Tests.ProductGoals
         //◇   Source:     The shipped output-buffer profile.
         //◇   Fact:       The literal buffer size is an independent expectation used to force output across more than
         //◇               one buffer.
-        private const string OutputBufferBytes = "65536";
+        private const int OutputBufferBytes = 65536;
 
         [Fact]
         public void OfflineReview_DisclosesWhenARecordedFailureOwesNoVideoByItsFrozenPolicy()
@@ -116,6 +116,11 @@ namespace Mega.Tests.ProductGoals
                 CommandRun refused = command.Run(environment, 30000, arguments);
                 Assert.True(refused.Launch.NormalCompletion && refused.Launch.SingleProcess, refused.Describe());
                 Assert.Equal(2, refused.Launch.ExitCode);
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Require silent stderr beside this exit 2.
+                //◇   Because:    The refusal is the answer, and this whole document reached stdout; only an output
+                //◇               failure may name itself there.
+                Assert.Equal("", refused.Error);
                 using (JsonDocument document = JsonDocument.Parse(refused.Output))
                 {
                     JsonElement answer = document.RootElement.GetProperty("answer");
@@ -916,7 +921,7 @@ namespace Mega.Tests.ProductGoals
                 const long observedTick = 9007199254740993L;
                 const long sourceTick = 9007199254741011L;
                 const long sourceReceipt = 9007199254741053L;
-                string role = new string('R', 12000) + " \"clock\" \U0001F642";
+                string role = new string('\u2603', 12000) + " \"clock\" \U0001F642";
                 DateTimeOffset birth = new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero);
                 var source = new ObservationTime("provider-clock", true, sourceTick, sourceReceipt,
                     Disposition.Observed, birth.AddSeconds(2), birth.AddSeconds(3), TimeShape.Interval,
@@ -931,11 +936,9 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
 
                 Dictionary<string, string> environment = command.CompleteEnvironment();
-                Assert.True(role.Length > int.Parse(OutputBufferBytes,
-                    CultureInfo.InvariantCulture));
                 CommandRun run = command.Run(environment, 30000, "--mega-review", "rows",
                     "--execution", seed.Binding.ExecutionId, "--activation", seed.Binding.ActivationId,
-                    "--format", "json", "--max-items", "50", "--max-bytes", "1048576");
+                    "--format", "json", "--max-items", "50");
                 Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess && run.Launch.ExitCode == 0,
                     run.Describe());
                 using (JsonDocument document = JsonDocument.Parse(run.Output))
@@ -959,7 +962,9 @@ namespace Mega.Tests.ProductGoals
                     JsonElement participant = fact.GetProperty("participant");
                     Assert.Equal(1234, participant.GetProperty("pid").GetInt32());
                     Assert.Equal(birth, participant.GetProperty("startTime").GetDateTimeOffset());
-                    Assert.Equal(role, participant.GetProperty("role").GetString());
+                    JsonElement roleField = participant.GetProperty("role");
+                    Assert.True(roleField.GetRawText().Length > OutputBufferBytes);
+                    Assert.Equal(role, roleField.GetString());
                     JsonElement observed = fact.GetProperty("observed");
                     Assert.Equal("seed-clock-1", observed.GetProperty("clockDomain").GetString());
                     Assert.Equal("9007199254740993", observed.GetProperty("receiptTick").GetString());
@@ -992,54 +997,35 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(closed.CommandsClosed && closed.EvidenceClosed, "course did not close cleanly");
 
                 Dictionary<string, string> environment = command.CompleteEnvironment();
-                int bufferBytes = int.Parse(OutputBufferBytes,
-                    CultureInfo.InvariantCulture);
-                Assert.True(longField.Length > bufferBytes,
-                    "the literal field must exceed the configured output buffer to force multiple chunk flushes");
+                Assert.True(longField.Length > OutputBufferBytes / sizeof(char),
+                    "the raw UTF-16 bytes must exceed one configured output buffer");
 
-                List<JsonElement> timeline = new List<JsonElement>();
-                string after = null;
-                string status = "Partial";
-                int page = 0;
-                while (status == "Partial")
+                CommandRun run = command.Run(environment, 30000, "--mega-review", "rows",
+                    "--execution", seed.Binding.ExecutionId, "--activation", seed.Binding.ActivationId,
+                    "--format", "json", "--max-items", "50");
+                Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess && run.Launch.ExitCode == 0,
+                    run.Describe());
+                using (JsonDocument document = JsonDocument.Parse(run.Output))
                 {
-                    page++;
-                    Assert.True(page <= 10, "rows pagination did not reach a complete page within 10 requests");
-                    List<string> arguments = new List<string> { "--mega-review", "rows", "--execution",
-                        seed.Binding.ExecutionId, "--activation", seed.Binding.ActivationId, "--format", "json",
-                        "--max-items", "50", "--max-bytes", "1048576" };
-                    if (after != null) { arguments.Add("--after"); arguments.Add(after); }
-                    CommandRun run = command.Run(environment, 30000, arguments.ToArray());
-                    Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
-                    Assert.Equal(0, run.Launch.ExitCode);
-                    using (JsonDocument document = JsonDocument.Parse(run.Output))
-                    {
-                        JsonElement answer = document.RootElement.GetProperty("answer");
-                        status = answer.GetProperty("status").GetString();
-                        JsonElement afterElement = answer.GetProperty("after");
-                        after = afterElement.ValueKind == JsonValueKind.Null ? null : afterElement.GetString();
-                        foreach (JsonElement entry in answer.GetProperty("timeline").EnumerateArray())
-                            timeline.Add(entry.Clone());
-                    }
+                    JsonElement answer = document.RootElement.GetProperty("answer");
+                    Assert.Equal("Found", answer.GetProperty("status").GetString());
+                    Assert.Equal(JsonValueKind.Null, answer.GetProperty("after").ValueKind);
+                    JsonElement row = FindByAdmissionId(answer.GetProperty("timeline").EnumerateArray(),
+                        "admission-long-utf16");
+                    JsonElement meaning = row.GetProperty("command").GetProperty("admission").GetProperty("meaning");
+                    JsonElement original = meaning.GetProperty("originalCommand");
+                    Assert.Equal(JsonValueKind.Object, original.ValueKind);
+                    Assert.Equal("utf16le-base64", original.GetProperty("encoding").GetString());
+                    AssertExactUtf16Roundtrip(longField, original.GetProperty("data").GetString());
+                    Assert.Equal("", meaning.GetProperty("originalTarget").GetString());
                 }
-
-                JsonElement row = FindByAdmissionId(timeline, "admission-long-utf16");
-                JsonElement original = row.GetProperty("command").GetProperty("admission").GetProperty("meaning")
-                    .GetProperty("originalCommand");
-                Assert.Equal(JsonValueKind.Object, original.ValueKind);
-                Assert.Equal("utf16le-base64", original.GetProperty("encoding").GetString());
-                AssertExactUtf16Roundtrip(longField, original.GetProperty("data").GetString());
-                JsonElement target = row.GetProperty("command").GetProperty("admission").GetProperty("meaning")
-                    .GetProperty("originalTarget");
-                Assert.Equal(JsonValueKind.String, target.ValueKind);
-                Assert.Equal("", target.GetString());
             });
         }
 
         private static string LongMixedUtf16Field()
         {
             var text = new StringBuilder();
-            for (int i = 0; i < 700; i++) text.Append("Alfa-Report_").Append((char)1).Append((char)9);
+            for (int i = 0; i < 2400; i++) text.Append("Alfa-Report_").Append((char)1).Append((char)9);
             text.Append('\uD83D').Append('\uDE00');
             text.Append('\uD800');
             return text.ToString();
@@ -1258,8 +1244,9 @@ namespace Mega.Tests.ProductGoals
 
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Prove the create denial on the staged leaf and repeat there after restoring permissions.
-        //◇   Because:    Exit 2 and empty stdout could also result from output-budget expiry. The positive denial probe
-        //◇               and restored same-leaf twin identify the intended fault.
+        //◇   Because:    Exit 2 and empty stdout could also result from output-budget expiry. The positive denial
+        //◇               probe, the exact refusal line naming an unopened stage and the restored same-leaf twin
+        //◇               identify the intended fault.
         [Fact]
         public void OfflineReview_FailedStageCreationPreservesParentAndAllowsHealthyFollowup()
         {
@@ -1305,6 +1292,8 @@ namespace Mega.Tests.ProductGoals
                     Assert.Equal(payload, File.ReadAllBytes(deniedOut));
                     Assert.Equal(2, denied.Launch.ExitCode);
                     Assert.Equal("", denied.Output);
+                    Assert.Equal("output refused: the output stage could not be opened, written or verified",
+                        denied.Error.Trim());
                     Assert.True(Directory.Exists(leaf), "the refusal must not remove its own stage parent");
                     string[] leftover = Directory.GetFileSystemEntries(leaf);
                     Assert.True(leftover.Length == 0, "the refused stage left " + string.Join(", ", leftover));
@@ -1324,6 +1313,7 @@ namespace Mega.Tests.ProductGoals
                     "--max-bytes", maxBytes, "--out-file", healthyOut, "--format", "json");
                 Assert.True(served.Launch.NormalCompletion && served.Launch.SingleProcess, served.Describe());
                 Assert.Equal(0, served.Launch.ExitCode);
+                Assert.Equal("", served.Error);
                 Assert.True(File.Exists(healthyOut), "the healthy extraction did not publish its destination");
                 Assert.Equal(payload, File.ReadAllBytes(healthyOut));
                 using (JsonDocument document = JsonDocument.Parse(served.Output))
@@ -1355,7 +1345,7 @@ namespace Mega.Tests.ProductGoals
         //◆   Covers:     Find the selected settled Result for the admission ID.
         //◆   Excludes:   Whether Review folds Admission and Result together. An earlier Admitted-only row is
         //◆               insufficient.
-        private static JsonElement FindByAdmissionId(List<JsonElement> timeline, string admissionId)
+        private static JsonElement FindByAdmissionId(IEnumerable<JsonElement> timeline, string admissionId)
         {
             foreach (JsonElement entry in timeline)
             {

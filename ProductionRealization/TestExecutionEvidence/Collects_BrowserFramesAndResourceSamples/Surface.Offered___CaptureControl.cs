@@ -61,9 +61,16 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         //◆   From:       FinishingFailureTail.
         //◆   Warrants:   An accepted terminal stands and a protected tail is still due. The caller keeps the browser
         //◆               open and rechecks through existing ending progress.
+        //◆ BoundInference:
+        //◆   From:       Degraded with Unestablished and no closure.
+        //◆   Warrants:   The sources joined and the Record course can no longer establish the end of an Evidence
+        //◆               append, so no retry of this capture's named work can settle. Fresh admission is closed. No
+        //◆               closure is appended or presented, nothing is completed, no frame is reclaimed and no
+        //◆               membership row is inferred. The caller needs its own Record witness to rely on this answer.
+        //◆   LeavesOpen: Every unsettled membership row, a held tail and whether that course can ever be repaired.
         //◆ Scope:
         //◆   Covers:     Capture closure.
-        //◆   Excludes:   Job formation, owned by Recovery.
+        //◆   Excludes:   Job formation, owned by Recovery. Permanent inability, established by Record alone.
         CaptureAnswer RetireCapture(TerminalSnapshot terminal, ObservationTime sourceCutoff, MonotonicCut cut,
             CancellationToken cancellation, ObservationTime frameDecisionObserved = null);
     }

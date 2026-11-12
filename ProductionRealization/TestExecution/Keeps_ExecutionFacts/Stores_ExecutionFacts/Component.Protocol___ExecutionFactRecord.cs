@@ -424,6 +424,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             finally { _state.EndOperation(RecordStream.Evidence); }
         }
 
+        public bool IsEvidenceEndUnestablished()
+        {
+            return _state.Opened && _state.Unestablished(RecordStream.Evidence);
+        }
+
         //◆ Invariant:    A Gap preserves its supplied kind, reason, extent and obligation without classifying opaque
         //◆               source text or inventing a command. A stated command must belong to the immutable execution
         //◆               binding. Origin may be absent or a declared source.

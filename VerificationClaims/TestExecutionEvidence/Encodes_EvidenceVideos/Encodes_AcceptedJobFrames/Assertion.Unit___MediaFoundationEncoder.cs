@@ -2280,6 +2280,97 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
 
         //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Arm the clock so the admission read passes but the next read, inside WaitTurn with the
+        //◇               gate still held, already sees the cut ended.
+        //◇   Because:    This reaches the one window where Close could submit DoFinalize after withdrawal, with
+        //◇               real Media Foundation and no sleep or thread timing.
+        [Fact]
+        public void Finalize_CutEndsBetweenAdmissionAndOwnerDispatch_WithholdsNativeFinalizeAndResumes()
+        {
+            using (var roots = new OwnedEncoderRootsSetup())
+            {
+                Exception primary = null;
+                try
+                {
+                    var clock = new ManualClock();
+                    var jpeg = new FramingRulesSubstitute();
+                    MediaFoundationEncoder encoder = roots.OwnedEncoder(clock, jpeg);
+                    string framePath;
+                    EncodeJob job = HeldFrameJob(roots, "job-1", "attempt-1", out framePath);
+                    MonotonicCut cut = Cut(clock, 30);
+                    Assert.Equal(EncodeStatus.Started,
+                        encoder.Begin(job, cut, CancellationToken.None, out IEncodeSession session).Status);
+                    Assert.True(session.EncodeFor(TimeSpan.FromSeconds(120), cut, CancellationToken.None)
+                        .AllFramesWritten);
+
+                    clock.ArmAfterNextRead(TimeSpan.FromSeconds(31));
+                    EncodeOutcome unfinished = session.Finalize(cut, CancellationToken.None);
+                    Assert.Equal(EncodeStatus.Unfinished, unfinished.Status);
+
+                    //◆ BoundInference:
+                    //◆   From:       Started with every interval written, observed on a fresh cut right after
+                    //◆               Unfinished.
+                    //◆   Warrants:   No native finalize began on this elapsed cut and no stale answer
+                    //◆               blocks the session.
+                    EncodeSlice resumed = session.EncodeFor(TimeSpan.FromSeconds(120), Cut(clock, 30),
+                        CancellationToken.None);
+                    Assert.True(resumed.Status == EncodeStatus.Started && resumed.AllFramesWritten,
+                        "the elapsed finalize must not block a fresh submission, observed " + resumed.Status);
+
+                    Assert.Equal(EncodeStatus.Finalized,
+                        session.Finalize(Cut(clock, 30), CancellationToken.None).Status);
+                    Assert.Equal(1, roots.OwnedDecoder().Decode(job.ScratchLocator, 3).Frames.Count);
+                    Assert.Equal(EncoderRetirementStatus.Retired,
+                        encoder.Retire(Cut(clock, 30), CancellationToken.None).Status);
+                }
+                catch (Exception thrown) { primary = thrown; }
+                roots.Settle(primary);
+            }
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Guard twin of the finalize case, with Abandon's own release left ungated.
+        //◇   Because:    The correction must not stop Abandon's release; this fails only if it is placed too
+        //◇               broadly.
+        [Fact]
+        public void Abandon_CutEndsBetweenAdmissionAndOwnerDispatch_StillReleasesAndAnswersAbandoned()
+        {
+            using (var roots = new OwnedEncoderRootsSetup())
+            {
+                Exception primary = null;
+                try
+                {
+                    var clock = new ManualClock();
+                    var jpeg = new FramingRulesSubstitute();
+                    MediaFoundationEncoder encoder = roots.OwnedEncoder(clock, jpeg);
+                    string framePath;
+                    EncodeJob job = HeldFrameJob(roots, "job-1", "attempt-1", out framePath);
+                    MonotonicCut cut = Cut(clock, 30);
+                    Assert.Equal(EncodeStatus.Started,
+                        encoder.Begin(job, cut, CancellationToken.None, out IEncodeSession session).Status);
+
+                    clock.ArmAfterNextRead(TimeSpan.FromSeconds(31));
+                    EncodeOutcome unfinished = session.Abandon(cut, CancellationToken.None);
+                    Assert.Equal(EncodeStatus.Unfinished, unfinished.Status);
+
+                    //◆ BoundInference:
+                    //◆   From:       Busy after Unfinished, then Abandoned on the exact retry and Retired.
+                    //◆   Warrants:   The owner retained the Abandon answer and its retirement completed.
+                    EncodeSlice stillBusy = session.EncodeFor(TimeSpan.FromSeconds(120), Cut(clock, 30),
+                        CancellationToken.None);
+                    Assert.Equal(EncodeStatus.Busy, stillBusy.Status);
+
+                    EncodeOutcome abandoned = session.Abandon(Cut(clock, 30), CancellationToken.None);
+                    Assert.Equal(EncodeStatus.Abandoned, abandoned.Status);
+                    Assert.Equal(EncoderRetirementStatus.Retired,
+                        encoder.Retire(Cut(clock, 30), CancellationToken.None).Status);
+                }
+                catch (Exception thrown) { primary = thrown; }
+                roots.Settle(primary);
+            }
+        }
+
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep an owned neighboring scratch file and a real foreign sentinel, with traversal spelling
         //◇               for that sentinel.
         //◇   Because:    An out-of-scope removal would touch observable bytes. The live-session refusal and the later

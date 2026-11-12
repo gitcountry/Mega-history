@@ -3,7 +3,6 @@
 //◇ Minimal sufficiency: direct view writes need no full strings, Measure twins or secondary DTO graph.
 using System;
 using System.Threading;
-using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.IO;
@@ -31,10 +30,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private readonly int _bufferBytes;
         private readonly long _maximumOutputBytes;
         private readonly TimeProvider _time;
-        private readonly object _gate = new object();
-        private readonly List<FileStream> _retained = new List<FileStream>();
 
         private FileStream _stage;
+        //◆ Invariant:    Hold the exact stage handle whose close failed until a later cleanup observes its release.
+        private FileStream _owedClose;
         private string _stagePath;
         private OutputFormat _format;
         private MonotonicCut _cut;
@@ -42,7 +41,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private bool _began;
         private bool _capExceeded;
         private bool _writeFailed;
-        private CutEnd _endedDuringRender;
+        //◆ Invariant:    Keep the one cut end this attempt observed, whether before its stage opened or during render.
+        //◆               Complete answers from it rather than collapsing an ended cut into an unavailable stage.
+        private CutEnd _endedThisAttempt;
         private long _written;
         private bool _completed;
         private bool _publishAttempted;
@@ -66,7 +67,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             _bufferBytes = bufferBytes;
             _maximumOutputBytes = maximumOutputBytes;
             _time = time;
-            _endedDuringRender = CutEnd.None;
+            _endedThisAttempt = CutEnd.None;
         }
 
         //◆ Invariant:    Open one stage per instance under a fresh unexposed name independent of the view text. Keep
@@ -75,8 +76,12 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         {
             if (_began || string.IsNullOrEmpty(view)) return OutputStageStatus.Refused;
             CutEnd before = End(cut, cancellation);
-            if (before != CutEnd.None) return before == CutEnd.Withdrawn ? OutputStageStatus.Cancelled : OutputStageStatus.Expired;
+            if (before != CutEnd.None) { _endedThisAttempt = before; return Ended(before); }
             string path = Path.Combine(_stageRoot, "review-" + Guid.NewGuid().ToString("N") + ".stage");
+            //◆ Invariant:    Readmit at the open itself: naming this attempt's fresh stage lies between the
+            //◆               entry check and the submission.
+            CutEnd beforeOpen = End(cut, cancellation);
+            if (beforeOpen != CutEnd.None) { _endedThisAttempt = beforeOpen; return Ended(beforeOpen); }
             FileStream stage;
             try { stage = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, _bufferBytes, FileOptions.None); }
             catch (IOException) { return OutputStageStatus.Unavailable; }
@@ -90,7 +95,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             _written = 0;
             _capExceeded = false;
             _writeFailed = false;
-            _endedDuringRender = CutEnd.None;
+            _endedThisAttempt = CutEnd.None;
             _completed = false;
             _publishAttempted = false;
             _publishFileAttempted = false;
@@ -170,30 +175,37 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆ Duty:
         //◆   Actor:      Review output owner.
         //◆   Do:         Verify the whole stage through the Begin handle. A cap or cut fault during render removes the
-        //◆               stage. Lapse during readback refuses Verified. A repeat after Verified returns the same length
-        //◆               and digest without another read.
+        //◆               stage. Admit the flush, the rewind and each readback step against the original cut; a lapse
+        //◆               at any of them removes the stage and refuses Verified. Answer a cut that ended before the
+        //◆               stage opened with that end, and an actual stage-open denial as unavailable. A repeat after
+        //◆               Verified returns the same length and digest without another read.
         public OutputStageStatus Complete(out long length, out string digest)
         {
             length = 0;
             digest = null;
             if (_completed) { length = _completedLength; digest = _completedDigest; return OutputStageStatus.Verified; }
-            if (!_began) return OutputStageStatus.Unavailable;
+            if (!_began)
+                return _endedThisAttempt != CutEnd.None ? Ended(_endedThisAttempt) : OutputStageStatus.Unavailable;
             if (_writeFailed) { CleanupStage(); return OutputStageStatus.Unavailable; }
             if (_capExceeded) { CleanupStage(); return OutputStageStatus.Refused; }
-            if (_endedDuringRender != CutEnd.None)
+            if (_endedThisAttempt != CutEnd.None)
             {
-                CutEnd ended = _endedDuringRender;
+                CutEnd ended = _endedThisAttempt;
                 CleanupStage();
-                return ended == CutEnd.Withdrawn ? OutputStageStatus.Cancelled : OutputStageStatus.Expired;
+                return Ended(ended);
             }
             if (_stage == null) return OutputStageStatus.Unavailable;
             long expected = _written;
+            CutEnd beforeFlush = End(_cut, _cancellation);
+            if (beforeFlush != CutEnd.None) { CleanupStage(); return Ended(beforeFlush); }
             try { _stage.Flush(true); }
             catch (IOException) { CleanupStage(); return OutputStageStatus.Unavailable; }
             _writeHash.TransformFinalBlock(new byte[0], 0, 0);
             string expectedDigest = HexText.Of(_writeHash.Hash);
             _writeHash.Dispose();
             _writeHash = null;
+            CutEnd beforeRewind = End(_cut, _cancellation);
+            if (beforeRewind != CutEnd.None) { CleanupStage(); return Ended(beforeRewind); }
             try { _stage.Seek(0, SeekOrigin.Begin); }
             catch (IOException) { CleanupStage(); return OutputStageStatus.Unavailable; }
             byte[] buffer = new byte[_bufferBytes];
@@ -207,7 +219,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     if (duringRead != CutEnd.None)
                     {
                         CleanupStage();
-                        return duringRead == CutEnd.Withdrawn ? OutputStageStatus.Cancelled : OutputStageStatus.Expired;
+                        return Ended(duringRead);
                     }
                     int want = expected - verified < buffer.Length ? (int)(expected - verified) : buffer.Length;
                     int got;
@@ -229,7 +241,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             if (afterRead != CutEnd.None)
             {
                 CleanupStage();
-                return afterRead == CutEnd.Withdrawn ? OutputStageStatus.Cancelled : OutputStageStatus.Expired;
+                return Ended(afterRead);
             }
             length = verified;
             digest = expectedDigest;
@@ -242,26 +254,33 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆ Duty:
         //◆   Actor:      Review output owner.
         //◆   Do:         Publish only after Verified, using the same stage handle from its start. Latch the attempt
-        //◆               before emitting any byte. FailedOrPartial permits no second stdout document.
+        //◆               before emitting any byte. Admit the rewind, the stdout open, every stage read, every stdout
+        //◆               write and the final flush separately against the original cut, which Complete's earlier
+        //◆               verdict cannot authorize. FailedOrPartial permits no second stdout document.
         public OutputPublishStatus Publish()
         {
             if (!_completed || _stage == null || _publishAttempted) return OutputPublishStatus.FailedOrPartial;
             _publishAttempted = true;
+            if (End(_cut, _cancellation) != CutEnd.None) return OutputPublishStatus.FailedOrPartial;
             try
             {
                 _stage.Seek(0, SeekOrigin.Begin);
+                if (End(_cut, _cancellation) != CutEnd.None) return OutputPublishStatus.FailedOrPartial;
                 using (Stream standardOutput = Console.OpenStandardOutput())
                 {
                     byte[] buffer = new byte[_bufferBytes];
                     long remaining = _written;
                     while (remaining > 0)
                     {
+                        if (End(_cut, _cancellation) != CutEnd.None) return OutputPublishStatus.FailedOrPartial;
                         int want = remaining < buffer.Length ? (int)remaining : buffer.Length;
                         int got = _stage.Read(buffer, 0, want);
                         if (got <= 0) return OutputPublishStatus.FailedOrPartial;
+                        if (End(_cut, _cancellation) != CutEnd.None) return OutputPublishStatus.FailedOrPartial;
                         standardOutput.Write(buffer, 0, got);
                         remaining = remaining - got;
                     }
+                    if (End(_cut, _cancellation) != CutEnd.None) return OutputPublishStatus.FailedOrPartial;
                     standardOutput.Flush();
                 }
                 return OutputPublishStatus.Published;
@@ -269,10 +288,14 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             catch (IOException) { return OutputPublishStatus.FailedOrPartial; }
         }
 
+        //◆ Invariant:    Admit the stage rewind against the original cut before lending the verified stream to the
+        //◆               destination owner, which admits its own scratch write and move.
         public OutputWriteStatus PublishFile(string directory, string fileName)
         {
             if (!_completed || _stage == null || _publishFileAttempted) return OutputWriteStatus.Unavailable;
             _publishFileAttempted = true;
+            CutEnd beforeRewind = End(_cut, _cancellation);
+            if (beforeRewind != CutEnd.None) return EndedWrite(beforeRewind);
             try { _stage.Seek(0, SeekOrigin.Begin); }
             catch (IOException) { return OutputWriteStatus.Unavailable; }
             catch (UnauthorizedAccessException) { return OutputWriteStatus.Unavailable; }
@@ -282,18 +305,25 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         public OutputRetirement Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             CleanupStage();
-            return DrainRetained();
+            return _owedClose == null && _stagePath == null ? OutputRetirement.Retired : OutputRetirement.Owed;
         }
 
-        //◆ Precondition: Observe release of the stage handle before attempting path deletion. Retain a handle whose
-        //◆               close failed.
+        //◆ Precondition: Observe release of the stage handle before attempting path deletion, on the first cleanup and
+        //◆               on every later retry.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Keep the owed handle in the one stage slot instead of a separate retained list.
+        //◇   Because:    Begin opens one stage per instance, so no second handle can be owed, and a parallel list let
+        //◇               a later cleanup see no live stage and delete the path while this close was still owed.
         private void CleanupStage()
         {
-            FileStream stream = _stage;
-            _stage = null;
+            if (_stage != null) { _owedClose = _stage; _stage = null; }
             if (_writeHash != null) { _writeHash.Dispose(); _writeHash = null; }
-            bool released = CloseAndTrack(stream);
-            if (released) TryRemoveStagePath();
+            if (_owedClose != null)
+            {
+                if (!Closed(_owedClose)) return;
+                _owedClose = null;
+            }
+            TryRemoveStagePath();
         }
 
         //◆ Invariant:    Keep the stage path owed for another Retire when deletion has not confirmed absence.
@@ -307,58 +337,33 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             _stagePath = null;
         }
 
-        private OutputRetirement DrainRetained()
-        {
-            for (int i = RetainedCount() - 1; i >= 0; i--)
-            {
-                FileStream held = RetainedAt(i);
-                if (held == null) continue;
-                if (Closed(held)) Release(held);
-            }
-            bool handlesClosed;
-            lock (_gate) { handlesClosed = _retained.Count == 0; }
-            if (handlesClosed) TryRemoveStagePath();
-            return handlesClosed && _stagePath == null ? OutputRetirement.Retired : OutputRetirement.Owed;
-        }
-
-        private bool CloseAndTrack(FileStream stream)
-        {
-            if (stream == null) return true;
-            if (Closed(stream)) return true;
-            Retain(stream);
-            return false;
-        }
         private static bool Closed(FileStream stream)
         {
             try { stream.Dispose(); return true; }
             catch (IOException) { return false; }
             catch (UnauthorizedAccessException) { return false; }
         }
-        private void Retain(FileStream stream) { lock (_gate) { _retained.Add(stream); } }
-        private void Release(FileStream stream) { lock (_gate) { Forget(stream); } }
-        private void Forget(FileStream stream)
-        {
-            for (int i = _retained.Count - 1; i >= 0; i--)
-                if (object.ReferenceEquals(_retained[i], stream)) _retained.RemoveAt(i);
-        }
-        private int RetainedCount() { lock (_gate) { return _retained.Count; } }
-        private FileStream RetainedAt(int index)
-        {
-            lock (_gate) { return index >= 0 && index < _retained.Count ? _retained[index] : null; }
-        }
 
         private CutEnd End(MonotonicCut cut, CancellationToken cancellation)
         {
             return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+        }
+        private static OutputStageStatus Ended(CutEnd end)
+        {
+            return end == CutEnd.Withdrawn ? OutputStageStatus.Cancelled : OutputStageStatus.Expired;
+        }
+        private static OutputWriteStatus EndedWrite(CutEnd end)
+        {
+            return end == CutEnd.Withdrawn ? OutputWriteStatus.Cancelled : OutputWriteStatus.Expired;
         }
 
         //◆ Invariant:    Admit each stage write against the original cut and received output bound before submission.
         //◆               Refusal or expiry prevents further stage bytes.
         private void Emit(string text)
         {
-            if (_stage == null || _writeFailed || _capExceeded || _endedDuringRender != CutEnd.None) return;
+            if (_stage == null || _writeFailed || _capExceeded || _endedThisAttempt != CutEnd.None) return;
             CutEnd end = End(_cut, _cancellation);
-            if (end != CutEnd.None) { _endedDuringRender = end; return; }
+            if (end != CutEnd.None) { _endedThisAttempt = end; return; }
             byte[] bytes = Utf8NoBom.GetBytes(text);
             if (_written + bytes.Length > _maximumOutputBytes) { _capExceeded = true; return; }
             try { _stage.Write(bytes, 0, bytes.Length); }
