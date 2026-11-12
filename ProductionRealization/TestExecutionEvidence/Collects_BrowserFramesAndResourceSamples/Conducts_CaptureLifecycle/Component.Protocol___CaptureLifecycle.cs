@@ -380,12 +380,19 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             MonotonicCut cut, CancellationToken cancellation)
         {
             if (!_state.StopRequested) StopCaptureSources(sourceCutoff);
-            FlushOwed(cancellation);
+            //◆ Duty:
+            //◆   Actor:      Capture.
+            //◆   Do:         Read the Record's Evidence-end witness before the retries and again after the actual
+            //◆               source join. The first read bypasses retries and tail materialization that a blocked
+            //◆               course cannot settle; the second read is the one the answer rests on.
+            //◆ Invariant:    A witness that only appears during the retries leaves that pass's own results standing.
+            if (!_record.IsEvidenceEndUnestablished()) FlushOwed(cancellation);
             FrameRetireAnswer frames;
             SeriesStopAnswer series;
             string joining = JoinSources(frameDecisionObserved, cut, cancellation, out frames, out series);
             if (joining != null) return new CaptureAnswer(CaptureStanding.Owed, _state.Closure,
                 RecordFault.Busy, joining);
+            if (_record.IsEvidenceEndUnestablished()) return BlockedEvidence(cut, cancellation);
             SettleFailureTails(null, true, cut, cancellation);
             if (!_state.TryMarkRetired())
                 return new CaptureAnswer(CaptureStanding.Owed, _state.Closure, RecordFault.Busy,
@@ -420,6 +427,27 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 RecordFault.Unestablished, "this capture is closed and an append's outcome is still unknown");
             _state.MarkCompleted();
             return new CaptureAnswer(CaptureStanding.Retired, closure, RecordFault.None, null);
+        }
+
+        //◆ Duty:
+        //◆   Actor:      Capture.
+        //◆   Do:         Close fresh admission under the one state gate, then report the standing that
+        //◆               ICaptureControl.RetireCapture states for an unestablished Evidence end. Leave every held
+        //◆               tail, unsettled membership row, protection and file exactly as it stands.
+        //◆ Invariant:    The retirement call's own cut is rechecked here, so a cut that ended during the join reports
+        //◆               its own standing and closes nothing.
+        //◆ BoundInference:
+        //◆   From:       Owed from this branch.
+        //◆   Warrants:   A boundary submission or command ending claim of this capture is still acting, so this
+        //◆               branch closed no admission and reports no closure of its own.
+        private CaptureAnswer BlockedEvidence(MonotonicCut cut, CancellationToken cancellation)
+        {
+            CaptureAnswer ended = Ended(cut, cancellation, "this capture could report its unestablished evidence");
+            if (ended != null) return ended;
+            if (!_state.TryCloseBlockedAdmission())
+                return new CaptureAnswer(CaptureStanding.Owed, null, RecordFault.Busy,
+                    "a boundary submission or command ending claim of this capture is still acting");
+            return Degraded("this capture's Record course can no longer establish the end of an Evidence append");
         }
 
         //◆ BoundInference:
