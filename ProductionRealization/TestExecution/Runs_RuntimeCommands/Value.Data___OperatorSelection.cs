@@ -1,4 +1,4 @@
-//◆ Scope: Carries parsed operator input before Record discovers the original binding at the physical read root.
+//◆ Scope: Carries parsed runtime modes and their inputs, including review selection and final-wait requests.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Binds_ContentBytes;
