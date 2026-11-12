@@ -2002,6 +2002,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 if (!Find(file, trak, trakEnd, "mdia", out mdia, out mdiaEnd)) return null;
                 if (!Find(file, mdia, mdiaEnd, "hdlr", out hdlr, out hdlrEnd) || hdlrEnd - hdlr < 12 || Ascii(file, hdlr + 8) != "vide") return null;
                 if (!Find(file, mdia, mdiaEnd, "mdhd", out mdhd, out mdhdEnd)) return null;
+                if (mdhdEnd <= mdhd) return null;
                 long timescale;
                 if (file[mdhd] == 1) { if (mdhdEnd - mdhd < 24) return null; timescale = U32(file, mdhd + 20); }
                 else { if (mdhdEnd - mdhd < 16) return null; timescale = U32(file, mdhd + 12); }

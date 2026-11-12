@@ -2067,6 +2067,68 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
+        //◆ Scope:
+        //◆   Covers:     A zero-length mdhd whose own body offset lands exactly at the materialized moov extent.
+        //◆   Excludes:   Any other malformed metadata shape.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Build mdia with hdlr before a zero-body mdhd as mdia's own last child, nested so that chain
+        //◇               ends exactly at moov's own declared extent.
+        //◇   Because:    Only there does the version-byte read have no further byte to read, reaching the guarded
+        //◇               case through the real parser with no native or test-only hook.
+        [Fact]
+        public void DecodeBack_ZeroBodyMdhdAtMaterializedExtentIsUndecodableWithExactBindingThenHealthyWorkProgresses()
+        {
+            using (var roots = new OwnedEncoderRootsSetup())
+            {
+                Exception primary = null;
+                try
+                {
+                    TimeProvider time = TimeProvider.System;
+                    var jpeg = new FramingRulesSubstitute();
+                    MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
+
+                    byte[] adverse = ZeroBodyMdhdAtMaterializedExtent();
+                    string adverseFile = roots.WriteOwnedFile(roots.ScratchLocator("zero-body-mdhd.mp4"), adverse);
+
+                    DecodeBackOutcome answer = encoder.DecodeBack(ScratchTarget(roots, "exec-a", adverseFile), 1,
+                        Cut(time, 120), CancellationToken.None);
+                    Assert.True(answer.Status == DecodeBackStatus.Undecodable, "a zero-body mdhd at the "
+                        + "materialized extent must be a typed container contradiction, observed " + answer.Status
+                        + "; NativeCall=" + (answer.NativeCall ?? "(none)"));
+                    Assert.Equal(0, answer.DecodedFrames);
+                    Assert.True(answer.Samples.IsDefault);
+                    Assert.Equal(0L, answer.TimescaleHz);
+                    Assert.Null(answer.NativeCall);
+                    Assert.False(answer.NativeHResult.HasValue);
+                    Assert.Equal((long)adverse.Length, answer.Binding.Length);
+                    Assert.Equal(OwnedEncoderRootsSetup.Digest(adverse), answer.Binding.Sha256);
+                    Assert.Equal(adverse, File.ReadAllBytes(adverseFile));
+
+                    const string FrameName = "frames/frame-000000000001.jpg";
+                    byte[] frameBytes = roots.WriteOwnedJpeg(roots.InExecution("exec-a", FrameName), 64, 48,
+                        Color.FromArgb(0x27, 0x87, 0xC7), Color.FromArgb(0xC7, 0x47, 0x27));
+                    WindowFact window = EncodeJobsTestData.Window("w1", "exec-a", 0L, 2500000L,
+                        EncodeJobsTestData.Frame(0L, FrameName, frameBytes.Length,
+                            OwnedEncoderRootsSetup.Digest(frameBytes)));
+                    string healthyScratch = roots.ScratchLocator("attempt-healthy.mp4");
+                    byte[] produced = Produced(encoder, time, EncodeJobsTestData.Job(roots.SourceRoot, "exec-a",
+                        "act-1", "job-1", "attempt-1", healthyScratch, EncodeJobsTestData.ProductVideo(),
+                        EncodeJobsTestData.ProductCapture(), window));
+                    DecodeBackOutcome healthy = encoder.DecodeBack(ScratchTarget(roots, "exec-a", healthyScratch),
+                        1, Cut(time, 120), CancellationToken.None);
+                    Assert.Equal(DecodeBackStatus.Decoded, healthy.Status);
+                    Assert.Equal(1, healthy.DecodedFrames);
+                    Assert.Equal((long)produced.Length, healthy.Binding.Length);
+                    Assert.Equal(OwnedEncoderRootsSetup.Digest(produced), healthy.Binding.Sha256);
+
+                    Assert.Equal(EncoderRetirementStatus.Retired,
+                        encoder.Retire(Cut(time, 120), CancellationToken.None).Status);
+                }
+                catch (Exception thrown) { primary = thrown; }
+                roots.Settle(primary);
+            }
+        }
+
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hold a real entered frame read and try another attempt and unrelated verification before exact
         //◇               delivery.
@@ -3657,6 +3719,41 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             bytes[5] = (byte)'o';
             bytes[6] = (byte)'o';
             bytes[7] = (byte)'v';
+            return bytes;
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Build the minimal moov > trak > mdia chain whose last child is a zero-body mdhd, so each
+        //◆               container's own declared size ends exactly where mdhd's body offset falls.
+        //◆   Excludes:   minf/stbl and any box this case's own parser reads only after the guarded mdhd check.
+        private static byte[] ZeroBodyMdhdAtMaterializedExtent()
+        {
+            var hdlrBody = new byte[12];
+            hdlrBody[8] = (byte)'v';
+            hdlrBody[9] = (byte)'i';
+            hdlrBody[10] = (byte)'d';
+            hdlrBody[11] = (byte)'e';
+            byte[] hdlr = Boxed("hdlr", hdlrBody);
+            byte[] mdhd = Boxed("mdhd", new byte[0]);
+            var mdiaBody = new byte[hdlr.Length + mdhd.Length];
+            Array.Copy(hdlr, mdiaBody, hdlr.Length);
+            Array.Copy(mdhd, 0, mdiaBody, hdlr.Length, mdhd.Length);
+            return Boxed("moov", Boxed("trak", Boxed("mdia", mdiaBody)));
+        }
+
+        private static byte[] Boxed(string type, byte[] body)
+        {
+            var bytes = new byte[8 + body.Length];
+            long size = bytes.Length;
+            bytes[0] = (byte)(size >> 24);
+            bytes[1] = (byte)(size >> 16);
+            bytes[2] = (byte)(size >> 8);
+            bytes[3] = (byte)size;
+            bytes[4] = (byte)type[0];
+            bytes[5] = (byte)type[1];
+            bytes[6] = (byte)type[2];
+            bytes[7] = (byte)type[3];
+            Array.Copy(body, 0, bytes, 8, body.Length);
             return bytes;
         }
 
