@@ -238,7 +238,12 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     resumeStream == EvidenceStream ? resumeSequence : 0,
                     resumeStream == EvidenceStream ? resumeOrdinal : 0, cancellation);
             }
-            return Build(source, request.Filter, page);
+            //◆ BoundInference:
+            //◆   From:       A complete source answer carrying no Evidence prefix.
+            //◆   Warrants:   The Evidence stream is recorded absent, so its groups are established empty without a
+            //◆               fold. A null prefix under a damaged answer establishes nothing.
+            return Build(source, request.Filter, page,
+                sources.Status == RecordReadStatus.Read && source.Evidence == null);
         }
 
         private void FoldCommands(ReviewSource source, ReadReviewRequest request, Page page, long resume, long resumeOrdinal, CancellationToken cancellation)
@@ -733,14 +738,14 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         private const string SourceNoFit = "a bound source page could not fit one fact in the configured source page: no partial rows are returned, and no continuation is handed back because the same configured page would refuse the same fact";
         private const string CallerNoFit = "this read's own byte bound is below one recorded fact of the bound source: no partial rows are returned, and no continuation is handed back because a larger bound, not a later position, is what this read needs";
 
-        private static ReviewSlice Build(ReviewSource source, ReviewFilter filter, Page page)
+        private static ReviewSlice Build(ReviewSource source, ReviewFilter filter, Page page, bool evidenceAbsent)
         {
             //◆ BoundInference:
             //◆   From:       A configured source page could not fit the next fact.
             //◆   Warrants:   The read establishes no usable partial rows or safe continuation.
             bool sourceCapacity = !page.Overflowed && page.StopFault == RecordFault.Capacity;
             bool nothingEstablished = page.Overflowed || sourceCapacity;
-            bool evidenceKnown = !nothingEstablished && (source.Evidence == null || page.EvidenceFolded);
+            bool evidenceKnown = !nothingEstablished && (evidenceAbsent || page.EvidenceFolded);
             bool triggersKnown = !nothingEstablished && (page.CommandsFolded || page.EvidenceFolded);
             //◆ Invariant:    Timeline and Triggers can use facts established by either stream. Preserve those rows when
             //◆               the other stream is unestablished and disclose the pair's standing separately.
@@ -922,12 +927,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 fault = SourceFault(sweep.Stopped, sweep.StopFault);
                 reason = "the fold stopped on the bound source: " + sweep.Stopped;
             }
-            else if (sources.Status != RecordReadStatus.Read)
-            {
-                status = ReviewStatus.Partial;
-                fault = SourceFault(sources.Status, sources.Fault);
-                reason = "the bound source reported damage beside its readable Commands prefix: " + sources.Status;
-            }
             //◆ Invariant:    The nested failure total is established only when the fold reached the end of the
             //◆               bound pair with its reader custody retired, the same completeness the dedicated
             //◆               Failures read uses. A retained custody or a traversal stopped before Evidence keeps
@@ -947,15 +946,21 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         {
             SweepCommands(source, cut, fold, sweep, cancellation);
             //◆ BoundInference:
-            //◆   From:       Evidence prefix absent or not reached.
-            //◆   Warrants:   Absence is a recorded source standing. An unreached stream remains unread.
-            if (source.Evidence == null) { sweep.NoteEvidenceAbsent(); return; }
-            if (!sweep.Continues || fold.Overflowed) { sweep.NoteEvidenceUnread(); return; }
+            //◆   From:       An aggregate source answer that is not Read.
+            //◆   Warrants:   That damage is the Evidence standing, whatever prefix the selection carries. A null
+            //◆               prefix beside it is not recorded absence, so no view may establish an absent artifact,
+            //◆               an empty group or a whole total from this fold. An earlier Commands stop keeps the
+            //◆               answer's own stop.
             if (sources.Status != RecordReadStatus.Read)
             {
                 sweep.StopEvidence(sources.Status, sources.Fault);
                 return;
             }
+            //◆ BoundInference:
+            //◆   From:       Evidence prefix absent or not reached under a complete source answer.
+            //◆   Warrants:   Absence is a recorded source standing. An unreached stream remains unread.
+            if (source.Evidence == null) { sweep.NoteEvidenceAbsent(); return; }
+            if (!sweep.Continues || fold.Overflowed) { sweep.NoteEvidenceUnread(); return; }
             SweepEvidence(source, cut, fold, sweep, cancellation);
         }
 
@@ -1313,7 +1318,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             bool stalled = !whole && !fold.HasAfter && !sweep.Advanced;
             ReviewFault fault = ReviewFault.None;
             string reason = null;
-            bool damaged = false;
             if (sweep.CustodyOwed)
             { fault = ReviewFault.IoFailure; reason = "a source reader close was not observed; its native custody is retained until retirement"; }
             else if (sweep.BudgetExhausted)
@@ -1325,12 +1329,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             }
             else if (sweep.Stopped != RecordReadStatus.Read)
             { fault = SourceFault(sweep.Stopped, sweep.StopFault); reason = "the fold stopped on the bound source: " + sweep.Stopped; }
-            else if (sources.Status != RecordReadStatus.Read)
-            {
-                damaged = true;
-                fault = SourceFault(sources.Status, sources.Fault);
-                reason = "the bound source reported damage beside its readable Commands prefix: " + sources.Status;
-            }
 
             //◆ BoundInference:
             //◆   From:       No item and no position.
@@ -1351,7 +1349,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 : whole ? null
                     : ReviewSelection.EncodeAfter(FailuresView, source, null, sweep.FrontierStream,
                         sweep.FrontierSequence, 0);
-            return new ReviewFailureItemsPage(whole && !damaged ? ReviewStatus.Found : ReviewStatus.Partial, fault,
+            return new ReviewFailureItemsPage(whole ? ReviewStatus.Found : ReviewStatus.Partial, fault,
                 reason, source, whole ? (long?)fold.FailureTotal : null, fold.FailurePage(), after);
         }
 
@@ -1402,7 +1400,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             bool stalled = !whole && !fold.HasAfter && !sweep.Advanced;
             ReviewFault fault = ReviewFault.None;
             string reason = null;
-            bool damaged = false;
             if (sweep.CustodyOwed)
             { fault = ReviewFault.IoFailure; reason = "a source reader close was not observed; its native custody is retained until retirement"; }
             else if (sweep.BudgetExhausted)
@@ -1414,12 +1411,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             }
             else if (sweep.Stopped != RecordReadStatus.Read)
             { fault = SourceFault(sweep.Stopped, sweep.StopFault); reason = "the fold stopped on the bound source: " + sweep.Stopped; }
-            else if (sources.Status != RecordReadStatus.Read)
-            {
-                damaged = true;
-                fault = SourceFault(sources.Status, sources.Fault);
-                reason = "the bound source reported damage beside its readable Commands prefix: " + sources.Status;
-            }
             if (stalled)
                 return NoSeries(
                     sweep.Stopped == RecordReadStatus.Expired || sweep.Stopped == RecordReadStatus.Cancelled
@@ -1430,7 +1421,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 : whole ? null
                     : ReviewSelection.EncodeAfter(SeriesView, source, null, sweep.FrontierStream,
                         sweep.FrontierSequence, 0);
-            return new SeriesAnswer(whole && !damaged ? ReviewStatus.Found : ReviewStatus.Partial, fault, reason,
+            return new SeriesAnswer(whole ? ReviewStatus.Found : ReviewStatus.Partial, fault, reason,
                 source, fold.SamplePage(), fold.SeriesGapPage(), after);
         }
 
