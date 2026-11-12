@@ -2,14 +2,18 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 using Xunit;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
+using Mega.Tests.TestFacilities.Controls_FileOplocks;
 
 namespace Mega.Tests.ProductGoals
 {
@@ -20,6 +24,11 @@ namespace Mega.Tests.ProductGoals
         //◇   Fact:       The literal buffer size is an independent expectation used to force output across more than
         //◇               one buffer.
         private const int OutputBufferBytes = 65536;
+        //◇ CiteReliedOnFact:
+        //◇   Source:     The shipped read and output budget profile.
+        //◇   Fact:       Both last 30 seconds. A hold one second longer than that ends every cut the command took
+        //◇               before the hold was observed.
+        private static readonly TimeSpan PastProfileBudget = TimeSpan.FromSeconds(31);
 
         [Fact]
         public void OfflineReview_DisclosesWhenARecordedFailureOwesNoVideoByItsFrozenPolicy()
@@ -1311,6 +1320,163 @@ namespace Mega.Tests.ProductGoals
                 }
                 Assert.Equal(sentinel, File.ReadAllBytes(source));
             });
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Each exact view while an oplock holds its record read at the Evidence open: no output
+        //◆               stage under TEMP during the hold, then the whole found document, the extracted file and
+        //◆               no stage left.
+        //◆   Excludes:   A valid read longer than the output budget. The equal read budget starts first, so such a
+        //◆               read ends Expired, which the held-past-budget case covers.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Hold evidence.mrf.
+        //◇   Because:    Binding discovery reads only Commands, so the held open lies inside the view's record read.
+        [Fact]
+        public void OfflineReview_OpensNoOutputStageWhileItsRecordReadIsHeld_ThenPublishesItsDocument()
+        {
+            byte[] payload = MinimalJpegBytes();
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                var seed = new RecordedExecutionSeed(command.DataRoot, "invocation-held-record-read");
+                Assert.Equal(RecordOpenStatus.Opened, seed.Open().Status);
+                Assert.Equal(FactWriteStatus.Committed, seed.Activate().Status);
+                seed.AdmitAndFail("held-read-failure", "verify greeting", "missing greeting", 90000000000L);
+                QualifiedArtifact artifact;
+                Assert.Equal(FactWriteStatus.Committed,
+                    seed.DefineArtifact("artifact-held-read", "stills\\held-read.jpg", payload, out artifact).Status);
+                RecordCloseAnswer closed = seed.Close();
+                Assert.True(closed.CommandsClosed && closed.EvidenceClosed, "course did not close cleanly");
+
+                Dictionary<string, string> environment = command.CompleteEnvironment();
+                string stageRoot = environment["TEMP"];
+                string extracted = Path.Combine(command.Root, "extracted-after-held-read.jpg");
+                foreach (string view in new[] { "overview", "rows", "series", "failures", "evidence" })
+                {
+                    var arguments = new List<string> { "--mega-review", view, "--execution",
+                        seed.Binding.ExecutionId, "--activation", seed.Binding.ActivationId, "--format", "json" };
+                    if (view == "evidence")
+                        arguments.AddRange(new[] { "--artifact", "artifact-held-read", "--role", "AdmittedStill",
+                            "--representation", artifact.Representation, "--rule", artifact.QualificationRule,
+                            "--length", payload.Length.ToString(CultureInfo.InvariantCulture), "--sha256",
+                            artifact.Content.Sha256, "--offset", "0", "--max-bytes",
+                            (payload.Length + 1).ToString(CultureInfo.InvariantCulture), "--out-file", extracted });
+                    string[] staged;
+                    CommandRun run = HeldRecordRead(command, environment, EvidenceStream(command, seed),
+                        TimeSpan.Zero, out staged, arguments.ToArray());
+                    Assert.True(staged.Length == 0, view + " opened its output stage before its record read "
+                        + "finished: " + string.Join(", ", staged));
+                    Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
+                    Assert.Equal(0, run.Launch.ExitCode);
+                    Assert.Equal("", run.Error);
+                    using (JsonDocument document = JsonDocument.Parse(run.Output))
+                    {
+                        JsonElement answer = document.RootElement.GetProperty("answer");
+                        Assert.Equal(view == "evidence" ? "Read" : "Found", answer.GetProperty("status").GetString());
+                        if (view == "evidence")
+                            Assert.Equal("Written",
+                                answer.GetProperty("output").GetProperty("writeStatus").GetString());
+                    }
+                    Assert.Empty(Directory.GetFileSystemEntries(stageRoot));
+                }
+                Assert.Equal(payload, File.ReadAllBytes(extracted));
+            });
+        }
+
+        //◆ Scope:
+        //◆   Covers:     A rows read held at its Evidence open past the profile budget: the whole document on stdout
+        //◆               with its Expired source answer, exit 2, silent stderr and no stage left, then an ordinary
+        //◆               rows read of the same record found.
+        //◆   Excludes:   The other exact views, whose output ordering the held-read case checks.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Hold for a measured time past the profile budget after the held open is observed.
+        //◇   Because:    The shipping command reads the system clock. Every cut it took before the hold has ended at
+        //◇               release, so only an output cut taken after the read can still render the answer.
+        [Fact]
+        public void OfflineReview_PublishesAReadHeldPastItsBudgetAsExpired_ThenReadsTheSameRecord()
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                var seed = new RecordedExecutionSeed(command.DataRoot, "invocation-expired-record-read");
+                Assert.Equal(RecordOpenStatus.Opened, seed.Open().Status);
+                Assert.Equal(FactWriteStatus.Committed, seed.Activate().Status);
+                seed.AdmitAndFail("expired-read-failure", "verify greeting", "missing greeting", 90000000000L);
+                QualifiedArtifact artifact;
+                Assert.Equal(FactWriteStatus.Committed, seed.DefineArtifact("artifact-expired-read",
+                    "stills\\expired-read.jpg", MinimalJpegBytes(), out artifact).Status);
+                RecordCloseAnswer closed = seed.Close();
+                Assert.True(closed.CommandsClosed && closed.EvidenceClosed, "course did not close cleanly");
+
+                Dictionary<string, string> environment = command.CompleteEnvironment();
+                string stageRoot = environment["TEMP"];
+                string[] arguments = { "--mega-review", "rows", "--execution", seed.Binding.ExecutionId,
+                    "--activation", seed.Binding.ActivationId, "--format", "json" };
+                string[] staged;
+                CommandRun expired = HeldRecordRead(command, environment, EvidenceStream(command, seed),
+                    PastProfileBudget, out staged, arguments);
+                Assert.True(expired.Launch.NormalCompletion && expired.Launch.SingleProcess, expired.Describe());
+                Assert.Equal(2, expired.Launch.ExitCode);
+                Assert.Equal("", expired.Error);
+                using (JsonDocument document = JsonDocument.Parse(expired.Output))
+                {
+                    Assert.Equal(2, document.RootElement.GetProperty("entryExit").GetInt32());
+                    Assert.Equal("Expired",
+                        document.RootElement.GetProperty("answer").GetProperty("status").GetString());
+                }
+                Assert.Empty(Directory.GetFileSystemEntries(stageRoot));
+
+                CommandRun ordinary = command.Run(environment, 30000, arguments);
+                Assert.True(ordinary.Launch.NormalCompletion && ordinary.Launch.SingleProcess, ordinary.Describe());
+                Assert.Equal(0, ordinary.Launch.ExitCode);
+                Assert.Equal("", ordinary.Error);
+                using (JsonDocument document = JsonDocument.Parse(ordinary.Output))
+                    Assert.Equal("Found", document.RootElement.GetProperty("answer").GetProperty("status").GetString());
+                Assert.Empty(Directory.GetFileSystemEntries(stageRoot));
+            });
+        }
+
+        private static string EvidenceStream(ShippingRuntimeCommand command, RecordedExecutionSeed seed)
+        {
+            string path = Path.Combine(command.DataRoot, seed.Binding.ExecutionId.ToLowerInvariant(), "evidence.mrf");
+            Assert.True(File.Exists(path), "the seeded course left no Evidence stream at " + path);
+            return path;
+        }
+
+        //◆ Duty:
+        //◆   Actor:      Held-read case.
+        //◆   Do:         Take the oplock before launch and observe the command's open reach it within a bound. List
+        //◆               the stage root while that open waits, keep holding for the requested time measured from
+        //◆               the observation, then release the oplock on every path before joining the command.
+        private static CommandRun HeldRecordRead(ShippingRuntimeCommand command, Dictionary<string, string> environment,
+            string held, TimeSpan holdAfterOpen, out string[] stagedWhileHeld, params string[] arguments)
+        {
+            stagedWhileHeld = null;
+            Task<CommandRun> child = null;
+            CommandRun ended = null;
+            FileOpenOplock hold = FileOpenOplock.Open(held);
+            try
+            {
+                child = Task.Factory.StartNew(() => command.Run(environment, 120000, arguments),
+                    TaskCreationOptions.LongRunning);
+                Stopwatch watchdog = Stopwatch.StartNew();
+                while (!hold.WaitBreak(TimeSpan.FromMilliseconds(20)))
+                {
+                    if (child.IsCompleted)
+                        throw new InvalidOperationException("the command ended before its record read reached the "
+                            + "held Evidence open: " + child.GetAwaiter().GetResult().Describe());
+                    if (watchdog.Elapsed > TimeSpan.FromSeconds(30))
+                        throw new InvalidOperationException("no record read reached the held Evidence open");
+                }
+                Stopwatch holding = Stopwatch.StartNew();
+                stagedWhileHeld = Directory.GetFileSystemEntries(environment["TEMP"]);
+                TimeSpan rest = holdAfterOpen - holding.Elapsed;
+                if (rest > TimeSpan.Zero) Thread.Sleep(rest);
+            }
+            finally
+            {
+                hold.Close();
+                if (child != null) ended = child.GetAwaiter().GetResult();
+            }
+            return ended;
         }
 
         private static void AssertSameEstablishedSource(string output, string expectedSourceId)
