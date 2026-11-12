@@ -1308,8 +1308,13 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 cancellation, out standing, out fault, out stated, out trusted, out _);
             if (prefix == null)
             {
-                prefix = Repaired(file, _purpose, opened.Length, trusted, fault, cut, cancellation, out standing,
-                    out fault);
+                //◆ Invariant:    An existing-only walk that ended on this operation's own cut keeps that exact
+                //◆               standing. No stop but a proven torn tail can authorize a repair, so asking for one
+                //◆               here could only restate a known elapsed or cancelled walk as unestablished.
+                bool cutEnded = standing == FileIoStanding.Expired || standing == FileIoStanding.Cancelled;
+                if (createMissing || !cutEnded)
+                    prefix = Repaired(file, _purpose, opened.Length, trusted, fault, cut, cancellation,
+                        out standing, out fault);
                 if (prefix == null)
                 {
                     Release(file, cut, cancellation);

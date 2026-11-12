@@ -5361,6 +5361,110 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
+        //◆ Scope:        Keep an existing-only walk's own elapsed standing when this operation's cut ends inside
+        //◆               the native read, and leave the stream acquirable by its next healthy try.
+        [Fact]
+        public void EstablishExistingEvidence_KeepsAnElapsedWalksOwnStanding_AndAcquiresOnTheHealthyRetry()
+        {
+            using (var arrangement = new RecordCourseArrangement("existing-evidence-elapsed"))
+            {
+                MonotonicCut cut = arrangement.Cut();
+                CancellationToken token = CancellationToken.None;
+                byte[] healthy = AuthoredEvidence(arrangement, "meaning-XE1", cut, token);
+
+                InterruptedWalk(arrangement, healthy, true, RecordOpenStatus.Expired);
+
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Pin the ordinary lazy create-mode answer for the same interrupted walk here.
+                //◇   Because:    This case's subject is the existing-only disposition, so the create path's own
+                //◇               answer must be seen to stay exactly as it is, on the identical stimulus.
+                var createPorts = new RecordFilePorts(arrangement.Clock);
+                arrangement.InstrumentedCourse(createPorts, out IRecordControl creating,
+                    out IRecordCommands creatingCommands, out IRecordCapture creatingCapture,
+                    out IRecordWork creatingWork, out IRecordRead creatingRead);
+                Assert.Equal(RecordOpenStatus.Opened,
+                    creating.Open(arrangement.Binding, RecordOpenPurpose.Live, cut, token).Status);
+                createPorts.ExpireReadAt(RecordStream.Evidence, 0L);
+                FactWriteAnswer lazy = creatingCapture.RecordSample(arrangement.Sample("tick-XE9", 99.0), cut,
+                    token);
+                Assert.Equal(FactWriteStatus.Unavailable, lazy.Status);
+                Assert.Equal(RecordFault.None, lazy.Fault);
+                Assert.Equal(0, createPorts.EvidenceAppends);
+                Assert.Equal(healthy.Length, new FileInfo(arrangement.EvidencePath).Length);
+                Assert.True(creating.Close(cut, token).EvidenceClosed);
+            }
+        }
+
+        //◆ Scope:        Keep an existing-only walk's own cancelled standing when cancellation reaches the native
+        //◆               read, and leave the stream acquirable by its next healthy try.
+        [Fact]
+        public void EstablishExistingEvidence_KeepsACancelledWalksOwnStanding_AndAcquiresOnTheHealthyRetry()
+        {
+            using (var arrangement = new RecordCourseArrangement("existing-evidence-cancelled"))
+            {
+                MonotonicCut cut = arrangement.Cut();
+                CancellationToken token = CancellationToken.None;
+                byte[] healthy = AuthoredEvidence(arrangement, "meaning-XC1", cut, token);
+
+                InterruptedWalk(arrangement, healthy, false, RecordOpenStatus.Cancelled);
+            }
+        }
+
+        //◆ Scope:        Author one accepted Evidence row through a live course and return the exact closed bytes.
+        private static byte[] AuthoredEvidence(RecordCourseArrangement arrangement, string meaning,
+            MonotonicCut cut, CancellationToken token)
+        {
+            arrangement.Course(out IRecordControl live, out IRecordCommands commands, out IRecordCapture capture,
+                out IRecordRead read);
+            Assert.Equal(RecordOpenStatus.Opened,
+                live.Open(arrangement.Binding, RecordOpenPurpose.Live, cut, token).Status);
+            Assert.Equal(FactWriteStatus.Committed,
+                commands.Activate(arrangement.Activation(meaning), cut, token).Status);
+            Assert.Equal(FactWriteStatus.Committed,
+                capture.RecordSample(arrangement.Sample("tick-XW1", 11.0), cut, token).Status);
+            Assert.True(live.Close(cut, token).EvidenceClosed);
+            return File.ReadAllBytes(arrangement.EvidencePath);
+        }
+
+        //◆ Scope:        Interrupt one existing-only acquisition inside its first native Evidence read and
+        //◆               establish the exact standing, the unchanged bytes, the released writer and the next try.
+        private static void InterruptedWalk(RecordCourseArrangement arrangement, byte[] healthy, bool elapse,
+            RecordOpenStatus expected)
+        {
+            MonotonicCut cut = arrangement.Cut();
+            CancellationToken token = CancellationToken.None;
+            var ports = new RecordFilePorts(arrangement.Clock);
+            arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
+                out IRecordCapture capture, out IRecordWork work, out IRecordRead read);
+            Assert.Equal(RecordOpenStatus.Opened,
+                control.Open(arrangement.Binding, RecordOpenPurpose.Recovery, cut, token).Status);
+            //◆ Invariant:    Arm the fault after the Commands open, naming the Evidence stream and its head frame's
+            //◆               own offset, so only this acquisition's walk can consume it.
+            if (elapse) ports.ExpireReadAt(RecordStream.Evidence, 0L);
+            else ports.CancelReadAt(RecordStream.Evidence, 0L);
+
+            Assert.Equal(expected, work.EstablishExistingEvidence(cut, token, out RecordFault interrupted));
+
+            Assert.Equal(RecordFault.None, interrupted);
+            Assert.Equal(0, ports.EvidenceAppends);
+            Assert.Equal(healthy.Length, new FileInfo(arrangement.EvidencePath).Length);
+            Released(arrangement, healthy.Length);
+            byte[] after = File.ReadAllBytes(arrangement.EvidencePath);
+            for (int i = 0; i < healthy.Length; i++) Assert.Equal(healthy[i], after[i]);
+
+            //◆ BoundInference:
+            //◆   From:       Opened on the next ask by the same course, with the armed fault already spent.
+            //◆   Warrants:   The interrupted acquisition installed nothing and kept no handle, so the identical
+            //◆               existing stream remains acquirable and its accepted keys still converge.
+            Assert.Equal(RecordOpenStatus.Opened,
+                work.EstablishExistingEvidence(cut, token, out RecordFault retried));
+            Assert.Equal(RecordFault.None, retried);
+            Assert.Equal(FactWriteStatus.Existing,
+                capture.RecordSample(arrangement.Sample("tick-XW1", 11.0), cut, token).Status);
+            Assert.Equal(0, ports.EvidenceAppends);
+            Assert.True(control.Close(cut, token).EvidenceClosed);
+        }
+
         //◆ Scope:        Establish the existing-only writer open's own dispositions: an absent stream, an absent
         //◆               execution folder under a reachable origin, an unreachable origin, and create mode's
         //◆               preserved authority to make both.
@@ -5375,8 +5479,14 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 string folder = Path.GetDirectoryName(arrangement.EvidencePath);
                 Assert.False(Directory.Exists(folder));
 
+                //◆ Duty:
+                //◆   Actor:      This case.
+                //◆   Do:         Own every handle this port hands back directly. Release each one before any
+                //◆               assertion that can fail, so a failed expectation cannot leave native custody with
+                //◆               the arrangement and mask itself behind an unconfirmed cleanup.
                 FileOpenAnswer noFolder = files.Open(arrangement.Binding, RecordStream.Evidence,
                     RecordOpenPurpose.Recovery, false, cut, token, out IRecordFile unopened);
+                if (unopened != null) unopened.Close(cut, token);
                 Assert.Equal(FileIoStanding.Failed, noFolder.Standing);
                 Assert.Equal(RecordFault.Missing, noFolder.Fault);
                 Assert.Null(unopened);
@@ -5387,6 +5497,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     arrangement.ExecutionId, arrangement.Binding.ActivationId);
                 FileOpenAnswer noOrigin = files.Open(unreachable, RecordStream.Evidence,
                     RecordOpenPurpose.Recovery, false, cut, token, out IRecordFile unreachableFile);
+                if (unreachableFile != null) unreachableFile.Close(cut, token);
                 Assert.Equal(FileIoStanding.Failed, noOrigin.Standing);
                 Assert.Equal(RecordFault.Unestablished, noOrigin.Fault);
                 Assert.Null(unreachableFile);
@@ -5394,13 +5505,16 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
                 FileOpenAnswer created = files.Open(arrangement.Binding, RecordStream.Commands,
                     RecordOpenPurpose.Live, true, cut, token, out IRecordFile commandsFile);
+                ReaderCloseAnswer createdClose = commandsFile == null ? null : commandsFile.Close(cut, token);
                 Assert.Equal(FileIoStanding.Completed, created.Standing);
                 Assert.Equal(0L, created.Length);
                 Assert.True(File.Exists(arrangement.CommandsPath));
-                Assert.Equal(ReaderCloseStatus.Retired, commandsFile.Close(cut, token).Status);
+                Assert.NotNull(createdClose);
+                Assert.Equal(ReaderCloseStatus.Retired, createdClose.Status);
 
                 FileOpenAnswer absentStream = files.Open(arrangement.Binding, RecordStream.Evidence,
                     RecordOpenPurpose.Recovery, false, cut, token, out IRecordFile stillAbsent);
+                if (stillAbsent != null) stillAbsent.Close(cut, token);
                 Assert.Equal(FileIoStanding.Failed, absentStream.Standing);
                 Assert.Equal(RecordFault.Missing, absentStream.Fault);
                 Assert.Null(stillAbsent);
@@ -5412,10 +5526,12 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 //◆               authenticated head is the Record course's own judgement, not this open's.
                 FileOpenAnswer existing = files.Open(arrangement.Binding, RecordStream.Commands,
                     RecordOpenPurpose.Recovery, false, cut, token, out IRecordFile reopened);
+                ReaderCloseAnswer existingClose = reopened == null ? null : reopened.Close(cut, token);
                 Assert.Equal(FileIoStanding.Completed, existing.Standing);
                 Assert.Equal(RecordFault.None, existing.Fault);
                 Assert.Equal(0L, existing.Length);
-                Assert.Equal(ReaderCloseStatus.Retired, reopened.Close(cut, token).Status);
+                Assert.NotNull(existingClose);
+                Assert.Equal(ReaderCloseStatus.Retired, existingClose.Status);
             }
         }
 
