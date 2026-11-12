@@ -22,7 +22,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆   Warrants:   Only that stream becomes unestablished. It refuses further append until a fresh open reads it
         //◆               again. An Evidence open or replay failure alone does not set this standing.
         private bool _commandsUnestablished;
-        private bool _evidenceUnestablished;
+        private int _evidenceUnestablished;
         //◆ Invariant:    Reflush a known uncertain end before acknowledging Existing for a key accepted under that
         //◆               unproved flush.
         private long _uncertainCommandsEnd;
@@ -90,13 +90,13 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         internal bool Unestablished(RecordStream stream)
         {
-            return stream == RecordStream.Commands ? _commandsUnestablished : _evidenceUnestablished;
+            return stream == RecordStream.Commands ? _commandsUnestablished : Interlocked.CompareExchange(ref _evidenceUnestablished, 0, 0) != 0;
         }
 
         internal void MarkUnestablished(RecordStream stream)
         {
             if (stream == RecordStream.Commands) _commandsUnestablished = true;
-            else _evidenceUnestablished = true;
+            else Interlocked.Exchange(ref _evidenceUnestablished, 1);
         }
 
         internal bool RecordingClosed { get { return _recordingClosed; } }

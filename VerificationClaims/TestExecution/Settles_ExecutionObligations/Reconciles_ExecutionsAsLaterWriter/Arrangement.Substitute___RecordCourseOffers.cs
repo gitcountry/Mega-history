@@ -426,6 +426,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
     //◆               refusal.
     internal sealed class ScriptedCourse : IRecordControl, IRecordCommands, IRecordCapture, IRecordWork
     {
+        public bool IsEvidenceEndUnestablished() { return false; }
+
         private readonly List<string> _definedJobs = new List<string>();
         private readonly List<string> _recoveredCauses = new List<string>();
         private readonly List<TerminalProposal> _recoveredTerminals = new List<TerminalProposal>();
@@ -811,6 +813,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         private readonly Action _whileOpening;
 
         internal ReentrantOpenCourse(Action whileOpening) { _whileOpening = whileOpening; }
+
+        public bool IsEvidenceEndUnestablished() { return _inner.IsEvidenceEndUnestablished(); }
 
         internal int Opens { get; private set; }
 

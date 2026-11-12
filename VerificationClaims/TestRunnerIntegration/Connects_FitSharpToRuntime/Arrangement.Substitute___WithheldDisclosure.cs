@@ -24,6 +24,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         internal void Enable() { Volatile.Write(ref _enabled, 1); }
         public void Dispose() { Withheld.Dispose(); }
 
+        public bool IsEvidenceEndUnestablished() { return _record.IsEvidenceEndUnestablished(); }
+
         public FactWriteAnswer RecordGap(GapFact gap, MonotonicCut cut, CancellationToken cancellation)
         {
             if (gap.Identity == _identity && Volatile.Read(ref _enabled) == 0)

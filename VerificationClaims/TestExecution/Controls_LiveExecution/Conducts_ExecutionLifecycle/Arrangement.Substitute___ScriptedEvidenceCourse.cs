@@ -85,6 +85,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
         //◆ Invariant:    The unknown observer gap uses the same scripted acknowledgement and retry convergence as
         //◆               diagnostic batches.
+        public bool IsEvidenceEndUnestablished() { return false; }
+
         public FactWriteAnswer RecordGap(GapFact gap, MonotonicCut cut, CancellationToken cancellation)
         {
             Gaps.Add(gap);
