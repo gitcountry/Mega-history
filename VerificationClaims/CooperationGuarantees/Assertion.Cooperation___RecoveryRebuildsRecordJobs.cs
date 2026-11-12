@@ -894,7 +894,7 @@ namespace Mega.Tests.CooperationGuarantees
         //◇   Because:    The forwarding boundary is told which job to withhold rather than discovering it, and the
         //◇               record it forwards to is the one this composition would have used anyway.
         private static QualifiedArtifact ArtifactWithoutItsCompletion(ReadSelectionRecordCourse course,
-            ExecutionFactsOffer facts, out VideoJob job, out string input)
+            ExecutionFactsOffer facts, out VideoJob job, out string input, bool observeCpuHold = false)
         {
             FrameReference frame = Eligible(course, out input);
             WriteClosedCapture(course, facts,
@@ -913,6 +913,38 @@ namespace Mega.Tests.CooperationGuarantees
             ReconcileAnswer released = null;
             try
             {
+                if (observeCpuHold)
+                {
+                    producer.Failure = new VideoProcessingAnswer(VideoProcessingStatus.Pending, null,
+                        VideoPendingReason.Cpu, null, null);
+                    JobProgress[] holds = Array.Empty<JobProgress>();
+                    ReconcileAnswer pendingAnswer = null;
+                    for (int pass = 0; pass < HeldPasses && holds.Length == 0; pass++)
+                    {
+                        pendingAnswer = Reconciled(losing, course, ReconcileStatus.Pending);
+                        holds = PersistedProgress(course, facts);
+                    }
+                    Assert.True(holds.Length == 1, pendingAnswer?.Reason);
+                    JobProgress held = holds[0];
+                    Assert.Equal(job.JobId, held.JobId);
+                    Assert.Equal(JobStanding.Pending, held.Standing);
+                    Assert.Equal("Held for processor capacity", held.Reason);
+                    Assert.NotNull(held.Observed);
+                    Assert.Null(held.Output);
+                    for (int pass = 0; pass < 3; pass++)
+                        Reconciled(losing, course, ReconcileStatus.Pending);
+                    Assert.Single(PersistedProgress(course, facts));
+                    Assert.Empty(producer.Wrote);
+                    Assert.Empty(PersistedArtifacts(course, facts));
+                    ReviewAnswer review = course.Reviews(facts.Read).Review.OpenReview(
+                        new OpenReviewRequest(course.Binding, course.Cut()), CancellationToken.None);
+                    Assert.Equal(ReviewStatus.Found, review.Status);
+                    PendingJob pending = Assert.Single(review.Readiness.PendingJobs);
+                    Assert.Equal(job.JobId, pending.JobId);
+                    Assert.Equal(JobStanding.Pending, pending.Standing);
+                    Assert.Equal("Held for processor capacity", pending.Reason);
+                    producer.Failure = null;
+                }
                 for (int pass = 0; pass < HeldPasses && gate.Withheld == 0; pass++)
                     declined = losing.ReconcileExecution(
                         new ReconcileRequest(course.Binding, course.Cut()), CancellationToken.None);
@@ -932,11 +964,14 @@ namespace Mega.Tests.CooperationGuarantees
             Assert.Equal(ReconcileStatus.Settled, released.Status);
             Assert.Empty(losing.ReadRetainedBindings());
 
-            //◆ Invariant:    The artifact row, the published bytes and the absence of progress are read
-            //◆               independently of one another from the real record and the real file.
+            //◆ Invariant:    The real file and artifact stand with no terminal progress.
             QualifiedArtifact durable = Assert.Single(PersistedArtifacts(course, facts));
             Assert.Equal(job.JobId, durable.JobId);
-            Assert.Empty(PersistedProgress(course, facts));
+            JobProgress[] progress = PersistedProgress(course, facts);
+            if (observeCpuHold)
+                Assert.Equal(JobStanding.Pending, Assert.Single(progress).Standing);
+            else
+                Assert.Empty(progress);
             string published = Published(course, durable.RelativePath);
             Assert.True(File.Exists(published),
                 "the published output must stand at the relative path its own accepted artifact names");
@@ -957,11 +992,23 @@ namespace Mega.Tests.CooperationGuarantees
         [Fact]
         public void Recovery_CompletesTheRealStandingArtifactOnce_WhenItsOwnCompletionNeverReachedTheRecord()
         {
-            new ReadSelectionRecordCourse("RecoveryCompletesRealArtifactOnlyPrefix").Run(course =>
+            CheckStandingArtifact("RecoveryCompletesRealArtifactOnlyPrefix", observeCpuHold: false);
+        }
+
+        //◆ Scope:        A recorded CPU hold stays advisory when a fresh owner recovers the standing artifact.
+        [Fact]
+        public void Recovery_ReusesTheRealStandingArtifactWithoutEncodingAgain_AfterARecordedCpuHold()
+        {
+            CheckStandingArtifact("RecoveryCompletesArtifactAfterCpuHold", observeCpuHold: true);
+        }
+
+        private static void CheckStandingArtifact(string caseName, bool observeCpuHold)
+        {
+            new ReadSelectionRecordCourse(caseName).Run(course =>
             {
                 ExecutionFactsOffer facts = course.Records();
                 QualifiedArtifact durable = ArtifactWithoutItsCompletion(course, facts, out VideoJob job,
-                    out string input);
+                    out string input, observeCpuHold);
 
                 var verifier = new VerifiesPublishedBytes(course);
                 IRecovery fresh = Spine(course, facts, verifier);
@@ -1031,7 +1078,17 @@ namespace Mega.Tests.CooperationGuarantees
                     Assert.Equal(sealedPair.Evidence.LastSequence, again.Evidence.LastSequence);
                     Assert.Equal(sealedPair.Evidence.ChainDigest, again.Evidence.ChainDigest);
                     Assert.Single(PersistedArtifacts(course, facts));
-                    Assert.Single(PersistedProgress(course, facts));
+                    JobProgress[] progress = PersistedProgress(course, facts);
+                    Assert.Equal(observeCpuHold ? 2 : 1, progress.Length);
+                    Assert.Equal(JobStanding.Completed, progress[progress.Length - 1].Standing);
+                    if (observeCpuHold)
+                    {
+                        Assert.Equal(JobStanding.Pending, progress[0].Standing);
+                        ReviewAnswer review = course.Reviews(facts.Read).Review.OpenReview(
+                            new OpenReviewRequest(course.Binding, course.Cut()), CancellationToken.None);
+                        Assert.Equal(ReviewStatus.Found, review.Status);
+                        Assert.Empty(review.Readiness.PendingJobs);
+                    }
                 }
                 finally { retired = fresh.Retire(course.Cut(), CancellationToken.None); }
                 Assert.Equal(ReconcileStatus.Settled, retired.Status);

@@ -142,6 +142,15 @@ Wait expiry does not mutate outcome or expire durable pending work.
 
 Mixed selection precedence is2,1,3,0. A failed/interrupted test may correctly
 return0 once its local final result is verified and honestly reports that outcome.
+A verified local final bundle can return `Ready (0)` with `TerminalPendingWork`
+when only `CleanupOwed`, `HandoffOwed` or both remain. Read the report's pending
+list for each execution. `CleanupOwed` means the record has no established
+foreground cleanup result. Use separately retained producer evidence for
+complete owned-process drain. Offline review exposes individual participant
+observations. Browser-profile cleanup is observed by the live owner. A confirmed
+reclaim of temporary video inputs covers the identified frames after verified
+video completion.
+
 No normal process exit occurs while owned native/read/output/pause work is Owed.
 
 ## Deployment and resources

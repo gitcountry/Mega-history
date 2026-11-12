@@ -525,7 +525,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                         return Decoded(new RecordedCommand(sequence, kind, null, null, null, terminal,
                             TakeClosure(reader, cap), null, null, null, null));
                     if (kind == CommandFactKind.Lifecycle)
-                        return Decoded(new RecordedCommand(sequence, kind, null, null, TakeLifecycle(reader, cap),
+                        return Decoded(new RecordedCommand(sequence, kind, null, null, TakeLifecycle(reader, cap, format),
                             terminal, null, null, null, null, null));
                     if (kind == CommandFactKind.Handoff)
                         return Decoded(new RecordedCommand(sequence, kind, null, null, null, terminal, null,
@@ -1271,11 +1271,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             writer.Write(value.Revision);
         }
 
-        private static LifecycleFact TakeLifecycle(BinaryReader reader, int cap)
+        private static LifecycleFact TakeLifecycle(BinaryReader reader, int cap, RecordFormat format)
         {
             if (!reader.ReadBoolean()) return null;
             string identity = TakeText(reader, cap);
-            var kind = (LifecycleFactKind)TakeCode(reader, 7);
+            var kind = (LifecycleFactKind)TakeCode(reader, format == RecordFormat.V7
+                ? (int)LifecycleFactKind.RunnerLost : (int)LifecycleFactKind.LiveOwnershipEnded);
             var boundary = (BoundaryKind)TakeCode(reader, 6);
             var observation = (BoundaryObservationKind)TakeCode(reader, 7);
             var effect = (ObservedEffect)TakeCode(reader, 3);

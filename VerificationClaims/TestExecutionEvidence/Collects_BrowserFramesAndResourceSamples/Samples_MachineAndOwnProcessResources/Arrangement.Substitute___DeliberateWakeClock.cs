@@ -26,8 +26,21 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         public override long TimestampFrequency { get { return RawTicksPerSecond; } }
 
+        //◆ Scope:        Deliver one interleaved action before the next timestamp, outside the clock lock.
+        internal Action BeforeNextTimestamp { get; set; }
+
         public override long GetTimestamp()
-        { lock (_custody) { return _timestamp; } }
+        {
+            Action before;
+            lock (_custody)
+            {
+                before = BeforeNextTimestamp;
+                if (before == null) return _timestamp;
+                BeforeNextTimestamp = null;
+            }
+            before();
+            lock (_custody) { return _timestamp; }
+        }
 
         public override DateTimeOffset GetUtcNow()
         { lock (_custody) { return _utc; } }
@@ -72,6 +85,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             internal TimeSpan DueTime { get; private set; }
             internal TimeSpan Period { get; private set; }
             internal int ChangeCount { get; private set; }
+            //◆ Scope:        Run on the caller's thread after a disabling Change or Dispose takes effect.
+            internal Action AfterDisable { get; set; }
 
             public bool Change(TimeSpan dueTime, TimeSpan period)
             {
@@ -80,6 +95,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Period = period;
                 ChangeCount++;
                 _enabled = dueTime != Timeout.InfiniteTimeSpan;
+                if (!_enabled) AfterDisable?.Invoke();
                 return true;
             }
 
@@ -102,6 +118,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Disposals++;
                 Disposed = true;
                 _enabled = false;
+                AfterDisable?.Invoke();
             }
 
             public ValueTask DisposeAsync()

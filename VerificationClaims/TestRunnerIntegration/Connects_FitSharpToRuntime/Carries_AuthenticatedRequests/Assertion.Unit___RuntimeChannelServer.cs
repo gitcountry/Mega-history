@@ -207,11 +207,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         }
 
         [Fact]
-        public void Retire_AfterThePeerEnded_JoinsConnectionBeforeRetiringRunControl()
+        public void Retire_AfterThePeerRequestedRetirement_JoinsConnectionBeforeRetiringRunControl()
         {
             var h = new Harness();
             h.Serve();
-            h.Connection.Lose();
+            h.Connection.Lose(ConnectionLossKind.RetireFrame);
             long now = h.Clock.GetTimestamp();
             h.Run.RetireAnswer = RunRetireStatus.Owed;
             Assert.Equal(ServeRetireAnswer.Owed, h.Subject.Retire(new ServeRetireRequest(TimeSpan.FromSeconds(3)), CancellationToken.None));
@@ -226,6 +226,63 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(TimeSpan.FromSeconds(5), h.Connection.StopCuts[2].Bound);
             Assert.Equal(2, h.Run.Retires.Count);
             Assert.Equal(h.Connection.StopCuts[2].Bound, h.Run.Retires[1].Cut.Bound);
+        }
+
+        [Fact]
+        public void Retire_AfterPipeLossReportsALaterPinnedExit_AndOnlyThenDropsTheConnection()
+        {
+            var h = new Harness();
+            h.Serve();
+            h.Run.ActivateAnswer = new RunActivationAnswer(RunActivationStatus.Activated, Named, null,
+                RefusalExplanation.None);
+            h.Receive(Frame(ChannelFrameKind.Activate, "r1", PayloadVectors.ActivateAcknowledged), 5);
+            h.Observation.Reading = new ClockReading(h.Clock.GetTimestamp(), null);
+            h.Connection.Lose();
+
+            var retire = new ServeRetireRequest(TimeSpan.FromSeconds(3));
+            h.Run.RetireAnswer = RunRetireStatus.Owed;
+            Assert.Equal(ServeRetireAnswer.Owed, h.Subject.Retire(retire, CancellationToken.None));
+            Assert.Equal(0, h.Connection.StopCalls);
+            Assert.False(Assert.Single(h.Run.Boundaries).RunnerExitObserved);
+
+            var exitUtc = new DateTimeOffset(2026, 10, 25, 9, 0, 0, TimeSpan.Zero);
+            var observed = new ObservationTime("host", true, 1, 2, Disposition.Observed, exitUtc,
+                exitUtc.AddTicks(1), TimeShape.Interval, TimeSpan.FromTicks(1));
+            h.Observation.Reading = new ClockReading(h.Clock.GetTimestamp(), observed);
+            h.Transport.PeerExited = true;
+            h.Transport.PeerExitUtc = exitUtc;
+            Assert.Equal(ServeRetireAnswer.Owed, h.Subject.Retire(retire, CancellationToken.None));
+            Assert.Equal(1, h.Connection.StopCalls);
+            Assert.Equal(2, h.Run.Boundaries.Count);
+            BoundaryObservationRequest report = h.Run.Boundaries[1];
+            Assert.Equal(BoundaryObservationKind.ProcessExitObserved, report.Observation);
+            Assert.True(report.RunnerExitObserved);
+            Assert.Equal(exitUtc, report.RunnerExitUtc);
+            Assert.Same(Peer, report.Participant);
+            Assert.Same(Named, report.Binding);
+            Assert.Same(observed, report.Observed);
+
+            h.Run.RetireAnswer = RunRetireStatus.Retired;
+            Assert.Equal(ServeRetireAnswer.Retired, h.Subject.Retire(retire, CancellationToken.None));
+            Assert.Equal(2, h.Run.Boundaries.Count);
+        }
+
+        [Fact]
+        public void Retire_AfterPipeLossCanJoinTheRunWhileTheExactRunnerStillLives()
+        {
+            var h = new Harness();
+            h.Serve();
+            h.Connection.Lose();
+            var retire = new ServeRetireRequest(TimeSpan.FromSeconds(3));
+
+            h.Run.RetireAnswer = RunRetireStatus.Owed;
+            Assert.Equal(ServeRetireAnswer.Owed, h.Subject.Retire(retire, CancellationToken.None));
+            Assert.Equal(0, h.Connection.StopCalls);
+
+            h.Run.RetireAnswer = RunRetireStatus.Retired;
+            Assert.Equal(ServeRetireAnswer.Retired, h.Subject.Retire(retire, CancellationToken.None));
+            Assert.Equal(1, h.Connection.StopCalls);
+            Assert.False(Assert.Single(h.Run.Boundaries).RunnerExitObserved);
         }
 
         [Fact]
@@ -896,6 +953,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 run.ExecuteGate.Set();
                 using (var watchdog = new CancellationTokenSource(ScriptedTransport.Watchdog))
                 {
+                    Assert.True(SpinWait.SpinUntil(() => !requests.DispatchActing, ScriptedTransport.Watchdog));
                     Assert.Equal(ServeRetireAnswer.Retired,
                         server.Retire(new ServeRetireRequest(TimeSpan.FromHours(1)), watchdog.Token));
                 }
@@ -976,9 +1034,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 return new ConnectionStop(StopJoined, StopJoined ? ConnectionActivity.None : ConnectionActivity.Reader);
             }
 
-            internal void Lose()
+            internal void Lose(ConnectionLossKind kind = ConnectionLossKind.TransportLost)
             {
-                OnLoss(new ConnectionLoss(ConnectionLossKind.TransportLost, 9));
+                OnLoss(new ConnectionLoss(kind, 9));
             }
         }
 

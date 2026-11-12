@@ -77,6 +77,7 @@ namespace Mega.Tests.ProductGoals
                         if (fault == null)
                         {
                             int id = 0;
+                            bool replyUncollected = false;
                             string clockDomain = null;
                             List<SlimMember> observed = null;
                             var table = new List<List<string>>();
@@ -96,6 +97,13 @@ namespace Mega.Tests.ProductGoals
                                 if (parts[0] == "observe")
                                 {
                                     observed = Observe(runner, report);
+                                    continue;
+                                }
+                                if (parts[0] == "observe-member-exits")
+                                {
+                                    if (parts.Length != 2 || observed == null)
+                                        throw new InvalidDataException("observe-member-exits needs the prior observation and an image");
+                                    ObserveMemberExits(observed, ChildText.Decode(parts[1]), report);
                                     continue;
                                 }
                                 if (parts[0] == "pause")
@@ -188,6 +196,7 @@ namespace Mega.Tests.ProductGoals
                                     table.Add(cells);
                                     continue;
                                 }
+                                if (replyUncollected) throw new InvalidDataException("the prior Slim reply is still uncollected");
                                 var instruction = new List<string> { "i" + Number(++id) };
                                 //◆ Invariant:    Forward decoded trailing fields unchanged as the stock constructor's
                                 //◆               arguments. Without fields, make sends no arguments.
@@ -228,10 +237,24 @@ namespace Mega.Tests.ProductGoals
                                     instruction.AddRange(new[] { "call", Instance });
                                     for (int i = 1; i < parts.Length; i++) instruction.Add(ChildText.Decode(parts[i]));
                                 }
+                                if (parts[0] == "send-call")
+                                {
+                                    //◆ Precondition: The course will kill the exact runner before any next exchange.
+                                    Bounded(() =>
+                                    {
+                                        SendInstruction(input, instruction);
+                                        return null;
+                                    }, Left(budget, stepsBudgetMs, AnswerBoundMs), out fault);
+                                    if (fault != null) break;
+                                    replyUncollected = true;
+                                    continue;
+                                }
                                 string result = Bounded(() => Exchange(input, output, instruction), Left(budget, stepsBudgetMs, AnswerBoundMs), out fault);
                                 if (fault != null) break;
                                 report.Add("answer " + ChildText.Encode(result));
                             }
+                            if (replyUncollected && !runnerKilled && fault == null)
+                                fault = "a sent-only call was not followed by the expected runner kill";
                         }
                         if (fault == null && !runnerKilled) Send(input, Encoding.ASCII.GetBytes("bye"));
                         else if (fault != null) report.Add("transport " + ChildText.Encode(fault));
@@ -332,7 +355,7 @@ namespace Mega.Tests.ProductGoals
         //◇   Fact:       A short read pads with zeros, so write each complete message together.
         private static string Exchange(Stream input, Stream output, List<string> instruction)
         {
-            Send(input, Encoding.UTF8.GetBytes(List(new List<string> { List(instruction) })));
+            SendInstruction(input, instruction);
             string header = Encoding.ASCII.GetString(ReadExactly(output, 7));
             if (header[6] != ':') throw new InvalidDataException("not a Slim message header: " + header);
             string answer = Encoding.UTF8.GetString(ReadExactly(output, int.Parse(header.Substring(0, 6), NumberStyles.None, CultureInfo.InvariantCulture)));
@@ -342,6 +365,9 @@ namespace Mega.Tests.ProductGoals
             if (pair.Count != 2 || pair[0] != instruction[0]) throw new InvalidDataException("unexpected result shape: " + results[0]);
             return pair[1];
         }
+
+        private static void SendInstruction(Stream input, List<string> instruction)
+        { Send(input, Encoding.UTF8.GetBytes(List(new List<string> { List(instruction) }))); }
 
         private static void Send(Stream input, byte[] body)
         {
@@ -435,6 +461,38 @@ namespace Mega.Tests.ProductGoals
             foreach (string mapped in MappedFiles(runner.Handle)) report.Add("mapped " + ChildText.Encode(mapped));
             report.Add("observed");
             return observed;
+        }
+
+        //◆ Invariant:    Compare the previous birth on the reopened handle before judging it. An inaccessible
+        //◆               handle is unknown unless Windows identifies the PID as absent.
+        private static void ObserveMemberExits(List<SlimMember> observed, string image, ReportLines report)
+        {
+            foreach (SlimMember member in observed)
+            {
+                if (!string.Equals(member.Image, image, StringComparison.OrdinalIgnoreCase)) continue;
+                string status = "unknown";
+                IntPtr handle = OpenProcess(QueryLimited | Synchronize, false, member.Pid);
+                if (handle == IntPtr.Zero)
+                {
+                    if (Marshal.GetLastWin32Error() == ErrorInvalidParameter) status = "absent";
+                }
+                else
+                {
+                    try
+                    {
+                        long created = CreatedTicks(handle);
+                        if (created > 0 && created != member.CreatedTicks) status = "reused";
+                        else if (created > 0)
+                        {
+                            uint wait = WaitForSingleObject(handle, 0);
+                            if (wait == 0) status = "signalled";
+                            else if (wait == 258) status = "alive";
+                        }
+                    }
+                    finally { CloseHandle(handle); }
+                }
+                report.Add("observed-member-exit " + Number(member.Pid) + " " + Number(member.CreatedTicks) + " " + status);
+            }
         }
 
         //◆ Duty:
@@ -1014,6 +1072,7 @@ namespace Mega.Tests.ProductGoals
 
         private const int JobObjectBasicProcessIdList = 3;
         private const int ProcessCommandLineInformation = 60;
+        private const int ErrorInvalidParameter = 87;
         private const uint QueryLimited = 0x1000;
         [DllImport("kernel32", SetLastError = true)] private static extern bool QueryInformationJobObject(IntPtr job, int cls, IntPtr info, uint size, IntPtr returned);
         [DllImport("kernel32", SetLastError = true)] internal static extern IntPtr OpenProcess(uint access, bool inherit, int pid);

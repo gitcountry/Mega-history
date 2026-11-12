@@ -4128,6 +4128,29 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
+        [Fact]
+        public void DecodeLifecycle_OnlyCurrentFormatAdmitsRunnerLost()
+        {
+            using (var arrangement = new RecordCourseArrangement("runner-lost-format"))
+            {
+                ImmutableArray<byte> loss = RecordFactPayloads.BuildLifecycle(
+                    arrangement.Lifecycle("runner-lost", LifecycleFactKind.RunnerLost, null), null);
+                ImmutableArray<byte> earlier = RecordFactPayloads.BuildLifecycle(
+                    arrangement.Lifecycle("ownership-ended", LifecycleFactKind.LiveOwnershipEnded, null), null);
+                RecordedCommandDecode current = RecordFactPayloads.DecodeCommand(loss, 1L, RecordFormat.V7);
+                Assert.True(current.Valid);
+                Assert.Equal(LifecycleFactKind.RunnerLost, current.Fact.Lifecycle.Kind);
+
+                foreach (RecordFormat retained in new[] { RecordFormat.V3, RecordFormat.V4, RecordFormat.V5, RecordFormat.V6 })
+                {
+                    Assert.False(RecordFactPayloads.DecodeCommand(loss, 1L, retained).Valid);
+                    RecordedCommandDecode decoded = RecordFactPayloads.DecodeCommand(earlier, 1L, retained);
+                    Assert.True(decoded.Valid);
+                    Assert.Equal(LifecycleFactKind.LiveOwnershipEnded, decoded.Fact.Lifecycle.Kind);
+                }
+            }
+        }
+
         //◆ Scope:
         //◆   Covers:     Contrast all five recovered fact types on ordinary live and real recovery courses. Check exact
         //◆               persisted retries and the first-terminal latch.
