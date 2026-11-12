@@ -49,7 +49,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
                 SettlementAnswer held = subject.ReadSettlement(request, withdrawal.Token);
                 Assert.Equal(SettlementStatus.Owed, held.Status);
                 Assert.Equal(SettlementBasis.None, held.Basis);
-                Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(held.Blockers));
+                Assert.Equal(SettlementBlocker.OriginWriterBusy, Assert.Single(held.Blockers));
                 Assert.Equal(new[] { "sources", "host", "release" }, ports.Calls);
                 Assert.Same(bound, Assert.Single(ports.RereadExtents));
                 Assert.Same(binding, Assert.Single(ports.RereadBindings));
@@ -164,6 +164,59 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
                 Assert.Equal(SettlementBasis.Discharged, again.Basis);
                 Assert.Empty(again.Blockers);
             }
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Script a held origin for a host observed gone, then for a live host and an
+        //◇               unestablished identity.
+        //◇   Because:    Only a positively gone host reaches the origin read, so a live or unreadable
+        //◇               identity cannot produce the held-writer blocker there and keeps the older one.
+        [Fact]
+        public void ReadSettlement_NamesTheOriginWriterItselfAsTheBlocker_OnlyWhileTheExactHostIsGoneAndThatFileIsHeld()
+        {
+            ExecutionBinding binding = Binding();
+            ProcessRef host = Host(HostPid, HostBirth);
+            var ports = new ScriptedReleasePorts();
+            ports.SourceCommands = Commands(binding);
+            ports.BoundHandoff = Handoff(TerminalId, Evidence(binding));
+            ILiveHandoff subject = UnitFactory.Create(ports, ports);
+            var request = new SettlementRequest(binding, TerminalId, true, host, Cut());
+
+            foreach (ProcessState gone in new[] { ProcessState.Exited, ProcessState.NotPresent })
+            {
+                ports.Calls.Clear();
+                ports.Standings = ImmutableArray.Create(Standing(host, gone));
+                SettlementAnswer busy = subject.ReadSettlement(request, CancellationToken.None);
+                Assert.Equal(SettlementStatus.Owed, busy.Status);
+                Assert.Equal(SettlementBasis.None, busy.Basis);
+                Assert.Equal(SettlementBlocker.OriginWriterBusy, Assert.Single(busy.Blockers));
+                Assert.Equal(new[] { "sources", "host", "release" }, ports.Calls);
+            }
+
+            ports.Calls.Clear();
+            ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.Alive));
+            SettlementAnswer live = subject.ReadSettlement(request, CancellationToken.None);
+            Assert.Equal(SettlementStatus.Owed, live.Status);
+            Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(live.Blockers));
+            Assert.Equal(new[] { "sources", "host" }, ports.Calls);
+
+            ports.Calls.Clear();
+            ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.Unknown));
+            SettlementAnswer unknown = subject.ReadSettlement(request, CancellationToken.None);
+            Assert.Equal(SettlementStatus.Unavailable, unknown.Status);
+            Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(unknown.Blockers));
+            Assert.Equal(new[] { "sources", "host" }, ports.Calls);
+
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Finish on the same gone host with the origin's writer excluded.
+            //◇   Because:    The refusals above are then the origin read's own answers rather than an
+            //◇               arrangement that could never settle.
+            ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.Exited));
+            ports.ReleaseStatus = ReleaseReadStatus.WriterExcluded;
+            SettlementAnswer settled = subject.ReadSettlement(request, CancellationToken.None);
+            Assert.Equal(SettlementStatus.Settled, settled.Status);
+            Assert.Equal(SettlementBasis.Discharged, settled.Basis);
+            Assert.Empty(settled.Blockers);
         }
 
         //◇ JustifyNonobviousChoice:

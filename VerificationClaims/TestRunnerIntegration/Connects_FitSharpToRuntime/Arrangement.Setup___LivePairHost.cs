@@ -36,12 +36,15 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 
         //◆ Invariant:    The outage wrapper forwards the real clock or capture owner except for the case's declared
         //◆               fault. Clock retains the real owner behind the lifecycle's wrapper.
+        //◆ Invariant:    A held admission action runs on the lifecycle's own calling thread before the real command
+        //◆               admission is written, and that write waits for it to return.
         internal LivePairHost(string caseName, ProcessRef self, TimeProvider time,
             IFrameStreamControl frameLossSource = null,
             Func<IRecordCapture, IRecordCapture> arrangeCapture = null,
             Action<LifecycleFact> beforeLifecycleWrite = null,
             Action<BoundaryObservationRequest, ObservationAnswer> observeBoundary = null,
-            Func<IHostObservation, IHostObservation> arrangeClock = null)
+            Func<IHostObservation, IHostObservation> arrangeClock = null,
+            Action<CommandAdmission> beforeCommandAdmission = null)
         {
             _time = time;
             _base = Path.Combine(Path.GetTempPath(), "mi31-live-pair", caseName + "-" + Guid.NewGuid().ToString("N"));
@@ -65,8 +68,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                     arrangeCapture == null ? _facts.Capture : arrangeCapture(_facts.Capture),
                     frameLossSource, Clock, Processes, new NoFrameBytes()).Control;
             }
-            IRecordCommands commands = beforeLifecycleWrite == null
-                ? _facts.Commands : new HeldLifecycleWrite(_facts.Commands, beforeLifecycleWrite);
+            IRecordCommands commands = beforeLifecycleWrite == null && beforeCommandAdmission == null
+                ? _facts.Commands
+                : new HeldLifecycleWrite(_facts.Commands, beforeLifecycleWrite, beforeCommandAdmission);
             IHostObservation observed = arrangeClock == null ? Clock : arrangeClock(Clock);
             Served = new ObservedRunControl(LiveExecutionBox.Create(Root, time, Opens, commands, _facts.Capture, _facts.Read,
                 _facts.Outcome, Neighbours, Neighbours, Neighbours, captureControl, Handoff, Neighbours, Processes,
@@ -311,23 +315,26 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
     }
 
     //◆ Scope:
-    //◆   Covers:     Control when the test enters the real writer.
-    //◆   Excludes:   Owning the write or its answer.
+    //◆   Covers:     Control when the test enters the real writer, on the lifecycle write or the command admission.
+    //◆   Excludes:   Owning either write or its answer.
     internal sealed class HeldLifecycleWrite : IRecordCommands
     {
         private readonly IRecordCommands _real;
         private readonly Action<LifecycleFact> _beforeWrite;
+        private readonly Action<CommandAdmission> _beforeAdmission;
 
-        internal HeldLifecycleWrite(IRecordCommands real, Action<LifecycleFact> beforeWrite)
+        internal HeldLifecycleWrite(IRecordCommands real, Action<LifecycleFact> beforeWrite,
+            Action<CommandAdmission> beforeAdmission = null)
         {
             _real = real;
             _beforeWrite = beforeWrite;
+            _beforeAdmission = beforeAdmission;
         }
 
         public FactWriteAnswer RecordLifecycle(LifecycleFact fact, TerminalProposal terminal,
             MonotonicCut cut, CancellationToken cancellation)
         {
-            _beforeWrite(fact);
+            if (_beforeWrite != null) _beforeWrite(fact);
             return _real.RecordLifecycle(fact, terminal, cut, cancellation);
         }
 
@@ -339,7 +346,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         { return _real.Activate(activation, cut, cancellation); }
 
         public CommandWriteAnswer Admit(CommandAdmission command, MonotonicCut cut, CancellationToken cancellation)
-        { return _real.Admit(command, cut, cancellation); }
+        {
+            if (_beforeAdmission != null) _beforeAdmission(command);
+            return _real.Admit(command, cut, cancellation);
+        }
 
         public CommandWriteAnswer RecordResult(CommandReference command, string attemptId, ObjectiveResult result,
             ContinuationKind continuation, int softFailureCount, TerminalProposal terminal, MonotonicCut cut,

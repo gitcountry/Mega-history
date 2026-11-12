@@ -1315,10 +1315,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Null(unknownAssessments.Assessed.FrozenSoftFailureMaximum);
         }
 
-        //◆ Scope:
-        //◆   Covers:     Compare publication matching the finalized pair with a configured report whose Commands prefix
-        //◆               differs.
-        //◆   Excludes:   A report differing only in Evidence.
+        //◆ Scope:        Compare publication matching the finalized pair against a configured report whose
+        //◆               Commands prefix differs and a later report in each scope whose Evidence prefix alone
+        //◆               differs, then a both-null Evidence pair that still matches on Commands alone.
         [Fact]
         public void OpenReview_FoldsOnlyAPublicationReportNamingThisSelectionsOwnStablePair()
         {
@@ -1332,7 +1331,14 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     ReviewFacts.Publication(1, PublicationScope.Local, PublicationStanding.Verified,
                         commands, evidence),
                     ReviewFacts.Publication(2, PublicationScope.Configured, PublicationStanding.Verified,
-                        ReviewFacts.WithOtherDigest(commands), evidence)),
+                        ReviewFacts.WithOtherDigest(commands), evidence),
+                    //◆ Invariant:    A later report sharing the exact Commands prefix but naming a foreign
+                    //◆               Evidence prefix neither proves nor fails publication: it is simply excluded,
+                    //◆               so it must not overwrite the already-accepted sequence-1 Local report.
+                    ReviewFacts.Publication(3, PublicationScope.Local, PublicationStanding.Verified,
+                        commands, ReviewFacts.WithOtherDigest(evidence)),
+                    ReviewFacts.Publication(4, PublicationScope.Configured, PublicationStanding.Verified,
+                        commands, ReviewFacts.WithOtherDigest(evidence))),
                 ImmutableArray.Create<RecordedEvidence>(), FactBytes, 0, RecordReadStatus.Read, RecordFault.None,
                 true, 0, -1, ReviewFacts.Finalized(evidence), commands);
             RecordedAssessments assessments = new RecordedAssessments();
@@ -1345,9 +1351,26 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 
             Assert.NotNull(answer.Overview.LocalPublication);
             Assert.Equal(PublicationStanding.Verified, answer.Overview.LocalPublication.Standing);
+            //◆ Invariant:    Observed.SourceTick ties the retained report to sequence 1, not the excluded sequence-3
+            //◆               report with the foreign Evidence prefix.
+            Assert.Equal(91001L, answer.Overview.LocalPublication.Observed.SourceTick);
             Assert.Null(answer.Overview.ConfiguredPublication);
             Assert.Null(assessments.Derived.ConfiguredPublication);
             Assert.NotNull(assessments.Derived.LocalPublication);
+
+            //◆ Scope:        A lawful both-null Evidence finalized pair still matches on its Commands prefix alone.
+            CountedRecordSource nullEvidence = new CountedRecordSource(commands, evidence,
+                ImmutableArray.Create(ReviewFacts.Activation(0),
+                    ReviewFacts.Publication(1, PublicationScope.Local, PublicationStanding.Verified, commands, null)),
+                ImmutableArray.Create<RecordedEvidence>(), FactBytes, 0, RecordReadStatus.Read, RecordFault.None,
+                true, 0, -1, ReviewFacts.Finalized(null), commands);
+            UnitFactory.Create(ReviewFacts.Root(), nullEvidence, new RecordedAssessments(), new RecordedAssessments(),
+                new ReviewReadLimits(2, 16, 64, 65536, 8, 4096), TimeProvider.System, out IReviewRead nullRead,
+                out IReviewRetirement nullRetirement);
+            ReviewAnswer nullAnswer = nullRead.OpenReview(new OpenReviewRequest(binding, cut), CancellationToken.None);
+            Assert.Equal(ReviewStatus.Found, nullAnswer.Status);
+            Assert.NotNull(nullAnswer.Overview.LocalPublication);
+            Assert.Equal(PublicationStanding.Verified, nullAnswer.Overview.LocalPublication.Standing);
         }
 
         //◆ Scope:
@@ -1433,10 +1456,10 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(oversizedSource.CommandOpens + oversizedSource.EvidenceOpens, oversizedSource.Closes);
         }
 
-        //◆ Scope:
-        //◆   Covers:     Return a partial overview when Commands close is owed. Check undiscarded rows, retained
-        //◆               custody, and a healthy fresh consumer.
-        //◆   Excludes:   Whether the nested failure-page total is established.
+        //◆ Scope:        Return a partial overview when Commands close is owed and Evidence is never opened. Check
+        //◆               the undiscarded Commands failure rows, the nested failure page's own honest unknown
+        //◆               total and matching Partial/IoFailure standing, retained custody, and a healthy fresh
+        //◆               consumer whose nested total is established once Evidence is actually read.
         [Fact]
         public void OpenReview_HoldsOwedReaderCustodyAsPartialUntilRetirementAndThenReadsCleanly()
         {
@@ -1448,7 +1471,11 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 ReviewFacts.Activation(0, FrozenSoftFailureMaximum),
                 ReviewFacts.FailedResult(1, "adm-1", EffectiveClassification.Blocking, 0, true),
                 ReviewFacts.FailedResult(2, "adm-2", EffectiveClassification.Blocking, 0, true));
-            ImmutableArray<RecordedEvidence> evidenceFacts = ImmutableArray.Create(ReviewFacts.ResourceSample(0));
+            //◆ Invariant:    A required gap in the unread Evidence would be a third failure. Leaving the nested
+            //◆               total at the known Commands count of 2 would be a concrete false total, not an
+            //◆               honest unknown.
+            ImmutableArray<RecordedEvidence> evidenceFacts = ImmutableArray.Create(
+                ReviewFacts.ResourceGap(0, "gap-res"));
 
             CountedRecordSource source = new CountedRecordSource(commands, evidence, commandFacts, evidenceFacts,
                 FactBytes, 1, RecordReadStatus.Read, RecordFault.None, true, 0, -1);
@@ -1462,6 +1489,11 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.NotNull(answer.Overview);
             Assert.Equal(2L, answer.Overview.Counts.Timeline);
             Assert.Equal(2, answer.FailureItems.Items.Length);
+            //◆ Invariant:    The owed Commands custody and the entirely unread Evidence leave the nested page's own
+            //◆               standing and total honestly Partial/unknown, even though its two known rows survive.
+            Assert.Equal(ReviewStatus.Partial, answer.FailureItems.Status);
+            Assert.Equal(ReviewFault.IoFailure, answer.FailureItems.Fault);
+            Assert.Null(answer.FailureItems.Total);
             Assert.Equal(RecordReadStatus.Unavailable, assessments.Derived.EvidenceStatus);
             Assert.Equal(RecordFault.Unestablished, assessments.Derived.EvidenceFault);
             Assert.Equal(0, source.EvidenceOpens);
@@ -1484,7 +1516,11 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             ReviewAnswer clean = nextRead.OpenReview(new OpenReviewRequest(binding, cut), CancellationToken.None);
             Assert.Equal(ReviewStatus.Found, clean.Status);
             Assert.Equal(2L, clean.Overview.Counts.Timeline);
-            Assert.Equal(2L, clean.FailureItems.Total);
+            //◆ Invariant:    Once Evidence is actually read to the end with no owed custody, the nested page's own
+            //◆               standing becomes Found and its total covers both streams, including the gap.
+            Assert.Equal(ReviewStatus.Found, clean.FailureItems.Status);
+            Assert.Equal(3, clean.FailureItems.Items.Length);
+            Assert.Equal(3L, clean.FailureItems.Total);
             Assert.Equal(healthy.CommandOpens + healthy.EvidenceOpens, healthy.Closes);
         }
 

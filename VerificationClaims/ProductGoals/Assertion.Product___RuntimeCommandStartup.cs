@@ -3,22 +3,31 @@
 //◇ Minimal sufficiency: Native path admission avoids deleted private per-store path quotas.
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Text.Json;
+using System.Threading;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.TestExecution.Controls_OwnedProcesses;
+using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.TestExecution.Observes_HostMachine;
+using Mega.TestExecution.Settles_ExecutionObligations;
 using Xunit;
 
 namespace Mega.Tests.ProductGoals
 {
     public sealed class RuntimeCommandStartupProductTest
     {
-        //◆ Scope:        Native mode and argument admission before source work, the bounded one-line refusal on stderr
-        //◆               and a silent healthy follow-up. Preserve separate exit meanings.
+        //◆ Scope:        Native mode and argument admission before source work, including the Live PID and
+        //◆               start-ticks ceilings, the bounded one-line refusal on stderr and a silent healthy
+        //◆               follow-up. Preserve separate exit meanings.
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Use no arguments and an unknown reserved flag with a sentinel value.
-        //◇   Because:    Both refuse before root work. Empty stdout and omission of the actual sentinel preserve the
-        //◇               diagnostic boundary.
+        //◇   Choice:     Use no arguments and an unknown reserved flag with a sentinel value, plus one literal each
+        //◇               just over the Live PID and start-ticks ceilings.
+        //◇   Because:    All four refuse before root work. Empty stdout and omission of the actual sentinel preserve
+        //◇               the diagnostic boundary.
         [Fact]
         public void RuntimeCommand_RefusesWithExit2BeforeAnyRoot_WhenTheModeOrItsArgumentsAreMalformed()
         {
@@ -39,6 +48,25 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal("", unknownMode.Output);
                 Assert.Equal("invalid invocation: unknown reserved mode", unknownMode.Error.Trim());
                 Assert.DoesNotContain(UnknownMode, unknownMode.Error, StringComparison.Ordinal);
+
+                command.StagePrivateRuntimePackage();
+                Assert.True(File.Exists(command.DerivedSettingsFile), command.DerivedSettingsFile);
+
+                CommandRun overflowPid = command.Run(command.CompleteEnvironment(), 30000,
+                    "ep", "2147483648", "0", new string('a', 64));
+                Assert.True(overflowPid.Launch.NormalCompletion && overflowPid.Launch.SingleProcess, overflowPid.Describe());
+                Assert.Equal(2, overflowPid.Launch.ExitCode);
+                Assert.Equal("", overflowPid.Output);
+                Assert.Equal("invalid invocation: the runner PID is not a positive invariant decimal",
+                    overflowPid.Error.Trim());
+
+                CommandRun overflowTicks = command.Run(command.CompleteEnvironment(), 30000,
+                    "ep", "1", "3155378976000000000", new string('a', 64));
+                Assert.True(overflowTicks.Launch.NormalCompletion && overflowTicks.Launch.SingleProcess, overflowTicks.Describe());
+                Assert.Equal(2, overflowTicks.Launch.ExitCode);
+                Assert.Equal("", overflowTicks.Output);
+                Assert.Equal("invalid invocation: the runner start UTC ticks is not an invariant decimal",
+                    overflowTicks.Error.Trim());
 
                 string[] after = Directory.GetFileSystemEntries(command.DataRoot, "*", SearchOption.AllDirectories);
                 Assert.Equal(before, after);
@@ -371,23 +399,219 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Covers:     Normal single-process exit 0 with four quiet folders and a positive 500 ms idle argument.
-        //◆   Excludes:   Multiple traversal pages or measured inactivity. The retired one-item override is ignored.
-        //◆               The fixed 64-item dispatch window can hold all four folders.
+        //◆   Covers:     Normal single-process exit 0 where the real fixed 64-item dispatch window cannot hold
+        //◆               every quiet folder in one page, so a genuine second page is read, plus a positive 500 ms
+        //◆               idle argument reaching a quiet complete census.
+        //◆   Excludes:   MEGA_DISPATCH_WINDOW_ITEMS, which this run never sets: the dispatch window is the fixed
+        //◆               64-item profile value, not an override. Discriminating a quiet-state reset at an
+        //◆               incomplete page from a bypassed idle bound needs a new timing seam and is not proved here.
         [Fact]
         public void SharedWorker_IdlesOutAfterAPositiveInactivityBound_WhenItsQuietRootNeedsSeveralTraversalPages()
         {
             ShippingRuntimeCommand.WithRoots("data", command =>
             {
-                for (int folder = 0; folder < 4; folder++)
+                const int QuietFolders = 70;
+                for (int folder = 0; folder < QuietFolders; folder++)
                     Directory.CreateDirectory(Path.Combine(command.DataRoot, "mega-quiet-" + folder));
-                Dictionary<string, string> onePerPage = command.CompleteEnvironment();
-                onePerPage["MEGA_DISPATCH_WINDOW_ITEMS"] = "1";
-                CommandRun run = command.Run(onePerPage, 60000,
+                CommandRun run = command.Run(command.CompleteEnvironment(), 60000,
                     "--mega-shared-worker", command.DataRoot, "mega-" + Guid.NewGuid().ToString("N"), "a1", "500");
                 Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
                 Assert.Equal(0, run.Launch.ExitCode);
             });
+        }
+
+        //◆ Scope:
+        //◆   Covers:     One launch of the actual shipping worker over a staged state whose owner finalized
+        //◆               its record and departed before its first publication row. The worker publishes the
+        //◆               finalized row's own accepted pair, binds the handoff its dead owner never bound, and
+        //◆               its exit course retires the course so the origin's Commands writer is released.
+        //◆   Excludes:   That this case killed the original process, and any claim about killing one. The
+        //◆               worker recovers a staged state. The host observation is substituted.
+        //◆ BoundInference:
+        //◆   From:       The worker’s recorded exit code 1.
+        //◆   Warrants:   This course observed an unsuccessful worker exit. A course requiring exit 0 stays red.
+        //◆   LeavesOpen: Whether the earlier disclosed custody still remained at worker exit.
+        //◆ Invariant:    Normal single-process completion inside the bound is asserted before any outcome of
+        //◆               the run is read, so no timeout and no forced cleanup can pass.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Substitute only the host observation, and stage a sample rather than a window.
+        //◇   Because:    A real reading of a fabricated identity would answer the same absence and establish
+        //◇               nothing more, and the real reading is WindowsCounters' own claim. The sample
+        //◇               establishes the non-null Evidence prefix the publication arm needs, while a closed
+        //◇               capture with no durable Job row would instead meet the post-finalization seal.
+        [Fact]
+        public void SharedWorker_PublishesAndDischargesAStagedCrashState_WhenItsOwnerFinalizedBeforeItsFirstPublicationRow()
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                var seed = new RecordedExecutionSeed(command.DataRoot,
+                    "invocation-crash-" + Guid.NewGuid().ToString("N"));
+                Assert.Equal(RecordOpenStatus.Opened, seed.Open().Status);
+                Assert.Equal(FactWriteStatus.Committed, seed.Activate().Status);
+                var basis = new TerminalBasis(BasisKind.Lifecycle, "cause-crash-window");
+                var cause = new LifecycleFact("cause-crash-window", LifecycleFactKind.Deadline, BoundaryKind.None,
+                    BoundaryObservationKind.None, ObservedEffect.None, TerminalDeliveryStanding.None, null, null,
+                    null, seed.Observed(70000000L), null, null, OwnClosureScope.None, null, null, 1L);
+                Assert.Equal(FactWriteStatus.Committed, seed.RecordLifecycle(cause,
+                    new TerminalProposal(TerminalOutcome.Failed, 1L, seed.Observed(70000000L), basis)).Status);
+                Assert.Equal(FactWriteStatus.Committed, seed.RecordSample(Sample(seed)).Status);
+                Assert.Equal(FactWriteStatus.Committed, seed.CloseRecording(
+                    new RecordingClosure("rc-crash-window", basis, seed.Observed(80000000L))).Status);
+                SourceRead staged = seed.ReadSources();
+                Assert.Equal(RecordReadStatus.Read, staged.Status);
+                Assert.NotNull(staged.Evidence);
+                Assert.Equal(FactWriteStatus.Committed, seed.Finalize(new FinalizedFact("final-crash-window",
+                    basis, staged.Evidence, EvidenceCompleteness.Owed, ObservedEffect.Unknown,
+                    seed.Observed(90000000L))).Status);
+                RecordCloseAnswer departed = seed.Close();
+                Assert.True(departed.CommandsClosed && departed.EvidenceClosed, "the staged owner did not"
+                    + " release both streams: " + departed.Fault);
+
+                //◆ Invariant:    The staged state is finalized with its own bound Evidence extent and holds
+                //◆               no publication and no handoff.
+                SourceRead before = seed.ReadSources();
+                Assert.NotNull(before.Finalized);
+                Assert.NotNull(before.Finalized.Evidence);
+                Assert.NotNull(before.FinalizedCommands);
+                Assert.Empty(RowsOf(seed, CommandFactKind.Publication));
+                Assert.Empty(RowsOf(seed, CommandFactKind.Handoff));
+
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Freeze IDLE_MS at zero for this launch.
+                //◇   Because:    One complete census is then the whole drain.
+                CommandRun run = command.Run(command.CompleteEnvironment(), 120000,
+                    "--mega-shared-worker", command.DataRoot, seed.Binding.ExecutionId,
+                    seed.Binding.ActivationId, "0");
+                Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
+                Assert.True(run.Launch.ExitCode == 1, "the shared worker exited " + run.Launch.ExitCode
+                    + "; exit 1 is the tracked custody-latch defect and is not a healthy exit, and any other"
+                    + " code means this run did not take the course this claim describes: " + run.Describe());
+
+                //◆ Invariant:    Each of the two published rows names the finalized row's own two extents,
+                //◆               read back through the record's own file and reader.
+                RecordedCommand[] published = RowsOf(seed, CommandFactKind.Publication);
+                Assert.Equal(2, published.Length);
+                PublicationFact local = Published(published, PublicationScope.Local);
+                PublicationFact configured = Published(published, PublicationScope.Configured);
+                Assert.Equal("recovered-published-local-" + seed.Binding.ExecutionId, local.Identity);
+                Assert.Equal("recovered-published-configured-" + seed.Binding.ExecutionId, configured.Identity);
+                Assert.Equal(PublicationStanding.Verified, local.Standing);
+                Assert.Equal(PublicationStanding.Verified, configured.Standing);
+                Assert.Equal(command.PublicationRoot, configured.Destination);
+                foreach (RecordedCommand row in published)
+                {
+                    Assert.Equal(before.FinalizedCommands.End, row.Publication.Commands.End);
+                    Assert.Equal(before.FinalizedCommands.ChainDigest, row.Publication.Commands.ChainDigest);
+                    Assert.Equal(before.Finalized.Evidence.End, row.Publication.Evidence.End);
+                    Assert.Equal(before.Finalized.Evidence.ChainDigest, row.Publication.Evidence.ChainDigest);
+                }
+
+                //◆ Invariant:    The finalization stands exactly as it was, and the handoff this worker bound
+                //◆               sits in the operational tail claiming no Evidence extent of its own.
+                SourceRead after = seed.ReadSources();
+                Assert.Equal(before.Finalized.Identity, after.Finalized.Identity);
+                Assert.Equal(before.Finalized.Evidence.End, after.Finalized.Evidence.End);
+                Assert.Equal(before.FinalizedCommands.End, after.FinalizedCommands.End);
+                RecordedCommand handoffRow = Assert.Single(RowsOf(seed, CommandFactKind.Handoff));
+                HandoffFact handoff = handoffRow.Handoff;
+                Assert.Equal("recovered-handoff-" + seed.Binding.ExecutionId, handoff.Identity);
+                Assert.Null(handoff.Evidence);
+                Assert.Equal(RecordFault.Unestablished, handoff.EvidenceFault);
+
+                //◆ BoundInference:
+                //◆   From:       WriterExcluded observed independently after that process exited.
+                //◆   Warrants:   No writer holds this execution's own Commands file, and the handoff is
+                //◆               readable there.
+                ReleaseRead release = seed.ReleasedHandoff();
+                Assert.Equal(ReleaseReadStatus.WriterExcluded, release.Status);
+                Assert.NotNull(release.Handoff);
+
+                //◆ BoundInference:
+                //◆   From:       Settled and Discharged from the real release observer over that same record.
+                //◆   Warrants:   The predecessor a successor would be refused for is settled.
+                LiveObligationsOffer live = ExecutionObligationsBox.CreateLive(TimeSpan.FromSeconds(30),
+                    TimeProvider.System, seed.Read, new DepartedHostReading(seed.Host), new UnlaunchedWorker());
+                ILiveHandoff observer = live.Handoff;
+                SettlementAnswer settled = observer.ReadSettlement(new SettlementRequest(seed.Binding,
+                    handoff.Terminal.FactId, true, seed.Host, seed.Cut()), CancellationToken.None);
+                Assert.Equal(SettlementStatus.Settled, settled.Status);
+                Assert.Equal(SettlementBasis.Discharged, settled.Basis);
+                Assert.Empty(settled.Blockers);
+            });
+        }
+
+        //◆ Invariant:    Establishes a real Evidence stream and closes no capture. Only the readings a
+        //◆               sampler establishes carry a disposition.
+        private static ResourceSample Sample(RecordedExecutionSeed seed)
+        {
+            return new ResourceSample("tick-crash-window-1",
+                new Measured<double>(Disposition.Unavailable, 0.0),
+                new Measured<TimeSpan>(Disposition.Unavailable, TimeSpan.Zero),
+                new Measured<TimeSpan>(Disposition.Unavailable, TimeSpan.Zero),
+                new Measured<long>(Disposition.Unavailable, 0L),
+                new Measured<long>(Disposition.Unavailable, 0L),
+                new Measured<long>(Disposition.Unavailable, 0L),
+                ImmutableArray<ProcessResources>.Empty, seed.Observed(60000000L));
+        }
+
+        private static RecordedCommand[] RowsOf(RecordedExecutionSeed seed, CommandFactKind kind)
+        {
+            var found = new List<RecordedCommand>();
+            foreach (RecordedCommand row in seed.CommandRows())
+                if (row.Kind == kind) found.Add(row);
+            return found.ToArray();
+        }
+
+        private static PublicationFact Published(RecordedCommand[] rows, PublicationScope scope)
+        {
+            var named = new List<PublicationFact>();
+            for (int at = 0; at < rows.Length; at++)
+                if (rows[at].Publication != null && rows[at].Publication.Scope == scope)
+                    named.Add(rows[at].Publication);
+            return Assert.Single(named);
+        }
+
+        //◆ Invariant:    Creates nothing, reports no creation and invents no process identity.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Supply a launch port that creates nothing.
+        //◇   Because:    The public foreground offer also builds a kick, which this case never asks for, so
+        //◇               its honest answer is the refusal of a composition with no independent image.
+        private sealed class UnlaunchedWorker : IIndependentLaunch
+        {
+            public IndependentLaunchResult LaunchIndependent(IndependentLaunchRequest request,
+                CancellationToken cancellation)
+            {
+                return new IndependentLaunchResult(IndependentLaunchDisposition.Refused,
+                    IndependentCreation.NotCreated, null, 0, OwnedRefusal.InvalidImage);
+            }
+        }
+
+        //◆ BoundInference:
+        //◆   From:       NotPresent for exactly the identity asked about.
+        //◆   Warrants:   The authorized absence the release observer requires.
+        //◆   LeavesOpen: Whether this process exited and what its exit code was.
+        private sealed class DepartedHostReading : IHostObservation
+        {
+            private readonly ProcessRef _host;
+
+            internal DepartedHostReading(ProcessRef host) { _host = host; }
+
+            public ClockReading ReadClock() { return null; }
+
+            public ObserveProcessesResult ObserveProcesses(ObserveProcessesRequest request,
+                CancellationToken cancellation)
+            {
+                var unestablished = new ObservationTime(null, false, 0L, 0L, Disposition.Unavailable,
+                    default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
+                return new ObserveProcessesResult(ReadingStatus.Found, ImmutableArray.Create(
+                    new ProcessStanding(_host, ProcessState.NotPresent,
+                        new Measured<int>(Disposition.Unavailable, 0), unestablished, unestablished)));
+            }
+
+            public MachineSampleResult SampleMachine(MachineSampleRequest request, CancellationToken cancellation)
+            {
+                throw new InvalidOperationException("this claim samples no machine");
+            }
         }
 
         //◆ Scope:

@@ -300,6 +300,48 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
+        //◆ BoundInference:
+        //◆   From:       Qualified from the warm call and Unavailable from the next one on the same bytes.
+        //◆   Warrants:   The late qualification is refused. Qualified needs measured native facts, so at base this
+        //◆               exact call had been accepted after retirement answered.
+        //◆   LeavesOpen: Whether native decode work was submitted. A decode with a discarded answer would look the
+        //◆               same.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Warm the real decoder, then retire it at the existing after-read seam with a lapsed cut.
+        //◇   Because:    Only a started owner makes retirement answer Expired, the one standing that could leave
+        //◇               decoder admission open while this qualification is already past its entry check.
+        //◆ Duty:
+        //◆   Actor:      The case.
+        //◆   Do:         Retire on every exit, so a failed discriminator still releases the owner thread and its
+        //◆               GDI+ custody.
+        [Fact]
+        public void Qualify_RefusesTheLateQualification_WhenALapsedRetirementOfTheStartedDecoderLandsAfterTheRead()
+        {
+            using (var root = new OwnedCandidateRoot())
+            {
+                var clock = new UndeliveredTimerClock();
+                var read = new ForwardingCandidateBytes(new CandidateBytes(root.Path, clock));
+                byte[] jpeg = ImageSamples.Jpeg(64, 40);
+                var qualification = new RepresentationQualification(read, new DecodedImage(clock), new ScriptedJpegFraming(), clock);
+                QualificationRetirement retired = QualificationRetirement.Owed;
+                QualificationRetirement settled = QualificationRetirement.Owed;
+                try
+                {
+                    AssertAnswer(QualificationStatus.Qualified, QualificationRefusal.None, qualification.QualifyRepresentation(Request(root, "warm.jpg", jpeg, clock), CancellationToken.None));
+                    read.AfterRead = () => retired = qualification.Retire(new MonotonicCut(clock.GetTimestamp(), TimeSpan.Zero), CancellationToken.None);
+                    AssertAnswer(QualificationStatus.Unavailable, QualificationRefusal.None, qualification.QualifyRepresentation(Request(root, "lapsed.jpg", jpeg, clock), CancellationToken.None));
+                    Assert.Equal(QualificationRetirement.Expired, retired);
+                    Assert.Equal(2, read.Calls);
+                }
+                finally
+                {
+                    read.AfterRead = null;
+                    settled = qualification.Retire(Cut(clock), CancellationToken.None);
+                }
+                Assert.Equal(QualificationRetirement.Retired, settled);
+            }
+        }
+
         [Fact]
         public void Qualify_RefusesANullRequest_AsACallerDefect()
         {

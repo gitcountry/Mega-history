@@ -95,6 +95,90 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         }
 
         //◆ Scope:
+        //◆   Covers:     Bind the requested folder to the execution its own authenticated bytes name: a lawful copy at
+        //◆               a new physical root still discovers its original binding, ASCII case aliasing still resolves,
+        //◆               and another execution's genuine closed stream placed under this folder is refused.
+        //◆   Excludes:   Locate's folder traversal and any Review cursor, which keep their own homes.
+        [Fact]
+        public void DiscoverActivation_RefusesAForeignAuthenticatedStreamUnderTheRequestedFolderAndKeepsLawfulCopies()
+        {
+            using (var arrangement = new BoxArrangement("discover-placement"))
+            {
+                ExecutionFactsOffer prober = arrangement.Offer();
+                ExecutionBinding own = arrangement.Binding;
+                ActivationSnapshot ownWritten = WriteActivated(arrangement, own, "meaning-placement-own");
+                ExecutionBinding elsewhere = arrangement.Bind("placement-elsewhere");
+                ActivationSnapshot elsewhereWritten = WriteActivated(arrangement, elsewhere,
+                    "meaning-placement-elsewhere");
+                string ownCommands = Path.Combine(arrangement.RootPath, own.ExecutionId, "commands.mrf");
+                string elsewhereCommands = Path.Combine(arrangement.RootPath, elsewhere.ExecutionId, "commands.mrf");
+                Assert.True(File.Exists(ownCommands), "this execution wrote no Commands file: " + ownCommands);
+                Assert.True(File.Exists(elsewhereCommands),
+                    "the other execution wrote no Commands file: " + elsewhereCommands);
+
+                //◆ Invariant:    A lawful copy is the same bytes under the same folder name at a new physical root.
+                string copyPath = Path.Combine(arrangement.OwnedRoot, "lawful-copy");
+                Directory.CreateDirectory(Path.Combine(copyPath, own.ExecutionId));
+                File.Copy(ownCommands, Path.Combine(copyPath, own.ExecutionId, "commands.mrf"));
+                var copyRoot = new StorageRoot(copyPath);
+
+                ActivationRead copied = prober.Read.DiscoverActivation(copyRoot, own.ExecutionId,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, copied.Status);
+                Assert.Equal(RecordFault.None, copied.Fault);
+                AssertFrozenSnapshot(ownWritten, copied.Activation);
+                //◆ Invariant:    The discovered binding keeps the original provenance. The physical read root is not
+                //◆               the origin root and never replaces it.
+                Assert.Equal(arrangement.RootPath, copied.Activation.Binding.Root.Identity);
+                Assert.Equal(arrangement.RootPath, copied.Commands.Binding.Root.Identity);
+                Assert.NotEqual(copyPath, copied.Commands.Binding.Root.Identity);
+
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Request the same folder by its uppercase execution text.
+                //◇   Because:    Record folds ASCII execution-ID case into one folder, so an exact-ordinal comparison
+                //◇               here would refuse a lawful request this Record itself can write and open.
+                ActivationRead aliased = prober.Read.DiscoverActivation(copyRoot, own.ExecutionId.ToUpperInvariant(),
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, aliased.Status);
+                AssertFrozenSnapshot(ownWritten, aliased.Activation);
+
+                ActivationRead boundToTheCopy = prober.Read.ReadActivation(copyRoot, own, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, boundToTheCopy.Status);
+                AssertFrozenSnapshot(ownWritten, boundToTheCopy.Activation);
+
+                //◆ Invariant:    The misplaced file is the other execution's own authentic closed stream, byte for
+                //◆               byte, beneath this execution's folder name at a separate root.
+                string wrongPath = Path.Combine(arrangement.OwnedRoot, "wrong-folder");
+                string misplaced = Path.Combine(wrongPath, own.ExecutionId, "commands.mrf");
+                Directory.CreateDirectory(Path.Combine(wrongPath, own.ExecutionId));
+                File.Copy(elsewhereCommands, misplaced);
+                var wrongRoot = new StorageRoot(wrongPath);
+                byte[] placed = File.ReadAllBytes(elsewhereCommands);
+                Assert.Equal(placed, File.ReadAllBytes(misplaced));
+
+                ActivationRead misplacedRead = prober.Read.DiscoverActivation(wrongRoot, own.ExecutionId,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Refused, misplacedRead.Status);
+                Assert.Equal(RecordFault.ForeignBinding, misplacedRead.Fault);
+                Assert.Null(misplacedRead.Activation);
+                Assert.Null(misplacedRead.Commands);
+                Assert.Equal(placed, File.ReadAllBytes(misplaced));
+
+                //◆ Invariant:    The refusal follows the placement, not the bytes. The same stream still discovers
+                //◆               under its own folder, and its own name is absent at the wrong root.
+                ActivationRead underItsOwnName = prober.Read.DiscoverActivation(arrangement.Root,
+                    elsewhere.ExecutionId, arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, underItsOwnName.Status);
+                AssertFrozenSnapshot(elsewhereWritten, underItsOwnName.Activation);
+                ActivationRead notAtTheWrongRoot = prober.Read.DiscoverActivation(wrongRoot, elsewhere.ExecutionId,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Absent, notAtTheWrongRoot.Status);
+                Assert.Equal(RecordFault.Missing, notAtTheWrongRoot.Fault);
+            }
+        }
+
+        //◆ Scope:
         //◆   Covers:     Read a dense real prefix under item and byte limits.
         //◆   Excludes:   A heap or memory-residency measurement.
         [Fact]
@@ -878,6 +962,23 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 RecordCloseAnswer closed = offer.Control.Close(arrangement.Cut(), CancellationToken.None);
                 Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
             }
+        }
+
+        //◆ Scope:        Write and close one real activated execution at the arrangement's own root so its persisted
+        //◆               header and activation are available to read.
+        private static ActivationSnapshot WriteActivated(BoxArrangement arrangement, ExecutionBinding binding,
+            string meaningDigest)
+        {
+            ExecutionFactsOffer owner = arrangement.Offer();
+            Assert.Equal(RecordOpenStatus.Opened, owner.Control.Open(binding, RecordOpenPurpose.Live,
+                arrangement.Cut(), CancellationToken.None).Status);
+            ActivationSnapshot written = arrangement.Snapshot(binding: binding,
+                invocationId: "invocation-" + meaningDigest, meaningDigest: meaningDigest);
+            Assert.Equal(FactWriteStatus.Committed,
+                owner.Commands.Activate(written, arrangement.Cut(), CancellationToken.None).Status);
+            RecordCloseAnswer closed = owner.Control.Close(arrangement.Cut(), CancellationToken.None);
+            Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
+            return written;
         }
 
         private static string ProbeId(int counter) { return "probe-" + counter.ToString("D4"); }

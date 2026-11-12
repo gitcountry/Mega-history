@@ -23,7 +23,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     {
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use UTF-8 for native transfer.
-        //◇   Because:    The FORMAT-JSON-V2.md grammar renders ASCII-safe JSON, so its encoded bytes are its ASCII
+        //◇   Because:    The offline review JSON grammar uses ASCII-safe JSON, so its encoded bytes are its ASCII
         //◇               bytes.
         private static readonly UTF8Encoding Utf8NoBom = new UTF8Encoding(false, true);
         private readonly IOperatorOutputFile _destination;
@@ -139,7 +139,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             else WriteEvidenceText(request, answer, outputPath, written, exit);
         }
 
-        //◆ Invariant:    FinalWait uses the fixed report grammar from COMMAND-LINE.md independent of view format.
+        //◆ Invariant:    FinalWait uses Contract.Interface___RuntimeCommandLine.md's fixed report grammar in every
+        //◆               view format.
         public void FinalWait(FinalWaitRequest request, FinalWaitAnswer answer)
         {
             if (_stage == null || answer == null) return;
@@ -796,7 +797,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 }
             }
             Emit("traversalComplete: " + (answer.TraversalComplete ? "true" : "false") + "\n");
-            //◆ Invariant:    Render a copyable COMMAND-LINE.md --after token with the CleanSoFar prefix and exact
+            //◆ Invariant:    Render the copyable --after token from Contract.Interface___RuntimeCommandLine.md with
+            //◆               the CleanSoFar prefix and exact
             //◆               AfterFolder code units.
             if (answer.After == null) Emit("after: none\n");
             else Emit("after: " + (answer.After.CleanSoFar ? "1:" : "0:") + (answer.After.AfterFolder ?? "") + "\n");

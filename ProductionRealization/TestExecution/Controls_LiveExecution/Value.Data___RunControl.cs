@@ -85,7 +85,8 @@ namespace Mega.TestExecution.Controls_LiveExecution
             Uncertain,
             Unavailable,
             Expired,
-            Cancelled }
+            Cancelled,
+            PredecessorWriterBusy }
 
     public sealed class RunActivationAnswer
     {
@@ -341,16 +342,18 @@ namespace Mega.TestExecution.Controls_LiveExecution
         public LifecycleFaultObservation LastFault { get; }
     }
 
+    //◆ Invariant:    The invocation and binding name the owning operation, never a channel frame ID. The channel
+    //◆               resolves the exact dispatched frame from that identity.
     public sealed class ScriptStopRequest
     {
         public ScriptStopRequest(ExecutionBinding binding,
-            string requestId,
+            string invocationId,
             TimeoutNotice notice) { Binding = binding;
-            RequestId = requestId;
+            InvocationId = invocationId;
             Notice = notice;
             }
         public ExecutionBinding Binding { get; }
-        public string RequestId { get; }
+        public string InvocationId { get; }
         public TimeoutNotice Notice { get; }
     }
 
@@ -372,6 +375,18 @@ namespace Mega.TestExecution.Controls_LiveExecution
         public TerminalSnapshot Terminal { get; }
     }
 
+    //◆ BoundInference:
+    //◆   From:       Enqueued.
+    //◆   Warrants:   The notice won first-answer admission on the named operation’s own dispatched frame.
+    //◆   LeavesOpen: Whether the channel wrote it, the runner received it, or terminal delivery was established.
+    //◆ BoundInference:
+    //◆   From:       NoOutstanding.
+    //◆   Warrants:   No open frame could accept this as the operation’s first answer. The runner may be idle, in
+    //◆               cleanup or already answered.
+    //◆   LeavesOpen: Whether delivery or non-delivery was established.
+    //◆ BoundInference:
+    //◆   From:       ChannelGone.
+    //◆   Warrants:   Admission closed after peer-channel loss, so this answer is undeliverable.
     public enum ScriptStopAnswer { Enqueued, NoOutstanding, ChannelGone }
     public sealed class RunRetireRequest
     {

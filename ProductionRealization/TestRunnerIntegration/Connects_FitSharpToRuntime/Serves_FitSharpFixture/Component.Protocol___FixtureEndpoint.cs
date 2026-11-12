@@ -109,10 +109,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         }
 
         //◆ Duty:
-        //◆   When:       A decoded activation answer is Uncertain, Unavailable or Expired.
+        //◆   When:       A decoded activation answer is Uncertain, Unavailable, Expired or
+        //◆               PredecessorWriterBusy.
         //◆   Actor:      Fixture endpoint.
         //◆   Do:         Pause and re-ask the same activation only while the original cut and token allow it. Lost,
-        //◆               malformed, Undelivered and refused replies are never retried.
+        //◆               malformed, Undelivered and refused replies are never retried, and PredecessorUnsettled
+        //◆               refuses at once.
         //◆ Duty:
         //◆   When:       With an older predecessor held, the last exchange of a sent Activate is unknown and names no
         //◆               binding.
@@ -138,6 +140,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             bool olderHeld = predecessor.Standing != PredecessorStanding.None && !string.Equals(predecessor.InvocationId, request.InvocationId, StringComparison.Ordinal);
             bool asked = false;
             bool decided = false;
+            bool writerBusy = false;
             var activation = new RunActivationRequest(request.InvocationId, request.ExternalReferences, seconds >= 0,
                 seconds >= 0 ? new TimeSpan(seconds * TimeSpan.TicksPerSecond) : TimeSpan.Zero, soft >= 0, soft >= 0 ? (int)soft : 0,
                 _runner, predecessor, cut);
@@ -151,6 +154,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 CutEnd ended = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
                 if (ended == CutEnd.Expired)
                 {
+                    if (writerBusy)
+                    {
+                        named = null;
+                        return new ScriptActivateAnswer(ScriptActivateStatus.PredecessorUnsettled, null,
+                            "the runner's earlier execution is not settled");
+                    }
                     outcome = ScriptActivateStatus.Expired;
                     message = "the activation budget ended";
                     break;
@@ -187,6 +196,26 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                         named = null;
                         return new ScriptActivateAnswer(ScriptActivateStatus.PredecessorUnsettled, null, "the runner's earlier execution is not settled");
                     }
+                    //◆ Precondition: Decide this reply before any supplied binding reaches the gate, and
+                    //◆               fail closed on any shape the contract does not permit for a wait.
+                    //◇ JustifyNonobviousChoice:
+                    //◇   Choice:     Mark this exchange decided.
+                    //◇   Because:    A known busy reply is then never counted as a lost activation, while a
+                    //◇               later transport loss keeps its own uncertainty handling.
+                    if (answer.Status == RunActivationStatus.PredecessorWriterBusy)
+                    {
+                        if (answer.Binding != null || answer.Policy.HasValue
+                            || answer.Refusal != RefusalExplanation.None)
+                        {
+                            outcome = ScriptActivateStatus.Failed;
+                            message = "malformed predecessor-writer answer; the activation is unknown";
+                            break;
+                        }
+                        writerBusy = true;
+                        decided = true;
+                        _pause.Pause(cut, cancellation);
+                        continue;
+                    }
                     if (answer.Binding != null)
                     {
                         named = answer.Binding;
@@ -206,6 +235,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                     }
                     if (answer.Status == RunActivationStatus.Uncertain || answer.Status == RunActivationStatus.Unavailable || answer.Status == RunActivationStatus.Expired)
                     {
+                        writerBusy = false;
                         decided = true;
                         _pause.Pause(cut, cancellation);
                         continue;
@@ -403,6 +433,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆ Scope:
         //◆   Covers:     End and AwaitRelease for this binding under one cut.
         //◆   Excludes:   Sending the Retire frame. The caller owns that exit.
+        //◆ Invariant:    A Timeout tag names this exchange's deadline only when its own body decodes, as on a line.
+        //◆               An undecodable timeout body reaches the branch that already classifies a malformed answer,
+        //◆               so it fabricates no deadline, establishes no release, and keeps any terminal End reported.
         private ScriptEndAnswer EndAndRelease(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
             ImmutableArray<ReleaseBlocker> blockers = ImmutableArray<ReleaseBlocker>.Empty;
@@ -412,7 +445,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 _supportedCompletionFailed));
             ChannelReply ended = _channel.Send(new ChannelFrame(ChannelFrameKind.End, NextId(), endPayload), cut, cancellation);
             if (ended.Status != ChannelReplyStatus.Answered) return Exit(EndStatusOf(ended.Status), null, blockers, ReplyMessage(ended.Status));
-            if (_codec.ReplyKindOf(ended.Payload) == ReplyPayloadKind.Timeout)
+            if (_codec.ReplyKindOf(ended.Payload) == ReplyPayloadKind.Timeout
+                && _codec.DecodeTimeout(ended.Payload) != null)
                 return Exit(ScriptEndStatus.ReleaseOwed, null, blockers, "the execution deadline answered End; the release is unknown");
             EndAnswer end = _codec.DecodeEndAnswer(ended.Payload);
             if (end == null) return Exit(ScriptEndStatus.ReleaseOwed, null, blockers, "malformed End answer; the release is unknown");
@@ -432,7 +466,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 ImmutableArray<byte> payload = _codec.EncodeAwaitRelease(new AwaitReleaseRequest(binding, terminalIdentity, cut));
                 ChannelReply reply = _channel.Send(new ChannelFrame(ChannelFrameKind.AwaitRelease, NextId(), payload), cut, cancellation);
                 if (reply.Status != ChannelReplyStatus.Answered) return Exit(EndStatusOf(reply.Status), terminal, blockers, ReplyMessage(reply.Status));
-                if (_codec.ReplyKindOf(reply.Payload) == ReplyPayloadKind.Timeout)
+                if (_codec.ReplyKindOf(reply.Payload) == ReplyPayloadKind.Timeout
+                    && _codec.DecodeTimeout(reply.Payload) != null)
                     return Exit(ScriptEndStatus.ReleaseOwed, terminal, blockers, "the execution deadline answered AwaitRelease; the release is unknown");
                 ReleaseAnswer answer = _codec.DecodeReleaseAnswer(reply.Payload);
                 if (answer == null) return Exit(ScriptEndStatus.ReleaseOwed, terminal, blockers, "malformed AwaitRelease answer; the release is unknown");

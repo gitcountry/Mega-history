@@ -1,10 +1,11 @@
-//◆ Scope: Checks one open request, first-answer ownership, two queued sends and closure.
+//◆ Scope: Checks one open request, its dispatched operation, first-answer ownership, two queued sends and closure.
 //◆ Best-known arts: state-transition tests; bounded-queue invariants.
 //◇ Minimal sufficiency: one connection's state; no server or transport simulation.
 using System;
 using System.Collections.Immutable;
 using System.Linq;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests;
 using Xunit;
 
@@ -16,9 +17,16 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         private static readonly MonotonicCut AnswerCut = new MonotonicCut(200, TimeSpan.FromSeconds(2));
         private static readonly MonotonicCut TimeoutCut = new MonotonicCut(300, TimeSpan.FromSeconds(3));
 
+        private static readonly ExecutionBinding Dispatched = new ExecutionBinding(new StorageRoot("r"), "e1", "a1");
+
         private static ChannelReply Reply(string id, byte value)
         {
             return new ChannelReply(ChannelReplyStatus.Answered, id, ImmutableArray.Create(value));
+        }
+
+        private static ExecutionBinding Binding(string root, string execution, string activation)
+        {
+            return new ExecutionBinding(root == null ? null : new StorageRoot(root), execution, activation);
         }
 
         [Fact]
@@ -154,6 +162,118 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(AnswerAdmission.ChannelGone, requests.TryAnswerFirst("a", Reply("a", 2), AnswerCut));
             Assert.False(requests.TryBeginDispatch("c"));
             Assert.True(requests.IsClosed);
+        }
+
+        [Fact]
+        public void ScopeDispatch_NamesTheOpenAdmissionsOperation_AndNothingForAnotherIdAnUnopenedFrameOrAfterClosure()
+        {
+            var requests = new OutstandingRequests();
+            string frameId;
+            long dispatch;
+            requests.ScopeDispatch("a", "inv-1", null);
+            Assert.False(requests.TryResolveDispatch("inv-1", null, out frameId, out dispatch));
+            Assert.Equal(RequestAdmission.Admitted, requests.Open("a", RefusalCut));
+            Assert.False(requests.TryResolveDispatch("inv-1", Dispatched, out frameId, out dispatch));
+            requests.ScopeDispatch("other", "inv-1", null);
+            Assert.False(requests.TryResolveDispatch("inv-1", null, out frameId, out dispatch));
+            Assert.Null(frameId);
+            Assert.Equal(0L, dispatch);
+            requests.ScopeDispatch("a", "inv-1", null);
+            Assert.True(requests.TryResolveDispatch("inv-1", null, out frameId, out dispatch));
+            Assert.Equal("a", frameId);
+            Assert.NotEqual(0L, dispatch);
+            requests.Close();
+            requests.ScopeDispatch("a", "inv-1", null);
+            Assert.False(requests.TryResolveDispatch("inv-1", null, out frameId, out dispatch));
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Vary one binding field at a time and cross the two scope kinds in both directions.
+        //◇   Because:    ExecutionBinding carries no equality of its own, and a stop supplies an invocation and a
+        //◇               binding together, so a match must come from the one identity the frame actually dispatched.
+        [Fact]
+        public void TryResolveDispatch_MatchesAnInvocationOnlyToAnActivatesScope_AndABindingFieldByField()
+        {
+            var invocation = new OutstandingRequests();
+            string frameId;
+            long dispatch;
+            invocation.Open("f-act", RefusalCut);
+            invocation.ScopeDispatch("f-act", "inv-1", null);
+            Assert.True(invocation.TryResolveDispatch("inv-1", Dispatched, out frameId, out dispatch));
+            Assert.Equal("f-act", frameId);
+            Assert.False(invocation.TryResolveDispatch("inv-2", Dispatched, out frameId, out dispatch));
+            Assert.False(invocation.TryResolveDispatch(null, Dispatched, out frameId, out dispatch));
+
+            var binding = new OutstandingRequests();
+            binding.Open("f-end", RefusalCut);
+            binding.ScopeDispatch("f-end", null, Dispatched);
+            Assert.True(binding.TryResolveDispatch("inv-1", Binding("r", "e1", "a1"), out frameId, out dispatch));
+            Assert.Equal("f-end", frameId);
+            Assert.False(binding.TryResolveDispatch("inv-1", null, out frameId, out dispatch));
+            Assert.False(binding.TryResolveDispatch("e1", null, out frameId, out dispatch));
+            foreach (ExecutionBinding differing in new[] { Binding("other", "e1", "a1"), Binding("r", "e2", "a1"), Binding("r", "e1", "a2"), Binding(null, "e1", "a1") })
+            {
+                Assert.False(binding.TryResolveDispatch(null, differing, out frameId, out dispatch));
+            }
+
+            //◆ BoundInference:
+            //◆   From:       An open request whose decoded operation published no binding.
+            //◆   Warrants:   No stop names it, so no unrelated frame is associated.
+            var absent = new OutstandingRequests();
+            absent.Open("f-exec", RefusalCut);
+            absent.ScopeDispatch("f-exec", null, null);
+            Assert.False(absent.TryResolveDispatch("inv-1", Dispatched, out frameId, out dispatch));
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Settle the first admission, reopen the same frame-ID string and offer the stale identity.
+        //◇   Because:    The peer chooses the ID and may repeat one. The ID string alone cannot tell the two
+        //◇               dispatches apart, so a late stop would otherwise take the next request's answer.
+        [Fact]
+        public void TryAnswerDispatchFirst_AnswersOnlyTheResolvedAdmission_NotALaterOneReusingTheSameFrameId()
+        {
+            var requests = new OutstandingRequests();
+            string frameId;
+            long first;
+            long second;
+            QueuedReply taken;
+            requests.Open("same", RefusalCut);
+            requests.ScopeDispatch("same", null, Dispatched);
+            Assert.True(requests.TryResolveDispatch(null, Dispatched, out frameId, out first));
+            Assert.Equal(AnswerAdmission.First, requests.TryAnswerDispatchFirst(first, Reply("same", 1), TimeoutCut));
+            Assert.True(requests.TryDequeueSend(out taken));
+            Assert.Equal(new byte[] { 1 }, taken.Reply.Payload.ToArray());
+            Assert.Equal(RequestAdmission.Admitted, requests.Open("same", RefusalCut));
+            Assert.Equal(AnswerAdmission.NoOutstanding, requests.TryAnswerDispatchFirst(first, Reply("same", 2), AnswerCut));
+            requests.ScopeDispatch("same", null, Dispatched);
+            Assert.True(requests.TryResolveDispatch(null, Dispatched, out frameId, out second));
+            Assert.Equal("same", frameId);
+            Assert.NotEqual(first, second);
+            Assert.Equal(AnswerAdmission.First, requests.TryAnswerDispatchFirst(second, Reply("same", 3), TimeoutCut));
+            Assert.True(requests.TryDequeueSend(out taken));
+            Assert.Equal(new byte[] { 3 }, taken.Reply.Payload.ToArray());
+        }
+
+        [Fact]
+        public void TryAnswerDispatchFirst_IsAlreadyAnsweredOnceAnyAnswerWon_AndChannelGoneOnceClosed()
+        {
+            var requests = new OutstandingRequests();
+            string frameId;
+            long open;
+            long dispatch;
+            requests.Open("f1", RefusalCut);
+            requests.ScopeDispatch("f1", "inv-1", null);
+            Assert.True(requests.TryResolveDispatch("inv-1", null, out frameId, out open));
+            Assert.Equal(AnswerAdmission.First, requests.TryAnswerFirst("f1", Reply("f1", 1), AnswerCut));
+            Assert.Equal(AnswerAdmission.AlreadyAnswered, requests.TryAnswerDispatchFirst(open, Reply("f1", 2), TimeoutCut));
+            Assert.True(requests.TryResolveDispatch("inv-1", null, out frameId, out dispatch));
+            Assert.Equal(open, dispatch);
+            requests.Close();
+            Assert.False(requests.TryResolveDispatch("inv-1", null, out frameId, out dispatch));
+            Assert.Equal(0L, dispatch);
+            Assert.Equal(AnswerAdmission.ChannelGone, requests.TryAnswerDispatchFirst(open, Reply("f1", 3), TimeoutCut));
+            QueuedReply none;
+            Assert.False(requests.TryDequeueSend(out none));
         }
     }
 }
