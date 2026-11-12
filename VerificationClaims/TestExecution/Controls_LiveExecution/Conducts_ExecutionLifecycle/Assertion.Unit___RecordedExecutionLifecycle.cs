@@ -2921,7 +2921,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 //◆   Warrants:   Exactly two more readers: one each from the seal's and the handoff's exact probe of
                 //◆               the still-Uncertain final command. Four reader closes: the first reader's two and
                 //◆               one for each later reader.
-                Assert.Equal(new[] { "read-activation", "open-commands", "close-recording", "read-sources",
+                Assert.Equal(new[] { "read-activation", "open-commands", "close-recording",
                     "read-activation", "open-commands", "handoff", "close" },
                     CallsFrom(nonReadWithReader, beforeRelease));
                 Assert.Equal(3, nonReadWithReader.Record.ReadersIssued.Count);
@@ -3104,14 +3104,18 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
+        //◆ Scope:
+        //◆   Covers:     A Commands-only fault on the combined history read, with an accepted or lost handoff
+        //◆               acknowledgement and one owed Record close, beside a healthy read control.
+        //◆   Excludes:   The Evidence result Record selects. The Record unit owns the stored row.
         [Fact]
-        public void AwaitRelease_ClosesTheRecordAfterAnAcceptedHandoff_WhenALaterEvidenceReadIsUnavailable()
+        public void AwaitRelease_ClosesTheRecordAfterADelegatedHandoff_WithoutAskingForTheRecordSources()
         {
             var cases = new[]
             {
-                (LaterFault: RecordFault.None, LostAcknowledgment: false),
-                (LaterFault: RecordFault.IoFailure, LostAcknowledgment: false),
-                (LaterFault: RecordFault.IoFailure, LostAcknowledgment: true)
+                (ReadFault: RecordFault.IoFailure, LostAcknowledgment: false),
+                (ReadFault: RecordFault.IoFailure, LostAcknowledgment: true),
+                (ReadFault: RecordFault.None, LostAcknowledgment: false)
             };
             foreach (var course in cases)
             {
@@ -3124,16 +3128,20 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     arranged.Record.CommandsClosed = false;
                     arranged.Record.EvidenceClosed = true;
                     arranged.Record.LoseNextHandoffAcknowledgment = course.LostAcknowledgment;
+                    arranged.Record.CommandsReadFault = course.ReadFault;
 
                     EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
                         arranged.CallerCut(CallerBound), true), CancellationToken.None);
                     Assert.Equal(EndStatus.TerminalReported, ended.Status);
                     Assert.Equal(TerminalOutcome.Failed, ended.Terminal.Outcome);
+                    //◆ BoundInference:
+                    //◆   From:       A submitted handoff with no Evidence extent and fault None, and no source read.
+                    //◆   Warrants:   The caller delegated the Evidence selection to Record and copied no read fault.
                     HandoffFact submitted = Assert.Single(arranged.Record.Handoffs);
-                    Assert.NotNull(submitted.Evidence);
+                    Assert.Null(submitted.Evidence);
                     Assert.Equal(RecordFault.None, submitted.EvidenceFault);
+                    Assert.DoesNotContain("read-sources", arranged.Record.Calls);
 
-                    arranged.Record.EvidenceReadFault = course.LaterFault;
                     if (course.LostAcknowledgment)
                     {
                         Assert.Contains(ReleaseBlocker.WritersOwed, ended.Blockers);
@@ -3159,14 +3167,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                         arranged.Activation.Binding, ended.Terminal.Identity, arranged.CallerCut(CallerBound)),
                         CancellationToken.None);
 
-                    HandoffFact last = arranged.Record.Handoffs[arranged.Record.Handoffs.Count - 1];
                     Assert.True(retry.Status == ReleaseStatus.Released && arranged.Record.CloseCalls == 2,
-                        "later evidence read " + course.LaterFault + ": release=" + retry.Status + ", blockers="
-                        + string.Join(",", retry.Blockers) + ", close calls=" + arranged.Record.CloseCalls
-                        + ", same handoff ID=" + (last.Identity == submitted.Identity)
-                        + ", last handoff evidence fault=" + last.EvidenceFault);
-                    if (course.LaterFault != RecordFault.None)
-                        Assert.Equal(course.LostAcknowledgment ? 2 : 1, arranged.Record.Handoffs.Count);
+                        "history read " + course.ReadFault + ": release=" + retry.Status + ", blockers="
+                        + string.Join(",", retry.Blockers) + ", close calls=" + arranged.Record.CloseCalls);
+                    Assert.Equal(course.LostAcknowledgment ? 2 : 1, arranged.Record.Handoffs.Count);
+                    Assert.DoesNotContain("read-sources", arranged.Record.Calls);
                 }
             }
         }
@@ -3878,7 +3883,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Count Record reads from the given call up to the recording seal.
-        //◇   Because:    The handoff's source read follows the seal and belongs to the handoff, not the election.
+        //◇   Because:    A read after the seal belongs to the handoff, not the election.
         private static int CommandsReadsBeforeSeal(LifecycleUnderTest arranged, int from)
         {
             int reads = 0;

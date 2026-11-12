@@ -1551,8 +1551,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                         if (!_state.IsHandoffAcknowledged())
                         {
                             CommitFact(PendingCommandKind.Handoff, null, null, null,
-                                BoundHandoff(activation, terminal, captured, evidenceEndUnestablished, cut,
-                                    cancellation), null, 0, cut, cancellation);
+                                BoundHandoff(activation, terminal, captured, evidenceEndUnestablished), null, 0, cut,
+                                cancellation);
                             if (_state.ReadPendingCommit() != null) writersOwed = true;
                         }
                         handoffOwed = !_state.IsHandoffAcknowledged();
@@ -1677,21 +1677,20 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 
         //◆ BoundInference:
         //◆   From:       The bound handoff.
-        //◆   Warrants:   It records observed foreground joins, original host, capture closure and the current Evidence
-        //◆               prefix or its fault.
+        //◆   Warrants:   It records observed foreground joins, original host and capture closure. It discloses an
+        //◆               unestablished capture end, or else leaves the Evidence selection to Record.
         //◆   LeavesOpen: Background completion and publication.
         private HandoffFact BoundHandoff(ActivationSnapshot activation, TerminalSnapshot terminal,
-            CaptureAnswer captured, bool evidenceEndUnestablished, MonotonicCut cut, CancellationToken cancellation)
+            CaptureAnswer captured, bool evidenceEndUnestablished)
         {
-            SourceRead sources = evidenceEndUnestablished ? null : ReadSourcesQuietly(activation, cut, cancellation);
             return new HandoffFact(
                 LifecycleFactIdentity.OfPurpose(activation.Binding.ActivationId, "handoff"),
                 terminal.Basis,
                 ObservedEffect.Observed,
                 _state.ReadDeliveryStanding(),
                 !evidenceEndUnestablished && captured != null ? captured.Closure : null,
-                sources != null ? sources.Evidence : null,
-                sources != null ? sources.Fault : RecordFault.Unestablished,
+                null,
+                evidenceEndUnestablished ? RecordFault.Unestablished : RecordFault.None,
                 activation.Host,
                 _state.ReadAdmissionClosure() != null ? _state.ReadAdmissionClosure() : terminal.Observed);
         }
@@ -2258,17 +2257,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             catch (Exception error)
             {
                 RememberFault(CategoryOf(error), LifecycleFaultStep.RecordClose);
-                return null;
-            }
-        }
-
-        private SourceRead ReadSourcesQuietly(ActivationSnapshot activation, MonotonicCut cut,
-            CancellationToken cancellation)
-        {
-            try { return _read.ReadSources(_root, activation.Binding, cut, cancellation); }
-            catch (Exception error)
-            {
-                RememberFault(CategoryOf(error), LifecycleFaultStep.Handoff);
                 return null;
             }
         }

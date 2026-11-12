@@ -54,6 +54,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             CancellationToken cancellation);
         FactWriteAnswer CloseRecoveredCapture(CaptureClosure closure, MonotonicCut cut, CancellationToken cancellation);
         FactWriteAnswer DefineRecoveredJob(VideoJob job, MonotonicCut cut, CancellationToken cancellation);
+        //◆ Invariant:    The recovered handoff is bound as supplied, apart from the live selection law. A supplied
+        //◆               Evidence extent must be the accepted one on a first write.
         FactWriteAnswer BindRecoveredHandoff(HandoffFact handoff, MonotonicCut cut, CancellationToken cancellation);
         //◆ BoundInference:
         //◆   From:       The Finalize acknowledgment.

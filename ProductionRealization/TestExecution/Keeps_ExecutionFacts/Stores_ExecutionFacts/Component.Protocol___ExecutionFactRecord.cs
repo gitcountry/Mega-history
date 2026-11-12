@@ -343,27 +343,81 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             finally { _state.EndOperation(RecordStream.Commands); }
         }
 
-        //◆ Invariant:    Handoff binds the accepted Evidence extent. Null requires an honest Evidence fault or the
-        //◆               lawful absent shape, as applicable. A recorded handoff does not establish writer release.
+        //◆ Invariant:    A live handoff binds the Evidence result Record selects, or the caller's disclosure of an
+        //◆               unestablished capture end. A recorded handoff does not establish writer release.
         public FactWriteAnswer BindHandoff(HandoffFact handoff, MonotonicCut cut, CancellationToken cancellation)
         {
-            if (handoff == null || string.IsNullOrEmpty(handoff.Identity) || handoff.Terminal == null)
-                return Answer(FactWriteStatus.Refused, RecordFault.Invalid);
-            if (handoff.Evidence != null && handoff.Evidence.Stream != RecordStream.Evidence)
-                return Answer(FactWriteStatus.Refused, RecordFault.Invalid);
+            if (!LiveHandoff(handoff)) return Answer(FactWriteStatus.Refused, RecordFault.Invalid);
             if (!_state.TryBegin(RecordStream.Commands)) return Answer(FactWriteStatus.Refused, RecordFault.Busy);
             try
             {
                 FactWriteAnswer ready = Ready(cut, cancellation);
                 if (ready != null) return ready;
-                //◆ Invariant:    An exact handoff retry converges before judging the presently held Evidence extent.
-                if (AcceptedRow(CommandFactKind.Handoff, handoff.Identity) == null && handoff.Evidence != null
-                    && !SamePrefix(_state.Prefix(RecordStream.Evidence), handoff.Evidence))
-                    return Answer(FactWriteStatus.Conflict, RecordFault.ForeignBinding);
-                return WriteRow(CommandFactKind.Handoff, handoff.Identity,
-                    RecordFactPayloads.BuildHandoff(handoff), null, cut, cancellation);
+                RecordRow accepted = AcceptedRow(CommandFactKind.Handoff, handoff.Identity);
+                if (accepted != null) return RetriedHandoff(accepted, handoff, cut, cancellation);
+                if (handoff.EvidenceFault == RecordFault.Unestablished)
+                    return WriteRow(CommandFactKind.Handoff, handoff.Identity,
+                        RecordFactPayloads.BuildHandoff(handoff), null, cut, cancellation);
+                //◆ Invariant:    A new selection observes Evidence under its own slot, taken after Commands. Busy
+                //◆               leaves the attempt owed and writes no row.
+                if (!_state.TryBegin(RecordStream.Evidence))
+                    return Answer(FactWriteStatus.Refused, RecordFault.Busy);
+                try
+                {
+                    return WriteRow(CommandFactKind.Handoff, handoff.Identity,
+                        RecordFactPayloads.BuildHandoff(SelectedEvidence(handoff)), null, cut, cancellation);
+                }
+                finally { _state.EndOperation(RecordStream.Evidence); }
             }
             finally { _state.EndOperation(RecordStream.Commands); }
+        }
+
+        //◆ Precondition: The live caller supplies no Evidence extent. Fault None delegates the selection to Record.
+        //◆               Unestablished discloses an unestablished capture end and claims no capture closure.
+        private static bool LiveHandoff(HandoffFact handoff)
+        {
+            if (handoff == null || string.IsNullOrEmpty(handoff.Identity) || handoff.Terminal == null
+                || handoff.Evidence != null)
+                return false;
+            return handoff.EvidenceFault == RecordFault.None
+                || (handoff.EvidenceFault == RecordFault.Unestablished && handoff.Capture == null);
+        }
+
+        //◆ Invariant:    Bind the held prefix only from an established handle whose end is known and whose flush
+        //◆               settled through the normal Evidence route. Otherwise bind null with Unestablished, with no
+        //◆               file probe, flush or wait, and leave the Evidence standing and its debts as they were.
+        private HandoffFact SelectedEvidence(HandoffFact handoff)
+        {
+            bool settled = _evidenceFile != null && !_state.Unestablished(RecordStream.Evidence)
+                && _state.UncertainEnd(RecordStream.Evidence) == 0;
+            return WithEvidence(handoff, settled ? _state.Prefix(RecordStream.Evidence) : null,
+                settled ? RecordFault.None : RecordFault.Unestablished);
+        }
+
+        //◆ Invariant:    An accepted handoff answers from its own authenticated row, never from current Evidence. A
+        //◆               disclosure matches only a stored null with Unestablished. A selection keeps the stored
+        //◆               result. Every caller-owned field must still match. An unreadable row answers neither.
+        private FactWriteAnswer RetriedHandoff(RecordRow accepted, HandoffFact handoff, MonotonicCut cut,
+            CancellationToken cancellation)
+        {
+            FileIoStanding standing;
+            RecordFault fault;
+            RecordedCommand stored = MaterializeRow(accepted, cut, cancellation, out standing, out fault);
+            if (stored == null) return Answer(WriteStatusOf(standing, fault), fault);
+            HandoffFact bound = stored.Handoff;
+            if (bound == null) return Answer(FactWriteStatus.Refused, RecordFault.Corrupt);
+            if (handoff.EvidenceFault == RecordFault.Unestablished
+                && (bound.Evidence != null || bound.EvidenceFault != RecordFault.Unestablished))
+                return Answer(FactWriteStatus.Conflict, RecordFault.Invalid);
+            return WriteRow(CommandFactKind.Handoff, handoff.Identity,
+                RecordFactPayloads.BuildHandoff(WithEvidence(handoff, bound.Evidence, bound.EvidenceFault)), null,
+                cut, cancellation);
+        }
+
+        private static HandoffFact WithEvidence(HandoffFact handoff, RecordPrefix evidence, RecordFault fault)
+        {
+            return new HandoffFact(handoff.Identity, handoff.Terminal, handoff.ForegroundCleanup, handoff.Delivery,
+                handoff.Capture, evidence, fault, handoff.Host, handoff.Observed);
         }
 
         //◆ Scope:
@@ -768,7 +822,32 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             CancellationToken cancellation)
         {
             FactWriteAnswer recovering = Recovering();
-            return recovering ?? BindHandoff(handoff, cut, cancellation);
+            return recovering ?? BindSuppliedHandoff(handoff, cut, cancellation);
+        }
+
+        //◆ Invariant:    The recovered handoff binds the supplied Evidence extent only when it is the accepted one.
+        //◆               Null requires an honest Evidence fault or the lawful absent shape, as applicable. A recorded
+        //◆               handoff does not establish writer release.
+        private FactWriteAnswer BindSuppliedHandoff(HandoffFact handoff, MonotonicCut cut,
+            CancellationToken cancellation)
+        {
+            if (handoff == null || string.IsNullOrEmpty(handoff.Identity) || handoff.Terminal == null)
+                return Answer(FactWriteStatus.Refused, RecordFault.Invalid);
+            if (handoff.Evidence != null && handoff.Evidence.Stream != RecordStream.Evidence)
+                return Answer(FactWriteStatus.Refused, RecordFault.Invalid);
+            if (!_state.TryBegin(RecordStream.Commands)) return Answer(FactWriteStatus.Refused, RecordFault.Busy);
+            try
+            {
+                FactWriteAnswer ready = Ready(cut, cancellation);
+                if (ready != null) return ready;
+                //◆ Invariant:    An exact handoff retry converges before judging the presently held Evidence extent.
+                if (AcceptedRow(CommandFactKind.Handoff, handoff.Identity) == null && handoff.Evidence != null
+                    && !SamePrefix(_state.Prefix(RecordStream.Evidence), handoff.Evidence))
+                    return Answer(FactWriteStatus.Conflict, RecordFault.ForeignBinding);
+                return WriteRow(CommandFactKind.Handoff, handoff.Identity,
+                    RecordFactPayloads.BuildHandoff(handoff), null, cut, cancellation);
+            }
+            finally { _state.EndOperation(RecordStream.Commands); }
         }
 
         //◆ Invariant:    Finalize holds both slots and fixes the stable Evidence extent against later appends. The

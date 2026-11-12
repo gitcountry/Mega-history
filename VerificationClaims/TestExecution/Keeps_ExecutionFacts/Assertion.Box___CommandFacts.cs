@@ -670,7 +670,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         }
 
         //◆ Scope:
-        //◆   Covers:     Vary the accepted Evidence prefix and check handoff convergence after reopen.
+        //◆   Covers:     Refuse a supplied Evidence prefix, bind the accepted one Record holds and check handoff
+        //◆               convergence after reopen.
         //◆   Excludes:   Writer release inferred from a handoff.
         [Fact]
         public void BindHandoff_UsesExactAcceptedPrefixesWithoutCircularDigest()
@@ -705,16 +706,19 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
 
                 var wrongPrefix = new RecordPrefix(accepted.Binding, accepted.Stream, accepted.SourceId,
                     accepted.End + 1, accepted.LastSequence, "digest-wrong");
-                var wrongHandoff = new HandoffFact("handoff-1", basis, ObservedEffect.None,
-                    TerminalDeliveryStanding.Delivered, null, wrongPrefix, RecordFault.None, host,
-                    arrangement.Observed(81222222L));
-                FactWriteAnswer refused = offer.Commands.BindHandoff(wrongHandoff, arrangement.Cut(),
-                    CancellationToken.None);
-                Assert.Equal(FactWriteStatus.Conflict, refused.Status);
-                Assert.Equal(RecordFault.ForeignBinding, refused.Fault);
+                foreach (RecordPrefix supplied in new[] { wrongPrefix, accepted })
+                {
+                    var suppliedHandoff = new HandoffFact("handoff-1", basis, ObservedEffect.None,
+                        TerminalDeliveryStanding.Delivered, null, supplied, RecordFault.None, host,
+                        arrangement.Observed(81222222L));
+                    FactWriteAnswer refused = offer.Commands.BindHandoff(suppliedHandoff, arrangement.Cut(),
+                        CancellationToken.None);
+                    Assert.Equal(FactWriteStatus.Refused, refused.Status);
+                    Assert.Equal(RecordFault.Invalid, refused.Fault);
+                }
 
                 var handoff = new HandoffFact("handoff-1", basis, ObservedEffect.None,
-                    TerminalDeliveryStanding.Delivered, null, accepted, RecordFault.None, host,
+                    TerminalDeliveryStanding.Delivered, null, null, RecordFault.None, host,
                     arrangement.Observed(81333333L));
                 FactWriteAnswer bound = offer.Commands.BindHandoff(handoff, arrangement.Cut(),
                     CancellationToken.None);

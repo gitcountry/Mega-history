@@ -1120,23 +1120,29 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     arrangement.Unassigned("diag-1", "a different line"), arrangement.Cut(),
                     CancellationToken.None).Status);
 
-                Assert.Equal(RecordFault.ForeignBinding, commands.BindHandoff(
+                //◆ BoundInference:
+                //◆   From:       Refused with Invalid for a foreign, a respelled-root and the exact held extent.
+                //◆   Warrants:   The live caller supplies no Evidence extent. Record selects the one it holds.
+                long beforeSupplied = new FileInfo(arrangement.CommandsPath).Length;
+                FactWriteAnswer foreign = commands.BindHandoff(
                     arrangement.Handoff("handoff-1", new RecordPrefix(arrangement.Binding, RecordStream.Evidence,
                         "not-this-source", 48L, 1L, evidence.ChainDigest), RecordFault.None),
-                    arrangement.Cut(), CancellationToken.None).Fault);
-                //◆ BoundInference:
-                //◆   From:       Conflict with ForeignBinding over an otherwise exact Evidence extent.
-                //◆   Warrants:   A descriptor naming the origin root in another spelling is a different logical
-                //◆               binding, because a later read binds through the root exactly as supplied.
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Refused, foreign.Status);
+                Assert.Equal(RecordFault.Invalid, foreign.Fault);
                 FactWriteAnswer shiftedRoot = commands.BindHandoff(arrangement.Handoff("handoff-1",
                     new RecordPrefix(new ExecutionBinding(new StorageRoot(arrangement.RootPath.ToUpperInvariant()),
                         arrangement.ExecutionId, arrangement.Binding.ActivationId), RecordStream.Evidence,
                         evidence.SourceId, evidence.End, evidence.LastSequence, evidence.ChainDigest),
                     RecordFault.None), arrangement.Cut(), CancellationToken.None);
-                Assert.Equal(FactWriteStatus.Conflict, shiftedRoot.Status);
-                Assert.Equal(RecordFault.ForeignBinding, shiftedRoot.Fault);
-                FactWriteAnswer bound = commands.BindHandoff(
+                Assert.Equal(FactWriteStatus.Refused, shiftedRoot.Status);
+                Assert.Equal(RecordFault.Invalid, shiftedRoot.Fault);
+                Assert.Equal(RecordFault.Invalid, commands.BindHandoff(
                     arrangement.Handoff("handoff-1", evidence, RecordFault.None), arrangement.Cut(),
+                    CancellationToken.None).Fault);
+                Assert.Equal(beforeSupplied, new FileInfo(arrangement.CommandsPath).Length);
+                FactWriteAnswer bound = commands.BindHandoff(
+                    arrangement.Handoff("handoff-1", null, RecordFault.None), arrangement.Cut(),
                     CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Committed, bound.Status);
                 Assert.NotNull(bound.Prefix);
@@ -1218,6 +1224,406 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     arrangement.Cut(), CancellationToken.None).Status);
                 Assert.True(File.Exists(Path.Combine(nextFolder, "commands.mrf")));
             }
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Healthy held Evidence beside a Commands-only fault on the combined history read, whose answer
+        //◆               the live caller used to copy into the handoff.
+        //◆   Excludes:   The caller. Its unit and the Pair check that it no longer asks for that read.
+        [Fact]
+        public void BindHandoff_SelectsTheHeldEvidencePrefixWhenOnlyACommandsHistoryReadFails()
+        {
+            using (var arrangement = new RecordCourseArrangement("handoff-history-fault"))
+            {
+                var ports = new RecordFilePorts(arrangement.Clock);
+                arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
+                    out IRecordCapture capture, out IRecordRead read);
+                Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                commands.Activate(arrangement.Activation("meaning-HC"), arrangement.Cut(), CancellationToken.None);
+                FactWriteAnswer sampled = capture.RecordSample(arrangement.Sample("tick-HC", 11.0),
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, sampled.Status);
+
+                //◆ BoundInference:
+                //◆   From:       Unavailable with IoFailure and neither extent.
+                //◆   Warrants:   The combined read stopped at Commands before it reached the healthy Evidence.
+                ports.FaultNextOpenRead(RecordStream.Commands);
+                SourceRead history = read.ReadSources(arrangement.Root, arrangement.Binding, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Unavailable, history.Status);
+                Assert.Equal(RecordFault.IoFailure, history.Fault);
+                Assert.Null(history.Commands);
+                Assert.Null(history.Evidence);
+
+                int opens = ports.EvidenceOpens;
+                int appends = ports.EvidenceAppends;
+                int flushes = ports.EvidenceFlushes;
+                ports.ForgetReads();
+                FactWriteAnswer bound = commands.BindHandoff(arrangement.Handoff("handoff-HC", null,
+                    RecordFault.None), arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, bound.Status);
+                Assert.Equal(opens, ports.EvidenceOpens);
+                Assert.Equal(appends, ports.EvidenceAppends);
+                Assert.Equal(flushes, ports.EvidenceFlushes);
+                Assert.Empty(ports.EvidenceReads);
+                Assert.True(control.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+
+                HandoffFact stored = ReleasedHandoff(arrangement, read, bound.Prefix);
+                Assert.Equal(RecordFault.None, stored.EvidenceFault);
+                AssertSameEvidence(sampled.Prefix, stored.Evidence);
+                Assert.Equal("capture-1", stored.Capture.Identity);
+            }
+        }
+
+        //◆ Scope:
+        //◆   Covers:     A capture closure acknowledged on its own, then a later Evidence row whose flush is unproved
+        //◆               at a known end.
+        //◆   Excludes:   An unknown append end, checked by its own case.
+        [Fact]
+        public void BindHandoff_DisclosesUnestablishedAndKeepsTheFlushDebtWhenAKnownEvidenceEndIsUnproved()
+        {
+            using (var arrangement = new RecordCourseArrangement("handoff-unproved-flush"))
+            {
+                var ports = new RecordFilePorts(arrangement.Clock);
+                arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
+                    out IRecordCapture capture, out IRecordRead read);
+                Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                commands.Activate(arrangement.Activation("meaning-HU"), arrangement.Cut(), CancellationToken.None);
+                CaptureClosure closure = arrangement.Closure("capture-HU", ImmutableArray<string>.Empty,
+                    ImmutableArray<string>.Empty, ImmutableArray<string>.Empty);
+                Assert.Equal(FactWriteStatus.Committed, capture.CloseCapture(closure, arrangement.Cut(),
+                    CancellationToken.None).Status);
+                UnassignedDiagnostics late = arrangement.Unassigned("diag-HU", "after the capture closure");
+                ports.FaultNextEvidenceFlush();
+                Assert.Equal(FactWriteStatus.Uncertain, capture.RecordSessionDiagnostics(late, arrangement.Cut(),
+                    CancellationToken.None).Status);
+                Assert.False(capture.IsEvidenceEndUnestablished());
+
+                int appends = ports.EvidenceAppends;
+                int flushes = ports.EvidenceFlushes;
+                FactWriteAnswer bound = commands.BindHandoff(arrangement.Handoff("handoff-HU", null,
+                    RecordFault.None, closure, 7731, arrangement.Observed(92345670L)), arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, bound.Status);
+                Assert.Equal(appends, ports.EvidenceAppends);
+                Assert.Equal(flushes, ports.EvidenceFlushes);
+
+                //◆ BoundInference:
+                //◆   From:       A known end still reported, then the exact Evidence retry reflushing once.
+                //◆   Warrants:   The handoff left the end distinction and the unproved flush debt as they were.
+                Assert.False(capture.IsEvidenceEndUnestablished());
+                Assert.Equal(FactWriteStatus.Existing, capture.RecordSessionDiagnostics(late, arrangement.Cut(),
+                    CancellationToken.None).Status);
+                Assert.Equal(flushes + 1, ports.EvidenceFlushes);
+                Assert.Equal(appends, ports.EvidenceAppends);
+                Assert.True(control.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+
+                HandoffFact stored = ReleasedHandoff(arrangement, read, bound.Prefix);
+                Assert.Null(stored.Evidence);
+                Assert.Equal(RecordFault.Unestablished, stored.EvidenceFault);
+                Assert.Equal("capture-HU", stored.Capture.Identity);
+            }
+        }
+
+        //◆ Scope:
+        //◆   Covers:     A failed Evidence append that leaves its end unknown, then an explicit disclosure retry.
+        //◆   Excludes:   The known end with an unproved flush, checked by its own case.
+        [Fact]
+        public void BindHandoff_DisclosesUnestablishedWhenAnEvidenceAppendLeavesItsEndUnknown()
+        {
+            using (var arrangement = new RecordCourseArrangement("handoff-unknown-end"))
+            {
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands,
+                    out IRecordCapture capture, out IRecordRead read);
+                MonotonicCut cut = arrangement.Cut();
+                CancellationToken token = CancellationToken.None;
+                Assert.Equal(RecordOpenStatus.Opened,
+                    control.Open(arrangement.Binding, RecordOpenPurpose.Live, cut, token).Status);
+                commands.Activate(arrangement.Activation("meaning-HK"), cut, token);
+                FactWriteAnswer sample = capture.RecordSample(arrangement.Sample("tick-HK", 7.5), cut, token);
+                Assert.Equal(FactWriteStatus.Committed, sample.Status);
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Submit a row larger than the writer buffer against a locked append range.
+                //◇   Because:    A buffered small write can succeed and leave only its flush uncertain.
+                GapFact gap = arrangement.Gap("gap-HK", GapKind.Unknown, new string('x', 16384), null);
+                using (arrangement.HoldAppendRange(RecordStream.Evidence, sample.Prefix.End,
+                    arrangement.MaximumRowBytes))
+                {
+                    Assert.Equal(FactWriteStatus.Uncertain, capture.RecordGap(gap, cut, token).Status);
+                }
+                Assert.True(capture.IsEvidenceEndUnestablished());
+
+                FactWriteAnswer bound = commands.BindHandoff(arrangement.Handoff("handoff-HK", null,
+                    RecordFault.None, null, 7731, arrangement.Observed(92345670L)), cut, token);
+                Assert.Equal(FactWriteStatus.Committed, bound.Status);
+                Assert.True(capture.IsEvidenceEndUnestablished());
+                //◆ BoundInference:
+                //◆   From:       Existing for an explicit disclosure of the same handoff.
+                //◆   Warrants:   The stored result is null with Unestablished, the only result a disclosure matches.
+                Assert.Equal(FactWriteStatus.Existing, commands.BindHandoff(arrangement.Handoff("handoff-HK", null,
+                    RecordFault.Unestablished, null, 7731, arrangement.Observed(92345670L)), cut, token).Status);
+                Assert.True(control.Close(cut, token).CommandsClosed);
+
+                HandoffFact stored = ReleasedHandoff(arrangement, read, bound.Prefix);
+                Assert.Null(stored.Evidence);
+                Assert.Equal(RecordFault.Unestablished, stored.EvidenceFault);
+                Assert.Null(stored.Capture);
+            }
+        }
+
+        //◆ Scope:
+        //◆   Covers:     A healthy held control. One lawful Evidence row after capture closure separates the closure
+        //◆               snapshot from the extent Record selects.
+        //◆   Excludes:   Finalize's own exact-prefix and closure checks.
+        [Fact]
+        public void BindHandoff_SelectsTheLaterLawfulEvidencePrefixAndKeepsTheCaptureClosureAsItsOwnFact()
+        {
+            using (var arrangement = new RecordCourseArrangement("handoff-healthy-held"))
+            {
+                var ports = new RecordFilePorts(arrangement.Clock);
+                arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
+                    out IRecordCapture capture, out IRecordRead read);
+                Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                commands.Activate(arrangement.Activation("meaning-HS"), arrangement.Cut(), CancellationToken.None);
+                CaptureClosure closure = arrangement.Closure("capture-HS", ImmutableArray<string>.Empty,
+                    ImmutableArray<string>.Empty, ImmutableArray<string>.Empty);
+                FactWriteAnswer sealedCapture = capture.CloseCapture(closure, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, sealedCapture.Status);
+                FactWriteAnswer later = capture.RecordSample(arrangement.Sample("tick-HS-after", 9.5),
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, later.Status);
+                Assert.Equal(sealedCapture.Prefix.LastSequence + 1, later.Prefix.LastSequence);
+
+                int flushes = ports.EvidenceFlushes;
+                FactWriteAnswer bound = commands.BindHandoff(arrangement.Handoff("handoff-HS", null,
+                    RecordFault.None, closure, 7731, arrangement.Observed(92345670L)), arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, bound.Status);
+                Assert.Equal(flushes, ports.EvidenceFlushes);
+                Assert.True(control.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+
+                HandoffFact stored = ReleasedHandoff(arrangement, read, bound.Prefix);
+                Assert.Equal(RecordFault.None, stored.EvidenceFault);
+                AssertSameEvidence(later.Prefix, stored.Evidence);
+                Assert.Equal("capture-HS", stored.Capture.Identity);
+            }
+        }
+
+        //◆ Scope:
+        //◆   Covers:     A never-established Evidence stream, and a reopened live course whose earlier Evidence file
+        //◆               exists while this course holds no Evidence handle.
+        //◆   Excludes:   Recovery's own later Evidence standing.
+        [Fact]
+        public void BindHandoff_DisclosesUnestablishedWithoutAnEvidenceProbeWhenNoHandleIsEstablished()
+        {
+            using (var arrangement = new RecordCourseArrangement("handoff-never-established"))
+            {
+                var ports = new RecordFilePorts(arrangement.Clock);
+                arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
+                    out IRecordCapture capture, out IRecordRead read);
+                Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                commands.Activate(arrangement.Activation("meaning-HN"), arrangement.Cut(), CancellationToken.None);
+                HandoffFact selected = arrangement.Handoff("handoff-HN", null, RecordFault.None, null, 7731,
+                    arrangement.Observed(92345670L));
+                FactWriteAnswer bound = commands.BindHandoff(selected, arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, bound.Status);
+                Assert.Equal(0, ports.EvidenceOpens);
+                Assert.Empty(ports.EvidenceReads);
+                Assert.False(File.Exists(arrangement.EvidencePath));
+                Assert.Equal(FactWriteStatus.Existing, commands.BindHandoff(arrangement.Handoff("handoff-HN", null,
+                    RecordFault.Unestablished, null, 7731, arrangement.Observed(92345670L)), arrangement.Cut(),
+                    CancellationToken.None).Status);
+                Assert.Equal(FactWriteStatus.Existing, commands.BindHandoff(selected, arrangement.Cut(),
+                    CancellationToken.None).Status);
+                Assert.True(control.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+
+                HandoffFact stored = ReleasedHandoff(arrangement, read, bound.Prefix);
+                Assert.Null(stored.Evidence);
+                Assert.Equal(RecordFault.Unestablished, stored.EvidenceFault);
+            }
+
+            using (var arrangement = new RecordCourseArrangement("handoff-reopened-without-handle"))
+            {
+                arrangement.Course(out IRecordControl first, out IRecordCommands firstCommands,
+                    out IRecordCapture firstCapture, out IRecordRead firstRead);
+                Assert.Equal(RecordOpenStatus.Opened, first.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                firstCommands.Activate(arrangement.Activation("meaning-HR"), arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, firstCapture.RecordSample(arrangement.Sample("tick-HR", 6.5),
+                    arrangement.Cut(), CancellationToken.None).Status);
+                Assert.True(first.Close(arrangement.Cut(), CancellationToken.None).EvidenceClosed);
+                Assert.True(File.Exists(arrangement.EvidencePath));
+
+                var ports = new RecordFilePorts(arrangement.Clock);
+                arrangement.InstrumentedCourse(ports, out IRecordControl reopened, out IRecordCommands commands,
+                    out IRecordRead read);
+                Assert.Equal(RecordOpenStatus.Opened, reopened.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                FactWriteAnswer bound = commands.BindHandoff(arrangement.Handoff("handoff-HR", null,
+                    RecordFault.None, null, 7731, arrangement.Observed(92345670L)), arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, bound.Status);
+                Assert.Equal(0, ports.EvidenceOpens);
+                Assert.Empty(ports.EvidenceReads);
+                Assert.True(reopened.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+
+                //◆ BoundInference:
+                //◆   From:       Null with Unestablished although an earlier Evidence file exists.
+                //◆   Warrants:   A null handle yields no Missing, no Corrupt and no trusted extent.
+                HandoffFact stored = ReleasedHandoff(arrangement, read, bound.Prefix);
+                Assert.Null(stored.Evidence);
+                Assert.Equal(RecordFault.Unestablished, stored.EvidenceFault);
+            }
+        }
+
+        //◆ Scope:
+        //◆   Covers:     A handoff whose Commands flush was unproved, retried after Evidence grows, while its slot is
+        //◆               busy and after its standing changes, then against changed caller facts, a supplied extent
+        //◆               and an unreadable accepted row.
+        //◆   Excludes:   A handoff cache or a Commands scan. Only the accepted row's bounded locator is read.
+        [Fact]
+        public void BindHandoff_AnswersARetryFromTheAcceptedRowWithoutTheCurrentEvidence()
+        {
+            using (var arrangement = new RecordCourseArrangement("handoff-retry"))
+            {
+                var ports = new RecordFilePorts(arrangement.Clock);
+                arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
+                    out IRecordCapture capture, out IRecordRead read);
+                Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                FactWriteAnswer activated = commands.Activate(arrangement.Activation("meaning-RT"), arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, activated.Status);
+                FactWriteAnswer selected = capture.RecordSample(arrangement.Sample("tick-RT-1", 3.5),
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, selected.Status);
+                long rowOffset = activated.Prefix.End;
+                HandoffFact request = arrangement.Handoff("handoff-RT", null, RecordFault.None);
+
+                ports.FaultNextFlush();
+                Assert.Equal(FactWriteStatus.Uncertain, commands.BindHandoff(request, arrangement.Cut(),
+                    CancellationToken.None).Status);
+                int appends = ports.Appends;
+                int flushes = ports.Flushes;
+
+                Assert.Equal(FactWriteStatus.Committed, capture.RecordSample(arrangement.Sample("tick-RT-2", 4.5),
+                    arrangement.Cut(), CancellationToken.None).Status);
+                FactWriteAnswer busyRetry = null;
+                FactWriteAnswer busyNew = null;
+                ports.ForgetReads();
+                ports.RunDuringNextAppend(RecordStream.Evidence, () =>
+                {
+                    busyRetry = commands.BindHandoff(request, arrangement.Cut(), CancellationToken.None);
+                    busyNew = commands.BindHandoff(arrangement.Handoff("handoff-RT-new", null, RecordFault.None),
+                        arrangement.Cut(), CancellationToken.None);
+                });
+                Assert.Equal(FactWriteStatus.Committed, capture.RecordSample(arrangement.Sample("tick-RT-3", 5.5),
+                    arrangement.Cut(), CancellationToken.None).Status);
+                //◆ BoundInference:
+                //◆   From:       Existing while another Evidence write held the slot, after one more Commands flush.
+                //◆   Warrants:   The retry settled the unproved acknowledgement and answered without Evidence.
+                Assert.Equal(FactWriteStatus.Existing, busyRetry.Status);
+                Assert.Equal(flushes + 1, ports.Flushes);
+                //◆ BoundInference:
+                //◆   From:       Busy for a new selection while the Evidence slot was held.
+                //◆   Warrants:   That attempt stays owed and wrote no row.
+                Assert.Equal(FactWriteStatus.Refused, busyNew.Status);
+                Assert.Equal(RecordFault.Busy, busyNew.Fault);
+                Assert.Equal(appends, ports.Appends);
+                Assert.Empty(ports.EvidenceReads);
+                Assert.NotEmpty(ports.Reads);
+                Assert.All(ports.Reads, observed => Assert.True(observed.Offset >= rowOffset));
+
+                ResourceSample unproved = arrangement.Sample("tick-RT-4", 6.5);
+                ports.FaultNextEvidenceFlush();
+                Assert.Equal(FactWriteStatus.Uncertain, capture.RecordSample(unproved, arrangement.Cut(),
+                    CancellationToken.None).Status);
+                Assert.Equal(FactWriteStatus.Existing, commands.BindHandoff(request, arrangement.Cut(),
+                    CancellationToken.None).Status);
+                Assert.Equal(FactWriteStatus.Existing, capture.RecordSample(unproved, arrangement.Cut(),
+                    CancellationToken.None).Status);
+
+                Assert.Equal(FactWriteStatus.Conflict, commands.BindHandoff(arrangement.Handoff("handoff-RT", null,
+                    RecordFault.None, request.Capture, 7731, arrangement.Observed(92345671L)), arrangement.Cut(),
+                    CancellationToken.None).Status);
+                Assert.Equal(FactWriteStatus.Conflict, commands.BindHandoff(arrangement.Handoff("handoff-RT", null,
+                    RecordFault.None, request.Capture, 7732, request.Observed), arrangement.Cut(),
+                    CancellationToken.None).Status);
+                Assert.Equal(FactWriteStatus.Conflict, commands.BindHandoff(arrangement.Handoff("handoff-RT", null,
+                    RecordFault.Unestablished, null, 7731, request.Observed), arrangement.Cut(),
+                    CancellationToken.None).Status);
+                FactWriteAnswer supplied = commands.BindHandoff(arrangement.Handoff("handoff-RT", selected.Prefix,
+                    RecordFault.None), arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Refused, supplied.Status);
+                Assert.Equal(RecordFault.Invalid, supplied.Fault);
+                Assert.Equal(RecordFault.Invalid, commands.BindHandoff(arrangement.Handoff("handoff-RT", null,
+                    RecordFault.IoFailure), arrangement.Cut(), CancellationToken.None).Fault);
+                Assert.Equal(RecordFault.Invalid, commands.BindHandoff(arrangement.Handoff("handoff-RT", null,
+                    RecordFault.Unestablished), arrangement.Cut(), CancellationToken.None).Fault);
+                Assert.Equal(appends, ports.Appends);
+
+                //◆ BoundInference:
+                //◆   From:       Expired when the accepted row's own head read lapses.
+                //◆   Warrants:   An unreadable accepted row establishes neither Existing nor Conflict.
+                ports.ExpireReadAt(RecordStream.Commands, rowOffset);
+                Assert.Equal(FactWriteStatus.Expired, commands.BindHandoff(request, arrangement.Cut(),
+                    CancellationToken.None).Status);
+                FactWriteAnswer settled = commands.BindHandoff(request, arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Existing, settled.Status);
+                Assert.Equal(appends, ports.Appends);
+                Assert.True(control.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+
+                HandoffFact stored = ReleasedHandoff(arrangement, read, settled.Prefix);
+                Assert.Equal(RecordFault.None, stored.EvidenceFault);
+                AssertSameEvidence(selected.Prefix, stored.Evidence);
+                Assert.Equal(1, HandoffRows(arrangement, read));
+            }
+        }
+
+        private static void AssertSameEvidence(RecordPrefix expected, RecordPrefix actual)
+        {
+            Assert.NotNull(actual);
+            Assert.Equal(RecordStream.Evidence, actual.Stream);
+            Assert.Equal(expected.SourceId, actual.SourceId);
+            Assert.Equal(expected.End, actual.End);
+            Assert.Equal(expected.LastSequence, actual.LastSequence);
+            Assert.Equal(expected.ChainDigest, actual.ChainDigest);
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Read the handoff back through the actual deny-writer probe after close.
+        //◇   Because:    The stored row, not the write answer, is what a later reader relies on.
+        private static HandoffFact ReleasedHandoff(RecordCourseArrangement arrangement, IRecordRead read,
+            RecordPrefix commands)
+        {
+            ReleaseRead released = read.ReadReleasedHandoff(arrangement.Binding, commands, arrangement.Cut(),
+                CancellationToken.None);
+            Assert.Equal(ReleaseReadStatus.WriterExcluded, released.Status);
+            Assert.NotNull(released.Handoff);
+            return released.Handoff;
+        }
+
+        private static int HandoffRows(RecordCourseArrangement arrangement, IRecordRead read)
+        {
+            SourceRead sources = read.ReadSources(arrangement.Root, arrangement.Binding, arrangement.Cut(),
+                CancellationToken.None);
+            Assert.Equal(RecordReadStatus.Read, read.OpenCommands(arrangement.Root, sources.Commands,
+                out ICommandFactReader reader, arrangement.Cut(), CancellationToken.None));
+            arrangement.Retain(reader);
+            CommandPage page = reader.ReadNext(64, arrangement.MaximumRowBytes * 64, arrangement.Cut(),
+                CancellationToken.None);
+            Assert.Equal(RecordReadStatus.Read, page.Status);
+            Assert.Equal(ReaderCloseStatus.Retired, reader.Close(arrangement.Cut(), CancellationToken.None).Status);
+            int rows = 0;
+            for (int index = 0; index < page.Facts.Length; index++)
+                if (page.Facts[index].Kind == CommandFactKind.Handoff) rows++;
+            return rows;
         }
 
         //◆ Scope:
@@ -2174,7 +2580,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 RecordPrefix evidence = diagnosed.Prefix;
 
                 FactWriteAnswer bound = commands.BindHandoff(
-                    arrangement.Handoff("handoff-AB", evidence, RecordFault.None), arrangement.Cut(),
+                    arrangement.Handoff("handoff-AB", null, RecordFault.None), arrangement.Cut(),
                     CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Committed, bound.Status);
                 Assert.Equal(RecordFault.None, bound.Fault);
@@ -2182,14 +2588,17 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(4L, bound.Prefix.LastSequence);
 
                 Assert.Equal(FactWriteStatus.Existing, commands.BindHandoff(
-                    arrangement.Handoff("handoff-AB", evidence, RecordFault.None), arrangement.Cut(),
+                    arrangement.Handoff("handoff-AB", null, RecordFault.None), arrangement.Cut(),
                     CancellationToken.None).Status);
                 Assert.Equal(FactWriteStatus.Existing, commands.CloseRecording(new RecordingClosure("closure-AB",
                     new TerminalBasis(BasisKind.Command, "adm-30"), arrangement.Observed(162345670L)),
                     arrangement.Cut(), CancellationToken.None).Status);
-                Assert.Equal(FactWriteStatus.Conflict, commands.BindHandoff(
-                    arrangement.Handoff("handoff-AB", evidence, RecordFault.IoFailure), arrangement.Cut(),
+                Assert.Equal(FactWriteStatus.Conflict, commands.BindHandoff(arrangement.Handoff("handoff-AB", null,
+                    RecordFault.None, null, 7731, arrangement.Observed(92345670L)), arrangement.Cut(),
                     CancellationToken.None).Status);
+                Assert.Equal(RecordFault.Invalid, commands.BindHandoff(
+                    arrangement.Handoff("handoff-AB", null, RecordFault.IoFailure), arrangement.Cut(),
+                    CancellationToken.None).Fault);
 
                 RecordCloseAnswer retired = control.Close(arrangement.Cut(), CancellationToken.None);
                 Assert.True(retired.CommandsClosed);
@@ -2223,7 +2632,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(RecordOpenStatus.Opened, again.Status);
                 Assert.Equal(4L, again.Commands.LastSequence);
                 Assert.Equal(FactWriteStatus.Existing, reopenedCommands.BindHandoff(
-                    arrangement.Handoff("handoff-AB", evidence, RecordFault.None), arrangement.Cut(),
+                    arrangement.Handoff("handoff-AB", null, RecordFault.None), arrangement.Cut(),
                     CancellationToken.None).Status);
                 Assert.Equal(RecordFault.Closed, reopenedCommands.Admit(arrangement.Admission("adm-32", 3L,
                     "#later"), arrangement.Cut(), CancellationToken.None).Write.Fault);
@@ -4522,7 +4931,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Committed, commands.CloseRecording(new RecordingClosure("closure-OP",
                     basis, arrangement.Observed(322345671L)), arrangement.Cut(), CancellationToken.None).Status);
                 Assert.Equal(FactWriteStatus.Committed, commands.BindHandoff(arrangement.Handoff("handoff-OP",
-                    evidence, RecordFault.None), arrangement.Cut(), CancellationToken.None).Status);
+                    null, RecordFault.None), arrangement.Cut(), CancellationToken.None).Status);
                 RecordCloseAnswer released = control.Close(arrangement.Cut(), CancellationToken.None);
                 Assert.True(released.CommandsClosed);
                 Assert.True(released.EvidenceClosed);

@@ -374,9 +374,15 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             var capture = new CaptureClosure("capture-1", 4L, Observed(92345669L), CaptureClosureReason.Ended,
                 ImmutableArray.Create("window-1", "window-2"), ImmutableArray.Create("still-1"),
                 ImmutableArray.Create(new string[0]));
+            return Handoff(identity, evidence, evidenceFault, capture, 7731, Observed(92345670L));
+        }
+
+        internal HandoffFact Handoff(string identity, RecordPrefix evidence, RecordFault evidenceFault,
+            CaptureClosure capture, int hostPid, ObservationTime observed)
+        {
             return new HandoffFact(identity, new TerminalBasis(BasisKind.Command, "adm-30"), ObservedEffect.Observed,
                 TerminalDeliveryStanding.Delivered, capture, evidence, evidenceFault,
-                new ParticipantIdentity(7731, Moment(9), "runtime-host"), Observed(92345670L));
+                new ParticipantIdentity(hostPid, Moment(9), "runtime-host"), observed);
         }
 
         internal ResourceSample Sample(string tickId, double cpuPercent)

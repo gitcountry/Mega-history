@@ -58,7 +58,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal List<object> ReadersIssued { get; } = new List<object>();
         internal bool CommandsClosed { get; set; } = true;
         internal bool EvidenceClosed { get; set; } = true;
-        internal RecordFault EvidenceReadFault { get; set; }
+        //◆ Invariant:    A Commands-only history read fault answers neither extent, as the real combined read does.
+        internal RecordFault CommandsReadFault { get; set; }
         internal bool LoseNextHandoffAcknowledgment { get; set; }
         internal RecordOpenAnswer OpenAnswer { get; set; }
         internal TerminalSnapshot Latched { get { return _latched; } }
@@ -211,8 +212,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Calls.Add("handoff");
             Handoffs.Add(handoff);
             //◇ JustifyNonobviousChoice:
-            //◇   Choice:     Include the observed Evidence fault in the existing comparison.
-            //◇   Because:    The real Record hashes this field and conflicts on a changed same-key payload.
+            //◇   Choice:     Treat a changed supplied Evidence fault as a changed request.
+            //◇   Because:    Lifecycle resubmits its owed handoff unchanged, so this never meets the real Record's one
+            //◇               lenient case, a selection retried over a stored disclosure.
             FactWriteStatus status = Decide(KeyOf("handoff", handoff.Identity),
                 handoff.Identity + ":" + handoff.EvidenceFault);
             if (status == FactWriteStatus.Committed)
@@ -243,9 +245,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             CancellationToken cancellation)
         {
             Calls.Add("read-sources");
-            return EvidenceReadFault == RecordFault.None
+            return CommandsReadFault == RecordFault.None
                 ? new SourceRead(RecordReadStatus.Read, RecordFault.None, CommandsPrefix(), EvidencePrefix(), null, null)
-                : new SourceRead(RecordReadStatus.Unavailable, EvidenceReadFault, CommandsPrefix(), null, null, null);
+                : new SourceRead(RecordReadStatus.Unavailable, CommandsReadFault, null, null, null, null);
         }
 
         public ReleaseRead ReadReleasedHandoff(ExecutionBinding binding, RecordPrefix commands, MonotonicCut cut,

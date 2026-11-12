@@ -36,13 +36,16 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         //◆               fault. Clock retains the real owner behind the lifecycle's wrapper.
         //◆ Invariant:    A held admission action runs on the lifecycle's own calling thread before the real command
         //◆               admission is written, and that write waits for it to return.
+        //◆ Invariant:    A read wrapper reaches only the lifecycle's reader. Settlement and the case's own reads keep
+        //◆               the real Record reader.
         internal LivePairHost(string caseName, ProcessRef self, TimeProvider time,
             IFrameStreamControl frameLossSource = null,
             Func<IRecordCapture, IRecordCapture> arrangeCapture = null,
             Action<LifecycleFact> beforeLifecycleWrite = null,
             Action<BoundaryObservationRequest, ObservationAnswer> observeBoundary = null,
             Func<IHostObservation, IHostObservation> arrangeClock = null,
-            Action<CommandAdmission> beforeCommandAdmission = null)
+            Action<CommandAdmission> beforeCommandAdmission = null,
+            Func<IRecordRead, IRecordRead> arrangeRead = null)
         {
             _time = time;
             _base = Path.Combine(Path.GetTempPath(), "mi31-live-pair", caseName + "-" + Guid.NewGuid().ToString("N"));
@@ -70,9 +73,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                 ? _facts.Commands
                 : new HeldLifecycleWrite(_facts.Commands, beforeLifecycleWrite, beforeCommandAdmission);
             IHostObservation observed = arrangeClock == null ? Clock : arrangeClock(Clock);
-            Served = new ObservedRunControl(LiveExecutionBox.Create(Root, time, Opens, commands, _facts.Capture, _facts.Read,
-                _facts.Outcome, Neighbours, Neighbours, Neighbours, captureControl, Handoff, Neighbours, Processes,
-                Processes, observed), observeBoundary);
+            IRecordRead lifecycleRead = arrangeRead == null ? _facts.Read : arrangeRead(_facts.Read);
+            Served = new ObservedRunControl(LiveExecutionBox.Create(Root, time, Opens, commands, _facts.Capture,
+                lifecycleRead, _facts.Outcome, Neighbours, Neighbours, Neighbours, captureControl, Handoff, Neighbours,
+                Processes, Processes, observed), observeBoundary);
         }
 
         internal StorageRoot Root { get; }
@@ -103,13 +107,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             foreach (string path in Directory.GetFiles(Root.Identity, "*", SearchOption.AllDirectories))
                 initial.Add(path, new FileInfo(path).Length);
             MonotonicCut cut = Cut();
-            FactWriteAnswer seeded = null;
-            bool answered = SpinWait.SpinUntil(() =>
-            {
-                seeded = _facts.Capture.RecordGap(beforeFault, cut, CancellationToken.None);
-                return seeded != null && seeded.Fault != RecordFault.Busy;
-            }, TimeSpan.FromSeconds(3));
-            if (!answered || seeded.Status != FactWriteStatus.Committed || seeded.Prefix == null)
+            FactWriteAnswer seeded = AppendGap(beforeFault);
+            if (seeded.Status != FactWriteStatus.Committed || seeded.Prefix == null)
                 throw new InvalidDataException("The real Evidence append did not establish a prefix.");
 
             string grown = null;
@@ -127,6 +126,29 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                 reader.Lock(seeded.Prefix.End, MaximumRowBytes);
                 return _facts.Capture.RecordGap(blocked, cut, CancellationToken.None);
             }
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Retry only Busy, within a short bound.
+        //◇   Because:    The lifecycle's own Evidence writes can hold the slot briefly while a case appends.
+        internal FactWriteAnswer AppendGap(GapFact gap)
+        {
+            MonotonicCut cut = Cut();
+            FactWriteAnswer appended = null;
+            SpinWait.SpinUntil(() =>
+            {
+                appended = _facts.Capture.RecordGap(gap, cut, CancellationToken.None);
+                return appended != null && appended.Fault != RecordFault.Busy;
+            }, TimeSpan.FromSeconds(3));
+            return appended;
+        }
+
+        internal RecordPrefix ReadEvidencePrefix(string invocationId)
+        {
+            SourceRead sources = _facts.Read.ReadSources(Root, Binding(invocationId), Cut(), CancellationToken.None);
+            if (sources.Status != RecordReadStatus.Read || sources.Evidence == null)
+                throw new InvalidDataException("No authenticated Evidence extent.");
+            return sources.Evidence;
         }
 
         internal ReleaseRead ReadReleasedHandoff(string invocationId)

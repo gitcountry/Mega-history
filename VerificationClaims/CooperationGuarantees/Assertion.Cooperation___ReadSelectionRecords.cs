@@ -269,7 +269,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Committed("close recording", facts.Commands.CloseRecording(
                     course.RecordingClosed("rc-tail", Cause), course.Cut(), CancellationToken.None));
                 Committed("bind handoff", facts.Commands.BindHandoff(
-                    course.Handover("ho-tail", Cause, capture.Prefix), course.Cut(), CancellationToken.None));
+                    course.Handover("ho-tail", Cause), course.Cut(), CancellationToken.None));
 
                 FactWriteAnswer finalized = facts.Work.Finalize(
                     course.Finalized("fin-tail", Cause, capture.Prefix), course.Cut(), CancellationToken.None);
