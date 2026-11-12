@@ -34,10 +34,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         internal Exception AcceptFailure;
         internal int AcceptCalls;
         internal bool PeerExited { get; set; }
+        internal DateTimeOffset? PeerExitUtc { get; set; }
 
         public bool TryReadPeerExit(out DateTimeOffset? exitTime, uint waitMilliseconds = 0)
         {
-            exitTime = null;
+            exitTime = PeerExited ? PeerExitUtc : null;
             return PeerExited;
         }
         internal string AcceptEndpoint;

@@ -182,26 +182,36 @@ namespace Mega.Automation.RunnerIntegration
 
         //◆ Duty:
         //◆   Actor:      Fixture entry.
-        //◆   Do:         Return the status, outcome when known and message on Released. Otherwise throw with those same
-        //◆               facts.
+        //◆   Do:         Present a known success and unconfirmed release separately. Unknown outcomes and known
+        //◆               non-successes on an unreleased answer still throw. The endpoint alone confirms release.
         public string EndExecution()
         {
-            bool released;
-            string text = Ended(out released);
-            if (!released) throw new ArgumentException(NotReleased + text);
+            string text = Ended(out bool reportFailure, showReleasedTimeout: false);
+            if (reportFailure) throw new ArgumentException(NotReleased + text);
             return text;
         }
 
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Build one display from the typed End answer for the method and table.
         //◇   Because:    Both expose the same observed end facts independently of an exception.
-        private string Ended(out bool released)
+        private string Ended(out bool reportFailure, bool showReleasedTimeout)
         {
-            ScriptEndAnswer end = Execution.EndExecution(new ScriptEndRequest(ReleaseBudget), CancellationToken.None);
-            released = end.Status == ScriptEndStatus.Released;
-            string message = end.Message;
-            return end.Status + ": " + (end.OutcomeKnown ? end.Outcome.ToString() : "outcome unknown")
-                + (string.IsNullOrEmpty(message) ? "" : ": " + message);
+            TimeSpan budget = ReleaseBudget;
+            ScriptEndAnswer end = Execution.EndExecution(new ScriptEndRequest(budget), CancellationToken.None);
+            bool released = end.Status == ScriptEndStatus.Released;
+            bool reportsKnownSuccess = end.OutcomeKnown && end.Outcome == TerminalOutcome.Succeeded
+                && (end.Status == ScriptEndStatus.Expired || end.Status == ScriptEndStatus.ReleaseOwed
+                    || end.Status == ScriptEndStatus.RuntimeGone);
+            reportFailure = !released && !reportsKnownSuccess;
+            string outcome = end.OutcomeKnown ? end.Outcome.ToString() : "outcome unknown";
+            string text = !released && end.OutcomeKnown
+                ? outcome + "; release owed (" + end.Status + ")"
+                : end.Status + ": " + outcome;
+            if (!string.IsNullOrEmpty(end.Message)) text += ": " + end.Message;
+            if (_acknowledged && (_releaseTimeout.HasValue || !released || showReleasedTimeout))
+                text += "; release timeout " + Number((int)(budget.Ticks / TimeSpan.TicksPerMillisecond))
+                    + " ms (" + (_releaseTimeout.HasValue ? "settings" : "default") + ")";
+            return text;
         }
 
         //◆ Scope:
@@ -301,11 +311,10 @@ namespace Mega.Automation.RunnerIntegration
 
         private string EndCode(int failed, int notSent, int firstStop)
         {
-            bool released;
-            string text = Ended(out released);
+            string text = Ended(out bool reportFailure, showReleasedTimeout: true);
             string summary = "; failed " + Number(failed) + ", not sent " + Number(notSent)
                 + ", first stop " + (firstStop < 0 ? "none" : "row " + Number(firstStop));
-            return released ? ReportCode + text + summary : FailCode + NotReleased + text + summary;
+            return (reportFailure ? FailCode + NotReleased : ReportCode) + text + summary;
         }
 
         //◆ Duty:

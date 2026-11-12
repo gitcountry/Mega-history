@@ -1004,12 +1004,15 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             CoverageItem resourceItem = Find(gapCase, EvidenceSourceKind.ResourceSeries);
             Assert.Equal(3, resourceItem.Present);
             Assert.Equal(CoverageStanding.Missing, resourceItem.Standing);
+            Assert.Equal("reason", resourceItem.Reason);
             Assert.Equal(EvidenceCompleteness.Degraded, gapCase.Completeness);
 
             GapFact unrelatedGap = Gap("gap-2", GapKind.Missing, EvidenceSourceKind.VerificationStills, EvidenceRequirement.Required);
             CompletenessAssessment unrelatedCase = _subject.Assess(Facts(Policy(), gaps: ImmutableArray.Create(unrelatedGap),
                 resourceSamples: 3, captureClosed: true, sourcesComplete: true));
-            Assert.Equal(CoverageStanding.Complete, Find(unrelatedCase, EvidenceSourceKind.ResourceSeries).Standing);
+            CoverageItem unrelatedResource = Find(unrelatedCase, EvidenceSourceKind.ResourceSeries);
+            Assert.Equal(CoverageStanding.Complete, unrelatedResource.Standing);
+            Assert.Null(unrelatedResource.Reason);
 
             CompletenessAssessment optionalCase = _subject.Assess(Facts(
                 Policy(Obligation(EvidenceSourceKind.VerificationStills, EvidenceRequirement.Optional)),
@@ -1019,13 +1022,36 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 gaps: ImmutableArray.Create(
                     Gap("gap-3", GapKind.Truncated, EvidenceSourceKind.VerificationStills, EvidenceRequirement.Optional)),
                 resourceSamples: 1, captureClosed: true, sourcesComplete: true));
-            Assert.Equal(CoverageStanding.Degraded, Find(optionalCase, EvidenceSourceKind.VerificationStills).Standing);
+            CoverageItem optionalStills = Find(optionalCase, EvidenceSourceKind.VerificationStills);
+            Assert.Equal(CoverageStanding.Degraded, optionalStills.Standing);
+            Assert.Null(optionalStills.Reason);
 
             CompletenessAssessment unknownGapCase = _subject.Assess(Facts(Policy(),
                 gaps: ImmutableArray.Create(
                     Gap("gap-4", GapKind.Unknown, EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required)),
                 resourceSamples: 3, captureClosed: true, sourcesComplete: true));
             Assert.Equal(CoverageStanding.Unknown, Find(unknownGapCase, EvidenceSourceKind.ResourceSeries).Standing);
+        }
+
+        //◆ Scope:        A typed resource gap can explain a standing already established by the sample count.
+        [Fact]
+        public void Assess_PreservesTheReasonWhenResourceGapAndSampleCountAgree()
+        {
+            GapFact missingGap = Gap("gap-missing", GapKind.Missing, EvidenceSourceKind.ResourceSeries,
+                EvidenceRequirement.Required);
+            CompletenessAssessment missing = _subject.Assess(Facts(Policy(), gaps: ImmutableArray.Create(missingGap),
+                resourceSamples: 0, captureClosed: true, sourcesComplete: true));
+            CoverageItem missingResource = Find(missing, EvidenceSourceKind.ResourceSeries);
+            Assert.Equal(CoverageStanding.Missing, missingResource.Standing);
+            Assert.Equal("reason", missingResource.Reason);
+
+            GapFact unknownGap = Gap("gap-unknown", GapKind.Unknown, EvidenceSourceKind.ResourceSeries,
+                EvidenceRequirement.Required);
+            CompletenessAssessment unknown = _subject.Assess(Facts(Policy(), gaps: ImmutableArray.Create(unknownGap),
+                resourceSamples: null, captureClosed: true, sourcesComplete: true));
+            CoverageItem unknownResource = Find(unknown, EvidenceSourceKind.ResourceSeries);
+            Assert.Equal(CoverageStanding.Unknown, unknownResource.Standing);
+            Assert.Equal("reason", unknownResource.Reason);
         }
 
         //◆ Scope:        Compare unresolved policy and legitimate no configured coverage over the same resource facts.

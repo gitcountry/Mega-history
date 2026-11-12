@@ -1386,6 +1386,43 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         [Fact]
+        public void EndExecution_KeepsAKnownVerdictAndAnUnreleasedPredecessor_WhenAwaitReleaseExpires()
+        {
+            foreach (TerminalOutcome outcome in new[] { TerminalOutcome.Succeeded, TerminalOutcome.Failed,
+                TerminalOutcome.Interrupted })
+            {
+                var origin = new Case();
+                origin.Activated();
+                var terminal = new TerminalSnapshot("t-1", outcome, 3, 1, null,
+                    new TerminalBasis(BasisKind.Lifecycle, "f-1"));
+                origin.Answer(new EndAnswer(EndStatus.TerminalReported, terminal, true,
+                    ImmutableArray<ReleaseBlocker>.Empty, null));
+                origin.Answer(new ReleaseAnswer(ReleaseStatus.Expired,
+                    ImmutableArray.Create(ReleaseBlocker.CleanupNotObserved), null));
+
+                ScriptEndAnswer ended = origin.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
+                Assert.Equal(ScriptEndStatus.Expired, ended.Status);
+                Assert.True(ended.OutcomeKnown);
+                Assert.Equal(outcome, ended.Outcome);
+                Assert.Contains("CleanupNotObserved", ended.Message);
+                Assert.Equal(PredecessorStanding.Unreleased, origin.Gate.Read().Standing);
+                Assert.Equal("t-1", origin.Gate.Read().ReportedTerminalIdentity);
+                Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.End, ChannelFrameKind.AwaitRelease,
+                    ChannelFrameKind.Retire }, origin.Kinds());
+
+                var successor = new Case(origin.Gate);
+                successor.Start();
+                successor.Answer(new RunActivationAnswer(RunActivationStatus.PredecessorUnsettled, null, null,
+                    RefusalExplanation.None));
+                ScriptActivateAnswer refused = successor.Activate("inv-2");
+                Assert.Equal(ScriptActivateStatus.PredecessorUnsettled, refused.Status);
+                RunActivationRequest request = successor.Codec.DecodeActivate(successor.Channel.Sent[0].Payload,
+                    successor.Channel.SendCuts[0]);
+                Assert.Equal(PredecessorStanding.Unreleased, request.Predecessor.Standing);
+                Assert.Equal("t-1", request.Predecessor.ReportedTerminalIdentity);
+            }
+        }
+        [Fact]
         public void EndExecution_WhoseReleaseStaysOwed_StopsAskingAtTheBudgetsEnd_SendsOneRetireFrame_AndNamesTheBlockers()
         {
             var c = new Case();

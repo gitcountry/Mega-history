@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text.Json;
 using Xunit;
@@ -124,6 +125,67 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
+        //◆ Scope:        Check the timeout frozen at Begin through direct and table End on one stock runner.
+        [Fact]
+        public void FixtureEntryEnd_ReadsBackTheConfiguredTimeoutFrozenByEachBegin()
+        {
+            const string runName = "release-settings";
+            const string firstTest = "release-first";
+            const string firstAttempt = "release-attempt";
+            const string began = "release-first-began";
+            const int markerBoundMs = 30000;
+            const string header = "MEGA-FIXTURE-SETTINGS-V1\nrelease-timeout-ms=";
+            StockRunnerCase fixture = StockRunnerCase.OwnStage();
+            Dictionary<string, string> environment = fixture.CompleteEnvironment();
+            string settings = Path.GetDirectoryName(fixture.Deployment) + ".fixture.settings";
+            string marker = fixture.NewFile("release-settings-edited.txt");
+            string nonce = Guid.NewGuid().ToString("N");
+            var steps = new List<string>
+            {
+                StockRunnerCase.Step("make-as", "first"),
+                StockRunnerCase.Step("call-as", "first", "BeginExecution", firstAttempt, "",
+                    "release-invocation", runName, firstTest, "", "", ""),
+                StockRunnerCase.Step("observe-clock", began),
+                StockRunnerCase.Step("await-marker", marker, nonce, markerBoundMs.ToString(CultureInfo.InvariantCulture)),
+                StockRunnerCase.Step("call-as", "first", "EndExecution"),
+                StockRunnerCase.Step("call-as", "first", "Dispose"),
+                StockRunnerCase.Step("make-as", "next"),
+            };
+            steps.AddRange(SlimTableCarriage.Steps("next",
+                SlimTableCarriage.BeginRow("next-attempt", "next-invocation", runName, "release-next"),
+                SlimTableCarriage.EndRow()));
+            StockRunnerAfterLabelObserver observer = null;
+            SlimRun run;
+            File.WriteAllText(settings, header + "5000\nend\n");
+            try
+            {
+                run = fixture.Run(environment, report => observer = new StockRunnerAfterLabelObserver(
+                    fixture, environment, report, began, markerBoundMs, marker, nonce, runName, firstTest, firstAttempt,
+                    (runner, read, execution, activation) => File.WriteAllText(settings, header + "12000\nend\n")),
+                    steps.ToArray());
+            }
+            finally
+            {
+                try
+                {
+                    if (observer != null)
+                    {
+                        observer.Stop();
+                        observer.Join(markerBoundMs);
+                    }
+                }
+                finally { File.Delete(settings); }
+            }
+
+            AssertSlimRan(run, 6);
+            Assert.StartsWith("Released:", run.Answers[2]);
+            Assert.Contains("release timeout 5000 ms (settings)", run.Answers[2], StringComparison.Ordinal);
+            string[][] next = SlimTableCarriage.Rows(run.Answers[5]);
+            Assert.NotNull(next);
+            Assert.Equal("pass", SlimTableCarriage.Verdict(next[0][0]));
+            Assert.StartsWith("report:Released:", next[1][0]);
+            Assert.Contains("release timeout 12000 ms (settings)", next[1][0], StringComparison.Ordinal);
+        }
         [Fact]
         public void FixtureEntryFinalizationIdentity_RefusesVisiblyAsUnsupported_OnEveryCall()
         {

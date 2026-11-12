@@ -645,6 +645,8 @@ For a runner, runtime host, browser-control connection, Chrome process or releva
 | Mega runtime host | Its identity and active state are recorded. An abrupt host death can also stop its evidence observer. Surviving records, external observations and exact recovery facts may establish a loss, but the inspected path does not prove a universal, durable report of the host's own exact death time. |
 | Encoder and other helpers | The encoder records its own process identity and processing diagnostics; a later attempt can recognize interrupted durable work. An interrupted attempt does not by itself establish the physical cause or exact death time. Other helpers require explicit ownership and an actual observation; no universal helper-process coverage was verified. |
 
+When the runtime observes the authenticated runner's exact process exit before the first ending close, it closes the execution through its owned shutdown path. The first closing cause and any accepted terminal stand. An already elapsed deadline remains Failed. If runner loss starts ending, an observed supported-operation failure remains Failed and otherwise the outcome is Interrupted.
+
 - Event ordering uses a shared monotonic clock domain where comparable; otherwise UTC uncertainty intervals
   must distinguish the observations. Overlapping or indistinguishable observations stay ambiguous. A planned
   cleanup stop remains labeled as planned and must not be presented as an unexpected crash.

@@ -88,9 +88,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         {
             lock (_gate)
             {
-                if (!_open || !_dispatchBegun || !string.Equals(_openId, requestId)) return;
+                if (!_dispatchBegun || _dispatchReturned || !string.Equals(_openId, requestId)) return;
                 _dispatchReturned = true;
-                ReleaseIfSettled();
+                if (_closed) _openId = null;
+                else ReleaseIfSettled();
             }
         }
 
@@ -247,13 +248,15 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         //◆ Invariant:    Closure reads the same latch under the state lock.
         internal bool IsClosed { get { lock (_gate) return _closed; } }
 
+        internal bool DispatchActing { get { lock (_gate) return _dispatchBegun && !_dispatchReturned; } }
+
         internal void Close()
         {
             lock (_gate)
             {
                 _closed = true;
                 _open = false;
-                _openId = null;
+                if (!_dispatchBegun || _dispatchReturned) _openId = null;
                 _dispatchedInvocationId = null;
                 _dispatchedBinding = null;
                 _answer = null;

@@ -82,6 +82,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
                     return Terminal(TerminalOutcome.Succeeded, effective, lifecycleBasis, pendingLifecycle.Observed, facts);
 
                 case LifecycleFactKind.LiveOwnershipEnded:
+                case LifecycleFactKind.RunnerLost:
                     return Terminal(
                         effective.SupportedFailure ? TerminalOutcome.Failed : TerminalOutcome.Interrupted,
                         effective, lifecycleBasis, pendingLifecycle.Observed, facts);

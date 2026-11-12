@@ -966,7 +966,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             new VideoProcessingAnswer(VideoProcessingStatus.Pending, null, VideoPendingReason.EncoderBusy, null,
                 null);
         private VideoProcessingAnswer _encodeAnswer =
-            new VideoProcessingAnswer(VideoProcessingStatus.Pending, null, VideoPendingReason.Cpu, null, null);
+            new VideoProcessingAnswer(VideoProcessingStatus.Pending, null, VideoPendingReason.Unknown, null, null);
 
         internal IList<VideoVerificationRequest> Verifications { get { return _verifications; } }
         internal IList<ProcessVideoRequest> Encodes { get { return _encodes; } }

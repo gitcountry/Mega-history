@@ -11,7 +11,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             Intervention,
             TerminalDelivery,
             Participant,
-            LiveOwnershipEnded }
+            LiveOwnershipEnded,
+            RunnerLost }
 
     public enum BoundaryKind { None, Runner, RuntimeHost, PageLifecycle, Chrome, Encoder, SharedVideoWorker }
 

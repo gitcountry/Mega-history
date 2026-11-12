@@ -1769,6 +1769,55 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Contains("native tail", again.Reason);
         }
 
+        //◆ Scope:        A CPU observation preserves pending materialization. An unknown write still stops the pass.
+        [Fact]
+        public void ReconcileExecution_DistinguishesARefusedCpuObservationFromAnUnknownWrite()
+        {
+            CheckCpuObservationWrite(FactWriteStatus.Committed, RecordFault.None, ReconcileStatus.Pending);
+            CheckCpuObservationWrite(FactWriteStatus.Refused, RecordFault.Capacity, ReconcileStatus.Pending);
+            CheckCpuObservationWrite(FactWriteStatus.Uncertain, RecordFault.IoFailure, ReconcileStatus.Unavailable);
+        }
+
+        private static void CheckCpuObservationWrite(FactWriteStatus status, RecordFault fault,
+            ReconcileStatus expected)
+        {
+            var offers = new RecordCourseOffers();
+            offers.ScriptProgressAnswers(new FactWriteAnswer(status, fault, null));
+            var read = new ScriptedRecordRead();
+            var video = new ScriptedVideo();
+            video.ScriptEncode(ScriptedVideo.Deferred(VideoPendingReason.Cpu));
+            var host = new ScriptedHostObservation();
+            host.ScriptAdvancing();
+            Settling(read);
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
+                new ScriptedOutcomePolicy(), Assessed(), video, new ScriptedWorkFiles(), new ScriptedQualifier(),
+                Successor(), host);
+
+            ReconcileAnswer answer = recovery.ReconcileExecution(
+                Request(Binding("exec-01", "activation-01")), CancellationToken.None);
+
+            Assert.Equal(expected, answer.Status);
+            ScriptedCourse course = Assert.Single(offers.Created, item => item.Progress.Count > 0);
+            JobProgress progress = Assert.Single(course.Progress);
+            Assert.Equal(JobStanding.Pending, progress.Standing);
+            Assert.Equal("Held for processor capacity", progress.Reason);
+            Assert.Empty(course.Artifacts);
+            if (expected == ReconcileStatus.Pending)
+                Assert.Contains(ReconcilePending.JobsPending, answer.Pending);
+
+            if (status == FactWriteStatus.Committed)
+            {
+                Settling(read, new RecordedEvidence(4, EvidenceFactKind.JobProgress, null, null, null,
+                    null, null, null, progress, null, null));
+                ReconcileAnswer again = recovery.ReconcileExecution(
+                    Request(Binding("exec-01", "activation-01")), CancellationToken.None);
+                Assert.Contains(ReconcilePending.JobsPending, again.Pending);
+                Assert.Equal(2, video.Encodes.Count);
+                Assert.Same(course, Assert.Single(offers.Created, item => item.Progress.Count > 0));
+                Assert.Single(course.Progress);
+            }
+        }
+
         //◆ BoundInference:
         //◆   From:       A scripted Pending/AttemptEnded with established scratch absence.
         //◆   Warrants:   The exact reservation frees so the sibling reaches media in the same pass. Only the sibling's
