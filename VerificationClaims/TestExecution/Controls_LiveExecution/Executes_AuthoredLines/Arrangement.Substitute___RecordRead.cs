@@ -1,6 +1,4 @@
 //◆ Scope: Scripts bounded Commands-prefix reads and counts access.
-//◆ Best-known arts: recording test double; bounded forward-only paging with an observed close.
-//◇ Minimal sufficiency: one scripted prefix replaces real record files, framing and activation headers.
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Threading;

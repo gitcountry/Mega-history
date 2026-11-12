@@ -1,6 +1,4 @@
 //◆ Scope: Encode and verify one ordinary selected frame set without a record or catalog capability.
-//◆ Best-known arts: interface segregation; exact content binding; owned asynchronous native lifetime.
-//◇ Minimal sufficiency: one actual attempt slot replaces retained-job registries and estimated managed-memory gates.
 using System.Threading;
 
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos

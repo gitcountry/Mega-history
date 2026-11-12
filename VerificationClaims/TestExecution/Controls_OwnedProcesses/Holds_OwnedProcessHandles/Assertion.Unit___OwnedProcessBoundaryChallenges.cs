@@ -1,6 +1,4 @@
 //◆ Scope: Checks late admission, passive release, scope isolation and duplicate pins on real Protocol/State.
-//◆ Best-known arts: controlled-port fault injection; boundary-value tests.
-//◇ Minimal sufficiency: only the native port and clock are substituted.
 using System;
 using System.Collections.Immutable;
 using System.Linq;

@@ -1,6 +1,4 @@
 //◆ Scope: Checks clipping, receipt order, held frames, gaps, window union and sink-rounded timelines.
-//◆ Best-known arts: literal golden examples; independent sink observations.
-//◇ Minimal sufficiency: no encoder simulation substitutes for observed rounding tables.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;

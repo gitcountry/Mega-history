@@ -1,6 +1,4 @@
 //◆ Scope: Close browser admission and observe actual cleanup progress.
-//◆ Best-known arts: monotone shutdown; resource ownership.
-//◇ Minimal sufficiency: one cleanup course retains late work without a retry service.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_OwnedProcesses;

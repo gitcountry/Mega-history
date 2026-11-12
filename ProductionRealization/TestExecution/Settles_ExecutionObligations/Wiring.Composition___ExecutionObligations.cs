@@ -1,6 +1,4 @@
 //◆ Scope: Compose foreground release/launch separately from actual background recovery and dispatch.
-//◆ Best-known arts: composition root; least authority; independent execution and native lifetimes.
-//◇ Minimal sufficiency: no catalog, grant, epoch, fake retained-graph quota or extra orchestration layer is configured.
 using System;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;

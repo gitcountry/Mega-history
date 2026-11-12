@@ -1,6 +1,4 @@
 //◆ Scope: Read fixed source-bound review pages and qualified artifact bytes without mutating execution state.
-//◆ Best-known arts: bounded streaming; immutable selection; least authority.
-//◇ Minimal sufficiency: direct fact projection replaces bundle, inventory, pin and generic item-use stores.
 using System.Threading;
 
 namespace Mega.TestExecutionReview.Serves_ReviewReads

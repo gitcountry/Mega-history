@@ -1,6 +1,4 @@
 //◆ Scope: Validates a complete evidence-policy snapshot or returns a typed failure.
-//◆ Best-known arts: strict parsing; immutable configuration snapshots.
-//◇ Minimal sufficiency: one grammar; omitted cadence and failure tail retain the compatible defaults.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Computes_ValueDigests;

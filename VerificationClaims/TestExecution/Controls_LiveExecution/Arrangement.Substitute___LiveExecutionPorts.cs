@@ -1,6 +1,4 @@
 //◆ Scope: Scripts the live box's case-local ports around the real Record course.
-//◆ Best-known arts: capability substitution over public contracts; honest minimal answers.
-//◇ Minimal sufficiency: one call-counted answer per port; issuance and durability stay the real Record's.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

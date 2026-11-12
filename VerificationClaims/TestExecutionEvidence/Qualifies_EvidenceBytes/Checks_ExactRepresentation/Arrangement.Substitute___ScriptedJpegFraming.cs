@@ -1,6 +1,4 @@
 //◆ Scope: Supplies framing-only answers and records the snapshot passed to the pure JPEG port.
-//◆ Best-known arts: narrow port substitute; explicit uncertainty.
-//◇ Minimal sufficiency: no JPEG parser or decoder is duplicated in this protocol fixture.
 using System;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 

@@ -1,6 +1,4 @@
 //◆ Scope: Derive stable invocation identities and distinguish nonempty ASCII execution IDs.
-//◆ Best-known arts: deterministic domain-separated identity; functional core.
-//◇ Minimal sufficiency: two tagged identifiers replace lookup catalogs and mutable identity registries.
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Computes_ValueDigests;
 

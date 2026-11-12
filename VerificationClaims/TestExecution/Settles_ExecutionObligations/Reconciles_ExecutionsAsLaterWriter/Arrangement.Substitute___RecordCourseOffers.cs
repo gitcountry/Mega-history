@@ -1,6 +1,4 @@
 //◆ Scope: Script Record courses, read cursors and Recovery collaborators, and record the requests they receive.
-//◆ Best-known arts: test double for one collaborator protocol; scripted outcome per instance.
-//◇ Minimal sufficiency: counts and scripted answers only; it holds no file and proves no native custody.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

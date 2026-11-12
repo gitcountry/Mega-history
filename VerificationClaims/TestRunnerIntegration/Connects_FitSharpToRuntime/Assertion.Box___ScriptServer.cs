@@ -1,6 +1,4 @@
-//◆ Scope: Declares owed public server cases; no Fact exists here.
-//◆ Best-known arts: public-contract test placement.
-//◇ Minimal sufficiency: intent only; no serving or coverage claim.
+//◆ Scope: Empty placeholder for public script-server Box tests.
 
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 {

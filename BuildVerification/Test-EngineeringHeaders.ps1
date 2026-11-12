@@ -1,6 +1,4 @@
-﻿#◆ Exercises the actual boundary/component analyzers against isolated header and specimen controls.
-#◆ Best-known arts: differential positive/negative controls; isolated compiler inputs.
-#◇ Minimal sufficiency: one small compiler harness; no test framework or product process.
+﻿#◆ Scope: Exercises the boundary and component analyzers with isolated Scope and comment-form controls.
 param([string]$OutName = 'out-engineering-headers', [string]$Dotnet = $(if ($env:DOTNET_ROOT) { Join-Path $env:DOTNET_ROOT 'dotnet.exe' } else { Join-Path $env:USERPROFILE '.dotnet/dotnet.exe' }))
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Split-Path $PSScriptRoot -Parent))
@@ -48,10 +46,7 @@ using Mega.ArchitectureChecks;
 
 internal static class HeaderControls
 {
-    private const string Purpose = "//◆ Checks one supplied value.\n";
-    private const string Arts = "//◆ Best-known arts: pure function; deterministic inputs.\n";
-    private const string Minimal = "//◇ Minimal sufficiency: direct calculation; no state owner.\n";
-    private const string Header = Purpose + Arts + Minimal;
+    private const string Header = "//◆ Scope: Checks one supplied value.\n";
     private const string Body = "\ninternal static class Probe { internal static int Read() { return 1; } }\n";
 
     private sealed class Options : AnalyzerConfigOptions
@@ -126,32 +121,32 @@ internal static class HeaderControls
             Check("Valid-" + marker, assembly, unit + marker + "___Probe.cs", Header + body, false);
         }
         string file = unit + "Component.Computation___Probe.cs";
-        string purpose120 = "//◆ " + new string('x', 116) + "\n";
-        string purpose121 = "//◆ " + new string('x', 117) + "\n";
+        string scope120 = "//◆ Scope: " + new string('x', 109) + "\n";
+        string scope121 = "//◆ Scope: " + new string('x', 110) + "\n";
         string indented120 = "    //◇ " + new string('x', 112) + "\n";
         string indented121 = "    //◇ " + new string('x', 113) + "\n";
-        Check("HeaderWidth120", assembly, file, purpose120 + Arts + Minimal + Body, false);
-        Check("HeaderWidth121", assembly, file, purpose121 + Arts + Minimal + Body, true);
+        Check("HeaderWidth120", assembly, file, scope120 + Body, false);
+        Check("HeaderWidth121", assembly, file, scope121 + Body, true);
         Check("IndentedCommentWidth120", assembly, file, Header + Body + indented120, false);
         Check("IndentedCommentWidth121", assembly, file, Header + Body + indented121, true);
-        Check("PassiveWidth120", assembly, unit + "Value.Data___Probe.cs", purpose120 + "\npublic enum Probe { One }", false);
-        Check("PassiveWidth121", assembly, unit + "Value.Data___Probe.cs", purpose121 + "\npublic enum Probe { One }", true);
-        Check("ToolingWidth121", "Mega.ArchitectureChecks", "ArchitectureChecks/Probe.cs", purpose121 + Arts + Minimal + Body, true, true);
-        Check("InertSpecimenWidth121", "Mega.ArchitectureChecks", "ArchitectureChecks/Probe.cs", Header + Body, true, true, Purpose + Body + indented121);
-        Check("MissingEngineering", assembly, file, Purpose + Body, true);
-        Check("MissingPurpose", assembly, file, Arts + Minimal + Body, true);
-        Check("SwappedFields", assembly, file, Purpose + Minimal + Arts + Body, true);
-        Check("EmptyArts", assembly, file, Purpose + "//◆ Best-known arts: \t\n" + Minimal + Body, true);
-        Check("EmptyMinimality", assembly, file, Purpose + Arts + "//◇ Minimal sufficiency: \t\n" + Body, true);
-        Check("FourthHeaderLine", assembly, file, Header + "//◆ Extra header narration.\n" + Body, true);
-        Check("BlankSeparatedDuplicateHeader", assembly, file, Header + "\n" + Arts + Body, true);
+        Check("PassiveWidth120", assembly, unit + "Value.Data___Probe.cs", scope120 + "\npublic enum Probe { One }", false);
+        Check("PassiveWidth121", assembly, unit + "Value.Data___Probe.cs", scope121 + "\npublic enum Probe { One }", true);
+        Check("ToolingWidth121", "Mega.ArchitectureChecks", "ArchitectureChecks/Probe.cs", scope121 + Body, true, true);
+        Check("InertSpecimenWidth121", "Mega.ArchitectureChecks", "ArchitectureChecks/Probe.cs", Header + Body, true, true, Body + indented121);
+        Check("MissingScope", assembly, file, Body, true);
+        Check("MissingScopeLabel", assembly, file, "//◆ Checks one supplied value.\n" + Body, true);
+        Check("IndentedScope", assembly, file, " " + Header + Body, true);
+        Check("EmptyScope", assembly, file, "//◆ Scope: \n" + Body, true);
+        Check("PaddedScope", assembly, file, "//◆ Scope:  Checks one supplied value.\n" + Body, true);
+        Check("ExtraHeaderLine", assembly, file, Header + "//◆ Extra header narration.\n" + Body, true);
+        Check("BlankSeparatedDuplicateScope", assembly, file, Header + "\n" + Header + Body, true);
         Check("BlankSeparatedExtraHeader", assembly, file, Header + "\n\n//◇ Extra rationale.\n" + Body, true);
         Check("HeaderBlankThenCode", assembly, file, Header + "\n\nusing System;\n" + Body, false);
         Check("MethodCommentAfterCode", assembly, file, Header + "\ninternal static class Probe {\n//◇ The supplied constant keeps this control independent.\ninternal static int Read() { return 1; } }\n", false);
-        Check("BlankBetweenFields", assembly, file, Purpose + "\n" + Arts + Minimal + Body, true);
-        Check("PassivePurposeOnly", assembly, unit + "Value.Data___Probe.cs", Purpose + "\npublic enum Probe { One }", false);
-        Check("PassiveMissingPurpose", assembly, unit + "Value.Data___Probe.cs", "public enum Probe { One }", true);
-        Check("PassiveExtraEngineering", assembly, unit + "Value.Data___Probe.cs", Purpose + "\n" + Arts + "\npublic enum Probe { One }", true);
+        Check("ScopeAfterBlank", assembly, file, "\n" + Header + Body, true);
+        Check("PassiveScope", assembly, unit + "Value.Data___Probe.cs", Header + "\npublic enum Probe { One }", false);
+        Check("PassiveMissingScope", assembly, unit + "Value.Data___Probe.cs", "public enum Probe { One }", true);
+        Check("PassiveExtraHeader", assembly, unit + "Value.Data___Probe.cs", Header + "\n" + Header + "\npublic enum Probe { One }", true);
         string facility = "VerificationClaims/TestFacilities/Checks_HeaderRules/";
         foreach (string marker in new[] { "Assertion.Tool", "Arrangement.Setup", "Arrangement.Substitute" })
             Check("Valid-" + marker, "Mega.Tests.TestFacilities.Checks_HeaderRules", facility + marker + "___Probe.cs", Header + Body, false);
@@ -171,14 +166,14 @@ internal static class HeaderControls
             string testFile = "VerificationClaims/" + assertions[i, 1] + "/" + assertions[i, 0] + "___" + concept + ".cs";
             string testAssembly = "Mega.Tests." + assertions[i, 2];
             Check("Valid-" + assertions[i, 0], testAssembly, testFile, Header + Body, false);
-            Check("MissingEngineering-" + assertions[i, 0], testAssembly, testFile, Purpose + Body, true);
+            Check("MissingScope-" + assertions[i, 0], testAssembly, testFile, Body, true);
         }
-        Check("TestDataPurposeOnly", "Mega.Tests.TestFacilities.Checks_HeaderRules", facility + "Arrangement.TestData___Probe.cs", Purpose + Body, false);
-        Check("SetupMissingEngineering", "Mega.Tests.TestFacilities.Checks_HeaderRules", facility + "Arrangement.Setup___Probe.cs", Purpose + Body, true);
+        Check("TestDataScope", "Mega.Tests.TestFacilities.Checks_HeaderRules", facility + "Arrangement.TestData___Probe.cs", Header + Body, false);
+        Check("SetupMissingScope", "Mega.Tests.TestFacilities.Checks_HeaderRules", facility + "Arrangement.Setup___Probe.cs", Body, true);
         Check("ToolingHeader", "Mega.ArchitectureChecks", "ArchitectureChecks/Probe.cs", Header + Body, false, true);
-        Check("ToolingMissingEngineering", "Mega.ArchitectureChecks", "ArchitectureChecks/Probe.cs", Purpose + Body, true, true);
-        Check("ToolingIgnoresPassiveFilenameExemption", "Mega.ArchitectureChecks", "ArchitectureChecks/Value.Data___Probe.cs", Purpose + Body, true, true);
-        Check("InertSpecimenNeedsNoEngineering", "Mega.ArchitectureChecks", "ArchitectureChecks/Probe.cs", Header + Body, false, true, Purpose + Body);
+        Check("ToolingMissingScope", "Mega.ArchitectureChecks", "ArchitectureChecks/Probe.cs", Body, true, true);
+        Check("ToolingDataStillRequiresScope", "Mega.ArchitectureChecks", "ArchitectureChecks/Value.Data___Probe.cs", Body, true, true);
+        Check("InertSpecimenNeedsNoScope", "Mega.ArchitectureChecks", "ArchitectureChecks/Probe.cs", Header + Body, false, true, "//◆ Isolated specimen.\n" + Body);
         Check("InertUnmarkedStillRejected", "Mega.ArchitectureChecks", "ArchitectureChecks/Probe.cs", Header + Body, true, true, "// unmarked\n" + Body);
         Check("ExistingBlockCommentRejected", assembly, file, Header + Body + "/* bad */\n", true);
         Check("ExistingXmlCommentRejected", assembly, file, Header + Body + "\n/// <summary>bad</summary>\ninternal class Other { }\n", true);

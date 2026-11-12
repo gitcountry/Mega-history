@@ -1,6 +1,4 @@
 //◆ Scope: Owns actual fixture-entry child invocation, its isolated environment and failure evidence.
-//◆ Best-known arts: process isolation; exception-safe teardown.
-//◇ Minimal sufficiency: One child case needs no browser or shared orchestration fixture.
 using System;
 using System.Collections.Generic;
 using System.IO;

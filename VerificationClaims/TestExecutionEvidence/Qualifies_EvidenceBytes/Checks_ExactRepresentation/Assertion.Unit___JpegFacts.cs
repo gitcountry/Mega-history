@@ -1,6 +1,4 @@
 //◆ Scope: Checks exact qualification from supplied JPEG framing, decoder facts and dimension bounds.
-//◆ Best-known arts: decision-table tests; literal image facts.
-//◇ Minimal sufficiency: no decoder runs in these pure cases.
 using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation;

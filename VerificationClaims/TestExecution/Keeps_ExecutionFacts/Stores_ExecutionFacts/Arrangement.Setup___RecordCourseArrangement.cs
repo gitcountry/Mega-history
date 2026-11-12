@@ -1,6 +1,4 @@
 //◆ Scope: Own one isolated Record root, its courses and readers, and confirmed cleanup.
-//◆ Best-known arts: per-case resource isolation; owner-driven cleanup; product-aware value arrangement.
-//◇ Minimal sufficiency: one owned base directory plus plain value builders replace a shared fixture or byte donor.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

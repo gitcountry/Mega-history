@@ -97,10 +97,8 @@ for ($index = 0; $index -lt $cases.Count; $index++) {
   New-Item -ItemType Directory -Path $testRoot -Force | Out-Null
   [IO.File]::WriteAllText((Join-Path $directory $entryCsproj), '<Project />')
   $file = Join-Path $directory ($marker + '___StartupDiagnostics.cs')
-  # Every marker here resolves to a known kind, so the full three-line Engineering header is required for all of
-  # them alike (CommentGrammar.cs:36-48); the header is this control's own text, not any product file's.
-  $header = '//' + $mark + ' Presents this boundary''s own refusal.' + "`n" +
-    '//' + $mark + ' Best-known arts: explicit startup boundary; least authority.' + "`n" +
+  $header = '//' + $mark + ' Scope: Presents this boundary''s own refusal.' + "`n"
+  $priorFields = '//' + $mark + ' Best-known arts: explicit startup boundary.' + "`n" +
     '//' + $reason + ' Minimal sufficiency: one refusal line.' + "`n"
   $extra = if ($case.Extra) { ' ' + $case.Extra } else { '' }
   $code = $header + 'namespace ' + $siteNamespace + ' { internal sealed class StartupDiagnostics {' + $extra +
@@ -115,13 +113,17 @@ for ($index = 0; $index -lt $cases.Count; $index++) {
   [IO.File]::WriteAllLines((Join-Path $root 'plain.log'), $plain)
   $observed = [ordered]@{}
   foreach ($analyzer in @(@{ Label = 'current'; Path = $Guard }, @{ Label = 'prior'; Path = $PriorGuard })) {
+    # The historical guard requires its own header form. Both compile the same probe body.
+    if ($analyzer.Label -eq 'prior') { [IO.File]::WriteAllText($file, $code.Insert($header.Length, $priorFields)) }
     $guardedArgs = $baseArgs + @(('-analyzer:' + $analyzer.Path), ('-analyzerconfig:' + $configuration), $file)
     $guarded = @(& $dotnet exec $csc @guardedArgs 2>&1 | ForEach-Object { [string]$_ })
     $guardedExit = $LASTEXITCODE
     [IO.File]::WriteAllLines((Join-Path $root ($analyzer.Label + '.log')), $guarded)
     $ids = @($guarded | ForEach-Object { if ($_ -match '\berror (MEGA\d+|CS\d+|AD\d+):') { $Matches[1] } } | Sort-Object -Unique)
-    $observed[$analyzer.Label] = [ordered]@{ exit = $guardedExit; diagnostics = $ids }
+    $observed[$analyzer.Label] = [ordered]@{ exit = $guardedExit; diagnostics = $ids;
+      sourceSha256 = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() }
   }
+  [IO.File]::WriteAllText($file, $code)
   # Admitted: refused by the prior guard and allowed by the current one. Refused: the case's own declared
   # diagnostic set from both, and the unguarded compile must have succeeded in every case, so no verdict rests on
   # a C# error. Every case keeps exactly MEGA012 alone: a diagnostic unrelated to MEGA012 is not denial evidence.

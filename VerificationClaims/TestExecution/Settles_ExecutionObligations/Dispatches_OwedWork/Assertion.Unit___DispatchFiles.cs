@@ -1,6 +1,4 @@
 //◆ Scope: Checks real Run/Waiter native exclusion and bounded execution-folder observation on actual files.
-//◆ Best-known arts: native exclusion integration tests; keyset pagination; controlled admission time.
-//◇ Minimal sufficiency: one owned temp root and two real instances; no scripted sharing port or child process.
 using System;
 using System.IO;
 using System.Threading;

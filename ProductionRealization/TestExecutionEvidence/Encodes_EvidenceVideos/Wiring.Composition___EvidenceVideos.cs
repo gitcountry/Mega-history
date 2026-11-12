@@ -1,6 +1,4 @@
 //◆ Scope: Compose native selected-frame encoding and physical retirement without evidence-record authority.
-//◆ Best-known arts: composition root; capability segregation; owned asynchronous lifetime.
-//◇ Minimal sufficiency: scratch and exclusion paths plus the real clock replace history/catalog budgets and estimates.
 using System;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Observes_HostMachine;

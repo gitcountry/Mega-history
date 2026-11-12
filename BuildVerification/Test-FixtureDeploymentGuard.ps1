@@ -134,11 +134,8 @@ for ($index = 0; $index -lt $cases.Count; $index++) {
     [IO.File]::WriteAllText((Join-Path $directory $entryCsproj), '<Project />')
   }
   $file = Join-Path $directory ($marker + '___' + $type + '.cs')
-  # Every marker here resolves to a known kind (Mechanism/Entry/Composition/State/Lifetime) or an assertion
-  # marker, so BoundaryGuard's HeaderFor requires the full three-line Engineering header for all of them alike
-  # (CommentGrammar.cs:36-48); there is no PurposeOnly-only marker among these cases.
-  $header = '//◆ Names this package''s own deployed location.' + "`n" +
-    '//◆ Best-known arts: platform adapter; least authority.' + "`n" + '//◇ Minimal sufficiency: one own-location answer.' + "`n"
+  $header = '//◆ Scope: Names this package''s own deployed location.' + "`n"
+  $priorFields = '//◆ Best-known arts: platform adapter.' + "`n" + '//◇ Minimal sufficiency: one location.' + "`n"
   $extra = if ($case.Extra) { ' ' + $case.Extra } else { '' }
   $code = $header + $(if ($case.Fake) { 'extern alias fake;' + "`n" } else { '' }) +
     'namespace ' + $siteNamespace + ' { internal sealed class ' + $type + ' {' + $extra +
@@ -154,13 +151,17 @@ for ($index = 0; $index -lt $cases.Count; $index++) {
   [IO.File]::WriteAllLines((Join-Path $root 'plain.log'), $plain)
   $observed = [ordered]@{}
   foreach ($analyzer in @(@{ Label = 'current'; Path = $Guard }, @{ Label = 'prior'; Path = $PriorGuard })) {
+    # The historical guard requires its own header form. Both compile the same probe body.
+    if ($analyzer.Label -eq 'prior') { [IO.File]::WriteAllText($file, $code.Insert($header.Length, $priorFields)) }
     $guardedArgs = $baseArgs + @(('-analyzer:' + $analyzer.Path), ('-analyzerconfig:' + $configuration), $file)
     $guarded = @(& $dotnet exec $csc @guardedArgs 2>&1 | ForEach-Object { [string]$_ })
     $guardedExit = $LASTEXITCODE
     [IO.File]::WriteAllLines((Join-Path $root ($analyzer.Label + '.log')), $guarded)
     $ids = @($guarded | ForEach-Object { if ($_ -match '\berror (MEGA\d+|CS\d+|AD\d+):') { $Matches[1] } } | Sort-Object -Unique)
-    $observed[$analyzer.Label] = [ordered]@{ exit = $guardedExit; diagnostics = $ids }
+    $observed[$analyzer.Label] = [ordered]@{ exit = $guardedExit; diagnostics = $ids;
+      sourceSha256 = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() }
   }
+  [IO.File]::WriteAllText($file, $code)
   # Admitted: refused by the prior guard and allowed by the current one. Refused: the case's own declared
   # diagnostic set from both, and the unguarded compile must have succeeded in every case, so no verdict rests
   # on a C# error. Every case keeps exactly MEGA012 alone except the one deliberately wrong-assembly case,

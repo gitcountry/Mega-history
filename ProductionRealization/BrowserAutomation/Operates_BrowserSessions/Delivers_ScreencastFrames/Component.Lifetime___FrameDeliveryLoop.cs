@@ -1,6 +1,4 @@
 //◆ Scope: Select, decode and offer due frames outside the queue gate; join on retirement.
-//◆ Best-known arts: producer-consumer; timed wait on the existing activity; cooperative shutdown.
-//◇ Minimal sufficiency: one delivery activity per stream; no decode thread, timer service or frame scheduler.
 using System;
 using System.Threading;
 

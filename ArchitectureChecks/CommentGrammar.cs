@@ -1,6 +1,4 @@
-//◆ Scope: Checks shared comment and role-dependent header syntax.
-//◆ Best-known arts: small grammar; one validation source.
-//◇ Minimal sufficiency: checks form only; no prose classifier or file exception registry.
+//◆ Scope: Checks shared comment syntax, line width and the file Scope header.
 using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
@@ -10,20 +8,18 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace Mega.ArchitectureChecks
 {
-    internal enum HeaderRequirement { None, PurposeOnly, Engineering }
-
     internal static class CommentGrammar
     {
         private static readonly Regex Form = new Regex("^//[◆◇] +\\S", RegexOptions.CultureInvariant);
 
         //◆ Scope:
-        //◆   Covers:     Whole-line comment form and 120 source columns.
+        //◆   Covers:     Whole-line comment form, 120 source columns and required file Scope.
         //◆   Excludes:   Meaning, disabled text and directive messages, which supply no comment trivia.
         internal static IEnumerable<KeyValuePair<TextSpan, string>> Violations(SyntaxTree tree,
-            HeaderRequirement header = HeaderRequirement.None)
+            bool requiresScope = false)
         {
             SourceText text = tree.GetText();
-            string headerViolation = HeaderViolation(text, header);
+            string headerViolation = requiresScope ? ScopeViolation(text) : null;
             if (headerViolation != null)
                 yield return new KeyValuePair<TextSpan, string>(text.Lines[0].Span, headerViolation);
             foreach (SyntaxTrivia trivia in tree.GetRoot().DescendantTrivia(descendIntoTrivia: true))
@@ -33,35 +29,20 @@ namespace Mega.ArchitectureChecks
             }
         }
 
-        private static string HeaderViolation(SourceText text, HeaderRequirement header)
+        private static string ScopeViolation(SourceText text)
         {
-            if (header == HeaderRequirement.None) return null;
-            string purpose = Line(text, 0);
-            if (!HasContent(purpose, "//◆ ") || purpose.StartsWith("//◆ Best-known arts:", StringComparison.Ordinal))
-                return "missing first-line purpose";
-            int lines = header == HeaderRequirement.Engineering ? 3 : 1;
-            if (lines == 3)
-            {
-                if (!HasContent(Line(text, 1), "//◆ Best-known arts: "))
-                    return "missing second-line Best-known arts field";
-                if (!HasContent(Line(text, 2), "//◇ Minimal sufficiency: "))
-                    return "missing third-line Minimal sufficiency field";
-            }
-            while (lines < text.Lines.Count && string.IsNullOrWhiteSpace(Line(text, lines))) lines++;
-            if (Line(text, lines).StartsWith("//", StringComparison.Ordinal))
+            const string prefix = "//◆ Scope: ";
+            string scope = text.Lines[0].ToString().TrimStart('\uFEFF');
+            if (!scope.StartsWith(prefix, StringComparison.Ordinal) || scope.Length == prefix.Length
+                || char.IsWhiteSpace(scope[prefix.Length]))
+                return "missing or malformed first-line Scope";
+            int firstBodyLine = 1;
+            while (firstBodyLine < text.Lines.Count && string.IsNullOrWhiteSpace(text.Lines[firstBodyLine].ToString()))
+                firstBodyLine++;
+            if (firstBodyLine < text.Lines.Count && text.Lines[firstBodyLine].ToString().TrimStart()
+                .StartsWith("//", StringComparison.Ordinal))
                 return "extra line in the top header";
             return null;
-        }
-
-        private static string Line(SourceText text, int index)
-        {
-            return index >= text.Lines.Count ? "" : text.Lines[index].ToString().TrimStart('\uFEFF', ' ', '\t');
-        }
-
-        private static bool HasContent(string text, string prefix)
-        {
-            return text.StartsWith(prefix, StringComparison.Ordinal)
-                && !string.IsNullOrWhiteSpace(text.Substring(prefix.Length));
         }
 
         private static string ViolationOf(SyntaxTrivia trivia, SourceText text)

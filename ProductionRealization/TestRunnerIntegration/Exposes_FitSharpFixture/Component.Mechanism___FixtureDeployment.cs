@@ -1,6 +1,4 @@
 //◆ Scope: Resolves this fixture package's own host image and reads its optional sibling settings.
-//◆ Best-known arts: platform adapter; bounded input; least authority.
-//◇ Minimal sufficiency: one fixed location for per-test timing overrides.
 using System;
 using System.IO;
 using System.Reflection;

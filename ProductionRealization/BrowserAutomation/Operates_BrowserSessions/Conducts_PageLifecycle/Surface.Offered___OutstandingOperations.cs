@@ -1,6 +1,4 @@
 //◆ Scope: Track exact operation admission, cancellation and retirement.
-//◆ Best-known arts: state encapsulation; identity-bound cancellation.
-//◇ Minimal sufficiency: a stop request and an actual joined operation remain separate observations.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

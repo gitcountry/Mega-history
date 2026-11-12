@@ -1,6 +1,4 @@
 //◆ Scope: Check bound prefixes and five review groups through a typed Record substitute.
-//◆ Best-known arts: public contract testing; independent field and byte oracles.
-//◇ Minimal sufficiency: Chosen pages and exact byte ranges need no bundle catalog or query engine.
 using System;
 using System.Linq;
 using System.Text;

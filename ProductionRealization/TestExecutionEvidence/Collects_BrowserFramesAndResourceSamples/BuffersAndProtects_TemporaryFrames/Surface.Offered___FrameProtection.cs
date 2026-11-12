@@ -1,6 +1,4 @@
-//◆ Scope: Protect and promise exact retained frames under the pool invariants, independently from record I/O.
-//◆ Best-known arts: linear resource custody; short critical sections; immutable membership.
-//◇ Minimal sufficiency: one retained/charged frame replaces per-window copies and candidate registries.
+//◆ Scope: Offers frame protection and promises, window selection, and pool retirement and loss reads.
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

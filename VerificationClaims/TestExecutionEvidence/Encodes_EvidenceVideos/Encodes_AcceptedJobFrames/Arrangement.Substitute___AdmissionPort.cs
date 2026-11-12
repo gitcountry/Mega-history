@@ -1,6 +1,4 @@
 //◆ Scope: Scripts the capacity-admission port, recording the exact decision inputs and exclusion tenure it saw.
-//◆ Best-known arts: scripted collaborator protocol; recorded actual arguments; refusing unscripted members.
-//◇ Minimal sufficiency: the thresholds stay proved at their owner; only this unit's use of them is observed.
 using System;
 using System.Collections.Generic;
 using System.Threading;

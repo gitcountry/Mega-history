@@ -1,6 +1,4 @@
 //◆ Scope: Checks exact-predecessor closure, refinement, activation latch and opening only on exact release.
-//◆ Best-known arts: state-transition tests; exact-identity boundary cases.
-//◇ Minimal sufficiency: gate state only; no launched successor or runtime claim.
 using System;
 using Mega.TestExecution.Controls_LiveExecution;
 using Mega.TestExecution.Controls_OwnedProcesses;

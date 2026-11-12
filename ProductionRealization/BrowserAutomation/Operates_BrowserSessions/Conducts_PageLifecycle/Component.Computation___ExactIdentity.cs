@@ -1,6 +1,4 @@
 //◆ Scope: Derive session names and compare exact session and process identities.
-//◆ Best-known arts: value identity; ordinal comparison.
-//◇ Minimal sufficiency: derived local names; no identity registry.
 using System;
 using System.Globalization;
 using Mega.TestExecution.Controls_OwnedProcesses;

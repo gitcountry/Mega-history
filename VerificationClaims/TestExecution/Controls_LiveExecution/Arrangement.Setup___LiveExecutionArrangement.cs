@@ -1,6 +1,4 @@
 //◆ Scope: Owns one isolated real Record course and its composed live execution for a case.
-//◆ Best-known arts: per-case resource isolation; owner-driven cleanup; public-factory-only composition.
-//◇ Minimal sufficiency: one owned directory plus plain builders replace a shared fixture or byte donor.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

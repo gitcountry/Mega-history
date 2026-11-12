@@ -1,6 +1,4 @@
-//◆ Scope: Checks assembly ownership, received contracts and project boundaries.
-//◆ Best-known arts: information hiding; capability boundaries.
-//◇ Minimal sufficiency: compiler visibility handles ordinary access; this guard adds cross-assembly fences.
+//◆ Scope: Checks assembly boundaries, test arrangement rules and comment form, and records dependency edges.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -56,7 +54,7 @@ namespace Mega.ArchitectureChecks
         internal static readonly DiagnosticDescriptor TestMarker = Rule("MEGA008", "Test file marker disagrees with its arrangement", "{0}");
         internal static readonly DiagnosticDescriptor ExportLeak = Rule("MEGA009", "Unit-test export can carry private authority", "Public {0} in {1} exposes {2}; a unit test's exported helpers offer only box Contracts, Data and closed values to its box's tests");
         internal static readonly DiagnosticDescriptor AssertionReuse = Rule("MEGA010", "Another assertion class used as a helper", "{0} uses {1} from {2}, another assertion class (it declares test methods); a class may use its own helpers, otherwise use Setup, Substitute or TestData");
-        internal static readonly DiagnosticDescriptor CommentForm = Rule("MEGA017", "Comment or header outside the shared grammar", "{0} breaks the whole-line comment or role-dependent header grammar");
+        internal static readonly DiagnosticDescriptor CommentForm = Rule("MEGA017", "Comment or header outside the shared grammar", "{0} breaks the whole-line comment or file Scope grammar");
 
         //◆ BoundInference:
         //◆   From:       Derived Info diagnostics.
@@ -99,7 +97,7 @@ namespace Mega.ArchitectureChecks
                     context.RegisterCompilationEndAction(end => end.ReportDiagnostic(Diagnostic.Create(Unclassified, Location.None, problem)));
                     return;
                 }
-                context.RegisterSyntaxTreeAction(tree => { if (IsUnder(tree.Tree, toolingRoot)) CheckCommentForm(tree, HeaderRequirement.Engineering); });
+                context.RegisterSyntaxTreeAction(tree => { if (IsUnder(tree.Tree, toolingRoot)) CheckCommentForm(tree, true); });
                 context.RegisterCompilationEndAction(CheckSpecimenComments);
                 return;
             }
@@ -112,7 +110,7 @@ namespace Mega.ArchitectureChecks
 
             //◆ Invariant:    MEGA017 covers all authored trees under both roots. The build separately verifies approved
             //◆               generated fragments and roots.
-            context.RegisterSyntaxTreeAction(tree => { if (IsUnder(tree.Tree, root) || IsUnder(tree.Tree, testRoot)) CheckCommentForm(tree, HeaderFor(tree.Tree)); });
+            context.RegisterSyntaxTreeAction(tree => { if (IsUnder(tree.Tree, root) || IsUnder(tree.Tree, testRoot)) CheckCommentForm(tree, RequiresScope(tree.Tree)); });
 
             var places = new Dictionary<IAssemblySymbol, Place>();
             foreach (IAssemblySymbol referenced in context.Compilation.SourceModule.ReferencedAssemblySymbols) places[referenced] = Classify(referenced.Name);
@@ -592,19 +590,16 @@ namespace Mega.ArchitectureChecks
             return Path.GetFullPath(tree.FilePath).StartsWith(Path.GetFullPath(folder).TrimEnd('\\', '/') + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
         }
 
-        private static HeaderRequirement HeaderFor(SyntaxTree tree)
+        private static bool RequiresScope(SyntaxTree tree)
         {
             string marker = MarkerOf(tree.FilePath);
-            string kind = ComponentGuard.KindForMarker(marker);
-            if (kind != "Unknown") return kind == "Value" ? HeaderRequirement.PurposeOnly : HeaderRequirement.Engineering;
-            if (AssertionMarkers.Contains(marker)) return HeaderRequirement.Engineering;
-            if (HelperMarkers.Contains(marker)) return marker == "Arrangement.TestData" ? HeaderRequirement.PurposeOnly : HeaderRequirement.Engineering;
-            return HeaderRequirement.None;
+            return ComponentGuard.KindForMarker(marker) != "Unknown" || AssertionMarkers.Contains(marker)
+                || HelperMarkers.Contains(marker);
         }
 
-        private static void CheckCommentForm(SyntaxTreeAnalysisContext context, HeaderRequirement header)
+        private static void CheckCommentForm(SyntaxTreeAnalysisContext context, bool requiresScope)
         {
-            foreach (KeyValuePair<Microsoft.CodeAnalysis.Text.TextSpan, string> violation in CommentGrammar.Violations(context.Tree, header))
+            foreach (KeyValuePair<Microsoft.CodeAnalysis.Text.TextSpan, string> violation in CommentGrammar.Violations(context.Tree, requiresScope))
                 context.ReportDiagnostic(Diagnostic.Create(CommentForm, context.Tree.GetLocation(violation.Key), violation.Value));
         }
 

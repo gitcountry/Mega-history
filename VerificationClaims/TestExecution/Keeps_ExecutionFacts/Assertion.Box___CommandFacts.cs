@@ -1,6 +1,4 @@
 //◆ Scope: Proves durable command, issuance and first-terminal convergence through the public Box API only.
-//◆ Best-known arts: idempotency testing; causal failure controls; product-aware value arrangement.
-//◇ Minimal sufficiency: one owned course per case; frozen-field mutation loops replace a test per field.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

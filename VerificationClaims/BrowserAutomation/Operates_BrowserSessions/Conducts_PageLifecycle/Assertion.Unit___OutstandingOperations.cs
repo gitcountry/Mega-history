@@ -1,6 +1,4 @@
 //◆ Scope: Check registration, start admission, cancellation delivery and join with held callbacks.
-//◆ Best-known arts: deterministic rendezvous; state-transition testing.
-//◇ Minimal sufficiency: One controlled clock avoids timing guesses about cancellation custody.
 using System;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;

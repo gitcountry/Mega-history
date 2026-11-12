@@ -1,6 +1,4 @@
 //◆ Scope: Assess completeness and readiness from passive accepted metadata.
-//◆ Best-known arts: functional core; single policy owner.
-//◇ Minimal sufficiency: no source reader, finalization prerequisite or duplicate lifecycle policy.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;

@@ -1,6 +1,4 @@
 //◆ Scope: Checks one accepted union footage job, its exact output binding and retained stills.
-//◆ Best-known arts: acceptance testing; independent observation; real process and artifact provenance.
-//◇ Minimal sufficiency: one stock runner and its browser establish the published video and stills.
 using System;
 using System.Collections.Generic;
 using System.Globalization;

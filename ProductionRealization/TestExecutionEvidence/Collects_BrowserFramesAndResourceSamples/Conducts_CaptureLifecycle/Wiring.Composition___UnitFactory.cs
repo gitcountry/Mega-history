@@ -1,6 +1,4 @@
 //◆ Scope: Composes capture ordering with the pool, sampler and shared window rules.
-//◆ Best-known arts: composition root; producer-declared sink; ownership-based decomposition.
-//◇ Minimal sufficiency: actual pool, sampling and pure rule ports; no lifecycle back-reference.
 using System;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.BrowserAutomation.Operates_BrowserSessions;

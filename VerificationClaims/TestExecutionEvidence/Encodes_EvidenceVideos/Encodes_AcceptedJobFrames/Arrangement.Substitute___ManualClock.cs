@@ -1,6 +1,4 @@
 //◆ Scope: Advances encoder-check time when a case moves it, from any thread, including one armed read-triggered step.
-//◆ Best-known arts: manual clock injection; deterministic timing.
-//◇ Minimal sufficiency: no timer or background scheduler.
 using System;
 using System.Threading;
 

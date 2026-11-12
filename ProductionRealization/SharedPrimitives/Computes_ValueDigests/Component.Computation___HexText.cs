@@ -1,6 +1,4 @@
 //◆ Scope: Renders bytes as lowercase hex text, and the SHA-256 of bytes as that same text.
-//◆ Best-known arts: base-16 content-identity text; collision-resistant content identity.
-//◇ Minimal sufficiency: one fixed lowercase spelling; no casing, separator or prefix option.
 using System.Security.Cryptography;
 
 namespace Mega.SharedPrimitives.Computes_ValueDigests

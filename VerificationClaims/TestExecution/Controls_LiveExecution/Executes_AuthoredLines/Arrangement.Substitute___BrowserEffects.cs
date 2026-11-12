@@ -1,6 +1,4 @@
 //◆ Scope: Scripts objective provider facts and records the authored line's exact dispatch request.
-//◆ Best-known arts: recording test double; command/query distinction preserved in the recorded request.
-//◇ Minimal sufficiency: scripted facts replace a real provider, its issuance gate and its polling.
 using System.Collections.Generic;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;

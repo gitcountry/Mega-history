@@ -1,6 +1,4 @@
 //◆ Scope: Acquire existing recovery Evidence and append background, recovery, completion and publication observations.
-//◆ Best-known arts: least authority; crash-consistent commit before reclamation.
-//◇ Minimal sufficiency: work cannot admit or issue commands, replay browser work, or replace an accepted terminal.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;

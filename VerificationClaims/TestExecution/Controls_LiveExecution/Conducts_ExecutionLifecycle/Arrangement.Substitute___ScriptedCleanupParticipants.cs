@@ -1,6 +1,4 @@
-//◆ Scope: Scripts separate foreground stop requests and cleanup join answers.
-//◆ Best-known arts: request distinct from observed join; explicit resource ownership.
-//◇ Minimal sufficiency: it scripts standings only; no real Chrome, capture or owned process is involved here.
+//◆ Scope: Scripts browser intervention, independent observation ledgers, stop requests and cleanup joins.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

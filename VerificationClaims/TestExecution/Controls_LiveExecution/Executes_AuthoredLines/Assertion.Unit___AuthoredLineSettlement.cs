@@ -1,6 +1,4 @@
 //◆ Scope: Checks original line custody, dispatch and exact result settlement through scripted ports.
-//◆ Best-known arts: state-transition testing; deterministic rendezvous.
-//◇ Minimal sufficiency: One original unsettled line replaces replay and a deferred-work registry.
 using System;
 using System.Collections.Immutable;
 using System.Linq;

@@ -1,6 +1,4 @@
 //◆ Scope: Offers the runner's timeout answer without waiting for blocked dispatch or record I/O.
-//◆ Best-known arts: first-answer-wins admission; separation of control and persistence.
-//◇ Minimal sufficiency: one runner response carries known terminal durability; no notification service.
 
 
 namespace Mega.TestExecution.Controls_LiveExecution

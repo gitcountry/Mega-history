@@ -1,6 +1,4 @@
 //◆ Scope: Owns one open request, the operation it dispatches, its first answer and a bounded send queue.
-//◆ Best-known arts: first-writer wins; bounded state machine.
-//◇ Minimal sufficiency: no I/O or encoding under the state lock; one named operation per admission, not a registry.
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;

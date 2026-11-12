@@ -1,6 +1,4 @@
 //◆ Scope: Runs authored fixture steps in one fresh process and records their actual answers.
-//◆ Best-known arts: consumer-driven testing; isolated process state.
-//◇ Minimal sufficiency: One literal step grammar needs no test execution framework.
 using System;
 using System.Collections.Generic;
 using System.IO;

@@ -1,6 +1,4 @@
 //◆ Scope: Checks wire bytes, null/present shapes, bounds and malformed or trailing payload refusal.
-//◆ Best-known arts: independent golden vectors; adversarial decoder tests.
-//◇ Minimal sufficiency: literal wire expectations, not encoder-generated decisive answers.
 using System;
 using System.Collections.Immutable;
 using System.Linq;

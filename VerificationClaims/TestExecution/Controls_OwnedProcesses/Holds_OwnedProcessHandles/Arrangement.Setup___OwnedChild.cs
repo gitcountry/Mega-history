@@ -1,6 +1,4 @@
 //◆ Scope: Owns a windowless child in the test Job; release ends it with code 23.
-//◆ Best-known arts: process containment; explicit readiness/release handshake.
-//◇ Minimal sufficiency: private stdio files and one child; no shared host mutation.
 using System;
 using System.Diagnostics;
 using System.Threading.Tasks;

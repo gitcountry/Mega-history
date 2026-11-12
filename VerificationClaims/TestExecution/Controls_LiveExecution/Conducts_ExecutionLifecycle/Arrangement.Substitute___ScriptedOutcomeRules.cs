@@ -1,6 +1,4 @@
-//◆ Scope: Scripts literal outcome proposals and records the exact facts submitted.
-//◆ Best-known arts: scripted collaborator protocol; independent expected values.
-//◇ Minimal sufficiency: it proves the commit protocol's inputs and reuse only, never the real decision rule.
+//◆ Scope: Scripts outcome proposals, records submitted facts and projects accepted state for lifecycle tests.
 using System;
 using System.Collections.Generic;
 using Mega.TestExecution.Keeps_ExecutionFacts;

@@ -1,6 +1,4 @@
 //◆ Scope: Composes real lifecycle internals over case-local scripted ports and observes their retirement.
-//◆ Best-known arts: direct composition of the owning unit; case-local mutable instances; owner-driven exit.
-//◇ Minimal sufficiency: the unit's own generated friendship composes the real classes, with no shared fixture.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

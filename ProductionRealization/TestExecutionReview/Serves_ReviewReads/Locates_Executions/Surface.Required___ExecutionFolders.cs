@@ -1,6 +1,4 @@
 //◆ Scope: Enumerate ordinary execution-folder names under a bounded read-only course.
-//◆ Best-known arts: bounded keyset enumeration; least authority.
-//◇ Minimal sufficiency: Record alone decodes its own header; this port never maintains a catalogue.
 using System.Threading;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

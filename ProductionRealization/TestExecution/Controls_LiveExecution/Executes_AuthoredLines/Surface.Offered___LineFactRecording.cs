@@ -1,6 +1,4 @@
 //◆ Scope: Receives a line's original facts at the lifecycle's sole policy and atomic commit boundary.
-//◆ Best-known arts: producer-declared sink; single policy owner; immutable retry values.
-//◇ Minimal sufficiency: a narrow received sink replaces a second line-side counter, terminal state or record writer.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

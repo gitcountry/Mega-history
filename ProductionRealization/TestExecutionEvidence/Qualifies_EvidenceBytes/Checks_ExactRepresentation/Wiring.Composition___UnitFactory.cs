@@ -1,6 +1,4 @@
 //◆ Scope: Construct byte, native image and pure framing qualification.
-//◆ Best-known arts: explicit composition; dependency inversion.
-//◇ Minimal sufficiency: reuse one pure format rule without another decoder or framework.
 using System;
 
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation

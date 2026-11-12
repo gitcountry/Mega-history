@@ -1,6 +1,4 @@
 //◆ Scope: Checks the host images and independently resolved tuning of two executions in one stock runner.
-//◆ Best-known arts: public-entry acceptance through the unmodified provider; independent authored inputs.
-//◇ Minimal sufficiency: two executions in one real runner answer this; no settings seam or product hook.
 using System;
 using System.Collections.Generic;
 using System.Globalization;

@@ -1,6 +1,4 @@
 //◆ Scope: Keeps the process alive until its constructed native and running owners retire.
-//◆ Best-known arts: structured resource lifetime; explicit shutdown.
-//◇ Minimal sufficiency: the process root joins concrete owners, not a generic retirement service.
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     internal interface IProcessExit

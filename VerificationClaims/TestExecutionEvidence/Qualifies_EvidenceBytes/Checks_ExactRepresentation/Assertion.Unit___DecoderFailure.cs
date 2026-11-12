@@ -1,6 +1,4 @@
 //◆ Scope: Checks which literal platform failure statuses identify defective bytes.
-//◆ Best-known arts: decision-table tests against declared outcomes.
-//◇ Minimal sufficiency: no platform decoder or generalized error taxonomy.
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation;
 using Xunit;
 

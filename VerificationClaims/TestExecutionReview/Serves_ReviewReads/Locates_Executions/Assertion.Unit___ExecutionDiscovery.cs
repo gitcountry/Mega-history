@@ -1,6 +1,4 @@
 //◆ Scope: Checks bounded folder discovery and partial-read observations.
-//◆ Best-known arts: counted-work testing; controlled failure injection.
-//◇ Minimal sufficiency: The actual folder port needs no catalog, global fixture or public counter.
 using System;
 using System.IO;
 using System.Threading;

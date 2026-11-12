@@ -1,6 +1,4 @@
 //◆ Scope: Owns fresh exclusion and child-control directories, removed when the case ends.
-//◆ Best-known arts: per-case filesystem isolation; owner-driven cleanup.
-//◇ Minimal sufficiency: two narrowly owned roots; no global directory cleanup.
 using System;
 using System.IO;
 

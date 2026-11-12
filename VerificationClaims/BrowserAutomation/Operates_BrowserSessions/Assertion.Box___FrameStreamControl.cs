@@ -1,6 +1,4 @@
 //◆ Scope: Check pre-binding retirement and a fresh healthy stream’s start and join through the Box.
-//◆ Best-known arts: concurrency rendezvous; healthy-successor control.
-//◇ Minimal sufficiency: Provider callbacks, admitted frames and post-binding races need separate cases.
 using System;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;

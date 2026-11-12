@@ -1,6 +1,4 @@
 //◆ Scope: Owns one bounded candidate snapshot and its handle until the actual read returns.
-//◆ Best-known arts: bounded streaming; exact resource ownership.
-//◇ Minimal sufficiency: one rooted local file only; no handle crosses the port.
 using System;
 using System.IO;
 using System.Threading;

@@ -1,6 +1,4 @@
 //◆ Scope: Serialize connection-end attempts and retain their faults.
-//◆ Best-known arts: mutual exclusion; explicit completion state.
-//◇ Minimal sufficiency: one active attempt; no retry scheduler.
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
     //◆ Invariant:    One gate guards all state and spans no calls. Admit one attempt only with fresh work or a prior

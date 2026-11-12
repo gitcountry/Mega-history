@@ -1,6 +1,4 @@
 //◆ Scope: Controls four frame-pool roles and records attempts to read final losses before retirement.
-//◆ Best-known arts: one-collaborator protocol substitute; recorded interaction; contract-faithful refusal.
-//◇ Minimal sufficiency: scripted selections and standings; no file, charge, eviction or real custody here.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

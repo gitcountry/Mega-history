@@ -1,6 +1,4 @@
 //◆ Scope: Checks the presented launch credential against its authentication digest.
-//◆ Best-known arts: one-way credential verification; explicit input validation.
-//◇ Minimal sufficiency: checks the launch digest; no credential store.
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Computes_ValueDigests;
 

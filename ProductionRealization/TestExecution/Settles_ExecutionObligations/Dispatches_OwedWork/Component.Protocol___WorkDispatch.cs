@@ -1,6 +1,4 @@
 //◆ Scope: Service the kicked target and each healthy execution with bounded sweeps and owned exclusions.
-//◆ Best-known arts: fair work traversal; exact-request convergence; progress before retry.
-//◇ Minimal sufficiency: only actual retained native courses are carried between sweeps, never a second work catalog.
 using System;
 using System.Collections.Immutable;
 using System.Threading;

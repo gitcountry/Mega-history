@@ -1,6 +1,4 @@
 //◆ Scope: Tests canonical value digests and their promised distinctions.
-//◆ Best-known arts: independent oracle; representation boundary testing.
-//◇ Minimal sufficiency: External literal digests avoid calculating expectations with the subject.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

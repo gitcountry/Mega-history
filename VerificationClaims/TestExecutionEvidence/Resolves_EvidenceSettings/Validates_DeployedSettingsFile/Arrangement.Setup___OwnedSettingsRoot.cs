@@ -1,6 +1,4 @@
 //◆ Scope: Owns an isolated settings directory and reports refused teardown deletion.
-//◆ Best-known arts: per-case filesystem isolation; fail-visible cleanup.
-//◇ Minimal sufficiency: deletes only the case's unique root.
 using System;
 using System.IO;
 using System.Runtime.InteropServices;

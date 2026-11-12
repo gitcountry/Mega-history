@@ -1,6 +1,4 @@
 //◆ Scope: Checks real Record recovery, torn Evidence, held custody, handoff and progress of eligible work.
-//◆ Best-known arts: public contract testing; OS-level fault injection; exact native ownership.
-//◇ Minimal sufficiency: Accepted facts need no durable scheduler, grant store or second job catalog.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

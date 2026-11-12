@@ -1,6 +1,4 @@
 //◆ Scope: Checks protected bounds and canonical closed-window union.
-//◆ Best-known arts: interval algebra; independent boundary-value oracle.
-//◇ Minimal sufficiency: One pure rule serves Capture and Recovery without duplicated grouping logic.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

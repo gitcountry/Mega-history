@@ -1,6 +1,4 @@
 //◆ Scope: Owns real Browser/Processes/Host participants and exact held handles for native cooperation.
-//◆ Best-known arts: public-root composition; birth-checked resource ownership.
-//◇ Minimal sufficiency: Scripted issuance avoids unrelated durable Record setup.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

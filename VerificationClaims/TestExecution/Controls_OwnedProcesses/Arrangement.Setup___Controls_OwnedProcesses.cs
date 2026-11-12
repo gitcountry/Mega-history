@@ -1,6 +1,4 @@
 //◆ Scope: Composes the public process box and ends every waitfor process a case starts.
-//◆ Best-known arts: public composition; owner-driven process cleanup.
-//◇ Minimal sufficiency: real system clock and one waiting image; no custom process model.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

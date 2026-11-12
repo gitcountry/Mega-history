@@ -1,6 +1,4 @@
 //◆ Scope: Observe native image facts and actual decoder retirement for exact bytes.
-//◆ Best-known arts: resource ownership; thread-affine teardown.
-//◇ Minimal sufficiency: pure JPEG framing cannot replace required native image qualification.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
