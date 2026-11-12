@@ -2858,7 +2858,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆   Do:         Count the strict locator under the original cut. Poll zero within that cut; two or more
             //◆               gives the settled target-duplicate refusal; one permits one strict dispatch. Check elapsed
             //◆               before interpreting a count. Withdrawal or a count failure leaves completion unknown;
-            //◆               timeout proves neither absence nor that no effect was sent.
+            //◆               timeout proves neither absence nor that no effect was sent. Recheck admission after every
+            //◆               pause; once the cut has expired or the token is withdrawn, submit no further count.
             //◇ JustifyNonobviousChoice:
             //◇   Choice:     Dispatch once without resolving again.
             //◇   Because:    The count cannot pin a changing DOM, and SDK exception text cannot establish a negative.
@@ -2893,6 +2894,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         return ProviderOperationStatus.Completed;
                     }
                     _owner.Pause(EndpointPoll, cut, cancellation);
+                    ProviderOperationStatus admitted = Admitted(cut, cancellation);
+                    if (admitted != ProviderOperationStatus.Completed) return admitted;
                 }
             }
 
