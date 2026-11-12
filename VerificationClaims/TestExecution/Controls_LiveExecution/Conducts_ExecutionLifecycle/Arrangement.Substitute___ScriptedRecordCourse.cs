@@ -141,12 +141,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 return new CommandWriteAnswer(new FactWriteAnswer(status, FaultOf(status), CommandsPrefix()),
                     null, _latched);
             //◆ Invariant:    The reply reports the first accepted terminal rather than the current proposal.
-            LatchTerminal(terminal, new TerminalBasis(BasisKind.Command, command.AdmissionId));
+            TerminalSnapshot proposed = ProposedRow(terminal, new TerminalBasis(BasisKind.Command,
+                command.AdmissionId));
             CommandFact fact = new CommandFact(admission, CommandStage.Completed,
                 string.IsNullOrEmpty(attemptId) ? null : new EffectIssuance(attemptId, EffectReason.First, null, 1),
                 result, UncertaintyKind.None, result != null ? result.Observations : null, continuation,
                 softFailureCount, NextRevision());
-            Append(CommandFactKind.Result, null, fact, null, _latched, null, null);
+            Append(CommandFactKind.Result, null, fact, null, proposed, null, null);
             return new CommandWriteAnswer(new FactWriteAnswer(status, RecordFault.None, CommandsPrefix()), fact,
                 _latched);
         }
@@ -168,11 +169,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             if (!Accepted(status))
                 return new CommandWriteAnswer(new FactWriteAnswer(status, FaultOf(status), CommandsPrefix()),
                     null, _latched);
-            LatchTerminal(terminal, new TerminalBasis(BasisKind.Command, command.AdmissionId));
+            TerminalSnapshot proposed = ProposedRow(terminal, new TerminalBasis(BasisKind.Command,
+                command.AdmissionId));
             CommandFact fact = new CommandFact(admission, CommandStage.Uncertain,
                 string.IsNullOrEmpty(attemptId) ? null : new EffectIssuance(attemptId, EffectReason.First, null, 1),
                 null, uncertainty, observations, continuation, softFailureCount, NextRevision());
-            Append(CommandFactKind.Uncertainty, null, fact, null, _latched, null, null);
+            Append(CommandFactKind.Uncertainty, null, fact, null, proposed, null, null);
             return new CommandWriteAnswer(new FactWriteAnswer(status, RecordFault.None, CommandsPrefix()), fact,
                 _latched);
         }
@@ -187,9 +189,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             FactWriteStatus status = Decide(key, CanonicalLifecycle(fact, terminal));
             if (!Accepted(status)) return new FactWriteAnswer(status,
                 status == FactWriteStatus.Refused ? LifecycleRefusalFault : FaultOf(status), CommandsPrefix());
-            LatchTerminal(terminal, new TerminalBasis(BasisKind.Lifecycle, fact.Identity));
-            Append(CommandFactKind.Lifecycle, null, null, fact, _latched, null, null);
-            return new FactWriteAnswer(status, RecordFault.None, CommandsPrefix());
+            Append(CommandFactKind.Lifecycle, null, null, fact,
+                ProposedRow(terminal, new TerminalBasis(BasisKind.Lifecycle, fact.Identity)), null, null);
+            return new FactWriteAnswer(status, RecordFault.None, CommandsPrefix(), _latched);
         }
 
         public FactWriteAnswer CloseRecording(RecordingClosure closure, MonotonicCut cut,
@@ -200,7 +202,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Closures.Add(closure);
             FactWriteStatus status = Decide(KeyOf("close-recording", closure.Identity), closure.Identity);
             if (Accepted(status))
-                Append(CommandFactKind.RecordingClosed, null, null, null, _latched, closure, null);
+                Append(CommandFactKind.RecordingClosed, null, null, null, null, closure, null);
             return new FactWriteAnswer(status, FaultOf(status), CommandsPrefix());
         }
 
@@ -215,7 +217,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 handoff.Identity + ":" + handoff.EvidenceFault);
             if (status == FactWriteStatus.Committed)
             {
-                Append(CommandFactKind.Handoff, null, null, null, _latched, null, handoff);
+                Append(CommandFactKind.Handoff, null, null, null, null, null, handoff);
                 if (LoseNextHandoffAcknowledgment)
                 {
                     LoseNextHandoffAcknowledgment = false;
@@ -320,11 +322,17 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             return true;
         }
 
-        private void LatchTerminal(TerminalProposal proposal, TerminalBasis basis)
+        //◆ Invariant:    As in the real Record, an accepted row carries its own proposal and only the first one
+        //◆               latches. Its identity is the Record's own, never the proposal's basis.
+        private TerminalSnapshot ProposedRow(TerminalProposal proposal, TerminalBasis basis)
         {
-            if (proposal == null || _latched != null) return;
-            _latched = new TerminalSnapshot("terminal-1", proposal.Outcome, proposal.AdmittedThroughSequence,
-                NextRevision(), proposal.Observed, proposal.Basis ?? basis);
+            if (proposal == null) return null;
+            long revision = NextRevision();
+            TerminalSnapshot proposed = new TerminalSnapshot(
+                "terminal-" + revision.ToString(CultureInfo.InvariantCulture), proposal.Outcome,
+                proposal.AdmittedThroughSequence, revision, proposal.Observed, proposal.Basis ?? basis);
+            if (_latched == null) _latched = proposed;
+            return proposed;
         }
 
         private void Append(CommandFactKind kind, ActivationSnapshot activation, CommandFact command,

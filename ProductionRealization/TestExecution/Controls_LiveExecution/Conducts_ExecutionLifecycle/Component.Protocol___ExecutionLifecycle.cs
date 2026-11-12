@@ -964,22 +964,18 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (command == null || activation == null)
                 return new NamedCommandProbe(RecordReadStatus.Unavailable, null);
             OutcomeCommand selected;
-            TerminalSnapshot latched;
-            RecordReadStatus read = ScanAcceptedCommands(activation, command, cut, cancellation, out selected,
-                out latched);
+            RecordReadStatus read = ScanAcceptedCommands(activation, command, cut, cancellation, out selected);
             if (read != RecordReadStatus.Read) return new NamedCommandProbe(read, null);
             return new NamedCommandProbe(selected != null ? RecordReadStatus.Read : RecordReadStatus.Absent,
                 selected);
         }
 
         //◆ Invariant:    A forward scan must establish the complete authenticated prefix. Any incomplete acquisition or
-        //◆               page leaves both answers unavailable.
+        //◆               page leaves the answer unavailable.
         private RecordReadStatus ScanAcceptedCommands(ActivationSnapshot activation, CommandReference command,
-            MonotonicCut cut, CancellationToken cancellation, out OutcomeCommand selected,
-            out TerminalSnapshot latched)
+            MonotonicCut cut, CancellationToken cancellation, out OutcomeCommand selected)
         {
             selected = null;
-            latched = null;
             //◆ Precondition: Open no new reader while this owner holds one with an unestablished close.
             if (!_state.TryClaimReader()) return RecordReadStatus.Unavailable;
             ActivationRead header = _read.ReadActivation(_root, activation.Binding, cut, cancellation);
@@ -1010,7 +1006,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             try
             {
                 OutcomeCommand found = null;
-                TerminalSnapshot terminal = null;
                 bool complete = false;
                 while (!complete)
                 {
@@ -1021,11 +1016,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                     if (!page.Facts.IsDefault)
                         for (int index = 0; index < page.Facts.Length; index++)
                         {
-                            RecordedCommand row = page.Facts[index];
-                            //◆ Invariant:    After terminal acceptance, later rows repeat the immutable latched
-                            //◆               terminal.
-                            if (row.Terminal != null) terminal = row.Terminal;
-                            CommandFact fact = row.Command;
+                            CommandFact fact = page.Facts[index].Command;
                             if (command != null && fact != null && fact.Admission != null
                                 && SameCommand(fact.Admission.Reference, command))
                                 found = _outcomes.ProjectAccepted(fact);
@@ -1033,7 +1024,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                     complete = page.Status == RecordReadStatus.End;
                 }
                 selected = found;
-                latched = terminal;
                 return RecordReadStatus.Read;
             }
             finally { CloseOutstandingReader(cut, cancellation); }
@@ -1475,10 +1465,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                     RecordExecutionBoundaryQuietly(cause, cut, cancellation);
                     FactWriteAnswer elected = CommitFact(PendingCommandKind.Lifecycle, null, cause, null, null,
                         cause, 0, cut, cancellation);
-                    //◆ Invariant:    Report the record's accepted terminal rather than treating the proposal as
-                    //◆               accepted.
+                    //◆ Invariant:    Install the terminal the Record's acknowledgement carries, never the proposal. An
+                    //◆               accepted answer with none, or any other answer, leaves the terminal owed.
                     if (elected != null && Accepted(elected.Status))
-                        _state.RetainAcceptedTerminal(ReadLatchedTerminalQuietly(activation, cut, cancellation));
+                        _state.RetainAcceptedTerminal(elected.Terminal);
                     if (_state.ReadPendingCommit() != null) writersOwed = true;
                 }
                 terminalOwed = _state.ReadAcceptedTerminal() == null;
@@ -2279,24 +2269,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             catch (Exception error)
             {
                 RememberFault(CategoryOf(error), LifecycleFaultStep.Handoff);
-                return null;
-            }
-        }
-
-        private TerminalSnapshot ReadLatchedTerminalQuietly(ActivationSnapshot activation, MonotonicCut cut,
-            CancellationToken cancellation)
-        {
-            try
-            {
-                OutcomeCommand selected;
-                TerminalSnapshot latched;
-                RecordReadStatus read = ScanAcceptedCommands(activation, null, cut, cancellation, out selected,
-                    out latched);
-                return read == RecordReadStatus.Read ? latched : null;
-            }
-            catch (Exception error)
-            {
-                RememberFault(CategoryOf(error), LifecycleFaultStep.Terminal);
                 return null;
             }
         }

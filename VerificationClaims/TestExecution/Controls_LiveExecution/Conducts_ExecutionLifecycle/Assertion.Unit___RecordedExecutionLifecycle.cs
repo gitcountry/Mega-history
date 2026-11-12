@@ -151,6 +151,142 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
+        //◆ BoundInference:
+        //◆   From:       A Chrome boundary write that latched Interrupted, then an End election proposing Succeeded.
+        //◆   Warrants:   End reports and installs the Record's first latched terminal, never the election's proposal.
+        [Fact]
+        public void End_ReportsTheRecordsFirstLatchedTerminal_WhenTheElectionProposesAnother()
+        {
+            using (LifecycleUnderTest arranged = new LifecycleUnderTest())
+            {
+                Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
+                arranged.Outcomes.Script(LifecycleValues.Decision(ContinuationKind.Stop,
+                    LifecycleValues.Summary(0, false, 0),
+                    LifecycleValues.Proposal(TerminalOutcome.Interrupted, 0, 700, BasisKind.Lifecycle,
+                        "chrome-loss")));
+                Assert.Equal(ObservationAnswer.Recorded, arranged.Subject.ObserveBoundary(
+                    new BoundaryObservationRequest("invocation-1", arranged.Activation.Binding, BoundaryKind.Chrome,
+                        BoundaryObservationKind.Disconnected, LifecycleValues.Process(5151), LifecycleValues.At(700)),
+                    CancellationToken.None));
+                TerminalSnapshot latched = arranged.Record.Latched;
+                Assert.NotNull(latched);
+                Assert.Null(arranged.Standing.ReadAcceptedTerminal());
+
+                arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                    LifecycleValues.Summary(0, false, 0),
+                    LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 800, BasisKind.Lifecycle, "end"));
+                EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
+
+                LifecycleSubmission election = FindElection(arranged);
+                Assert.NotNull(election);
+                Assert.Equal(TerminalOutcome.Succeeded, election.Terminal.Outcome);
+                Assert.Equal("end", election.Terminal.Basis.FactId);
+                Assert.Equal(EndStatus.TerminalReported, ended.Status);
+                Assert.Same(latched, ended.Terminal);
+                Assert.Same(latched, arranged.Standing.ReadAcceptedTerminal());
+                Assert.Equal("terminal-1", ended.Terminal.Identity);
+                Assert.Equal(TerminalOutcome.Interrupted, ended.Terminal.Outcome);
+                Assert.Equal(BasisKind.Lifecycle, ended.Terminal.Basis.Kind);
+                Assert.Equal("chrome-loss", ended.Terminal.Basis.FactId);
+                Assert.Equal(700L, ended.Terminal.Observed.ReceiptTick);
+            }
+        }
+
+        //◆ BoundInference:
+        //◆   From:       A plain End whose terminal election the Record accepts.
+        //◆   Warrants:   From End's entry to the recording seal, Lifecycle reads no Commands state back to learn the
+        //◆               terminal.
+        [Fact]
+        public void End_ElectsTheTerminalWithoutReadingTheCommandsStreamBack()
+        {
+            using (LifecycleUnderTest arranged = new LifecycleUnderTest())
+            {
+                Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
+                arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                    LifecycleValues.Summary(0, false, 0),
+                    LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 800, BasisKind.Lifecycle, "end"));
+                int before = arranged.Record.Calls.Count;
+
+                EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
+
+                Assert.Equal(EndStatus.TerminalReported, ended.Status);
+                Assert.Same(arranged.Record.Latched, ended.Terminal);
+                Assert.Equal(0, CommandsReadsBeforeSeal(arranged, before));
+                Assert.Equal(0, arranged.Record.OpenCommandsCalls);
+            }
+        }
+
+        //◆ BoundInference:
+        //◆   From:       An End election answered Uncertain, then the same End retried.
+        //◆   Warrants:   The first End invents no terminal. The retry installs the terminal that the Record's
+        //◆               converged answer carries and reads no Commands state back.
+        [Fact]
+        public void End_InstallsTheLatchedTerminalFromTheConvergedRetryOfAnUncertainElection()
+        {
+            using (LifecycleUnderTest arranged = new LifecycleUnderTest())
+            {
+                Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
+                arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                    LifecycleValues.Summary(0, false, 0),
+                    LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 800, BasisKind.Lifecycle, "end"));
+                arranged.Record.Script(FactWriteStatus.Uncertain);
+
+                EndAnswer first = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
+                Assert.Equal(EndStatus.Owed, first.Status);
+                Assert.Null(first.Terminal);
+                Assert.Contains(ReleaseBlocker.TerminalOwed, first.Blockers);
+                Assert.Null(arranged.Standing.ReadAcceptedTerminal());
+                Assert.NotNull(arranged.Standing.ReadPendingCommit());
+
+                int before = arranged.Record.Calls.Count;
+                EndAnswer second = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
+
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Require both the retained retry and the re-election.
+                //◇   Because:    The retry confirms the retained write without a terminal. The re-election's
+                //◇               Existing answer is the converged answer that carries it.
+                Assert.Equal(2, arranged.Record.Calls.GetRange(before, arranged.Record.Calls.Count - before)
+                    .FindAll(call => string.Equals(call, "lifecycle")).Count);
+                Assert.Equal(0, CommandsReadsBeforeSeal(arranged, before));
+                Assert.Equal(EndStatus.TerminalReported, second.Status);
+                Assert.NotNull(arranged.Record.Latched);
+                Assert.Same(arranged.Record.Latched, second.Terminal);
+                Assert.Same(arranged.Record.Latched, arranged.Standing.ReadAcceptedTerminal());
+                Assert.Equal("end", second.Terminal.Basis.FactId);
+            }
+        }
+
+        //◆ BoundInference:
+        //◆   From:       An accepted End election that proposes no terminal while none is latched.
+        //◆   Warrants:   End keeps the terminal owed and invents none.
+        [Fact]
+        public void End_KeepsTheTerminalOwedWhenTheAcceptedElectionLatchesNone()
+        {
+            using (LifecycleUnderTest arranged = new LifecycleUnderTest())
+            {
+                Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
+                arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                    LifecycleValues.Summary(0, false, 0), null);
+
+                EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
+
+                LifecycleSubmission election = FindElection(arranged);
+                Assert.NotNull(election);
+                Assert.Null(election.Terminal);
+                Assert.Null(arranged.Standing.ReadPendingCommit());
+                Assert.Equal(EndStatus.Owed, ended.Status);
+                Assert.Null(ended.Terminal);
+                Assert.Contains(ReleaseBlocker.TerminalOwed, ended.Blockers);
+                Assert.Null(arranged.Standing.ReadAcceptedTerminal());
+                Assert.Null(arranged.Record.Latched);
+            }
+        }
+
         [Fact]
         public void ObserveBoundary_RetainsTheExactExitUntilAcknowledgedWithoutAnotherCaptureCause()
         {
@@ -1743,6 +1879,24 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(FactWriteStatus.Committed, admitted.Write.Status);
         }
 
+        //◆ Invariant:    Leave the final accepted command Uncertain and no reader issued, so the ending election's
+        //◆               exact probe of that command is the read that opens a reader.
+        private static void AcceptUncertainCommand(LifecycleUnderTest arranged)
+        {
+            CommandAdmission admission = LifecycleValues.Admission("line-1", 1, 100,
+                EffectiveClassification.ContinuationPermitted, CommandIntent.EnterText);
+            AcceptAdmission(arranged, admission);
+            arranged.Outcomes.Script(LifecycleValues.Decision(ContinuationKind.Continue,
+                LifecycleValues.Summary(0, false, 1), null));
+            CommandWriteAnswer uncertain = arranged.Subject.RecordUncertainty(admission.Reference, null,
+                UncertaintyKind.CompletionUnobserved, LifecycleValues.Observations("provider-1", 150,
+                    LifecycleValues.Session("session-1", 1), false), arranged.CallerCut(CallerBound),
+                CancellationToken.None);
+            Assert.Equal(FactWriteStatus.Committed, uncertain.Write.Status);
+            Assert.Equal(CommandStage.Uncertain, arranged.Standing.ReadLastAcceptedCommand().Stage);
+            Assert.Empty(arranged.Record.ReadersIssued);
+        }
+
         //◆ BoundInference:
         //◆   From:       Scripted reader close Owed through another ending pass, then Retired.
         //◆   Warrants:   Retain and re-drive the exact reader. Release waits for its own close and opens no reader over
@@ -1753,6 +1907,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             using (LifecycleUnderTest arranged = new LifecycleUnderTest())
             {
                 arranged.SeedActivation(ExecutionDuration, 4);
+                AcceptUncertainCommand(arranged);
                 arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
                     LifecycleValues.Summary(0, false, 0),
                     LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 800, BasisKind.Lifecycle, "end"));
@@ -2724,6 +2879,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             using (LifecycleUnderTest nonReadWithReader = new LifecycleUnderTest())
             {
                 nonReadWithReader.SeedActivation(ExecutionDuration, 4);
+                AcceptUncertainCommand(nonReadWithReader);
                 nonReadWithReader.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
                     LifecycleValues.Summary(0, false, 0),
                     LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 800, BasisKind.Lifecycle, "end"));
@@ -2750,10 +2906,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 ReleaseAnswer released = nonReadWithReader.Subject.AwaitRelease(new AwaitReleaseRequest(
                     nonReadWithReader.Activation.Binding, null, nonReadWithReader.CallerCut(CallerBound)),
                     CancellationToken.None);
-                Assert.Equal(2, nonReadWithReader.Record.ReadersIssued.Count);
                 Assert.Null(nonReadWithReader.Standing.ReadOutstandingReader());
                 Assert.Equal(ReleaseStatus.Released, released.Status);
                 Assert.Equal(1, nonReadWithReader.Record.CloseCalls);
+                //◆ BoundInference:
+                //◆   From:       Readers issued in the releasing pass after the first one's observed Retired.
+                //◆   Warrants:   That reader's custody ended, so later exact probes open readers again.
+                Assert.True(nonReadWithReader.Record.ReadersIssued.Count > 1);
             }
         }
 
@@ -3694,6 +3853,30 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     return submitted;
             }
             return null;
+        }
+
+        private static LifecycleSubmission FindElection(LifecycleUnderTest arranged)
+        {
+            for (int index = 0; index < arranged.Record.Lifecycles.Count; index++)
+                if (arranged.Record.Lifecycles[index].Fact.Kind == LifecycleFactKind.NormalEnd)
+                    return arranged.Record.Lifecycles[index];
+            return null;
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Count Record reads from the given call up to the recording seal.
+        //◇   Because:    The handoff's source read follows the seal and belongs to the handoff, not the election.
+        private static int CommandsReadsBeforeSeal(LifecycleUnderTest arranged, int from)
+        {
+            int reads = 0;
+            for (int index = from; index < arranged.Record.Calls.Count; index++)
+            {
+                string call = arranged.Record.Calls[index];
+                if (string.Equals(call, "close-recording")) break;
+                if (string.Equals(call, "read-activation") || string.Equals(call, "open-commands")
+                    || string.Equals(call, "read-sources")) reads++;
+            }
+            return reads;
         }
 
         //◇ JustifyNonobviousChoice:
