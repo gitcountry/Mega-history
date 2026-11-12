@@ -1595,6 +1595,19 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         private CommandFact Materialize(RecordRow row, MonotonicCut cut, CancellationToken cancellation,
             out FileIoStanding standing, out RecordFault fault)
         {
+            RecordedCommand recorded = MaterializeRow(row, cut, cancellation, out standing, out fault);
+            if (recorded == null) return null;
+            if (recorded.Command != null) return recorded.Command;
+            standing = FileIoStanding.Failed;
+            fault = RecordFault.Corrupt;
+            return null;
+        }
+
+        //◆ Invariant:    Read one accepted Commands row through its bounded locator and authenticate it against that
+        //◆               locator before decoding it.
+        private RecordedCommand MaterializeRow(RecordRow row, MonotonicCut cut, CancellationToken cancellation,
+            out FileIoStanding standing, out RecordFault fault)
+        {
             standing = FileIoStanding.Completed;
             fault = RecordFault.None;
             FileReadAnswer head = _commandsFile.ReadAt(row.Offset, RecordFraming.HeadBytes, cut, cancellation);
@@ -1606,8 +1619,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             if (frame.Outcome != FrameScanOutcome.Frame) { standing = FileIoStanding.Failed; fault = DamageFault(frame.Outcome); return null; }
             RecordedCommandDecode decoded = RecordFactPayloads.DecodeCommand(frame.Payload, frame.Sequence,
                 _commandsFormat);
-            if (!decoded.Valid || decoded.Fact.Command == null) { standing = FileIoStanding.Failed; fault = RecordFault.Corrupt; return null; }
-            return decoded.Fact.Command;
+            if (!decoded.Valid) { standing = FileIoStanding.Failed; fault = RecordFault.Corrupt; return null; }
+            return decoded.Fact;
         }
 
         //◆ Precondition: Only an acquiring writer holding this stream's exclusion creates its head, and only for the
