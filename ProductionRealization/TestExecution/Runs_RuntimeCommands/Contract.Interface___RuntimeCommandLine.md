@@ -249,7 +249,7 @@ SharedWorker receives dispatch plus its actual native/record retirements; shutdo
 Recovery receives a kick, not an in-process reconciliation/encoder lane.
 Review invocation receives Record read, locate/read/final-wait and output capabilities.
 Process exit receives the three Review retirements for payload, directory enumeration and pause
-as named arguments. It also receives the same Record's control to close retained read probes.
+through three separate parameters. It receives the same Record's control to close retained read probes.
 
 Shutdown stops admission, preserves primary answers, joins actual native/activity
 owners and closes Record only after dependent work can no longer write.
