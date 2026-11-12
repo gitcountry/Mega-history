@@ -361,9 +361,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             }
         }
 
-        //◆ Invariant:    Before retirement, require a standing same-domain extent to overlap the window. Then borrow
-        //◆               only comparable, in-mark retained frames individually protected or promised. After native
-        //◆               retirement drop the protection filter.
+        //◆ Invariant:    Before retirement each borrowed frame needs standing same-domain protection. A promise
+        //◆               keeps the frame retained without extending its protection. Retirement ends this filter.
         //◆ BoundInference:
         //◆   From:       Truncated selection.
         //◆   Warrants:   The window's own frame bound stopped borrowing before the requested extent ended.
@@ -385,7 +384,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                     if (frame.Sequence > admissionMark) continue;
                     long tick = represented.ReceiptTick;
                     if (tick < fromTick || tick > toTick) continue;
-                    if (!stable && !_promised.Contains(frame.Identity) && !WithinProtection(frame)) continue;
+                    if (!stable && !WithinProtection(frame)) continue;
                     if (chosen.Count >= maxFrames)
                     {
                         bound = true;

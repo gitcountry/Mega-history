@@ -864,6 +864,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 RunRetireAnswer early = arranged.Subject.Retire(new RunRetireRequest(
                     arranged.CallerCut(CallerBound)), CancellationToken.None);
                 Assert.Equal(RunRetireStatus.Owed, early.Status);
+                using (var withdrawal = new CancellationTokenSource())
+                {
+                    withdrawal.Cancel();
+                    RunRetireAnswer stopped = arranged.Subject.Retire(
+                        new RunRetireRequest(arranged.CallerCut(TimeSpan.Zero)), withdrawal.Token);
+                    Assert.Equal(RunRetireStatus.Owed, stopped.Status);
+                }
                 Assert.False(arranged.Time.AllTimersDisposed());
                 Assert.Equal(0, arranged.Cleanup.CaptureRetireCalls);
                 Assert.Equal(0, arranged.Cleanup.BrowserRetireCalls);
@@ -1024,6 +1031,40 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(0, arranged.Record.CloseCalls);
                 Assert.Equal(RunActivationStatus.Activated, activation.Status);
                 Assert.Equal(1, arranged.Cleanup.CaptureStartCalls);
+            }
+        }
+
+        [Fact]
+        public void DeadlineRetire_ClosesAdmissionAndKeepsAnActingCallbackOwed_WhenLapseAndWithdrawalCoincide()
+        {
+            using (LifecycleUnderTest arranged = new LifecycleUnderTest())
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                TimeSpan bound = TimeSpan.FromSeconds(1);
+                arranged.SeedActivation(bound, 4, false);
+                MonotonicCut retirement = arranged.CallerCut(bound);
+                withdrawal.Cancel();
+
+                arranged.Deadline.Arm(arranged.ExecutionCut(), () =>
+                {
+                    RunRetireAnswer direct = arranged.Deadline.Retire(retirement, withdrawal.Token);
+                    Assert.True(arranged.Time.TimerAt(0).Disposed);
+                    Assert.False(arranged.Time.TimerAt(0).Fire());
+                    Assert.Equal(1, arranged.Time.DisposeCount());
+                    Assert.Equal(RunRetireStatus.Owed, arranged.Subject.Retire(
+                        new RunRetireRequest(retirement), withdrawal.Token).Status);
+                    Assert.Equal(1, arranged.Record.CloseCalls);
+                    Assert.Equal(RunRetireStatus.Cancelled,
+                        arranged.Deadline.Retire(arranged.CallerCut(bound), withdrawal.Token).Status);
+                    Assert.Equal(RunRetireStatus.Owed, direct.Status);
+                });
+
+                arranged.Time.Advance(bound);
+                Assert.True(arranged.Time.TimerAt(0).Fire());
+                Assert.Equal(RunRetireStatus.Retired, arranged.Deadline.Retire(retirement, withdrawal.Token).Status);
+                Assert.Equal(RunRetireStatus.Retired, arranged.Subject.Retire(
+                    new RunRetireRequest(arranged.CallerCut(CallerBound)), CancellationToken.None).Status);
+                Assert.Equal(1, arranged.Time.DisposeCount());
             }
         }
 
@@ -2602,6 +2643,73 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         }
 
         [Fact]
+        public void AwaitRelease_ClosesTheRecordAfterAnAcceptedHandoff_WhenALaterEvidenceReadIsUnavailable()
+        {
+            var cases = new[]
+            {
+                (LaterFault: RecordFault.None, LostAcknowledgment: false),
+                (LaterFault: RecordFault.IoFailure, LostAcknowledgment: false),
+                (LaterFault: RecordFault.IoFailure, LostAcknowledgment: true)
+            };
+            foreach (var course in cases)
+            {
+                using (LifecycleUnderTest arranged = new LifecycleUnderTest())
+                {
+                    arranged.SeedActivation(ExecutionDuration, 4);
+                    arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                        LifecycleValues.Summary(0, false, 0),
+                        LifecycleValues.Proposal(TerminalOutcome.Failed, 0, 900, BasisKind.Lifecycle, "end"));
+                    arranged.Record.CommandsClosed = false;
+                    arranged.Record.EvidenceClosed = true;
+                    arranged.Record.LoseNextHandoffAcknowledgment = course.LostAcknowledgment;
+
+                    EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
+                        arranged.CallerCut(CallerBound), true), CancellationToken.None);
+                    Assert.Equal(EndStatus.TerminalReported, ended.Status);
+                    Assert.Equal(TerminalOutcome.Failed, ended.Terminal.Outcome);
+                    HandoffFact submitted = Assert.Single(arranged.Record.Handoffs);
+                    Assert.NotNull(submitted.Evidence);
+                    Assert.Equal(RecordFault.None, submitted.EvidenceFault);
+
+                    arranged.Record.EvidenceReadFault = course.LaterFault;
+                    if (course.LostAcknowledgment)
+                    {
+                        Assert.Contains(ReleaseBlocker.WritersOwed, ended.Blockers);
+                        Assert.Contains(ReleaseBlocker.HandoffOwed, ended.Blockers);
+                        Assert.Equal(0, arranged.Record.CloseCalls);
+
+                        ReleaseAnswer firstClose = arranged.Subject.AwaitRelease(new AwaitReleaseRequest(
+                            arranged.Activation.Binding, ended.Terminal.Identity, arranged.CallerCut(CallerBound)),
+                            CancellationToken.None);
+                        Assert.Equal(ReleaseStatus.Owed, firstClose.Status);
+                        Assert.Equal(ReleaseBlocker.RecordCloseOwed, Assert.Single(firstClose.Blockers));
+                        Assert.Equal(2, arranged.Record.Handoffs.Count);
+                        Assert.Same(submitted, arranged.Record.Handoffs[1]);
+                    }
+                    else
+                    {
+                        Assert.Equal(ReleaseBlocker.RecordCloseOwed, Assert.Single(ended.Blockers));
+                    }
+                    Assert.Equal(1, arranged.Record.CloseCalls);
+
+                    arranged.Record.CommandsClosed = true;
+                    ReleaseAnswer retry = arranged.Subject.AwaitRelease(new AwaitReleaseRequest(
+                        arranged.Activation.Binding, ended.Terminal.Identity, arranged.CallerCut(CallerBound)),
+                        CancellationToken.None);
+
+                    HandoffFact last = arranged.Record.Handoffs[arranged.Record.Handoffs.Count - 1];
+                    Assert.True(retry.Status == ReleaseStatus.Released && arranged.Record.CloseCalls == 2,
+                        "later evidence read " + course.LaterFault + ": release=" + retry.Status + ", blockers="
+                        + string.Join(",", retry.Blockers) + ", close calls=" + arranged.Record.CloseCalls
+                        + ", same handoff ID=" + (last.Identity == submitted.Identity)
+                        + ", last handoff evidence fault=" + last.EvidenceFault);
+                    if (course.LaterFault != RecordFault.None)
+                        Assert.Equal(course.LostAcknowledgment ? 2 : 1, arranged.Record.Handoffs.Count);
+                }
+            }
+        }
+
+        [Fact]
         public void LineReaderDebt_BecomesRecordCloseOwedWithoutBlockingHealthyAdmission()
         {
             using (LifecycleUnderTest arranged = new LifecycleUnderTest())
@@ -2919,6 +3027,50 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.True(pass.Wait(TimeSpan.FromSeconds(5)));
                 Assert.Single(arranged.Evidence.Accepted);
                 Assert.Equal(1L, arranged.Standing.ReadDiagnosticsCursor());
+            }
+        }
+
+        [Fact]
+        public void ProgressRetire_ClosesAdmissionAndKeepsAnActingAppendOwed_WhenLapseAndWithdrawalCoincide()
+        {
+            using (LifecycleUnderTest arranged = new LifecycleUnderTest())
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
+                arranged.Cleanup.SessionDiagnostics.Add(LifecycleValues.Diagnostic(1, "session-1", 1,
+                    "console.error", "append awaiting retirement", 700));
+                TimeSpan bound = TimeSpan.FromSeconds(1);
+                MonotonicCut retirement = arranged.CallerCut(bound);
+                ControlledTime.ControlledTimer timer = arranged.Time.TimerAt(1);
+                arranged.Evidence.Held.Reset();
+                System.Threading.Tasks.Task<bool> pass = System.Threading.Tasks.Task.Run(() => timer.Fire());
+                try
+                {
+                    Assert.True(arranged.Evidence.Entered.Wait(TimeSpan.FromSeconds(5)));
+                    arranged.Time.Advance(bound);
+                    withdrawal.Cancel();
+
+                    RunRetireAnswer direct = arranged.Progress.Retire(retirement, withdrawal.Token);
+                    Assert.True(timer.Disposed);
+                    Assert.False(timer.Fire());
+                    arranged.Progress.RequestAdvance(arranged.Subject);
+                    Assert.Equal(2, arranged.Time.TimerCount);
+                    Assert.Equal(1, timer.Disposals);
+                    Assert.Equal(RunRetireStatus.Cancelled,
+                        arranged.Progress.Retire(arranged.CallerCut(bound), withdrawal.Token).Status);
+                    Assert.Equal(RunRetireStatus.Owed, direct.Status);
+                }
+                finally
+                {
+                    arranged.Evidence.Held.Set();
+                    Assert.True(pass.Wait(TimeSpan.FromSeconds(5)));
+                }
+
+                Assert.True(pass.Result);
+                Assert.Single(arranged.Evidence.Accepted);
+                Assert.Equal(1L, arranged.Standing.ReadDiagnosticsCursor());
+                Assert.Equal(RunRetireStatus.Retired, arranged.Progress.Retire(retirement, withdrawal.Token).Status);
+                Assert.Equal(1, timer.Disposals);
             }
         }
 

@@ -1505,6 +1505,121 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(6, port.DecodeCalls);
         }
 
+        [Fact]
+        public void VerifyExisting_RefusesChangedPathWhileOriginalDecodeIsOwed()
+        {
+            MonotonicCut cut = new MonotonicCut(0L, TimeSpan.FromSeconds(30));
+            AssertHeldVerificationRefuses(cut,
+                Verification(cut, Execution, "job-1", "attempt-1", "videos/job-1/other.mp4"));
+        }
+
+        [Fact]
+        public void VerifyExisting_RefusesChangedByteLimitWhileOriginalDecodeIsOwed()
+        {
+            MonotonicCut cut = new MonotonicCut(0L, TimeSpan.FromSeconds(30));
+            var specification = new VideoSpecification(960, 600, 4, 700000, 4095);
+            AssertHeldVerificationRefuses(cut,
+                Verification(cut, Execution, "job-1", "attempt-1", Output, specification));
+        }
+
+        [Fact]
+        public void VerifyExisting_BusyRetainsOwedDecodeWithoutClaimingAFreshOne()
+        {
+            var port = new EncoderPort();
+            var slot = new EncodeJobSlot();
+            var subject = new EncodingAttempt(port, null, null, slot, new ManualClock());
+            MonotonicCut cut = new MonotonicCut(0L, TimeSpan.FromSeconds(30));
+            VideoVerificationRequest original = Verification(cut);
+
+            port.WillDecode(Decoded(DecodeBackStatus.Busy, 0, null, 0));
+            Assert.Equal(VideoProcessingStatus.Busy, subject.VerifyExisting(original, CancellationToken.None).Status);
+            Assert.Null(slot.ReadActive());
+
+            port.WillDecode(Decoded(DecodeBackStatus.Unfinished, 0, null, 0));
+            Assert.Equal(VideoPendingReason.NativeTail, subject.VerifyExisting(original, CancellationToken.None).Pending);
+            EncodeJob held = slot.ReadActive();
+            Assert.NotNull(held);
+
+            port.WillDecode(Decoded(DecodeBackStatus.Busy, 0, null, 0));
+            Assert.Equal(VideoProcessingStatus.Busy, subject.VerifyExisting(original, CancellationToken.None).Status);
+            Assert.Same(held, slot.ReadActive());
+            VideoVerificationRequest other =
+                Verification(cut, Other, "job-2", "attempt-2", "videos/job-2/attempt-2.mp4");
+            Assert.Equal(VideoProcessingStatus.Busy, subject.VerifyExisting(other, CancellationToken.None).Status);
+            Assert.Equal(3, port.DecodeCalls);
+
+            var content = new ContentBinding(4096, Digest);
+            port.WillDecode(Decoded(DecodeBackStatus.Decoded, 1, content, 4000, new DecodedSample(0, 4000)));
+            VideoProcessingAnswer completed = subject.VerifyExisting(original, CancellationToken.None);
+            Assert.Equal(VideoProcessingStatus.Verified, completed.Status);
+            Assert.Equal(Output, completed.VerifiedOutput.Locator);
+            Assert.Same(content, completed.VerifiedOutput.Content);
+            Assert.Null(slot.ReadActive());
+            Assert.Equal(4, port.DecodeCalls);
+        }
+
+        [Fact]
+        public void ProcessVideo_CannotTakeTheSameAttemptFromAnOwedPublishedDecode()
+        {
+            var port = new EncoderPort();
+            var admission = new AdmissionPort();
+            var host = new HostObservationPort();
+            var slot = new EncodeJobSlot();
+            var subject = new EncodingAttempt(port, admission, host, slot, new ManualClock());
+            MonotonicCut cut = new MonotonicCut(0L, TimeSpan.FromSeconds(30));
+            VideoVerificationRequest original = Verification(cut);
+
+            port.WillDecode(Decoded(DecodeBackStatus.Unfinished, 0, null, 0));
+            Assert.Equal(VideoPendingReason.NativeTail, subject.VerifyExisting(original, CancellationToken.None).Pending);
+            EncodeJob held = slot.ReadActive();
+            Assert.NotNull(held);
+
+            host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
+            admission.WillDecide(Defer(VideoPendingReason.Unknown));
+            VideoProcessingAnswer busy = subject.ProcessVideo(Processing(cut), CancellationToken.None);
+            Assert.Equal(VideoProcessingStatus.Busy, busy.Status);
+            Assert.Equal(VideoPendingReason.EncoderBusy, busy.Pending);
+            Assert.Equal(0, host.SampleCalls);
+            Assert.Equal(0, admission.DecideCalls);
+            Assert.Same(held, slot.ReadActive());
+
+            var content = new ContentBinding(4096, Digest);
+            port.WillDecode(Decoded(DecodeBackStatus.Decoded, 1, content, 4000, new DecodedSample(0, 4000)));
+            VideoProcessingAnswer completed = subject.VerifyExisting(original, CancellationToken.None);
+            Assert.Equal(VideoProcessingStatus.Verified, completed.Status);
+            Assert.Same(content, completed.VerifiedOutput.Content);
+            Assert.Null(slot.ReadActive());
+            Assert.Equal(2, port.DecodeCalls);
+        }
+
+        private static void AssertHeldVerificationRefuses(MonotonicCut cut, VideoVerificationRequest changed)
+        {
+            var port = new EncoderPort();
+            var slot = new EncodeJobSlot();
+            var subject = new EncodingAttempt(port, null, null, slot, new ManualClock());
+            VideoVerificationRequest original = Verification(cut);
+
+            port.WillDecode(Decoded(DecodeBackStatus.Unfinished, 0, null, 0));
+            Assert.Equal(VideoPendingReason.NativeTail, subject.VerifyExisting(original, CancellationToken.None).Pending);
+            EncodeJob held = slot.ReadActive();
+            Assert.NotNull(held);
+
+            var content = new ContentBinding(4096, Digest);
+            port.WillDecode(Decoded(DecodeBackStatus.Decoded, 1, content, 4000, new DecodedSample(0, 4000)));
+            Assert.Equal(VideoProcessingStatus.Refused, subject.VerifyExisting(changed, CancellationToken.None).Status);
+            Assert.Same(held, slot.ReadActive());
+            Assert.Equal(1, port.DecodeCalls);
+
+            VideoProcessingAnswer completed = subject.VerifyExisting(original, CancellationToken.None);
+            Assert.Equal(VideoProcessingStatus.Verified, completed.Status);
+            Assert.Equal(Output, completed.VerifiedOutput.Locator);
+            Assert.Same(content, completed.VerifiedOutput.Content);
+            Assert.Equal(Output, port.DecodedTarget.Locator);
+            Assert.Equal(1, port.DecodedExpectedFrames);
+            Assert.Null(slot.ReadActive());
+            Assert.Equal(2, port.DecodeCalls);
+        }
+
         //◆ Scope:
         //◆   Covers:     Observe pre-native refusal of incomplete identities, invalid path forms and unrepresentable
         //◆               windows.
@@ -2362,11 +2477,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
 
         private static VideoVerificationRequest Verification(MonotonicCut cut, string executionId, string jobId,
-            string attemptId, string output)
+            string attemptId, string output, VideoSpecification specification = null)
         {
             var binding = new ExecutionBinding(new StorageRoot("C:\\mega-root"), executionId, "activation-1");
-            return new VideoVerificationRequest(binding, Job(jobId), Windows(), Specification(), Capture(), attemptId,
-                output, cut);
+            return new VideoVerificationRequest(binding, Job(jobId), Windows(), specification ?? Specification(),
+                Capture(), attemptId, output, cut);
         }
 
         private static DecodeBackOutcome Decoded(DecodeBackStatus status, int frames, ContentBinding binding,

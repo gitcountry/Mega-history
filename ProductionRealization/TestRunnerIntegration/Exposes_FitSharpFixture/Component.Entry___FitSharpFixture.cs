@@ -41,7 +41,6 @@ namespace Mega.Automation.RunnerIntegration
         internal const int ProfileRowBudgetMs = 120000;
         internal const int ProfileRetireBudgetMs = 60000;
         private const string EndpointPrefix = "Mega.Fixture.";
-        private const string RowsStopped = "Mega row refused: an earlier row was refused, so the script stopped; nothing was sent.";
         private const string UnsupportedFinalization = "FinalizationIdentity is not supported by this fixture; finalization runs separately from release.";
         private const string BeginName = "BeginExecution";
         private const string BeginWithDurationName = "BeginExecutionWithDuration";
@@ -61,7 +60,6 @@ namespace Mega.Automation.RunnerIntegration
         private readonly IFixtureRandomness _randomness;
         private bool _started;
         private bool _acknowledged;
-        private bool _rowsRefused;
         private string _executionId;
 
         //◆ Duty:
@@ -193,20 +191,11 @@ namespace Mega.Automation.RunnerIntegration
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Build one display from the typed End answer for the method and table.
         //◇   Because:    Both expose the same observed end facts independently of an exception.
-        //◆ Duty:
-        //◆   When:       End releases with known Succeeded after a local entry refusal.
-        //◆   Actor:      Fixture entry.
-        //◆   Do:         Append disclosure that the refused row never entered the execution.
         private string Ended(out bool released)
         {
             ScriptEndAnswer end = Execution.EndExecution(new ScriptEndRequest(_budgets.Release), CancellationToken.None);
             released = end.Status == ScriptEndStatus.Released;
             string message = end.Message;
-            if (_rowsRefused && released && end.OutcomeKnown && end.Outcome == TerminalOutcome.Succeeded)
-            {
-                const string refusal = "entry refused an authored row before dispatch";
-                message = string.IsNullOrEmpty(message) ? refusal : message + ". " + refusal;
-            }
             return end.Status + ": " + (end.OutcomeKnown ? end.Outcome.ToString() : "outcome unknown")
                 + (string.IsNullOrEmpty(message) ? "" : ": " + message);
         }
@@ -227,21 +216,25 @@ namespace Mega.Automation.RunnerIntegration
         //◆ Duty:
         //◆   When:       Entry rejects packed-row parameters.
         //◆   Actor:      Fixture entry.
-        //◆   Do:         Throw without sending. Refuse all later rows locally with RowsStopped.
+        //◆   Do:         Hand the refusal to the endpoint's row latch, then throw without dispatch.
         public string ExecuteAuthoredRow(string sourcePage, string sourceRow, string sourceGroup, string originalCommand, string originalFields)
         {
-            if (_rowsRefused) throw new ArgumentException(RowsStopped);
-            int row;
+            ThrowIfEntryStopped(sourceRow);
+            int? row;
             ImmutableArray<string> cells;
             string refusal = Row(sourceRow, originalCommand, originalFields, out row, out cells);
             if (refusal != null)
-            {
-                _rowsRefused = true;
-                throw new ArgumentException("Mega row refused: " + refusal);
-            }
-            ScriptRowAnswer answer = Execution.Execute(new ScriptRowRequest(row, cells, sourceGroup, sourcePage, _budgets.Row), CancellationToken.None);
+                throw new ArgumentException(Execution.RejectEntryRow("Mega row refused: " + refusal, row));
+            ScriptRowAnswer answer = Execution.Execute(new ScriptRowRequest(row.Value, cells, sourceGroup, sourcePage, _budgets.Row), CancellationToken.None);
             if (answer.Status != ScriptRowStatus.Passed && answer.Status != ScriptRowStatus.Neutral) throw new ArgumentException(answer.Message);
             return answer.Message;
+        }
+
+        private void ThrowIfEntryStopped(string sourceRow = null)
+        {
+            string stopped = Execution.EntryRowStopMessage;
+            if (stopped != null)
+                throw new ArgumentException(Execution.RejectEntryRow(stopped, SourceRowNumber(sourceRow, optional: true)));
         }
 
         //◇ CiteReliedOnFact:
@@ -269,7 +262,8 @@ namespace Mega.Automation.RunnerIntegration
         //◆               inventory establishes compatibility.
         public string[][] DoTable(string[][] rows)
         {
-            if (_rowsRefused) throw new ArgumentException(RowsStopped);
+            string stopped = Execution.EntryRowStopMessage;
+            if (stopped != null) throw new ArgumentException(stopped);
             int last = Lifecycle(rows);
             string[][] results = new string[rows.Length][];
             bool attempted = false;
@@ -446,20 +440,26 @@ namespace Mega.Automation.RunnerIntegration
         //◆   Covers:     This development serialization.
         //◆   Excludes:   Literal TAB within a field or a guessed escape format. A commissioned serialization needs
         //◆               review.
-        private static string Row(string sourceRow, string originalCommand, string originalFields, out int row, out ImmutableArray<string> cells)
+        private static string Row(string sourceRow, string originalCommand, string originalFields, out int? row, out ImmutableArray<string> cells)
         {
-            row = 0;
+            bool missingCommand = string.IsNullOrEmpty(originalCommand);
+            row = SourceRowNumber(sourceRow, optional: missingCommand);
             cells = default(ImmutableArray<string>);
-            if (string.IsNullOrEmpty(originalCommand)) return "originalCommand is empty";
-            long number = Digits(sourceRow, int.MaxValue);
-            if (number < 0) return "sourceRow is not a decimal row number";
+            if (missingCommand) return "originalCommand is empty";
+            if (!row.HasValue) return "sourceRow is not a decimal row number";
             string[] fields = (originalFields ?? "").Split('\t');
             var all = new string[fields.Length + 1];
             all[0] = originalCommand;
             for (int i = 0; i < fields.Length; i++) all[i + 1] = fields[i];
-            row = (int)number;
             cells = ImmutableArray.Create(all);
             return null;
+        }
+
+        private static int? SourceRowNumber(string text, bool optional)
+        {
+            if (optional && text != null && text.Length > 10) return null;
+            long number = Digits(text, int.MaxValue);
+            return number < 0 ? (int?)null : (int)number;
         }
 
         private static ArgumentException Refused(HostConfigurationRefusal refusal)

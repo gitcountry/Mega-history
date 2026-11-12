@@ -32,6 +32,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private bool _retired;
         private int _interleaveAt;
         private Action _interleave;
+        private Action _beforeProtectAnswer;
         private int _dropped;
 
         internal FramePoolPorts(CaptureLifecycleArrangement.Calls journal)
@@ -61,6 +62,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal void RefuseBegin() { _begin = ProtectionStanding.Refused; }
 
         internal void RefuseProtect() { _protect = ProtectionStanding.Refused; }
+
+        internal void InterleaveBeforeProtectAnswer(Action other) { _beforeProtectAnswer = other; }
 
         //◆ BoundInference:
         //◆   From:       A scripted membership refusal.
@@ -109,6 +112,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             ProtectedCommands.Add(command);
             Protections.Add(protection);
             _journal.Note("pool.protect");
+            Action other = _beforeProtectAnswer;
+            _beforeProtectAnswer = null;
+            other?.Invoke();
             return new ProtectionAnswer(_protect, _protect == ProtectionStanding.Protected ? null : "scripted");
         }
 

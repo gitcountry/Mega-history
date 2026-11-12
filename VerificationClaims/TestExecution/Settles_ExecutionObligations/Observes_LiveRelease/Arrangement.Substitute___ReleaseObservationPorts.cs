@@ -23,7 +23,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
     {
         internal ScriptedReleasePorts()
         {
-            SourceStatus = RecordReadStatus.Read;
             ReleaseStatus = ReleaseReadStatus.Busy;
             ActivationStatus = RecordReadStatus.NoActivation;
             HostStatus = ReadingStatus.Found;
@@ -38,24 +37,25 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
         internal List<MonotonicCut> Cuts { get; } = new List<MonotonicCut>();
         internal List<CancellationToken> Tokens { get; } = new List<CancellationToken>();
 
-        internal RecordReadStatus SourceStatus { get; set; }
-        internal RecordFault SourceFault { get; set; }
         internal RecordPrefix SourceCommands { get; set; }
-        internal RecordPrefix SourceEvidence { get; set; }
         internal ReleaseReadStatus ReleaseStatus { get; set; }
         internal HandoffFact BoundHandoff { get; set; }
         internal RecordPrefix MovedExtent { get; set; }
         internal RecordReadStatus ActivationStatus { get; set; }
+        internal RecordFault ActivationFault { get; set; }
         internal ActivationSnapshot Activation { get; set; }
         internal ReadingStatus HostStatus { get; set; }
         internal ImmutableArray<ProcessStanding> Standings { get; set; }
 
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Keep the known Commands prefix beside an expired combined read.
+        //◇   Because:    The separate Evidence read can consume the remaining cut after Commands was verified.
         public SourceRead ReadSources(StorageRoot readRoot, ExecutionBinding binding, MonotonicCut cut,
             CancellationToken cancellation)
         {
             Record("sources", cut, cancellation);
             ReadRoots.Add(readRoot);
-            return new SourceRead(SourceStatus, SourceFault, SourceCommands, SourceEvidence, null, null);
+            return new SourceRead(RecordReadStatus.Expired, RecordFault.None, SourceCommands, null, null, null);
         }
 
         public ActivationRead ReadActivation(StorageRoot readRoot, ExecutionBinding binding, MonotonicCut cut,
@@ -63,7 +63,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
         {
             Record("activation", cut, cancellation);
             ReadRoots.Add(readRoot);
-            return new ActivationRead(ActivationStatus, RecordFault.None, Activation, SourceCommands);
+            return new ActivationRead(ActivationStatus, ActivationFault, Activation, SourceCommands);
         }
 
         //◆ Invariant:    Match the origin probe's fault pairing: WriterExcluded without a bound handoff gives

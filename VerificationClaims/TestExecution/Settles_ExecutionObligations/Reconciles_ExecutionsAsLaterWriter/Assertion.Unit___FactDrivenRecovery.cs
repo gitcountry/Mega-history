@@ -1333,6 +1333,105 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.NotEqual("profile-digest", recorded.SourceDigest);
         }
 
+        [Fact]
+        public void ReconcileExecution_ResumesAlreadyPresentVerification_ThenRecordsOnlyTheMatchingBytes()
+        {
+            CheckAlreadyPresentResume(new ContentBinding(2048, "encoded-output"), true);
+        }
+
+        [Fact]
+        public void ReconcileExecution_ResumesAlreadyPresentVerification_ButStopsOnADifferentLength()
+        {
+            CheckAlreadyPresentResume(new ContentBinding(2049, "encoded-output"), false);
+        }
+
+        [Fact]
+        public void ReconcileExecution_ResumesAlreadyPresentVerification_ButStopsOnADifferentDigest()
+        {
+            CheckAlreadyPresentResume(new ContentBinding(2048, "other-output"), false);
+        }
+
+        private static void CheckAlreadyPresentResume(ContentBinding observed, bool matching)
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var video = new ScriptedVideo();
+            var files = new ScriptedWorkFiles();
+            var content = new ContentBinding(2048, "encoded-output");
+            video.ScriptEncode(ScriptedVideo.Verified(@"C:\data\exec-01\.video-scratch\own.mp4", content));
+            video.ScriptAnswer(ScriptedVideo.Deferred(VideoPendingReason.NativeTail));
+            files.ScriptOutputPublication(OutputPublicationStanding.AlreadyPresent);
+            Settling(read);
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
+                new ScriptedOutcomePolicy(), Assessed(), video, files);
+            ReconcileRequest request = Request(Binding("exec-01", "activation-01"));
+            Assert.Equal(ReconcileStatus.Pending, recovery.ReconcileExecution(request, CancellationToken.None).Status);
+            ProcessVideoRequest encoded = Assert.Single(video.Encodes);
+            VideoVerificationRequest first = Assert.Single(video.Verifications);
+            Assert.Equal(encoded.AttemptId, first.AttemptId);
+            Assert.Equal("videos/job-1-" + encoded.AttemptId + ".mp4", first.OutputRelativePath);
+            Assert.All(offers.Created, course =>
+            {
+                Assert.Empty(course.Artifacts);
+                Assert.Empty(course.Progress);
+            });
+
+            video.ScriptEncode(new VideoProcessingAnswer(VideoProcessingStatus.Busy, null,
+                VideoPendingReason.EncoderBusy, null, null));
+            video.ScriptAnswer(new VideoProcessingAnswer(VideoProcessingStatus.Busy, null,
+                VideoPendingReason.EncoderBusy, null, null));
+            Assert.Equal(ReconcileStatus.Pending, recovery.ReconcileExecution(request, CancellationToken.None).Status);
+            Assert.Single(video.Encodes);
+            Assert.Equal(2, video.Verifications.Count);
+            Assert.All(offers.Created, course =>
+            {
+                Assert.Empty(course.Artifacts);
+                Assert.Empty(course.Progress);
+            });
+
+            video.ScriptAnswer(ScriptedVideo.Verified(first.OutputRelativePath, observed));
+            recovery.ReconcileExecution(request, CancellationToken.None);
+            Assert.Single(video.Encodes);
+            Assert.Single(files.Scratches);
+            Assert.Single(files.PublishedOutputs);
+            Assert.Equal(3, video.Verifications.Count);
+            Assert.All(video.Verifications, retry =>
+            {
+                Assert.Same(first.Binding, retry.Binding);
+                Assert.Equal(first.Job.JobId, retry.Job.JobId);
+                Assert.Equal(WindowIds(first.Windows), WindowIds(retry.Windows));
+                Assert.Equal(first.Specification.MaxVideoBytes, retry.Specification.MaxVideoBytes);
+                Assert.Equal(first.Capture.FrameCadence, retry.Capture.FrameCadence);
+                Assert.Equal(first.AttemptId, retry.AttemptId);
+                Assert.Equal(first.OutputRelativePath, retry.OutputRelativePath);
+            });
+            Assert.Empty(files.Removed);
+
+            var artifacts = new List<QualifiedArtifact>();
+            var completions = new List<JobProgress>();
+            foreach (ScriptedCourse course in offers.Created)
+            {
+                artifacts.AddRange(course.Artifacts);
+                completions.AddRange(course.Progress);
+            }
+            if (!matching)
+            {
+                Assert.Empty(artifacts);
+                Assert.Empty(completions);
+                return;
+            }
+
+            QualifiedArtifact artifact = Assert.Single(artifacts);
+            JobProgress completion = Assert.Single(completions);
+            Assert.Equal(first.OutputRelativePath, artifact.RelativePath);
+            Assert.Equal(content.Length, artifact.Content.Length);
+            Assert.Equal(content.Sha256, artifact.Content.Sha256);
+            Assert.Equal(JobStanding.Completed, completion.Standing);
+            Assert.Equal(encoded.AttemptId, completion.AttemptId);
+            Assert.Same(artifact, completion.Output);
+        }
+
+
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use four separately valued gap shapes.
         //◇   Because:    Only the BrowserFrames-origin Missing extent reaches the encode request. Its exact coordinates

@@ -208,12 +208,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             if (_state.HasWindow(windowId))
                 return new CaptureAnswer(CaptureStanding.Recorded, null, RecordFault.None,
                     "this boundary window already stands for this cause, so nothing was recomputed or resubmitted");
-            //◆ Invariant:    The shared rule receives this owner's retained protection rows and the cause observation.
-            //◆               The protection uses the rule's returned extent.
-            //◆ BoundInference:
-            //◆   From:       The retained protection rows supplied here.
-            //◆   Warrants:   Capture retained the rule-issued rows, including any still awaiting the pool's answer.
-            //◆   LeavesOpen: Which rows the pool has accepted.
+            //◆ Invariant:    A reserved command extent can extend the boundary window only after the pool confirms
+            //◆               its hold. The boundary uses the rule's returned extent for its own protection.
             WindowDecision extent = _bounds.OnExecutionBoundary(_state.Terms, _state.HeldProtections(), observed);
             if (extent == null || extent.Kind != WindowDecisionKind.Window || extent.From == null
                 || extent.To == null)
@@ -259,7 +255,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                     ending = ProtectionStanding.Selected;
                     return new CaptureAnswer(CaptureStanding.Recorded, null, RecordFault.None, null);
                 }
-                if (wrote == null || Landed(wrote) || wrote.Status == FactWriteStatus.Uncertain)
+                if (!Unwritten(wrote))
                     return new CaptureAnswer(CaptureStanding.Owed, null, RecordFault.Unestablished,
                         "this boundary window's append or custody is unestablished");
 
@@ -505,6 +501,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 _state.DropProtection(key);
                 return Degraded("the frame pool refused this command's protected extent");
             }
+            _state.ConfirmProtection(key, protection);
             return new CaptureAnswer(CaptureStanding.Protected, null, RecordFault.None, null);
         }
 
@@ -650,7 +647,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 unknown = true;
                 return "the record's evidence slot was busy, so this window stays owed for its retry";
             }
-            if (wrote != null && wrote.Status == FactWriteStatus.Uncertain)
+            if (!Unwritten(wrote))
             {
                 unknown = true;
                 return null;
@@ -724,7 +721,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 unknown = true;
                 return "the record's evidence slot was busy, so this still stays owed for its retry";
             }
-            if (wrote != null && wrote.Status == FactWriteStatus.Uncertain)
+            if (!Unwritten(wrote))
             {
                 unknown = true;
                 return null;
@@ -805,8 +802,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                     {
                         if (!_state.TryCountOwedWindowSubmission(window)) continue;
                         FactWriteAnswer wrote = _record.RecordWindow(window, windowCut, cancellation);
-                        //◆ Invariant:    A boundary submission without an answer retains custody.
-                        if ((!boundary || wrote != null) && Unwritten(wrote))
+                        if (Unwritten(wrote))
                             _state.CountOwedWindowUnwritten(window);
                         if (Landed(wrote) && Promised(window.Frames))
                         {
@@ -1286,7 +1282,18 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆               establish that result.
         private static bool Unwritten(FactWriteAnswer wrote)
         {
-            return !Landed(wrote) && (wrote == null || wrote.Status != FactWriteStatus.Uncertain);
+            if (wrote == null) return false;
+            switch (wrote.Status)
+            {
+                case FactWriteStatus.Conflict:
+                case FactWriteStatus.Refused:
+                case FactWriteStatus.Unavailable:
+                case FactWriteStatus.Expired:
+                case FactWriteStatus.Cancelled:
+                    return true;
+                default:
+                    return false;
+            }
         }
 
         //◆ Invariant:    Elapsed wins over cancellation when both have ended.

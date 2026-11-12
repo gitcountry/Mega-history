@@ -74,7 +74,7 @@ namespace Mega.Tests.ProductGoals
                 ScriptOccurrence t08 = green ? Register(occurrences, iteration, BuildT08(steps2, "runner2", runner2.Page)) : null;
 
                 ScriptOccurrence t09 = Register(occurrences, iteration, BuildT09(steps3, "runner3", runner3.Page));
-                ScriptOccurrence t10 = Register(occurrences, iteration, BuildT10(steps3, "runner3", probe.Url));
+                ScriptOccurrence t10 = Register(occurrences, iteration, BuildT10(steps3, "runner3", probe.Url, probeStatus));
                 ScriptOccurrence t02b = green ? Register(occurrences, iteration, BuildT02(steps3, "runner3", runner3.Page)) : null;
                 ScriptOccurrence t04b = green ? Register(occurrences, iteration, BuildT04(steps3, "runner3", runner3.Page)) : null;
 
@@ -111,7 +111,7 @@ namespace Mega.Tests.ProductGoals
                 CheckLifecycleAndRows(SlimRunFor(t02, slim1, slim2, slim3), t02, new[] { "Passed: ", "Passed: ", "Passed: ", "Passed: ", "Passed: ", "Passed: " });
                 CheckLifecycleAndRows(SlimRunFor(t06, slim1, slim2, slim3), t06, new[] { "Passed: ", "Passed: ", "Passed: ", "Passed: ", "Neutral: ", "Passed: ", "Passed: " });
                 CheckLifecycleAndRows(SlimRunFor(t09, slim1, slim2, slim3), t09, new[] { "Passed: ", "Passed: ", "Passed: ", "Passed: ", "Passed: " });
-                CheckLifecycleAndRows(SlimRunFor(t10, slim1, slim2, slim3), t10, new[] { "Passed: ", "Passed: ", "Passed: ", "Passed: " });
+                CheckLifecycleAndRows(SlimRunFor(t10, slim1, slim2, slim3), t10, new[] { "Passed: ", "Passed: ", "Passed: ", "Passed: ", "Passed: " });
                 if (green)
                 {
                     CheckLifecycleAndRows(SlimRunFor(t03, slim1, slim2, slim3), t03, new[] { "Passed: ", "Passed: ", "Passed: ", "Passed: ", "Passed: ", "Passed: " });
@@ -165,8 +165,9 @@ namespace Mega.Tests.ProductGoals
                 }
 
                 //◇ JustifyNonobviousChoice:
-                //◇   Choice:     Base T10 on the captured HTTP diagnostic.
-                //◇   Because:    The console decoy and a navigation status do not establish the HTTP response.
+                //◇   Choice:     Base the deliberate red verdict on the captured HTTP diagnostic.
+                //◇   Because:    Navigation Timing supplies the positive status. The retained 5xx response
+                //◇               independently establishes the deliberate red verdict.
                 int retained5xx = -1;
                 bool httpMismatch = false;
                 if (t10.Problems.Count == 0)
@@ -440,13 +441,15 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◇ CiteReliedOnFact:
-        //◇   Source:     The real HTTP navigation target and captured HTTP diagnostics.
-        //◇   Fact:       Chrome can pass navigation for 200 or 500. The capture checks a healthy collection end and
-        //◇               retained 500s for the probe endpoint; zero 5xx does not itself witness a 200 response.
-        private static ScriptOccurrence BuildT10(List<string> steps, string runnerId, string probeUrl)
+        //◇   Source:     W3C Navigation Timing Level 2 and Resource Timing responseStatus.
+        //◇   Fact:       The marker exposes the browser's navigation response status. Zero retained 5xx alone
+        //◇               does not establish HTTP 200.
+        private static ScriptOccurrence BuildT10(List<string> steps, string runnerId, string probeUrl, int expectedStatus)
         {
             ScriptOccurrence occ = NewScript(steps, "T10", "Jenkins.Assertion.Http200AndConsole500", runnerId);
             occ.Script.EstablishSessionWithColdStartTimeout(probeUrl, runnerId);
+            occ.Script.Row(probeUrl, runnerId, "VerifyProperty", "#t10-marker", "text",
+                expectedStatus.ToString(CultureInfo.InvariantCulture));
             occ.Script.Row(probeUrl, runnerId, "EndSession", "");
             occ.Script.End();
             return occ;

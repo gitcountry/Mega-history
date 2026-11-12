@@ -1220,6 +1220,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             new List<OutputPublicationStanding>();
         private readonly StorageRoot _stage = new StorageRoot("C:\\published\\.staging-exec-01");
         private OutputPublicationStanding _namespaceStanding = OutputPublicationStanding.Published;
+        private OutputPublicationStanding _outputStanding = OutputPublicationStanding.Published;
         private readonly string _scratch = "C:\\data\\exec-01\\.video-scratch\\";
         private readonly string _candidate = "C:\\data\\exec-01\\";
 
@@ -1256,6 +1257,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         internal void ScriptNamespace(OutputPublicationStanding standing) { _namespaceStanding = standing; }
 
+        internal void ScriptOutputPublication(OutputPublicationStanding standing) { _outputStanding = standing; }
+
         public StorageRoot PublicationStage(ActivationSnapshot activation, string destination)
         {
             return _stage;
@@ -1280,9 +1283,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             CancellationToken cancellation)
         {
             _publishedOutputs.Add(job == null ? null : job.JobId + "/" + attemptId);
-            return new OutputPublicationAnswer(OutputPublicationStanding.Published,
+            return new OutputPublicationAnswer(_outputStanding,
                 "videos/" + job.JobId + "-" + attemptId + ".mp4",
-                verifiedScratch == null ? null : verifiedScratch.Content,
+                _outputStanding == OutputPublicationStanding.Published ? verifiedScratch?.Content : null,
                 "the scripted standing of this execution's own no-replace publication");
         }
 

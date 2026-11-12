@@ -16,10 +16,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
     internal sealed class CaptureRecord : IRecordCapture
     {
         private readonly CaptureLifecycleArrangement.Calls _journal;
-        private readonly List<FactWriteStatus> _windowScript = new List<FactWriteStatus>();
-        private readonly List<FactWriteStatus> _stillScript = new List<FactWriteStatus>();
-        private readonly List<FactWriteStatus> _sampleScript = new List<FactWriteStatus>();
-        private readonly List<FactWriteStatus> _closeScript = new List<FactWriteStatus>();
+        private readonly List<FactWriteStatus?> _windowScript = new List<FactWriteStatus?>();
+        private readonly List<FactWriteStatus?> _stillScript = new List<FactWriteStatus?>();
+        private readonly List<FactWriteStatus?> _sampleScript = new List<FactWriteStatus?>();
+        private readonly List<FactWriteStatus?> _closeScript = new List<FactWriteStatus?>();
         private readonly object _gate = new object();
         private ManualResetEventSlim _entered;
         private ManualResetEventSlim _release;
@@ -36,6 +36,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Windows = new List<WindowFact>();
             WindowCuts = new List<MonotonicCut>();
             Stills = new List<StillFact>();
+            StillCuts = new List<MonotonicCut>();
             Samples = new List<ResourceSample>();
             SampleCuts = new List<MonotonicCut>();
             Gaps = new List<GapFact>();
@@ -47,6 +48,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal List<WindowFact> Windows { get; }
         internal List<MonotonicCut> WindowCuts { get; }
         internal List<StillFact> Stills { get; }
+        internal List<MonotonicCut> StillCuts { get; }
         internal List<ResourceSample> Samples { get; }
         internal List<MonotonicCut> SampleCuts { get; }
         internal List<GapFact> Gaps { get; }
@@ -56,13 +58,13 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         //◆ Invariant:    An unscripted fact kind commits. A scripted kind repeats its last status after its sequence
         //◆               ends.
-        internal void ScriptWindow(params FactWriteStatus[] statuses) { Script(_windowScript, statuses); }
+        internal void ScriptWindow(params FactWriteStatus?[] statuses) { Script(_windowScript, statuses); }
 
-        internal void ScriptStill(params FactWriteStatus[] statuses) { Script(_stillScript, statuses); }
+        internal void ScriptStill(params FactWriteStatus?[] statuses) { Script(_stillScript, statuses); }
 
-        internal void ScriptSample(params FactWriteStatus[] statuses) { Script(_sampleScript, statuses); }
+        internal void ScriptSample(params FactWriteStatus?[] statuses) { Script(_sampleScript, statuses); }
 
-        internal void ScriptClose(params FactWriteStatus[] statuses) { Script(_closeScript, statuses); }
+        internal void ScriptClose(params FactWriteStatus?[] statuses) { Script(_closeScript, statuses); }
 
         //◆ BoundInference:
         //◆   From:       The next scripted operational storage failure.
@@ -141,6 +143,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             lock (_gate)
             {
                 Stills.Add(still);
+                StillCuts.Add(cut);
                 answer = _busyOnStill
                     ? new FactWriteAnswer(FactWriteStatus.Refused, RecordFault.Busy, null)
                     : Answer(_stillScript, Stills.Count);
@@ -227,24 +230,25 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return Answer(null, Jobs.Count);
         }
 
-        private static void Script(List<FactWriteStatus> script, FactWriteStatus[] statuses)
+        private static void Script(List<FactWriteStatus?> script, FactWriteStatus?[] statuses)
         {
             script.Clear();
             for (int i = 0; i < statuses.Length; i++) script.Add(statuses[i]);
         }
 
         //◆ Invariant:    Only a committed scripted answer carries an appended prefix.
-        private FactWriteAnswer Answer(List<FactWriteStatus> script, int call)
+        private FactWriteAnswer Answer(List<FactWriteStatus?> script, int call)
         {
-            FactWriteStatus status = FactWriteStatus.Committed;
+            FactWriteStatus? status = FactWriteStatus.Committed;
             if (script != null && script.Count > 0)
                 status = script[call <= script.Count ? call - 1 : script.Count - 1];
+            if (!status.HasValue) return null;
             if (status == FactWriteStatus.Committed || status == FactWriteStatus.Existing)
-                return new FactWriteAnswer(status, RecordFault.None,
+                return new FactWriteAnswer(status.Value, RecordFault.None,
                     new RecordPrefix(null, RecordStream.Evidence, "source-1", call, call, "chain-" + call));
             RecordFault fault = status == FactWriteStatus.Uncertain ? RecordFault.Unestablished
                 : RecordFault.IoFailure;
-            return new FactWriteAnswer(status, fault, null);
+            return new FactWriteAnswer(status.Value, fault, null);
         }
     }
 }

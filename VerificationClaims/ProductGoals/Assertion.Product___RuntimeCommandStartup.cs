@@ -9,11 +9,15 @@ using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using System.Threading;
+using System.Threading.Tasks;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecution.Settles_ExecutionObligations;
+using Mega.Tests.TestFacilities.Controls_FileOplocks;
 using Xunit;
 
 namespace Mega.Tests.ProductGoals
@@ -399,6 +403,120 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
+        //◆   Covers:     First and last page reads across two matching censuses, then normal worker exit at zero idle.
+        //◆   Excludes:   An elapsed-time threshold and recovery of an activated execution.
+        [Fact]
+        public void SharedWorker_CompletesASecondMatchingCensusBeforeExit_WhenIdleBoundIsZero()
+        {
+            CensusCourse(false);
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Reset after an unreadable first page and restart after a later change in visited names.
+        //◆   Excludes:   A pass expiring on the same page and recovery of an activated execution.
+        [Fact]
+        public void SharedWorker_RequiresAFreshMatchAfterAnUnreadablePageAndChangedCensus_WhenIdleBoundIsZero()
+        {
+            CensusCourse(true);
+        }
+
+        private static void CensusCourse(bool interruptCensus)
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                var root = new StorageRoot(command.DataRoot);
+                string firstPath = CensusCommands(root, "mega-census-a");
+                string lastPath = CensusCommands(root, "mega-census-z");
+                string unreadPath = interruptCensus ? CensusCommands(root, "mega-census-b") : null;
+                int quietFolders = interruptCensus ? 62 : 63;
+                for (int folder = 0; folder < quietFolders; folder++)
+                    Directory.CreateDirectory(Path.Combine(command.DataRoot, "mega-census-m" + folder));
+
+                FileOpenOplock first = null;
+                FileOpenOplock last = null;
+                FileStream denyRead = null;
+                Task<CommandRun> worker = null;
+                try
+                {
+                    first = FileOpenOplock.Open(firstPath);
+                    last = FileOpenOplock.Open(lastPath);
+                    worker = Task.Factory.StartNew(() => command.Run(command.CompleteEnvironment(), 60000,
+                        "--mega-shared-worker", command.DataRoot, "mega-census-absent", "a1", "0"),
+                        TaskCreationOptions.LongRunning);
+                    int expectedCensuses = interruptCensus ? 5 : 2;
+                    for (int census = 1; census <= expectedCensuses; census++)
+                    {
+                        Assert.True(CensusOpenPrecedesExit(first, worker), "worker exited before first page of census " + census);
+                        if (census > 1) last = FileOpenOplock.Open(lastPath);
+                        first.Close();
+                        Assert.True(CensusOpenPrecedesExit(last, worker), "worker exited before last page of census " + census);
+                        if (interruptCensus)
+                        {
+                            switch (census)
+                            {
+                                case 1:
+                                    denyRead = new FileStream(unreadPath, FileMode.Open, FileAccess.Read, FileShare.None);
+                                    break;
+                                case 2:
+                                    denyRead.Dispose();
+                                    denyRead = null;
+                                    break;
+                                case 3:
+                                    Directory.CreateDirectory(Path.Combine(command.DataRoot, "mega-census-y"));
+                                    break;
+                            }
+                        }
+                        first = FileOpenOplock.Open(firstPath);
+                        last.Close();
+                    }
+                    Assert.False(CensusOpenPrecedesExit(first, worker), "worker continued after census " + expectedCensuses);
+                }
+                finally
+                {
+                    denyRead?.Dispose();
+                    first?.Close();
+                    last?.Close();
+                    if (worker != null)
+                    {
+                        CommandRun ended = worker.GetAwaiter().GetResult();
+                        Assert.True(ended.Launch.CleanupConfirmed && ended.Launch.LiveMembers == 0, ended.Describe());
+                    }
+                }
+            });
+        }
+
+        private static string CensusCommands(StorageRoot root, string executionId)
+        {
+            var time = TimeProvider.System;
+            var cut = new MonotonicCut(time.GetTimestamp(), TimeSpan.FromSeconds(10));
+            var binding = new ExecutionBinding(root, executionId, "census-activation");
+            ExecutionFactsOffer facts = ExecutionFactsBox.Create(time, 1048576L);
+            RecordOpenAnswer opened = facts.Control.Open(binding, RecordOpenPurpose.Live, cut, CancellationToken.None);
+            RecordCloseAnswer closed = facts.Control.Close(cut, CancellationToken.None);
+            Assert.Equal(RecordOpenStatus.Opened, opened.Status);
+            Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
+            Assert.Null(opened.Activation);
+            string path = Assert.Single(Directory.GetFiles(Path.Combine(root.Identity, executionId)));
+            Assert.Equal(opened.Commands.End, new FileInfo(path).Length);
+            return path;
+        }
+
+        private static bool CensusOpenPrecedesExit(FileOpenOplock marker, Task<CommandRun> worker)
+        {
+            Stopwatch watchdog = Stopwatch.StartNew();
+            while (watchdog.Elapsed < TimeSpan.FromSeconds(10))
+            {
+                if (marker.WaitBreak(TimeSpan.FromMilliseconds(20))) return true;
+                if (!worker.IsCompleted) continue;
+                CommandRun ended = worker.GetAwaiter().GetResult();
+                Assert.True(ended.Launch.NormalCompletion && ended.Launch.SingleProcess && ended.Launch.ExitCode == 0,
+                    ended.Describe());
+                return marker.WaitBreak(TimeSpan.Zero);
+            }
+            throw new InvalidOperationException("Neither the census marker nor a clean worker exit was observed.");
+        }
+
+        //◆ Scope:
         //◆   Covers:     Normal single-process exit 0 where the real fixed 64-item dispatch window cannot hold
         //◆               every quiet folder in one page, so a genuine second page is read, plus a positive 500 ms
         //◆               idle argument reaching a quiet complete census.
@@ -425,20 +543,16 @@ namespace Mega.Tests.ProductGoals
         //◆               its record and departed before its first publication row. The worker publishes the
         //◆               finalized row's own accepted pair, binds the handoff its dead owner never bound, and
         //◆               its exit course retires the course so the origin's Commands writer is released.
-        //◆   Excludes:   That this case killed the original process, and any claim about killing one. The
-        //◆               worker recovers a staged state. The host observation is substituted.
+        //◆   Excludes:   Killing the original process. Only the post-exit release observer uses a substituted
+        //◆               host reading.
         //◆ BoundInference:
-        //◆   From:       The worker’s recorded exit code 1.
-        //◆   Warrants:   This course observed an unsuccessful worker exit. A course requiring exit 0 stays red.
-        //◆   LeavesOpen: Whether the earlier disclosed custody still remained at worker exit.
+        //◆   From:       Worker exit 0 and independently observed writer exclusion after publication and handoff.
+        //◆   Warrants:   The earlier custody disclosure did not make the completed shutdown fail.
         //◆ Invariant:    Normal single-process completion inside the bound is asserted before any outcome of
         //◆               the run is read, so no timeout and no forced cleanup can pass.
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Substitute only the host observation, and stage a sample rather than a window.
-        //◇   Because:    A real reading of a fabricated identity would answer the same absence and establish
-        //◇               nothing more, and the real reading is WindowsCounters' own claim. The sample
-        //◇               establishes the non-null Evidence prefix the publication arm needs, while a closed
-        //◇               capture with no durable Job row would instead meet the post-finalization seal.
+        //◇   Choice:     Stage a sample rather than a window.
+        //◇   Because:    The sample establishes the Evidence prefix for publication without introducing a video job.
         [Fact]
         public void SharedWorker_PublishesAndDischargesAStagedCrashState_WhenItsOwnerFinalizedBeforeItsFirstPublicationRow()
         {
@@ -478,14 +592,11 @@ namespace Mega.Tests.ProductGoals
 
                 //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Freeze IDLE_MS at zero for this launch.
-                //◇   Because:    One complete census is then the whole drain.
+                //◇   Because:    The worker can retire on a matching census without an additional idle wait.
                 CommandRun run = command.Run(command.CompleteEnvironment(), 120000,
                     "--mega-shared-worker", command.DataRoot, seed.Binding.ExecutionId,
                     seed.Binding.ActivationId, "0");
                 Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
-                Assert.True(run.Launch.ExitCode == 1, "the shared worker exited " + run.Launch.ExitCode
-                    + "; exit 1 is the tracked custody-latch defect and is not a healthy exit, and any other"
-                    + " code means this run did not take the course this claim describes: " + run.Describe());
 
                 //◆ Invariant:    Each of the two published rows names the finalized row's own two extents,
                 //◆               read back through the record's own file and reader.
@@ -537,6 +648,8 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(SettlementStatus.Settled, settled.Status);
                 Assert.Equal(SettlementBasis.Discharged, settled.Basis);
                 Assert.Empty(settled.Blockers);
+                Assert.True(run.Launch.ExitCode == 0, "the shared worker did not report a clean exit after"
+                    + " publication, handoff and writer release: " + run.Describe());
             });
         }
 

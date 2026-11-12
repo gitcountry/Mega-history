@@ -75,6 +75,56 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.True(limited.IsClosed);
         }
 
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     End the original cut at the observation after a real signalled probe.
+        //◇   Because:    The limited handle refuses the kill. Two checks admit the zero-time probe, one before
+        //◇               requesting the kill and one after its refusal. The next reading classifies the signal.
+        [Fact]
+        public void SettleUnissued_KeepsTheSignalledProcessOwed_WhenItsFinalObservationLapsesOrWithdraws()
+        {
+            OwnedChildSetup child = Child();
+            SafeWaitHandle limited = Watch(child.Pid);
+            Assert.Equal(OwnedChildSetup.ExitCode, child.Finish().ExitCode);
+            Assert.Equal(OwnedChildSetup.ExitCode, LaunchedChild.ExitCodeWithin(limited, TimeSpan.Zero));
+            var clock = new SteppingClock();
+            var host = new NativeProcessHost(clock);
+            host.KeepUnissued(limited, IntPtr.Zero);
+            try
+            {
+                var lateCut = new MonotonicCut(clock.GetTimestamp(), Generous);
+                clock.LapseAt(clock.Reads + 3);
+                UnissuedSettlement late = host.SettleUnissued(UnissuedCourse.Stop, lateCut, CancellationToken.None);
+                Assert.Equal(UnissuedStatus.Owed, late.Status);
+                Assert.Equal(1, late.Kept);
+                Assert.False(limited.IsClosed);
+
+                using (var withdrawal = new CancellationTokenSource())
+                {
+                    var liveCut = new MonotonicCut(clock.GetTimestamp(), Generous);
+                    clock.WithdrawAt(clock.Reads + 3, withdrawal);
+                    UnissuedSettlement withdrawn = host.SettleUnissued(UnissuedCourse.Continue, liveCut, withdrawal.Token);
+                    Assert.True(withdrawal.IsCancellationRequested);
+                    Assert.Equal(UnissuedStatus.Owed, withdrawn.Status);
+                    Assert.Equal(1, withdrawn.Kept);
+                    Assert.False(limited.IsClosed);
+                }
+
+                var fresh = new MonotonicCut(clock.GetTimestamp(), Generous);
+                UnissuedSettlement settled = host.SettleUnissued(UnissuedCourse.Continue, fresh, CancellationToken.None);
+                Assert.Equal(UnissuedStatus.Settled, settled.Status);
+                Assert.Equal(0, settled.Kept);
+                Assert.True(limited.IsClosed);
+            }
+            finally
+            {
+                clock.LapseAt(long.MaxValue);
+                clock.WithdrawAt(long.MaxValue, null);
+                if (!limited.IsClosed)
+                    host.SettleUnissued(UnissuedCourse.Continue, new MonotonicCut(clock.GetTimestamp(), Generous),
+                        CancellationToken.None);
+            }
+        }
+
         [Fact]
         public void SettleUnissued_Release_ClosesAKeptIndependentCreation_NeverKillsIt_AndLeavesAStoppingOneKept()
         {
@@ -117,6 +167,63 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
             Assert.Equal(new[] { "SettleUnissued:Stop", "SettleUnissued:Continue", "SettleUnissued:Continue" }, Courses(o));
+        }
+
+        [Fact]
+        public void RetireAcquisitions_SettlesJoinedCreationOnce_WhenTwoRetirementsOverlap()
+        {
+            var o = new ControlledOwnedProcesses();
+            var fault = new InvalidOperationException("allocation failed after creation");
+            o.Host.OnCreate = (spec, cut, token) => { throw fault; };
+            using (var entered = new ManualResetEventSlim(false))
+            using (var release = new ManualResetEventSlim(false))
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                int continues = 0;
+                o.Host.OnSettleUnissued = (course, cut, token) =>
+                {
+                    if (course == UnissuedCourse.Stop) return new UnissuedSettlement(UnissuedStatus.Owed, 1);
+                    if (Interlocked.Increment(ref continues) == 1)
+                    {
+                        entered.Set();
+                        if (!release.Wait(Generous)) throw new InvalidOperationException("retirement settlement stayed held");
+                    }
+                    return new UnissuedSettlement(UnissuedStatus.Settled, 0);
+                };
+                Assert.Same(fault, Assert.Throws<InvalidOperationException>(() => o.LaunchNow()));
+                MonotonicCut original = o.Cut();
+                AcquisitionRetirementStatus first = AcquisitionRetirementStatus.Owed;
+                AcquisitionRetirementStatus concurrent = AcquisitionRetirementStatus.Retired;
+                Exception failure = null;
+                var retiring = new Thread(() =>
+                {
+                    try { first = o.Composed.RetireAcquisitions(original, withdrawal.Token); }
+                    catch (Exception error) { failure = error; }
+                }) { IsBackground = true };
+                retiring.Start();
+                bool joined;
+                try
+                {
+                    Assert.True(entered.Wait(Generous), "retirement never reached the joined host settlement");
+                    concurrent = o.Composed.RetireAcquisitions(o.Cut(), CancellationToken.None);
+                }
+                finally
+                {
+                    release.Set();
+                    joined = retiring.Join(Generous);
+                }
+
+                Assert.True(joined, "retirement never answered after the host was released");
+                Assert.Null(failure);
+                Assert.Equal(AcquisitionRetirementStatus.Owed, concurrent);
+                Assert.Equal(AcquisitionRetirementStatus.Retired, first);
+                Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
+                Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
+                Assert.Equal(new[] { "SettleUnissued:Stop", "SettleUnissued:Continue" }, Courses(o));
+                ScriptedProcessHost.Call continued = Assert.Single(o.Host.Calls.Where(call => call.Name == "SettleUnissued:Continue"));
+                Assert.Equal(original, continued.Cut);
+                Assert.Equal(withdrawal.Token, continued.Token);
+            }
         }
 
         [Fact]

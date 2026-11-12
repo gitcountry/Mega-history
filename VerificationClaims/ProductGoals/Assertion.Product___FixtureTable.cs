@@ -184,12 +184,13 @@ namespace Mega.Tests.ProductGoals
             string[][] first = SlimTableCarriage.Rows(run.Answers[1]);
             Assert.NotNull(first);
             AssertStoppedAtRowOne(first, echoed);
-            Assert.Equal("Refused: unsupported command " + unsupported, Message(first[1][0]));
+            Assert.Equal("Refused: unsupported command " + unsupported + "; call #1; source row 1",
+                Message(first[1][0]));
 
             string[][] second = SlimTableCarriage.Rows(run.Answers[3]);
             Assert.NotNull(second);
             AssertStoppedAtRowOne(second, oddArity);
-            Assert.Equal("Refused: VerifyCollection needs KeyColumn, RowKey and Column/Expected pairs",
+            Assert.Equal("Refused: VerifyCollection needs KeyColumn, RowKey and Column/Expected pairs; call #1; source row 1",
                 Message(second[1][0]));
         }
 
@@ -331,6 +332,9 @@ namespace Mega.Tests.ProductGoals
             {
                 Assert.Equal(Failed, SlimTableCarriage.Verdict(answered[at][0]));
                 Assert.Contains(NothingSent, answered[at][0], StringComparison.Ordinal);
+                string row = at.ToString(CultureInfo.InvariantCulture);
+                Assert.Contains("call #" + row + " stopped by call #1 (Refused); source row " + row,
+                    answered[at][0], StringComparison.Ordinal);
             }
             Assert.Equal(Reported, SlimTableCarriage.Verdict(answered[rows - 1][0]));
             Assert.Contains("Released", answered[rows - 1][0], StringComparison.Ordinal);
