@@ -323,7 +323,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         }
 
         //◆ Invariant:    As in the real Record, an accepted row carries its own proposal and only the first one
-        //◆               latches. Its identity is the Record's own, never the proposal's basis.
+        //◆               latches.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Name each snapshot by its revision. The real Record names it by its basis fact id.
+        //◇   Because:    Identity assertions then tell a proposal from the latch even on a shared basis.
         private TerminalSnapshot ProposedRow(TerminalProposal proposal, TerminalBasis basis)
         {
             if (proposal == null) return null;

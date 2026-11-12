@@ -247,8 +247,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
                 //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Require both the retained retry and the re-election.
-                //◇   Because:    The retry confirms the retained write without a terminal. The re-election's
-                //◇               Existing answer is the converged answer that carries it.
+                //◇   Because:    The retained retry's answer carries the latch, but standing confirmation ignores
+                //◇               it. End installs the latch from the re-election's Existing answer.
                 Assert.Equal(2, arranged.Record.Calls.GetRange(before, arranged.Record.Calls.Count - before)
                     .FindAll(call => string.Equals(call, "lifecycle")).Count);
                 Assert.Equal(0, CommandsReadsBeforeSeal(arranged, before));
@@ -2889,11 +2889,17 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 //◆               Retired.
                 nonReadWithReader.Record.OpenCommandsStatus = RecordReadStatus.Incomplete;
                 nonReadWithReader.Record.ReaderCloses.Enqueue(ReaderCloseStatus.Owed);
+                int beforeEnd = nonReadWithReader.Record.Calls.Count;
 
                 EndAnswer ended = nonReadWithReader.Subject.End(new EndRequest(
                     nonReadWithReader.Activation.Binding, "end-1", nonReadWithReader.CallerCut(CallerBound), false),
                     CancellationToken.None);
 
+                //◆ BoundInference:
+                //◆   From:       The one reader opened by the election's exact probe of the Uncertain final command.
+                //◆   Warrants:   Its close is owed, so no later probe in this pass opens a replacement reader.
+                Assert.Equal(new[] { "read-activation", "open-commands", "lifecycle" },
+                    CallsFrom(nonReadWithReader, beforeEnd));
                 Assert.Single(nonReadWithReader.Record.ReadersIssued);
                 Assert.Equal(1, nonReadWithReader.Record.ReaderCloseCalls);
                 Assert.Same(nonReadWithReader.Record.ReadersIssued[0],
@@ -2903,6 +2909,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(0, nonReadWithReader.Record.CloseCalls);
 
                 nonReadWithReader.Record.OpenCommandsStatus = RecordReadStatus.Read;
+                int beforeRelease = nonReadWithReader.Record.Calls.Count;
                 ReleaseAnswer released = nonReadWithReader.Subject.AwaitRelease(new AwaitReleaseRequest(
                     nonReadWithReader.Activation.Binding, null, nonReadWithReader.CallerCut(CallerBound)),
                     CancellationToken.None);
@@ -2910,9 +2917,15 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(ReleaseStatus.Released, released.Status);
                 Assert.Equal(1, nonReadWithReader.Record.CloseCalls);
                 //◆ BoundInference:
-                //◆   From:       Readers issued in the releasing pass after the first one's observed Retired.
-                //◆   Warrants:   That reader's custody ended, so later exact probes open readers again.
-                Assert.True(nonReadWithReader.Record.ReadersIssued.Count > 1);
+                //◆   From:       The releasing pass after the retained reader's retried close observed Retired.
+                //◆   Warrants:   Exactly two more readers: one each from the seal's and the handoff's exact probe of
+                //◆               the still-Uncertain final command. Four reader closes: the first reader's two and
+                //◆               one for each later reader.
+                Assert.Equal(new[] { "read-activation", "open-commands", "close-recording", "read-sources",
+                    "read-activation", "open-commands", "handoff", "close" },
+                    CallsFrom(nonReadWithReader, beforeRelease));
+                Assert.Equal(3, nonReadWithReader.Record.ReadersIssued.Count);
+                Assert.Equal(4, nonReadWithReader.Record.ReaderCloseCalls);
             }
         }
 
@@ -3877,6 +3890,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     || string.Equals(call, "read-sources")) reads++;
             }
             return reads;
+        }
+
+        private static string[] CallsFrom(LifecycleUnderTest arranged, int from)
+        {
+            return arranged.Record.Calls.GetRange(from, arranged.Record.Calls.Count - from).ToArray();
         }
 
         //◇ JustifyNonobviousChoice:
