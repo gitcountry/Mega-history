@@ -314,8 +314,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                         return Answer(FactWriteStatus.Refused, RecordFault.ForeignBinding);
                 }
                 TerminalSnapshot proposed = Proposed(terminal, fact.Revision);
-                return WriteRow(CommandFactKind.Lifecycle, fact.Identity,
+                FactWriteAnswer written = WriteRow(CommandFactKind.Lifecycle, fact.Identity,
                     RecordFactPayloads.BuildLifecycle(fact, proposed), proposed, operational, cut, cancellation);
+                //◆ Invariant:    Read the latch under this write's own Commands slot. Ready settled every earlier
+                //◆               unproved flush, so an accepted answer's latch is durable. Only that answer carries it.
+                return Settled(written)
+                    ? new FactWriteAnswer(written.Status, written.Fault, written.Prefix, _state.Terminal) : written;
             }
             finally { _state.EndOperation(RecordStream.Commands); }
         }

@@ -572,6 +572,106 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         //◆ Scope:
+        //◆   Covers:     Lifecycle-write answers with no latch, the write's own latch, an earlier latch against a
+        //◆               different proposal, exact convergence and a conflicting payload.
+        //◆   Excludes:   Uncertain flush, covered by the next case.
+        [Fact]
+        public void RecordLifecycle_AnswersTheFirstLatchedTerminalOnEveryAcceptedWrite()
+        {
+            using (var arrangement = new RecordCourseArrangement("lifecycle-latch-answer"))
+            {
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
+                Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                commands.Activate(arrangement.Activation("meaning-LA"), arrangement.Cut(), CancellationToken.None);
+
+                FactWriteAnswer none = commands.RecordLifecycle(arrangement.Lifecycle("life-LA0",
+                    LifecycleFactKind.BoundaryObservation, null), null, arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, none.Status);
+                Assert.Null(none.Terminal);
+
+                var interrupted = new TerminalProposal(TerminalOutcome.Interrupted, 0L,
+                    arrangement.Observed(72345680L), new TerminalBasis(BasisKind.Lifecycle, "life-LA1"));
+                FactWriteAnswer own = commands.RecordLifecycle(arrangement.Lifecycle("life-LA1",
+                    LifecycleFactKind.RunnerLost, null), interrupted, arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, own.Status);
+                AssertLatchedLifecycle(own.Terminal);
+
+                LifecycleFact ended = arrangement.Lifecycle("life-LA2", LifecycleFactKind.NormalEnd, null);
+                var succeeded = new TerminalProposal(TerminalOutcome.Succeeded, 0L, arrangement.Observed(72345690L),
+                    new TerminalBasis(BasisKind.Lifecycle, "life-LA2"));
+                FactWriteAnswer later = commands.RecordLifecycle(ended, succeeded, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, later.Status);
+                AssertLatchedLifecycle(later.Terminal);
+
+                FactWriteAnswer converged = commands.RecordLifecycle(ended, succeeded, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Existing, converged.Status);
+                AssertLatchedLifecycle(converged.Terminal);
+
+                FactWriteAnswer conflicting = commands.RecordLifecycle(ended, interrupted, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Conflict, conflicting.Status);
+                Assert.Null(conflicting.Terminal);
+            }
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Inject flush refusals at the controlled port around a terminal-bearing lifecycle write and
+        //◆               its exact retries.
+        //◆   Excludes:   An operating-system crash or native flush interruption.
+        [Fact]
+        public void RecordLifecycle_CarriesNoTerminalWhileUncertainAndTheLatchOnceItsRetryConverges()
+        {
+            using (var arrangement = new RecordCourseArrangement("lifecycle-latch-uncertain"))
+            {
+                var ports = new RecordFilePorts(arrangement.Clock);
+                arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
+                    out IRecordRead read);
+                Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                commands.Activate(arrangement.Activation("meaning-LU"), arrangement.Cut(), CancellationToken.None);
+                LifecycleFact lost = arrangement.Lifecycle("life-LA1", LifecycleFactKind.RunnerLost, null);
+                var interrupted = new TerminalProposal(TerminalOutcome.Interrupted, 0L,
+                    arrangement.Observed(72345680L), new TerminalBasis(BasisKind.Lifecycle, "life-LA1"));
+                int appendsBefore = ports.Appends;
+
+                ports.FaultNextFlush();
+                FactWriteAnswer unproved = commands.RecordLifecycle(lost, interrupted, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Uncertain, unproved.Status);
+                Assert.Null(unproved.Terminal);
+                Assert.Equal(appendsBefore + 1, ports.Appends);
+
+                ports.FaultNextFlush();
+                FactWriteAnswer stillUnproved = commands.RecordLifecycle(lost, interrupted, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Uncertain, stillUnproved.Status);
+                Assert.Null(stillUnproved.Terminal);
+
+                FactWriteAnswer converged = commands.RecordLifecycle(lost, interrupted, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Existing, converged.Status);
+                AssertLatchedLifecycle(converged.Terminal);
+                Assert.Equal(appendsBefore + 1, ports.Appends);
+            }
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Compare literal values rather than the proposal object.
+        //◇   Because:    The Record builds its own snapshot, so only its values can show which proposal latched.
+        private static void AssertLatchedLifecycle(TerminalSnapshot terminal)
+        {
+            Assert.NotNull(terminal);
+            Assert.Equal("life-LA1", terminal.Identity);
+            Assert.Equal(TerminalOutcome.Interrupted, terminal.Outcome);
+            Assert.Equal(BasisKind.Lifecycle, terminal.Basis.Kind);
+            Assert.Equal("life-LA1", terminal.Basis.FactId);
+            Assert.Equal(72345680L, terminal.Observed.SourceTick);
+        }
+
+        //◆ Scope:
         //◆   Covers:     Refuse flush for issuance and result at the controlled port. Check dispatch remains
         //◆               unauthorized until the original prefix is proved durable.
         //◆   Excludes:   A process crash.
