@@ -139,6 +139,42 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Empty(offers.Created[0].DefinedJobs);
         }
 
+        //◆ Scope:
+        //◆   Covers:     A later pass over a record whose finalization and configured publication already stand
+        //◆               Verified completes its ending and answers Settled with its course retained, opening no
+        //◆               Evidence cursor and asking no completeness assessment.
+        //◆   Excludes:   A finalized record that still owes publication, which folds Evidence to stage its payloads.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Count Evidence cursor opens and assessor requests, not only the answer.
+        //◇   Because:    Deciding settlement only after the Evidence fold gives the same answer while paying both.
+        [Fact]
+        public void ReconcileExecution_OpensNoEvidenceCursorAndAsksNoAssessment_WhenAlreadyPublished()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            ScriptedCompleteness completeness = Assessed();
+            var video = new ScriptedVideo();
+            var files = new ScriptedWorkFiles();
+            Settled(read);
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
+                new ScriptedOutcomePolicy(), completeness, video, files);
+            ReconcileAnswer again = recovery.ReconcileExecution(
+                Request(Binding("exec-01", "activation-01")), CancellationToken.None);
+            Assert.True(again.Status == ReconcileStatus.Settled, again.Status + ": " + again.Reason);
+            Assert.True(again.NativeCustodyOwed);
+            Assert.Empty(read.Opened);
+            Assert.Empty(completeness.Asked);
+            Assert.Equal(1, read.SourceReads);
+            Assert.Single(read.OpenedCommands);
+            Assert.Equal(Ending(), offers.Created[0].Appends);
+            Assert.Equal(0, offers.Created[0].Closes);
+            Assert.Empty(files.Staged);
+            Assert.Empty(files.Verified);
+            Assert.Empty(files.Published);
+            Assert.Empty(video.Encodes);
+            Assert.Empty(video.Verifications);
+        }
+
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Check the verified artifact request precedes completion, and withhold deletion until a later
         //◇               pass folds that accepted completion.
