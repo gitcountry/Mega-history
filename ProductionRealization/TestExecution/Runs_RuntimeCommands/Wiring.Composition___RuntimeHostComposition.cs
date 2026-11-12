@@ -124,8 +124,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 browser.Frames, observation, own.Read, EvidenceBytesBox.CreateJpegRules());
             LiveObligationsOffer obligations = ExecutionObligationsBox.CreateLive(deployment.WorkerLaunchBudget,
                 time, facts.Read, observation, own.Independent);
-            //◆ Invariant:    The lifecycle and capture receive the same Record offer's Evidence append port. No second
-            //◆               record course is constructed.
+            //◆ Invariant:    Lifecycle and Capture share one Record course with the release observer. Its next writer
+            //◆               acquisition drains the observer's retained probe close.
             IRunControl run = LiveExecutionBox.Create(deployment.DataRoot, time, facts.Control, facts.Commands,
                 facts.Capture, facts.Read, facts.Outcome, policy, browser.Sessions, browser.Effects,
                 capture.Control, obligations.Handoff, obligations.Kick, own.Control, own.Read, observation);
@@ -196,8 +196,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return new RecoveryRoot(obligations.Kick, exit);
         }
         //◆ Scope:
-        //◆   Covers:     Three ReviewReads retirements and both output retirements.
-        //◆   Excludes:   Writer, encoder, qualification, kick, recovery or owned-process capability.
+        //◆   Covers:     Review reads and output, with Record probe custody retired by ProcessExit.
+        //◆   Excludes:   Record control on the invocation path. ProcessExit receives it for Close.
         public static ReviewRoot CreateReview(RuntimeDeployment deployment, TimeProvider time)
         {
             ExecutionFactsOffer facts = ExecutionFactsBox.Create(time, deployment.Resources.MaximumRowBytes);
@@ -206,7 +206,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             IOperatorOutputFile outputFile = new FileSystemOperatorOutput(time);
             IReviewOutput output = new ReviewOutput(deployment.OperatorStageRoot, deployment.Resources.OutputBufferBytes,
                 deployment.Resources.MaximumOutputBytes, time, outputFile);
-            IProcessExit exit = new ProcessExit(null, null, null, null, null, null, null, null, null, null,
+            IProcessExit exit = new ProcessExit(null, null, facts.Control, null, null, null, null, null, null, null,
                 reads.Retirements[0], reads.Retirements[1], reads.Retirements[2],
                 output, outputFile, CreateStartupPaths(time), time, deployment.RetirementBudget);
             return new ReviewRoot(facts.Read, reads.Locate, reads.Review, reads.Wait, output, outputFile, exit);

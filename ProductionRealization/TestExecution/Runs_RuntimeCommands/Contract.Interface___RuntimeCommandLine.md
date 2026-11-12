@@ -247,10 +247,9 @@ Live receives Host run control and the authenticated script server; native
 browser/capture/process/record/kick retirements remain the process root's.
 SharedWorker receives dispatch plus its actual native/record retirements; shutdown also observes Recovery.Retire for every retained Record course.
 Recovery receives a kick, not an in-process reconciliation/encoder lane.
-Review receives only Record read, locate/read/final-wait and output capabilities.
-Its three independent review retirements (payload, directory enumeration, pause)
-are passed as an immutable capability list to the existing process-exit lifetime;
-composition performs no retirement forwarding work.
+Review invocation receives Record read, locate/read/final-wait and output capabilities.
+Process exit receives the three Review retirements for payload, directory enumeration and pause
+through three separate parameters. It receives the same Record's control to close retained read probes.
 
 Shutdown stops admission, preserves primary answers, joins actual native/activity
 owners and closes Record only after dependent work can no longer write.

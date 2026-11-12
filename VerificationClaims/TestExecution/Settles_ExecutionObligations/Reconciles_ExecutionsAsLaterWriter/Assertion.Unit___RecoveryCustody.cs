@@ -154,6 +154,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             { throw new NotImplementedException(); }
             public FactWriteAnswer RecordGap(GapFact gap, MonotonicCut cut, CancellationToken cancellation)
             { throw new NotImplementedException(); }
+            public RecordOpenStatus EstablishExistingEvidence(MonotonicCut cut, CancellationToken cancellation,
+                out RecordFault fault)
+            { throw new NotImplementedException(); }
             public FactWriteAnswer RecordRecoveredLifecycle(LifecycleFact fact, TerminalProposal terminal,
                 MonotonicCut cut, CancellationToken cancellation)
             { throw new NotImplementedException(); }

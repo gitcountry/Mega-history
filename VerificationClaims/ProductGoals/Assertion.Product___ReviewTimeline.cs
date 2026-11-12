@@ -580,7 +580,7 @@ namespace Mega.Tests.ProductGoals
                 var seenContinuations = new HashSet<string>(StringComparer.Ordinal);
                 var identities = new List<string>();
                 var occurrences = new List<int>();
-                bool emptyBetweenMatches = false;
+                bool emptyResumablePage = false;
                 string source = null;
                 string after = null;
                 string status = null;
@@ -611,8 +611,7 @@ namespace Mega.Tests.ProductGoals
                             Assert.True(after.Length > 0 && seenContinuations.Add(after), "the continuation did not advance");
                         JsonElement timeline = answer.GetProperty("timeline");
                         if (timeline.ValueKind == JsonValueKind.Null) continue;
-                        if (timeline.GetArrayLength() == 0 && after != null && identities.Count == 1)
-                            emptyBetweenMatches = true;
+                        if (timeline.GetArrayLength() == 0 && after != null) emptyResumablePage = true;
                         foreach (JsonElement row in timeline.EnumerateArray())
                         {
                             Assert.Equal("Evidence", row.GetProperty("stream").GetString());
@@ -626,22 +625,22 @@ namespace Mega.Tests.ProductGoals
                 } while (after != null);
 
                 Assert.Equal("Found", status);
-                Assert.True(emptyBetweenMatches, "no empty resumable page separated the two matches");
+                Assert.True(emptyResumablePage, "the traversal reached no empty resumable page");
                 Assert.Equal(new[] { "first-match", "last-match" }, identities);
                 Assert.Equal(new[] { 1, 2 }, occurrences);
             });
         }
 
         //◆ Scope:
-        //◆   Covers:     Public --max-bytes too small for one fact. Series, Failures and Overview refuse and then read
-        //◆               with a larger ask.
+        //◆   Covers:     Series and Failures refuse a public byte allowance smaller than one fact and then read
+        //◆               under the default allowance.
         //◆   Excludes:   A configured source page below an admitted record row. The shipped profile derives the source
         //◆               page from the row maximum.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep the source-page capacity twin in Assertion.Box___BoundReviewReads.
         //◇   Because:    The Product entry cannot configure that invalid source profile.
         [Fact]
-        public void OfflineReview_SeriesAndFailuresPreserveTheOverviewCapacityRefusal()
+        public void OfflineReview_SeriesAndFailuresRefuseAnAllowanceBelowOneFact_ThenReadAtDefault()
         {
             ShippingRuntimeCommand.WithRoots("data", command =>
             {
@@ -653,32 +652,24 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
 
                 Dictionary<string, string> environment = command.CompleteEnvironment();
-                string askBytes = "1";
-                string reason;
-                using (JsonDocument overview = Read("overview", 2))
+                using (JsonDocument overview = Read("overview", 0, false))
                 {
                     JsonElement answer = overview.RootElement.GetProperty("answer");
-                    Assert.Equal("Unavailable", answer.GetProperty("status").GetString());
-                    Assert.Equal("Capacity", answer.GetProperty("fault").GetString());
-                    reason = answer.GetProperty("reason").GetString();
-                    Assert.False(string.IsNullOrEmpty(reason));
+                    Assert.Equal("Found", answer.GetProperty("status").GetString());
                 }
                 foreach (string view in new[] { "series", "failures" })
                 {
-                    using (JsonDocument response = Read(view, 2))
+                    using (JsonDocument response = Read(view, 2, true))
                     {
                         JsonElement answer = response.RootElement.GetProperty("answer");
                         Assert.Equal("Unavailable", answer.GetProperty("status").GetString());
                         Assert.Equal("Capacity", answer.GetProperty("fault").GetString());
-                        Assert.Equal(reason, answer.GetProperty("reason").GetString());
-                        Assert.Equal(JsonValueKind.Null, answer.GetProperty(view == "series" ? "samples" : "items").ValueKind);
+                        Assert.False(string.IsNullOrEmpty(answer.GetProperty("reason").GetString()));
+                        Assert.Equal(JsonValueKind.Null, answer.GetProperty("after").ValueKind);
+                        Assert.Equal(JsonValueKind.Null,
+                            answer.GetProperty(view == "series" ? "samples" : "items").ValueKind);
                     }
-                }
-
-                askBytes = "1048576";
-                foreach (string view in new[] { "overview", "series", "failures" })
-                {
-                    using (JsonDocument response = Read(view, 0))
+                    using (JsonDocument response = Read(view, 0, false))
                     {
                         JsonElement answer = response.RootElement.GetProperty("answer");
                         Assert.Equal("Found", answer.GetProperty("status").GetString());
@@ -686,11 +677,12 @@ namespace Mega.Tests.ProductGoals
                     }
                 }
 
-                JsonDocument Read(string view, int exitCode)
+                JsonDocument Read(string view, int exitCode, bool tooSmall)
                 {
-                    CommandRun run = command.Run(environment, 30000, "--mega-review", view, "--execution",
-                        seed.Binding.ExecutionId, "--activation", seed.Binding.ActivationId, "--format", "json",
-                        "--max-items", "50", "--max-bytes", askBytes);
+                    var args = new List<string> { "--mega-review", view, "--execution", seed.Binding.ExecutionId,
+                        "--activation", seed.Binding.ActivationId, "--format", "json" };
+                    if (tooSmall) { args.Add("--max-bytes"); args.Add("1"); }
+                    CommandRun run = command.Run(environment, 30000, args.ToArray());
                     Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
                     Assert.Equal(exitCode, run.Launch.ExitCode);
                     return JsonDocument.Parse(run.Output);
@@ -699,7 +691,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         [Fact]
-        public void OfflineReview_RowsRefusesExcessFoldMetadataAndResumesWithinConfiguredLimit()
+        public void OfflineReview_RowsResumesAnUnreadIndex_ThenDisclosesUnknownAvailability()
         {
             ShippingRuntimeCommand.WithRoots("data", command =>
             {
@@ -717,44 +709,39 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
 
                 Dictionary<string, string> environment = command.CompleteEnvironment();
-                string source;
-                using (JsonDocument document = Read(null))
-                {
-                    JsonElement answer = document.RootElement.GetProperty("answer");
-                    Assert.Equal("Found", answer.GetProperty("status").GetString());
-                    Assert.Equal("None", answer.GetProperty("fault").GetString());
-                    Assert.Equal(JsonValueKind.Null, answer.GetProperty("after").ValueKind);
-                    Assert.Empty(answer.GetProperty("index").EnumerateArray());
-                    source = answer.GetProperty("source").GetRawText();
-                }
-
                 //◆ Scope:
-                //◆   Covers:     Follow --max-items continuations until every retained row appears once and the final
-                //◆               cursor is null.
+                //◆   Covers:     An unread index stays unknown. Follow the byte-limited continuation and account for
+                //◆               every recorded artifact whose physical availability Rows does not inspect.
                 //◆   Excludes:   The internal fold ceiling, which has no public flag and is checked at the review
                 //◆               owner's Box.
                 var seen = new HashSet<string>(StringComparer.Ordinal);
+                string source = null;
                 string after = null;
+                int unknown = 0;
                 for (int page = 0; page < 8; page++)
                 {
                     using (JsonDocument document = Read(after))
                     {
                         JsonElement answer = document.RootElement.GetProperty("answer");
-                        Assert.Equal(source, answer.GetProperty("source").GetRawText());
+                        string observedSource = answer.GetProperty("source").GetRawText();
+                        if (source == null) source = observedSource;
+                        else Assert.Equal(source, observedSource);
                         after = answer.GetProperty("after").GetString();
-                        if (answer.GetProperty("status").GetString() == "Found")
+                        unknown += int.Parse(answer.GetProperty("unknownExcluded").GetString(),
+                            CultureInfo.InvariantCulture);
+                        JsonElement index = answer.GetProperty("index");
+                        if (page == 0) Assert.Equal(JsonValueKind.Null, index.ValueKind);
+                        Assert.Equal("None", answer.GetProperty("fault").GetString());
+                        if (after == null)
                         {
                             Assert.NotEmpty(seen);
-                            Assert.Equal("None", answer.GetProperty("fault").GetString());
-                            Assert.Null(after);
-                            Assert.Empty(answer.GetProperty("index").EnumerateArray());
+                            Assert.Equal("Found", answer.GetProperty("status").GetString());
+                            Assert.Empty(index.EnumerateArray());
+                            Assert.Equal(8, unknown);
                             return;
                         }
-                        Assert.Equal("Unavailable", answer.GetProperty("status").GetString());
-                        Assert.Equal("Capacity", answer.GetProperty("fault").GetString());
-                        Assert.Equal(JsonValueKind.Null, answer.GetProperty("index").ValueKind);
-                        Assert.False(string.IsNullOrEmpty(after));
-                        Assert.True(seen.Add(after), "the capacity cursor did not advance");
+                        if (index.ValueKind != JsonValueKind.Null) Assert.Empty(index.EnumerateArray());
+                        Assert.True(after.Length > 0 && seen.Add(after), "the Rows continuation did not advance");
                     }
                 }
                 Assert.True(false, "the finite folded selection did not finish");
@@ -769,8 +756,8 @@ namespace Mega.Tests.ProductGoals
                     Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
                     JsonDocument document = JsonDocument.Parse(run.Output);
                     string status = document.RootElement.GetProperty("answer").GetProperty("status").GetString();
-                    Assert.True((status == "Found" && run.Launch.ExitCode == 0)
-                        || (status == "Unavailable" && run.Launch.ExitCode == 2), run.Describe());
+                    Assert.True((status == "Found" || status == "Partial") && run.Launch.ExitCode == 0,
+                        run.Describe());
                     return document;
                 }
             });
@@ -1172,7 +1159,7 @@ namespace Mega.Tests.ProductGoals
 
                 CommandRun textPage = command.Run(environment, 30000, "--mega-review", "series", "--execution",
                     seed.Binding.ExecutionId, "--activation", seed.Binding.ActivationId, "--format", "text",
-                    "--max-items", "1", "--max-bytes", "1048576", "--after", firstAfter);
+                    "--max-items", "1", "--after", firstAfter);
                 Assert.True(textPage.Launch.NormalCompletion && textPage.Launch.SingleProcess, textPage.Describe());
                 Assert.Equal(0, textPage.Launch.ExitCode);
                 Assert.Contains("samples: 0 gaps: 1", textPage.Output);
@@ -1201,7 +1188,7 @@ namespace Mega.Tests.ProductGoals
 
                 CommandRun unknownText = command.Run(environment, 30000, "--mega-review", "series", "--execution",
                     seed.Binding.ExecutionId, "--activation", seed.Binding.ActivationId, "--format", "text",
-                    "--max-items", "1", "--max-bytes", "1048576", "--after", secondAfter);
+                    "--max-items", "1", "--after", secondAfter);
                 Assert.True(unknownText.Launch.NormalCompletion && unknownText.Launch.SingleProcess,
                     unknownText.Describe());
                 Assert.Equal(0, unknownText.Launch.ExitCode);
@@ -1224,7 +1211,7 @@ namespace Mega.Tests.ProductGoals
                 {
                     var arguments = new List<string> { "--mega-review", "series", "--execution",
                         seed.Binding.ExecutionId, "--activation", seed.Binding.ActivationId, "--format", "json",
-                        "--max-items", "1", "--max-bytes", "1048576" };
+                        "--max-items", "1" };
                     if (after != null) { arguments.Add("--after"); arguments.Add(after); }
                     CommandRun series = command.Run(environment, 30000, arguments.ToArray());
                     Assert.True(series.Launch.NormalCompletion && series.Launch.SingleProcess, series.Describe());

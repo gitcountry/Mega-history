@@ -114,6 +114,10 @@ namespace Mega.Tests.CooperationGuarantees
             public FactWriteAnswer RecordGap(GapFact gap, MonotonicCut cut, CancellationToken cancellation)
             { return _real.RecordGap(gap, cut, cancellation); }
 
+            public RecordOpenStatus EstablishExistingEvidence(MonotonicCut cut, CancellationToken cancellation,
+                out RecordFault fault)
+            { return _real.EstablishExistingEvidence(cut, cancellation, out fault); }
+
             public FactWriteAnswer RecordRecoveredLifecycle(LifecycleFact fact, TerminalProposal terminal,
                 MonotonicCut cut, CancellationToken cancellation)
             { return _real.RecordRecoveredLifecycle(fact, terminal, cut, cancellation); }

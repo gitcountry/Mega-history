@@ -1,4 +1,4 @@
-//◆ Scope: Scripts one record course protocol: construction, its Open and Close answers, and what was asked.
+//◆ Scope: Script Record courses, read cursors and Recovery collaborators, and record the requests they receive.
 //◆ Best-known arts: test double for one collaborator protocol; scripted outcome per instance.
 //◇ Minimal sufficiency: counts and scripted answers only; it holds no file and proves no native custody.
 using System;
@@ -418,9 +418,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
     }
 
     //◆ Scope:
-    //◆   Covers:     Record exact Open, Close and recovered append requests; reject unexpected protocol members. An
-    //◆               Opened answer carries the arranged activation and Commands prefix, with lazy Evidence absence as
-    //◆               null.
+    //◆   Covers:     Record exact course Open, Evidence acquisition, Close and recovered append requests. An
+    //◆               Opened course carries the arranged activation and Commands prefix.
     //◆   Excludes:   Physical acquisition or release of Record exclusion and handles.
     //◆ Invariant:    Scripted append order is evidence of the request order, and the case chooses the acceptance or
     //◆               refusal.
@@ -463,6 +462,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         internal int Opens { get; private set; }
         internal int Closes { get; private set; }
+        internal int EvidenceAcquisitions { get; private set; }
+        internal bool AllowEvidenceAcquisition { get; set; }
         internal ExecutionBinding OpenedBinding { get; private set; }
         internal RecordOpenPurpose OpenedPurpose { get; private set; }
 
@@ -705,6 +706,15 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             return _write;
         }
 
+        public RecordOpenStatus EstablishExistingEvidence(MonotonicCut cut, CancellationToken cancellation,
+            out RecordFault fault)
+        {
+            if (!AllowEvidenceAcquisition) throw Unreached("EstablishExistingEvidence");
+            EvidenceAcquisitions++;
+            fault = RecordFault.None;
+            return RecordOpenStatus.Opened;
+        }
+
         public FactWriteAnswer RecordRecoveredLifecycle(LifecycleFact fact, TerminalProposal terminal,
             MonotonicCut cut, CancellationToken cancellation)
         {
@@ -903,6 +913,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         public FactWriteAnswer RecordAbsence(InputAbsence absence, MonotonicCut cut,
             CancellationToken cancellation)
         { return _inner.RecordAbsence(absence, cut, cancellation); }
+
+        public RecordOpenStatus EstablishExistingEvidence(MonotonicCut cut, CancellationToken cancellation,
+            out RecordFault fault)
+        { return _inner.EstablishExistingEvidence(cut, cancellation, out fault); }
 
         public FactWriteAnswer RecordRecoveredLifecycle(LifecycleFact fact, TerminalProposal terminal,
             MonotonicCut cut, CancellationToken cancellation)
