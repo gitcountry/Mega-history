@@ -2316,7 +2316,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     EncodeSlice resumed = session.EncodeFor(TimeSpan.FromSeconds(120), Cut(clock, 30),
                         CancellationToken.None);
                     Assert.True(resumed.Status == EncodeStatus.Started && resumed.AllFramesWritten,
-                        "the withdrawn finalize must not block a fresh submission, observed " + resumed.Status);
+                        "the elapsed finalize must not block a fresh submission, observed " + resumed.Status);
 
                     Assert.Equal(EncodeStatus.Finalized,
                         session.Finalize(Cut(clock, 30), CancellationToken.None).Status);

@@ -32,8 +32,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
         internal void Advance(TimeSpan by) { Interlocked.Add(ref _ticks, by.Ticks); }
 
-        //◆ Invariant:    One pending advance fires after the read that observes it returns, never before. It is
-        //◆               consumed by exactly one read.
+        //◆ Invariant:    The armed read advances the clock once, then returns the timestamp it sampled before advancing.
         internal void ArmAfterNextRead(TimeSpan by)
         {
             lock (_gate) { _armed = by; _armedPending = true; }
