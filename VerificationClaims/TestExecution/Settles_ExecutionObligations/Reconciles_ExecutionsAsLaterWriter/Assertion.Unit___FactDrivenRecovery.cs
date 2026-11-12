@@ -156,7 +156,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var video = new ScriptedVideo();
             var files = new ScriptedWorkFiles();
             offers.ScriptActivationHost(new ParticipantIdentity(777, HostBirth, "runtime-host"));
-            Published(read, false);
+            Published(read, 6);
             IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
                 new ScriptedOutcomePolicy(), completeness, video, files);
             ReconcileAnswer again = recovery.ReconcileExecution(
@@ -192,7 +192,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             //◆ Invariant:    A finalized Record refuses every new Evidence row as Closed.
             offers.ScriptCaptureClosureAnswer(new FactWriteAnswer(FactWriteStatus.Refused, RecordFault.Closed,
                 null));
-            Published(read, true);
+            Published(read, 1);
             IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
                 new ScriptedOutcomePolicy(), completeness, new ScriptedVideo(), new ScriptedWorkFiles());
             ReconcileAnswer again = recovery.ReconcileExecution(
@@ -203,6 +203,34 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Single(read.Opened);
             Assert.Empty(completeness.Asked);
             Assert.Equal(Handed("capture-closed:capture-closed-exec-01"), offers.Created[0].Appends);
+        }
+
+        //◆ Scope:
+        //◆   Covers:     The same published record after its origin Evidence file was removed. Nothing is visible
+        //◆               beside a sealed extent, so the pass takes the ordinary route and, as the unchanged route
+        //◆               does, assesses what it can read and answers Settled on its Verified configured publication.
+        //◆   Excludes:   Reverifying the configured namespace, which that Verified publication already answers.
+        [Fact]
+        public void ReconcileExecution_TakesTheOrdinaryRoute_WhenSealedEvidenceIsNoLongerVisible()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            ScriptedCompleteness completeness = Assessed();
+            var files = new ScriptedWorkFiles();
+            offers.ScriptActivationHost(new ParticipantIdentity(777, HostBirth, "runtime-host"));
+            Published(read, 0);
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
+                new ScriptedOutcomePolicy(), completeness, new ScriptedVideo(), files);
+            ReconcileAnswer again = recovery.ReconcileExecution(
+                Request(Binding("exec-01", "activation-01")), CancellationToken.None);
+            Assert.True(again.Status == ReconcileStatus.Settled, again.Status + ": " + again.Reason);
+            Assert.True(again.NativeCustodyOwed);
+            Assert.Contains("reconciled, finalized and published", again.Reason);
+            Assert.Empty(read.Opened);
+            Assert.Single(completeness.Asked);
+            Assert.Equal(0, read.NamespaceReads);
+            Assert.Empty(files.Staged);
+            Assert.Equal(Handed(), offers.Created[0].Appends);
         }
 
         //◇ JustifyNonobviousChoice:
@@ -3983,9 +4011,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         //◆               Finalized row, then local and configured publication under their own identities bound to
         //◆               that boundary and extent. The current Commands prefix runs past the boundary to hold both.
         //◆               No handoff stands, which the Record permits, so a later pass authors that ending row.
-        //◆ Invariant:    A truncated origin keeps only the window before CaptureClosed. Its visible prefix is a
-        //◆               shorter valid extent with its own end, sequence and chain digest.
-        private static void Published(ScriptedRecordRead read, bool truncated)
+        //◆ Invariant:    The origin keeps its first visibleRows Evidence rows: all six when intact, only the window
+        //◆               before CaptureClosed when cut back, or none when its Evidence file is gone, which the source
+        //◆               read reports as Missing. A cut-back prefix has its own end, sequence and chain digest.
+        private static void Published(ScriptedRecordRead read, int visibleRows)
         {
             ExecutionBinding binding = Binding("exec-01", "activation-01");
             var sealedEvidence = new RecordPrefix(binding, RecordStream.Evidence, "source-01", 6144, 6,
@@ -3995,8 +4024,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var commands = new RecordPrefix(binding, RecordStream.Commands, "source-01", 7168, 7,
                 "chain-commands-7");
             Finished(read);
-            RecordPrefix visible = sealedEvidence;
-            if (truncated)
+            RecordPrefix visible = visibleRows == 0 ? null : sealedEvidence;
+            if (visibleRows == 1)
             {
                 visible = new RecordPrefix(binding, RecordStream.Evidence, "source-01", 1024, 1,
                     "chain-evidence-1");
@@ -4005,8 +4034,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var finalized = new FinalizedFact("recovered-finalized-exec-01",
                 new TerminalBasis(BasisKind.Lifecycle, "cause-1"), sealedEvidence, EvidenceCompleteness.Complete,
                 ObservedEffect.Unknown, null);
-            read.ScriptSources(new SourceRead(RecordReadStatus.Read, RecordFault.None, commands, visible,
-                finalized, finalCommands));
+            RecordFault fault = visible == null ? RecordFault.Missing : RecordFault.None;
+            read.ScriptSources(new SourceRead(RecordReadStatus.Read, fault, commands, visible, finalized,
+                finalCommands));
             read.ScriptCommandRows(CommandRows(
                 CommandRow(1, Accepted("admission-1", 1, CommandStage.Completed, CommandIntent.EnterText,
                     Session("session-1", 1), ObjectiveResultKind.Failed)),
