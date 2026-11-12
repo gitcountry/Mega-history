@@ -777,8 +777,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆ Scope:
         //◆   Covers:     The ending and participant disclosure that a finalized record still owes each pass.
         //◆   Excludes:   The Evidence fold, lost-capture closure, materialization, completeness assessment and
-        //◆               publication that Recovery's own settlement passed before it finalized this extent, a
-        //◆               reliance PublicationSettled states.
+        //◆               publication that Finalize's caller obligation and the accepted publication already
+        //◆               settled for this extent, a reliance PublicationSettled states.
         private ReconcileAnswer Resettled(ExecutionBinding binding, IRecordControl control, IRecordWork work,
             RecordOpenAnswer opened, SourceRead sources, FoldedCommands folded, ObservationTime stamp,
             MonotonicCut cut, CancellationToken cancellation, PassTenure tenure)
@@ -800,12 +800,14 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆               both absent, and in this pass's complete Commands fold an accepted terminal basis and a
         //◆               configured Verified publication, with a frozen policy and a stage nameable under the
         //◆               configured destination.
-        //◆   Warrants:   The Record accepted this execution's finalization and then its configured publication, and
-        //◆               the Evidence this pass can read is exactly the extent they bind.
-        //◆   LeavesOpen: Whether the configured namespace still holds those bytes. No pass reverifies a standing one.
-        //◆ Precondition: Recovery's own settlement is the only finalizer, so the sealed extent already passed its
-        //◆               lost-capture closure, unfinished-materialization and established-completeness gates. A
-        //◆               finalization by any other author is not covered.
+        //◆   Warrants:   The Evidence bytes this pass's authenticated source read observed are the extent whose
+        //◆               finalizer met IRecordWork.Finalize's caller obligation, and the Record then accepted a
+        //◆               configured publication of that extent standing Verified, read as the Published arm reads it.
+        //◆   LeavesOpen: A change to Evidence after that read within this pass, which equality cannot detect, and
+        //◆               whether the configured copy and its payload files still hold. No pass reverifies them.
+        //◆ Precondition: This pass holds the origin's Commands writer exclusion through its accepted Recovery open,
+        //◆               and every finalizer met Finalize's caller obligation. A finalization by any other author
+        //◆               is not covered.
         private bool PublicationSettled(ActivationSnapshot activation, SourceRead sources, FoldedCommands folded)
         {
             return activation != null && activation.Policy != null && sources.Finalized != null

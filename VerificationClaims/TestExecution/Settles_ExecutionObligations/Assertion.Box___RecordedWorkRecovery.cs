@@ -725,7 +725,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         //◆   Covers:     A recovery with no configured destination encodes, completes and finalizes one video job,
         //◆               then a fresh recovery with a destination publishes that finalized pair and its retained
         //◆               video payload byte for byte, settles, and settles again on a repeat pass, with no encode
-        //◆               or output verification requested of its media port.
+        //◆               or output verification requested of its media port. The repeat pass opens no Evidence
+        //◆               cursor, asks no assessment and adds no publication.
         //◆   Excludes:   A real encode and a killed owner. The media answers are scripted known bytes.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Reach the finalized-but-unpublished state through the real recovery itself.
@@ -782,7 +783,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                     + " staged payload path " + staged.Length + " characters, beyond the platform limit");
 
                 var media = new EndsOneAttemptThenEncodes();
-                publishing = Worker(root, rootPath, destination, media);
+                var assessor = new AssessedCompleteness();
+                CountedEvidenceOpens read;
+                publishing = Worker(root, rootPath, destination, media, assessor, out read);
                 ReconcileAnswer published = publishing.ReconcileExecution(new ReconcileRequest(binding, Cut()),
                     CancellationToken.None);
                 Assert.True(published.Status == ReconcileStatus.Settled,
@@ -800,12 +803,19 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                     Assert.Equal(before.Finalized.Evidence.End, pair.Evidence.End);
                     Assert.Equal(before.Finalized.Evidence.ChainDigest, pair.Evidence.ChainDigest);
                 }
+                //◆ Invariant:    The publishing pass itself folded Evidence and was assessed, so both counts are live.
+                int opened = read.Opened;
+                int assessed = assessor.Asked;
+                Assert.True(opened > 0 && assessed > 0, "the publishing pass opened " + opened
+                    + " Evidence cursors and asked " + assessed + " assessments");
 
                 ReconcileAnswer again = publishing.ReconcileExecution(new ReconcileRequest(binding, Cut()),
                     CancellationToken.None);
                 Assert.True(again.Status == ReconcileStatus.Settled,
                     "the repeat pass answered " + again.Status + ": " + again.Reason);
                 Assert.True(again.NativeCustodyOwed);
+                Assert.Equal(opened, read.Opened);
+                Assert.Equal(assessed, assessor.Asked);
                 Assert.Equal(2, PublicationsOf(record, root, binding).Length);
                 Assert.Empty(media.Asked);
                 Assert.Equal(0, media.Verifications);
@@ -917,16 +927,80 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         private static IRecovery Worker(StorageRoot root, string rootPath, string destination,
             IVideoProcessing media)
         {
+            CountedEvidenceOpens read;
+            return Worker(root, rootPath, destination, media, new AssessedCompleteness(), out read);
+        }
+
+        //◆ Scope:
+        //◆   Covers:     The supplied-media composition with the supplied assessor, over the real Record read
+        //◆               counted at its Evidence opens, so a case can observe the cursors and assessments its
+        //◆               passes ask for.
+        //◆   Excludes:   Everything the supplied-media overload already excludes. No production hook is added.
+        private static IRecovery Worker(StorageRoot root, string rootPath, string destination,
+            IVideoProcessing media, AssessedCompleteness assessor, out CountedEvidenceOpens read)
+        {
             ExecutionFactsOffer facts = ExecutionFactsBox.Create(TimeProvider.System, MaximumRowBytes);
+            read = new CountedEvidenceOpens(facts.Read);
             var options = new WorkerOptions(root, rootPath, 16, destination, TimeProvider.System);
-            WorkerObligationsOffer worker = ExecutionObligationsBox.CreateWorker(options, facts.Courses, facts.Read,
+            WorkerObligationsOffer worker = ExecutionObligationsBox.CreateWorker(options, facts.Courses, read,
                 facts.Outcome, CaptureBox.CreateWindowUnion(),
                 CaptureBox.CreateCleanup(new CaptureOptions(root, TimeProvider.System)), media,
                 new UnstartedVideoRetirement(), new UnstartedQualification(),
-                new UnstartedQualificationRetirement(), new AssessedCompleteness(),
+                new UnstartedQualificationRetirement(), assessor,
                 new OwnedSelf(), new NoHostReading());
             Assert.NotNull(worker.Recovery);
             return worker.Recovery;
+        }
+
+        //◆ Invariant:    Forward every call to the real Record read unchanged. Only count each Evidence open asked.
+        private sealed class CountedEvidenceOpens : IRecordRead
+        {
+            private readonly IRecordRead _inner;
+
+            internal CountedEvidenceOpens(IRecordRead inner)
+            {
+                _inner = inner;
+            }
+
+            internal int Opened { get; private set; }
+
+            public ActivationRead DiscoverActivation(StorageRoot root, string executionId, MonotonicCut cut,
+                CancellationToken cancellation)
+            {
+                return _inner.DiscoverActivation(root, executionId, cut, cancellation);
+            }
+
+            public ActivationRead ReadActivation(StorageRoot readRoot, ExecutionBinding binding, MonotonicCut cut,
+                CancellationToken cancellation)
+            {
+                return _inner.ReadActivation(readRoot, binding, cut, cancellation);
+            }
+
+            public SourceRead ReadSources(StorageRoot readRoot, ExecutionBinding binding, MonotonicCut cut,
+                CancellationToken cancellation)
+            {
+                return _inner.ReadSources(readRoot, binding, cut, cancellation);
+            }
+
+            public ReleaseRead ReadReleasedHandoff(ExecutionBinding binding, RecordPrefix commands,
+                MonotonicCut cut, CancellationToken cancellation)
+            {
+                return _inner.ReadReleasedHandoff(binding, commands, cut, cancellation);
+            }
+
+            public RecordReadStatus OpenCommands(StorageRoot readRoot, RecordPrefix prefix,
+                out ICommandFactReader reader, MonotonicCut cut, CancellationToken cancellation)
+            {
+                return _inner.OpenCommands(readRoot, prefix, out reader, cut, cancellation);
+            }
+
+            public RecordReadStatus OpenEvidence(StorageRoot readRoot, RecordPrefix prefix,
+                out IEvidenceFactReader reader, out RecordFault fault, out ReaderCloseAnswer close,
+                MonotonicCut cut, CancellationToken cancellation)
+            {
+                Opened++;
+                return _inner.OpenEvidence(readRoot, prefix, out reader, out fault, out close, cut, cancellation);
+            }
         }
 
         //◆ BoundInference:
@@ -935,8 +1009,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         //◆               materialization gate. Materialization remains owed.
         private sealed class AssessedCompleteness : IEvidenceCompleteness
         {
+            internal int Asked { get; private set; }
+
             public CompletenessAssessment Assess(CompletenessFacts facts)
             {
+                Asked++;
                 return new CompletenessAssessment(EvidenceCompleteness.Owed,
                     ImmutableArray<CoverageItem>.Empty, true);
             }

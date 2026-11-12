@@ -233,6 +233,36 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(Handed(), offers.Created[0].Appends);
         }
 
+        //◆ Scope:
+        //◆   Covers:     A published record whose origin never held Evidence, after an exact host loss. Its
+        //◆               finalization sealed that lawful absence as Degraded with capture closure unknown. Both
+        //◆               extents are absent and so equal, and the pass settles with no Evidence cursor, no
+        //◆               assessment and no recovered capture closure, whose unscripted call would fail the case.
+        //◆   Excludes:   A sealed non-null extent without capture closure beside an exact host loss. Only a direct
+        //◆               IRecordWork caller that skips Recovery's gates authors it, a Record API witness.
+        [Fact]
+        public void ReconcileExecution_SettlesWithoutAssessment_WhenAbsentEvidenceWasSealedIncomplete()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            ScriptedCompleteness completeness = Assessed();
+            var files = new ScriptedWorkFiles();
+            offers.ScriptActivationHost(new ParticipantIdentity(777, HostBirth, "runtime-host"));
+            Published(read, 0, false);
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
+                new ScriptedOutcomePolicy(), completeness, new ScriptedVideo(), files);
+            ReconcileAnswer again = recovery.ReconcileExecution(
+                Request(Binding("exec-01", "activation-01")), CancellationToken.None);
+            Assert.True(again.Status == ReconcileStatus.Settled, again.Status + ": " + again.Reason);
+            Assert.True(again.NativeCustodyOwed);
+            Assert.Contains("reconciled, finalized and published", again.Reason);
+            Assert.Empty(read.Opened);
+            Assert.Empty(completeness.Asked);
+            Assert.Equal(0, read.NamespaceReads);
+            Assert.Empty(files.Staged);
+            Assert.Equal(Handed(), offers.Created[0].Appends);
+        }
+
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Check the verified artifact request precedes completion, and withhold deletion until a later
         //◇               pass folds that accepted completion.
@@ -4006,6 +4036,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 RecordReadStatus.End);
         }
 
+        private static void Published(ScriptedRecordRead read, int visibleRows)
+        {
+            Published(read, visibleRows, true);
+        }
+
         //◆ Invariant:    A prior world the real Record can hold: its own closure and an exact host loss, then
         //◆               finalization over the Evidence extent it sealed, whose Commands boundary ends at that
         //◆               Finalized row, then local and configured publication under their own identities bound to
@@ -4014,16 +4049,19 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         //◆ Invariant:    The origin keeps its first visibleRows Evidence rows: all six when intact, only the window
         //◆               before CaptureClosed when cut back, or none when its Evidence file is gone, which the source
         //◆               read reports as Missing. A cut-back prefix has its own end, sequence and chain digest.
-        private static void Published(ScriptedRecordRead read, int visibleRows)
+        //◆ Invariant:    Without evidenceSealed the origin never held Evidence. Finalization sealed that lawful
+        //◆               absence as Degraded, its capture closure unknown, and both publications name no Evidence.
+        private static void Published(ScriptedRecordRead read, int visibleRows, bool evidenceSealed)
         {
             ExecutionBinding binding = Binding("exec-01", "activation-01");
-            var sealedEvidence = new RecordPrefix(binding, RecordStream.Evidence, "source-01", 6144, 6,
-                "chain-evidence-6");
+            RecordPrefix sealedEvidence = evidenceSealed
+                ? new RecordPrefix(binding, RecordStream.Evidence, "source-01", 6144, 6, "chain-evidence-6")
+                : null;
             var finalCommands = new RecordPrefix(binding, RecordStream.Commands, "source-01", 5120, 5,
                 "chain-commands-5");
             var commands = new RecordPrefix(binding, RecordStream.Commands, "source-01", 7168, 7,
                 "chain-commands-7");
-            Finished(read);
+            if (evidenceSealed) Finished(read);
             RecordPrefix visible = visibleRows == 0 ? null : sealedEvidence;
             if (visibleRows == 1)
             {
@@ -4032,8 +4070,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 read.ScriptRows(Rows(WindowRow(1, "window-a", "frame-a", "frame-b")), RecordReadStatus.End);
             }
             var finalized = new FinalizedFact("recovered-finalized-exec-01",
-                new TerminalBasis(BasisKind.Lifecycle, "cause-1"), sealedEvidence, EvidenceCompleteness.Complete,
-                ObservedEffect.Unknown, null);
+                new TerminalBasis(BasisKind.Lifecycle, "cause-1"), sealedEvidence,
+                evidenceSealed ? EvidenceCompleteness.Complete : EvidenceCompleteness.Degraded, ObservedEffect.Unknown,
+                null);
             RecordFault fault = visible == null ? RecordFault.Missing : RecordFault.None;
             read.ScriptSources(new SourceRead(RecordReadStatus.Read, fault, commands, visible, finalized,
                 finalCommands));
