@@ -367,9 +367,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(3, transitiveJobs[0].WindowIds.Length);
         }
 
-        //◆ Scope:        Clock and profile boundaries prevent union even when numeric ticks coincide.
+        //◆ Scope:        Profiles and clock domains split jobs, and mixed executions make the union unestablished.
         [Fact]
-        public void Merge_KeepsDisjointProfilesDomainsAndExecutionsSeparate()
+        public void Merge_SeparatesProfilesAndClockDomains_AndRefusesMixedExecutions()
         {
             var union = Union();
             var disjoint = ImmutableArray.Create(
@@ -428,7 +428,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         //◆ Scope:        Conflicting duplicate IDs and malformed entries leave the union unestablished.
         [Fact]
-        public void Merge_ReturnsDefault_ForConflictingDuplicateWindowIdsOrMixedExecutions()
+        public void Merge_RefusesConflictingDuplicateIdsAndMalformedWindows()
         {
             var union = Union();
             var conflicting = ImmutableArray.Create(
