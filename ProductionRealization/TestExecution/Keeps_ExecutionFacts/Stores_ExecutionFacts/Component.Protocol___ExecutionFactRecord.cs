@@ -673,6 +673,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return null;
         }
 
+        public RecordOpenStatus EstablishExistingEvidence(MonotonicCut cut, CancellationToken cancellation,
+            out RecordFault fault)
+        { throw new System.NotImplementedException(); }
+
         //◆ Invariant:    A recovered lifecycle observation retains its own proposal. Exact retry converges, changed
         //◆               payload conflicts, and the accepted first terminal remains latched.
         public FactWriteAnswer RecordRecoveredLifecycle(LifecycleFact fact, TerminalProposal terminal,
@@ -962,7 +966,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             {
                 var staged = new ExecutionBinding(stage, prefix.Binding.ExecutionId, prefix.Binding.ActivationId);
                 IRecordFile destination;
-                FileOpenAnswer opened = _files.Open(staged, stream, _purpose, cut, cancellation, out destination);
+                FileOpenAnswer opened = _files.Open(staged, stream, _purpose, true, cut, cancellation,
+                    out destination);
                 if (opened.Standing != FileIoStanding.Completed)
                 {
                     fault = opened.Fault;
@@ -1187,8 +1192,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             if (Drain(cut, cancellation).Status != ReaderCloseStatus.Retired)
                 return Unopened(RecordOpenStatus.Unavailable, RecordFault.Unestablished);
             IRecordFile commandsFile;
-            FileOpenAnswer commandsOpen = _files.Open(binding, RecordStream.Commands, purpose, cut, cancellation,
-                out commandsFile);
+            FileOpenAnswer commandsOpen = _files.Open(binding, RecordStream.Commands, purpose, true, cut,
+                cancellation, out commandsFile);
             if (commandsOpen.Standing != FileIoStanding.Completed)
                 return Unopened(OpenStatusOf(commandsOpen.Standing, commandsOpen.Fault), commandsOpen.Fault);
             FileIoStanding standing;
@@ -1239,7 +1244,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 return Answer(FactWriteStatus.Unavailable, RecordFault.Unestablished);
             ExecutionBinding binding = _binding;
             IRecordFile file;
-            FileOpenAnswer opened = _files.Open(binding, RecordStream.Evidence, _purpose, cut, cancellation, out file);
+            FileOpenAnswer opened = _files.Open(binding, RecordStream.Evidence, _purpose, true, cut, cancellation,
+                out file);
             if (opened.Standing != FileIoStanding.Completed)
                 return Answer(WriteStatusOf(opened.Standing, opened.Fault), opened.Fault);
             FileIoStanding standing;

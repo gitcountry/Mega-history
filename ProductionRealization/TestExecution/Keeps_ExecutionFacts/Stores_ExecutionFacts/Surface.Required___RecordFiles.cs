@@ -16,8 +16,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
     internal interface IRecordFiles
     {
+        //◆ Precondition: Only createMissing may create the execution directory or the stream file. An existing-only
+        //◆               open answers Missing for an absent file and the existing unreachable-root standing for an
+        //◆               absent directory, never a generic I/O failure.
         FileOpenAnswer Open(ExecutionBinding binding, RecordStream stream, RecordOpenPurpose purpose,
-            MonotonicCut cut, CancellationToken cancellation, out IRecordFile file);
+            bool createMissing, MonotonicCut cut, CancellationToken cancellation, out IRecordFile file);
         //◆ Precondition: Physical copies may be read. Writer exclusion requires the original validated location.
         FileOpenAnswer OpenRead(StorageRoot readRoot,
             ExecutionBinding binding,

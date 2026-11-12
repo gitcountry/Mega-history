@@ -16,6 +16,27 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         //◆               same payload and conflicts on changed meaning.
         FactWriteAnswer RecordAbsence(InputAbsence absence, MonotonicCut cut, CancellationToken cancellation);
         FactWriteAnswer RecordGap(GapFact gap, MonotonicCut cut, CancellationToken cancellation);
+        //◆ Precondition:
+        //◆   Requires:   A recovery-purpose tenure with an established Evidence end and no unproved Evidence
+        //◆               flush. A live or closed course, a finalized course holding no Evidence handle, an
+        //◆               unknown end and an unproved flush each refuse with their own existing standing.
+        //◆   By:         Record, from its own accepted open. No authority is inferred from the caller.
+        //◆ Invariant:    Acquire only an Evidence stream that already exists. No file or directory is created, no
+        //◆               row is appended and no flush unrelated to the repair is submitted. A proven torn tail is
+        //◆               dropped to its authenticated end. A zero-byte file, an unauthenticated head and committed
+        //◆               damage keep their exact bytes.
+        //◆ BoundInference:
+        //◆   From:       Opened.
+        //◆   Warrants:   Record holds this course's existing authenticated Evidence prefix and its writer handle
+        //◆               for the rest of the tenure, and no physical tail extends past that prefix. It claims no
+        //◆               fact and no row.
+        //◆ Duty:
+        //◆   When:       Any answer other than Opened.
+        //◆   Actor:      Record.
+        //◆   Do:         Submit any handle this operation acquired for close and retain it as owed custody until
+        //◆               that close is observed.
+        RecordOpenStatus EstablishExistingEvidence(MonotonicCut cut, CancellationToken cancellation,
+            out RecordFault fault);
         //◆ Precondition: Recovered closure or outcome needs verified end of live ownership.
         //◆ Invariant:    After recording closes and before finalization, recovery may append an inert Participant
         //◆               observation of the host or shared worker's identity, exit or absence. It carries no terminal,

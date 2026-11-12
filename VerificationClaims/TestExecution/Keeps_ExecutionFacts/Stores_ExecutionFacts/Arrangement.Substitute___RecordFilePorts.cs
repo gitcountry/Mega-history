@@ -95,10 +95,11 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         internal RecordCloseAnswer CloseDuringAppendAnswer { get { return _closeDuringAppendAnswer; } }
 
         public FileOpenAnswer Open(ExecutionBinding binding, RecordStream stream, RecordOpenPurpose purpose,
-            MonotonicCut cut, CancellationToken cancellation, out IRecordFile file)
+            bool createMissing, MonotonicCut cut, CancellationToken cancellation, out IRecordFile file)
         {
             IRecordFile inner;
-            FileOpenAnswer answer = _actual.Open(binding, stream, purpose, cut, cancellation, out inner);
+            FileOpenAnswer answer = _actual.Open(binding, stream, purpose, createMissing, cut, cancellation,
+                out inner);
             file = inner == null ? null : new Port(this, inner, stream);
             return answer;
         }
