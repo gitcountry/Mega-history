@@ -2241,10 +2241,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             if (still.Frame.Content == null || string.IsNullOrEmpty(still.Frame.Content.Sha256)) return null;
             string artifactId = MediaIdentity.StillArtifact(binding, still.Frame);
             if (artifactId == null) return null;
-            //◆ Invariant:    An accepted artifact or gap under this still's own identity is its settled terminal and is
-            //◆               never qualified again. A repeated refusal would re-author that one fixed gap identity with
-            //◆               a later observation, which Record compares as a conflicting payload, and would report an
-            //◆               append that defers the seal on every later pass.
+            //◆ Invariant:    This still is settled by an accepted artifact under its frame's identity and digest, or
+            //◆               by an accepted gap under this still's own identity. Either terminal is never qualified
+            //◆               again: a repeated refusal would re-author that one fixed gap identity with a later
+            //◆               observation, which Record compares as a conflicting payload, and would report an append
+            //◆               that defers the seal on every later pass.
             if (AlreadyQualified(evidence, artifactId) || Gapped(evidence, still.StillId)) return null;
             CaptureTerms frozen = Capture(activation);
             if (frozen == null)
