@@ -19,7 +19,7 @@ namespace Mega.Tests.ProductGoals
         public void FiveStockRunners_SettleEveryAcceptedVideoBeforeAnySixthExecutionCanKick_OnOneSharedDataAndPublicationRoot_ThenAdmitAHealthyIsolatedExecution()
         {
             const int count = 5;
-            var cohort = new ConcurrentRunnerIsolationCase(count + 1, true);
+            var cohort = ConcurrentRunnerIsolationCase.OwnStages(count + 1, true);
             var settings = new List<string>(StockRunnerCase.EvidenceSettings);
             settings.Insert(settings.Count - 1, "obligation=FailureVideo,Required,ContinuedFailure");
             for (int i = 0; i < count; i++)

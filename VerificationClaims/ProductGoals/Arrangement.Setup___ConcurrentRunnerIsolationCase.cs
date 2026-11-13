@@ -10,9 +10,10 @@ namespace Mega.Tests.ProductGoals
 {
     //◆ Duty:
     //◆   Actor:      Concurrent runner arrangement.
-    //◆   Do:         Give each runner its own settings, TEMP and Job. Share only explicitly chosen data/publication
-    //◆               roots. Provision the root and .frames, leaving runtime children product-owned. Retain diagnostic
-    //◆               roots and join every runner thread before leaving.
+    //◆   Do:         Give each runner its own TEMP and Job, and its own stage and policy when built by OwnStages.
+    //◆               Other runners deploy from the shared default stage. Share only explicitly chosen data and
+    //◆               publication roots. Provision the root and .frames, leaving runtime children product-owned.
+    //◆               Retain diagnostic roots and join every runner thread before leaving.
     internal sealed class ConcurrentRunnerIsolationCase
     {
         //◇ JustifyNonobviousChoice:
@@ -38,9 +39,14 @@ namespace Mega.Tests.ProductGoals
         {
         }
 
+        internal ConcurrentRunnerIsolationCase(int runners, bool sharedPublicationRoot)
+            : this(runners, sharedPublicationRoot, false)
+        {
+        }
+
         //◆ Invariant:    Shared publication is opt-in. Provision a separate short TEMP root and give it to every
         //◆               participating runner's reads and worker. It is outside shared data and individual case roots.
-        internal ConcurrentRunnerIsolationCase(int runners, bool sharedPublicationRoot)
+        private ConcurrentRunnerIsolationCase(int runners, bool sharedPublicationRoot, bool ownStages)
         {
             if (runners < 2) throw new ArgumentOutOfRangeException(nameof(runners), "a shared-resource campaign needs at least two runners");
             _shared = Path.Combine(Path.GetTempPath(), "mega-cri-" + Guid.NewGuid().ToString("N"));
@@ -54,14 +60,17 @@ namespace Mega.Tests.ProductGoals
             _run = new bool[runners];
             for (int i = 0; i < runners; i++)
             {
-                _runners[i] = new StockRunnerCase();
+                _runners[i] = ownStages ? StockRunnerCase.OwnStage() : new StockRunnerCase();
                 File.WriteAllText(_runners[i].NewFile("shared-data-root.txt"), _shared + Environment.NewLine, new UTF8Encoding(false));
             }
         }
 
+        //◆ Precondition:
+        //◆   Requires:   Own every runner's stage before writing its SettingsFile.
+        //◆   By:         Use OwnStages for a policy-editing cohort.
         internal static ConcurrentRunnerIsolationCase OwnStages(int runners, bool sharedPublicationRoot)
         {
-            return new ConcurrentRunnerIsolationCase(runners, sharedPublicationRoot);
+            return new ConcurrentRunnerIsolationCase(runners, sharedPublicationRoot, true);
         }
 
         internal string SharedDataRoot { get { return _shared; } }
