@@ -6053,6 +6053,47 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
+        //◆ Scope:
+        //◆   Covers:     The folder key Record gives valid and invalid execution IDs, and the folder its own writer
+        //◆               creates for an uppercase ID.
+        //◆   Excludes:   How a directory already on disk is displayed; the key names no observed folder.
+        [Fact]
+        public void ExecutionFolderKey_FoldsAValidIdToItsFolderName_AndGivesNoKeyForAnInvalidId()
+        {
+            using (var arrangement = new RecordCourseArrangement("folder-key"))
+            {
+                MonotonicCut cut = arrangement.Cut();
+                CancellationToken token = CancellationToken.None;
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
+
+                Assert.Equal("exec-b.x_1", read.ExecutionFolderKey("Exec-B.X_1"));
+                Assert.Equal("exec-b", read.ExecutionFolderKey("exec-b"));
+                Assert.Equal(new string('z', 96), read.ExecutionFolderKey(new string('Z', 96)));
+                string[] invalid =
+                {
+                    null, "", "Bad Id", ".exec", "exec.", "CON", "con.txt", "COM1", "exéc", "EXEC-K",
+                    new string('a', 97),
+                };
+                foreach (string executionId in invalid)
+                    Assert.True(read.ExecutionFolderKey(executionId) == null, "a key for " + executionId);
+                Assert.False(Directory.Exists(Path.GetDirectoryName(arrangement.CommandsPath)));
+
+                string upper = arrangement.ExecutionId.ToUpperInvariant();
+                ExecutionBinding uppercase = new ExecutionBinding(arrangement.Root, upper,
+                    arrangement.Binding.ActivationId);
+                Assert.Equal(RecordOpenStatus.Opened,
+                    control.Open(uppercase, RecordOpenPurpose.Live, cut, token).Status);
+                Assert.True(control.Close(cut, token).CommandsClosed);
+                //◆ Invariant:    Enumerated names keep the spelling on disk, so this compares the created folder's
+                //◆               case, which a case-insensitive existence check cannot.
+                string root = Path.GetDirectoryName(Path.GetDirectoryName(arrangement.CommandsPath));
+                List<string> created = new List<string>();
+                foreach (string folder in Directory.GetDirectories(root)) created.Add(Path.GetFileName(folder));
+                Assert.Contains(read.ExecutionFolderKey(upper), created);
+                Assert.DoesNotContain(upper, created);
+            }
+        }
+
         //◆ Scope:        Read an empty Evidence stream beside valid Commands as damage, keeping the accepted
         //◆               Commands prefix and writing nothing.
         [Fact]

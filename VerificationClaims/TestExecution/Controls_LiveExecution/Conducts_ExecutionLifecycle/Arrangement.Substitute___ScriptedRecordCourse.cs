@@ -229,6 +229,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             return new FactWriteAnswer(status, FaultOf(status), CommandsPrefix());
         }
 
+        public string ExecutionFolderKey(string executionId)
+        { throw new NotSupportedException("The live lifecycle never names an execution folder by key."); }
+
         public ActivationRead DiscoverActivation(StorageRoot root, string executionId, MonotonicCut cut,
             CancellationToken cancellation)
         { throw new NotSupportedException("The live lifecycle never discovers an activation by execution id."); }

@@ -92,6 +92,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
                 : new ObserveProcessesResult(HostStatus, ImmutableArray<ProcessStanding>.Empty);
         }
 
+        public string ExecutionFolderKey(string executionId)
+        {
+            throw new InvalidOperationException("the release observer addresses its exact activation, never a key");
+        }
+
         public ActivationRead DiscoverActivation(StorageRoot root, string executionId, MonotonicCut cut,
             CancellationToken cancellation)
         {

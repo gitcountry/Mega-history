@@ -227,6 +227,61 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
+        //◆ Scope:
+        //◆   Covers:     An exact execution whose folder exists but holds no Commands file, through the shipping
+        //◆               entry over a real data root.
+        //◆   Excludes:   A folder holding a damaged Commands file, covered by the malformed source case.
+        [Fact]
+        public void OfflineReview_LocateAnswersAnExactFolderWithoutCommandsAsAnEmptyPage()
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                Directory.CreateDirectory(Path.Combine(command.DataRoot, "exec-empty"));
+                CommandRun run = command.Run(command.CompleteEnvironment(), 30000,
+                    "--mega-review", "locate", "--execution", "exec-empty", "--format", "json");
+                Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
+                Assert.Equal(0, run.Launch.ExitCode);
+                using (JsonDocument document = JsonDocument.Parse(run.Output))
+                {
+                    JsonElement answer = document.RootElement.GetProperty("answer");
+                    Assert.Equal("Page", answer.GetProperty("status").GetString());
+                    Assert.Equal(0, answer.GetProperty("items").GetArrayLength());
+                    Assert.True(answer.GetProperty("traversalComplete").GetBoolean());
+                    Assert.Equal(JsonValueKind.Null, answer.GetProperty("after").ValueKind);
+                    Assert.Equal(0, answer.GetProperty("unreadableFolders").GetArrayLength());
+                }
+                Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(command.DataRoot, "exec-empty")));
+            });
+        }
+
+        //◆ Scope:
+        //◆   Covers:     An exact execution ID that is no valid execution name and has no folder, through the
+        //◆               shipping entry over a real data root; the requested text is listed as given.
+        //◆   Excludes:   Whether a path is formed. The case observes only that the data root gains no entry; Locate
+        //◆               asking Record for no read of a keyless ID is proved at the Locate unit.
+        [Fact]
+        public void OfflineReview_LocateDisclosesAnInvalidExactIdAsPartial_AndCreatesNothing()
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                string[] before = Directory.GetFileSystemEntries(command.DataRoot);
+                CommandRun run = command.Run(command.CompleteEnvironment(), 30000,
+                    "--mega-review", "locate", "--execution", "Bad Id", "--format", "json");
+                Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
+                Assert.Equal(0, run.Launch.ExitCode);
+                using (JsonDocument document = JsonDocument.Parse(run.Output))
+                {
+                    JsonElement answer = document.RootElement.GetProperty("answer");
+                    Assert.Equal("Partial", answer.GetProperty("status").GetString());
+                    Assert.Equal(0, answer.GetProperty("items").GetArrayLength());
+                    Assert.True(answer.GetProperty("traversalComplete").GetBoolean());
+                    JsonElement listed = Assert.Single(answer.GetProperty("unreadableFolders").EnumerateArray());
+                    Assert.Equal("Bad Id", listed.GetString());
+                }
+                Assert.Equal<string>(before, Directory.GetFileSystemEntries(command.DataRoot));
+            });
+        }
+
         [Fact]
         public void OfflineReview_LocatePaginatesExactRepeatedEscapedNames()
         {

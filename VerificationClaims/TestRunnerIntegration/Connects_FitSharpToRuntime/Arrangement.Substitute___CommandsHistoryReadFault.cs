@@ -27,6 +27,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             return new SourceRead(RecordReadStatus.Unavailable, RecordFault.IoFailure, null, null, null, null);
         }
 
+        public string ExecutionFolderKey(string executionId) { return _record.ExecutionFolderKey(executionId); }
+
         public ActivationRead DiscoverActivation(StorageRoot root, string executionId, MonotonicCut cut,
             CancellationToken cancellation)
         { return _record.DiscoverActivation(root, executionId, cut, cancellation); }
