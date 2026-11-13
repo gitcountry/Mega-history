@@ -450,8 +450,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Script the stop like the native host: an ended cut submits nothing and answers false. One
         //◇               armed step moves the clock 6 s before that check, past the 5 s attempt cut only. The other
-        //◇               moves it 11 s after the check, past the ending caller's 10 s cut too, then answers true.
-        //◇               Every unarmed submission is refused, and the exit hold keeps the Job and pin owed.
+        //◇               moves it 11 s after the check, past the ending caller's 10 s cut too, then answers true. It
+        //◇               moves the clock only once that caller is parked in its wait, so the caller reads its answer
+        //◇               only after the receipt was latched. Every unarmed submission is refused, and the exit hold
+        //◇               keeps the Job and pin owed.
         //◇   Because:    The late true answer is then the only receipt. The lapsed caller must gain nothing from
         //◇               it, a later in-cut caller on the exact scope must read it, and full retirement must stay owed
         //◇               until the hold ends. Both publication paths share this control.
@@ -460,6 +462,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             var o = new ControlledOwnedProcesses();
             LaunchResult root = o.LaunchContainedNow();
             int armed = NoStep, unsubmitted = 0, exitHeld = 1;
+            Thread lapsingCaller = null;
             o.Host.OnRequestContainmentStop = (job, cut, token) =>
             {
                 int step = Interlocked.Exchange(ref armed, NoStep);
@@ -470,6 +473,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                     return false;
                 }
                 if (step != LateTrueAnswer) return false;
+                var waited = Stopwatch.StartNew();
+                while (!Waiting(Volatile.Read(ref lapsingCaller)) && waited.Elapsed < Watchdog) Thread.Sleep(1);
                 o.Lapse();
                 return true;
             };
@@ -507,8 +512,18 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                     Assert.False(o.Composed.Registry.ReadRetirement(o.Scope).StopAccepted, "an unsubmitted stop latched a receipt");
 
                     MonotonicCut lapsing = o.Cut();
+                    RetireOwnedResult lapsed = null;
+                    Exception lapsedFault = null;
+                    var caller = new Thread(() =>
+                    {
+                        try { lapsed = o.Unbounded.Retire(new RetireOwnedRequest(o.Scope, lapsing, true), CancellationToken.None); }
+                        catch (Exception failure) { lapsedFault = failure; }
+                    }) { IsBackground = true };
+                    Volatile.Write(ref lapsingCaller, caller);
                     Volatile.Write(ref armed, LateTrueAnswer);
-                    RetireOwnedResult lapsed = BoundedCall.Within(() => o.Processes.Retire(new RetireOwnedRequest(o.Scope, lapsing, true), CancellationToken.None), "the ending Retire whose cut lapsed during the late stop");
+                    caller.Start();
+                    Assert.True(caller.Join(Watchdog), "the ending Retire whose cut lapsed during the late stop never answered");
+                    Assert.Null(lapsedFault);
                     Assert.Equal(RetireOwnedStatus.Expired, lapsed.Status);
                     Assert.False(lapsed.StopAccepted, "the caller whose own cut lapsed received the late receipt");
 
@@ -537,6 +552,13 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Single(o.Host.ReleasedJobs);
             Assert.Equal(root.Process.Pid, o.Host.Released.Single().Pid);
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
+        }
+
+        //◆ Invariant:    The caller thread is blocked, which in this case means parked in its settlement wait: the
+        //◆               cleanup activity holds no lock the caller needs while the scripted stop runs.
+        private static bool Waiting(Thread caller)
+        {
+            return caller != null && (caller.ThreadState & System.Threading.ThreadState.WaitSleepJoin) != 0;
         }
 
         [Fact]
