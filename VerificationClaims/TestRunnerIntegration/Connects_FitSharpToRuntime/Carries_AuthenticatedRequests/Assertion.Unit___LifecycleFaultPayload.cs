@@ -59,20 +59,23 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         public void FaultWire_UsesTheDeclaredVector_AndRefusesMalformedUnknownOversizeAndPriorVersion()
         {
             //◇ CiteReliedOnFact:
-            //◇   Source:     Independent v6 ReleaseAnswer bytes.
+            //◇   Source:     Independent v7 ReleaseAnswer bytes.
             //◇   Fact:       Owed, LifecycleFault blocker (9), then present Unexpected (3), Ending (2) and Kick (14)
-            //◇               with absent observation. This reply body has the v3 layout.
-            byte[] vector = { 6, 132, 1, 0, 0, 0, 1, 0, 0, 0, 9, 0, 0, 0,
-                1, 3, 0, 0, 0, 1, 2, 0, 0, 0, 1, 14, 0, 0, 0, 0 };
+            //◇               with absent observation, then no browser cleanup pending. The body before that flag has
+            //◇               the v3 layout.
+            byte[] vector = { 7, 132, 1, 0, 0, 0, 1, 0, 0, 0, 9, 0, 0, 0,
+                1, 3, 0, 0, 0, 1, 2, 0, 0, 0, 1, 14, 0, 0, 0, 0, 0 };
             var fault = new LifecycleFaultObservation(LifecycleFaultCategory.Unexpected, LifecycleFaultPhase.Ending, LifecycleFaultStep.Kick, null);
             var answer = new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.LifecycleFault), fault);
             Assert.Equal(vector, Codec.EncodeReleaseAnswer(answer).ToArray());
             Same(fault, Codec.DecodeReleaseAnswer(ImmutableArray.Create(vector)).LastFault);
             foreach (int at in new[] { 14, 19, 24, 29 }) Assert.Null(Codec.DecodeReleaseAnswer(Change(vector, at, 2)));
             foreach (int at in new[] { 10, 15, 20, 25 }) Assert.Null(Codec.DecodeReleaseAnswer(Change(vector, at, 99)));
+            Assert.Null(Codec.DecodeReleaseAnswer(Change(vector, 30, 2)));
             //◇ JustifyNonobviousChoice:
-            //◇   Choice:     Substitute retired headers 5, 4 and 3 into the literal reply.
+            //◇   Choice:     Substitute retired headers 6, 5, 4 and 3 into the literal reply.
             //◇   Because:    The current decoder must refuse each old version rather than supply a defaulted field.
+            Assert.Null(Codec.DecodeReleaseAnswer(Change(vector, 0, 6)));
             Assert.Null(Codec.DecodeReleaseAnswer(Change(vector, 0, 5)));
             Assert.Null(Codec.DecodeReleaseAnswer(Change(vector, 0, 4)));
             Assert.Null(Codec.DecodeReleaseAnswer(Change(vector, 0, 3)));
