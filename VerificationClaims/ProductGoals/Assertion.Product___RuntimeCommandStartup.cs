@@ -329,9 +329,9 @@ namespace Mega.Tests.ProductGoals
         //◆ Scope:
         //◆   Covers:     SharedWorker, Recovery and Live refusal of a canonical data root of 119 characters and of a
         //◆               canonical publication root of 45, each beside a root at its own limit: the exact bounded
-        //◆               line, exit 2, empty stdout and unchanged roots. A worker over roots of exactly 118 and 44
-        //◆               then drains with exit 0.
-        //◆   Excludes:   Paths beneath an admitted root, which the WorkFiles owner cases establish.
+        //◆               line, exit 2, empty stdout and unchanged roots.
+        //◆   Excludes:   Paths beneath an admitted root, which the WorkFiles owner cases establish, and admission at
+        //◆               exactly 118 and 44, which the staged crash-state case establishes.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Run the worker refusals first, at a zero idle bound.
         //◇   Because:    Without admission the worker drains and exits 0, so the case fails there before it could
@@ -359,12 +359,6 @@ namespace Mega.Tests.ProductGoals
                 RefusedBeforeProducerWork(command, data119, publication44, DataRootRefusal, "ep", "1", "0", digest);
                 RefusedBeforeProducerWork(command, data118, publication45, PublicationRootRefusal,
                     "ep", "1", "0", digest);
-
-                CommandRun admitted = command.Run(Roots(command, data118, publication44), 60000,
-                    "--mega-shared-worker", data118, execution, "a1", "0");
-                Assert.True(admitted.Launch.NormalCompletion && admitted.Launch.SingleProcess, admitted.Describe());
-                Assert.True(admitted.Launch.ExitCode == 0, admitted.Describe());
-                Assert.Equal("", admitted.Error);
             });
         }
 
