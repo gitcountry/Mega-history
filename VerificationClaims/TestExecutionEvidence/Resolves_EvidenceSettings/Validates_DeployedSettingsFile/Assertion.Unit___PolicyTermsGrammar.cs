@@ -412,6 +412,8 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             AssertObligation(footage[1], EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
                 TriggerClass.InterruptionOrBoundaryLoss);
             Assert.Equal(TimeSpan.Zero, result.Terms.Capture.FailureTail);
+            Assert.Equal(100, result.Terms.Admission.StartBelowCpuPercent);
+            Assert.Equal(100, result.Terms.Admission.PauseAtCpuPercent);
         }
 
         private static byte[] DocumentedExample()
