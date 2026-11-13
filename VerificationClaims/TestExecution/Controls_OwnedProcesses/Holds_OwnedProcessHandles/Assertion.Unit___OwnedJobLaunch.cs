@@ -699,6 +699,51 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(AcquisitionRetirementStatus.Retired, composed.Quiesce());
         }
 
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Hold Mega's own Job-emptiness answer on the real host after the real Job stop was accepted.
+        //◇   Because:    The hold stands for an old browser exit not yet observed. The exited outside worker stands
+        //◇               for the driver. The ending caller must leave with the accepted stop while the hold acts, and
+        //◇               a later caller still waits for the full join.
+        [Fact]
+        public void OwnedJob_RealAcceptedStop_EndsTheEndingCallersWaitWhileTheJobEmptyAnswerIsHeld_AndALaterRetireJoinsAll()
+        {
+            ChildRoot browser = Root("browser-"), driver = Root("driver-");
+            RecordingProcessHost recorder;
+            OwnedScope scope;
+            ComposedOwnedProcesses composed = Composed("exec-ownedjob-accepted", out recorder, out scope);
+            LaunchResult outside = composed.Processes.Launch(Request(scope, LaunchedChild.WorkerSpec(driver.Path), ProcessContainment.None), CancellationToken.None);
+            LaunchResult inside = composed.Processes.Launch(Request(scope, LaunchedChild.WorkerSpec(browser.Path), ProcessContainment.OwnedJob), CancellationToken.None);
+            Assert.Equal(LaunchStatus.Launched, outside.Status);
+            Assert.Equal(LaunchStatus.Launched, inside.Status);
+            SafeWaitHandle[] watched = Watch(outside.Process.Pid, inside.Process.Pid);
+            driver.Release();
+            Assert.Equal(LaunchedChild.WorkerExitCode, ExitCodeOf(watched[0]));
+
+            using (var held = new ManualResetEventSlim(false))
+            {
+                recorder.BeforeContainmentEnd = () => held.Wait(Watchdog);
+                try
+                {
+                    RetireOwnedResult early = BoundedCall.Within(() => composed.Processes.Retire(new RetireOwnedRequest(scope, Live(), true), CancellationToken.None), "the ending Retire during the held Job-empty answer", TimeSpan.FromSeconds(10));
+                    Assert.Equal(RetireOwnedStatus.Owed, early.Status);
+                    Assert.True(early.StopAccepted, "the real Job stop was not reported accepted");
+                    Assert.True(ControlledOwnedProcesses.Same(inside.Process, early.StillOwned.Single()));
+                    Assert.Equal(KillExitCode, ExitCodeOf(watched[1]));
+                    Assert.Equal(0, recorder.Order.Count(name => name == "ReleaseContainment"));
+                }
+                finally
+                {
+                    held.Set();
+                }
+                recorder.BeforeContainmentEnd = null;
+                Assert.Equal(RetireOwnedStatus.Retired, composed.Processes.Retire(new RetireOwnedRequest(scope, Live()), CancellationToken.None).Status);
+                Assert.Equal(AcquisitionRetirementStatus.Retired, composed.Quiesce());
+            }
+            Assert.Equal(1, recorder.Order.Count(name => name == "ReleaseContainment"));
+            Assert.Equal(2, recorder.Released.Count);
+            Assert.True(recorder.Released.All(pin => pin.Handle.IsClosed));
+        }
+
         //◆ Duty:
         //◆   Actor:      The test arrangement
         //◆   Do:         Whatever a failed case left: every release file is written, every scope retired (which kills
