@@ -469,8 +469,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                 Assert.True(early.StopAccepted, "the exited outside pin's release did not leave only Job members");
                 Assert.True(ControlledOwnedProcesses.Same(root.Process, early.StillOwned.Single()));
                 Assert.Equal(driver.Process.Pid, releasedDuringHold.Single().Pid);
+                Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
             }
-            Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
             string[] order = o.Host.Calls.Select(call => call.Name + ":" + call.Pid).ToArray();
             Assert.True(Array.IndexOf(order, "Release:" + driver.Process.Pid) < Array.IndexOf(order, "TerminateContainment:0"), "the outside pin was released after the Job-empty wait");
             Assert.Equal(0, o.Host.Count("AwaitExit", driver.Process.Pid));
