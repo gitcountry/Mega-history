@@ -522,14 +522,19 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
     public sealed class VideoProcessingPriorityBoxTest
     {
         //◆ BoundInference:
-        //◆   From:       A Normal test host, a paused call that keeps its session, then a call that verifies on it.
+        //◆   From:       An Above-Normal test host, a paused call that keeps its session, then a call that verifies on
+        //◆               it.
         //◆   Warrants:   Native work ran with the host at Below-Normal during each call, and each call returned it to
-        //◆               Normal, including between the two calls on the kept session.
+        //◆               its captured class, Above-Normal, not to Normal, including between the two calls on the kept
+        //◆               session.
         //◆   LeavesOpen: The class inside a real worker process under load.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Set the host's class through the managed process object and put it back in a finally.
+        //◇   Because:    The class the calls start from is the condition under test, and no launcher option sets it.
         [Fact]
-        public void ProcessVideo_LowersTheHostDuringNativeWork_AndReturnsItToNormalAroundAKeptSession()
+        public void ProcessVideo_LowersAnAboveNormalHostDuringNativeWork_AndReturnsItToAboveNormalAroundAKeptSession()
         {
-            ProcessPriorityClass starting = CurrentClass();
+            ProcessPriorityClass original = CurrentClass();
             EncodesEvidenceVideosSetup.NativeJob job = EncodesEvidenceVideosSetup.StartNativeJob(
                 TimeProvider.System,
                 EncodesEvidenceVideosSetup.Sequenced(EncodesEvidenceVideosSetup.ReadingAt(7.0),
@@ -545,6 +550,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
             VideoRetirementStatus retirement;
             try
             {
+                SetClass(ProcessPriorityClass.AboveNormal);
                 first = Sampled(() => paused = job.Offer.Processing.ProcessVideo(job.Request, CancellationToken.None));
                 between = CurrentClass();
                 sessionKept = File.Exists(job.Request.ScratchLocator);
@@ -554,59 +560,22 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
             }
             finally
             {
-                retirement = job.RetireAndRelease();
+                try { SetClass(original); }
+                finally { retirement = job.RetireAndRelease(); }
             }
 
-            Assert.Equal(ProcessPriorityClass.Normal, starting);
             Assert.NotNull(paused);
             Assert.Equal(VideoProcessingStatus.Pending, paused.Status);
             Assert.Equal(VideoPendingReason.Cpu, paused.Pending);
             Assert.True(sessionKept, "the paused call kept no native session");
             Assert.NotNull(finished);
             Assert.Equal(VideoProcessingStatus.Verified, finished.Status);
-            AssertLoweredOnly(first, ProcessPriorityClass.Normal);
-            AssertLoweredOnly(second, ProcessPriorityClass.Normal);
-            Assert.Equal(ProcessPriorityClass.Normal, between);
-            Assert.Equal(ProcessPriorityClass.Normal, after);
-            Assert.Equal(VideoRetirementStatus.Retired, retirement);
-            Assert.True(job.TemporaryFilesRemoved);
-        }
-
-        //◆ BoundInference:
-        //◆   From:       The case sets its own host to Above-Normal before one verifying call.
-        //◆   Warrants:   Native work ran with the host at Below-Normal, and the call returned it to its captured
-        //◆               class, Above-Normal, not to Normal.
-        //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Set the host's class through the managed process object and put it back in a finally.
-        //◇   Because:    The class the call starts from is the condition under test, and no launcher option sets it.
-        [Fact]
-        public void ProcessVideo_ReturnsAnAboveNormalHostToAboveNormal_NotToNormal()
-        {
-            ProcessPriorityClass original = CurrentClass();
-            EncodesEvidenceVideosSetup.NativeJob job =
-                EncodesEvidenceVideosSetup.StartNativeJob(TimeProvider.System);
-            VideoProcessingAnswer answer = null;
-            Samples samples = null;
-            ProcessPriorityClass after = 0;
-            VideoRetirementStatus retirement;
-            try
-            {
-                SetClass(ProcessPriorityClass.AboveNormal);
-                samples = Sampled(() => answer = job.Offer.Processing.ProcessVideo(job.Request,
-                    CancellationToken.None));
-                after = CurrentClass();
-            }
-            finally
-            {
-                try { SetClass(original); }
-                finally { retirement = job.RetireAndRelease(); }
-            }
-
-            Assert.NotNull(answer);
-            Assert.Equal(VideoProcessingStatus.Verified, answer.Status);
-            AssertLoweredOnly(samples, ProcessPriorityClass.AboveNormal);
+            AssertLoweredOnly(first, ProcessPriorityClass.AboveNormal);
+            AssertLoweredOnly(second, ProcessPriorityClass.AboveNormal);
+            Assert.Equal(ProcessPriorityClass.AboveNormal, between);
             Assert.Equal(ProcessPriorityClass.AboveNormal, after);
             Assert.Equal(VideoRetirementStatus.Retired, retirement);
+            Assert.True(job.TemporaryFilesRemoved);
             Assert.Equal(original, CurrentClass());
         }
 
