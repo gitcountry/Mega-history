@@ -279,6 +279,50 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             host.ReleaseContainment(Untrack(job));
         }
 
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Place the stop's lapse at each reading in turn until a placement falls after the call's last
+        //◇               reading, and withdraw one call before entry.
+        //◇   Because:    A cut that ends at any check before submission must submit nothing: the live member keeps
+        //◇               running until the first unlapsed call ends it with the kill's code.
+        [Fact]
+        public void RequestContainmentStop_ACutEndedBeforeSubmission_SubmitsNothing_UntilAnInTimeCallStopsTheMember()
+        {
+            ChildRoot worker = Root("worker-");
+            var host = new NativeProcessHost(TimeProvider.System);
+            NativeContainedLaunch launch = host.CreateContained(LaunchedChild.WorkerSpec(worker.Path), SystemCut(), CancellationToken.None);
+            Assert.Equal(NativeLaunchStatus.Created, launch.Status);
+            ContainmentJob job = TrackJob(launch.Containment);
+            PinnedProcess root = Track(launch.Process);
+            var clock = new SteppingClock();
+            var stepping = new NativeProcessHost(clock);
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                withdrawal.Cancel();
+                Assert.False(stepping.RequestContainmentStop(job, new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1)), withdrawal.Token));
+            }
+            Assert.Equal(NativeExitStatus.StillRunning, host.ObserveExit(root, SystemCut(), CancellationToken.None).Status);
+
+            bool stopped = false;
+            int placements = 0;
+            for (int reading = 1; reading <= 64 && !stopped; reading++)
+            {
+                var cut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromHours(1));
+                clock.LapseAt(clock.Reads + reading);
+                stopped = stepping.RequestContainmentStop(job, cut, CancellationToken.None);
+                Unscript(clock);
+                if (stopped) break;
+                placements++;
+                Assert.Equal(NativeExitStatus.StillRunning, host.ObserveExit(root, SystemCut(), CancellationToken.None).Status);
+            }
+
+            Assert.True(stopped, "no placement fell after the stop's last reading");
+            Assert.True(placements >= 2, "the stop read its cut " + placements + " times before submission");
+            Assert.Equal(KillExitCode, AwaitExit(host, root).ExitCode);
+            Assert.Equal(ContainmentEndStatus.Empty, host.TerminateContainment(job, SystemCut(), CancellationToken.None).Status);
+            ReleaseAll(host);
+            host.ReleaseContainment(Untrack(job));
+        }
+
         //◆ Invariant:    A contained tree that ended by itself (exit 29 for root and grandchild), observed with no
         //◆               active process and nothing listed, its Job still held; every pin so far is tracked for
         //◆               Release.
