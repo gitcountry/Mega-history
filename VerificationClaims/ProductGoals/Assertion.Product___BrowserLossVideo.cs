@@ -83,6 +83,11 @@ namespace Mega.Tests.ProductGoals
         public void OrdinaryBlockingFailure_UnderTheShippedFootagePolicy_KeepsOneBlockingVideoAndNoLossFootage()
         {
             StockRunnerCase runner = Arranged();
+            //◇ CiteReliedOnFact:
+            //◇   Source:     Contract.Behavior___Product.md and FailureVideoTailProductTest.
+            //◇   Fact:       A failed verification continues by default; an ambiguous activation target stops the test.
+            File.AppendAllText(new Uri(runner.Page).LocalPath,
+                "<button class=ambiguous>One</button><button class=ambiguous>Two</button>", new UTF8Encoding(false));
             SlimRun run = runner.Run(
                 StockRunnerCase.Step("make"),
                 Begin("ordinary"),
@@ -90,13 +95,13 @@ namespace Mega.Tests.ProductGoals
                 Row("ordinary", "1", "EstablishSession", runner.Page),
                 Row("ordinary", "2", "SetOperationTimeout", "\t2000"),
                 StockRunnerCase.Step("pause", "2000"),
-                Row("ordinary", "3", "VerifyProperty", NeverText),
+                Row("ordinary", "3", "ActivateTarget", ".ambiguous"),
                 StockRunnerCase.Step("call", "EndExecution"),
                 StockRunnerCase.Step("call", "Dispose"));
             Assert.True(run.Launch.NormalCompletion && run.Drained, run.Describe());
             Assert.Equal(8, run.Answers.Length);
             Assert.Equal(PassedRow, run.Answers[3]);
-            Assert.NotEqual(PassedRow, run.Answers[5]);
+            Assert.Contains("FailedStop:", run.Answers[5]);
             Assert.StartsWith("Released: Failed", run.Answers[6]);
             Assert.Null(run.Killed);
 
