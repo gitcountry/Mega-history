@@ -1,12 +1,14 @@
-//◆ Scope: Check video completion during an outstanding successor command and held input deletion.
+//◆ Scope: Check pending video beside a successor: outstanding command, held deletion, unconfirmed release.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
+using System.Threading.Tasks;
 using Mega.TestExecution.Settles_ExecutionObligations;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
 using Mega.TestExecutionReview.Serves_ReviewReads;
@@ -66,6 +68,25 @@ namespace Mega.Tests.ProductGoals
         private static readonly TimeSpan ConflictingOpenWait = TimeSpan.FromSeconds(120);
         private static readonly TimeSpan NavigationWait = TimeSpan.FromSeconds(120);
         private static readonly TimeSpan CourseJoin = TimeSpan.FromMinutes(5);
+
+        private const string ReleasedPage = "UnconfirmedReleaseOriginal";
+        private const string ReleasedAttempt = "ucr-attempt-original";
+        private const string ReleasedSuccessorAttempt = "ucr-attempt-successor";
+        private const string ReleasedRunner = "ucr-runner-1";
+        private const string AdmissionScope = "unconfirmed-release-course";
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Give the original 150 authored seconds and wait up to two minutes for its host's exit.
+        //◇   Because:    Its rows and the fixture's 60-second retire budget then end before its own deadline,
+        //◇               so Dispose answers owed and the release stays unconfirmed.
+        private const string ReleasedDurationSeconds = "150";
+        private const string ReleasedHostExitBoundMs = "120000";
+        private const string ReleaseMarkerBoundMs = "180000";
+        private const int ReleaseStepsBudgetMs = 420000;
+        private const int ReleaseCourseBoundMs = 540000;
+        private const int SharingViolation = unchecked((int)0x80070020);
+        private static readonly TimeSpan WriterWait = TimeSpan.FromSeconds(60);
+        private static readonly TimeSpan WriterProbeStep = TimeSpan.FromMilliseconds(1);
+        private static readonly TimeSpan ReportWait = TimeSpan.FromMinutes(5);
 
         //◆ Scope:
         //◆   Covers:     A held open on the original's promised frame, a real outstanding successor command, and
@@ -578,6 +599,270 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
+        //◆ Scope:
+        //◆   Covers:     An original whose fixture channel closed without End, so its release is never confirmed,
+        //◆               ends at its own deadline with its continued-failure video pending behind a held encoder
+        //◆               admission. The kicked worker really holds the origin's Commands file, gives it back
+        //◆               between its passes while the job stays pending, and the same runner's successor then
+        //◆               begins and ends before the hold is lifted. The video is then published once and drained.
+        //◆   Excludes:   A synchronous native encode owning a pass, and a course the worker already settled.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Hold the admission lock of a scope this course's own stage names, not machine-wide.
+        //◇   Because:    The real exclusion mechanism is the same, and another course on this machine is not
+        //◇               stalled by this one's hold.
+        [Fact]
+        public void PendingVideoOfAnUnconfirmedRelease_LetsTheSameRunnersSuccessorBegin_WhileItsEncoderAdmissionIsHeld()
+        {
+            var runnerCase = StockRunnerCase.OwnStage();
+            AnimateOriginalPage(runnerCase);
+            Assert.True(File.Exists(RequiredContinuedFailureVideo(runnerCase, AdmissionScope)),
+                "the owned stage policy was not written");
+            Dictionary<string, string> live = runnerCase.CompleteEnvironment();
+            Dictionary<string, string> read = runnerCase.CompleteEnvironment();
+            string marker = runnerCase.NewFile("unconfirmed-release-marker.txt");
+            string nonce = Guid.NewGuid().ToString("N");
+            string report = null;
+            Task<SlimRun> course = null;
+            string execution;
+            string activation;
+            bool begunUnderHold = false;
+            FileStream admission = HeldEncoderAdmission(AdmissionScope);
+            try
+            {
+                course = Task.Factory.StartNew(() => runnerCase.RunWithin(live, path => report = path,
+                    ReleaseCourseBoundMs, ReleaseStepsBudgetMs,
+                    StockRunnerCase.Step("make-as", "original"),
+                    StockRunnerCase.Step("call-as", "original", "BeginExecutionWithDuration", ReleasedAttempt, "",
+                        "ucr-invocation-1", ReleasedRunner, "ucr-script-1", "", "", "", ReleasedDurationSeconds),
+                    StockRunnerCase.Step("call-as", "original", "ExecutionIdentity"),
+                    StockRunnerCase.Step("call-as", "original", "ExecuteAuthoredRow", ReleasedPage, "1", CourseGroup,
+                        "SetOperationTimeout", "\t" + SessionBoundMs),
+                    StockRunnerCase.Step("call-as", "original", "ExecuteAuthoredRow", ReleasedPage, "2", CourseGroup,
+                        "EstablishSession", runnerCase.Page),
+                    StockRunnerCase.Step("call-as", "original", "ExecuteAuthoredRow", ReleasedPage, "3", CourseGroup,
+                        "ResetOperationTimeout", ""),
+                    StockRunnerCase.Step("call-as", "original", "ExecuteAuthoredRow", ReleasedPage, "4", CourseGroup,
+                        "VerifyProperty", "#greeting\ttext\tGoodbye Mega"),
+                    StockRunnerCase.Step("call-as", "original", "ExecuteAuthoredRow", ReleasedPage, "5", CourseGroup,
+                        "EndSession", ""),
+                    //◇ CiteReliedOnFact:
+                    //◇   Source:     The lost-End release case in NextTestRelease.
+                    //◇   Fact:       Dispose closes the channel without End or AwaitRelease, so the gate holds no
+                    //◇               confirmed release and no reported terminal.
+                    StockRunnerCase.Step("call-as", "original", "Dispose"),
+                    StockRunnerCase.Step("await-host-exit", runnerCase.RuntimeImage, ReleasedHostExitBoundMs),
+                    StockRunnerCase.Step("await-marker", marker, nonce, ReleaseMarkerBoundMs),
+                    StockRunnerCase.Step("make-as", "successor"),
+                    StockRunnerCase.Step("call-as", "successor", "BeginExecution", ReleasedSuccessorAttempt, "",
+                        "ucr-invocation-2", ReleasedRunner, "ucr-script-2", "", "", ""),
+                    StockRunnerCase.Step("call-as", "successor", "ExecutionIdentity"),
+                    StockRunnerCase.Step("call-as", "successor", "EndExecution"),
+                    StockRunnerCase.Step("call-as", "successor", "Dispose")), TaskCreationOptions.LongRunning);
+
+                AwaitReport(course, () => report, lines => Array.Exists(lines,
+                    line => line.StartsWith("host-exit ", StringComparison.Ordinal)), "the original host's exit");
+                Located(runnerCase, read, ReleasedAttempt, out execution, out activation);
+                string commands = Path.Combine(runnerCase.DataRoot, execution, "commands.mrf");
+                Assert.True(File.Exists(commands), "the original's own Commands file is absent: " + commands);
+
+                //◆ BoundInference:
+                //◆   From:       A deny-writer open refused for sharing, then admitted, then refused again, all
+                //◆               while the one accepted job has no outcome.
+                //◆   Warrants:   A present writer, the kicked worker, really held the origin and gave it back
+                //◆               between its passes rather than by exiting.
+                //◆   LeavesOpen: Which pass released it.
+                AwaitWriter(commands, true, "no present writer of the original's Commands file was observed");
+                AwaitWriter(commands, false, "the original's Commands file stayed held while its video was pending");
+                AssertVideoPending(runnerCase, read, execution, activation);
+                AwaitWriter(commands, true, "the worker did not take the original's Commands file again");
+                File.WriteAllText(marker, nonce, new UTF8Encoding(false));
+
+                //◆ BoundInference:
+                //◆   From:       The successor's own Begin and identity answers, read while the hold stands.
+                //◆   Warrants:   The same runner's next test began before this original's video could encode.
+                string[] begun = AwaitReport(course, () => report, lines => Answers(lines).Length >= 12,
+                    "the successor's Begin and identity answers");
+                string[] answered = Answers(begun);
+                Assert.False(answered[10].StartsWith(SlimException, StringComparison.Ordinal),
+                    "the successor's BeginExecution answered " + answered[10]);
+                Assert.False(string.IsNullOrEmpty(answered[11])
+                    || answered[11].StartsWith(SlimException, StringComparison.Ordinal), answered[11]);
+                AssertVideoPending(runnerCase, read, execution, activation);
+                begunUnderHold = true;
+            }
+            finally
+            {
+                admission.Dispose();
+                if (!begunUnderHold && course != null) Joined(course);
+            }
+
+            string job;
+            string[] windows;
+            string relativePath;
+            string length;
+            string sha256;
+            string frames = Path.Combine(runnerCase.DataRoot, execution, "frames");
+            AwaitCompletedVideo(runnerCase, read, execution, activation, frames, out job, out windows,
+                out relativePath, out length, out sha256);
+            Assert.True(course.Wait(CourseJoin), "the stock-runner course did not end within its join");
+            SlimRun run = course.Result;
+            Assert.True(run.Launch.NormalCompletion, run.Describe());
+            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
+            Assert.Null(run.Transport);
+            Assert.Equal(14, run.Answers.Length);
+            Assert.Equal(execution, run.Answers[2], true);
+            Assert.StartsWith(SlimException, run.Answers[6]);
+            Assert.Contains("FailedContinue", run.Answers[6]);
+            Assert.StartsWith(SlimException, run.Answers[8]);
+            Assert.Contains("Mega fixture retirement is owed", run.Answers[8]);
+            Assert.NotEqual(execution, run.Answers[11]);
+            Assert.StartsWith("Released:", run.Answers[12]);
+            Assert.Equal(Void, run.Answers[13]);
+            Assert.Equal("0", run.RunnerExit);
+            Assert.True(run.Drained, run.Describe());
+
+            CommandRun wait = runnerCase.Command(read, "--mega-final-wait", "--report-file",
+                runnerCase.NewFile("unconfirmed-release-final-wait.txt"), "--execution", execution, activation,
+                "--timeout-seconds", ReadyWaitSeconds, "--poll-ms", "250");
+            Assert.True(wait.Launch.NormalCompletion && wait.Launch.SingleProcess, wait.Describe());
+            Assert.Equal(0, wait.Launch.ExitCode);
+            byte[] bytes = File.ReadAllBytes(Produced(runnerCase.DataRoot, execution, relativePath));
+            Assert.Equal(bytes.Length.ToString(CultureInfo.InvariantCulture), length);
+            Assert.Equal("ftyp", Encoding.ASCII.GetString(bytes, 4, 4));
+            Assert.Empty(Directory.Exists(frames) ? Directory.GetFiles(frames, "*.jpg") : new string[0]);
+        }
+
+        //◆ Invariant:    Locate selects exactly one execution of the authored attempt label.
+        private static void Located(StockRunnerCase runnerCase, Dictionary<string, string> read, string attempt,
+            out string execution, out string activation)
+        {
+            CommandRun located = runnerCase.Command(read, "--mega-review", "locate", "--attempt", attempt,
+                "--max-items", "2", "--max-bytes", "1048576", "--format", "json");
+            Assert.True(located.Launch.NormalCompletion && located.Launch.SingleProcess, located.Describe());
+            Assert.Equal(0, located.Launch.ExitCode);
+            using (JsonDocument document = JsonDocument.Parse(located.Output))
+            {
+                JsonElement item = Assert.Single(document.RootElement.GetProperty("answer").GetProperty("items")
+                    .EnumerateArray());
+                JsonElement binding = item.GetProperty("binding");
+                execution = binding.GetProperty("executionId").GetString();
+                activation = binding.GetProperty("activationId").GetString();
+                Assert.False(string.IsNullOrEmpty(execution) || string.IsNullOrEmpty(activation),
+                    located.Describe());
+            }
+        }
+
+        //◆ BoundInference:
+        //◆   From:       One accepted job with no outcome row and no qualified output.
+        //◆   Warrants:   The job is still pending at this read.
+        private static void AssertVideoPending(StockRunnerCase runnerCase, Dictionary<string, string> read,
+            string execution, string activation)
+        {
+            using (JsonDocument document = JsonDocument.Parse(VideoRows(runnerCase, read, execution, activation,
+                "VideoOutput").Output))
+            {
+                JsonElement answer = document.RootElement.GetProperty("answer");
+                Assert.Equal(0, answer.GetProperty("index").GetArrayLength());
+                JsonElement jobs = answer.GetProperty("jobs");
+                Assert.Equal(1, jobs.GetArrayLength());
+                Assert.Equal(JsonValueKind.Null, jobs[0].GetProperty("progress").ValueKind);
+            }
+        }
+
+        //◆ Invariant:    Probe with the release read's own deny-writer open, closed at once. Only a sharing
+        //◆               violation means a present writer; any other failure fails the case.
+        private static void AwaitWriter(string commands, bool present, string unmet)
+        {
+            Stopwatch waited = Stopwatch.StartNew();
+            while (true)
+            {
+                bool held;
+                try
+                {
+                    using (new FileStream(commands, FileMode.Open, FileAccess.Read, FileShare.Read)) held = false;
+                }
+                catch (IOException failure) when (failure.HResult == SharingViolation) { held = true; }
+                if (held == present) return;
+                Assert.True(waited.Elapsed < WriterWait, unmet + " within "
+                    + WriterWait.TotalSeconds.ToString(CultureInfo.InvariantCulture) + " s: " + commands);
+                Thread.Sleep(WriterProbeStep);
+            }
+        }
+
+        //◆ Duty:
+        //◆   Actor:      The case.
+        //◆   Do:         Read the live report's complete lines until the condition holds, failing on the
+        //◆               bound or when the course ends first.
+        private static string[] AwaitReport(Task<SlimRun> course, Func<string> report, Func<string[], bool> met,
+            string awaited)
+        {
+            Stopwatch waited = Stopwatch.StartNew();
+            while (true)
+            {
+                string[] lines = ReportLines(report());
+                if (met(lines)) return lines;
+                if (course.IsCompleted)
+                    Assert.True(false, "the course ended before " + awaited + ": "
+                        + (course.IsFaulted ? course.Exception.GetBaseException().Message : course.Result.Describe()));
+                Assert.True(waited.Elapsed < ReportWait, "no " + awaited + " within "
+                    + ReportWait.TotalSeconds.ToString(CultureInfo.InvariantCulture) + " s");
+                Thread.Sleep(PollStep);
+            }
+        }
+
+        //◆ Duty:
+        //◆   Actor:      The case.
+        //◆   Do:         On a failed body, still join the background course within its bound so no owned
+        //◆               runner outlives the case. Its own outcome is not this case's verdict.
+        private static void Joined(Task<SlimRun> course)
+        {
+            try { course.Wait(CourseJoin); }
+            catch (AggregateException) { }
+        }
+
+        private static string[] ReportLines(string path)
+        {
+            if (path == null || !File.Exists(path)) return new string[0];
+            string text;
+            try
+            {
+                using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
+                    FileShare.ReadWrite | FileShare.Delete))
+                using (var reader = new StreamReader(stream)) text = reader.ReadToEnd();
+            }
+            catch (IOException) { return new string[0]; }
+            int complete = text.LastIndexOf('\n');
+            return complete < 0 ? new string[0] : text.Substring(0, complete + 1)
+                .Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries);
+        }
+
+        private static string[] Answers(string[] lines)
+        {
+            var answers = new List<string>();
+            foreach (string line in lines)
+                if (line.StartsWith("answer ", StringComparison.Ordinal))
+                    answers.Add(ChildText.Decode(line.Substring("answer ".Length)));
+            return answers.ToArray();
+        }
+
+        //◇ CiteReliedOnFact:
+        //◇   Source:     The encoder exclusion mechanism of Encodes_EvidenceVideos.
+        //◇   Fact:       A scope's lock is encoder-<lowercase hex SHA-256 of its UTF-8>.lock under the machine's
+        //◇               CommonApplicationData Mega\encoder-exclusion folder, and an encoder that cannot open
+        //◇               it exclusively answers its job pending.
+        private static FileStream HeldEncoderAdmission(string scope)
+        {
+            string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+                "Mega", "encoder-exclusion");
+            Directory.CreateDirectory(folder);
+            var name = new StringBuilder("encoder-");
+            using (var sha = SHA256.Create())
+                foreach (byte unit in sha.ComputeHash(new UTF8Encoding(false).GetBytes(scope)))
+                    name.Append(unit.ToString("x2", CultureInfo.InvariantCulture));
+            return new FileStream(Path.Combine(folder, name.Append(".lock").ToString()), FileMode.OpenOrCreate,
+                FileAccess.Read, FileShare.None);
+        }
+
         //◆ Scope:        Poll complete public rows for the one completed job, its windows and qualified path, length
         //◆               and digest.
         //◆ Duty:
@@ -766,10 +1051,13 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        private static string RequiredContinuedFailureVideo(StockRunnerCase runnerCase)
+        private static string RequiredContinuedFailureVideo(StockRunnerCase runnerCase, string admissionScope = null)
         {
             var lines = new List<string>(StockRunnerCase.EvidenceSettings);
             lines.Insert(lines.Count - 1, "obligation=FailureVideo,Required,ContinuedFailure");
+            if (admissionScope != null)
+                lines[lines.IndexOf("admission-exclusion-scope=machine-wide")] =
+                    "admission-exclusion-scope=" + admissionScope;
             string path = runnerCase.SettingsFile;
             File.WriteAllText(path, string.Join("\n", lines) + "\n", new UTF8Encoding(false));
             return path;
