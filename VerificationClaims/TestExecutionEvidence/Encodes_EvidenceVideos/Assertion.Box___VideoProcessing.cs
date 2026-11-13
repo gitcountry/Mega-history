@@ -598,8 +598,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
             }
             finally
             {
-                SetClass(original);
-                retirement = job.RetireAndRelease();
+                try { SetClass(original); }
+                finally { retirement = job.RetireAndRelease(); }
             }
 
             Assert.NotNull(answer);
@@ -636,8 +636,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
             }
             finally
             {
-                SetClass(original);
-                retirement = job.RetireAndRelease();
+                try { SetClass(original); }
+                finally { retirement = job.RetireAndRelease(); }
             }
 
             Assert.NotNull(answer);
