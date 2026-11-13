@@ -277,7 +277,7 @@ namespace Mega.Tests.ProductGoals
             {
                 JsonElement answer = document.RootElement.GetProperty("answer");
                 Assert.Equal("Found", answer.GetProperty("status").GetString());
-                Assert.Equal("Running", answer.GetProperty("readiness").GetProperty("kind").GetString());
+                Assert.Equal("None", answer.GetProperty("fault").GetString());
                 Assert.Equal(JsonValueKind.Null, answer.GetProperty("overview").GetProperty("terminal").ValueKind);
             }
         }
