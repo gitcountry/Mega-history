@@ -101,23 +101,26 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
     //◆ Invariant:    A forward walk decodes activation, handoff and finalized facts and keeps locators for other rows.
     //◆               FinalizedCommands is the post-finalized extent with no operational tail. No passed finalized row
-    //◆               leaves that extent null.
+    //◆               leaves that extent null. AcceptedTerminal is the first row-stated terminal, the one the
+    //◆               first-terminal rule latches.
     internal sealed class ScanFacts
     {
         internal ScanFacts(RecordFormat format, ActivationSnapshot activation, HandoffFact handoff,
-            FinalizedFact finalized, RecordPrefix finalizedCommands)
+            FinalizedFact finalized, RecordPrefix finalizedCommands, TerminalSnapshot acceptedTerminal)
         {
             Format = format;
             Activation = activation;
             Handoff = handoff;
             Finalized = finalized;
             FinalizedCommands = finalizedCommands;
+            AcceptedTerminal = acceptedTerminal;
         }
         internal RecordFormat Format { get; }
         internal ActivationSnapshot Activation { get; }
         internal HandoffFact Handoff { get; }
         internal FinalizedFact Finalized { get; }
         internal RecordPrefix FinalizedCommands { get; }
+        internal TerminalSnapshot AcceptedTerminal { get; }
     }
 
     internal sealed class RecordedCommandDecode

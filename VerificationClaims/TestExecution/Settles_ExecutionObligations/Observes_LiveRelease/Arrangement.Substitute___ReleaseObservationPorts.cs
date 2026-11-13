@@ -16,7 +16,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
     //◆   Excludes:   Actual Record bytes, file exclusion, digest, process and clock observations. The case is
     //◆               responsible for coherent scripted values.
     //◆ Invariant:    The double returns the accepted bound handoff only with WriterExcluded, matching the origin
-    //◆               probe's readability rule.
+    //◆               probe's readability rule. The scripted accepted terminal rides the activation read and the
+    //◆               WriterExcluded reread, as the Record names it on both.
     internal sealed class ScriptedReleasePorts : IRecordRead, IHostObservation
     {
         internal ScriptedReleasePorts()
@@ -42,6 +43,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
         internal RecordReadStatus ActivationStatus { get; set; }
         internal RecordFault ActivationFault { get; set; }
         internal ActivationSnapshot Activation { get; set; }
+        internal TerminalSnapshot AcceptedTerminal { get; set; }
         internal ReadingStatus HostStatus { get; set; }
         internal ImmutableArray<ProcessStanding> Standings { get; set; }
 
@@ -61,7 +63,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
         {
             Record("activation", cut, cancellation);
             ReadRoots.Add(readRoot);
-            return new ActivationRead(ActivationStatus, ActivationFault, Activation, SourceCommands);
+            return new ActivationRead(ActivationStatus, ActivationFault, Activation, SourceCommands,
+                acceptedTerminal: AcceptedTerminal);
         }
 
         //◆ Invariant:    Match the origin probe's fault pairing: WriterExcluded without a bound handoff gives
@@ -75,7 +78,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             if (ReleaseStatus == ReleaseReadStatus.WriterExcluded)
                 return new ReleaseRead(ReleaseReadStatus.WriterExcluded,
                     BoundHandoff == null ? RecordFault.PrerequisiteMissing : RecordFault.None, BoundHandoff,
-                    commands);
+                    commands, AcceptedTerminal);
             if (ReleaseStatus == ReleaseReadStatus.Refused)
                 return new ReleaseRead(ReleaseReadStatus.Refused, RecordFault.ForeignBinding, null, MovedExtent);
             return new ReleaseRead(ReleaseStatus,

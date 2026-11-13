@@ -22,12 +22,19 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
 
     public sealed class ReleaseRead
     {
-        public ReleaseRead(ReleaseReadStatus status, RecordFault fault, HandoffFact handoff, RecordPrefix commands)
-        { Status = status; Fault = fault; Handoff = handoff; Commands = commands; }
+        public ReleaseRead(ReleaseReadStatus status, RecordFault fault, HandoffFact handoff, RecordPrefix commands,
+            TerminalSnapshot acceptedTerminal = null)
+        { Status = status; Fault = fault; Handoff = handoff; Commands = commands; AcceptedTerminal = acceptedTerminal; }
         public ReleaseReadStatus Status { get; }
         public RecordFault Fault { get; }
         public HandoffFact Handoff { get; }
         public RecordPrefix Commands { get; }
+        //◆ BoundInference:
+        //◆   From:       AcceptedTerminal on WriterExcluded.
+        //◆   Warrants:   The first terminal proposal in that exclusive Commands extent, the one the first-terminal
+        //◆               rule latches, read apart from any handoff. Null there means the extent holds none.
+        //◆   LeavesOpen: Every other status, which carries none.
+        public TerminalSnapshot AcceptedTerminal { get; }
     }
 
     public sealed class SourceRead
@@ -193,13 +200,15 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             RecordFault fault,
             ActivationSnapshot activation,
             RecordPrefix commands,
-            bool unsupportedFormat = false)
+            bool unsupportedFormat = false,
+            TerminalSnapshot acceptedTerminal = null)
         {
             Status = status;
             Fault = fault;
             Activation = activation;
             Commands = commands;
             UnsupportedFormat = unsupportedFormat;
+            AcceptedTerminal = acceptedTerminal;
         }
         public RecordReadStatus Status { get; }
         public RecordFault Fault { get; }
@@ -209,5 +218,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         //◆   From:       UnsupportedFormat.
         //◆   Warrants:   The intact head names a recognized Record family at an unsupported version.
         public bool UnsupportedFormat { get; }
+        //◆ BoundInference:
+        //◆   From:       AcceptedTerminal on Read.
+        //◆   Warrants:   The first terminal proposal in the authenticated Commands extent, the one the first-terminal
+        //◆               rule latches, read apart from any handoff. Null there means the extent holds none.
+        //◆   LeavesOpen: Every other status, which carries none.
+        public TerminalSnapshot AcceptedTerminal { get; }
     }
 }

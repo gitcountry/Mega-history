@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Text.Json;
 using Xunit;
 using Xunit.Abstractions;
@@ -89,47 +90,62 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Covers:     Real acknowledged activation retirement, exact runner-channel loss, deadline terminal,
-        //◆               observed host exit and continued same-runner predecessor refusal.
-        //◆   Excludes:   Readiness or publication (REQ-017), and a native store hold during channel loss.
+        //◆   Covers:     Real acknowledged activation retirement, exact runner-channel loss, deadline terminal and
+        //◆               observed host exit, then the same runner's next test admitted on that extent's own terminal
+        //◆               and handoff with no reported terminal. That test's host is killed before any terminal or
+        //◆               handoff of its own, and the test after it is refused.
+        //◆   Excludes:   Readiness or publication (REQ-017), any recovery worker, a terminal durable without its
+        //◆               handoff, and a native store hold during channel loss.
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Run a fresh runner on the same data root and pair with the real same-runner release case
-        //◇               above.
-        //◇   Because:    The former isolates runner-gate standing from a bad root. The latter shows that actual
-        //◇               End/AwaitRelease can open the gate. Dispose supplies no End-reported terminal.
+        //◇   Choice:     Hold both of the data root's worker slots for the whole run.
+        //◇   Because:    Both answers must come from the old hosts' own Commands extents. No worker may hold either
+        //◇               origin open or bind a recovered handoff for it. A worker kicked during the run finds the run
+        //◇               and waiter slots taken and leaves at once, so the run still drains.
         [Fact]
-        public void NextTestRelease_LatchesTheRunnerChannelLossAndKeepsTheSameRunnerRefused_WhenTheRetiredActivationsOwnCourseEndedWithNoReportedTerminal()
+        public void NextTestRelease_LatchesTheRunnerChannelLossAndReleasesTheSameRunner_WhenTheRetiredActivationsOwnCourseEndedWithNoReportedTerminal()
         {
             var runnerCase = new StockRunnerCase();
             Dictionary<string, string> live = runnerCase.CompleteEnvironment();
 
-            SlimRun run = runnerCase.Run(live,
-                StockRunnerCase.Step("make-as", "a"),
-                //◇ JustifyNonobviousChoice:
-                //◇   Choice:     Use 90 authored seconds against the fixture's 60-second retire budget and pin the host
-                //◇               for a further 45-second wait.
-                //◇   Because:    The planned ordering leaves the launch still owed while the host lives and separates
-                //◇               loss from deadline. The 20-minute default would exceed this course.
-                StockRunnerCase.Step("call-as", "a", "BeginExecutionWithDuration", RetiredAttempt, "",
-                    "ntl-invocation-1", Runner, RetiredTest, "", "", "", DurationSeconds),
-                StockRunnerCase.Step("call-as", "a", "ExecutionIdentity"),
-                //◇ CiteReliedOnFact:
-                //◇   Source:     The case's abandonment stimulus.
-                //◇   Fact:       Dispose closes the channel without End or AwaitRelease, so the gate receives no
-                //◇               reported terminal identity.
-                StockRunnerCase.Step("call-as", "a", "Dispose"),
-                //◇ JustifyNonobviousChoice:
-                //◇   Choice:     Pin the sole shipping host before the second fixture starts.
-                //◇   Because:    The exact held handle excludes PID reuse and selection of the later same-image host.
-                StockRunnerCase.Step("await-host-exit", runnerCase.RuntimeImage, HostExitBoundMs),
-                StockRunnerCase.Step("make-as", "b"),
-                StockRunnerCase.Step("call-as", "b", "BeginExecution", RefusedAttempt, "", "ntl-invocation-2",
-                    Runner, RefusedTest, "", "", ""));
+            SlimRun run;
+            using (WorkerSlot(runnerCase, "run.lock"))
+            using (WorkerSlot(runnerCase, "waiter.lock"))
+                run = runnerCase.Run(live,
+                    StockRunnerCase.Step("make-as", "a"),
+                    //◇ JustifyNonobviousChoice:
+                    //◇   Choice:     Use 90 authored seconds against the fixture's 60-second retire budget and pin the
+                    //◇               host for a further 45-second wait.
+                    //◇   Because:    The planned ordering leaves the launch still owed while the host lives and
+                    //◇               separates loss from deadline. The 20-minute default would exceed this course.
+                    StockRunnerCase.Step("call-as", "a", "BeginExecutionWithDuration", RetiredAttempt, "",
+                        "ntl-invocation-1", Runner, RetiredTest, "", "", "", DurationSeconds),
+                    StockRunnerCase.Step("call-as", "a", "ExecutionIdentity"),
+                    //◇ CiteReliedOnFact:
+                    //◇   Source:     The case's abandonment stimulus.
+                    //◇   Fact:       Dispose closes the channel without End or AwaitRelease, so the gate receives no
+                    //◇               reported terminal identity.
+                    StockRunnerCase.Step("call-as", "a", "Dispose"),
+                    //◇ JustifyNonobviousChoice:
+                    //◇   Choice:     Pin the sole shipping host before the second fixture starts.
+                    //◇   Because:    The exact held handle excludes PID reuse and selection of the later same-image
+                    //◇               host.
+                    StockRunnerCase.Step("await-host-exit", runnerCase.RuntimeImage, HostExitBoundMs),
+                    StockRunnerCase.Step("make-as", "b"),
+                    StockRunnerCase.Step("call-as", "b", "BeginExecution", AdmittedAttempt, "", "ntl-invocation-2",
+                        Runner, AdmittedTest, "", "", ""),
+                    StockRunnerCase.Step("call-as", "b", "ExecutionIdentity"),
+                    //◇ JustifyNonobviousChoice:
+                    //◇   Choice:     Kill the admitted test's own host before it ends.
+                    //◇   Because:    The refusal control needs an extent with neither a terminal nor a handoff.
+                    StockRunnerCase.Step("kill-host", runnerCase.RuntimeImage),
+                    StockRunnerCase.Step("make-as", "c"),
+                    StockRunnerCase.Step("call-as", "c", "BeginExecution", RefusedAttempt, "", "ntl-invocation-3",
+                        Runner, RefusedTest, "", "", ""));
 
             Assert.True(run.Launch.NormalCompletion, run.Describe());
             Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
             Assert.Null(run.Transport);
-            Assert.Equal(6, run.Answers.Length);
+            Assert.Equal(9, run.Answers.Length);
             Assert.Equal("0", run.RunnerExit);
 
             Assert.StartsWith("Mega ", run.Answers[1]);
@@ -140,9 +156,19 @@ namespace Mega.Tests.ProductGoals
             Assert.StartsWith(SlimException, run.Answers[3]);
             Assert.Equal("Mega fixture retirement is owed: Owed", Thrown(run.Answers[3]));
 
-            Assert.StartsWith(SlimException, run.Answers[5]);
+            //◆ BoundInference:
+            //◆   From:       The same runner's next activation, answered after the retired host's observed exit.
+            //◆   Warrants:   With no reported terminal and no worker, the predecessor settled on its own extent's
+            //◆               accepted terminal and handoff.
+            Assert.StartsWith("Mega ", run.Answers[5]);
+            string admittedId = run.Answers[6];
+            Assert.False(string.IsNullOrEmpty(admittedId)
+                || admittedId.StartsWith(SlimException, StringComparison.Ordinal), run.Describe());
+            Assert.NotEqual(executionId, admittedId);
+
+            Assert.StartsWith(SlimException, run.Answers[8]);
             Assert.Equal("Mega activation PredecessorUnsettled: the runner's earlier execution is not settled",
-                Thrown(run.Answers[5]));
+                Thrown(run.Answers[8]));
 
             //◆ BoundInference:
             //◆   From:       A signal on the exact pinned host handle with its exit code.
@@ -231,26 +257,38 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(deadlineIdentity, basis.GetProperty("factId").GetString());
             }
 
-            SlimRun fresh = runnerCase.Run(live,
-                StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", FreshAttempt, "", "ntl-invocation-3", Runner,
-                    FreshTest, "", "", ""),
-                StockRunnerCase.Step("call", "ExecutionIdentity"),
-                StockRunnerCase.Step("call", "EndExecution"),
-                StockRunnerCase.Step("call", "Dispose"));
+            //◆ Scope:
+            //◆   Covers:     The refused test's predecessor: the admitted test's exact host was killed, and its
+            //◆               extent holds no terminal, so no handoff, which always names one.
+            int admittedHostPid;
+            long admittedHostCreatedTicks;
+            string admittedActivation = Activation(runnerCase, read, admittedId, out admittedHostPid,
+                out admittedHostCreatedTicks);
+            Assert.NotNull(run.Killed);
+            Assert.Null(run.Killed.Refusal);
+            Assert.Equal(admittedHostPid, run.Killed.Pid);
+            Assert.Equal(admittedHostCreatedTicks, run.Killed.CreatedTicks);
+            Assert.Equal(KilledExitCode, run.Killed.ExitCode);
+            CommandRun admitted = runnerCase.Command(read, "--mega-review", "overview", "--execution", admittedId,
+                "--activation", admittedActivation, "--format", "json");
+            Assert.True(admitted.Launch.NormalCompletion && admitted.Launch.SingleProcess, admitted.Describe());
+            Assert.Equal(0, admitted.Launch.ExitCode);
+            using (JsonDocument document = JsonDocument.Parse(admitted.Output))
+            {
+                JsonElement answer = document.RootElement.GetProperty("answer");
+                Assert.Equal("Found", answer.GetProperty("status").GetString());
+                Assert.Equal("None", answer.GetProperty("fault").GetString());
+                Assert.Equal(JsonValueKind.Null, answer.GetProperty("overview").GetProperty("terminal").ValueKind);
+            }
+        }
 
-            Assert.True(fresh.Launch.NormalCompletion, fresh.Describe());
-            Assert.Equal(FixtureEntryChild.Completed, fresh.Launch.ExitCode);
-            Assert.Null(fresh.Transport);
-            Assert.Equal(5, fresh.Answers.Length);
-            string freshExecutionId = fresh.Answers[2];
-            Assert.False(string.IsNullOrEmpty(freshExecutionId)
-                || freshExecutionId.StartsWith(SlimException, StringComparison.Ordinal), fresh.Describe());
-            Assert.NotEqual(executionId, freshExecutionId);
-            Assert.StartsWith("Released:", fresh.Answers[3]);
-            Assert.Equal(Void, fresh.Answers[4]);
-            Assert.Equal("0", fresh.RunnerExit);
-            Assert.True(fresh.Drained, fresh.Describe());
+        //◆ Scope:        Hold one of the case data root's worker exclusion slots while the returned handle stays open.
+        private static FileStream WorkerSlot(StockRunnerCase runnerCase, string slot)
+        {
+            string exclusion = Path.Combine(runnerCase.DataRoot, ".worker-exclusion");
+            Directory.CreateDirectory(exclusion);
+            return new FileStream(Path.Combine(exclusion, slot), FileMode.OpenOrCreate, FileAccess.ReadWrite,
+                FileShare.None);
         }
 
         //◆ Scope:
@@ -496,10 +534,10 @@ namespace Mega.Tests.ProductGoals
         private const string Runner = "ntl-runner-1";
         private const string RetiredAttempt = "ntl-attempt-retired";
         private const string RetiredTest = "ntl-script-retired";
+        private const string AdmittedAttempt = "ntl-attempt-admitted";
+        private const string AdmittedTest = "ntl-script-admitted";
         private const string RefusedAttempt = "ntl-attempt-refused";
         private const string RefusedTest = "ntl-script-refused";
-        private const string FreshAttempt = "ntl-attempt-fresh";
-        private const string FreshTest = "ntl-script-fresh";
         private const string DurationSeconds = "90";
         private const string HostExitBoundMs = "45000";
 
