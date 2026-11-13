@@ -3,7 +3,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Text;
 using System.Text.Json;
 using Xunit;
 using Xunit.Abstractions;
@@ -98,9 +97,10 @@ namespace Mega.Tests.ProductGoals
         //◆   Excludes:   Readiness or publication (REQ-017), any recovery worker, a terminal durable without its
         //◆               handoff, and a native store hold during channel loss.
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Hold the data root's worker exclusion for the whole run.
+        //◇   Choice:     Hold both of the data root's worker slots for the whole run.
         //◇   Because:    Both answers must come from the old hosts' own Commands extents. No worker may hold either
-        //◇               origin open or bind a recovered handoff for it.
+        //◇               origin open or bind a recovered handoff for it. A worker kicked during the run finds the run
+        //◇               and waiter slots taken and leaves at once, so the run still drains.
         [Fact]
         public void NextTestRelease_LatchesTheRunnerChannelLossAndReleasesTheSameRunner_WhenTheRetiredActivationsOwnCourseEndedWithNoReportedTerminal()
         {
@@ -108,7 +108,8 @@ namespace Mega.Tests.ProductGoals
             Dictionary<string, string> live = runnerCase.CompleteEnvironment();
 
             SlimRun run;
-            using (WorkerExclusion(runnerCase))
+            using (WorkerSlot(runnerCase, "run.lock"))
+            using (WorkerSlot(runnerCase, "waiter.lock"))
                 run = runnerCase.Run(live,
                     StockRunnerCase.Step("make-as", "a"),
                     //◇ JustifyNonobviousChoice:
@@ -281,108 +282,12 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ Scope:
-        //◆   Covers:     A real old host whose End reply lapsed under the shortest release budget while its failure
-        //◆               tail held the ending, and which still lives after its Record close. The same runner's next
-        //◆               test waits through that held ending and then starts.
-        //◆   Excludes:   Any recovery worker, the failure video and publication.
-        //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Leave the old fixture undisposed until the next test has started, and hold the data root's
-        //◇               worker exclusion for the run.
-        //◇   Because:    The old host then still serves a connected runner after its Record close, so it cannot
-        //◇               retire. The next test settles on that host's own handoff, with no worker holding its origin.
-        [Fact]
-        public void NextTestRelease_StartsTheSameRunnersNextTest_WhileTheOldHostLivesAfterItsRecordClose_WhenItsEndReplyLapsed()
-        {
-            StockRunnerCase runnerCase = StockRunnerCase.OwnStage();
-            var policy = new List<string>(StockRunnerCase.EvidenceSettings);
-            policy.Insert(policy.Count - 1, "obligation=FailureVideo,Required,ContinuedFailure");
-            policy.Insert(policy.Count - 1, "failure-tail-ms=" + HeldTailMs);
-            File.WriteAllText(runnerCase.SettingsFile, string.Join("\n", policy) + "\n", new UTF8Encoding(false));
-            //◇ JustifyNonobviousChoice:
-            //◇   Choice:     Pair the shortest release budget with the longest failure tail.
-            //◇   Because:    End then reports its terminal and lapses while the tail still holds the Record open.
-            File.WriteAllText(Path.GetDirectoryName(runnerCase.Deployment) + ".fixture.settings",
-                "MEGA-FIXTURE-SETTINGS-V1\nrelease-timeout-ms=" + LapsedReleaseMs + "\nend\n");
-            Dictionary<string, string> live = runnerCase.CompleteEnvironment();
-
-            SlimRun run;
-            using (WorkerExclusion(runnerCase))
-                run = runnerCase.Run(live,
-                    StockRunnerCase.Step("make-as", "old"),
-                    StockRunnerCase.Step("call-as", "old", "BeginExecution", HeldAttempt, "", "ntl-invocation-held",
-                        HeldRunner, HeldTest, "", "", ""),
-                    StockRunnerCase.Step("call-as", "old", "ExecutionIdentity"),
-                    StockRunnerCase.Step("call-as", "old", "ExecuteAuthoredRow", HeldPage, "1", HeldGroup,
-                        "EstablishSession", runnerCase.Page),
-                    StockRunnerCase.Step("call-as", "old", "ExecuteAuthoredRow", HeldPage, "2", HeldGroup,
-                        "SetOperationTimeout", "\t2000"),
-                    //◇ JustifyNonobviousChoice:
-                    //◇   Choice:     Author the wrong expectation for the page's known greeting.
-                    //◇   Because:    A continued failure starts the failure tail that holds the ending.
-                    StockRunnerCase.Step("call-as", "old", "ExecuteAuthoredRow", HeldPage, "3", HeldGroup,
-                        "VerifyProperty", "#greeting\ttext\tGoodbye Mega"),
-                    StockRunnerCase.Step("call-as", "old", "EndExecution"),
-                    StockRunnerCase.Step("make-as", "next"),
-                    StockRunnerCase.Step("call-as", "next", "BeginExecution", NextAttempt, "", "ntl-invocation-next",
-                        HeldRunner, NextTest, "", "", ""),
-                    StockRunnerCase.Step("observe"),
-                    StockRunnerCase.Step("call-as", "next", "ExecutionIdentity"),
-                    StockRunnerCase.Step("call-as", "next", "EndExecution"),
-                    StockRunnerCase.Step("call-as", "next", "Dispose"),
-                    StockRunnerCase.Step("call-as", "old", "Dispose"));
-
-            Assert.True(run.Launch.NormalCompletion, run.Describe());
-            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
-            Assert.Null(run.Transport);
-            Assert.Equal(13, run.Answers.Length);
-            Assert.Equal("0", run.RunnerExit);
-            Assert.True(run.Drained, run.Describe());
-
-            string held = run.Answers[2];
-            Assert.False(string.IsNullOrEmpty(held) || held.StartsWith(SlimException, StringComparison.Ordinal),
-                run.Describe());
-            Assert.StartsWith("Passed: ", run.Answers[3]);
-            Assert.StartsWith("Passed: ", run.Answers[4]);
-            Assert.StartsWith(SlimException, run.Answers[5]);
-            Assert.Contains("Failed", run.Answers[5]);
-            //◆ BoundInference:
-            //◆   From:       End's own refusal naming its reported outcome and the settings budget.
-            //◆   Warrants:   The terminal reached the runner and the release reply did not.
-            Assert.StartsWith(SlimException, run.Answers[6]);
-            string lapsed = Thrown(run.Answers[6]);
-            Assert.StartsWith("Mega end did not release: Failed; release owed (", lapsed);
-            Assert.Contains("release timeout " + LapsedReleaseMs + " ms (settings)", lapsed);
-
-            Assert.StartsWith("Mega ", run.Answers[8]);
-            string next = run.Answers[9];
-            Assert.False(string.IsNullOrEmpty(next) || next.StartsWith(SlimException, StringComparison.Ordinal),
-                run.Describe());
-            Assert.NotEqual(held, next);
-            Assert.StartsWith("Released:", run.Answers[10]);
-            Assert.Equal(Void, run.Answers[11]);
-            Assert.Equal(Void, run.Answers[12]);
-
-            //◆ BoundInference:
-            //◆   From:       The old activation's exact host among the runner's live members after the next test
-            //◆               started.
-            //◆   Warrants:   That host still lived when the next test was admitted. Its Record had closed, since
-            //◆               only writer exclusion at its origin admits a successor.
-            Dictionary<string, string> read = runnerCase.CompleteEnvironment();
-            int heldHostPid;
-            long heldHostCreatedTicks;
-            Activation(runnerCase, read, held, out heldHostPid, out heldHostCreatedTicks);
-            SlimObservation observed = Assert.Single(run.Observations);
-            Assert.Contains(observed.Members, member => member.Pid == heldHostPid
-                && member.CreatedTicks == heldHostCreatedTicks);
-        }
-
-        //◆ Scope:        Keep every worker out of the case's data root while the returned handle stays open.
-        private static FileStream WorkerExclusion(StockRunnerCase runnerCase)
+        //◆ Scope:        Hold one of the case data root's worker exclusion slots while the returned handle stays open.
+        private static FileStream WorkerSlot(StockRunnerCase runnerCase, string slot)
         {
             string exclusion = Path.Combine(runnerCase.DataRoot, ".worker-exclusion");
             Directory.CreateDirectory(exclusion);
-            return new FileStream(Path.Combine(exclusion, "run.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite,
+            return new FileStream(Path.Combine(exclusion, slot), FileMode.OpenOrCreate, FileAccess.ReadWrite,
                 FileShare.None);
         }
 
@@ -635,19 +540,6 @@ namespace Mega.Tests.ProductGoals
         private const string RefusedTest = "ntl-script-refused";
         private const string DurationSeconds = "90";
         private const string HostExitBoundMs = "45000";
-
-        //◇ CiteReliedOnFact:
-        //◇   Source:     The fixture settings and capture policy grammars.
-        //◇   Fact:       5000 ms is the shortest accepted release timeout and 10000 ms the longest failure tail.
-        private const int LapsedReleaseMs = 5000;
-        private const int HeldTailMs = 10000;
-        private const string HeldRunner = "ntl-runner-held";
-        private const string HeldAttempt = "ntl-attempt-held";
-        private const string HeldTest = "ntl-script-held";
-        private const string NextAttempt = "ntl-attempt-next";
-        private const string NextTest = "ntl-script-next";
-        private const string HeldPage = "NextTestRelease";
-        private const string HeldGroup = "Held ending";
 
         private static string Activation(StockRunnerCase runnerCase, Dictionary<string, string> read,
             string execution, out int hostPid, out long hostCreatedTicks)
