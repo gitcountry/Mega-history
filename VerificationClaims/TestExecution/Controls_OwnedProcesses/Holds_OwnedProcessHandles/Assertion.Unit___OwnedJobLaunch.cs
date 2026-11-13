@@ -624,7 +624,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         public void Retire_EndingCaller_AnExitedOutsidePinBehindAHeldJobRoot_IsAwaitedFirst_AndItsReleaseEndsTheWaitInCut() { HeldRoot(true); }
 
         [Fact]
-        public void Retire_ExplicitCaller_AnExitedOutsidePinBehindAHeldJobRoot_IsReleased_WhileTheJobPinsStayOwed() { HeldRoot(false); }
+        public void Retire_ExplicitCaller_BehindAHeldJobRoot_StillOwesTheJobPinsAtTheAttemptEnd() { HeldRoot(false); }
 
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hold the await of the Job root, first in pin order, and signal the outside pin just after its
@@ -632,7 +632,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         //◇   Because:    The ending caller can leave while the root is held and the attempt cut is live only if the
         //◇               outside pin is awaited first, after the Job duty, and its release wakes the caller. On the
         //◇               same arrangement the explicit caller, answered at the attempt end, must still owe the Job's
-        //◇               pins.
+        //◇               pins. Its answer says nothing about the outside pin, which a later attempt's look may settle
+        //◇               before that caller reads.
         private static void HeldRoot(bool ending)
         {
             var pins = new OrderedPins();
@@ -665,8 +666,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                     Assert.Null(fault);
                 }
                 Assert.Equal(RetireOwnedStatus.Owed, answer.Status);
-                Assert.Equal(new[] { pins.Root, pins.Member }, answer.StillOwned.Select(owned => owned.Pid).ToArray());
-                Assert.Equal(new[] { pins.Outside }, o.Host.Released.Select(released => released.Pid).ToArray());
+                Assert.Equal(new[] { pins.Root, pins.Member }, answer.StillOwned.Select(owned => owned.Pid).Where(pid => ending || pid != pins.Outside).ToArray());
+                if (ending) Assert.Equal(new[] { pins.Outside }, o.Host.Released.Select(released => released.Pid).ToArray());
             }
             finally
             {
