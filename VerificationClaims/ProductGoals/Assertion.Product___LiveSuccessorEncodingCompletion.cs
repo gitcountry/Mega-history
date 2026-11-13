@@ -97,7 +97,8 @@ namespace Mega.Tests.ProductGoals
         //◆   Excludes:   An inferred native processing phase or seeded job, grant, process event or artifact.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Observe an absent outcome and held open rather than a Processing row.
-        //◇   Because:    The record appends no progress row between job acceptance and outcome.
+        //◇   Because:    Recovery never records a Processing row. Before an outcome it records at most one
+        //◇               outputless Pending row, a first pass's CPU hold, which names no native phase.
         [Fact]
         public void AcceptedVideoCompletes_WhileTheSuccessorExecutionsOwnAuthoredCommandIsOutstanding_ThenThatCommandPassesAndReleases()
         {
@@ -224,7 +225,7 @@ namespace Mega.Tests.ProductGoals
 
                 //◆ BoundInference:
                 //◆   From:       One accepted job with no outcome row or qualified output.
-                //◆   Warrants:   Acceptance without a completion, qualified output or progress row.
+                //◆   Warrants:   Acceptance without a completion or qualified output. A CPU hold can already stand.
                 //◆   LeavesOpen: The job’s native phase.
                 string job;
                 using (JsonDocument document = JsonDocument.Parse(VideoRows(runnerCase, read, execution,
@@ -237,7 +238,7 @@ namespace Mega.Tests.ProductGoals
                     Assert.Equal(1, jobs.GetArrayLength());
                     job = jobs[0].GetProperty("job").GetProperty("jobId").GetString();
                     Assert.False(string.IsNullOrEmpty(job), "the worker did not expose its job identity");
-                    Assert.Equal(JsonValueKind.Null, jobs[0].GetProperty("progress").ValueKind);
+                    AssertWithoutOutcome(jobs[0]);
                 }
 
                 //◆ Precondition: Bind the held frame to the original execution before using the open as evidence.
@@ -780,8 +781,21 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(0, answer.GetProperty("index").GetArrayLength());
                 JsonElement jobs = answer.GetProperty("jobs");
                 Assert.Equal(1, jobs.GetArrayLength());
-                Assert.Equal(JsonValueKind.Null, jobs[0].GetProperty("progress").ValueKind);
+                AssertWithoutOutcome(jobs[0]);
             }
+        }
+
+        //◆ BoundInference:
+        //◆   From:       A job entry with no progress row, or with only the outputless Pending row a first pass
+        //◆               deferred for processor capacity records.
+        //◆   Warrants:   No outcome yet. A CPU hold can already stand.
+        private static void AssertWithoutOutcome(JsonElement job)
+        {
+            JsonElement progress = job.GetProperty("progress");
+            if (progress.ValueKind == JsonValueKind.Null) return;
+            Assert.Equal("Pending", progress.GetProperty("standing").GetString());
+            Assert.Equal("Held for processor capacity", progress.GetProperty("reason").GetString());
+            Assert.Equal(JsonValueKind.Null, progress.GetProperty("output").ValueKind);
         }
 
         //◆ Invariant:    Probe with the release read's own deny-writer open, closed at once. Only a sharing
