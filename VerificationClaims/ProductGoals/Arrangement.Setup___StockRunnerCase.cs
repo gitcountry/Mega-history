@@ -377,14 +377,27 @@ namespace Mega.Tests.ProductGoals
             return RunWithin(environment, reportReady, boundMs, stepsBudgetMs.ToString(CultureInfo.InvariantCulture), steps);
         }
 
+        //◆ Invariant:    The same neutral Slim child and Job, with the stock runner started on a fresh console set to
+        //◆               the code page; the console launcher reports that console to consoleReport.
+        internal SlimRun RunOnConsole(int codePage, string consoleReport, params string[] steps)
+        {
+            return RunWithin(CompleteEnvironment(), null, SlimRunBoundMs, null,
+                "slim-console " + JobLaunch.Quote(codePage.ToString(CultureInfo.InvariantCulture)) + " " + JobLaunch.Quote(consoleReport), steps);
+        }
+
         private SlimRun RunWithin(IDictionary<string, string> environment, Action<string> reportReady, int boundMs, string stepsBudgetMsArgument, params string[] steps)
+        {
+            return RunWithin(environment, reportReady, boundMs, stepsBudgetMsArgument, "slim", steps);
+        }
+
+        private SlimRun RunWithin(IDictionary<string, string> environment, Action<string> reportReady, int boundMs, string stepsBudgetMsArgument, string vector, string[] steps)
         {
             int run = ++_runs;
             string stepsPath = Path.Combine(_root, "slim-" + run + ".txt");
             string report = Path.Combine(_root, "slim-report-" + run + ".txt");
             File.WriteAllLines(stepsPath, steps);
             if (reportReady != null) reportReady(report);
-            string line = JobLaunch.Quote(FixtureEntryChild.ExecutablePath) + " slim " + JobLaunch.Quote(Path.Combine(Deployment, "Runner.exe")) + " " + JobLaunch.Quote(Path.Combine(Deployment, FixtureAssembly)) + " " + JobLaunch.Quote(stepsPath) + " " + JobLaunch.Quote(report)
+            string line = JobLaunch.Quote(FixtureEntryChild.ExecutablePath) + " " + vector + " " + JobLaunch.Quote(Path.Combine(Deployment, "Runner.exe")) + " " + JobLaunch.Quote(Path.Combine(Deployment, FixtureAssembly)) + " " + JobLaunch.Quote(stepsPath) + " " + JobLaunch.Quote(report)
                 + (stepsBudgetMsArgument == null ? "" : " " + JobLaunch.Quote(stepsBudgetMsArgument));
             JobLaunchResult launch = JobLaunch.RunWithEnvironment(line, _root, environment, Path.Combine(_root, "slim-" + run + ".out"), Path.Combine(_root, "slim-" + run + ".err"), boundMs);
             string[] reported = Shared(report).Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries);
@@ -604,11 +617,21 @@ namespace Mega.Tests.ProductGoals
                     case "runner-exit": RunnerExit = parts[1]; break;
                     case "drained": Drained = parts[1] == "true"; break;
                     case "killed": Killed = SlimKill.Parse(parts); break;
+                    case "console": Consoles[parts[1]] = parts; break;
+                    case "worker-window": WorkerWindows.Add(parts); break;
                 }
             }
             Answers = answers.ToArray();
             Observations = observations.ToArray();
         }
+
+        //◆ Invariant:    By role, the last console line: role, pid (~ when no single host matched), then the encoded
+        //◆               standing or match count.
+        internal Dictionary<string, string[]> Consoles { get; } = new Dictionary<string, string[]>(StringComparer.Ordinal);
+
+        //◆ Invariant:    One line per pinned worker: pid, birth, standing, sampled rounds, visible windows, hidden
+        //◆               owned windows, fault; each field encoded, or ~.
+        internal List<string[]> WorkerWindows { get; } = new List<string[]>();
 
         internal JobLaunchResult Launch { get; }
         internal string CaseRoot { get; }
@@ -636,7 +659,7 @@ namespace Mega.Tests.ProductGoals
             string[] parts = line.Split(' ');
             for (int i = 1; i < parts.Length; i++)
             {
-                if (parts[0] == "runner" || parts[0] == "runner-exit" || parts[0] == "drained" || parts[0] == "killed" && parts[1] != "none" || parts[0] == "member" && i < 3) continue;
+                if (parts[0] == "runner" || parts[0] == "runner-exit" || parts[0] == "drained" || parts[0] == "killed" && parts[1] != "none" || (parts[0] == "member" || parts[0] == "console" || parts[0] == "worker-window") && i < 3) continue;
                 try { parts[i] = "'" + (ChildText.Decode(parts[i]) ?? "null") + "'"; } catch (FormatException) { }
             }
             return string.Join(" ", parts);

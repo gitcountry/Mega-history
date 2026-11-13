@@ -7,6 +7,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
+using Mega.Tests.TestFacilities.Controls_TestConsoles;
 using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.ProductGoals
@@ -42,32 +43,48 @@ namespace Mega.Tests.ProductGoals
         //◆               remaining time. The separate exchange and cleanup caps stay fixed.
         internal static int Run(string runnerImage, string fixtureAssembly, string stepsPath, string reportPath, int stepsBudgetMs)
         {
+            return Run(runnerImage, fixtureAssembly, stepsPath, reportPath, stepsBudgetMs, 0, null);
+        }
+
+        //◆ Invariant:    The stock runner starts through the facility's isolated-console launcher, which sets the
+        //◆               fresh console it alone is on to the code page and starts the runner there with these pipes.
+        //◆               Every runner step then acts on the runner the launcher names, never on the launcher.
+        internal static int RunOnConsole(int codePage, string consoleReport, string runnerImage, string fixtureAssembly, string stepsPath, string reportPath)
+        {
+            return Run(runnerImage, fixtureAssembly, stepsPath, reportPath, StepsBudgetMs, codePage, consoleReport);
+        }
+
+        private static int Run(string runnerImage, string fixtureAssembly, string stepsPath, string reportPath, int stepsBudgetMs, int codePage, string consoleReport)
+        {
             string[] steps = File.ReadAllLines(stepsPath);
-            var start = new ProcessStartInfo(runnerImage, "-r fitSharp.Slim.Service.Runner " + Quote(fixtureAssembly) + " 1")
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardInput = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                WorkingDirectory = Path.GetDirectoryName(runnerImage),
-            };
+            string runnerArguments = "-r fitSharp.Slim.Service.Runner " + Quote(fixtureAssembly) + " 1";
+            var start = codePage == 0
+                ? new ProcessStartInfo(runnerImage, runnerArguments)
+                : new ProcessStartInfo(IsolatedConsole.ExecutablePath, "own " + Number(codePage) + " " + Quote(consoleReport) + " " + Quote(runnerImage) + " " + runnerArguments);
+            start.UseShellExecute = false;
+            start.CreateNoWindow = true;
+            start.RedirectStandardInput = true;
+            start.RedirectStandardOutput = true;
+            start.RedirectStandardError = true;
+            start.WorkingDirectory = Path.GetDirectoryName(runnerImage);
             using (var report = new ReportLines(reportPath))
             {
                 using (var hostWatch = new WatchedHostExit(report.Add))
+                using (var workerWindows = new WorkerWindowWatch(report.Add))
                 using (var exitedMember = new ExitedMemberPin())
                 using (var awaitedHost = new AwaitedHostPin())
                 using (Process runner = Process.Start(start))
+                using (var stock = codePage == 0 ? new StockRunner(runner) : StockRunner.Named(runner, consoleReport, RunnerExitBoundMs))
                 {
                     var budget = Stopwatch.StartNew();
-                    using (var heldPayload = HeldPayloadWorkerInterruption.IsNeeded(steps) ? new HeldPayloadWorkerInterruption(runner.Id, runnerImage, () => Left(budget, stepsBudgetMs, int.MaxValue), report.Add, (image, mode, ownedRoot) => KillObservedWorker(image, mode, ownedRoot, exitedMember)) : null)
+                    using (var heldPayload = HeldPayloadWorkerInterruption.IsNeeded(steps) ? new HeldPayloadWorkerInterruption(stock.Pid, runnerImage, () => Left(budget, stepsBudgetMs, int.MaxValue), report.Add, (image, mode, ownedRoot) => KillObservedWorker(image, mode, ownedRoot, exitedMember)) : null)
                     {
                         string fault = null;
                         bool runnerKilled = false;
                         bool exited = false;
                         int? exitCode = null;
                         Task<string> errors = runner.StandardError.ReadToEndAsync();
-                        report.Add("runner " + Number(runner.Id) + " " + Number(CreatedTicks(runner.Handle)));
+                        report.Add("runner " + Number(stock.Pid) + " " + Number(CreatedTicks(stock.Handle)));
                         Stream input = runner.StandardInput.BaseStream;
                         Stream output = runner.StandardOutput.BaseStream;
                         string handshake = Bounded(() => Handshake(output), Left(budget, stepsBudgetMs, AnswerBoundMs), out fault);
@@ -94,7 +111,7 @@ namespace Mega.Tests.ProductGoals
                                 }
                                 if (parts[0] == "observe")
                                 {
-                                    observed = Observe(runner, report);
+                                    observed = Observe(stock.Handle, report);
                                     continue;
                                 }
                                 if (parts[0] == "observe-member-exits")
@@ -121,7 +138,33 @@ namespace Mega.Tests.ProductGoals
                                 }
                                 if (parts[0] == "kill-host")
                                 {
-                                    report.Add(KillHost(runner.Id, ChildText.Decode(parts[1])));
+                                    report.Add(KillHost(stock.Pid, ChildText.Decode(parts[1])));
+                                    continue;
+                                }
+                                //◆ Invariant:    Each console is read from inside by attaching this console-less child
+                                //◆               to it and leaving it again; the host is the one member matching
+                                //◆               image and runner parent, else its line names the match count.
+                                if (parts[0] == "observe-console")
+                                {
+                                    if (parts.Length != 2) throw new InvalidDataException("observe-console needs the host image");
+                                    report.Add("console runner " + Number(stock.Pid) + " " + ChildText.Encode(IsolatedConsole.Of(stock.Pid).Describe()));
+                                    int matches;
+                                    int host = HostOf(stock.Pid, ChildText.Decode(parts[1]), out matches);
+                                    report.Add(host == 0
+                                        ? "console host ~ " + ChildText.Encode(Number(matches) + " matching hosts")
+                                        : "console host " + Number(host) + " " + ChildText.Encode(IsolatedConsole.Of(host).Describe()));
+                                    continue;
+                                }
+                                //◇ JustifyNonobviousChoice:
+                                //◇   Choice:     Arm the worker-window observer before the call that kicks the worker.
+                                //◇   Because:    A console window appears as the worker starts; only an observer
+                                //◇               already polling can pin the worker for its whole life.
+                                if (parts[0] == "watch-worker-window")
+                                {
+                                    if (parts.Length != 4) throw new InvalidDataException("watch-worker-window needs the worker image, its mode and a bound in milliseconds");
+                                    workerWindows.Arm(ChildText.Decode(parts[1]), ChildText.Decode(parts[2]),
+                                        int.Parse(ChildText.Decode(parts[3]), NumberStyles.None, CultureInfo.InvariantCulture),
+                                        () => Left(budget, stepsBudgetMs, int.MaxValue));
                                     continue;
                                 }
                                 //◇ JustifyNonobviousChoice:
@@ -131,7 +174,7 @@ namespace Mega.Tests.ProductGoals
                                 if (parts[0] == "watch-host-exit")
                                 {
                                     if (parts.Length != 3) throw new InvalidDataException("watch-host-exit needs the host image and a bound in milliseconds");
-                                    hostWatch.Arm(runner.Id, ChildText.Decode(parts[1]),
+                                    hostWatch.Arm(stock.Pid, ChildText.Decode(parts[1]),
                                         int.Parse(ChildText.Decode(parts[2]), NumberStyles.None, CultureInfo.InvariantCulture),
                                         () => Left(budget, stepsBudgetMs, int.MaxValue));
                                     continue;
@@ -140,23 +183,23 @@ namespace Mega.Tests.ProductGoals
                                 {
                                     if (parts.Length != 3) throw new InvalidDataException("await-host-exit needs the host image and a bound in milliseconds");
                                     int exitBound = int.Parse(ChildText.Decode(parts[2]), NumberStyles.None, CultureInfo.InvariantCulture);
-                                    report.Add(AwaitHostExit(runner.Id, ChildText.Decode(parts[1]), Math.Min(exitBound, Left(budget, stepsBudgetMs, int.MaxValue)), awaitedHost));
+                                    report.Add(AwaitHostExit(stock.Pid, ChildText.Decode(parts[1]), Math.Min(exitBound, Left(budget, stepsBudgetMs, int.MaxValue)), awaitedHost));
                                     continue;
                                 }
                                 if (parts[0] == "kill-runner")
                                 {
                                     if (parts.Length != 1 || runnerKilled) throw new InvalidDataException("kill-runner is one exact owned-runner stimulus");
-                                    long birth = CreatedTicks(runner.Handle);
-                                    if (birth <= 0 || !Members().Contains(runner.Id) || WaitForSingleObject(runner.Handle, 0) != 258)
+                                    long birth = CreatedTicks(stock.Handle);
+                                    if (birth <= 0 || !Members().Contains(stock.Pid) || WaitForSingleObject(stock.Handle, 0) != 258)
                                         throw new InvalidOperationException("the exact owned runner was not established live");
                                     int bound = Left(budget, stepsBudgetMs, RunnerExitBoundMs);
-                                    if (bound <= 0 || !TerminateProcess(runner.Handle, KilledExitCode) || WaitForSingleObject(runner.Handle, (uint)bound) != 0)
+                                    if (bound <= 0 || !TerminateProcess(stock.Handle, KilledExitCode) || WaitForSingleObject(stock.Handle, (uint)bound) != 0)
                                         throw new InvalidOperationException("the owned runner's termination was not observed");
                                     uint code;
-                                    if (!GetExitCodeProcess(runner.Handle, out code)) throw new InvalidOperationException("the owned runner's exit code was unavailable");
+                                    if (!GetExitCodeProcess(stock.Handle, out code)) throw new InvalidOperationException("the owned runner's exit code was unavailable");
                                     long exit;
-                                    if (CreatedTicks(runner.Handle, out exit) != birth || exit <= 0) throw new InvalidOperationException("the owned runner's exit occurrence was unavailable");
-                                    report.Add("killed " + Number(runner.Id) + " " + Number(birth) + " " + Number(code));
+                                    if (CreatedTicks(stock.Handle, out exit) != birth || exit <= 0) throw new InvalidOperationException("the owned runner's exit occurrence was unavailable");
+                                    report.Add("killed " + Number(stock.Pid) + " " + Number(birth) + " " + Number(code));
                                     report.Add("runner-exit-occurrence " + Number(exit));
                                     runnerKilled = true;
                                     continue;
@@ -458,7 +501,7 @@ namespace Mega.Tests.ProductGoals
             return null;
         }
 
-        private static List<SlimMember> Observe(Process runner, ReportLines report)
+        private static List<SlimMember> Observe(IntPtr runner, ReportLines report)
         {
             var observed = new List<SlimMember>();
             report.Add("observe");
@@ -482,7 +525,7 @@ namespace Mega.Tests.ProductGoals
                     CloseHandle(process);
                 }
             }
-            foreach (string mapped in MappedFiles(runner.Handle)) report.Add("mapped " + ChildText.Encode(mapped));
+            foreach (string mapped in MappedFiles(runner)) report.Add("mapped " + ChildText.Encode(mapped));
             report.Add("observed");
             return observed;
         }
@@ -675,14 +718,14 @@ namespace Mega.Tests.ProductGoals
         //◇   Source:     The worker launch vector.
         //◇   Fact:       At least five arguments, with whole mode at argument 1 and requested ownedRoot at argument 2.
         //◇               A textual substring does not match.
-        private static bool IsKickedWorker(string[] arguments, string mode, string ownedRoot)
+        internal static bool IsKickedWorker(string[] arguments, string mode, string ownedRoot)
         {
             if (arguments == null || arguments.Length < 5) return false;
             if (!string.Equals(arguments[1], mode, StringComparison.Ordinal)) return false;
             return ownedRoot == null || string.Equals(arguments[2], ownedRoot, StringComparison.OrdinalIgnoreCase);
         }
 
-        private static string[] Argv(string commandLine)
+        internal static string[] Argv(string commandLine)
         {
             try { return JobLaunch.Arguments(commandLine); }
             catch (System.ComponentModel.Win32Exception) { return null; }
@@ -968,6 +1011,79 @@ namespace Mega.Tests.ProductGoals
             finally
             {
                 CloseHandle(host);
+            }
+        }
+
+        private static int HostOf(int runnerPid, string hostImage, out int matches)
+        {
+            var found = new List<int>();
+            foreach (int pid in Members())
+            {
+                IntPtr listed = OpenProcess(QueryLimited, false, pid);
+                if (listed == IntPtr.Zero) continue;
+                try
+                {
+                    if (string.Equals(Image(listed), hostImage, StringComparison.OrdinalIgnoreCase) && Parent(listed) == runnerPid) found.Add(pid);
+                }
+                finally
+                {
+                    CloseHandle(listed);
+                }
+            }
+            matches = found.Count;
+            return found.Count == 1 ? found[0] : 0;
+        }
+
+        //◆ Invariant:    The stock runner every step acts on. Started directly, it is the started process. Through the
+        //◆               console launcher it is the child the launcher named, opened by pid and accepted only with the
+        //◆               named birth. Only a handle opened here is closed here.
+        private sealed class StockRunner : IDisposable
+        {
+            private const uint Access = 0x0400 | 0x0010 | QueryLimited | Synchronize | Terminate;
+            private readonly bool _opened;
+
+            internal StockRunner(Process started) : this(started.Id, started.Handle, false) { }
+
+            private StockRunner(int pid, IntPtr handle, bool opened)
+            {
+                Pid = pid;
+                Handle = handle;
+                _opened = opened;
+            }
+
+            internal int Pid { get; }
+            internal IntPtr Handle { get; }
+
+            //◆ Duty:
+            //◆   Actor:      Console route.
+            //◆   Do:         Poll for the launcher's child file while the launcher lives, at most the bound, then open
+            //◆               the named runner and check its birth. Refuse anything else.
+            internal static StockRunner Named(Process launcher, string consoleReport, int boundMs)
+            {
+                string file = IsolatedConsole.ChildFile(consoleReport);
+                var waited = Stopwatch.StartNew();
+                while (!File.Exists(file))
+                {
+                    if (launcher.HasExited) throw new InvalidOperationException("the console launcher ended with " + Number(launcher.ExitCode) + " before naming a runner");
+                    if (waited.ElapsedMilliseconds >= boundMs) throw new TimeoutException("the console launcher named no runner within " + Number(boundMs) + " ms");
+                    System.Threading.Thread.Sleep(MarkerPollMs);
+                }
+                string[] identity = File.ReadAllText(file).Trim().Split(' ');
+                int pid = int.Parse(identity[0], NumberStyles.None, CultureInfo.InvariantCulture);
+                long created = long.Parse(identity[1], NumberStyles.None, CultureInfo.InvariantCulture);
+                IntPtr handle = OpenProcess(Access, false, pid);
+                if (handle == IntPtr.Zero) throw new InvalidOperationException("the named runner could not be opened: " + Number(Marshal.GetLastWin32Error()));
+                if (CreatedTicks(handle) != created)
+                {
+                    CloseHandle(handle);
+                    throw new InvalidOperationException("the named runner's identity changed");
+                }
+                return new StockRunner(pid, handle, true);
+            }
+
+            public void Dispose()
+            {
+                if (_opened) CloseHandle(Handle);
             }
         }
 

@@ -10,6 +10,7 @@ using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles;
+using Mega.Tests.TestFacilities.Controls_TestConsoles;
 using Mega.Tests.TestFacilities.Controls_TestProcesses;
 using Mega.Tests.TestFacilities.Controls_TestTime;
 using Xunit;
@@ -95,6 +96,74 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         public void LaunchIndependent_GivesTheConsoleWorkerNoStandardHandle_OfALauncherWhoseOwnArePipes()
         {
             AssertNoStandardHandleReached("independent");
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Launch the console facility's report vector from this test host, itself on a console.
+        //◇   Because:    The child reads from inside which console it started on and who else is there, so an
+        //◇               inherited console names this host and no console reads none 6.
+        [Fact]
+        public void Launch_AnOrdinaryConsoleChild_StartsOnTheLaunchersOwnConsole()
+        {
+            ConsoleStanding child = LaunchedConsole(ProcessContainment.None);
+
+            Assert.True(child.Attached, child.Describe());
+            Assert.Contains(Process.GetCurrentProcess().Id, child.Clients);
+        }
+
+        [Fact]
+        public void Launch_AnOwnedJobConsoleRoot_StartsOnTheLaunchersOwnConsole()
+        {
+            ConsoleStanding root = LaunchedConsole(ProcessContainment.OwnedJob);
+
+            Assert.True(root.Attached, root.Describe());
+            Assert.Contains(Process.GetCurrentProcess().Id, root.Clients);
+        }
+
+        [Fact]
+        public void LaunchIndependent_StartsTheConsoleWorkerOnNoConsole()
+        {
+            RequireOwnConsole();
+            ChildRoot root = Root("console-");
+            string report = Path.Combine(root.Path, "standing.txt");
+            var composed = new ComposedOwnedProcesses(new NativeProcessHost(TimeProvider.System), TimeProvider.System, IsolatedConsole.ExecutablePath);
+
+            IndependentLaunchResult launched = composed.Processes.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray.Create("report", report), SystemCut()), CancellationToken.None);
+
+            Assert.Equal(IndependentLaunchDisposition.Launched, launched.Disposition);
+            Assert.Equal(AcquisitionRetirementStatus.Retired, composed.Quiesce());
+            var waited = Stopwatch.StartNew();
+            while (!File.Exists(report) && waited.Elapsed < Watchdog) Thread.Sleep(20);
+            Assert.True(File.Exists(report), "the independent console worker reported nothing within the watchdog");
+            Assert.Equal("none 6", ConsoleStanding.Parse(IsolatedConsole.ReadReport(report)["standing"]).Describe());
+        }
+
+        private ConsoleStanding LaunchedConsole(ProcessContainment containment)
+        {
+            RequireOwnConsole();
+            ChildRoot root = Root("console-");
+            string report = Path.Combine(root.Path, "standing.txt");
+            var composed = new ComposedOwnedProcesses(new NativeProcessHost(TimeProvider.System), TimeProvider.System);
+            var scope = new OwnedScope("exec-console", OwnedScopeKind.Execution);
+            var request = new LaunchRequest(scope, IsolatedConsole.ExecutablePath, ImmutableArray.Create("report", report), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, containment, SystemCut());
+
+            LaunchResult launched = composed.Processes.Launch(request, CancellationToken.None);
+
+            Assert.Equal(LaunchStatus.Launched, launched.Status);
+            using (Microsoft.Win32.SafeHandles.SafeWaitHandle watched = LaunchedChild.OpenWithoutTerminate(launched.Process.Pid))
+                Assert.Equal(0, LaunchedChild.ExitCodeWithin(watched, Watchdog));
+            Assert.Equal(RetireOwnedStatus.Retired, composed.Processes.Retire(new RetireOwnedRequest(scope, SystemCut()), CancellationToken.None).Status);
+            Assert.Equal(AcquisitionRetirementStatus.Retired, composed.Quiesce());
+            return ConsoleStanding.Parse(IsolatedConsole.ReadReport(report)["standing"]);
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Refuse before launching when this test host is on no console.
+        //◇   Because:    A console child that inherits no console gets a new one with a window of its own.
+        private static void RequireOwnConsole()
+        {
+            ConsoleStanding own = IsolatedConsole.Own();
+            Assert.True(own.Attached, "this test host is on no console: " + own.Describe());
         }
 
         private void AssertNoStandardHandleReached(string course)
