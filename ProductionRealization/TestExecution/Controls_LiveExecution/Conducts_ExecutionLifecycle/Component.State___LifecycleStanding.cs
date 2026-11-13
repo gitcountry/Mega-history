@@ -20,6 +20,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         private int _commitSlot;
         private int _readerSlot;
         private int _phase = (int)LifecyclePhase.Starting;
+        //◆ Invariant:    Set only by the ending pass that enters Released, and never cleared.
+        private int _browserCleanupPending;
         //◆ Invariant:    Publish the original activation proposal and live origin together.
         private OriginalActivation _original;
         private int _activationAcknowledged;
@@ -333,9 +335,15 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //◆ Invariant:    Read the first latched closure under the gate that set it, including an unestablished reading.
         internal ObservationTime ReadAdmissionClosure()
         { lock (_runnerLossGate) return _admissionClosure; }
-        //◆ Invariant:    Only observed foreground release enters Released.
-        internal void EnterReleased()
-        { AdvancePhase(LifecyclePhase.Released); }
+        //◆ Invariant:    Only observed foreground release enters Released. Keep whether browser retirement work was
+        //◆               still outstanding at that release, written before the phase so every Released reader sees it.
+        internal void EnterReleased(bool browserCleanupPending)
+        {
+            if (browserCleanupPending) Interlocked.Exchange(ref _browserCleanupPending, Held);
+            AdvancePhase(LifecyclePhase.Released);
+        }
+        internal bool ReadBrowserCleanupPending()
+        { return Interlocked.CompareExchange(ref _browserCleanupPending, Free, Free) == Held; }
 
         //◆ Invariant:    One reader slot prevents opening over an owed close.
         internal bool TryClaimReader()
