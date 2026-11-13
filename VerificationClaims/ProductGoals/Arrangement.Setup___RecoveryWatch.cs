@@ -36,10 +36,16 @@ namespace Mega.Tests.ProductGoals
             for (int i = 2; i < request.Length; i++) line.Append(i == 2 ? "" : " ").Append(JobLaunch.Quote(ChildText.Decode(request[i])));
             int self;
             using (Process current = Process.GetCurrentProcess()) self = current.Id;
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Start the recovery on this watch root's own console.
+            //◇   Because:    A console of its own puts a console host in the Job that exits with the recovery,
+            //◇               before the watch looks, so it would be counted and never watched. The recovery
+            //◇               Facts that count this cohort require the launcher's console attached, so no window
+            //◇               appears, and it is the operator's shape.
             var info = new ProcessStartInfo(image, line.ToString())
             {
                 UseShellExecute = false,
-                CreateNoWindow = true,
+                CreateNoWindow = false,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 WorkingDirectory = Path.GetDirectoryName(Path.GetFullPath(requestPath)),
