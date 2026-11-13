@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -135,53 +136,88 @@ namespace Mega.Tests.ProductGoals
         //◆               exact request arrived unanswered within its bound. Never answer it before the run ends.
         private static LossRun RunLoss(StockRunnerCase lost, string kill, string image, StockRunnerCase peer)
         {
-            using (var held = new HeldLoopbackNavigation("<html><body>held loss navigation</body></html>"))
+            var held = new HeldLoopbackNavigation("<html><body>held loss navigation</body></html>");
+            string nonce = Guid.NewGuid().ToString("N");
+            string courseMayStart = null, killMayStart = null, peerMayEnd = null;
+            string lostReport = null, peerReport = null;
+            Task<SlimRun> lossRun = null, peerRun = null;
+            var loss = new LossRun();
+            Exception failure = null;
+            try
             {
-                string nonce = Guid.NewGuid().ToString("N");
-                string courseMayStart = peer == null ? null : lost.NewFile("allow-loss-course.txt");
-                string killMayStart = lost.NewFile("allow-kill.txt");
-                string peerMayEnd = peer == null ? null : peer.NewFile("allow-peer-end.txt");
-                string lostReport = null, peerReport = null;
-                Task<SlimRun> lossRun = Task.Factory.StartNew(() => lost.Run(lost.CompleteEnvironment(),
+                courseMayStart = peer == null ? null : lost.NewFile("allow-loss-course.txt");
+                killMayStart = lost.NewFile("allow-kill.txt");
+                peerMayEnd = peer == null ? null : peer.NewFile("allow-peer-end.txt");
+                lossRun = Task.Factory.StartNew(() => lost.Run(lost.CompleteEnvironment(),
                     path => Volatile.Write(ref lostReport, path),
                     LossSteps(lost, kill, image, held.StartLocation, courseMayStart, killMayStart, nonce)),
                     TaskCreationOptions.LongRunning);
-                Task<SlimRun> peerRun = peer == null ? null : Task.Factory.StartNew(() => peer.Run(
-                    peer.CompleteEnvironment(), path => Volatile.Write(ref peerReport, path),
-                    PeerSteps(peer, peerMayEnd, nonce)), TaskCreationOptions.LongRunning);
-                var loss = new LossRun();
+                if (peer != null)
+                    peerRun = Task.Factory.StartNew(() => peer.Run(peer.CompleteEnvironment(),
+                        path => Volatile.Write(ref peerReport, path), PeerSteps(peer, peerMayEnd, nonce)),
+                        TaskCreationOptions.LongRunning);
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Hold the peer's live session across the whole loss.
+                //◇   Because:    The peer is untouched only if it was alive when the exact member ended.
+                if (peer != null)
+                {
+                    Assert.True(SpinWait.SpinUntil(() => Reported(Volatile.Read(ref peerReport), "driver-clock "),
+                        ReadyBoundMs), "the healthy peer never reached its live session");
+                    File.WriteAllText(courseMayStart, nonce);
+                }
+                Assert.True(held.AwaitNavigationRequest(TimeSpan.FromMilliseconds(RequestBoundMs)),
+                    "the authored navigation never reached the held responder");
+                Assert.Equal("/" + held.NavigationNonce, held.RequestTarget);
+                Assert.Null(held.AnswerAttemptedUtc);
+                File.WriteAllText(killMayStart, nonce);
+                if (peer != null)
+                    Assert.True(SpinWait.SpinUntil(() => Reported(Volatile.Read(ref lostReport), "killed "),
+                        ReadyBoundMs), "the exact kill was never witnessed");
+            }
+            catch (Exception primary) { failure = primary; }
+            finally
+            {
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Write every marker, join each run and close the responder, each step on its own.
+                //◇   Because:    A failed step must neither hide the course's primary failure nor leave a runner held
+                //◇               at a marker that a faulting earlier write never released.
+                var faults = new List<Exception>();
+                foreach (string marker in new[] { courseMayStart, killMayStart, peerMayEnd })
+                    if (marker != null)
+                    {
+                        try { File.WriteAllText(marker, nonce); }
+                        catch (Exception fault) { faults.Add(fault); }
+                    }
+                if (lossRun != null)
+                {
+                    try { loss.Run = lossRun.GetAwaiter().GetResult(); }
+                    catch (Exception fault) { faults.Add(fault); }
+                }
+                if (peerRun != null)
+                {
+                    try { loss.Peer = peerRun.GetAwaiter().GetResult(); }
+                    catch (Exception fault) { faults.Add(fault); }
+                }
                 try
                 {
-                    //◇ JustifyNonobviousChoice:
-                    //◇   Choice:     Hold the peer's live session across the whole loss.
-                    //◇   Because:    The peer is untouched only if it was alive when the exact member ended.
-                    if (peer != null)
-                    {
-                        Assert.True(SpinWait.SpinUntil(() => Reported(Volatile.Read(ref peerReport), "driver-clock "),
-                            ReadyBoundMs), "the healthy peer never reached its live session");
-                        File.WriteAllText(courseMayStart, nonce);
-                    }
-                    Assert.True(held.AwaitNavigationRequest(TimeSpan.FromMilliseconds(RequestBoundMs)),
-                        "the authored navigation never reached the held responder");
-                    Assert.Equal("/" + held.NavigationNonce, held.RequestTarget);
-                    Assert.Null(held.AnswerAttemptedUtc);
-                    File.WriteAllText(killMayStart, nonce);
-                    if (peer != null)
-                        Assert.True(SpinWait.SpinUntil(() => Reported(Volatile.Read(ref lostReport), "killed "),
-                            ReadyBoundMs), "the exact kill was never witnessed");
-                }
-                finally
-                {
-                    foreach (string marker in new[] { courseMayStart, killMayStart, peerMayEnd })
-                        if (marker != null) File.WriteAllText(marker, nonce);
-                    loss.Run = lossRun.GetAwaiter().GetResult();
-                    loss.Peer = peerRun == null ? null : peerRun.GetAwaiter().GetResult();
                     loss.RequestArrivedUtc = held.RequestArrivedUtc;
                     loss.AnswerAttemptedUtc = held.AnswerAttemptedUtc;
                     loss.RepeatedNonceRequests = held.RepeatedNonceRequests;
                 }
-                return loss;
+                catch (Exception fault) { faults.Add(fault); }
+                try { held.Dispose(); }
+                catch (Exception fault) { faults.Add(fault); }
+                if (faults.Count != 0)
+                {
+                    var cleanup = new AggregateException("this loss course's own cleanup was not fully confirmed",
+                        faults);
+                    failure = failure == null ? cleanup
+                        : new AggregateException("this loss course failed and its cleanup was not fully confirmed",
+                            failure, cleanup);
+                }
             }
+            if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+            return loss;
         }
 
         //◇ JustifyNonobviousChoice:
