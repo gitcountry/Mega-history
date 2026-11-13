@@ -12,7 +12,7 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
-    //◆ Invariant:    Write and read IPayloadCodec's version-6 order. Refuse other versions at the header and validate
+    //◆ Invariant:    Write and read IPayloadCodec's version-7 order. Refuse other versions at the header and validate
     //◆               each enum against the same declared range in both directions.
     //◇ JustifyNonobviousChoice:
     //◇   Choice:     An explicit read and write for each field.
@@ -20,7 +20,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◇               silently read under this schema.
     internal sealed class PayloadCodec : IPayloadCodec
     {
-        private const byte Version = 6;
+        private const byte Version = 7;
         private const byte ActivateTag = 1;
         private const byte ExecuteTag = 2;
         private const byte EndTag = 3;
@@ -400,6 +400,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                     WriteEnum(s, w, (int)answer.Status, (int)ReleaseStatus.Cancelled);
                     WriteBlockers(s, w, answer.Blockers);
                     WriteFault(s, w, answer.LastFault);
+                    WriteFlag(s, w, answer.BrowserCleanupPending);
                     return ImmutableArray.Create(s.ToArray());
                 }
             }
@@ -419,8 +420,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                     var status = (ReleaseStatus)ReadEnum(r, (int)ReleaseStatus.Cancelled);
                     ImmutableArray<ReleaseBlocker> blockers = ReadBlockers(s, r);
                     LifecycleFaultObservation fault = ReadFault(s, r);
+                    bool browserCleanupPending = ReadFlag(r);
                     if (s.Position != s.Length) return null;
-                    return new ReleaseAnswer(status, blockers, fault);
+                    return new ReleaseAnswer(status, blockers, fault, browserCleanupPending);
                 }
             }
             catch (EndOfStreamException) { return null; }
