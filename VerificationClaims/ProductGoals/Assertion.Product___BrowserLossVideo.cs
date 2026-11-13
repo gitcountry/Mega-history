@@ -1,4 +1,4 @@
-//◆ Scope: Checks shipped loss footage after exact driver or browser death, with healthy and ordinary controls.
+//◆ Scope: Checks shipped failure footage: loss after exact driver or browser death, and ordinary failures.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -16,7 +16,7 @@ namespace Mega.Tests.ProductGoals
     //◆ Scope:
     //◆   Covers:     The shipped footage obligations over a real stock runner: one exact driver or browser root
     //◆               ended while a held navigation request was observed unanswered, a healthy peer beside the driver
-    //◆               loss, and an ordinary blocking failure.
+    //◆               loss, an ordinary blocking failure and a continued verification failure.
     //◆   Excludes:   Runner or host loss, exact physical death time beyond one clock quantum, and decoding the
     //◆               encoded video.
     public sealed class BrowserLossVideoProductTest
@@ -55,7 +55,7 @@ namespace Mega.Tests.ProductGoals
 
         //◆ Scope:
         //◆   Covers:     An ordinary blocking failure with no loss keeps exactly its BlockingFailure video and no tail.
-        //◆   Excludes:   Continued failures, which the tail course owns.
+        //◆   Excludes:   Continued failures, which the next case covers.
         [Fact]
         public void OrdinaryBlockingFailure_UnderTheShippedFootagePolicy_KeepsOneBlockingVideoAndNoLossFootage()
         {
@@ -97,8 +97,59 @@ namespace Mega.Tests.ProductGoals
                 && Count(item, "expected") != 0);
         }
 
+        //◆ Scope:
+        //◆   Covers:     A failed verification under the shipped obligations lets the test continue and publishes one
+        //◆               verified ContinuedFailure video, ending at the failure with no tail.
+        //◆   Excludes:   Tail footage and the continuation threshold, which the tail course owns.
+        [Fact]
+        public void ContinuedVerificationFailure_UnderTheShippedFootagePolicy_PublishesOneVerifiedVideo()
+        {
+            StockRunnerCase runner = Arranged();
+            SlimRun run = runner.Run(
+                StockRunnerCase.Step("make"),
+                Begin("continued"),
+                StockRunnerCase.Step("call", "ExecutionIdentity"),
+                Row("continued", "1", "EstablishSession", runner.Page),
+                Row("continued", "2", "SetOperationTimeout", "\t2000"),
+                StockRunnerCase.Step("pause", "2000"),
+                Row("continued", "3", "VerifyProperty", "#greeting\ttext\tNever on this page"),
+                Row("continued", "4", "VerifyProperty", "#greeting\ttext\tHello Mega"),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"));
+            //◆ Invariant:    The outcome is the same with or without the footage line: the failed verification
+            //◆               continues, the next verification passes, and the release reports the failure.
+            Assert.True(run.Launch.NormalCompletion && run.Drained, run.Describe());
+            Assert.Equal("0", run.RunnerExit);
+            Assert.Equal(9, run.Answers.Length);
+            Assert.Equal(PassedRow, run.Answers[3]);
+            Assert.Contains("FailedContinue:", run.Answers[5]);
+            Assert.Equal(PassedRow, run.Answers[6]);
+            Assert.Equal("Released: Failed", run.Answers[7]);
+            Assert.Null(run.Killed);
+
+            Published published = Publish(runner, run.Answers[2]);
+            JsonElement[] all = Group(published.Rows, "triggers");
+            Assert.All(all.Where(trigger => trigger.GetProperty("class").GetString() != "ContinuedFailure"), trigger =>
+                Assert.Equal("EvidenceDegradation", trigger.GetProperty("class").GetString()));
+            JsonElement continued = Assert.Single(all,
+                trigger => trigger.GetProperty("class").GetString() == "ContinuedFailure");
+            JsonElement job = Assert.Single(Group(published.Rows, "jobs"));
+            Assert.Equal("Completed", job.GetProperty("progress").GetProperty("standing").GetString());
+            Assert.Equal(Receipt(continued.GetProperty("observed")), Tick(job.GetProperty("job").GetProperty("lastTick")));
+            VerifiedVideo(runner, published, job);
+            Assert.DoesNotContain(VideoFrames(published), frame => Receipt(frame.GetProperty("represented"))
+                > Receipt(continued.GetProperty("observed")));
+            JsonElement[] footage = Footage(published.Overview);
+            CompleteItem(Assert.Single(footage, item => item.GetProperty("triggerClass").GetString()
+                == "ContinuedFailure"), 1);
+            Assert.All(footage.Where(item => item.GetProperty("triggerClass").GetString() != "ContinuedFailure"),
+                item => Assert.Equal(0, Count(item, "expected")));
+            Assert.DoesNotContain(Group(published.Rows, "gaps"), gap => gap.GetProperty("windowId").ValueKind
+                == JsonValueKind.String);
+        }
+
         //◆ Invariant:    The case keeps the stock course's admission profile and adds exactly the shipped default's
-        //◆               obligation lines. Whether those lines owe loss footage is the settings test's claim.
+        //◆               obligation lines. Which footage those lines owe is the settings test's claim.
         private static StockRunnerCase Arranged()
         {
             StockRunnerCase runner = StockRunnerCase.OwnStage();

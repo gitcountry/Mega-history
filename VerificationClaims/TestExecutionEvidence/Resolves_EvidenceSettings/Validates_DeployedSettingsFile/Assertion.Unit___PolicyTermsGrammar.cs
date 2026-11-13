@@ -389,7 +389,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
         {
             PolicyResolutionResult result = Validate(DocumentedExample());
             Assert.Equal(PolicyResolutionStatus.Resolved, result.Status);
-            Assert.Equal(6, result.Terms.Obligations.Length);
+            Assert.Equal(7, result.Terms.Obligations.Length);
             Assert.Equal(TimeSpan.FromSeconds(1), result.Terms.Capture.SampleCadence);
         }
 
@@ -398,7 +398,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
         //◇   Source:     Stage-ShippingFolders.ps1.
         //◇   Fact:       The stage ships evidence.settings.default and states that it is the documented Example.
         [Fact]
-        public void Validate_ResolvesTheShippedDefaultAsTheExample_WithRequiredFootageForBlockingFailureAndLoss()
+        public void Validate_ResolvesTheShippedDefaultAsTheExample_WithRequiredFootageForFailuresAndLoss()
         {
             byte[] shipped = File.ReadAllBytes(Path.Combine(SourceRoot(), "BuildVerification",
                 "evidence.settings.default"));
@@ -406,10 +406,12 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             PolicyResolutionResult result = Resolved(shipped);
             EvidenceObligation[] footage = result.Terms.Obligations
                 .Where(obligation => obligation.Source == EvidenceSourceKind.FailureVideo).ToArray();
-            Assert.Equal(2, footage.Length);
+            Assert.Equal(3, footage.Length);
             AssertObligation(footage[0], EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
                 TriggerClass.BlockingFailure);
             AssertObligation(footage[1], EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
+                TriggerClass.ContinuedFailure);
+            AssertObligation(footage[2], EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
                 TriggerClass.InterruptionOrBoundaryLoss);
             Assert.Equal(TimeSpan.Zero, result.Terms.Capture.FailureTail);
         }
