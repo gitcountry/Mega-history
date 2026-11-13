@@ -135,9 +135,8 @@ namespace Mega.Automation.RunnerIntegration
         //◆ Scope:
         //◆   Covers:     The public Begin, End and Dispose mapping to StartOwnedRuntime, Activate, EndExecution and
         //◆               Retire.
-        //◆   Excludes:   Relying on stock FitSharp to call Dispose. Pinned FitSharp 2022.11.13 never disposes the
-        //◆               fixture. Dispose runs only when a script authors it, as an explicit retirement that still
-        //◆               waits for host retirement.
+        //◆   Excludes:   Relying on stock FitSharp to call Dispose. Whether the pinned provider ever calls it is
+        //◆               unestablished. An authored Dispose is an explicit retirement that waits for host retirement.
         public Mega BeginExecution(string requestIdentity, string meaningFingerprint, string scriptInvocationIdentity, string runnerIdentity, string scriptIdentity, string requiredEvidenceSchema, string evidenceCapabilityFingerprint, string decisionProvenance)
         {
             return Begun(Began(Terms(requestIdentity, meaningFingerprint, scriptInvocationIdentity, runnerIdentity, scriptIdentity, requiredEvidenceSchema, evidenceCapabilityFingerprint, decisionProvenance), null));
