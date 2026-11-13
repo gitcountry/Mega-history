@@ -620,6 +620,150 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
         }
 
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Hold the await of the Job root, first in pin order, and signal the outside pin just after its
+        //◇               first look answered StillRunning, while the stand-in reads the Job empty.
+        //◇   Because:    The ending caller can leave while the root is held and the attempt cut is live only if the
+        //◇               outside pin is awaited first, after the Job duty, and its release wakes the caller.
+        [Fact]
+        public void Retire_EndingCaller_AnExitedOutsidePinBehindAHeldJobRoot_IsAwaitedFirst_AndItsReleaseEndsTheWaitInCut()
+        {
+            var pins = new OrderedPins();
+            ControlledOwnedProcesses o = pins.O;
+            pins.Park(pins.Root);
+            pins.SignalAfterLook(pins.Outside);
+            try
+            {
+                RetireOwnedResult answer = BoundedCall.Within(() => o.Processes.Retire(new RetireOwnedRequest(o.Scope, o.Cut(), true), CancellationToken.None), "the ending Retire while the Job root's await is held", TimeSpan.FromSeconds(5));
+                ScriptedProcessHost.Call awaited = o.Host.Calls.Single(call => call.Name == "AwaitExit" && call.Pid == pins.Outside);
+                Assert.False(awaited.Cut.Lapsed(o.Clock.GetElapsedTime(awaited.Cut.EntryTimestamp)), "the outside pin was awaited past the attempt cut");
+                Assert.True(answer.StopAccepted, "the outside pin's release did not end the wait at the accepted stop");
+                Assert.Equal(RetireOwnedStatus.Owed, answer.Status);
+                Assert.Equal(new[] { pins.Root, pins.Member }, answer.StillOwned.Select(owned => owned.Pid).ToArray());
+                Assert.Equal(new[] { pins.Outside }, o.Host.Released.Select(released => released.Pid).ToArray());
+            }
+            finally
+            {
+                pins.Free();
+            }
+            Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
+            Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Park the outside pin's await, unsignalled, until the attempt cut has lapsed, and signal the
+        //◇               Job member behind it only while it is parked.
+        //◇   Because:    The Job duty must already have run when the stuck await parks. The member, which no lapsed
+        //◇               await may look at, must be settled by the next attempt's sweep before that await parks again.
+        [Fact]
+        public void Retire_AnOutsidePinUnsignalledForAWholeAttempt_FollowsTheJobDuty_AndTheNextSweepSettlesASignalledPinBehindIt()
+        {
+            var pins = new OrderedPins();
+            ControlledOwnedProcesses o = pins.O;
+            pins.Park(pins.Outside);
+            Exception fault = null;
+            var caller = new Thread(() =>
+            {
+                try { o.Unbounded.Retire(new RetireOwnedRequest(o.Scope, o.Cut()), CancellationToken.None); }
+                catch (Exception failure) { fault = failure; }
+            }) { IsBackground = true };
+            caller.Start();
+            try
+            {
+                Assert.True(pins.Parked.Wait(Watchdog), "the outside pin's await never parked");
+                Assert.Equal(1, o.Host.Count("TerminateContainment"));
+                pins.Signal(pins.Member);
+                o.Clock.Advance(TimeSpan.FromSeconds(6));
+                pins.Go.Release();
+                Assert.True(pins.Parked.Wait(Watchdog), "the next attempt never reached the outside pin's await");
+                Assert.Equal(new[] { pins.Member }, o.Host.Released.Select(released => released.Pid).ToArray());
+            }
+            finally
+            {
+                pins.Free();
+            }
+            Assert.True(caller.Join(Watchdog), "the explicit Retire never answered");
+            Assert.Null(fault);
+            Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
+            Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
+        }
+
+        //◆ Invariant:    The Job root comes first in pin order, a pin outside the Job second and a member admitted by
+        //◆               a later round third. A pin reads StillRunning until signalled, and a look or await under a
+        //◆               lapsed cut answers Expired without looking, as the native host does. The Job reads empty.
+        //◆               Each await of the parked pin releases Parked and waits for Go, until Free signals every pin.
+        private sealed class OrderedPins
+        {
+            private readonly object _gate = new object();
+            private readonly HashSet<int> _signalled = new HashSet<int>();
+            private int _parked, _signalAfterLook;
+            private bool _free;
+
+            internal OrderedPins()
+            {
+                O = new ControlledOwnedProcesses();
+                Root = O.LaunchContainedNow().Process.Pid;
+                Outside = O.LaunchNow().Process.Pid;
+                PinnedProcess member = O.Host.NewProcess();
+                Member = member.Pid;
+                O.Host.OnObserveMembers = (job, held, cut, token) => ScriptedProcessHost.Membership(NativeMembershipStatus.Observed, held, ImmutableArray.Create(member), MembershipCoverage.Partial);
+                Assert.Equal(ContainedMembersStatus.Observed, O.Observe().Status);
+                O.Host.OnObserveExit = (process, cut, token) => Look(process.Pid, cut);
+                O.Host.OnAwaitExit = (process, cut, token) => Await(process.Pid, cut);
+            }
+
+            internal ControlledOwnedProcesses O { get; }
+            internal int Root { get; }
+            internal int Outside { get; }
+            internal int Member { get; }
+            internal SemaphoreSlim Parked { get; } = new SemaphoreSlim(0);
+            internal SemaphoreSlim Go { get; } = new SemaphoreSlim(0);
+
+            internal void Park(int pid) { lock (_gate) _parked = pid; }
+
+            internal void SignalAfterLook(int pid) { lock (_gate) _signalAfterLook = pid; }
+
+            internal void Signal(int pid) { lock (_gate) _signalled.Add(pid); }
+
+            internal void Free()
+            {
+                lock (_gate)
+                {
+                    _free = true;
+                    _signalled.UnionWith(new[] { Root, Outside, Member });
+                }
+                Go.Release();
+            }
+
+            private NativeExitOutcome Look(int pid, MonotonicCut cut)
+            {
+                NativeExitOutcome seen = Read(pid, cut);
+                lock (_gate)
+                {
+                    if (pid == _signalAfterLook) _signalled.Add(pid);
+                }
+                return seen;
+            }
+
+            private NativeExitOutcome Await(int pid, MonotonicCut cut)
+            {
+                bool park;
+                lock (_gate) park = pid == _parked && !_free;
+                if (park)
+                {
+                    Parked.Release();
+                    if (!Go.Wait(Watchdog)) throw new InvalidOperationException("the parked await was never let go");
+                }
+                return Read(pid, cut);
+            }
+
+            private NativeExitOutcome Read(int pid, MonotonicCut cut)
+            {
+                if (cut.Lapsed(O.Clock.GetElapsedTime(cut.EntryTimestamp))) return ScriptedProcessHost.Outcome(NativeExitStatus.Expired);
+                lock (_gate) return _signalled.Contains(pid) ? ScriptedProcessHost.Exited() : ScriptedProcessHost.StillRunning();
+            }
+        }
+
         [Fact]
         public void NoteContainmentStop_LatchesOnlyTheClosedScopesExactOwnedJob_WithNothingPending()
         {

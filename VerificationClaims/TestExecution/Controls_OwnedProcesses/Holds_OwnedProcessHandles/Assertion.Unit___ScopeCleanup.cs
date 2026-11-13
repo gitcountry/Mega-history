@@ -186,6 +186,61 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
         }
 
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Hold the first exit wait until the request has returned, let the pin exit only after the
+        //◇               cleanup has paused, then fail every release and wait for the next pause's timer or a retry.
+        //◇   Because:    The request's own wake can cancel the first pause. A failed release frees nothing, so the
+        //◇               next attempt must follow the no-progress pause. Only this case delivers that timer, so a
+        //◇               retry seen before the delivery is a loop without pacing.
+        [Fact]
+        public void Request_AnExitedPinWhoseReleaseKeepsThrowing_StaysOwed_AndIsRetriedOnlyAfterTheNoProgressPause()
+        {
+            var o = new ControlledOwnedProcesses();
+            LaunchResult member = o.LaunchNow();
+            int awaits = 0, exited = 0, failing = 1;
+            using (var go = new ManualResetEventSlim(false))
+            using (var released = new SemaphoreSlim(0))
+            {
+                o.Host.OnAwaitExit = (process, cut, token) =>
+                {
+                    if (Interlocked.Increment(ref awaits) == 1 && !go.Wait(Watchdog)) throw new InvalidOperationException("the first exit wait was never let go");
+                    return Volatile.Read(ref exited) == 1 ? ScriptedProcessHost.Exited() : ScriptedProcessHost.StillRunning();
+                };
+                o.Host.OnRelease = process =>
+                {
+                    bool fail = Volatile.Read(ref failing) == 1;
+                    released.Release();
+                    if (fail) throw new InvalidOperationException("the scripted release failed");
+                };
+                try
+                {
+                    Assert.Equal(0, o.Clock.PendingTimers);
+                    o.Composed.Cleanup.Request(o.Scope, o.Composed.Registry.ClaimRetirement(o.Scope));
+                    go.Set();
+                    Assert.True(Until(() => o.Clock.PendingTimers == 1), "the cleanup never paused while the pin ran");
+                    Volatile.Write(ref exited, 1);
+                    o.Clock.Advance(TimeSpan.FromMilliseconds(100));
+                    Assert.Equal(1, o.Clock.Deliver());
+                    Assert.True(released.Wait(Watchdog), "the cleanup never released the exited pin");
+                    Assert.True(Until(() => o.Clock.PendingTimers == 1 || o.Host.Count("Release") > 1), "the cleanup neither paused nor retried");
+                    Assert.True(o.Host.Count("Release") == 1, "the failed release was retried without the no-progress pause: " + o.Host.Count("Release") + " releases");
+                    Assert.True(ControlledOwnedProcesses.Same(member.Process, o.Composed.Registry.ReadRetirement(o.Scope).StillOwned.Single()));
+                    o.Clock.Advance(TimeSpan.FromMilliseconds(100));
+                    Assert.Equal(1, o.Clock.Deliver());
+                    Assert.True(released.Wait(Watchdog), "the delivered pause never led to a retry");
+                }
+                finally
+                {
+                    go.Set();
+                    Volatile.Write(ref exited, 1);
+                    Volatile.Write(ref failing, 0);
+                    Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
+                }
+            }
+            Assert.Equal(3, o.Host.Count("Release", member.Process.Pid));
+            Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
+        }
+
         [Fact]
         public void Retire_EndingCaller_AnAcceptedStopOfTheScopesJob_EndsTheWaitOwedWithStopAccepted_WhileTheJobEmptyWaitActs()
         {
@@ -420,6 +475,13 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             var waited = Stopwatch.StartNew();
             while (o.Host.Released.Count < count && waited.Elapsed < Watchdog) Thread.Sleep(20);
             Assert.True(o.Host.Released.Count >= count, "the requested cleanup released " + o.Host.Released.Count + " of " + count + " without another call");
+        }
+
+        private static bool Until(Func<bool> condition)
+        {
+            var waited = Stopwatch.StartNew();
+            while (!condition() && waited.Elapsed < Watchdog) Thread.Sleep(5);
+            return condition();
         }
 
         private static MonotonicCut Live()
