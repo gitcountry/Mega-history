@@ -77,6 +77,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal long DroppedBytes { get; set; }
         internal bool CountsExact { get; set; } = true;
         internal bool Retired { get; set; }
+        //◆ Invariant:    Hold a diagnostics read, bounded, until the case releases it. The fake owns no timer or
+        //◆               thread.
+        internal ManualResetEventSlim ReadHeld { get; } = new ManualResetEventSlim(true);
+        //◆ BoundInference:
+        //◆   From:       ReadEntered signalled.
+        //◆   Warrants:   A diagnostics read reached the hold barrier.
+        internal ManualResetEventSlim ReadEntered { get; } = new ManualResetEventSlim(false);
 
         public CaptureAnswer StartCapture(ActivationSnapshot activation, MonotonicCut executionCut,
             MonotonicCut cut, CancellationToken cancellation)
@@ -142,6 +149,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         public SessionDiagnosticsReading ReadSessionDiagnostics(ReadSessionDiagnosticsRequest request, CancellationToken cancellation)
         {
             DiagnosticReads.Add(request.AfterSequence);
+            ReadEntered.Set();
+            if (!ReadHeld.Wait(TimeSpan.FromSeconds(30)))
+                throw new TimeoutException("The held diagnostics read was never released.");
             if (DiagnosticsReading != SessionDiagnosticsReadingStatus.Read)
                 return new SessionDiagnosticsReading(DiagnosticsReading, ImmutableArray<SessionDiagnosticEvent>.Empty, 0,
                     DiagnosticsCollection.NotApplicable, 0, 0, 0, false, 0, false);
