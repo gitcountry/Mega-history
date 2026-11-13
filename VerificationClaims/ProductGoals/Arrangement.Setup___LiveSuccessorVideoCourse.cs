@@ -29,7 +29,12 @@ namespace Mega.Tests.ProductGoals
         private const string HeldBody = "<!doctype html><html><head><meta charset=\"utf-8\"><title>Mega successor"
             + "</title></head><body><h1 id=\"greeting\">Hello successor</h1></body></html>";
         private static readonly TimeSpan FramePollStep = TimeSpan.FromMilliseconds(50);
-        private static readonly TimeSpan DisposeCourseJoin = TimeSpan.FromMinutes(4);
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Join a course begun on the ordinary run bound within that bound plus one minute.
+        //◇   Because:    The owned Job ends the course at that bound at the latest, and the minute covers its
+        //◇               termination, drain observation and report reads.
+        internal static readonly TimeSpan CourseJoin =
+            TimeSpan.FromMilliseconds(StockRunnerCase.SlimRunBoundMs + 60000);
 
         private readonly StockRunnerCase _runnerCase;
         private readonly HeldLoopbackNavigation _navigation;
@@ -37,7 +42,7 @@ namespace Mega.Tests.ProductGoals
         private FileStream _denied;
         private IDisposable _caseHold;
         private Task<SlimRun> _course;
-        private TimeSpan _join = DisposeCourseJoin;
+        private TimeSpan _join = CourseJoin;
         private volatile string _reportPath;
         private bool _disposed;
 

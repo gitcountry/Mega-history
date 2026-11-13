@@ -67,7 +67,6 @@ namespace Mega.Tests.ProductGoals
         private static readonly TimeSpan FrameWait = TimeSpan.FromSeconds(120);
         private static readonly TimeSpan ConflictingOpenWait = TimeSpan.FromSeconds(120);
         private static readonly TimeSpan NavigationWait = TimeSpan.FromSeconds(120);
-        private static readonly TimeSpan CourseJoin = TimeSpan.FromMinutes(5);
 
         private const string ReleasedPage = "UnconfirmedReleaseOriginal";
         private const string ReleasedSuccessorPage = "UnconfirmedReleaseSuccessor";
@@ -266,7 +265,7 @@ namespace Mega.Tests.ProductGoals
 
                 course.AnswerNavigation();
                 Assert.Null(course.AnswerFault);
-                SlimRun run = course.AwaitCourse(CourseJoin);
+                SlimRun run = course.AwaitCourse(LiveSuccessorVideoCourse.CourseJoin);
 
                 Assert.True(run.Launch.NormalCompletion, run.Describe());
                 Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
@@ -513,7 +512,7 @@ namespace Mega.Tests.ProductGoals
                 //◆               hold still stands.
                 course.AnswerNavigation();
                 Assert.Null(course.AnswerFault);
-                SlimRun run = course.AwaitCourse(CourseJoin);
+                SlimRun run = course.AwaitCourse(LiveSuccessorVideoCourse.CourseJoin);
                 Assert.True(run.Launch.NormalCompletion, run.Describe());
                 Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
                 Assert.Null(run.Transport);
