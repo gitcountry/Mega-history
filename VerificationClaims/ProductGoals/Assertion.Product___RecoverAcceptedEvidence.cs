@@ -115,7 +115,8 @@ namespace Mega.Tests.ProductGoals
         //◆ Precondition: Verify the killed member's image, worker mode, subject root, PID and birth through its
         //◆               termination handle, and bind the held file to this job's recorded input.
         //◆ BoundInference:
-        //◆   From:       The real oplock break and the pre-recovery rows with no progress or output.
+        //◆   From:       The real oplock break and the pre-recovery rows with no output and no progress beyond a
+        //◆               first pass's CPU hold.
         //◆   Warrants:   A native open was held on a promised source while no encoded outcome stood.
         //◆   LeavesOpen: Identity of the opener or the worker's native encode phase.
         //◇ JustifyNonobviousChoice:
@@ -206,9 +207,16 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(1, jobs.GetArrayLength());
                 JsonElement entry = jobs[0];
                 //◆ BoundInference:
-                //◆   From:       No recorded progress row or indexed output at death.
-                //◆   Warrants:   No encoded result was established before replacement.
-                Assert.Equal(JsonValueKind.Null, entry.GetProperty("progress").ValueKind);
+                //◆   From:       No indexed output at death, and no progress row or only the outputless Pending row a
+                //◆               first pass deferred for processor capacity records.
+                //◆   Warrants:   No encoded result was established before replacement. A CPU hold can already stand.
+                JsonElement beforeRecovery = entry.GetProperty("progress");
+                if (beforeRecovery.ValueKind != JsonValueKind.Null)
+                {
+                    Assert.Equal("Pending", beforeRecovery.GetProperty("standing").GetString());
+                    Assert.Equal("Held for processor capacity", beforeRecovery.GetProperty("reason").GetString());
+                    Assert.Equal(JsonValueKind.Null, beforeRecovery.GetProperty("output").ValueKind);
+                }
                 jobId = entry.GetProperty("job").GetProperty("jobId").GetString();
                 Assert.False(string.IsNullOrEmpty(jobId));
                 Assert.Equal(0, Roles(answer, "VideoOutput").Count);
