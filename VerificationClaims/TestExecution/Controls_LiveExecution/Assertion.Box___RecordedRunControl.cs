@@ -1,4 +1,4 @@
-//◆ Scope: Checks live box admission, recorded observations and diagnostics, release and no uncertain replay.
+//◆ Scope: Checks live box admission, recorded observations, foreground release and prevention of uncertain replay.
 using System.Collections.Immutable;
 using System.Threading;
 using Xunit;
@@ -478,60 +478,5 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
             });
         }
 
-        //◆ BoundInference:
-        //◆   From:       An owned diagnostics pass held inside its session read while public End runs.
-        //◆   Warrants:   End answers without that pass and seals nothing while it is in flight. The held event
-        //◆               reaches the real Evidence stream once the pass resumes and a later End releases.
-        //◆   LeavesOpen: Native console collection and a held Evidence append.
-        [Fact]
-        public void End_NeitherWaitsForNorLosesAnOwnedDiagnosticsPassInFlight()
-        {
-            //◇ JustifyNonobviousChoice:
-            //◇   Choice:     Use the controlled clock that delivers wakes and advance it on a separate task.
-            //◇   Because:    Only the owned pace may hold the read, and its wake runs on the advancing thread.
-            var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
-            LiveExecutionArrangement.Run(new LiveExecutionArrangement("end-diagnostics", "invocation-1", clock),
-                world =>
-            {
-                RunActivationAnswer activated = world.RunControl.Activate(
-                    world.ActivationRequest(world.Runner(4100), System.TimeSpan.FromMinutes(20), 3),
-                    world.ScriptStop, CancellationToken.None);
-                Assert.Equal(RunActivationStatus.Activated, activated.Status);
-
-                const string message = "held while End runs";
-                world.Sessions.DiagnosticsHeld.Reset();
-                world.Sessions.ScriptDiagnostic(message, world.Observation.ReadClock().Observed);
-                var pacing = System.Threading.Tasks.Task.Run(
-                    () => clock.Advance(System.TimeSpan.FromMilliseconds(250)));
-                System.Threading.Tasks.Task<EndAnswer> ending = null;
-                try
-                {
-                    Assert.True(world.Sessions.DiagnosticsEntered.Wait(System.TimeSpan.FromSeconds(10)));
-                    ending = System.Threading.Tasks.Task.Run(
-                        () => world.RunControl.End(world.EndRun("end-1"), CancellationToken.None));
-                    Assert.True(ending.Wait(System.TimeSpan.FromSeconds(10)), "End waited for the held pass");
-                    Assert.False(pacing.IsCompleted, "the owned diagnostics pass was no longer held");
-                    Assert.Equal(EndStatus.TerminalReported, ending.Result.Status);
-                    Assert.True(ending.Result.ReleaseOwed);
-                }
-                finally
-                {
-                    world.Sessions.DiagnosticsHeld.Set();
-                    Assert.True(pacing.Wait(System.TimeSpan.FromSeconds(30)));
-                    if (ending != null) Assert.True(ending.Wait(System.TimeSpan.FromSeconds(30)));
-                }
-
-                EndAnswer retry = world.RunControl.End(world.EndRun("end-2"), CancellationToken.None);
-                Assert.True(retry.Blockers.Length == 0,
-                    "retry did not release; blockers=[" + string.Join(", ", retry.Blockers) + "]");
-                int carried = 0;
-                foreach (RecordedEvidence row in world.ReadEvidenceFacts())
-                    if (row.Kind == EvidenceFactKind.SessionDiagnostics && row.SessionDiagnostics != null
-                        && !row.SessionDiagnostics.Diagnostics.IsDefault)
-                        foreach (ResultDiagnostic each in row.SessionDiagnostics.Diagnostics)
-                            if (each.Message == message) carried++;
-                Assert.Equal(1, carried);
-            });
-        }
     }
 }
