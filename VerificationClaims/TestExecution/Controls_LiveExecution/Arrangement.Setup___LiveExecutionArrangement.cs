@@ -176,6 +176,31 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         }
 
         //◆ BoundInference:
+        //◆   From:       A typed read of the real Evidence prefix and its reader's observed release.
+        //◆   Warrants:   The scanned rows are durable.
+        internal List<RecordedEvidence> ReadEvidenceFacts()
+        {
+            MonotonicCut cut = Cut();
+            SourceRead sources = _facts.Read.ReadSources(Root, Binding, cut, CancellationToken.None);
+            RecordReadStatus opened = _facts.Read.OpenEvidence(Root, sources.Evidence,
+                out IEvidenceFactReader reader, out RecordFault fault, out _, cut, CancellationToken.None);
+            if (opened != RecordReadStatus.Read)
+                throw new InvalidOperationException("Could not open the Evidence reader: " + opened + "/" + fault);
+            var facts = new List<RecordedEvidence>();
+            EvidencePage read;
+            do
+            {
+                read = reader.ReadNext(256, 256 * 1024, cut, CancellationToken.None);
+                if (!read.Facts.IsDefault) facts.AddRange(read.Facts);
+            } while (read.Status == RecordReadStatus.Read);
+            ReaderCloseAnswer closed = reader.Close(cut, CancellationToken.None);
+            if (read.Status != RecordReadStatus.End || closed.Status != ReaderCloseStatus.Retired)
+                throw new InvalidOperationException("The Evidence read ended " + read.Status + "; reader "
+                    + closed.Status);
+            return facts;
+        }
+
+        //◆ BoundInference:
         //◆   From:       Read-only origin probe.
         //◆   Warrants:   Record verifies the selected Commands prefix under a deny-write open. The live writer
         //◆               must release its handle before that open can succeed.

@@ -424,15 +424,40 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                 request.AfterSequence);
         }
 
+        private SessionDiagnosticEvent _diagnostic;
+
+        //◆ BoundInference:
+        //◆   From:       DiagnosticsEntered signalled.
+        //◆   Warrants:   A read of the scripted event reached the hold barrier, so the lifecycle pass that asked
+        //◆               still holds its diagnostics drain.
+        internal ManualResetEventSlim DiagnosticsHeld { get; } = new ManualResetEventSlim(true);
+        internal ManualResetEventSlim DiagnosticsEntered { get; } = new ManualResetEventSlim(false);
+
+        //◆ Invariant:    From now on report this one event as sequence 1 of an observed collection.
+        internal void ScriptDiagnostic(string message, ObservationTime observed)
+        {
+            Volatile.Write(ref _diagnostic, new SessionDiagnosticEvent(1L,
+                new SessionRef(_binding.ExecutionId, "session-1", 0), "console.error", message, 0, observed));
+        }
+
         //◆ BoundInference:
         //◆   From:       The scripted diagnostic read.
-        //◆   Warrants:   The empty page leaves its cursor unchanged and explicitly reports NotCollected.
+        //◆   Warrants:   Without a scripted event the empty page leaves its cursor unchanged and explicitly reports
+        //◆               NotCollected. With one, the page carries it until the cursor passes it.
         public SessionDiagnosticsReading ReadSessionDiagnostics(ReadSessionDiagnosticsRequest request, CancellationToken cancellation)
         {
             Interlocked.Increment(ref _observations);
+            SessionDiagnosticEvent scripted = Volatile.Read(ref _diagnostic);
+            if (scripted == null)
+                return new SessionDiagnosticsReading(SessionDiagnosticsReadingStatus.Read,
+                    ImmutableArray<SessionDiagnosticEvent>.Empty, request.AfterSequence,
+                    DiagnosticsCollection.NotCollected, 0, 0, 0, true, 0, false);
+            DiagnosticsEntered.Set();
+            DiagnosticsHeld.Wait();
             return new SessionDiagnosticsReading(SessionDiagnosticsReadingStatus.Read,
-                ImmutableArray<SessionDiagnosticEvent>.Empty, request.AfterSequence,
-                DiagnosticsCollection.NotCollected, 0, 0, 0, true, 0, false);
+                request.AfterSequence < scripted.Sequence
+                    ? ImmutableArray.Create(scripted) : ImmutableArray<SessionDiagnosticEvent>.Empty,
+                scripted.Sequence, DiagnosticsCollection.Observed, 1, 0, 0, true, 0, false);
         }
 
         public BrowserRetireAnswer RetireBrowser(RetireBrowserRequest request, CancellationToken cancellation)
