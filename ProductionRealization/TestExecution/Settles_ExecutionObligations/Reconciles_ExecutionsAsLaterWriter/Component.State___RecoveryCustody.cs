@@ -1,8 +1,9 @@
-//◆ Scope: Retain only the actual record courses whose native custody has not retired.
+//◆ Scope: Retain unretired record courses and released courses whose frame sweep is owed.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Binds_ContentBytes;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
@@ -10,12 +11,14 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsAsLaterWriter
 {
     //◆ Scope:
-    //◆   Covers:     Exact retained offers and their observed custody under one gate.
+    //◆   Covers:     Exact retained offers and their observed custody, and the released courses that still owe a
+    //◆               frame sweep, under one gate.
     //◆   Excludes:   Native calls, time reads and decisions to open or close.
     internal sealed class RecoveryCustody
     {
         private readonly object _gate = new object();
         private readonly List<Held> _held = new List<Held>();
+        private readonly List<Released> _released = new List<Released>();
         private bool _admissionClosed;
         private bool _cleanupWithheld;
 
@@ -25,7 +28,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         }
 
         //◆ Invariant:    Retain before opening. Under the same gate, first offers per execution win and closed
-        //◆               admission refuses new custody. A foreign activation cannot rebind a held entry.
+        //◆               admission refuses new custody. A foreign activation cannot rebind a held entry or a
+        //◆               released course's marker.
         internal bool Retain(ExecutionBinding binding, IRecordControl control, IRecordCommands commands,
             IRecordWork work)
         {
@@ -38,6 +42,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 if (_admissionClosed) return false;
                 for (int i = 0; i < _held.Count; i++)
                     if (SameExecution(_held[i].Binding, binding)) return true;
+                for (int i = 0; i < _released.Count; i++)
+                    if (SameExecution(_released[i].Binding, binding) && !Same(_released[i].Binding, binding))
+                        return true;
                 _held.Add(new Held(binding, control, commands, work));
             }
             return true;
@@ -559,13 +566,15 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
 
         //◆ Invariant:    An observed both-closed answer is the only one that ends a tenure here. Any other
         //◆               changes nothing but the owed-close fact, the entry is never swapped to null, and a
-        //◆               retained attempt is never lost.
+        //◆               retained attempt is never lost. A concluded tenure that ends with no attempt leaves its
+        //◆               binding marked with the frame sweep owed.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Let the reserved pass slot travel with the replacement course.
         //◇   Because:    Closing admission is not available to the pass ending its own tenure, so its own
         //◇               slot must not refuse the clear it asked for.
         internal bool ConfirmRelinquished(ExecutionBinding binding, IRecordControl control,
-            RecordCloseAnswer observed, IRecordControl made, IRecordCommands madeCommands, IRecordWork madeWork)
+            RecordCloseAnswer observed, IRecordControl made, IRecordCommands madeCommands, IRecordWork madeWork,
+            bool concluded)
         {
             if (binding == null) throw new ArgumentNullException(nameof(binding));
             if (control == null) throw new ArgumentNullException(nameof(control));
@@ -576,6 +585,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     Held course = _held[i];
                     if (!Same(course.Binding, binding) || !ReferenceEquals(course.Control, control)) continue;
                     if (course.Cursor != null || course.CommandCursor != null) return false;
+                    if (concluded && course.Attempt == null && ReleasedAt(binding) < 0)
+                        _released.Add(new Released(binding, course.Opened?.Activation?.Host));
                     if (observed == null || !observed.CommandsClosed || !observed.EvidenceClosed)
                     {
                         _held[i] = course.ClosingOwed(true);
@@ -616,10 +627,81 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     if (_held[i].PassReserved || _held[i].Cursor != null
                         || _held[i].CommandCursor != null) return false;
                     _cleanupWithheld |= _held[i].Withheld;
+                    int marker = ReleasedAt(binding);
+                    if (_held[i].Opened != null && marker >= 0) _released.RemoveAt(marker);
                     _held.RemoveAt(i);
                     return true;
                 }
             }
+            return false;
+        }
+
+        //◆ Invariant:    A marker answers only while no course of its execution is held again.
+        internal bool TryReadReleased(ExecutionBinding binding, out ParticipantIdentity host,
+            out MonotonicCut? firstUnopened)
+        {
+            lock (_gate)
+            {
+                int at = ReleasedAt(binding);
+                host = at < 0 ? null : _released[at].Host;
+                firstUnopened = at < 0 ? null : _released[at].FirstUnopened;
+                return at >= 0 && !HeldExecution(binding);
+            }
+        }
+
+        internal ImmutableArray<ExecutionBinding> ReadReleased()
+        {
+            lock (_gate)
+            {
+                var bindings = new ExecutionBinding[_released.Count];
+                for (int i = 0; i < _released.Count; i++) bindings[i] = _released[i].Binding;
+                return ImmutableArray.Create(bindings);
+            }
+        }
+
+        //◆ Invariant:    Closed admission does not prevent reclaiming a marked course for its sweep.
+        internal bool Reclaim(ExecutionBinding binding, IRecordControl control, IRecordCommands commands,
+            IRecordWork work)
+        {
+            lock (_gate)
+            {
+                if (ReleasedAt(binding) < 0 || HeldExecution(binding)) return false;
+                _held.Add(new Held(binding, control, commands, work));
+                return true;
+            }
+        }
+
+        internal void KeepReleased(ExecutionBinding binding, MonotonicCut cut)
+        {
+            lock (_gate)
+            {
+                int at = ReleasedAt(binding);
+                if (at >= 0) _released[at].Unopened(cut);
+            }
+        }
+
+        internal void ForgetReleased(ExecutionBinding binding, bool withhold)
+        {
+            lock (_gate)
+            {
+                int at = ReleasedAt(binding);
+                if (at < 0) return;
+                _released.RemoveAt(at);
+                _cleanupWithheld |= withhold;
+            }
+        }
+
+        private int ReleasedAt(ExecutionBinding binding)
+        {
+            for (int i = 0; i < _released.Count; i++)
+                if (Same(_released[i].Binding, binding)) return i;
+            return -1;
+        }
+
+        private bool HeldExecution(ExecutionBinding binding)
+        {
+            for (int i = 0; i < _held.Count; i++)
+                if (SameExecution(_held[i].Binding, binding)) return true;
             return false;
         }
 
@@ -664,6 +746,15 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             internal JobProgress Completion { get; }
             internal string PublishedPath { get; }
             internal ContentBinding ExpectedContent { get; }
+        }
+
+        private sealed class Released
+        {
+            internal Released(ExecutionBinding binding, ParticipantIdentity host) { Binding = binding; Host = host; }
+            internal ExecutionBinding Binding { get; }
+            internal ParticipantIdentity Host { get; }
+            internal MonotonicCut? FirstUnopened { get; private set; }
+            internal void Unopened(MonotonicCut cut) { if (!FirstUnopened.HasValue) FirstUnopened = cut; }
         }
 
         private sealed class Held

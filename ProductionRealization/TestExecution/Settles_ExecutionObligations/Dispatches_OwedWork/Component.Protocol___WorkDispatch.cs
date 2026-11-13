@@ -121,7 +121,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
             partial = true;
         }
 
-        //◆ Invariant:    Only Record binds an observed folder to an activation. Ask Recovery for that exact binding.
+        //◆ Invariant:    Only Record binds an observed folder to an activation. Ask Recovery for that exact binding
+        //◆               and pass the activation host Record discovered with it.
         private ReconcileAnswer Attempted(string observed, MonotonicCut cut, CancellationToken cancellation,
             out RecordReadStatus status)
         {
@@ -133,7 +134,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
                 || read.Activation.Binding == null
                 || string.IsNullOrEmpty(read.Activation.Binding.ExecutionId))
                 return null;
-            return _recovery.ReconcileExecution(new ReconcileRequest(read.Activation.Binding, cut), cancellation);
+            return _recovery.ReconcileExecution(new ReconcileRequest(read.Activation.Binding, read.Activation.Host,
+                cut), cancellation);
         }
 
         private string Target(RunDispatchRequest request)

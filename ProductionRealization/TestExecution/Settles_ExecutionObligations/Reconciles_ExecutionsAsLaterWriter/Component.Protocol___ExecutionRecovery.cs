@@ -129,6 +129,16 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             if (before != CutEnd.None)
                 return Answer(before == CutEnd.Expired ? ReconcileStatus.Expired : ReconcileStatus.Cancelled, false,
                     "no course was taken and nothing was opened: the cut ended first");
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Answer a released binding from its marker only when the request's discovered activation
+            //◇               host is the host it was released under.
+            //◇   Because:    An invocation label is the page author's and can be reused once the folder is gone, so the
+            //◇               binding alone does not name one physical execution. A missing or different host opens the
+            //◇               course like any other.
+            if (_custody.TryReadReleased(request.Binding, out ParticipantIdentity released, out _)
+                && Matched(released, request.ActivatedHost))
+                return Answer(ReconcileStatus.Settled, false, "this worker concluded this execution and gave its"
+                    + " course back; its frame sweep stays owed until this worker retires");
             IRecordControl control;
             IRecordCommands commands;
             IRecordWork work;
@@ -141,7 +151,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     : Answer(ReconcileStatus.Unavailable, false,
                         "no usable record course was constructed for this execution");
             //◆ Invariant:    Reserve the pass before native submission. A competing pass is refused; closed admission
-            //◆               prevents new opens and cursors.
+            //◆               prevents new pass opens and cursors.
             if (!_custody.TryReservePass(request.Binding, control))
                 return Answer(ReconcileStatus.Busy, true,
                     "a recovery pass of this execution's own course is already in flight, or retirement closed"
@@ -177,6 +187,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     return Answer(Reported(opened.Status), true,
                         "this execution's record course did not open; its own standing is this answer's status");
                 _custody.AcceptOpen(binding, control, opened);
+                Rehosted(binding, opened);
             }
             //◆ Precondition: Use only the activation supplied by this course's accepted open. An open without one
             //◆               authorizes no fold.
@@ -188,6 +199,14 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             _custody.Reproducible(binding, control, out closeOwed, out attemptHeld);
             if (closeOwed) return Relinquishing(binding, control, attemptHeld, tenure, cut, cancellation);
             return Classified(binding, control, work, opened, cut, cancellation, tenure);
+        }
+
+        private bool Rehosted(ExecutionBinding binding, RecordOpenAnswer opened)
+        {
+            _custody.TryReadReleased(binding, out ParticipantIdentity released, out _);
+            if (released == null || Matched(released, opened.Activation?.Host)) return true;
+            _custody.ForgetReleased(binding, false);
+            return false;
         }
 
         //◆ Duty:
@@ -772,9 +791,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆ Duty:
         //◆   Actor:      Recovery.
         //◆   Do:         Complete the ending of an execution whose configured publication already stands, then
-        //◆               answer Settled with its course retained.
+        //◆               answer Settled. With that ending complete the pass is concluded, and its course is released
+        //◆               at the pass boundary with the frame sweep owed.
         //◆ Scope:
-        //◆   Covers:     The ending and participant disclosure that a finalized record still owes each pass.
+        //◆   Covers:     The ending and participant disclosure that a finalized record owes until a pass concludes it.
         //◆   Excludes:   The Evidence fold, lost-capture closure, materialization, completeness assessment and
         //◆               publication that Finalize's caller obligation and the accepted publication already
         //◆               settled for this extent, a reliance PublicationSettled states.
@@ -787,6 +807,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             ReconcileAnswer unended = Ended(binding, control, work, opened, sources, folded, stamp, tenure,
                 out disclosed, out hostLoss, cut, cancellation);
             if (unended != null) return unended;
+            //◆ Invariant:    An unnamed activation host leaves the course retained, since no marker could name it.
+            tenure.Concluded = Named(opened.Activation.Host);
             //◆ Invariant:    Participant notes change only the reason. Alive or unreadable participants do not reopen
             //◆               finalized or published work.
             return Noted(Answer(ReconcileStatus.Settled, true,
@@ -1101,6 +1123,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         private static bool SameParticipant(ParticipantIdentity held, ParticipantIdentity asked)
         {
             return held.Pid == asked.Pid && held.StartTime.UtcTicks == asked.StartTime.UtcTicks;
+        }
+
+        private static bool Matched(ParticipantIdentity released, ParticipantIdentity asked)
+        {
+            return released != null && Named(asked) && SameParticipant(released, asked);
         }
 
         private static bool SameProcess(ProcessRef observed, ParticipantIdentity asked)
@@ -1625,11 +1652,14 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         private ReconcileAnswer Relinquished(ExecutionBinding binding, IRecordControl control,
             ReconcileAnswer answer, PassTenure tenure, MonotonicCut cut, CancellationToken cancellation)
         {
-            if (!tenure.EndingHandedOff || tenure.Arm == ReleasableArm.None) return answer;
-            if (answer == null || answer.Status != ReconcileStatus.Pending) return answer;
+            bool concluded = tenure.Concluded && answer != null && answer.Status == ReconcileStatus.Settled;
+            if (!concluded && (!tenure.EndingHandedOff || tenure.Arm == ReleasableArm.None)) return answer;
+            if (!concluded && (answer == null || answer.Status != ReconcileStatus.Pending)) return answer;
             bool closeOwed;
             bool attemptHeld;
             if (!_custody.Reproducible(binding, control, out closeOwed, out attemptHeld)) return answer;
+            //◆ Invariant:    A concluded pass never carries a media attempt to a replacement course.
+            if (concluded && attemptHeld) return answer;
             IRecordControl made = null;
             IRecordCommands madeCommands = null;
             IRecordCapture madeCapture;
@@ -1646,7 +1676,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             try { observed = control.Close(cut, cancellation); }
             finally
             {
-                relinquished = _custody.ConfirmRelinquished(binding, control, observed, made, madeCommands, madeWork);
+                relinquished = _custody.ConfirmRelinquished(binding, control, observed, made, madeCommands, madeWork,
+                    concluded);
             }
             if (!relinquished) return answer;
             if (!attemptHeld) return Released(answer);
@@ -1669,7 +1700,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 return Owing("this execution's own relinquished course still owes a close, and no replacement"
                     + " course was constructed for the media attempt it keeps");
             RecordCloseAnswer observed = control.Close(cut, cancellation);
-            if (!_custody.ConfirmRelinquished(binding, control, observed, made, madeCommands, madeWork))
+            if (!_custody.ConfirmRelinquished(binding, control, observed, made, madeCommands, madeWork, false))
                 return Owing("this execution's own relinquished course still owes a close that this pass did"
                     + " not observe as both streams closed");
             if (attemptHeld)
@@ -3011,6 +3042,14 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆   Actor:      Recovery retirement.
         //◆   Do:         Run selective cleanup before closing each eligible record course.
         //◆ Duty:
+        //◆   When:       Both dependent media owners report Retired and a released course still owes its frame sweep.
+        //◆   Actor:      Recovery retirement.
+        //◆   Do:         Reopen that course as the Recovery writer and require the activation host it was released
+        //◆               under. Then run the same selective cleanup and close. A course not reached before the call's
+        //◆               cut ended stays owed. A Busy or expired reopen is tried again on later retirement calls and
+        //◆               is withheld only when it still does not open after the cut of its first such call has
+        //◆               ended. Any other answer, or a different host, withholds cleanup and sweeps nothing.
+        //◆ Duty:
         //◆   When:       A dependent media owner reports Failed.
         //◆   Actor:      Recovery retirement.
         //◆   Do:         Withhold cleanup and still ask each retained record course to close.
@@ -3019,13 +3058,17 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆   Warrants:   At least one dependent owner, cursor or retained course still owes an observed close. Cut
         //◆               lapse or withdrawal cannot make it settled.
         //◆ BoundInference:
+        //◆   From:       Pending with CleanupOwed and no NativeCustodyOwed.
+        //◆   Warrants:   No handle of this process remains on that course. Its frame sweep is still owed and a later
+        //◆               retirement call tries it again.
+        //◆ BoundInference:
         //◆   From:       Unavailable with CleanupOwed.
         //◆   Warrants:   Record custody closed. This process could not establish cleanup and withheld it.
         //◆   LeavesOpen: Whether a later owner can establish cleanup.
         //◆ BoundInference:
         //◆   From:       Settled.
-        //◆   Warrants:   Both dependent owners retired and no retained course, owed cursor or held media attempt
-        //◆               remains.
+        //◆   Warrants:   Both dependent owners retired and no retained course, owed cursor, held media attempt or owed
+        //◆               frame sweep remains.
         //◆   LeavesOpen: Whether unrelated native owners of the host retired.
         //◆ Invariant:    Request owned close even after the caller cut ends, passing the original cut to bound each
         //◆               wait. An unfinished cursor close keeps its course retained.
@@ -3048,6 +3091,13 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             else if (qualificationEnded != QualificationRetirement.Retired) owed = true;
             //◆ Precondition: Both dependent native owners must actually retire before selective frame cleanup.
             bool retiredOwners = !owed && !mediaFailed;
+            ImmutableArray<ExecutionBinding> marked = _custody.ReadReleased();
+            for (int i = 0; i < marked.Length; i++)
+            {
+                if (mediaFailed) _custody.ForgetReleased(marked[i], true);
+                else if (retiredOwners) Reclaimed(marked[i], cut, cancellation);
+            }
+            if (marked.Length > 0) retained = _custody.ReadBindings();
             for (int i = 0; i < retained.Length; i++)
             {
                 //◆ Invariant:    Closed admission prevents a new pass from reserving this course. A pass that
@@ -3090,11 +3140,39 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     ImmutableArray.Create(ReconcilePending.NativeCustodyOwed), true,
                     "at least one retained record course still owes a read cursor or an observed stream close,"
                         + " or a dependent native owner has not retired");
+            if (_custody.ReadReleased().Length > 0)
+                return new ReconcileAnswer(ReconcileStatus.Pending,
+                    ImmutableArray.Create(ReconcilePending.CleanupOwed), false,
+                    "at least one released record course's frame sweep could not be started yet and is retried");
             if (_custody.CleanupWithheld)
                 return new ReconcileAnswer(ReconcileStatus.Unavailable,
                     ImmutableArray.Create(ReconcilePending.CleanupOwed), false,
                     "record custody closed with frame cleanup withheld");
             return Answer(ReconcileStatus.Settled, false, "no record course or owed read cursor remains retained");
+        }
+
+        private void Reclaimed(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (!_custody.TryReadReleased(binding, out _, out MonotonicCut? first)) return;
+            if (End(cut, cancellation) != CutEnd.None) return;
+            RecordOpenStatus status = Reopened(binding, cut, cancellation);
+            if (status == RecordOpenStatus.Opened) return;
+            bool retried = status == RecordOpenStatus.Busy || status == RecordOpenStatus.Expired;
+            if (retried && (!first.HasValue || End(first.Value, cancellation) == CutEnd.None))
+                _custody.KeepReleased(binding, cut);
+            else _custody.ForgetReleased(binding, true);
+        }
+
+        private RecordOpenStatus Reopened(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
+        {
+            _courses.Create(out IRecordControl made, out IRecordCommands commands, out _, out IRecordWork work);
+            if (made == null || commands == null || work == null || !_custody.Reclaim(binding, made, commands, work))
+                return RecordOpenStatus.Refused;
+            RecordOpenAnswer opened = made.Open(binding, RecordOpenPurpose.Recovery, cut, cancellation);
+            if (opened?.Status != RecordOpenStatus.Opened) return opened?.Status ?? RecordOpenStatus.Refused;
+            _custody.AcceptOpen(binding, made, opened);
+            if (!Rehosted(binding, opened)) _custody.CleanupIsWithheld(binding, made, true);
+            return RecordOpenStatus.Opened;
         }
 
         //◆ Scope:
@@ -3352,7 +3430,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Carry one per-pass record in, started claiming nothing.
         //◇   Because:    Every early return of every arm is then covered by construction rather than by
-        //◇               threading three out facts through six methods.
+        //◇               threading four out facts through six methods.
         private sealed class PassTenure
         {
             internal PassTenure(IRecordControl control) { Held = control; }
@@ -3360,6 +3438,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             internal IRecordControl Held { get; set; }
             internal bool EndingHandedOff { get; set; }
             internal ReleasableArm Arm { get; set; }
+            internal bool Concluded { get; set; }
         }
 
         //◆ Scope:
