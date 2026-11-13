@@ -36,6 +36,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 _answers[observed] = new ActivationRead(status, RecordFault.None, null, null);
         }
 
+        public string ExecutionFolderKey(string executionId)
+        {
+            throw new InvalidOperationException("dispatch discovers activations by observed name, never by key");
+        }
+
         public ActivationRead DiscoverActivation(StorageRoot root, string executionId, MonotonicCut cut,
             CancellationToken cancellation)
         {

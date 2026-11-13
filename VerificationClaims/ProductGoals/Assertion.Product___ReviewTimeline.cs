@@ -256,9 +256,9 @@ namespace Mega.Tests.ProductGoals
 
         //◆ Scope:
         //◆   Covers:     An exact execution ID that is no valid execution name and has no folder, through the
-        //◆               shipping entry over a real data root.
-        //◆   Excludes:   Whether Record forms a path for the name. The case observes only that the data root gains
-        //◆               no entry; Record refusing before it names a path is read from its source.
+        //◆               shipping entry over a real data root; the requested text is listed as given.
+        //◆   Excludes:   Whether a path is formed. The case observes only that the data root gains no entry; Locate
+        //◆               asking Record for no read of a keyless ID is proved at the Locate unit.
         [Fact]
         public void OfflineReview_LocateDisclosesAnInvalidExactIdAsPartial_AndCreatesNothing()
         {
@@ -266,7 +266,7 @@ namespace Mega.Tests.ProductGoals
             {
                 string[] before = Directory.GetFileSystemEntries(command.DataRoot);
                 CommandRun run = command.Run(command.CompleteEnvironment(), 30000,
-                    "--mega-review", "locate", "--execution", "bad id", "--format", "json");
+                    "--mega-review", "locate", "--execution", "Bad Id", "--format", "json");
                 Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
                 Assert.Equal(0, run.Launch.ExitCode);
                 using (JsonDocument document = JsonDocument.Parse(run.Output))
@@ -276,7 +276,7 @@ namespace Mega.Tests.ProductGoals
                     Assert.Equal(0, answer.GetProperty("items").GetArrayLength());
                     Assert.True(answer.GetProperty("traversalComplete").GetBoolean());
                     JsonElement listed = Assert.Single(answer.GetProperty("unreadableFolders").EnumerateArray());
-                    Assert.Equal("bad id", listed.GetString());
+                    Assert.Equal("Bad Id", listed.GetString());
                 }
                 Assert.Equal<string>(before, Directory.GetFileSystemEntries(command.DataRoot));
             });

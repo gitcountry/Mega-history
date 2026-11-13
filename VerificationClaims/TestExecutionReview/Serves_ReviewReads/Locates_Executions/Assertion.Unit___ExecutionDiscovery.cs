@@ -323,9 +323,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
 
         //◆ Scope:
         //◆   Covers:     The exact target's own torn, foreign, damaged and missing header answers, and the scripted
-        //◆               answers Record gives an invalid execution ID and an unreachable data root.
-        //◆   Excludes:   The real invalid-ID and missing-root paths. The invalid ID runs through the shipping entry
-        //◆               in ReviewTimeline; a root removed after startup admission has no arrangement.
+        //◆               refusal and unreachable data root Record can answer, for a target selected in uppercase.
+        //◆   Excludes:   The real missing-root path; a root removed after startup admission has no arrangement.
         [Fact]
         public void LocateExecutions_DisclosesAnUnreadableOrForeignExactTargetAsPartial()
         {
@@ -347,13 +346,42 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
                 ExecutionDiscovery discovery = new ExecutionDiscovery(Root(), folders, record, review, Limits());
 
                 LocateAnswer answer = discovery.LocateExecutions(new LocateRequest(Root(),
-                    new ExecutionSelector("exec-b", null), 10, 65536, null, Cut()), CancellationToken.None);
+                    new ExecutionSelector("EXEC-B", null), 10, 65536, null, Cut()), CancellationToken.None);
 
                 Assert.Equal(LocateStatus.Partial, answer.Status);
                 Assert.Equal(0, answer.Items.Length);
                 Assert.Equal(new[] { "exec-b" }, answer.UnreadableFolders);
                 Assert.True(answer.TraversalComplete);
                 Assert.Null(answer.After);
+                Assert.Equal(0, review.OpenReviewCalls);
+                Assert.Equal(new[] { "EXEC-B" }, record.Asked());
+            }
+        }
+
+        //◆ Scope:
+        //◆   Covers:     An exact selector Record gives no folder key, with and without a continuation.
+        //◆   Excludes:   Record's own validation, proved at Record; this key is scripted.
+        [Fact]
+        public void LocateExecutions_ListsTheRequestedTextAndReadsNothing_WhenRecordGivesTheSelectorNoKey()
+        {
+            foreach (LocateContinuation after in new[] { null, new LocateContinuation("a", true) })
+            {
+                CannedActivationRecord record = new CannedActivationRecord();
+                record.SetKey("Bad Id", null);
+                record.Set("bad id", Activated(Activation("bad id", "run-1", "test-1", "attempt-1")));
+                CannedReadiness review = new CannedReadiness();
+                ExecutionDiscovery discovery = new ExecutionDiscovery(Root(), new CountedExecutionFolders(),
+                    record, review, Limits());
+
+                LocateAnswer answer = discovery.LocateExecutions(new LocateRequest(Root(),
+                    new ExecutionSelector("Bad Id", null), 10, 65536, after, Cut()), CancellationToken.None);
+
+                Assert.Equal(LocateStatus.Partial, answer.Status);
+                Assert.Equal(0, answer.Items.Length);
+                Assert.Equal(new[] { "Bad Id" }, answer.UnreadableFolders);
+                Assert.True(answer.TraversalComplete);
+                Assert.Null(answer.After);
+                Assert.Empty(record.Asked());
                 Assert.Equal(0, review.OpenReviewCalls);
             }
         }
@@ -387,6 +415,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             Assert.True(found.UnreadableFolders.IsDefaultOrEmpty);
             Assert.True(found.TraversalComplete);
             Assert.Null(found.After);
+            Assert.Equal(new[] { "EXEC-NEVER" }, record.Asked());
 
             ExecutionDiscovery absent = new ExecutionDiscovery(root, new CountedExecutionFolders(Whole("exec-a")),
                 record, review, Limits());
@@ -475,6 +504,44 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
                 Assert.Null(answer.After);
                 Assert.Empty(record.Asked());
                 Assert.Equal(0, review.OpenReviewCalls);
+            }
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Continuations past the target, as the folder walk the exact branch replaced emitted after
+        //◆               returning the target and ending at a later folder, including a later name that only
+        //◆               ordinal order places past the target.
+        //◆   Excludes:   Emitting such a continuation; the exact branch now emits none.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Pair the key exec_1 with the continuation execa.
+        //◇   Because:    Ordinal order puts '_' before 'a' but a case-insensitive order puts it after 'A', so a
+        //◇               case-insensitive cursor check would read the passed target again.
+        [Fact]
+        public void LocateExecutions_ReturnsNoExactItemAgain_WhenAnEarlierWalkContinuationLiesPastTheTarget()
+        {
+            string[][] pairs =
+            {
+                new[] { "exec-b", "exec-a" }, new[] { "exec-b", "EXEC-A" }, new[] { "execa", "exec_1" },
+                new[] { "execa", "EXEC_1" },
+            };
+            foreach (string[] pair in pairs)
+            {
+                CannedActivationRecord record = new CannedActivationRecord();
+                string key = pair[1].ToLowerInvariant();
+                record.Set(key, Activated(Activation(key, "run-1", "test-1", "attempt-1")));
+                CannedReadiness review = new CannedReadiness();
+                ExecutionDiscovery discovery = new ExecutionDiscovery(Root(), new CountedExecutionFolders(),
+                    record, review, Limits());
+
+                LocateAnswer answer = discovery.LocateExecutions(new LocateRequest(Root(),
+                    new ExecutionSelector(pair[1], null), 10, 65536, new LocateContinuation(pair[0], true), Cut()),
+                    CancellationToken.None);
+
+                Assert.True(answer.Items.Length == 0, "after " + pair[0] + " returned " + pair[1] + " again");
+                Assert.Equal(LocateStatus.Page, answer.Status);
+                Assert.True(answer.TraversalComplete);
+                Assert.Null(answer.After);
+                Assert.Empty(record.Asked());
             }
         }
 

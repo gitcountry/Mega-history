@@ -42,6 +42,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         internal void SetEvidenceRows(RecordPrefix prefix, params RecordedEvidence[] rows)
         { evidenceRows[prefix] = ImmutableArray.Create(rows); }
 
+        //◆ Invariant:    Script Record's key as the ID lowercased, which these cases' ASCII IDs share with Record;
+        //◆               it is not evidence of Record's key, proved at Record.
+        public string ExecutionFolderKey(string executionId) { return executionId.ToLowerInvariant(); }
         public ActivationRead DiscoverActivation(StorageRoot root, string executionId, MonotonicCut cut, CancellationToken cancellation)
         {
             DiscoverCalls = DiscoverCalls + 1;
