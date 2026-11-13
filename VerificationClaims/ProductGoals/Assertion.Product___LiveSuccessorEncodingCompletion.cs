@@ -643,7 +643,7 @@ namespace Mega.Tests.ProductGoals
                 //◇   Because:    The case then owns exactly the file it may later remove. The course's owned work
                 //◇               cannot drain while the original's video is held, and a failed release is then
                 //◇               reported beside a failed assertion, never instead of it.
-                var admission = new FileStream(admissionLock, FileMode.CreateNew, FileAccess.Read, FileShare.None);
+                var admission = new FileStream(admissionLock, FileMode.CreateNew, FileAccess.Write, FileShare.None);
                 created = true;
                 course.TakeCaseHold(admission);
                 course.BeginBoundedCourse(live, ReleaseCourseBoundMs, ReleaseStepsBudgetMs, ReleaseCourseJoin,
