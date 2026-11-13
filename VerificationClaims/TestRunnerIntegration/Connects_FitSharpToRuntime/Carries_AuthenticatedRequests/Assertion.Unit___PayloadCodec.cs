@@ -162,8 +162,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             //◇   Choice:     Change the header to the version immediately below and above the current one.
             //◇   Because:    The codec refuses either instead of interpreting a different layout or using defaults.
             Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x04), ReceiverCut));
-            Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x05), ReceiverCut));
-            Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x07), ReceiverCut));
+            Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x06), ReceiverCut));
+            Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x08), ReceiverCut));
             Assert.Null(Codec.DecodeExecute(Changed(PayloadVectors.ExecuteProbeFull, 0, 0x04), "r"));
             Assert.Null(Codec.DecodeActivate(Of(PayloadVectors.ExecuteTimeout), ReceiverCut));
             Assert.Null(Codec.DecodeExecute(Of(PayloadVectors.ActivateAcknowledged), "r"));
@@ -565,7 +565,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         [Fact]
         public void ActivationAnswer_CarriesThePredecessorWriterBusyStatusWithNoBindingPolicyOrRefusal()
         {
-            byte[] busy = { 0x06, 0x81, 0x09, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+            byte[] busy = { 0x07, 0x81, 0x09, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
             RunActivationAnswer decoded = Codec.DecodeActivationAnswer(Of(busy));
             Assert.Equal(RunActivationStatus.PredecessorWriterBusy, decoded.Status);
             Assert.Null(decoded.Binding);
@@ -633,6 +633,26 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Empty(released.Blockers);
             Assert.True(Codec.DecodeReleaseAnswer(Codec.EncodeReleaseAnswer(new ReleaseAnswer(ReleaseStatus.Owed, default(ImmutableArray<ReleaseBlocker>), null))).Blockers.IsDefault);
             Assert.Null(Codec.DecodeEndAnswer(Changed(PayloadVectors.EndOwedTerminalOwed, 12, 0x0A)));
+        }
+
+        [Fact]
+        public void ReleaseAnswer_CarriesBrowserCleanupPending_AndRefusesAVersion6ReleaseWithoutIt()
+        {
+            int flag = PayloadVectors.ReleasedEmpty.Length - 1;
+            ImmutableArray<byte> pending = Changed(PayloadVectors.ReleasedEmpty, flag, 0x01);
+            ReleaseAnswer decoded = Codec.DecodeReleaseAnswer(pending);
+            Assert.Equal(ReleaseStatus.Released, decoded.Status);
+            Assert.True(decoded.BrowserCleanupPending);
+            Assert.Equal(pending.ToArray(), Codec.EncodeReleaseAnswer(new ReleaseAnswer(ReleaseStatus.Released,
+                ImmutableArray<ReleaseBlocker>.Empty, null, true)).ToArray());
+            Assert.False(Codec.DecodeReleaseAnswer(Of(PayloadVectors.ReleasedEmpty)).BrowserCleanupPending);
+            Assert.Null(Codec.DecodeReleaseAnswer(Changed(PayloadVectors.ReleasedEmpty, flag, 0x02)));
+            //◇ CiteReliedOnFact:
+            //◇   Source:     The version 6 released answer, which ended after its absent fault.
+            //◇   Fact:       A version 7 reader refuses it at the header, so a mismatched pair reads no release.
+            byte[] version6 = { 0x06, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+            Assert.Null(Codec.ReplyKindOf(Of(version6)));
+            Assert.Null(Codec.DecodeReleaseAnswer(Of(version6)));
         }
 
         [Fact]
