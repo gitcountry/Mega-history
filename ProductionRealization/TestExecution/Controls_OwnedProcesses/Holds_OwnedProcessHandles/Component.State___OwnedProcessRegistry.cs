@@ -187,8 +187,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         }
 
         //◆ Invariant:    Latch an accepted stop only for this closed scope's exact owned Job with nothing pending.
-        //◆               After closure that Job cannot change. True only when this call set the latch. It never means
-        //◆               empty.
+        //◆               After closure that Job cannot change. True only when this call set the latch. The latch keeps
+        //◆               the native receipt whenever it returned, even after the attempt cut that bounded its
+        //◆               submission. It claims no timely acceptance, empty Job, observed exit or completed retirement.
+        //◆               Each public caller's own cut decides whether that caller receives it.
         internal bool NoteContainmentStop(OwnedScope scope, ContainmentJob job)
         {
             lock (_gate)

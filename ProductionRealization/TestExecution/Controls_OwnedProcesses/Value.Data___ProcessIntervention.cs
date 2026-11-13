@@ -61,9 +61,12 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
         //◆ BoundInference:
         //◆   From:       StopAccepted on Owed
         //◆   Warrants:   Windows accepted a stop of this closed scope's exact OwnedJob after its admission closed,
-        //◆               and every remaining scope resource is a non-pending member of that Job.
-        //◆   LeavesOpen: Job emptiness, member exit and release.
-        //◆ Invariant:    Retired, Expired, Cancelled and Unavailable carry false.
+        //◆               and every remaining scope resource is a non-pending member of that Job. The receipt is kept
+        //◆               whenever the native answer returned, even after the cleanup attempt's cut, which bounds only
+        //◆               submission and observation.
+        //◆   LeavesOpen: Timely acceptance, Job emptiness, member exit, release and completed retirement.
+        //◆ Invariant:    Retired, Expired, Cancelled and Unavailable carry false. The caller's own cut decides what it
+        //◆               receives, so a lapsed or withdrawn caller gets no receipt.
         public bool StopAccepted { get; }
     }
 }

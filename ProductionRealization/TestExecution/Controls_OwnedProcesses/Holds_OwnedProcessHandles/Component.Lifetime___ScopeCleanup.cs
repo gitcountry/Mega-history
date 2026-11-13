@@ -211,6 +211,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 held = _held.ToArray();
                 jobs = _heldJobs.ToArray();
             }
+            //◆ Invariant:    The attempt cut bounds this stop's submission and this attempt's observation. A true
+            //◆               answer for the closed scope's exact Job is a fact about that Job and is kept whenever it
+            //◆               returns, even after the cut. It claims no timely acceptance, empty Job, observed exit or
+            //◆               completed retirement. Each public caller's own cut decides what that caller receives.
             foreach (HeldJob job in jobs)
             {
                 try
@@ -221,6 +225,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 {
                 }
             }
+            //◆ Invariant:    A Job lent to a membership round follows the same rule. The attempt cut bounds
+            //◆               submission and observation, and a true answer for the exact Job is kept whenever it
+            //◆               returns. It claims no timely acceptance, empty Job, observed exit or completed
+            //◆               retirement. Each public caller's own cut decides what that caller receives.
             foreach (HeldJob job in lent)
             {
                 try
