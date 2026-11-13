@@ -495,12 +495,15 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             AssertRefused(OwnedRefusal.InvalidImage, launch("worker.exe", none, empty, StdioInheritance.Disabled));
             AssertRefused(OwnedRefusal.InvalidImage, launch("C:worker.exe", none, empty, StdioInheritance.Disabled));
             AssertRefused(OwnedRefusal.Unsupported, launch(image, none, empty, StdioInheritance.OwnedPipes));
+            Func<ConsoleAttachment, LaunchResult> onConsole = console => o.Processes.Launch(new LaunchRequest(o.Scope, image, none, empty, StdioInheritance.Disabled, ProcessContainment.None, console, o.Cut()), CancellationToken.None);
+            AssertRefused(OwnedRefusal.Invalid, onConsole((ConsoleAttachment)7));
             Assert.Equal(0, o.Host.Count("Create"));
 
             Assert.Equal(LaunchStatus.Launched, launch(image, ImmutableArray.Create("one", ""), empty, StdioInheritance.Disabled).Status);
             Assert.Equal(LaunchStatus.Launched, launch(image, none, ImmutableArray.Create(new EnvironmentEntry("A", "1"), new EnvironmentEntry("B", "")), StdioInheritance.Disabled).Status);
             Assert.Equal(LaunchStatus.Launched, launch("\\\\server\\share\\worker.exe", none, empty, StdioInheritance.Disabled).Status);
-            Assert.Equal(3, o.Host.Count("Create"));
+            Assert.Equal(LaunchStatus.Launched, onConsole(ConsoleAttachment.Detached).Status);
+            Assert.Equal(4, o.Host.Count("Create"));
         }
 
         [Fact]

@@ -69,6 +69,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 Assert.Equal(test.Bootstrap.Endpoint, request.Scope.ScopeId);
                 Assert.Equal(OwnedScopeKind.Execution, request.Scope.Kind);
                 Assert.Equal(StdioInheritance.Disabled, request.Stdio);
+                Assert.Equal(ConsoleAttachment.Detached, request.Console);
                 Assert.Equal(ImmutableArray<EnvironmentEntry>.Empty, request.Environment);
                 Assert.Equal(cut.EntryTimestamp, request.Cut.EntryTimestamp);
                 Assert.Equal(cut.Bound, request.Cut.Bound);

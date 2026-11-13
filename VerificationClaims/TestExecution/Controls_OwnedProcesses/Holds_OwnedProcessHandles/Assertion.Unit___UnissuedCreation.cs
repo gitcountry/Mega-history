@@ -341,7 +341,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         {
             var clock = new SteppingClock();
             var host = new NativeProcessHost(clock);
-            var spec = new NativeLaunchSpec(LaunchedChild.Executable, System.Collections.Immutable.ImmutableArray.Create("worker", "never-started"), System.Collections.Immutable.ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled);
+            var spec = new NativeLaunchSpec(LaunchedChild.Executable, System.Collections.Immutable.ImmutableArray.Create("worker", "never-started"), System.Collections.Immutable.ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, ConsoleAttachment.Ordinary);
             UnissuedSettlement createInFlight = null, containedInFlight = null;
             NativeLaunchOutcome created;
             NativeContainedLaunch contained;

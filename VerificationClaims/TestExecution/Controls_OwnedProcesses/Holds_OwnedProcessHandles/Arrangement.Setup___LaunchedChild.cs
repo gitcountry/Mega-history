@@ -45,13 +45,13 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
         internal static NativeLaunchSpec WorkerSpec(string workerRoot)
         {
-            return new NativeLaunchSpec(Executable, ImmutableArray.Create("worker", workerRoot), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled);
+            return new NativeLaunchSpec(Executable, ImmutableArray.Create("worker", workerRoot), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, ConsoleAttachment.Ordinary);
         }
 
         //◆ Precondition: The tree worker's root must exist; its grandchild folder is created by the tree worker itself.
         internal static NativeLaunchSpec TreeWorkerSpec(string treeRoot)
         {
-            return new NativeLaunchSpec(Executable, ImmutableArray.Create("tree-worker", treeRoot), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled);
+            return new NativeLaunchSpec(Executable, ImmutableArray.Create("tree-worker", treeRoot), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, ConsoleAttachment.Ordinary);
         }
 
         internal static string GrandchildOf(string treeRoot)
@@ -294,7 +294,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                 var host = new NativeProcessHost(TimeProvider.System);
                 NativeLaunchOutcome overlaid = host.Create(Overlay(ImmutableArray.Create("hidden-probe", Path.Combine(workerRoot, "overlay.txt")), new EnvironmentEntry("MEGA_B1_ADDED", "added")), cut, CancellationToken.None);
                 lines.Add("overlay=" + Ended(host, overlaid, cut));
-                NativeLaunchOutcome plain = host.Create(new NativeLaunchSpec(Executable, ImmutableArray.Create("hidden-probe", Path.Combine(workerRoot, "plain.txt")), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled), cut, CancellationToken.None);
+                NativeLaunchOutcome plain = host.Create(new NativeLaunchSpec(Executable, ImmutableArray.Create("hidden-probe", Path.Combine(workerRoot, "plain.txt")), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, ConsoleAttachment.Ordinary), cut, CancellationToken.None);
                 lines.Add("plain=" + Ended(host, plain, cut));
                 lines.Add("parentAdded=" + (Environment.GetEnvironmentVariable("MEGA_B1_ADDED") ?? "unset"));
             }
@@ -302,14 +302,15 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             {
                 var host = new NativeProcessHost(TimeProvider.System);
                 ImmutableArray<string> arguments = ImmutableArray.Create("worker", workerRoot);
-                lines.Add("missingEnvironment=" + Attempt(host, new NativeLaunchSpec(Executable, arguments, default(ImmutableArray<EnvironmentEntry>), StdioInheritance.Disabled), cut));
-                lines.Add("missingArguments=" + Attempt(host, new NativeLaunchSpec(Executable, default(ImmutableArray<string>), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled), cut));
+                lines.Add("missingEnvironment=" + Attempt(host, new NativeLaunchSpec(Executable, arguments, default(ImmutableArray<EnvironmentEntry>), StdioInheritance.Disabled, ConsoleAttachment.Ordinary), cut));
+                lines.Add("missingArguments=" + Attempt(host, new NativeLaunchSpec(Executable, default(ImmutableArray<string>), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, ConsoleAttachment.Ordinary), cut));
                 lines.Add("duplicate=" + Attempt(host, Overlay(arguments, new EnvironmentEntry("MEGA_B1_ENTRY", "1"), new EnvironmentEntry("mega_b1_entry", "2")), cut));
                 lines.Add("equalsInName=" + Attempt(host, Overlay(arguments, new EnvironmentEntry("MEGA=B1", "1")), cut));
                 lines.Add("emptyName=" + Attempt(host, Overlay(arguments, new EnvironmentEntry("", "1")), cut));
                 lines.Add("nullValue=" + Attempt(host, Overlay(arguments, new EnvironmentEntry("MEGA_B1_ENTRY", null)), cut));
-                lines.Add("nullEntry=" + Attempt(host, new NativeLaunchSpec(Executable, arguments, ImmutableArray.Create(new EnvironmentEntry[] { null }), StdioInheritance.Disabled), cut));
-                lines.Add("ownedPipes=" + Attempt(host, new NativeLaunchSpec(Executable, arguments, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.OwnedPipes), cut));
+                lines.Add("nullEntry=" + Attempt(host, new NativeLaunchSpec(Executable, arguments, ImmutableArray.Create(new EnvironmentEntry[] { null }), StdioInheritance.Disabled, ConsoleAttachment.Ordinary), cut));
+                lines.Add("ownedPipes=" + Attempt(host, new NativeLaunchSpec(Executable, arguments, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.OwnedPipes, ConsoleAttachment.Ordinary), cut));
+                lines.Add("unknownConsole=" + Attempt(host, new NativeLaunchSpec(Executable, arguments, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, (ConsoleAttachment)7), cut));
             }
             else if (action == "stdio-plain" || action == "stdio-contained" || action == "stdio-independent") StandardHandleCase(action.Substring(6), workerRoot, cut, lines);
             else lines.Add("action=unknown");
@@ -342,7 +343,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         {
             lines.Add("console=" + (AttachConsole(AttachParentProcess) ? "attached" : "none " + Marshal.GetLastWin32Error().ToString(CultureInfo.InvariantCulture)));
             ImmutableArray<string> arguments = ConsoleProbeArguments(probeRoot);
-            var spec = new NativeLaunchSpec(ConsoleProbe, arguments, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled);
+            var spec = new NativeLaunchSpec(ConsoleProbe, arguments, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, ConsoleAttachment.Ordinary);
             using (var output = new StandardPipe(StandardPipe.Output))
             using (var error = new StandardPipe(StandardPipe.Error))
             {
@@ -433,7 +434,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
         internal static NativeLaunchSpec Overlay(ImmutableArray<string> arguments, params EnvironmentEntry[] entries)
         {
-            return new NativeLaunchSpec(Executable, arguments, ImmutableArray.Create(entries), StdioInheritance.Disabled);
+            return new NativeLaunchSpec(Executable, arguments, ImmutableArray.Create(entries), StdioInheritance.Disabled, ConsoleAttachment.Ordinary);
         }
 
         private static string Ended(NativeProcessHost host, NativeLaunchOutcome created, MonotonicCut cut)

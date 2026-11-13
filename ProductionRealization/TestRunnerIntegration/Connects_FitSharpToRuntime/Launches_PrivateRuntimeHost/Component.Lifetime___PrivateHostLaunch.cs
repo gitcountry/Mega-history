@@ -110,8 +110,13 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
                 arguments[LaunchBootstrap.ArgumentRunnerPid] = members.Self.Pid.ToString(CultureInfo.InvariantCulture);
                 arguments[LaunchBootstrap.ArgumentRunnerStartUtcTicks] = members.Self.StartTime.UtcTicks.ToString(CultureInfo.InvariantCulture);
                 arguments[LaunchBootstrap.ArgumentAuthenticationDigest] = bootstrap.AuthenticationDigest;
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Start the host on no console.
+                //◇   Because:    On the runner's console the host takes its code page; at 65001 the browser driver's
+                //◇               input then begins with the UTF-8 preamble and no session establishes.
                 var request = new LaunchRequest(scope, _hostImage, ImmutableArray.Create(arguments),
-                    ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, ProcessContainment.None, cut);
+                    ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, ProcessContainment.None,
+                    ConsoleAttachment.Detached, cut);
                 CutEnd before = Ended(cut, cancellation);
                 lock (_gate)
                 {

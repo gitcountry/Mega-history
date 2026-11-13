@@ -44,7 +44,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
             CutEnd before = Ended(request.Cut, cancellation);
             if (before != CutEnd.None) return Independent(Decided(before, IndependentLaunchDisposition.Expired), IndependentCreation.NotCreated, null, 0, OwnedRefusal.None);
-            var spec = new NativeLaunchSpec(_independentImage, request.Arguments, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled);
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Start the worker on no console rather than on a console without a window.
+            //◇   Because:    A launcher on no console would otherwise give it a new console with a visible window,
+            //◇               and the worker needs no console.
+            var spec = new NativeLaunchSpec(_independentImage, request.Arguments, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, ConsoleAttachment.Detached);
             AcquisitionStart start = _slot.BeginIndependent(spec, request.Cut, cancellation);
             if (start.Status != AcquisitionStartStatus.Started) return Independent(IndependentLaunchDisposition.Refused, IndependentCreation.NotCreated, null, 0, Unadmitted(start));
             AcquisitionHandoff handoff = _slot.Await(start.Ticket);
@@ -83,7 +87,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             if (request.Containment == ProcessContainment.OwnedJob) return LaunchContained(request, cancellation);
             Reservation reservation = _registry.BeginAcquisition(request.Scope);
             if (reservation == null) return new LaunchResult(LaunchStatus.Refused, null, 0, OwnedRefusal.RetiredScope);
-            var spec = new NativeLaunchSpec(request.Image, request.Arguments, request.Environment, request.Stdio);
+            var spec = new NativeLaunchSpec(request.Image, request.Arguments, request.Environment, request.Stdio, request.Console);
             AcquisitionStart start;
             try
             {
@@ -132,7 +136,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             bool duplicate;
             Reservation reservation = _registry.BeginContainedAcquisition(request.Scope, out duplicate);
             if (reservation == null) return new LaunchResult(LaunchStatus.Refused, null, 0, duplicate ? OwnedRefusal.Invalid : OwnedRefusal.RetiredScope);
-            var spec = new NativeLaunchSpec(request.Image, request.Arguments, request.Environment, request.Stdio);
+            var spec = new NativeLaunchSpec(request.Image, request.Arguments, request.Environment, request.Stdio, request.Console);
             AcquisitionStart start;
             try
             {
@@ -422,6 +426,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
             if (request.Stdio != StdioInheritance.Disabled && request.Stdio != StdioInheritance.OwnedPipes) return OwnedRefusal.Invalid;
             if (request.Containment != ProcessContainment.None && request.Containment != ProcessContainment.OwnedJob) return OwnedRefusal.Invalid;
+            if (request.Console != ConsoleAttachment.Ordinary && request.Console != ConsoleAttachment.Detached) return OwnedRefusal.Invalid;
             if (!FullPath(request.Image)) return OwnedRefusal.InvalidImage;
             if (request.Stdio == StdioInheritance.OwnedPipes) return OwnedRefusal.Unsupported;
             return OwnedRefusal.None;

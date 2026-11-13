@@ -32,8 +32,17 @@ namespace Mega.Tests.ProductGoals
                 if (args.Length == 6 && args[0] == "slim")
                 {
                     int stepsBudgetMs;
-                    if (!PositiveMilliseconds(args[5], out stepsBudgetMs)) return Usage;
+                    if (!PositiveDecimal(args[5], out stepsBudgetMs)) return Usage;
                     return SlimSteps.Run(args[1], args[2], args[3], args[4], stepsBudgetMs);
+                }
+                //◆ Precondition:
+                //◆   Requires:   The console code page is positive ASCII decimal within Int32.
+                //◆   By:         Reject invalid input as Usage before the console launcher starts.
+                if (args.Length == 7 && args[0] == "slim-console")
+                {
+                    int codePage;
+                    if (!PositiveDecimal(args[1], out codePage)) return Usage;
+                    return SlimSteps.RunOnConsole(codePage, args[2], args[3], args[4], args[5], args[6]);
                 }
                 if (args.Length == 4 && args[0] == "--giga-application-uri" && args[2] == "--giga-run-identity")
                     return GigaWalkingCourse.Run(args[1], args[3]);
@@ -46,9 +55,9 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        private static bool PositiveMilliseconds(string text, out int milliseconds)
+        private static bool PositiveDecimal(string text, out int number)
         {
-            milliseconds = 0;
+            number = 0;
             if (string.IsNullOrEmpty(text)) return false;
             long value = 0;
             for (int i = 0; i < text.Length; i++)
@@ -59,7 +68,7 @@ namespace Mega.Tests.ProductGoals
                 if (value > int.MaxValue) return false;
             }
             if (value <= 0) return false;
-            milliseconds = (int)value;
+            number = (int)value;
             return true;
         }
     }
