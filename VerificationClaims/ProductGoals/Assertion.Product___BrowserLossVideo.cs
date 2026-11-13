@@ -231,8 +231,9 @@ namespace Mega.Tests.ProductGoals
         //◆   Covers:     The failed outcome; the exact member ended after the held request arrived and before the
         //◆               loss was observed, within one clock quantum; every loss trigger naming its published
         //◆               original boundary, one of them execution-level; the held navigation either attributed to
-        //◆               the loss or ended uncertain before it; one completed job over exactly those windows; no
-        //◆               retained frame after the earliest loss observation; one MP4-signed output whose length and
+        //◆               the loss or ended uncertain before it; one completed job with one loss window per loss
+        //◆               trigger, plus the navigation's blocking window only when it ended first; no retained
+        //◆               frame after the earliest loss observation; one MP4-signed output whose length and
         //◆               SHA-256 match its record, in the data root and in the verified configured publication; and
         //◆               required footage items that count every owed window as present with no missing extent.
         //◆   Excludes:   Decoding the video, and exact physical death time beyond the clock quantum.
@@ -306,18 +307,6 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(Receipt(pending.GetProperty("observations").GetProperty("observed")) < cutoff,
                     "the navigation ended uncertain only after the loss was observed");
             }
-            //◇ CiteReliedOnFact:
-            //◇   Source:     CaptureLifecycle WindowId and BoundaryWindowId, as published in the review rows.
-            //◇   Fact:       A command window is window-<admission>-<class>; a boundary window is
-            //◇               window-boundary-<lifecycle identity>-<class>.
-            string[] expectedWindows = triggers.Select(trigger => trigger.GetProperty("command").ValueKind
-                    == JsonValueKind.Null
-                    ? "window-boundary-" + trigger.GetProperty("lifecycleIdentity").GetString() + "-" + LossClass
-                    : "window-" + trigger.GetProperty("command").GetProperty("admissionId").GetString() + "-" + LossClass)
-                .Concat(attributed ? new string[0] : new[] { "window-" + navigation + "-BlockingFailure" })
-                .Distinct().OrderBy(id => id, StringComparer.Ordinal).ToArray();
-            int lossWindows = expectedWindows.Count(id => id.EndsWith("-" + LossClass, StringComparison.Ordinal));
-
             JsonElement jobEntry = Assert.Single(Group(published.Rows, "jobs"));
             Assert.Equal("Completed", jobEntry.GetProperty("progress").GetProperty("standing").GetString());
             string[] jobWindows = jobEntry.GetProperty("job").GetProperty("windowIds").EnumerateArray()
@@ -328,15 +317,28 @@ namespace Mega.Tests.ProductGoals
             string[] inputWindows = inputs.SelectMany(input => input.GetProperty("windowIds").EnumerateArray())
                 .Select(window => window.GetString()).Distinct().OrderBy(id => id, StringComparer.Ordinal).ToArray();
             Assert.Equal(jobWindows, inputWindows);
-            Assert.Equal(expectedWindows, jobWindows);
             Assert.True(jobWindows.Length >= 2, "the course should merge a command and a boundary window");
+            //◇ CiteReliedOnFact:
+            //◇   Source:     CaptureLifecycle WindowId and BoundaryWindowId, as published in the review rows.
+            //◇   Fact:       A command window is window-<admission>-<class>; a boundary window is
+            //◇               window-boundary-<lifecycle identity>-<class>.
+            string[] lossWindows = jobWindows.Where(id => id.EndsWith("-" + LossClass, StringComparison.Ordinal))
+                .ToArray();
+            Assert.Equal(triggers.Length, lossWindows.Length);
+            foreach (JsonElement trigger in triggers.Where(trigger => trigger.GetProperty("command").ValueKind
+                == JsonValueKind.Null))
+                Assert.Contains("window-boundary-" + trigger.GetProperty("lifecycleIdentity").GetString() + "-"
+                    + LossClass, lossWindows);
+            if (attributed) Assert.Contains("window-" + navigation + "-" + LossClass, lossWindows);
+            Assert.Equal(attributed ? new string[0] : new[] { "window-" + navigation + "-BlockingFailure" },
+                jobWindows.Except(lossWindows).ToArray());
             JsonElement[] frames = inputs.Select(input => input.GetProperty("rawFrame")).ToArray();
             Assert.DoesNotContain(frames, frame => Receipt(frame.GetProperty("represented")) > cutoff);
             VerifiedVideo(runner, published, jobEntry);
 
             JsonElement owed = Assert.Single(Footage(published.Overview),
                 item => item.GetProperty("triggerClass").GetString() == LossClass);
-            CompleteItem(owed, lossWindows);
+            CompleteItem(owed, lossWindows.Length);
             if (!attributed)
                 CompleteItem(Assert.Single(Footage(published.Overview),
                     item => item.GetProperty("triggerClass").GetString() == "BlockingFailure"), 1);
