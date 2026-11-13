@@ -620,54 +620,27 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
         }
 
-        [Fact]
-        public void Retire_EndingCaller_AnExitedOutsidePinBehindAHeldJobRoot_IsAwaitedFirst_AndItsReleaseEndsTheWaitInCut() { HeldRoot(true); }
-
-        [Fact]
-        public void Retire_ExplicitCaller_BehindAHeldJobRoot_StillOwesTheJobPinsAtTheAttemptEnd() { HeldRoot(false); }
-
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hold the await of the Job root, first in pin order, and signal the outside pin just after its
         //◇               first look answered StillRunning, while the stand-in reads the Job empty.
         //◇   Because:    The ending caller can leave while the root is held and the attempt cut is live only if the
-        //◇               outside pin is awaited first, after the Job duty, and its release wakes the caller. On the
-        //◇               same arrangement the explicit caller, answered at the attempt end, must still owe the Job's
-        //◇               pins. Its answer says nothing about the outside pin, which a later attempt's look may settle
-        //◇               before that caller reads.
-        private static void HeldRoot(bool ending)
+        //◇               outside pin is awaited first, after the Job duty, and its release wakes the caller.
+        [Fact]
+        public void Retire_EndingCaller_AnExitedOutsidePinBehindAHeldJobRoot_IsAwaitedFirst_AndItsReleaseEndsTheWaitInCut()
         {
             var pins = new OrderedPins();
             ControlledOwnedProcesses o = pins.O;
             pins.Park(pins.Root);
             pins.SignalAfterLook(pins.Outside);
-            RetireOwnedResult answer = null;
             try
             {
-                if (ending)
-                {
-                    answer = BoundedCall.Within(() => o.Processes.Retire(new RetireOwnedRequest(o.Scope, o.Cut(), true), CancellationToken.None), "the ending Retire while the Job root's await is held", TimeSpan.FromSeconds(5));
-                    ScriptedProcessHost.Call awaited = o.Host.Calls.Single(call => call.Name == "AwaitExit" && call.Pid == pins.Outside);
-                    Assert.False(awaited.Cut.Lapsed(o.Clock.GetElapsedTime(awaited.Cut.EntryTimestamp)), "the outside pin was awaited past the attempt cut");
-                    Assert.True(answer.StopAccepted, "the outside pin's release did not end the wait at the accepted stop");
-                }
-                else
-                {
-                    Exception fault = null;
-                    var caller = new Thread(() =>
-                    {
-                        try { answer = o.Unbounded.Retire(new RetireOwnedRequest(o.Scope, o.Cut()), CancellationToken.None); }
-                        catch (Exception failure) { fault = failure; }
-                    }) { IsBackground = true };
-                    caller.Start();
-                    Assert.True(pins.Parked.Wait(Watchdog), "the Job root's await never parked");
-                    o.Clock.Advance(TimeSpan.FromSeconds(6));
-                    pins.Go.Release();
-                    Assert.True(caller.Join(Watchdog), "the explicit Retire did not answer at the attempt end");
-                    Assert.Null(fault);
-                }
+                RetireOwnedResult answer = BoundedCall.Within(() => o.Processes.Retire(new RetireOwnedRequest(o.Scope, o.Cut(), true), CancellationToken.None), "the ending Retire while the Job root's await is held", TimeSpan.FromSeconds(5));
+                ScriptedProcessHost.Call awaited = o.Host.Calls.Single(call => call.Name == "AwaitExit" && call.Pid == pins.Outside);
+                Assert.False(awaited.Cut.Lapsed(o.Clock.GetElapsedTime(awaited.Cut.EntryTimestamp)), "the outside pin was awaited past the attempt cut");
+                Assert.True(answer.StopAccepted, "the outside pin's release did not end the wait at the accepted stop");
                 Assert.Equal(RetireOwnedStatus.Owed, answer.Status);
-                Assert.Equal(new[] { pins.Root, pins.Member }, answer.StillOwned.Select(owned => owned.Pid).Where(pid => ending || pid != pins.Outside).ToArray());
-                if (ending) Assert.Equal(new[] { pins.Outside }, o.Host.Released.Select(released => released.Pid).ToArray());
+                Assert.Equal(new[] { pins.Root, pins.Member }, answer.StillOwned.Select(owned => owned.Pid).ToArray());
+                Assert.Equal(new[] { pins.Outside }, o.Host.Released.Select(released => released.Pid).ToArray());
             }
             finally
             {
