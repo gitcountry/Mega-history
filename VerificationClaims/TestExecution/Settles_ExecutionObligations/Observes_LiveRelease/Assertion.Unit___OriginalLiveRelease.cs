@@ -211,6 +211,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             ports.AcceptedTerminal = Accepted(TerminalId);
             SettlementAnswer ending = subject.ReadSettlement(request, CancellationToken.None);
             Assert.Equal(SettlementStatus.Owed, ending.Status);
+            Assert.Equal(SettlementBasis.None, ending.Basis);
             Assert.Equal(SettlementBlocker.OriginWriterBusy, Assert.Single(ending.Blockers));
             Assert.Equal(new[] { "activation", "host", "release" }, ports.Calls);
 
@@ -229,61 +230,16 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             Assert.Equal(new[] { "activation", "host" }, ports.Calls);
 
             //◇ JustifyNonobviousChoice:
-            //◇   Choice:     Finish on the same gone host with the origin's writer excluded.
+            //◇   Choice:     Finish on each gone host state with the origin's writer excluded.
             //◇   Because:    The refusals above are then the origin read's own answers rather than an
-            //◇               arrangement that could never settle.
-            ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.Exited));
+            //◇               arrangement that could never settle, and a host not present discharges as an exited one.
             ports.AcceptedTerminal = Accepted(TerminalId);
             ports.ReleaseStatus = ReleaseReadStatus.WriterExcluded;
-            SettlementAnswer settled = subject.ReadSettlement(request, CancellationToken.None);
-            Assert.Equal(SettlementStatus.Settled, settled.Status);
-            Assert.Equal(SettlementBasis.Discharged, settled.Basis);
-            Assert.Empty(settled.Blockers);
-        }
-
-        //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Arrange a copied pair with the original binding and digest and leave the origin host live.
-        //◇   Because:    A readable copy cannot establish origin release. The strict origin probe must distinguish it.
-        [Fact]
-        public void ReadSettlement_DoesNotInferOriginReleaseFromAnUnlockedCopy()
-        {
-            ExecutionBinding binding = Binding();
-            ProcessRef host = Host(HostPid, HostBirth);
-            var ports = new ScriptedReleasePorts();
-            ports.SourceCommands = Commands(binding);
-            ports.ActivationStatus = RecordReadStatus.Read;
-            ports.Activation = Activated(binding);
-            ports.AcceptedTerminal = Accepted(TerminalId);
-            ports.BoundHandoff = Handoff(TerminalId, Evidence(binding));
-            ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.Alive));
-            ILiveHandoff subject = UnitFactory.Create(ports, ports);
-            var request = new SettlementRequest(binding, TerminalId, true, host, Cut());
-
-            SettlementAnswer unlocked = subject.ReadSettlement(request, CancellationToken.None);
-            Assert.Equal(SettlementStatus.Owed, unlocked.Status);
-            Assert.Equal(SettlementBasis.None, unlocked.Basis);
-            Assert.Equal(SettlementBlocker.OriginWriterBusy, Assert.Single(unlocked.Blockers));
-            Assert.Equal(new[] { "activation", "host", "release" }, ports.Calls);
-
-            ports.Calls.Clear();
-            ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.NotPresent));
-            ports.ReleaseStatus = ReleaseReadStatus.Refused;
-            SettlementAnswer refused = subject.ReadSettlement(request, CancellationToken.None);
-            Assert.Equal(SettlementStatus.Owed, refused.Status);
-            Assert.Equal(SettlementBasis.None, refused.Basis);
-            Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(refused.Blockers));
-            Assert.Equal(new[] { "activation", "host", "release" }, ports.Calls);
-
-            //◆ BoundInference:
-            //◆   From:       The exact origin excludes its writer and supplies the accepted handoff while the host is
-            //◆               not present.
-            //◆   Warrants:   The ordinary handoff route may discharge. The unacknowledged never-activated shortcut
-            //◆               still needs an actually observed exit.
-            ports.ReleaseStatus = ReleaseReadStatus.WriterExcluded;
-            SettlementAnswer released = subject.ReadSettlement(request, CancellationToken.None);
-            Assert.Equal(SettlementStatus.Settled, released.Status);
-            Assert.Equal(SettlementBasis.Discharged, released.Basis);
-            Assert.Empty(released.Blockers);
+            foreach (ProcessState gone in new[] { ProcessState.Exited, ProcessState.NotPresent })
+            {
+                ports.Standings = ImmutableArray.Create(Standing(host, gone));
+                Discharged(subject, request);
+            }
         }
 
         //◆ Scope:        Separate a true observed exit and absent activation from a live host, an acknowledged
@@ -462,29 +418,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             Assert.Equal(SettlementStatus.Owed, nameless.Status);
             Assert.Equal(SettlementBasis.None, nameless.Basis);
             Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(nameless.Blockers));
-        }
-
-        [Fact]
-        public void ReadSettlement_DischargesWithinTheOriginalCut_WithoutReadingEvidence()
-        {
-            ExecutionBinding binding = Binding();
-            ProcessRef host = Host(HostPid, HostBirth);
-            RecordPrefix commands = Commands(binding);
-            ScriptedReleasePorts ports = Releasing(binding, host, ProcessState.Exited);
-            ports.SourceCommands = commands;
-            ILiveHandoff subject = UnitFactory.Create(ports, ports);
-            var request = new SettlementRequest(binding, TerminalId, true, host, Cut());
-            using (var cancellation = new CancellationTokenSource())
-            {
-                SettlementAnswer answer = subject.ReadSettlement(request, cancellation.Token);
-                Assert.Equal(SettlementStatus.Settled, answer.Status);
-                Assert.Equal(SettlementBasis.Discharged, answer.Basis);
-                Assert.Empty(answer.Blockers);
-                Assert.Equal(new[] { "activation", "host", "release" }, ports.Calls);
-                Assert.Same(commands, Assert.Single(ports.RereadExtents));
-                Assert.All(ports.Cuts, seen => Assert.Equal(request.Cut, seen));
-                Assert.All(ports.Tokens, seen => Assert.Equal(cancellation.Token, seen));
-            }
         }
 
         //◇ JustifyNonobviousChoice:
