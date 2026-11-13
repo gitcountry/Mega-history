@@ -760,11 +760,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 ReconcileAnswer unclosed = Closed(binding, control, work, folded,
                     folded.AcceptedTerminal.Basis, stamp, cut, cancellation);
                 if (unclosed != null) return unclosed;
-                bool recoveredHandoff;
-                ReconcileAnswer unhanded = Handed(binding, work, opened, folded, cut, cancellation,
-                    out recoveredHandoff);
+                bool handedOff;
+                ReconcileAnswer unhanded = Handed(binding, work, opened, folded, cut, cancellation, out handedOff);
                 if (unhanded != null) return unhanded;
-                tenure.RecoveredHandoff = recoveredHandoff;
+                tenure.EndingHandedOff = handedOff;
             }
             return Participants(binding, work, opened, sources, folded, stamp, out disclosed, out hostLoss, cut,
                 cancellation);
@@ -1587,12 +1586,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◇   Because:    An exact retry then answers Existing under that key, and claiming no prefix is
         //◇               what lets a restarted pass bind it on an already finalized record.
         private ReconcileAnswer Handed(ExecutionBinding binding, IRecordWork work, RecordOpenAnswer opened,
-            FoldedCommands folded, MonotonicCut cut, CancellationToken cancellation, out bool recovered)
+            FoldedCommands folded, MonotonicCut cut, CancellationToken cancellation, out bool handedOff)
         {
-            recovered = false;
+            handedOff = false;
             if (folded.Handoff != null)
             {
-                recovered = Recovered(binding, opened, folded);
+                handedOff = HandedOff(opened, folded);
                 return null;
             }
             ReconcileAnswer refused = Append(work.BindRecoveredHandoff(new HandoffFact(
@@ -1601,17 +1600,22 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 folded.AcceptedTerminal.Observed), cut, cancellation),
                 "this execution's recovered handoff");
             if (refused != null) return refused;
-            recovered = true;
+            handedOff = true;
             return null;
         }
 
-        private static bool Recovered(ExecutionBinding binding, RecordOpenAnswer opened, FoldedCommands folded)
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Accept any durable handoff naming the full accepted terminal basis and the activation's
+        //◇               exact host, whether recovery or the live writer bound it.
+        //◇   Because:    A successor of the same runner can observe this execution's release only between
+        //◇               passes (REQ-017). The price is one course reopen, a Commands rescan, on each later pass.
+        private static bool HandedOff(RecordOpenAnswer opened, FoldedCommands folded)
         {
             HandoffFact handoff = folded.Handoff;
-            return string.Equals(handoff.Identity, Identity("handoff", binding), StringComparison.Ordinal)
-                && handoff.Terminal != null && folded.AcceptedTerminal != null
-                && string.Equals(handoff.Terminal.FactId, folded.AcceptedTerminal.Basis.FactId,
-                    StringComparison.Ordinal)
+            TerminalBasis accepted = folded.AcceptedTerminal != null ? folded.AcceptedTerminal.Basis : null;
+            return handoff.Terminal != null && accepted != null && handoff.Terminal.Kind == accepted.Kind
+                && string.Equals(handoff.Terminal.FactId, accepted.FactId, StringComparison.Ordinal)
+                && Named(handoff.Host) && Named(opened.Activation.Host)
                 && SameParticipant(handoff.Host, opened.Activation.Host);
         }
 
@@ -1620,7 +1624,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         private ReconcileAnswer Relinquished(ExecutionBinding binding, IRecordControl control,
             ReconcileAnswer answer, PassTenure tenure, MonotonicCut cut, CancellationToken cancellation)
         {
-            if (!tenure.RecoveredHandoff || tenure.Arm == ReleasableArm.None) return answer;
+            if (!tenure.EndingHandedOff || tenure.Arm == ReleasableArm.None) return answer;
             if (answer == null || answer.Status != ReconcileStatus.Pending) return answer;
             bool closeOwed;
             bool attemptHeld;
@@ -3353,7 +3357,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             internal PassTenure(IRecordControl control) { Held = control; }
 
             internal IRecordControl Held { get; set; }
-            internal bool RecoveredHandoff { get; set; }
+            internal bool EndingHandedOff { get; set; }
             internal ReleasableArm Arm { get; set; }
         }
 
