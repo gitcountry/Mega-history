@@ -24,10 +24,12 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //◆ Invariant:    One dedicated MTA thread owns this instance's Media Foundation calls. MFStartup precedes the first
     //◆               native object, including for a verification-only owner. Retirement shuts down the context on its
     //◆               owner thread.
-    //◆ Invariant:    Each body except retirement runs with the process at Below-Normal when it was Normal or higher.
-    //◆               The owner returns the process to the class it read before publishing the body's answer and never
-    //◆               sets a class above the one it read. A failed restore keeps that class and is retried before the
-    //◆               next body and at retirement. One encoder per process is assumed.
+    //◆ Invariant:    Each body except retirement asks for the process at Below-Normal when it was Normal or higher. The
+    //◆               owner asks for the class it read again before publishing the body's answer and never sets a class
+    //◆               above the one it read. A lowering that fails leaves the body at the current class. A restore that
+    //◆               fails keeps that class to ask for again before the next body and at retirement, and can leave the
+    //◆               process lowered while idle. Neither failure changes a media or retirement answer. One encoder per
+    //◆               process is assumed.
     //◆ Duty:
     //◆   Actor:      The native owner.
     //◆   Do:         Check the original cut and token before each new submission, including native preparation and
