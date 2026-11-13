@@ -21,9 +21,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
 
     //◆ Invariant:    Which console a launched process starts on. Ordinary keeps the creation's own rule: a console
     //◆               image shares the launcher's console, or gets a new one when the launcher has none. Detached
-    //◆               starts it on no console, so a console process it starts gets a new console of its own.
-    //◆               Containment and stdio are the same under either. Any other value refuses Invalid before native
-    //◆               acquisition.
+    //◆               starts it on no console; a console process it then starts by an Ordinary launch gets a new
+    //◆               console of its own, and one it starts Detached gets none. Containment and stdio are the same
+    //◆               under either. Any other value refuses Invalid before native acquisition.
     public enum ConsoleAttachment { Ordinary, Detached }
 
     public sealed class EnvironmentEntry
