@@ -1,6 +1,7 @@
 //◆ Scope: Checks typed settings, raw digests, cadence defaults, obligation rules and rejected schemas/numbers.
 using System;
 using System.IO;
+using System.Linq;
 using System.Text;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
@@ -386,19 +387,50 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
         [Fact]
         public void Validate_ResolvesTheDocumentedExample()
         {
-            string output = Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory).TrimEnd('\\');
-            var folder = new DirectoryInfo(output);
-            while (folder != null && !folder.Name.StartsWith("out-", StringComparison.Ordinal)) folder = folder.Parent;
-            Assert.True(folder != null && folder.Parent != null, "no out-* folder above " + output);
-            string page = Path.Combine(folder.Parent.FullName, "ProductionRealization", "TestExecutionEvidence", "Resolves_EvidenceSettings", "Validates_DeployedSettingsFile", "Contract.Format___EvidenceSettingsFile.md");
+            PolicyResolutionResult result = Validate(DocumentedExample());
+            Assert.Equal(PolicyResolutionStatus.Resolved, result.Status);
+            Assert.Equal(6, result.Terms.Obligations.Length);
+            Assert.Equal(TimeSpan.FromSeconds(1), result.Terms.Capture.SampleCadence);
+        }
+
+        //◆ Precondition: The isolated assembly output sits under the source root containing the shipped default.
+        //◇ CiteReliedOnFact:
+        //◇   Source:     Stage-ShippingFolders.ps1.
+        //◇   Fact:       The stage ships evidence.settings.default and states that it is the documented Example.
+        [Fact]
+        public void Validate_ResolvesTheShippedDefaultAsTheExample_WithRequiredFootageForBlockingFailureAndLoss()
+        {
+            byte[] shipped = File.ReadAllBytes(Path.Combine(SourceRoot(), "BuildVerification",
+                "evidence.settings.default"));
+            Assert.Equal(DocumentedExample(), shipped);
+            PolicyResolutionResult result = Resolved(shipped);
+            EvidenceObligation[] footage = result.Terms.Obligations
+                .Where(obligation => obligation.Source == EvidenceSourceKind.FailureVideo).ToArray();
+            Assert.Equal(2, footage.Length);
+            AssertObligation(footage[0], EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
+                TriggerClass.BlockingFailure);
+            AssertObligation(footage[1], EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
+                TriggerClass.InterruptionOrBoundaryLoss);
+            Assert.Equal(TimeSpan.Zero, result.Terms.Capture.FailureTail);
+        }
+
+        private static byte[] DocumentedExample()
+        {
+            string page = Path.Combine(SourceRoot(), "ProductionRealization", "TestExecutionEvidence", "Resolves_EvidenceSettings", "Validates_DeployedSettingsFile", "Contract.Format___EvidenceSettingsFile.md");
             string text = File.ReadAllText(page, new UTF8Encoding(false, true)).Replace("\r\n", "\n");
             int open = text.IndexOf("```text\n", StringComparison.Ordinal);
             int close = text.IndexOf("```", open + 8, StringComparison.Ordinal);
             Assert.True(open >= 0 && close > open, "the page has no text example");
-            PolicyResolutionResult result = Validate(Encoding.UTF8.GetBytes(text.Substring(open + 8, close - open - 8)));
-            Assert.Equal(PolicyResolutionStatus.Resolved, result.Status);
-            Assert.Equal(5, result.Terms.Obligations.Length);
-            Assert.Equal(TimeSpan.FromSeconds(1), result.Terms.Capture.SampleCadence);
+            return Encoding.UTF8.GetBytes(text.Substring(open + 8, close - open - 8));
+        }
+
+        private static string SourceRoot()
+        {
+            string output = Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory).TrimEnd('\\');
+            var folder = new DirectoryInfo(output);
+            while (folder != null && !folder.Name.StartsWith("out-", StringComparison.Ordinal)) folder = folder.Parent;
+            Assert.True(folder != null && folder.Parent != null, "no out-* folder above " + output);
+            return folder.Parent.FullName;
         }
 
         private static PolicyResolutionResult Validate(byte[] bytes)

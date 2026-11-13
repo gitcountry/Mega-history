@@ -161,9 +161,29 @@ namespace Mega.Tests.ProductGoals
                                     runnerKilled = true;
                                     continue;
                                 }
-                                if (parts[0] == "kill-observed-browser")
+                                //◆ Invariant:    A completed member kill also reports that member's own exit
+                                //◆               occurrence, read through the same retained handle.
+                                if (parts[0] == "kill-observed-browser" || parts[0] == "kill-observed-driver")
                                 {
-                                    report.Add(KillObservedBrowser(observed, ChildText.Decode(parts[1]), exitedMember));
+                                    if (parts.Length != 2) throw new InvalidDataException(parts[0] + " needs the member image");
+                                    string image = ChildText.Decode(parts[1]);
+                                    string killed = parts[0] == "kill-observed-driver"
+                                        ? KillObservedDriver(observed, image, exitedMember)
+                                        : KillObservedBrowser(observed, image, exitedMember);
+                                    report.Add(killed);
+                                    if (!killed.StartsWith("killed none ", StringComparison.Ordinal)) report.Add(ExitOccurrence(exitedMember));
+                                    continue;
+                                }
+                                //◆ Precondition: One prior send-call reply is uncollected under the last id.
+                                if (parts[0] == "collect")
+                                {
+                                    if (parts.Length != 1 || !replyUncollected || runnerKilled)
+                                        throw new InvalidDataException("collect reads one uncollected send-call reply from a live runner");
+                                    string pending = "i" + Number(id);
+                                    string collected = Bounded(() => Receive(output, pending), Left(budget, stepsBudgetMs, AnswerBoundMs), out fault);
+                                    if (fault != null) break;
+                                    replyUncollected = false;
+                                    report.Add("answer " + ChildText.Encode(collected));
                                     continue;
                                 }
                                 if (parts[0] == "hold-payload")
@@ -237,7 +257,8 @@ namespace Mega.Tests.ProductGoals
                                 }
                                 if (parts[0] == "send-call")
                                 {
-                                    //◆ Precondition: The course will kill the exact runner before any next exchange.
+                                    //◆ Precondition: The course kills the exact runner or collects this reply
+                                    //◆               before any next exchange.
                                     Bounded(() =>
                                     {
                                         SendInstruction(input, instruction);
@@ -354,13 +375,18 @@ namespace Mega.Tests.ProductGoals
         private static string Exchange(Stream input, Stream output, List<string> instruction)
         {
             SendInstruction(input, instruction);
+            return Receive(output, instruction[0]);
+        }
+
+        private static string Receive(Stream output, string instructionId)
+        {
             string header = Encoding.ASCII.GetString(ReadExactly(output, 7));
             if (header[6] != ':') throw new InvalidDataException("not a Slim message header: " + header);
             string answer = Encoding.UTF8.GetString(ReadExactly(output, int.Parse(header.Substring(0, 6), NumberStyles.None, CultureInfo.InvariantCulture)));
             List<string> results = Parse(answer);
             if (results.Count != 1) throw new InvalidDataException("expected one result, got " + Number(results.Count) + ": " + answer);
             List<string> pair = Parse(results[0]);
-            if (pair.Count != 2 || pair[0] != instruction[0]) throw new InvalidDataException("unexpected result shape: " + results[0]);
+            if (pair.Count != 2 || pair[0] != instructionId) throw new InvalidDataException("unexpected result shape: " + results[0]);
             return pair[1];
         }
 
@@ -500,26 +526,57 @@ namespace Mega.Tests.ProductGoals
         //◆               through later calls. Unknown identity refuses.
         private static string KillObservedBrowser(List<SlimMember> observed, string browserImage, ExitedMemberPin pin)
         {
+            return KillObservedRoot(observed, browserImage, "browser",
+                commandLine => !commandLine.Contains("--type="), pin);
+        }
+
+        //◆ Duty:
+        //◆   Actor:      Owned driver intervention.
+        //◆   Do:         Select the one last-observed member of the exact staged driver image whose argument vector
+        //◆               names that stage's driver bundle followed by run-driver. Then act as the browser intervention.
+        //◇ CiteReliedOnFact:
+        //◇   Source:     The staged Playwright distribution and DriverSettlementChild.IsDriver.
+        //◇   Fact:       The interpreter is .playwright\node\win32_x64\node.exe; the bundle is
+        //◇               .playwright\package\cli.js under the same stage.
+        private static string KillObservedDriver(List<SlimMember> observed, string driverImage, ExitedMemberPin pin)
+        {
+            if (string.IsNullOrEmpty(driverImage)) return "killed none " + ChildText.Encode("no exact driver image");
+            string bundle = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(driverImage), "..", "..", "package", "cli.js"));
+            return KillObservedRoot(observed, driverImage, "driver", commandLine =>
+            {
+                string[] arguments = Argv(commandLine);
+                if (arguments == null) return false;
+                for (int at = 1; at + 1 < arguments.Length; at++)
+                    if (string.Equals(arguments[at], bundle, StringComparison.OrdinalIgnoreCase) && arguments[at + 1] == "run-driver")
+                        return true;
+                return false;
+            }, pin);
+        }
+
+        private static string KillObservedRoot(List<SlimMember> observed, string rootImage, string role,
+            Func<string, bool> isRoot, ExitedMemberPin pin)
+        {
             if (pin.Handle != IntPtr.Zero) return "killed none " + ChildText.Encode("an exited member is already pinned");
-            if (observed == null || string.IsNullOrEmpty(browserImage)) return "killed none " + ChildText.Encode("no exact browser observation");
+            if (observed == null || string.IsNullOrEmpty(rootImage)) return "killed none " + ChildText.Encode("no exact " + role + " observation");
             var candidates = new List<SlimMember>();
             foreach (SlimMember member in observed)
             {
                 if (member.Image == null) return "killed none " + ChildText.Encode("an observed member image is unknown");
-                if (!string.Equals(member.Image, browserImage, StringComparison.OrdinalIgnoreCase)) continue;
-                if (member.CreatedTicks <= 0 || member.CommandLine == null) return "killed none " + ChildText.Encode("an observed browser identity is unknown");
-                if (!member.CommandLine.Contains("--type=")) candidates.Add(member);
+                if (!string.Equals(member.Image, rootImage, StringComparison.OrdinalIgnoreCase)) continue;
+                if (member.CreatedTicks <= 0 || member.CommandLine == null) return "killed none " + ChildText.Encode("an observed " + role + " identity is unknown");
+                if (isRoot(member.CommandLine)) candidates.Add(member);
             }
-            if (candidates.Count != 1) return "killed none " + ChildText.Encode(Number(candidates.Count) + " observed browser roots");
+            if (candidates.Count != 1) return "killed none " + ChildText.Encode(Number(candidates.Count) + " observed " + role + " roots");
             SlimMember selected = candidates[0];
             IntPtr process = OpenProcess(QueryLimited | Terminate | Synchronize, false, selected.Pid);
-            if (process == IntPtr.Zero) return "killed none " + ChildText.Encode("the observed browser could not be opened: " + Number(Marshal.GetLastWin32Error()));
+            if (process == IntPtr.Zero) return "killed none " + ChildText.Encode("the observed " + role + " could not be opened: " + Number(Marshal.GetLastWin32Error()));
             try
             {
-                if (CreatedTicks(process) != selected.CreatedTicks || !string.Equals(Image(process), browserImage, StringComparison.OrdinalIgnoreCase))
-                    return "killed none " + ChildText.Encode("the observed browser identity changed");
-                if (!Members().Contains(selected.Pid)) return "killed none " + ChildText.Encode("the observed browser is not in this child's current Job");
-                if (WaitForSingleObject(process, 0) != 258) return "killed none " + ChildText.Encode("the observed browser is not established live");
+                if (CreatedTicks(process) != selected.CreatedTicks || !string.Equals(Image(process), rootImage, StringComparison.OrdinalIgnoreCase)
+                    || !string.Equals(CommandLine(process), selected.CommandLine, StringComparison.Ordinal))
+                    return "killed none " + ChildText.Encode("the observed " + role + " identity changed");
+                if (!Members().Contains(selected.Pid)) return "killed none " + ChildText.Encode("the observed " + role + " is not in this child's current Job");
+                if (WaitForSingleObject(process, 0) != 258) return "killed none " + ChildText.Encode("the observed " + role + " is not established live");
                 if (!TerminateProcess(process, KilledExitCode)) return "killed none " + ChildText.Encode("TerminateProcess failed: " + Number(Marshal.GetLastWin32Error()));
                 pin.Handle = process;
                 process = IntPtr.Zero;
@@ -531,6 +588,13 @@ namespace Mega.Tests.ProductGoals
             {
                 if (process != IntPtr.Zero) CloseHandle(process);
             }
+        }
+
+        private static string ExitOccurrence(ExitedMemberPin pin)
+        {
+            long exit;
+            CreatedTicks(pin.Handle, out exit);
+            return "member-exit-occurrence " + (exit > 0 ? Number(exit) : "none");
         }
 
         private sealed class ExitedMemberPin : IDisposable
