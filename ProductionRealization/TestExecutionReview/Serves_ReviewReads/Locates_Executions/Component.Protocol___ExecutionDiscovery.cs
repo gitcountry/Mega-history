@@ -149,7 +149,14 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             string name = FolderName(request.Selector.ExecutionId);
             List<LocatedExecution> matched = new List<LocatedExecution>();
             List<string> unreadable = new List<string>();
-            if (afterFolder == null || string.Compare(name, afterFolder, StringComparison.Ordinal) > 0)
+            //◆ Invariant:    After passes the target when it orders at or beyond the target's name, or when it folds
+            //◆               to that name: a traversal keeps the spelling the directory displays, so a cursor at the
+            //◆               same folder in another ASCII case has already passed it. Order against any other name is
+            //◆               unchanged.
+            bool passed = afterFolder != null
+                && (string.Compare(name, afterFolder, StringComparison.Ordinal) <= 0
+                    || string.Equals(FolderName(afterFolder), name, StringComparison.Ordinal));
+            if (!passed)
             {
                 long askBytes = Math.Min(request.MaximumBytes, this.limits.SourcePageBytes);
                 if (Utf8Bytes(name) > askBytes)
@@ -191,7 +198,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
         }
 
         //◆ Invariant:    Fold ASCII case exactly as Record names execution folders, so cursor order, the disclosed
-        //◆               name and a never-activated binding use the name a traversal observes.
+        //◆               name and a never-activated binding use the name Record opens. A traversal observes the
+        //◆               displayed spelling instead, which may differ from this name in ASCII case only.
         private static string FolderName(string executionId)
         {
             char[] units = new char[executionId.Length];
