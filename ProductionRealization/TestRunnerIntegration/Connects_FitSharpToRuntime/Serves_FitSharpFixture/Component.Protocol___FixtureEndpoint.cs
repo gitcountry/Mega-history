@@ -414,9 +414,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆   Actor:      Fixture endpoint.
         //◆   Do:         Send End once under the release cut. Return a decoded Expired or Cancelled with any terminal
         //◆               it carries. Otherwise ask AwaitRelease with End's observed terminal ID or null. Pause and
-        //◆               retry only decoded Owed under the same cut. On Released close the channel and return, with
-        //◆               the notice "Browser cleanup pending at release" when the answer says so. On non-release send
-        //◆               Retire, close and observe launch retirement, and keep the primary answer and visible blockers.
+        //◆               retry only decoded Owed under the same cut. On Released close the channel and return. On
+        //◆               non-release send Retire, close and observe launch retirement, and keep the primary answer
+        //◆               and visible blockers.
         //◆ BoundInference:
         //◆   From:       An observed End terminal and a separate release answer.
         //◆   Warrants:   End's terminal alone establishes OutcomeKnown. A later failed release reply leaves that
@@ -425,7 +425,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆ Duty:
         //◆   When:       Released with known Succeeded after the fixture stopped rows.
         //◆   Actor:      Fixture endpoint.
-        //◆   Do:         Disclose the fixture stop separately, ahead of any release notice.
+        //◆   Do:         Disclose the fixture stop separately.
         public ScriptEndAnswer EndExecution(ScriptEndRequest request, CancellationToken cancellation)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
@@ -445,11 +445,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (!released) _launch.Retire(cut, cancellation);
             if (stoppedBeforeEnd && released
                 && answer.OutcomeKnown && answer.Outcome == TerminalOutcome.Succeeded)
-            {
-                string stopped = _rowStop == RowStopOrigin.Entry ? "entry refused an authored row before dispatch" : "fixture rows stopped before End";
                 return new ScriptEndAnswer(answer.Status, answer.Outcome, answer.OutcomeKnown,
-                    answer.Message == null ? stopped : stopped + "; " + answer.Message);
-            }
+                    _rowStop == RowStopOrigin.Entry ? "entry refused an authored row before dispatch" : "fixture rows stopped before End");
             return answer;
         }
 
@@ -541,8 +538,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 {
                     _gate.OpenAfterRelease(binding);
                     _released = true;
-                    return Exit(ScriptEndStatus.Released, terminal, ImmutableArray<ReleaseBlocker>.Empty,
-                        answer.BrowserCleanupPending ? "Browser cleanup pending at release" : null);
+                    return Exit(ScriptEndStatus.Released, terminal, ImmutableArray<ReleaseBlocker>.Empty, null);
                 }
                 if (answer.Status == ReleaseStatus.Owed) continue;
                 if (answer.Status == ReleaseStatus.Expired) return Exit(ScriptEndStatus.Expired, terminal, blockers, "the runtime's AwaitRelease expired");

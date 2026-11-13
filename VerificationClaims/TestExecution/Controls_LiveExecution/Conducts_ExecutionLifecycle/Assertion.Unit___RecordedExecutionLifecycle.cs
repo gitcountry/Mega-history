@@ -3898,7 +3898,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         }
 
         [Fact]
-        public void End_ReleasesAtAnEligibleBrowserAndAnAcceptedStop_AndEveryLaterAskRepeatsCleanupPending()
+        public void End_ReleasesAtAnEligibleBrowserAndAnAcceptedStop_AndEveryLaterAskRepeatsTheRelease()
         {
             using (var arranged = new LifecycleUnderTest())
             {
@@ -3922,14 +3922,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 ReleaseAnswer released = arranged.Subject.AwaitRelease(ask, CancellationToken.None);
                 Assert.Equal(ReleaseStatus.Released, released.Status);
                 Assert.Empty(released.Blockers);
-                Assert.True(released.BrowserCleanupPending, "a release with browser retirement outstanding said nothing");
 
                 arranged.Cleanup.BrowserRetirement = BrowserRetireStatus.Retired;
                 arranged.Cleanup.ProcessRetirement = RetireOwnedStatus.Retired;
                 int browserCalls = arranged.Cleanup.BrowserRetireCalls;
                 ReleaseAnswer repeated = arranged.Subject.AwaitRelease(ask, CancellationToken.None);
                 Assert.Equal(ReleaseStatus.Released, repeated.Status);
-                Assert.True(repeated.BrowserCleanupPending, "a later ask replaced the release's own decision");
+                Assert.Empty(repeated.Blockers);
                 Assert.Equal(browserCalls, arranged.Cleanup.BrowserRetireCalls);
                 Assert.Equal(1, arranged.Record.CloseCalls);
             }
@@ -3965,33 +3964,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
                 Assert.Equal(ReleaseStatus.Owed, owed.Status);
                 Assert.Equal(ReleaseBlocker.RecordCloseOwed, Assert.Single(owed.Blockers));
-                Assert.False(owed.BrowserCleanupPending);
                 Assert.Single(arranged.Record.Handoffs);
 
                 arranged.Record.CommandsClosed = true;
                 ReleaseAnswer released = arranged.Subject.AwaitRelease(ask, CancellationToken.None);
                 Assert.Equal(ReleaseStatus.Released, released.Status);
-                Assert.True(released.BrowserCleanupPending);
-            }
-        }
-
-        [Fact]
-        public void AwaitRelease_ARetiredBrowserAndScope_ReleaseWithoutCleanupPending_ThoughTheEndingPassOfferedTheEarlyArm()
-        {
-            using (var arranged = new LifecycleUnderTest())
-            {
-                arranged.SeedActivation(ExecutionDuration, 4);
-                StopSucceeded(arranged);
-                ExecutionBinding binding = arranged.Activation.Binding;
-                EndAnswer ended = arranged.Subject.End(new EndRequest(binding, "end-1",
-                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
-
-                ReleaseAnswer released = arranged.Subject.AwaitRelease(new AwaitReleaseRequest(binding,
-                    ended.Terminal.Identity, arranged.CallerCut(CallerBound)), CancellationToken.None);
-
-                Assert.Equal(ReleaseStatus.Released, released.Status);
-                Assert.False(released.BrowserCleanupPending);
-                AssertEndingFlags(arranged, true);
             }
         }
 
@@ -4038,7 +4015,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     ended.Terminal.Identity, arranged.CallerCut(CallerBound)), CancellationToken.None);
 
                 Assert.Equal(ReleaseStatus.Owed, owed.Status);
-                Assert.False(owed.BrowserCleanupPending);
                 Assert.Contains(kept, owed.Blockers);
                 Assert.DoesNotContain(cleared, owed.Blockers);
                 Assert.Empty(arranged.Record.Handoffs);

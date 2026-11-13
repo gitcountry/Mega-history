@@ -373,8 +373,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (activation == null || !SameBinding(activation.Binding, request.Binding))
                 return new ReleaseAnswer(ReleaseStatus.Refused, NoBlockers(), _lastFault);
             if (_state.ReadPhase() == LifecyclePhase.Released)
-                return new ReleaseAnswer(ReleaseStatus.Released, NoBlockers(), _lastFault,
-                    _state.ReadBrowserCleanupPending());
+                return new ReleaseAnswer(ReleaseStatus.Released, NoBlockers(), _lastFault);
             //◆ Precondition: Release must use this activation's exact accepted terminal identity when one is named.
             TerminalSnapshot accepted = _state.ReadAcceptedTerminal();
             if (!string.IsNullOrEmpty(request.TerminalIdentity) && accepted != null
@@ -390,7 +389,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             finally { _state.EndAttempt(); }
             if (blockers.Length > 0) RequestProgressQuietly();
             return new ReleaseAnswer(blockers.Length == 0 ? ReleaseStatus.Released : ReleaseStatus.Owed,
-                blockers, _lastFault, blockers.Length == 0 && _state.ReadBrowserCleanupPending());
+                blockers, _lastFault);
         }
 
         public RunRetireAnswer Retire(RunRetireRequest request, CancellationToken cancellation)
@@ -1497,21 +1496,18 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 && captured.Fault == RecordFault.Unestablished && captured.Closure == null;
             bool browserOwed = boundaryOwed;
             bool cleanupNotObserved = false;
-            bool browserCleanupPending = true;
             bool diagnosticsOwed = _state.ReadPendingDiagnostics() != null;
             if (!finishingTail)
             {
                 if (configuredTail && captureOwed) StopCaptureSourcesQuietly(frameDecisionObserved ?? cutoff);
                 //◆ Invariant:    Only this ending call takes the early arm: an eligible browser and an accepted stop
-                //◆               of the scope's Job clear their blockers, and release keeps whether either was short of
-                //◆               Retired in this pass.
+                //◆               of the scope's exact Job clear their blockers. Release then leaves Chrome's exit,
+                //◆               browser profile disposition and launch retirement unestablished.
                 BrowserRetireAnswer browser = RetireBrowserQuietly(activation, cut, cancellation, true);
                 browserOwed |= browser == null || !(browser.Status == BrowserRetireStatus.Retired || browser.ReleaseEligible);
                 RetireOwnedResult processes = RetireProcessesQuietly(activation, cut, cancellation, true);
                 cleanupNotObserved = processes == null
                     || !(processes.Status == RetireOwnedStatus.Retired || processes.StopAccepted);
-                browserCleanupPending = browser == null || processes == null
-                    || browser.Status != BrowserRetireStatus.Retired || processes.Status != RetireOwnedStatus.Retired;
 
                 //◆ Duty:
                 //◆   Actor:      Lifecycle ending.
@@ -1578,7 +1574,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                             if (closed != null && closed.CommandsClosed && closed.EvidenceClosed)
                             {
                                 _lastEndingBlockers = 0;
-                                _state.EnterReleased(browserCleanupPending);
+                                _state.EnterReleased();
                                 return NoBlockers();
                             }
                         }
@@ -1687,7 +1683,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //◆   From:       The bound handoff.
         //◆   Warrants:   It records observed foreground joins, original host and capture closure. It discloses an
         //◆               unestablished capture end, or else leaves the Evidence selection to Record.
-        //◆   LeavesOpen: Background completion and publication.
+        //◆   LeavesOpen: Background completion and publication. After the ending call's early arm, also Chrome's exit,
+        //◆               browser profile disposition and launch retirement.
         private HandoffFact BoundHandoff(ActivationSnapshot activation, TerminalSnapshot terminal,
             CaptureAnswer captured, bool evidenceEndUnestablished)
         {

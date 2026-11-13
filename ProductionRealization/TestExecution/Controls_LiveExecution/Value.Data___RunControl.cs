@@ -333,22 +333,13 @@ namespace Mega.TestExecution.Controls_LiveExecution
     {
         public ReleaseAnswer(ReleaseStatus status,
             ImmutableArray<ReleaseBlocker> blockers,
-            LifecycleFaultObservation lastFault,
-            bool browserCleanupPending = false) { Status = status;
+            LifecycleFaultObservation lastFault) { Status = status;
             Blockers = blockers;
             LastFault = lastFault;
-            BrowserCleanupPending = browserCleanupPending;
             }
         public ReleaseStatus Status { get; }
         public ImmutableArray<ReleaseBlocker> Blockers { get; }
         public LifecycleFaultObservation LastFault { get; }
-        //◆ BoundInference:
-        //◆   From:       BrowserCleanupPending on Released.
-        //◆   Warrants:   The foreground released while some browser retirement work was still outstanding. Every
-        //◆               later ask repeats that release's value.
-        //◆   LeavesOpen: Whether any Chrome process was still alive, and when the outstanding work ends.
-        //◆ Invariant:    Owed, Refused, Expired and Cancelled carry false.
-        public bool BrowserCleanupPending { get; }
     }
 
     //◆ Invariant:    The invocation and binding name the owning operation, never a channel frame ID. The channel
