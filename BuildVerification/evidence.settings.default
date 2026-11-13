@@ -27,4 +27,5 @@ obligation=BrowserDiagnostics,Required,run
 obligation=LifecycleObservations,Required,run
 obligation=VerificationStills,Optional,run
 obligation=FailureVideo,Required,BlockingFailure
+obligation=FailureVideo,Required,InterruptionOrBoundaryLoss
 end
