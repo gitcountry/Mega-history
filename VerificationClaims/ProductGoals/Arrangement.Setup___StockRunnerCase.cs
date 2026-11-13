@@ -629,8 +629,8 @@ namespace Mega.Tests.ProductGoals
         //◆               standing or match count.
         internal Dictionary<string, string[]> Consoles { get; } = new Dictionary<string, string[]>(StringComparer.Ordinal);
 
-        //◆ Invariant:    One line per pinned worker: pid, birth, standing, sampled rounds, visible windows, hidden
-        //◆               owned windows, fault; each field encoded, or ~.
+        //◆ Invariant:    One line per pinned worker: pid, birth, standing, sampled rounds, visible windows, fault;
+        //◆               each field encoded, or ~.
         internal List<string[]> WorkerWindows { get; } = new List<string[]>();
 
         internal JobLaunchResult Launch { get; }

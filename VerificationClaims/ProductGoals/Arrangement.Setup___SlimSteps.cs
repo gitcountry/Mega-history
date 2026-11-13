@@ -158,7 +158,7 @@ namespace Mega.Tests.ProductGoals
                                 //◇ JustifyNonobviousChoice:
                                 //◇   Choice:     Arm the worker-window observer before the call that kicks the worker.
                                 //◇   Because:    A console window appears as the worker starts; only an observer
-                                //◇               already polling can pin the worker for its whole life.
+                                //◇               already polling can sample from the worker's first rounds.
                                 if (parts[0] == "watch-worker-window")
                                 {
                                     if (parts.Length != 4) throw new InvalidDataException("watch-worker-window needs the worker image, its mode and a bound in milliseconds");

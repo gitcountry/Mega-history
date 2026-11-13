@@ -135,7 +135,7 @@ namespace Mega.Tests.ProductGoals
         {
             Assert.Single(run.WorkerWindows);
             string[] worker = run.WorkerWindows[0];
-            Assert.True(ChildText.Decode(worker[3]) == "exited" && worker[7] == "~", run.Describe());
+            Assert.True(ChildText.Decode(worker[3]) == "exited" && worker[6] == "~", run.Describe());
             Assert.True(int.Parse(ChildText.Decode(worker[4]), CultureInfo.InvariantCulture) > 0, run.Describe());
             Assert.True(ChildText.Decode(worker[5]) == "", "the worker had a visible window: " + ChildText.Decode(worker[5]));
         }

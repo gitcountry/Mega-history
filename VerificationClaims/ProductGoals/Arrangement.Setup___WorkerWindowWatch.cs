@@ -1,4 +1,4 @@
-//◆ Scope: Watches the kicked worker's top-level windows across its whole life without acting on the worker.
+//◆ Scope: Samples the desktop for a visible window of the kicked worker while it lives, without acting on it.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -13,13 +13,13 @@ namespace Mega.Tests.ProductGoals
     //◆ Duty:
     //◆   Actor:      Armed worker-window observer.
     //◆   Do:         Pin each live member of this child's Job whose image and worker mode match, and on every round
-    //◆               while a pinned worker lives read the desktop's top-level windows. Report once per pinned worker
-    //◆               the visible windows it owns and the visible windows that appeared after arming whose title
-    //◆               names its image. Never act on the worker or on any window.
+    //◆               while a pinned worker lives read the desktop's visible top-level windows. Report once per
+    //◆               pinned worker the visible windows it owns and the visible windows that appeared after arming
+    //◆               whose title names its image. Never act on the worker or on any window.
     //◆ BoundInference:
-    //◆   From:       A worker line with sampled rounds and no visible window.
+    //◆   From:       A worker line with sampled rounds, the worker's observed exit and no visible window.
     //◆   Warrants:   No sampled round saw a visible window owned by that worker or titled with its image while it
-    //◆               lived.
+    //◆               lived. It is a sample at each round, not a continuous observation.
     //◆   LeavesOpen: A window that lived less than one round, or a tab added to an existing terminal window.
     internal sealed class WorkerWindowWatch : IDisposable
     {
@@ -123,17 +123,10 @@ namespace Mega.Tests.ProductGoals
                 worker.Samples++;
                 foreach (KeyValuePair<IntPtr, int> window in windows)
                 {
-                    bool visible = IsWindowVisible(window.Key);
-                    if (window.Value == worker.Pid)
-                    {
-                        string described = Describe(window);
-                        if (visible) Add(worker.Visible, described);
-                        else Add(worker.Hidden, described);
-                        continue;
-                    }
-                    if (!visible || _baseline.Contains(window.Key)) continue;
-                    string title = Title(window.Key);
-                    if (title.IndexOf(_image, StringComparison.OrdinalIgnoreCase) >= 0) Add(worker.Visible, Describe(window));
+                    if (!IsWindowVisible(window.Key)) continue;
+                    if (window.Value == worker.Pid
+                        || (!_baseline.Contains(window.Key) && Title(window.Key).IndexOf(_image, StringComparison.OrdinalIgnoreCase) >= 0))
+                        Add(worker.Visible, Describe(window));
                 }
             }
         }
@@ -194,15 +187,14 @@ namespace Mega.Tests.ProductGoals
                 string standing = SlimSteps.WaitForSingleObject(worker.Handle, 0) == 0 ? "exited" : "running";
                 _report("worker-window " + ChildText.Encode(Number(worker.Pid)) + " " + ChildText.Encode(Number(worker.Created)) + " "
                     + ChildText.Encode(standing) + " " + ChildText.Encode(Number(worker.Samples)) + " "
-                    + ChildText.Encode(string.Join("\n", worker.Visible)) + " " + ChildText.Encode(string.Join("\n", worker.Hidden)) + " "
-                    + (_fault == null ? "~" : ChildText.Encode(_fault)));
+                    + ChildText.Encode(string.Join("\n", worker.Visible)) + " " + (_fault == null ? "~" : ChildText.Encode(_fault)));
                 SlimSteps.CloseHandle(worker.Handle);
             }
         }
 
         private static string Unavailable(string reason)
         {
-            return "worker-window ~ ~ " + ChildText.Encode("unavailable") + " " + ChildText.Encode("0") + " ~ ~ " + ChildText.Encode(reason);
+            return "worker-window ~ ~ " + ChildText.Encode("unavailable") + " " + ChildText.Encode("0") + " ~ " + ChildText.Encode(reason);
         }
 
         private static string Number(long value)
@@ -218,7 +210,6 @@ namespace Mega.Tests.ProductGoals
             internal IntPtr Handle { get; }
             internal int Samples;
             internal readonly List<string> Visible = new List<string>();
-            internal readonly List<string> Hidden = new List<string>();
         }
 
         private delegate bool EnumWindowsProc(IntPtr window, IntPtr parameter);
