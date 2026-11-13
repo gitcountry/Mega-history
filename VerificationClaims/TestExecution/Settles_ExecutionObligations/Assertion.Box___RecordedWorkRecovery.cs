@@ -98,21 +98,22 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 IRecovery subject = recovery;
                 ReconcileAnswer heldAnswer = null;
                 heldPass = Task.Factory.StartNew(() => heldAnswer = subject.ReconcileExecution(
-                    new ReconcileRequest(held, Cut()), CancellationToken.None), TaskCreationOptions.LongRunning);
+                    new ReconcileRequest(held, null, Cut()), CancellationToken.None), TaskCreationOptions.LongRunning);
                 Assert.True(hold.WaitBreak(BreakBound), "no real open reached A's held Commands file " + heldPath);
                 Assert.False(heldPass.Wait(Quiet), "A's held recovery pass already returned");
                 //◆ BoundInference:
                 //◆   From:       The oplock break, A's unreturned pass and its competing Busy answer. B returns and
                 //◆               its Record contains the expected job while A is still held.
                 //◆   Warrants:   A's exact course stays occupied while B progresses independently.
-                ReconcileAnswer competing = recovery.ReconcileExecution(new ReconcileRequest(held, Cut()),
+                ReconcileAnswer competing = recovery.ReconcileExecution(new ReconcileRequest(held, null, Cut()),
                     CancellationToken.None);
                 Assert.Equal(ReconcileStatus.Busy, competing.Status);
                 Assert.True(competing.NativeCustodyOwed);
 
                 ReconcileAnswer healthyAnswer = null;
                 healthyPass = Task.Factory.StartNew(() => healthyAnswer = subject.ReconcileExecution(
-                    new ReconcileRequest(healthy, Cut()), CancellationToken.None), TaskCreationOptions.LongRunning);
+                    new ReconcileRequest(healthy, null, Cut()), CancellationToken.None),
+                    TaskCreationOptions.LongRunning);
                 Assert.True(healthyPass.Wait(ProgressBound),
                     "B's recovery did not return within " + ProgressBound + " while A's open was held");
                 PendingWithCustody("B", healthyAnswer);
@@ -347,7 +348,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Equal(SettlementStatus.Owed, unbound.Status);
                 Assert.Equal(SettlementBlocker.HandoffNotBound, Assert.Single(unbound.Blockers));
 
-                ReconcileAnswer first = recovery.ReconcileExecution(new ReconcileRequest(binding, Cut()),
+                ReconcileAnswer first = recovery.ReconcileExecution(new ReconcileRequest(binding, null, Cut()),
                     CancellationToken.None);
                 PendingWithCustody("the stranded execution", first);
                 Assert.Contains(ReconcilePending.FinalizationOwed, first.Pending);
@@ -360,7 +361,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Equal(SettlementStatus.Owed, held.Status);
                 Assert.Equal(SettlementBlocker.OriginWriterBusy, Assert.Single(held.Blockers));
 
-                ReconcileAnswer second = recovery.ReconcileExecution(new ReconcileRequest(binding, Cut()),
+                ReconcileAnswer second = recovery.ReconcileExecution(new ReconcileRequest(binding, null, Cut()),
                     CancellationToken.None);
                 Assert.Equal(ReconcileStatus.Pending, second.Status);
                 Assert.Contains(ReconcilePending.JobsPending, second.Pending);
@@ -397,7 +398,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Equal(SettlementBasis.Discharged, settled.Basis);
                 Assert.Empty(settled.Blockers);
 
-                ReconcileAnswer third = recovery.ReconcileExecution(new ReconcileRequest(binding, Cut()),
+                ReconcileAnswer third = recovery.ReconcileExecution(new ReconcileRequest(binding, null, Cut()),
                     CancellationToken.None);
                 Assert.Equal(ReconcileStatus.Pending, third.Status);
                 Assert.Contains(ReconcilePending.JobsPending, third.Pending);
@@ -464,13 +465,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 string terminal = TerminalOf(record, root, binding).Identity;
                 Discharged(observer, Settlement(binding, terminal));
 
-                ReconcileAnswer first = recovery.ReconcileExecution(new ReconcileRequest(binding, Cut()),
+                ReconcileAnswer first = recovery.ReconcileExecution(new ReconcileRequest(binding, null, Cut()),
                     CancellationToken.None);
                 PendingWithCustody("the live-ended execution", first);
                 Assert.Contains(ReconcilePending.FinalizationOwed, first.Pending);
                 Assert.Equal(SettlementBlocker.OriginWriterBusy, Unsettled(observer, Settlement(binding, terminal)));
 
-                ReconcileAnswer second = recovery.ReconcileExecution(new ReconcileRequest(binding, Cut()),
+                ReconcileAnswer second = recovery.ReconcileExecution(new ReconcileRequest(binding, null, Cut()),
                     CancellationToken.None);
                 Assert.Equal(ReconcileStatus.Pending, second.Status);
                 Assert.Contains(ReconcilePending.JobsPending, second.Pending);
@@ -516,12 +517,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 ILiveHandoff observer = Observer(record, binding);
                 string terminal = TerminalOf(record, root, binding).Identity;
                 PendingWithCustody("the live-ended execution", recovery.ReconcileExecution(
-                    new ReconcileRequest(binding, Cut()), CancellationToken.None));
+                    new ReconcileRequest(binding, null, Cut()), CancellationToken.None));
                 Assert.Equal(SettlementBlocker.OriginWriterBusy, Unsettled(observer, Settlement(binding, terminal)));
 
                 media.HoldNext();
                 IRecovery subject = recovery;
-                pass = Task.Run(() => subject.ReconcileExecution(new ReconcileRequest(binding, Cut()),
+                pass = Task.Run(() => subject.ReconcileExecution(new ReconcileRequest(binding, null, Cut()),
                     CancellationToken.None));
                 Assert.True(media.AwaitEntered(JoinBound), "the second pass never entered its media call");
                 //◆ BoundInference:
@@ -543,7 +544,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.True(asked > 0, "no pass asked the media port for this execution's job");
                 ProcessVideoRequest before = media.Asked[asked - 1];
 
-                ReconcileAnswer third = recovery.ReconcileExecution(new ReconcileRequest(binding, Cut()),
+                ReconcileAnswer third = recovery.ReconcileExecution(new ReconcileRequest(binding, null, Cut()),
                     CancellationToken.None);
                 Assert.Equal(ReconcileStatus.Pending, third.Status);
                 Assert.Equal(asked + 1, media.Asked.Count);
@@ -597,7 +598,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Equal(accepted.Commands.ChainDigest, torn.Commands.ChainDigest);
 
                 recovery = Worker(root, rootPath, Path.Combine(owned, "published"));
-                ReconcileAnswer repaired = recovery.ReconcileExecution(new ReconcileRequest(binding, Cut()),
+                ReconcileAnswer repaired = recovery.ReconcileExecution(new ReconcileRequest(binding, null, Cut()),
                     CancellationToken.None);
                 Assert.True(repaired.Status == ReconcileStatus.Pending,
                     "the torn-tail pass answered " + repaired.Status + ": " + repaired.Reason);
@@ -618,10 +619,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                     readback.Commands, Cut(), CancellationToken.None).Status);
                 Assert.Empty(HandoffsOf(record, root, binding));
 
-                ReconcileAnswer continued = recovery.ReconcileExecution(new ReconcileRequest(binding, Cut()),
+                ReconcileAnswer continued = recovery.ReconcileExecution(new ReconcileRequest(binding, null, Cut()),
                     CancellationToken.None);
                 Assert.Equal(ReconcileStatus.Pending, continued.Status);
-                ReconcileAnswer handed = recovery.ReconcileExecution(new ReconcileRequest(binding, Cut()),
+                ReconcileAnswer handed = recovery.ReconcileExecution(new ReconcileRequest(binding, null, Cut()),
                     CancellationToken.None);
                 Assert.Contains(ReconcilePending.JobsPending, handed.Pending);
                 Assert.False(handed.NativeCustodyOwed);
@@ -908,7 +909,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Empty(PublicationsOf(record, root, binding));
                 Assert.Empty(HandoffsOf(record, root, binding));
 
-                ReconcileAnswer settled = recovery.ReconcileExecution(new ReconcileRequest(binding, Cut()),
+                ReconcileAnswer settled = recovery.ReconcileExecution(new ReconcileRequest(binding, null, Cut()),
                     CancellationToken.None);
                 Assert.True(settled.Status == ReconcileStatus.Settled,
                     "the reopened finalized course answered " + settled.Status + ": " + settled.Reason);
@@ -956,7 +957,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Empty(recovery.ReadRetainedBindings());
 
                 fresh = Worker(root, rootPath, destination);
-                ReconcileAnswer again = fresh.ReconcileExecution(new ReconcileRequest(binding, Cut()),
+                ReconcileAnswer again = fresh.ReconcileExecution(new ReconcileRequest(binding, null, Cut()),
                     CancellationToken.None);
                 Assert.True(again.Status == ReconcileStatus.Settled,
                     "the fresh recovery answered " + again.Status + ": " + again.Reason);
@@ -1025,12 +1026,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 ExecutionFactsOffer record = DepartedAfterTerminal(root, binding, producers);
                 var encoding = new EndsOneAttemptThenEncodes();
                 finalizing = Worker(root, rootPath, null, encoding);
-                ReconcileAnswer encoded = finalizing.ReconcileExecution(new ReconcileRequest(binding, Cut()),
+                ReconcileAnswer encoded = finalizing.ReconcileExecution(new ReconcileRequest(binding, null, Cut()),
                     CancellationToken.None);
                 Assert.True(encoded.Status == ReconcileStatus.Pending,
                     "the encoding pass answered " + encoded.Status + ": " + encoded.Reason);
                 Assert.Single(encoding.Asked);
-                ReconcileAnswer sealedOnly = finalizing.ReconcileExecution(new ReconcileRequest(binding, Cut()),
+                ReconcileAnswer sealedOnly = finalizing.ReconcileExecution(new ReconcileRequest(binding, null, Cut()),
                     CancellationToken.None);
                 Assert.True(sealedOnly.Status == ReconcileStatus.Pending
                     && sealedOnly.Pending.Contains(ReconcilePending.PublicationOwed),
@@ -1055,7 +1056,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 var assessor = new AssessedCompleteness();
                 CountedEvidenceOpens read;
                 publishing = Worker(root, rootPath, destination, media, assessor, new NoHostReading(), out read);
-                ReconcileAnswer published = publishing.ReconcileExecution(new ReconcileRequest(binding, Cut()),
+                ReconcileAnswer published = publishing.ReconcileExecution(new ReconcileRequest(binding, null, Cut()),
                     CancellationToken.None);
                 Assert.True(published.Status == ReconcileStatus.Settled,
                     "the publishing pass answered " + published.Status + ": " + published.Reason);
@@ -1078,11 +1079,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.True(opened > 0 && assessed > 0, "the publishing pass opened " + opened
                     + " Evidence cursors and asked " + assessed + " assessments");
 
-                ReconcileAnswer again = publishing.ReconcileExecution(new ReconcileRequest(binding, Cut()),
+                ReconcileAnswer again = publishing.ReconcileExecution(new ReconcileRequest(binding, null, Cut()),
                     CancellationToken.None);
                 Assert.True(again.Status == ReconcileStatus.Settled,
                     "the repeat pass answered " + again.Status + ": " + again.Reason);
-                Assert.True(again.NativeCustodyOwed);
+                Assert.False(again.NativeCustodyOwed);
                 Assert.Equal(opened, read.Opened);
                 Assert.Equal(assessed, assessor.Asked);
                 Assert.Equal(2, PublicationsOf(record, root, binding).Length);
@@ -1138,7 +1139,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                     new AssessedCompleteness(), lost, out _);
                 ReconcileAnswer pass = null;
                 for (int at = 0; at < 8 && (pass == null || pass.Status == ReconcileStatus.Pending); at++)
-                    pass = finishing.ReconcileExecution(new ReconcileRequest(binding, Cut()), CancellationToken.None);
+                    pass = finishing.ReconcileExecution(new ReconcileRequest(binding, null, Cut()),
+                        CancellationToken.None);
                 Assert.True(pass.Status == ReconcileStatus.Settled, "the passes ended " + pass.Status + ": "
                     + pass.Reason);
                 CaptureClosure recovered = Assert.Single(EvidenceRows(record, root, binding).FindAll(
@@ -1154,7 +1156,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 
                 fresh = Worker(root, rootPath, destination, new EndsOneAttemptThenEncodes(),
                     new AssessedCompleteness(), lost, out _);
-                ReconcileAnswer refused = fresh.ReconcileExecution(new ReconcileRequest(binding, Cut()),
+                ReconcileAnswer refused = fresh.ReconcileExecution(new ReconcileRequest(binding, null, Cut()),
                     CancellationToken.None);
                 Assert.True(refused.Status == ReconcileStatus.Refused, refused.Status + ": " + refused.Reason);
                 Assert.True(refused.NativeCustodyOwed);

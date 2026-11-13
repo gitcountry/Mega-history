@@ -53,6 +53,32 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal("activation-01", bindings[0].ActivationId);
         }
 
+        //◆ Scope:
+        //◆   Covers:     A concluded tenure closes and leaves its binding marked. A foreign activation of the same
+        //◆               execution is then refused custody, and the marker keeps the host it was released under.
+        //◆   Excludes:   Answering or sweeping from the marker, which the protocol cases exercise.
+        [Fact]
+        public void Retain_CannotRebindAForeignActivationOverAReleasedCoursesMarker()
+        {
+            var custody = new RecoveryCustody();
+            ExecutionBinding original = Binding("exec-06", "activation-01");
+            ExecutionBinding foreign = Binding("exec-06", "activation-02");
+            var control = new NeverCalledControl();
+            var host = new ParticipantIdentity(777, new DateTimeOffset(2026, 11, 1, 11, 30, 0, TimeSpan.Zero),
+                "runtime-host");
+            custody.Retain(original, control, new NeverCalledCommands(), new NeverCalledWork());
+            custody.AcceptOpen(original, control, new RecordOpenAnswer(RecordOpenStatus.Opened, RecordFault.None,
+                new ActivationSnapshot(original, null, null, null, null, null, host, null, null, 0, null), null,
+                null));
+            Assert.True(custody.ConfirmRelinquished(original, control,
+                new RecordCloseAnswer(true, true, RecordFault.None), null, null, null, true));
+            custody.Retain(foreign, new NeverCalledControl(), new NeverCalledCommands(), new NeverCalledWork());
+            Assert.False(custody.TryRead(foreign, out _, out _, out _));
+            Assert.Empty(custody.ReadBindings());
+            Assert.True(custody.TryReadReleased(original, out ParticipantIdentity released, out _));
+            Assert.Same(host, released);
+        }
+
         [Fact]
         public void ConfirmRetired_KeepsTheOffer_WhenCloseIsUnobservedIncompleteOrFromAForeignControl()
         {
