@@ -709,6 +709,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         //◆ Scope:
         //◆   Covers:     A recovered handoff on the real Record, with its Unknown foreground cleanup, keeps an
         //◆               original host that still lives refused, and discharges the same host once it is gone.
+        //◆               Before any handoff, a durable accepted terminal with both streams closed leaves the gone
+        //◆               host's release owed for the missing handoff alone.
         //◆   Excludes:   Recovery's own pass and its writer tenure. The handoff is bound through the Record's
         //◆               recovery course directly.
         [Fact]
@@ -723,6 +725,18 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             try
             {
                 ExecutionFactsOffer departed = DepartedAfterTerminal(root, binding, producers);
+                //◆ Precondition: The real read holds the accepted terminal and no handoff after both streams
+                //◆               closed.
+                ActivationRead accepted = departed.Read.ReadActivation(root, binding, Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, accepted.Status);
+                Assert.NotNull(accepted.AcceptedTerminal);
+                Assert.Equal(Cause, accepted.AcceptedTerminal.Basis.FactId);
+                Assert.Empty(HandoffsOf(departed, root, binding));
+                //◆ BoundInference:
+                //◆   From:       HandoffNotBound for the exact gone host and the expected terminal.
+                //◆   Warrants:   A durable terminal that matches never stands in for the missing handoff.
+                Assert.Equal(SettlementBlocker.HandoffNotBound,
+                    Unsettled(Observer(departed, binding), Settlement(binding, Cause)));
                 ExecutionFactsOffer recovering = ExecutionFactsBox.Create(TimeProvider.System, MaximumRowBytes);
                 producers.Add(recovering.Control);
                 RecordOpenAnswer opened = recovering.Control.Open(binding, RecordOpenPurpose.Recovery, Cut(),
