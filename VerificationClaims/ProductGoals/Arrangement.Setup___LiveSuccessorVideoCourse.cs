@@ -1,4 +1,4 @@
-//◆ Scope: Owns a background stock-runner course and, when held, its frame open and loopback navigation.
+//◆ Scope: Owns a background stock-runner course, a case's hold and, when held, its frame open and loopback navigation.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -13,8 +13,8 @@ using Mega.Tests.TestFacilities.Controls_FileOplocks;
 namespace Mega.Tests.ProductGoals
 {
     //◆ Scope:
-    //◆   Covers:     The background runner, its live report and join, and for a held course one frame hold and one
-    //◆               nonce navigation responder. The outer assertion owns each oracle.
+    //◆   Covers:     The background runner, its live report and join, one hold the case hands over, and for a held
+    //◆               course one frame hold and one nonce navigation responder. The outer assertion owns each oracle.
     //◆   Excludes:   Opener identity or deletion by this arrangement.
     //◆ Duty:
     //◆   Actor:      Course arrangement.
@@ -35,6 +35,7 @@ namespace Mega.Tests.ProductGoals
         private readonly HeldLoopbackNavigation _navigation;
         private FileOpenOplock _hold;
         private FileStream _denied;
+        private IDisposable _caseHold;
         private Task<SlimRun> _course;
         private TimeSpan _join = DisposeCourseJoin;
         private volatile string _reportPath;
@@ -197,6 +198,24 @@ namespace Mega.Tests.ProductGoals
             if (_denied != null) { _denied.Dispose(); _denied = null; }
         }
 
+        //◆ Duty:
+        //◆   Actor:      Course arrangement.
+        //◆   Do:         Own the case's one hold from here. Release it when the case asks, or else before the
+        //◆               cleanup join, and report a failed release beside the body's failure, never instead of it.
+        internal void TakeCaseHold(IDisposable hold)
+        {
+            if (hold == null) throw new ArgumentNullException(nameof(hold));
+            if (_caseHold != null) throw new InvalidOperationException("this course already owns a case hold");
+            _caseHold = hold;
+        }
+
+        internal void ReleaseCaseHold()
+        {
+            IDisposable hold = _caseHold;
+            _caseHold = null;
+            if (hold != null) hold.Dispose();
+        }
+
         internal void AnswerNavigation() { Navigation.AnswerNavigation(); }
 
         internal SlimRun AwaitCourse(TimeSpan bound)
@@ -219,6 +238,8 @@ namespace Mega.Tests.ProductGoals
                 catch (Exception failure) { faults.Add(failure); }
             }
             try { ReleaseFrameRead(); }
+            catch (Exception failure) { faults.Add(failure); }
+            try { ReleaseCaseHold(); }
             catch (Exception failure) { faults.Add(failure); }
             if (_navigation != null)
             {
