@@ -1720,7 +1720,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Fold one admitted command and no cause at all, so the policy elects nothing.
         //◇   Because:    The ending needs the durable terminal and the durable activation, and the boundary
-        //◇               needs this writer's own handoff. Neither exists here, so the fix must not fire.
+        //◇               needs the matching handoff, whoever bound it. Neither exists here, so the fix must not fire.
         [Fact]
         public void ReconcileExecution_AuthorsNoEndingAndKeepsItsTenure_WhenNoTerminalStandsForThisExecution()
         {

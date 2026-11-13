@@ -1607,8 +1607,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Accept any durable handoff naming the full accepted terminal basis and the activation's
         //◇               exact host, whether recovery or the live writer bound it.
-        //◇   Because:    A successor of the same runner can observe this execution's release only between
-        //◇               passes (REQ-017). The price is one course reopen, a Commands rescan, on each later pass.
+        //◇   Because:    A successor of the same runner can observe a pending course's release only between this
+        //◇               worker's passes (REQ-017). The price is one course reopen, a Commands rescan, on each later
+        //◇               qualifying pending pass.
         private static bool HandedOff(RecordOpenAnswer opened, FoldedCommands folded)
         {
             HandoffFact handoff = folded.Handoff;

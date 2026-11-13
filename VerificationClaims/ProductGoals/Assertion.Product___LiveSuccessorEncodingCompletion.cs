@@ -608,7 +608,8 @@ namespace Mega.Tests.ProductGoals
         //◆               ends at its own deadline with its continued-failure video pending behind a held encoder
         //◆               admission. The kicked worker really holds the origin's Commands file, gives it back
         //◆               between its passes while the job stays pending, and the same runner's successor then
-        //◆               begins and ends before the hold is lifted. The video is then published once and drained.
+        //◆               begins and answers one authored row before the hold is lifted. The video is then
+        //◆               published once and drained.
         //◆   Excludes:   A synchronous native encode owning a pass, and a course the worker already settled.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hold the admission lock of a fresh scope this run's own stage names, the same value in
