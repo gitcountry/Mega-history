@@ -41,6 +41,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal RecordFault CaptureRetirementFault { get; set; }
         internal BrowserRetireStatus BrowserRetirement { get; set; } = BrowserRetireStatus.Retired;
         internal RetireOwnedStatus ProcessRetirement { get; set; } = RetireOwnedStatus.Retired;
+        //◆ Invariant:    Each applies only to an Owed answer, as the real owners report it.
+        internal bool BrowserReleaseEligible { get; set; }
+        internal bool ProcessStopAccepted { get; set; }
+        //◆ Invariant:    Record each caller's ending flag in call order.
+        internal List<bool> BrowserEndingFlags { get; } = new List<bool>();
+        internal List<bool> ProcessEndingFlags { get; } = new List<bool>();
         internal BrowserInterveneStatus Intervention { get; set; } = BrowserInterveneStatus.ClosedBeforeAdmission;
         internal Action BeforeInterveneAnswer { get; set; }
         internal CaptureClosure Closure { get; set; }
@@ -174,12 +180,14 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         public BrowserRetireAnswer RetireBrowser(RetireBrowserRequest request, CancellationToken cancellation)
         {
             BrowserRetireCalls++;
+            BrowserEndingFlags.Add(request.ReleaseEligibilityEndsWait);
             StopsBeforeBrowserRetire = CaptureStopRequests.Count;
             if (BrowserRetireThrows)
                 throw new InvalidOperationException("Scripted browser retirement failure.");
             return new BrowserRetireAnswer(BrowserRetirement, ImmutableArray<ProcessRef>.Empty, 0, 0,
-                new BrowserRetirementObservation(BrowserRetirement == BrowserRetireStatus.Retired
-                    ? BrowserRetirementPrerequisite.None : BrowserRetirementPrerequisite.ActivityJoin), null);
+                default(ImmutableArray<BrowserProfileCleanup>), new BrowserRetirementObservation(BrowserRetirement == BrowserRetireStatus.Retired
+                    ? BrowserRetirementPrerequisite.None : BrowserRetirementPrerequisite.ActivityJoin), null,
+                BrowserRetirement == BrowserRetireStatus.Owed && BrowserReleaseEligible);
         }
 
         public EffectFacts Perform(PerformRequest request, CancellationToken cancellation)
@@ -209,7 +217,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         {
             BeforeProcessRetirement?.Invoke();
             ProcessRetireCalls++;
-            return new RetireOwnedResult(ProcessRetirement, ImmutableArray<ProcessRef>.Empty);
+            ProcessEndingFlags.Add(request.StopAcceptedEndsWait);
+            return new RetireOwnedResult(ProcessRetirement, ImmutableArray<ProcessRef>.Empty,
+                ProcessRetirement == RetireOwnedStatus.Owed && ProcessStopAccepted);
         }
 
         public ExitPinRelease ReleaseExited(ProcessRef process, MonotonicCut cut, CancellationToken cancellation)
