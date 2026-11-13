@@ -1844,7 +1844,12 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 {
                     new KeyValuePair<OwnedScope, RetireOwnedResult>(new OwnedScope(Scope.ScopeId + "-other", Scope.Kind), settled),
                     new KeyValuePair<OwnedScope, RetireOwnedResult>(new OwnedScope(Scope.ScopeId, OwnedScopeKind.SharedWorker), settled),
-                    new KeyValuePair<OwnedScope, RetireOwnedResult>(Scope, new RetireOwnedResult(RetireOwnedStatus.Owed, ImmutableArray<ProcessRef>.Empty)),
+                    new KeyValuePair<OwnedScope, RetireOwnedResult>(Scope, new RetireOwnedResult(RetireOwnedStatus.Owed, ImmutableArray.Create(driver), true)),
+                    new KeyValuePair<OwnedScope, RetireOwnedResult>(Scope, new RetireOwnedResult(RetireOwnedStatus.Owed, default(ImmutableArray<ProcessRef>), true)),
+                    new KeyValuePair<OwnedScope, RetireOwnedResult>(Scope, new RetireOwnedResult(RetireOwnedStatus.Owed, ImmutableArray.Create((ProcessRef)null))),
+                    new KeyValuePair<OwnedScope, RetireOwnedResult>(Scope, new RetireOwnedResult(RetireOwnedStatus.Expired, ImmutableArray<ProcessRef>.Empty)),
+                    new KeyValuePair<OwnedScope, RetireOwnedResult>(Scope, new RetireOwnedResult(RetireOwnedStatus.Cancelled, ImmutableArray<ProcessRef>.Empty)),
+                    new KeyValuePair<OwnedScope, RetireOwnedResult>(Scope, new RetireOwnedResult(RetireOwnedStatus.Unavailable, ImmutableArray<ProcessRef>.Empty)),
                     new KeyValuePair<OwnedScope, RetireOwnedResult>(Scope, new RetireOwnedResult(RetireOwnedStatus.Retired, default(ImmutableArray<ProcessRef>))),
                     new KeyValuePair<OwnedScope, RetireOwnedResult>(Scope, new RetireOwnedResult(RetireOwnedStatus.Retired, ImmutableArray.Create(driver))),
                     new KeyValuePair<OwnedScope, RetireOwnedResult>(Scope, null),
@@ -1859,7 +1864,13 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     Assert.Contains("exitObserved false", disclosed);
                 }
 
-                ProviderCloseOutcome accepted = provider.Retire(Scope, settled, Cut(Budget), CancellationToken.None);
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Accept an Owed relay whose only entry reuses the driver's PID at another start.
+                //◇   Because:    Absence of the exact driver identity, not the status, is the witness. The next case
+                //◇               accepts Retired with an empty list.
+                var reused = new ProcessRef(driver.Pid, driver.StartTime.AddTicks(1), Scope);
+                var owedWithoutDriver = new RetireOwnedResult(RetireOwnedStatus.Owed, ImmutableArray.Create(reused), true);
+                ProviderCloseOutcome accepted = provider.Retire(Scope, owedWithoutDriver, Cut(Budget), CancellationToken.None);
                 Assert.Equal(ProviderStatus.Done, accepted.Status);
                 Assert.Equal(0, accepted.CallbacksStillRunning);
                 Assert.Contains("release scope-retired:Execution/scope-chrome", provider.ReadRetirementDiagnosis());
