@@ -462,5 +462,166 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Contains(withdrawn.Token, world.Processes.TokensOn(caller));
             }
         }
+
+        [Fact]
+        public void RetireBrowser_EndingCaller_EndsOwedAndReleaseEligible_OnceAPassSawEveryJoinAndAnAcceptedStop_AndARepeatJoinsNothing()
+        {
+            var world = World();
+            world.Established();
+            int caller = Thread.CurrentThread.ManagedThreadId;
+            world.Processes.RetireResult = AcceptedStop(world);
+
+            BrowserRetireAnswer first = world.Pages.RetireBrowser(Ending(world, PageLifecycleWorld.Budget), CancellationToken.None);
+
+            Assert.Equal(BrowserRetireStatus.Owed, first.Status);
+            Assert.True(first.ReleaseEligible, "a pass that saw every join and an accepted stop left the ending caller ineligible");
+            Assert.True(Assert.Single(world.Processes.RetiresOn(caller)).StopAcceptedEndsWait);
+            Assert.Equal(0, world.Log.Count("RemoveProfiles"));
+            int joins = world.Chrome.JoinsOn(caller).Length;
+
+            BrowserRetireAnswer again = world.Pages.RetireBrowser(Ending(world, PageLifecycleWorld.Budget), CancellationToken.None);
+
+            Assert.Equal(BrowserRetireStatus.Owed, again.Status);
+            Assert.True(again.ReleaseEligible);
+            Assert.Equal(joins, world.Chrome.JoinsOn(caller).Length);
+            Assert.Single(world.Processes.RetiresOn(caller));
+            BrowserRetireAnswer lapsed = world.Pages.RetireBrowser(Ending(world, TimeSpan.Zero), CancellationToken.None);
+            Assert.Equal(BrowserRetireStatus.Expired, lapsed.Status);
+            Assert.False(lapsed.ReleaseEligible);
+            Assert.Equal(0, world.Log.Count("RemoveProfiles"));
+        }
+
+        [Fact]
+        public void RetireBrowser_EndingCaller_WithoutAnAcceptedStop_GrantsNothing()
+        {
+            NotEligible(world => world.Processes.RetireResult = new RetireOwnedResult(RetireOwnedStatus.Owed,
+                AcceptedStop(world).StillOwned));
+        }
+
+        [Fact]
+        public void RetireBrowser_EndingCaller_AProviderWithoutItsDriverWitness_GrantsNothing()
+        {
+            NotEligible(world => world.Chrome.RetireOutcome = new ProviderCloseOutcome(ProviderStatus.Expired, 0));
+        }
+
+        [Fact]
+        public void RetireBrowser_EndingCaller_AProviderCallbackStillRunning_GrantsNothing()
+        {
+            NotEligible(world => world.Chrome.RetireOutcome = new ProviderCloseOutcome(ProviderStatus.Done, 1));
+        }
+
+        [Fact]
+        public void RetireBrowser_EndingCaller_APartlyContainedLaunch_GrantsNothing()
+        {
+            NotEligible(world => world.Chrome.Containment = BrowserLaunchContainment.Partial);
+        }
+
+        [Fact]
+        public void RetireBrowser_EndingCaller_APageUseStillActing_GrantsNothing_UntilALaterPassSeesItEnd()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "held-page");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            world.Processes.RetireResult = AcceptedStop(world);
+            var use = new Hold();
+            page.OnExecute = call =>
+            {
+                use.Enter(CancellationToken.None, false);
+                return ScriptedPage.Outcome(ProviderOperationStatus.CompletionUnknown, false);
+            };
+            var action = new Background<EffectFacts>(() => world.Pages.Perform(world.Action(session, CommandIntent.ActivateTarget, "#held", null, "held", PageLifecycleWorld.Budget), CancellationToken.None));
+            try
+            {
+                use.AwaitEntered();
+                var ending = new Background<BrowserRetireAnswer>(() => world.Pages.RetireBrowser(Ending(world, PageLifecycleWorld.Budget), CancellationToken.None));
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Lapse only the activity pass's own five-second cut.
+                //◇   Because:    Its operation wait is the one armed timer of that length.
+                world.Clock.AwaitArmed(TimeSpan.FromSeconds(5), 1);
+                world.Clock.Advance(TimeSpan.FromSeconds(5));
+                BrowserRetireAnswer held = ending.Result();
+                Assert.Equal(BrowserRetireStatus.Owed, held.Status);
+                Assert.False(held.ReleaseEligible, "an acting page use left the ending caller eligible");
+                Assert.Equal(1, held.PageUsesActing);
+            }
+            finally { use.Release(); }
+            action.Result();
+
+            BrowserRetireAnswer later = world.Pages.RetireBrowser(Ending(world, PageLifecycleWorld.Budget), CancellationToken.None);
+
+            Assert.Equal(BrowserRetireStatus.Owed, later.Status);
+            Assert.True(later.ReleaseEligible, "a later pass with the use ended and an accepted stop stayed ineligible");
+            Assert.Equal(0, world.Log.Count("RemoveProfiles"));
+        }
+
+        [Fact]
+        public void RetireBrowser_AfterTheLatch_ACallerWithoutTheEndingFlagWaitsForTheHeldPass_WhileAnEndingCallerAnswersAtOnce()
+        {
+            var world = World();
+            world.Established();
+            int caller = Thread.CurrentThread.ManagedThreadId;
+            world.Processes.RetireResult = AcceptedStop(world);
+            Assert.True(world.Pages.RetireBrowser(Ending(world, PageLifecycleWorld.Budget), CancellationToken.None).ReleaseEligible);
+            int flagged = Flagged(world);
+            var provider = new Hold();
+            world.Chrome.OnRetire = (cut, token) =>
+            {
+                provider.Enter(CancellationToken.None, false);
+                return new ProviderCloseOutcome(ProviderStatus.Done, 0);
+            };
+            Background<BrowserRetireAnswer> waiting;
+            try
+            {
+                waiting = new Background<BrowserRetireAnswer>(() => world.Pages.RetireBrowser(world.Retire(PageLifecycleWorld.Budget), CancellationToken.None));
+                provider.AwaitEntered();
+                int joins = world.Chrome.JoinsOn(caller).Length;
+
+                BrowserRetireAnswer ending = world.Pages.RetireBrowser(Ending(world, PageLifecycleWorld.Budget), CancellationToken.None);
+
+                Assert.Equal(BrowserRetireStatus.Owed, ending.Status);
+                Assert.True(ending.ReleaseEligible);
+                Assert.Equal(joins, world.Chrome.JoinsOn(caller).Length);
+                Assert.Single(world.Processes.RetiresOn(caller));
+                Assert.False(waiting.Finished, "a caller without the ending flag ended its wait at the latch");
+            }
+            finally { provider.Release(); }
+            Assert.Equal(BrowserRetireStatus.Owed, waiting.Result().Status);
+            Assert.Equal(flagged, Flagged(world));
+            Assert.Equal(0, world.Log.Count("RemoveProfiles"));
+        }
+
+        private void NotEligible(Action<PageLifecycleWorld> arrange)
+        {
+            var world = World();
+            world.Established();
+            world.Processes.RetireResult = AcceptedStop(world);
+            arrange(world);
+
+            BrowserRetireAnswer answer = world.Pages.RetireBrowser(Ending(world, PageLifecycleWorld.Budget), CancellationToken.None);
+
+            Assert.Equal(BrowserRetireStatus.Owed, answer.Status);
+            Assert.False(answer.ReleaseEligible, "a pass missing one release prerequisite left the ending caller eligible");
+            Assert.Equal(0, world.Log.Count("RemoveProfiles"));
+        }
+
+        private static RetireOwnedResult AcceptedStop(PageLifecycleWorld world)
+        {
+            var chrome = new ProcessRef(4100, new DateTimeOffset(2026, 10, 28, 0, 0, 0, TimeSpan.Zero), world.Scope);
+            return new RetireOwnedResult(RetireOwnedStatus.Owed, ImmutableArray.Create(chrome), true);
+        }
+
+        private static RetireBrowserRequest Ending(PageLifecycleWorld world, TimeSpan bound)
+        {
+            return new RetireBrowserRequest(world.Binding, world.Scope, world.Cut(bound), true);
+        }
+
+        private static int Flagged(PageLifecycleWorld world)
+        {
+            int flagged = 0;
+            foreach (RetireOwnedRequest request in world.Processes.Retires())
+                if (request.StopAcceptedEndsWait) flagged++;
+            return flagged;
+        }
     }
 }
