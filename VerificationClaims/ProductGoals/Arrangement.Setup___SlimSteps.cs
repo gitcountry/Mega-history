@@ -161,15 +161,17 @@ namespace Mega.Tests.ProductGoals
                                     runnerKilled = true;
                                     continue;
                                 }
-                                if (parts[0] == "kill-observed-browser")
+                                //◆ Invariant:    A completed member kill also reports that member's own exit
+                                //◆               occurrence, read through the same retained handle.
+                                if (parts[0] == "kill-observed-browser" || parts[0] == "kill-observed-driver")
                                 {
-                                    report.Add(KillObservedBrowser(observed, ChildText.Decode(parts[1]), exitedMember));
-                                    continue;
-                                }
-                                if (parts[0] == "kill-observed-driver")
-                                {
-                                    if (parts.Length != 2) throw new InvalidDataException("kill-observed-driver needs the driver image");
-                                    report.Add(KillObservedDriver(observed, ChildText.Decode(parts[1]), exitedMember));
+                                    if (parts.Length != 2) throw new InvalidDataException(parts[0] + " needs the member image");
+                                    string image = ChildText.Decode(parts[1]);
+                                    string killed = parts[0] == "kill-observed-driver"
+                                        ? KillObservedDriver(observed, image, exitedMember)
+                                        : KillObservedBrowser(observed, image, exitedMember);
+                                    report.Add(killed);
+                                    if (!killed.StartsWith("killed none ", StringComparison.Ordinal)) report.Add(ExitOccurrence(exitedMember));
                                     continue;
                                 }
                                 //◆ Precondition: One prior send-call reply is uncollected under the last id.
@@ -586,6 +588,13 @@ namespace Mega.Tests.ProductGoals
             {
                 if (process != IntPtr.Zero) CloseHandle(process);
             }
+        }
+
+        private static string ExitOccurrence(ExitedMemberPin pin)
+        {
+            long exit;
+            CreatedTicks(pin.Handle, out exit);
+            return "member-exit-occurrence " + (exit > 0 ? Number(exit) : "none");
         }
 
         private sealed class ExitedMemberPin : IDisposable

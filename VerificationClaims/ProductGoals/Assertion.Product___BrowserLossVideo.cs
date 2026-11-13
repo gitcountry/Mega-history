@@ -1,4 +1,4 @@
-//◆ Scope: Proves shipped loss footage after exact driver or browser death, with healthy and ordinary controls.
+//◆ Scope: Checks shipped loss footage after exact driver or browser death, with healthy and ordinary controls.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -15,15 +15,21 @@ namespace Mega.Tests.ProductGoals
 {
     //◆ Scope:
     //◆   Covers:     The shipped footage obligations over a real stock runner: one exact driver or browser root
-    //◆               ended during a pending page action, a healthy peer beside it, and an ordinary blocking failure.
-    //◆   Excludes:   Runner or host loss, which keep their own courses.
+    //◆               ended while a held navigation request was observed unanswered, a healthy peer beside the driver
+    //◆               loss, and an ordinary blocking failure.
+    //◆   Excludes:   Runner or host loss, exact physical death time beyond one clock quantum, and decoding the
+    //◆               encoded video.
     public sealed class BrowserLossVideoProductTest
     {
         private const string PassedRow = "Passed: ";
-        private const string NeverText = "#greeting\ttext\tNever on this page";
         private const string LossClass = "InterruptionOrBoundaryLoss";
         private const int KilledExitCode = 9;
         private const int ReadyBoundMs = 90000;
+        private const int RequestBoundMs = 60000;
+        //◇ CiteReliedOnFact:
+        //◇   Source:     GetProcessTimes and DateTimeOffset.UtcNow on one Windows host.
+        //◇   Fact:       Both read the same system clock. One 16 ms clock quantum bounds their disagreement.
+        private static readonly TimeSpan ClockQuantum = TimeSpan.FromMilliseconds(16);
 
         [Fact]
         public void DriverDeathDuringAPendingPageAction_PublishesVerifiedLossVideo_AndLeavesAHealthyPeerUntouched()
@@ -32,38 +38,9 @@ namespace Mega.Tests.ProductGoals
             StockRunnerCase peer = Arranged();
             string driverImage = Path.Combine(Path.GetDirectoryName(lost.RuntimeImage), ".playwright", "node",
                 "win32_x64", "node.exe");
-            string lossMayStart = lost.NewFile("allow-driver-loss.txt");
-            string peerMayEnd = peer.NewFile("allow-peer-end.txt");
-            string nonce = Guid.NewGuid().ToString("N");
-            string lostReport = null, peerReport = null;
-            Task<SlimRun> lossRun = Task.Factory.StartNew(() => lost.Run(lost.CompleteEnvironment(),
-                path => Volatile.Write(ref lostReport, path),
-                LossSteps(lost, "kill-observed-driver", driverImage, lossMayStart, nonce)),
-                TaskCreationOptions.LongRunning);
-            Task<SlimRun> peerRun = Task.Factory.StartNew(() => peer.Run(peer.CompleteEnvironment(),
-                path => Volatile.Write(ref peerReport, path), PeerSteps(peer, peerMayEnd, nonce)),
-                TaskCreationOptions.LongRunning);
-            SlimRun loss, healthy;
-            try
-            {
-                //◇ JustifyNonobviousChoice:
-                //◇   Choice:     Hold the peer's live session across the whole loss.
-                //◇   Because:    The peer is untouched only if it was alive when the exact driver ended.
-                Assert.True(SpinWait.SpinUntil(() => Reported(Volatile.Read(ref peerReport), "driver-clock "),
-                    ReadyBoundMs), "the healthy peer never reached its live session");
-                File.WriteAllText(lossMayStart, nonce);
-                Assert.True(SpinWait.SpinUntil(() => Reported(Volatile.Read(ref lostReport), "killed "),
-                    ReadyBoundMs), "the exact driver kill was never witnessed");
-            }
-            finally
-            {
-                File.WriteAllText(lossMayStart, nonce);
-                File.WriteAllText(peerMayEnd, nonce);
-                loss = lossRun.GetAwaiter().GetResult();
-                healthy = peerRun.GetAwaiter().GetResult();
-            }
+            LossRun loss = RunLoss(lost, "kill-observed-driver", driverImage, peer);
             Exception lossFailure = Xunit.Record.Exception(() => ProveLossVideo(lost, loss, driverImage));
-            Exception peerFailure = Xunit.Record.Exception(() => ProveUntouchedPeer(peer, healthy));
+            Exception peerFailure = Xunit.Record.Exception(() => ProveUntouchedPeer(peer, loss.Peer));
             Assert.True(lossFailure == null && peerFailure == null,
                 "Driver loss: " + lossFailure + "\nHealthy peer: " + peerFailure);
         }
@@ -72,7 +49,7 @@ namespace Mega.Tests.ProductGoals
         public void BrowserDeathDuringAPendingPageAction_PublishesVerifiedLossVideo()
         {
             StockRunnerCase lost = Arranged();
-            SlimRun loss = lost.Run(LossSteps(lost, "kill-observed-browser", PinnedBrowserImage.Image, null, null));
+            LossRun loss = RunLoss(lost, "kill-observed-browser", PinnedBrowserImage.Image, null);
             ProveLossVideo(lost, loss, PinnedBrowserImage.Image);
         }
 
@@ -112,7 +89,7 @@ namespace Mega.Tests.ProductGoals
             JsonElement job = Assert.Single(Group(published.Rows, "jobs"));
             Assert.Equal("Completed", job.GetProperty("progress").GetProperty("standing").GetString());
             Assert.Equal(Receipt(blocking.GetProperty("observed")), Tick(job.GetProperty("job").GetProperty("lastTick")));
-            VerifiedVideos(runner, published, 1);
+            VerifiedVideo(runner, published, job);
             Assert.DoesNotContain(VideoFrames(published), frame => Receipt(frame.GetProperty("represented"))
                 > Receipt(blocking.GetProperty("observed")));
             JsonElement[] footage = Footage(published.Overview);
@@ -121,7 +98,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Invariant:    The case keeps the stock course's admission profile and adds exactly the shipped default's
-        //◆               obligation lines, so the obligations under test are the shipped ones.
+        //◆               obligation lines. Whether those lines owe loss footage is the settings test's claim.
         private static StockRunnerCase Arranged()
         {
             StockRunnerCase runner = StockRunnerCase.OwnStage();
@@ -129,7 +106,6 @@ namespace Mega.Tests.ProductGoals
             foreach (string line in File.ReadAllLines(ShippedDefault()).Where(line =>
                 line.StartsWith("obligation=", StringComparison.Ordinal)))
                 settings.Insert(settings.Count - 1, line);
-            Assert.Contains("obligation=FailureVideo,Required," + LossClass, settings);
             File.WriteAllText(runner.SettingsFile, string.Join("\n", settings) + "\n", new UTF8Encoding(false));
             return runner;
         }
@@ -143,11 +119,76 @@ namespace Mega.Tests.ProductGoals
             return Path.Combine(folder.Parent.FullName, "BuildVerification", "evidence.settings.default");
         }
 
+        private sealed class LossRun
+        {
+            internal SlimRun Run;
+            internal SlimRun Peer;
+            internal DateTimeOffset? RequestArrivedUtc;
+            internal DateTimeOffset? AnswerAttemptedUtc;
+            internal int RepeatedNonceRequests;
+        }
+
+        //◆ Duty:
+        //◆   Actor:      Loss course.
+        //◆   Do:         Send a navigation to a held loopback responder. Release the exact kill only after that
+        //◆               exact request arrived unanswered within its bound. Never answer it before the run ends.
+        private static LossRun RunLoss(StockRunnerCase lost, string kill, string image, StockRunnerCase peer)
+        {
+            using (var held = new HeldLoopbackNavigation("<html><body>held loss navigation</body></html>"))
+            {
+                string nonce = Guid.NewGuid().ToString("N");
+                string courseMayStart = peer == null ? null : lost.NewFile("allow-loss-course.txt");
+                string killMayStart = lost.NewFile("allow-kill.txt");
+                string peerMayEnd = peer == null ? null : peer.NewFile("allow-peer-end.txt");
+                string lostReport = null, peerReport = null;
+                Task<SlimRun> lossRun = Task.Factory.StartNew(() => lost.Run(lost.CompleteEnvironment(),
+                    path => Volatile.Write(ref lostReport, path),
+                    LossSteps(lost, kill, image, held.StartLocation, courseMayStart, killMayStart, nonce)),
+                    TaskCreationOptions.LongRunning);
+                Task<SlimRun> peerRun = peer == null ? null : Task.Factory.StartNew(() => peer.Run(
+                    peer.CompleteEnvironment(), path => Volatile.Write(ref peerReport, path),
+                    PeerSteps(peer, peerMayEnd, nonce)), TaskCreationOptions.LongRunning);
+                var loss = new LossRun();
+                try
+                {
+                    //◇ JustifyNonobviousChoice:
+                    //◇   Choice:     Hold the peer's live session across the whole loss.
+                    //◇   Because:    The peer is untouched only if it was alive when the exact member ended.
+                    if (peer != null)
+                    {
+                        Assert.True(SpinWait.SpinUntil(() => Reported(Volatile.Read(ref peerReport), "driver-clock "),
+                            ReadyBoundMs), "the healthy peer never reached its live session");
+                        File.WriteAllText(courseMayStart, nonce);
+                    }
+                    Assert.True(held.AwaitNavigationRequest(TimeSpan.FromMilliseconds(RequestBoundMs)),
+                        "the authored navigation never reached the held responder");
+                    Assert.Equal("/" + held.NavigationNonce, held.RequestTarget);
+                    Assert.Null(held.AnswerAttemptedUtc);
+                    File.WriteAllText(killMayStart, nonce);
+                    if (peer != null)
+                        Assert.True(SpinWait.SpinUntil(() => Reported(Volatile.Read(ref lostReport), "killed "),
+                            ReadyBoundMs), "the exact kill was never witnessed");
+                }
+                finally
+                {
+                    foreach (string marker in new[] { courseMayStart, killMayStart, peerMayEnd })
+                        if (marker != null) File.WriteAllText(marker, nonce);
+                    loss.Run = lossRun.GetAwaiter().GetResult();
+                    loss.Peer = peerRun == null ? null : peerRun.GetAwaiter().GetResult();
+                    loss.RequestArrivedUtc = held.RequestArrivedUtc;
+                    loss.AnswerAttemptedUtc = held.AnswerAttemptedUtc;
+                    loss.RepeatedNonceRequests = held.RepeatedNonceRequests;
+                }
+                return loss;
+            }
+        }
+
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Send the never-satisfied check under a 30 s operation bound and end the root while it waits.
-        //◇   Because:    The loss then lands on a pending page action, and the reply is collected afterwards.
-        private static string[] LossSteps(StockRunnerCase runner, string kill, string image, string marker,
-            string nonce)
+        //◇   Choice:     Pause before the navigation, then wait on the held request rather than on time.
+        //◇   Because:    The pause lets frames be retained; the marker releases the kill only while the request is
+        //◇               observed pending at the responder.
+        private static string[] LossSteps(StockRunnerCase runner, string kill, string image, string location,
+            string courseMayStart, string killMayStart, string nonce)
         {
             var steps = new List<string>
             {
@@ -155,12 +196,12 @@ namespace Mega.Tests.ProductGoals
                 Begin("loss"),
                 StockRunnerCase.Step("call", "ExecutionIdentity"),
                 Row("loss", "1", "EstablishSession", runner.Page),
-                Row("loss", "2", "SetOperationTimeout", "\t30000"),
+                Row("loss", "2", "SetOperationTimeout", "\t60000"),
             };
-            if (marker != null) steps.Add(StockRunnerCase.Step("await-marker", marker, nonce, "85000"));
+            if (courseMayStart != null) steps.Add(StockRunnerCase.Step("await-marker", courseMayStart, nonce, "120000"));
             steps.Add(StockRunnerCase.Step("pause", "3000"));
-            steps.Add(Row("loss", "3", "VerifyProperty", NeverText, "send-call"));
-            steps.Add(StockRunnerCase.Step("pause", "1500"));
+            steps.Add(Row("loss", "3", "Navigate", location, "send-call"));
+            steps.Add(StockRunnerCase.Step("await-marker", killMayStart, nonce, "90000"));
             steps.Add(StockRunnerCase.Step("observe"));
             steps.Add(StockRunnerCase.Step(kill, image));
             steps.Add(StockRunnerCase.Step("collect"));
@@ -178,7 +219,7 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("call", "ExecutionIdentity"),
                 Row("peer", "1", "EstablishSession", runner.Page),
                 StockRunnerCase.Step("observe-clock", "peer-ready"),
-                StockRunnerCase.Step("await-marker", marker, nonce, "120000"),
+                StockRunnerCase.Step("await-marker", marker, nonce, "180000"),
                 Row("peer", "2", "VerifyProperty", "#greeting\ttext\tHello Mega"),
                 Row("peer", "3", "EndSession", ""),
                 StockRunnerCase.Step("call", "EndExecution"),
@@ -187,11 +228,16 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Covers:     The same failed outcome as without footage, one verified loss video from frames retained
-        //◆               before the loss, no frame after it and a balanced required loss-footage item.
-        //◆   Excludes:   Exact window bounds, which the cooperation case pins.
-        private static void ProveLossVideo(StockRunnerCase runner, SlimRun run, string killedImage)
+        //◆   Covers:     The failed outcome; the exact member ended after the held request arrived and before the
+        //◆               loss was observed, within one clock quantum; every loss trigger naming its published
+        //◆               original boundary; one completed job over every loss window; no retained frame after the
+        //◆               earliest loss observation; one MP4-signed output whose length and SHA-256 match its record,
+        //◆               in the data root and in the verified configured publication; and a required loss-footage
+        //◆               item that counts every loss window as present and states no missing extent.
+        //◆   Excludes:   Decoding the video, and exact physical death time beyond the clock quantum.
+        private static void ProveLossVideo(StockRunnerCase runner, LossRun loss, string killedImage)
         {
+            SlimRun run = loss.Run;
             Assert.True(run.Launch.NormalCompletion && run.Drained, run.Describe());
             Assert.Equal("0", run.RunnerExit);
             Assert.Equal(8, run.Answers.Length);
@@ -206,50 +252,74 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(run.Killed.CreatedTicks, killed.CreatedTicks);
             Assert.Equal(killedImage, killed.Image, StringComparer.OrdinalIgnoreCase);
 
+            //◆ Invariant:    The request was pending when the member ended, and nothing answered or repeated it.
+            Assert.True(loss.RequestArrivedUtc.HasValue, "the held request has no arrival time");
+            Assert.Null(loss.AnswerAttemptedUtc);
+            Assert.Equal(0, loss.RepeatedNonceRequests);
+            DateTimeOffset exit = ExitOccurrence(run);
+            Assert.True(exit + ClockQuantum >= loss.RequestArrivedUtc.Value,
+                "the member exited at " + exit.ToString("o") + " before the request arrived at "
+                + loss.RequestArrivedUtc.Value.ToString("o"));
+
             Published published = Publish(runner, run.Answers[2]);
             JsonElement[] triggers = Group(published.Rows, "triggers");
-            JsonElement[] losses = triggers.Where(trigger => trigger.GetProperty("class").GetString() == LossClass)
-                .ToArray();
-            Assert.NotEmpty(losses);
+            Assert.NotEmpty(triggers);
             Assert.All(triggers, trigger => Assert.Equal(LossClass, trigger.GetProperty("class").GetString()));
-            long lastLoss = losses.Max(trigger => Receipt(trigger.GetProperty("observed")));
-
-            JsonElement[] jobs = Group(published.Rows, "jobs");
-            Assert.NotEmpty(jobs);
-            Assert.All(jobs, job => Assert.Equal("Completed", job.GetProperty("progress").GetProperty("standing")
-                .GetString()));
-            var jobWindows = jobs.SelectMany(job => job.GetProperty("job").GetProperty("windowIds").EnumerateArray()
-                .Select(window => window.GetString())).ToList();
-            Assert.Equal(jobWindows.Count, jobWindows.Distinct(StringComparer.Ordinal).Count());
-            foreach (JsonElement trigger in losses)
+            JsonElement[] lifecycle = Group(published.Rows, "timeline").Select(entry => entry.GetProperty("lifecycle"))
+                .Where(fact => fact.ValueKind != JsonValueKind.Null).ToArray();
+            foreach (JsonElement trigger in triggers)
             {
-                JsonElement windows = trigger.GetProperty("windowIds");
-                if (windows.ValueKind == JsonValueKind.Null) continue;
-                foreach (JsonElement window in windows.EnumerateArray())
-                    Assert.Contains(window.GetString(), jobWindows);
+                string cause = trigger.GetProperty("lifecycleIdentity").GetString();
+                JsonElement boundary = Assert.Single(lifecycle, fact => fact.GetProperty("identity").GetString() == cause);
+                Assert.Equal("BoundaryObservation", boundary.GetProperty("kind").GetString());
+                Assert.Contains(boundary.GetProperty("boundary").GetString(), new[] { "Chrome", "PageLifecycle" });
+                Assert.Contains(boundary.GetProperty("observation").GetString(),
+                    new[] { "Disconnected", "ProcessExitObserved", "StopObserved" });
+                Assert.Equal(Receipt(boundary.GetProperty("observed")), Receipt(trigger.GetProperty("observed")));
+                JsonElement observed = trigger.GetProperty("observed");
+                Assert.Equal("Observed", observed.GetProperty("utcDisposition").GetString());
+                Assert.True(observed.GetProperty("utcAfter").GetDateTimeOffset() + ClockQuantum >= exit,
+                    "the loss " + cause + " was observed before the member exited");
             }
-            VerifiedVideos(runner, published, jobs.Length);
+            long cutoff = triggers.Min(trigger => Receipt(trigger.GetProperty("observed")));
 
-            JsonElement[] frames = VideoFrames(published);
-            Assert.NotEmpty(frames);
-            Assert.DoesNotContain(frames, frame => Receipt(frame.GetProperty("represented")) > lastLoss);
+            JsonElement jobEntry = Assert.Single(Group(published.Rows, "jobs"));
+            Assert.Equal("Completed", jobEntry.GetProperty("progress").GetProperty("standing").GetString());
+            string[] jobWindows = jobEntry.GetProperty("job").GetProperty("windowIds").EnumerateArray()
+                .Select(window => window.GetString()).OrderBy(id => id, StringComparer.Ordinal).ToArray();
+            JsonElement[] inputs = Group(published.Rows, "index")
+                .Where(entry => entry.GetProperty("role").GetString() == "VideoInput").ToArray();
+            Assert.NotEmpty(inputs);
+            string[] inputWindows = inputs.SelectMany(input => input.GetProperty("windowIds").EnumerateArray())
+                .Select(window => window.GetString()).Distinct().OrderBy(id => id, StringComparer.Ordinal).ToArray();
+            Assert.Equal(jobWindows, inputWindows);
+            Assert.True(jobWindows.Length >= 2, "the course should merge a command and a boundary window");
+            JsonElement[] frames = inputs.Select(input => input.GetProperty("rawFrame")).ToArray();
+            Assert.DoesNotContain(frames, frame => Receipt(frame.GetProperty("represented")) > cutoff);
+            VerifiedVideo(runner, published, jobEntry);
 
             JsonElement owed = Assert.Single(Footage(published.Overview),
                 item => item.GetProperty("triggerClass").GetString() == LossClass);
             Assert.Equal("Required", owed.GetProperty("requirement").GetString());
-            long expected = Count(owed, "expected");
-            Assert.True(expected >= 1, owed.GetRawText());
-            Assert.True(Count(owed, "present") >= 1, owed.GetRawText());
-            Assert.Equal(expected, Count(owed, "present") + Count(owed, "missing") + Count(owed, "pending")
-                + Count(owed, "unknown"));
-            if (Count(owed, "present") != expected)
-            {
-                Assert.NotEqual("Complete", owed.GetProperty("standing").GetString());
-                Assert.False(string.IsNullOrEmpty(owed.GetProperty("reason").GetString()), owed.GetRawText());
-            }
+            Assert.Equal(jobWindows.Length, Count(owed, "expected"));
+            Assert.Equal(jobWindows.Length, Count(owed, "present"));
+            Assert.Equal(0, Count(owed, "missing"));
+            Assert.Equal(0, Count(owed, "pending"));
+            Assert.Equal(0, Count(owed, "unknown"));
+            Assert.Equal("Complete", owed.GetProperty("standing").GetString());
+            Assert.DoesNotContain(Group(published.Rows, "gaps"), gap => gap.GetProperty("windowId").ValueKind
+                == JsonValueKind.String && jobWindows.Contains(gap.GetProperty("windowId").GetString()));
+
+            JsonElement lastFrame = frames.OrderBy(frame => Receipt(frame.GetProperty("represented"))).Last();
             File.WriteAllLines(runner.NewFile("browser-loss-video-proof.txt"), new[] {
                 "killed: " + killed.Image + " " + run.Killed.Pid + " " + run.Killed.CreatedTicks,
-                "loss triggers: " + losses.Length, "last loss receipt: " + lastLoss, "jobs: " + jobs.Length,
+                "request arrived utc: " + loss.RequestArrivedUtc.Value.ToString("o"),
+                "member exit utc: " + exit.ToString("o"),
+                "earliest loss observed: " + cutoff + " at " + triggers.Select(trigger => trigger.GetProperty("observed"))
+                    .OrderBy(Receipt).First().GetProperty("utcAfter").GetString(),
+                "last frame represented: " + Receipt(lastFrame.GetProperty("represented")) + " at "
+                    + lastFrame.GetProperty("represented").GetProperty("utcAfter").GetString(),
+                "loss triggers: " + triggers.Length, "job windows: " + string.Join(",", jobWindows),
                 "frames: " + frames.Length, "owed: " + owed.GetRawText() });
         }
 
@@ -304,24 +374,40 @@ namespace Mega.Tests.ProductGoals
             };
         }
 
-        //◆ Invariant:    Every published video output is a readable MP4 whose bytes match its recorded digest.
-        private static void VerifiedVideos(StockRunnerCase runner, Published published, int expected)
+        //◆ Invariant:    The job's one output starts with an MP4 ftyp box and matches its recorded length and SHA-256,
+        //◆               both in the data root and in the configured publication that the overview reports Verified.
+        //◆               Playback is not decoded here.
+        private static void VerifiedVideo(StockRunnerCase runner, Published published, JsonElement jobEntry)
         {
-            JsonElement[] outputs = Group(published.Rows, "index")
-                .Where(entry => entry.GetProperty("role").GetString() == "VideoOutput").ToArray();
-            Assert.Equal(expected, outputs.Length);
-            foreach (JsonElement output in outputs)
+            JsonElement output = Assert.Single(Group(published.Rows, "index"),
+                entry => entry.GetProperty("role").GetString() == "VideoOutput");
+            JsonElement artifact = output.GetProperty("artifact");
+            Assert.Equal(jobEntry.GetProperty("job").GetProperty("jobId").GetString(),
+                artifact.GetProperty("jobId").GetString());
+            JsonElement configured = published.Overview.GetProperty("configuredPublication");
+            Assert.Equal("Verified", configured.GetProperty("standing").GetString());
+            Assert.Equal(runner.PublicationRoot, configured.GetProperty("destination").GetString());
+            string relative = artifact.GetProperty("relativePath").GetString();
+            foreach (string root in new[] { runner.DataRoot, runner.PublicationRoot })
             {
-                JsonElement artifact = output.GetProperty("artifact");
-                string path = Path.Combine(runner.DataRoot, published.Execution.ToLowerInvariant(),
-                    artifact.GetProperty("relativePath").GetString());
-                byte[] bytes = File.ReadAllBytes(path);
+                byte[] bytes = File.ReadAllBytes(Path.Combine(root, published.Execution.ToLowerInvariant(), relative));
+                Assert.Equal(long.Parse(artifact.GetProperty("content").GetProperty("length").GetString(),
+                    CultureInfo.InvariantCulture), bytes.LongLength);
                 Assert.True(bytes.Length > 12);
                 Assert.Equal("ftyp", Encoding.ASCII.GetString(bytes, 4, 4));
                 using (SHA256 hash = SHA256.Create())
                     Assert.Equal(artifact.GetProperty("content").GetProperty("sha256").GetString(),
                         BitConverter.ToString(hash.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant());
             }
+        }
+
+        private static DateTimeOffset ExitOccurrence(SlimRun run)
+        {
+            string line = Assert.Single(run.Report, row => row.StartsWith("member-exit-occurrence ",
+                StringComparison.Ordinal));
+            string value = line.Substring("member-exit-occurrence ".Length);
+            Assert.NotEqual("none", value);
+            return new DateTimeOffset(long.Parse(value, CultureInfo.InvariantCulture), TimeSpan.Zero);
         }
 
         private static JsonElement[] VideoFrames(Published published)
