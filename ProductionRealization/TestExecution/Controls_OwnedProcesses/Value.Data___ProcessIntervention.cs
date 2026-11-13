@@ -29,9 +29,12 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
 
     public sealed class RetireOwnedRequest
     {
-        public RetireOwnedRequest(OwnedScope scope, MonotonicCut cut) { Scope = scope; Cut = cut; }
+        public RetireOwnedRequest(OwnedScope scope, MonotonicCut cut, bool stopAcceptedEndsWait = false) { Scope = scope; Cut = cut; StopAcceptedEndsWait = stopAcceptedEndsWait; }
         public OwnedScope Scope { get; }
         public MonotonicCut Cut { get; }
+        //◆ Invariant:    Only an ending caller sets it. It may end that caller's wait at StopAccepted. Default off
+        //◆               keeps the wait for Retired or the first requested attempt.
+        public bool StopAcceptedEndsWait { get; }
     }
 
     public enum RetireOwnedStatus { Retired, Owed, Expired, Cancelled, Unavailable }
@@ -52,8 +55,15 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
     //◆               Expired and Cancelled end only the caller's wait: the cleanup its Retire requested goes on.
     public sealed class RetireOwnedResult
     {
-        public RetireOwnedResult(RetireOwnedStatus status, ImmutableArray<ProcessRef> stillOwned) { Status = status; StillOwned = stillOwned; }
+        public RetireOwnedResult(RetireOwnedStatus status, ImmutableArray<ProcessRef> stillOwned, bool stopAccepted = false) { Status = status; StillOwned = stillOwned; StopAccepted = stopAccepted; }
         public RetireOwnedStatus Status { get; }
         public ImmutableArray<ProcessRef> StillOwned { get; }
+        //◆ BoundInference:
+        //◆   From:       StopAccepted on Owed
+        //◆   Warrants:   Windows accepted a stop of this closed scope's exact OwnedJob after its admission closed,
+        //◆               and every remaining scope resource is a non-pending member of that Job.
+        //◆   LeavesOpen: Job emptiness, member exit and release.
+        //◆ Invariant:    Retired, Expired, Cancelled and Unavailable carry false.
+        public bool StopAccepted { get; }
     }
 }
