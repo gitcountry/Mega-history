@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -628,16 +629,24 @@ namespace Mega.Tests.ProductGoals
             Dictionary<string, string> read = runnerCase.CompleteEnvironment();
             string marker = runnerCase.NewFile("unconfirmed-release-marker.txt");
             string nonce = Guid.NewGuid().ToString("N");
+            string admissionLock = AdmissionLock(admissionScope);
+            bool created = false;
+            LiveSuccessorVideoCourse owned = null;
 
-            LiveSuccessorVideoCourse.RunUnheld(runnerCase, course =>
+            Exception failure = Caught(() => LiveSuccessorVideoCourse.RunUnheld(runnerCase, course =>
             {
+                owned = course;
                 string execution;
                 string activation;
                 //◇ JustifyNonobviousChoice:
-                //◇   Choice:     Hand the held admission to the course, which releases it before its cleanup join.
-                //◇   Because:    The course's owned work cannot drain while the original's video is held, and a
-                //◇               failed release is then reported beside a failed assertion, never instead of it.
-                course.TakeCaseHold(HeldEncoderAdmission(admissionScope));
+                //◇   Choice:     Create the lock as a new file, then hand the held admission to the course, which
+                //◇               releases it before its cleanup join.
+                //◇   Because:    The case then owns exactly the file it may later remove. The course's owned work
+                //◇               cannot drain while the original's video is held, and a failed release is then
+                //◇               reported beside a failed assertion, never instead of it.
+                var admission = new FileStream(admissionLock, FileMode.CreateNew, FileAccess.Read, FileShare.None);
+                created = true;
+                course.TakeCaseHold(admission);
                 course.BeginBoundedCourse(live, ReleaseCourseBoundMs, ReleaseStepsBudgetMs, ReleaseCourseJoin,
                     new[]
                     {
@@ -740,7 +749,39 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(bytes.Length.ToString(CultureInfo.InvariantCulture), length);
                 Assert.Equal("ftyp", Encoding.ASCII.GetString(bytes, 4, 4));
                 Assert.Empty(Directory.Exists(frames) ? Directory.GetFiles(frames, "*.jpg") : new string[0]);
-            });
+            }));
+
+            Exception removal = created ? RemovedAdmission(admissionLock, owned) : null;
+            if (removal != null)
+                failure = failure == null ? removal : new AggregateException(
+                    "this case failed and its own admission lock was not confirmed removed", failure, removal);
+            if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+        }
+
+        //◆ Duty:
+        //◆   Actor:      The case.
+        //◆   Do:         Remove only the admission lock this case created, and only once its course's containment
+        //◆               is confirmed. Otherwise keep the file and name its exact path in the answered failure.
+        private static Exception RemovedAdmission(string admissionLock, LiveSuccessorVideoCourse course)
+        {
+            if (course == null || !course.ContainmentConfirmed)
+                return new InvalidOperationException("this case kept its admission lock because its course's"
+                    + " containment was not confirmed: " + admissionLock);
+            try { File.Delete(admissionLock); }
+            catch (Exception failure)
+            {
+                return new IOException("this case could not remove its admission lock " + admissionLock, failure);
+            }
+            return File.Exists(admissionLock)
+                ? new IOException("this case's admission lock still stands after its removal: " + admissionLock)
+                : null;
+        }
+
+        private static Exception Caught(Action run)
+        {
+            try { run(); }
+            catch (Exception failure) { return failure; }
+            return null;
         }
 
         //◆ Invariant:    Locate selects exactly one execution of the authored attempt label.
@@ -847,7 +888,7 @@ namespace Mega.Tests.ProductGoals
         //◇   Fact:       A scope's lock is encoder-<lowercase hex SHA-256 of its UTF-8>.lock under the machine's
         //◇               CommonApplicationData Mega\encoder-exclusion folder, and an encoder that cannot open
         //◇               it exclusively answers its job pending.
-        private static FileStream HeldEncoderAdmission(string scope)
+        private static string AdmissionLock(string scope)
         {
             string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
                 "Mega", "encoder-exclusion");
@@ -856,8 +897,7 @@ namespace Mega.Tests.ProductGoals
             using (var sha = SHA256.Create())
                 foreach (byte unit in sha.ComputeHash(new UTF8Encoding(false).GetBytes(scope)))
                     name.Append(unit.ToString("x2", CultureInfo.InvariantCulture));
-            return new FileStream(Path.Combine(folder, name.Append(".lock").ToString()), FileMode.OpenOrCreate,
-                FileAccess.Read, FileShare.None);
+            return Path.Combine(folder, name.Append(".lock").ToString());
         }
 
         //◆ Scope:        Poll complete public rows for the one completed job, its windows and qualified path, length

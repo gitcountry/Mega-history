@@ -60,7 +60,7 @@ namespace Mega.Tests.ProductGoals
 
         //◆ Scope:
         //◆   Covers:     The same owned runner launch, live report and join, with no navigation responder and no
-        //◆               frame hold. The case owns any hold of its own.
+        //◆               frame hold. A hold of the case's own stays the case's until it hands it to the course.
         internal static void RunUnheld(StockRunnerCase runnerCase, Action<LiveSuccessorVideoCourse> body)
         {
             Run(new LiveSuccessorVideoCourse(runnerCase, false), body);
@@ -110,6 +110,18 @@ namespace Mega.Tests.ProductGoals
         }
 
         internal bool CourseEnded { get { return _course != null && _course.IsCompleted; } }
+
+        //◆ BoundInference:
+        //◆   From:       After disposal, a course never begun, or one joined whose owned Job's cleanup was confirmed.
+        //◆   Warrants:   No process this course launched still runs.
+        internal bool ContainmentConfirmed
+        {
+            get
+            {
+                return _disposed && (_course == null || (_course.Status == TaskStatus.RanToCompletion
+                    && _course.Result.Launch.CleanupConfirmed));
+            }
+        }
 
         //◆ Duty:
         //◆   Actor:      Course arrangement.
