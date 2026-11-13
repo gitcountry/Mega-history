@@ -2,13 +2,17 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.IO.Pipes;
 using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
+using Microsoft.Win32.SafeHandles;
 
 namespace Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner
 {
@@ -77,7 +81,8 @@ namespace Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner
     }
 
     //◆ Scope:
-    //◆   Covers:     One owned child Process, streams and tasks. Partial start without usable identity stays unknown.
+    //◆   Covers:     One owned native child, its three standard pipes and tasks. Partial start without usable
+    //◆               identity stays unknown.
     //◆   Excludes:   A separate Job; outer acceptance supplies containment.
     internal sealed class SlimClient
     {
@@ -86,11 +91,17 @@ namespace Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner
         private const string FixtureTypeName =
             "Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner.RunnerEnvironmentProbe";
         private const int DialogMs = 30000, ExitMs = 10000, JoinMs = 5000, MaximumFrame = 999999;
+        private const uint WaitFailed = 0xFFFFFFFF, KilledExitCode = 0xFFFFFFFF, UseStandardHandles = 0x100;
+        private const uint ExtendedStartupInfo = 0x80000, NoWindow = 0x08000000, UnicodeEnvironment = 0x400;
+        private const int HandleListAttribute = 0x20002;
         private readonly Action<string> _output;
         private readonly object _reportGate = new object();
         private readonly string _root;
-        private string _runner, _fixture, _fixtureHash;
-        private Process _process;
+        private string _runner, _fixture, _fixtureHash, _deployment, _command, _environment;
+        private SafeWaitHandle _process;
+        private AnonymousPipeServerStream _input, _stdout, _stderr;
+        private int _pid;
+        private long _birth;
         private Task<EnvironmentSnapshot> _dialog;
         private Task<string> _errors;
         private volatile bool _startEntered, _startReturned, _started;
@@ -164,20 +175,35 @@ namespace Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner
                     throw new InvalidDataException("requested path must differ from both parent values");
             }
             TraceSnapshot("parent-before", ParentBefore);
-            var start = new ProcessStartInfo(_runner,
-                "-r fitSharp.Slim.Service.Runner " + Quote(_fixture) + " 1")
-            {
-                UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = deployment,
-                RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
-            };
-            //◆ Invariant:    The inherited route leaves ProcessStartInfo’s lazy environment untouched.
+            _deployment = deployment;
+            _command = Quote(_runner) + " -r fitSharp.Slim.Service.Runner " + Quote(_fixture) + " 1";
+            //◆ Invariant:    The inherited route passes no environment block, so the child inherits this host's.
             if (requested)
             {
-                start.EnvironmentVariables["TEMP"] = RequestedRoot;
-                start.EnvironmentVariables["TMP"] = RequestedRoot;
+                _environment = RequestedEnvironment(RequestedRoot);
                 Trace("requested " + Text(RequestedRoot));
             }
-            _process = new Process { StartInfo = start };
+        }
+
+        //◆ Precondition: The host's environment names are distinct ignoring case and hold no '=' or NUL.
+        private static string RequestedEnvironment(string root)
+        {
+            var values = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (DictionaryEntry entry in Environment.GetEnvironmentVariables())
+                values.Add((string)entry.Key, (string)entry.Value);
+            values.Remove("TEMP");
+            values.Remove("TMP");
+            values.Add("TEMP", root);
+            values.Add("TMP", root);
+            var block = new StringBuilder();
+            foreach (KeyValuePair<string, string> value in values)
+            {
+                if (value.Key.Length == 0 || value.Key.IndexOf('=') >= 0 || value.Key.IndexOf('\0') >= 0 ||
+                    value.Value.IndexOf('\0') >= 0)
+                    throw new InvalidDataException("an inherited environment entry cannot be written to a block");
+                block.Append(value.Key).Append('=').Append(value.Value).Append('\0');
+            }
+            return block.ToString();
         }
 
         private void Observe()
@@ -194,11 +220,13 @@ namespace Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner
                 ExceptionDispatchInfo.Capture(failure.InnerException ?? failure).Throw();
                 throw;
             }
-            if (!_process.WaitForExit(ExitMs))
+            if (!Exited(ExitMs))
                 throw new TimeoutException("stock Runner did not exit within 10 seconds");
             _exitObserved = true;
-            Trace("runner-exit " + Number(_process.ExitCode));
-            if (_process.ExitCode != 0) throw new InvalidDataException("stock Runner exit was not zero");
+            uint code;
+            if (!GetExitCodeProcess(_process, out code)) throw new Win32Exception();
+            Trace("runner-exit " + Number(unchecked((int)code)));
+            if (code != 0) throw new InvalidDataException("stock Runner exit was not zero");
             _joins = Stopwatch.StartNew();
             if (!Join(_errors, RemainingJoin())) throw new TimeoutException("stderr did not join within five seconds");
             _errorFailureObserved = true;
@@ -210,17 +238,13 @@ namespace Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner
         private EnvironmentSnapshot Dialog()
         {
             _startEntered = true;
-            try
-            {
-                if (!_process.Start()) throw new InvalidOperationException("Process.Start did not publish a child");
-                _started = true;
-            }
+            try { Start(); }
             finally { _startReturned = true; }
-            int pid = _process.Id;
-            long birth = _process.StartTime.ToUniversalTime().Ticks;
+            int pid = _pid;
+            long birth = _birth;
             Trace("runner " + Number(pid) + " " + Number(birth));
-            _errors = _process.StandardError.ReadToEndAsync();
-            Stream input = _process.StandardInput.BaseStream, output = _process.StandardOutput.BaseStream;
+            _errors = new StreamReader(_stderr, Console.OutputEncoding).ReadToEndAsync();
+            Stream input = _input, output = _stdout;
             var banner = new StringBuilder();
             int next;
             while ((next = output.ReadByte()) != '\n')
@@ -253,8 +277,88 @@ namespace Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner
             TraceSnapshot("child", observed);
             Send(input, "bye");
             Trace("bye-sent");
-            _process.StandardInput.Close();
+            _input.Dispose();
             return observed;
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Create the child natively over three anonymous pipes whose stdin end this client writes as
+        //◇               raw bytes.
+        //◇   Because:    Under console code page 65001 a .NET Framework Process.Start writes a UTF-8 byte-order mark
+        //◇               to redirected stdin before the first request, and stock Runner.exe then exits 1.
+        //◆ Invariant:    The child inherits only its three standard handles. Their inheritable client ends live until
+        //◆               creation returns; no other launch in this host overlaps that window.
+        private void Start()
+        {
+            IntPtr list = Marshal.AllocHGlobal(IntPtr.Size * 3), attributes = IntPtr.Zero, environment = IntPtr.Zero;
+            bool initialized = false;
+            try
+            {
+                _input = new AnonymousPipeServerStream(PipeDirection.Out, HandleInheritability.Inheritable);
+                _stdout = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
+                _stderr = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
+                IntPtr[] inherited =
+                {
+                    _input.ClientSafePipeHandle.DangerousGetHandle(),
+                    _stdout.ClientSafePipeHandle.DangerousGetHandle(),
+                    _stderr.ClientSafePipeHandle.DangerousGetHandle(),
+                };
+                Marshal.Copy(inherited, 0, list, inherited.Length);
+                IntPtr size = IntPtr.Zero;
+                InitializeProcThreadAttributeList(IntPtr.Zero, 1, 0, ref size);
+                attributes = Marshal.AllocHGlobal(size);
+                if (!InitializeProcThreadAttributeList(attributes, 1, 0, ref size)) throw new Win32Exception();
+                initialized = true;
+                if (!UpdateProcThreadAttribute(attributes, 0, (IntPtr)HandleListAttribute, list,
+                    (IntPtr)(IntPtr.Size * inherited.Length), IntPtr.Zero, IntPtr.Zero))
+                    throw new Win32Exception();
+                var info = new StartupInfoEx();
+                info.StartupInfo.cb = Marshal.SizeOf(typeof(StartupInfoEx));
+                info.StartupInfo.dwFlags = UseStandardHandles;
+                info.StartupInfo.hStdInput = inherited[0];
+                info.StartupInfo.hStdOutput = inherited[1];
+                info.StartupInfo.hStdError = inherited[2];
+                info.lpAttributeList = attributes;
+                uint flags = ExtendedStartupInfo | NoWindow;
+                //◆ Invariant:    The marshaller adds the block's final NUL.
+                if (_environment != null)
+                {
+                    environment = Marshal.StringToHGlobalUni(_environment);
+                    flags |= UnicodeEnvironment;
+                }
+                ProcessInformation created;
+                if (!CreateProcess(_runner, new StringBuilder(_command), IntPtr.Zero, IntPtr.Zero, true, flags,
+                    environment, _deployment, ref info, out created))
+                    throw new Win32Exception();
+                CloseHandle(created.hThread);
+                _process = new SafeWaitHandle(created.hProcess, true);
+                _pid = created.dwProcessId;
+                _started = true;
+            }
+            finally
+            {
+                if (initialized) DeleteProcThreadAttributeList(attributes);
+                if (attributes != IntPtr.Zero) Marshal.FreeHGlobal(attributes);
+                if (environment != IntPtr.Zero) Marshal.FreeHGlobal(environment);
+                Marshal.FreeHGlobal(list);
+                if (_input != null) _input.DisposeLocalCopyOfClientHandle();
+                if (_stdout != null) _stdout.DisposeLocalCopyOfClientHandle();
+                if (_stderr != null) _stderr.DisposeLocalCopyOfClientHandle();
+            }
+            long born, unusedExit, unusedKernel, unusedUser;
+            if (!GetProcessTimes(_process, out born, out unusedExit, out unusedKernel, out unusedUser))
+                throw new Win32Exception();
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Convert the creation time through local time, as Process.StartTime does.
+            //◇   Because:    The probe reports its own birth that way, so both sides compare one conversion.
+            _birth = DateTime.FromFileTime(born).ToUniversalTime().Ticks;
+        }
+
+        private bool Exited(int milliseconds)
+        {
+            uint state = WaitForSingleObject(_process, (uint)milliseconds);
+            if (state == WaitFailed) throw new Win32Exception();
+            return state == 0;
         }
 
         private void Cleanup(List<Exception> failures)
@@ -278,15 +382,12 @@ namespace Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner
             });
             bool dialogJoined = _dialog == null || _dialog.IsCompleted;
             bool errorsJoined = _errors == null || _errors.IsCompleted;
-            if (_process != null && (!_startEntered || _exitObserved) && dialogJoined && errorsJoined)
+            if ((!_started || _exitObserved) && dialogJoined && errorsJoined)
             {
-                if (_started)
-                {
-                    Attempt(failures, () => _process.StandardInput.Dispose());
-                    Attempt(failures, () => _process.StandardOutput.Dispose());
-                    Attempt(failures, () => _process.StandardError.Dispose());
-                }
-                Attempt(failures, () => _process.Dispose());
+                if (_input != null) Attempt(failures, () => _input.Dispose());
+                if (_stdout != null) Attempt(failures, () => _stdout.Dispose());
+                if (_stderr != null) Attempt(failures, () => _stderr.Dispose());
+                if (_process != null) Attempt(failures, () => _process.Dispose());
             }
             if (_forced) failures.Add(new InvalidOperationException(
                 "inner child termination was adverse cleanup, never normal completion"));
@@ -297,16 +398,16 @@ namespace Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner
         private void EndProcess(List<Exception> failures)
         {
             bool live = true;
-            Attempt(failures, () => { live = !_process.HasExited; _exitObserved = !live; });
+            Attempt(failures, () => { live = !Exited(0); _exitObserved = !live; });
             if (live && !_forced)
             {
                 _forced = true;
-                Attempt(failures, () => Trace("inner-termination-attempt exact retained Process"));
-                Attempt(failures, () => _process.Kill());
+                Attempt(failures, () => Trace("inner-termination-attempt exact retained process handle"));
+                Attempt(failures, () => { if (!TerminateProcess(_process, KilledExitCode)) throw new Win32Exception(); });
             }
             if (!_exitObserved) Attempt(failures, () =>
             {
-                _exitObserved = _process.WaitForExit(RemainingJoin());
+                _exitObserved = Exited(RemainingJoin());
                 if (!_exitObserved) throw new TimeoutException("exact owned child exit remains unestablished");
             });
         }
@@ -530,5 +631,62 @@ namespace Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner
             "fit.dll 830367c5156ad9fb4447cf8fe19aec6c9fbd8b2ee67cbfe41a8e0759f755b4da",
             "fitSharp.dll a5576b9c036bf041a21f74293081f3d87c5adc661f4581149051440fdae7e6e9",
         };
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct StartupInfo
+        {
+            public int cb;
+            public IntPtr lpReserved, lpDesktop, lpTitle;
+            public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute;
+            public uint dwFlags;
+            public short wShowWindow, cbReserved2;
+            public IntPtr lpReserved2, hStdInput, hStdOutput, hStdError;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct StartupInfoEx
+        {
+            public StartupInfo StartupInfo;
+            public IntPtr lpAttributeList;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct ProcessInformation
+        {
+            public IntPtr hProcess, hThread;
+            public int dwProcessId, dwThreadId;
+        }
+
+        [DllImport("kernel32.dll", EntryPoint = "CreateProcessW", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool CreateProcess(string applicationName, StringBuilder commandLine,
+            IntPtr processAttributes, IntPtr threadAttributes, bool inheritHandles, uint creationFlags,
+            IntPtr environment, string currentDirectory, ref StartupInfoEx startupInfo,
+            out ProcessInformation processInformation);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool InitializeProcThreadAttributeList(IntPtr list, int count, int flags, ref IntPtr size);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool UpdateProcThreadAttribute(IntPtr list, uint flags, IntPtr attribute, IntPtr value,
+            IntPtr size, IntPtr previous, IntPtr returnSize);
+
+        [DllImport("kernel32.dll")]
+        private static extern void DeleteProcThreadAttributeList(IntPtr list);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern uint WaitForSingleObject(SafeWaitHandle handle, uint milliseconds);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool GetExitCodeProcess(SafeWaitHandle process, out uint exitCode);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool TerminateProcess(SafeWaitHandle process, uint exitCode);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool GetProcessTimes(SafeWaitHandle process, out long creation, out long exit,
+            out long kernel, out long user);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool CloseHandle(IntPtr handle);
     }
 }
