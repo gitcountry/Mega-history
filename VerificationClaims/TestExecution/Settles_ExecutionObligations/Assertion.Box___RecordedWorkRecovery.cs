@@ -964,6 +964,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 
             internal int Opened { get; private set; }
 
+            public string ExecutionFolderKey(string executionId) { return _inner.ExecutionFolderKey(executionId); }
+
             public ActivationRead DiscoverActivation(StorageRoot root, string executionId, MonotonicCut cut,
                 CancellationToken cancellation)
             {

@@ -80,9 +80,11 @@ terms omit `failureTailTicks` when zero and emit it as a tick string when positi
   ID (including a folder that holds no Commands file) or when `after` already
   passes the match. `Partial` means the selection could not be established: the
   record was unreadable or foreign, the ID is not a valid execution name, or the
-  data root was unavailable; or the name did not fit the smaller of
-  `maximumBytes` and the review source page bound, in which case nothing is read;
-  or `after` was not clean so far. `Expired` or `Cancelled` means discovery of
+  data root was unavailable (the canonical key is listed for a valid ID and the
+  requested text for an invalid one; neither is proof that a folder exists); or
+  the name did not fit the smaller of `maximumBytes` and the review source page
+  bound, in which case nothing is read; or `after` was not clean so far.
+  `Expired` or `Cancelled` means discovery of
   that record was interrupted, keeping `after` as requested. An interruption
   while deriving readiness leaves the item in place with its readiness
   unavailable.

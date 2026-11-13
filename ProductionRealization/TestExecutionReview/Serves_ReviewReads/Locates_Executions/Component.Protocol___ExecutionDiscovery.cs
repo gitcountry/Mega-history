@@ -133,36 +133,48 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
         //◆               that one folder, read through Record discovery under the request's cut, so no other folder
         //◆               is read or disclosed.
         //◆   Excludes:   Directory enumeration.
-        //◆ Invariant:    The folder is examined only when After does not already pass it and its name fits the
-        //◆               request's first byte ask. Otherwise it is not read: a passed folder completes the traversal
-        //◆               with no item; an unfitting name stops Partial with no item and the request's continuation.
+        //◆ Invariant:    The folder is examined only when Record gives the ID a folder key, After does not already
+        //◆               pass that key and the key fits the request's first byte ask. Otherwise it is not read: an ID
+        //◆               with no key stops Partial listing the requested text; a passed folder completes the
+        //◆               traversal with no item; an unfitting key stops Partial with no item and the request's
+        //◆               continuation.
+        //◆ BoundInference:
+        //◆   From:       Record giving the ID no folder key.
+        //◆   Warrants:   The ID is not a valid execution ID. The listed text is the request's, not an observed folder.
         //◆ BoundInference:
         //◆   From:       Record discovery answering Absent.
-        //◆   Warrants:   No execution record is under that name. It is not found, not unreadable.
+        //◆   Warrants:   No execution record is under that key. It is not found, not unreadable.
         //◆   LeavesOpen: Whether the folder exists with no Commands stream.
         //◆ BoundInference:
         //◆   From:       A header that established no activation.
-        //◆   Warrants:   The folder matches with no activation under the physical root.
+        //◆   Warrants:   The folder matches with no activation under the physical root, bound by its key.
         private LocateAnswer LocateExact(LocateRequest request, string afterFolder, bool cleanSoFar,
             CancellationToken cancellation)
         {
-            string name = FolderName(request.Selector.ExecutionId);
+            string requested = request.Selector.ExecutionId;
+            string key = this.record.ExecutionFolderKey(requested);
+            if (key == null)
+                return new LocateAnswer(LocateStatus.Partial, ImmutableArray<LocatedExecution>.Empty, true, null,
+                    ImmutableArray.Create(requested));
             List<LocatedExecution> matched = new List<LocatedExecution>();
             List<string> unreadable = new List<string>();
-            //◆ Invariant:    After passes the target when it orders at or beyond the target's name, or when it folds
-            //◆               to that name: a traversal keeps the spelling the directory displays, so a cursor at the
-            //◆               same folder in another ASCII case has already passed it. Order against any other name is
-            //◆               unchanged.
+            //◆ Invariant:    After passes the target when it orders at or beyond the key, or when Record gives an ASCII
+            //◆               After the same key: a folder walk keeps the spelling the directory displays, so a cursor
+            //◆               at the same folder in another ASCII case has already passed it. A non-ASCII After keeps
+            //◆               only its ordinal meaning, and order against any other name is unchanged.
             bool passed = afterFolder != null
-                && (string.Compare(name, afterFolder, StringComparison.Ordinal) <= 0
-                    || string.Equals(FolderName(afterFolder), name, StringComparison.Ordinal));
+                && (string.Compare(key, afterFolder, StringComparison.Ordinal) <= 0
+                    || ExecutionIdentity.IsAsciiExecutionId(afterFolder)
+                        && string.Equals(this.record.ExecutionFolderKey(afterFolder), key, StringComparison.Ordinal));
             if (!passed)
             {
+                //◆ Invariant:    A key is ASCII, so its UTF-8 size is its length.
                 long askBytes = Math.Min(request.MaximumBytes, this.limits.SourcePageBytes);
-                if (Utf8Bytes(name) > askBytes)
+                if (key.Length > askBytes)
                     return new LocateAnswer(LocateStatus.Partial, ImmutableArray<LocatedExecution>.Empty, false,
                         Continuation(afterFolder, cleanSoFar), ImmutableArray<string>.Empty);
-                ActivationRead discovered = this.record.DiscoverActivation(request.Root, name, request.Cut, cancellation);
+                ActivationRead discovered = this.record.DiscoverActivation(request.Root, requested, request.Cut,
+                    cancellation);
                 if (discovered != null && discovered.Status == RecordReadStatus.Expired)
                     return new LocateAnswer(LocateStatus.Expired, ImmutableArray<LocatedExecution>.Empty, false,
                         Continuation(afterFolder, cleanSoFar), ImmutableArray<string>.Empty);
@@ -171,7 +183,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
                         Continuation(afterFolder, cleanSoFar), ImmutableArray<string>.Empty);
                 if (discovered != null && discovered.Status == RecordReadStatus.NoActivation)
                 {
-                    ExecutionBinding binding = new ExecutionBinding(request.Root, name, null);
+                    ExecutionBinding binding = new ExecutionBinding(request.Root, key, null);
                     matched.Add(new LocatedExecution(binding, null, ReadinessOf(binding, request.Cut, cancellation)));
                 }
                 else if (discovered != null && discovered.Status == RecordReadStatus.Read && discovered.Activation != null)
@@ -182,7 +194,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
                 }
                 else if (discovered == null || discovered.Status != RecordReadStatus.Absent)
                 {
-                    unreadable.Add(name);
+                    unreadable.Add(key);
                     cleanSoFar = false;
                 }
             }
@@ -195,37 +207,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
         private static LocateContinuation Continuation(string afterFolder, bool cleanSoFar)
         {
             return string.IsNullOrEmpty(afterFolder) ? null : new LocateContinuation(afterFolder, cleanSoFar);
-        }
-
-        //◆ Invariant:    Fold ASCII case exactly as Record names execution folders, so cursor order, the disclosed
-        //◆               name and a never-activated binding use the name Record opens. A traversal observes the
-        //◆               displayed spelling instead, which may differ from this name in ASCII case only.
-        private static string FolderName(string executionId)
-        {
-            char[] units = new char[executionId.Length];
-            for (int i = 0; i < executionId.Length; i++)
-            {
-                char unit = executionId[i];
-                units[i] = unit >= 'A' && unit <= 'Z' ? (char)(unit + 32) : unit;
-            }
-            return new string(units);
-        }
-
-        //◆ Invariant:    Count UTF-8 bytes as the folder page does, with a lone surrogate as its 3-byte replacement.
-        private static long Utf8Bytes(string name)
-        {
-            long bytes = 0;
-            for (int i = 0; i < name.Length; i++)
-            {
-                char unit = name[i];
-                if (unit < 0x80) bytes = bytes + 1;
-                else if (unit < 0x800) bytes = bytes + 2;
-                else if (unit >= 0xD800 && unit <= 0xDBFF && i + 1 < name.Length
-                    && name[i + 1] >= 0xDC00 && name[i + 1] <= 0xDFFF)
-                { bytes = bytes + 4; i++; }
-                else bytes = bytes + 3;
-            }
-            return bytes;
         }
 
         //◆ Invariant:    Each named external reference must match exactly, and a selector with no dimension matches

@@ -1193,6 +1193,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return ReadHeader(root, null, executionId, cut, cancellation);
         }
 
+        public string ExecutionFolderKey(string executionId)
+        {
+            return RecordNames.ValidExecutionId(executionId) ? RecordNames.FolderName(executionId) : null;
+        }
+
         //◆ Invariant:    The combined read preserves valid Commands beside missing or damaged Evidence and
         //◆               distinguishes absence from an empty source. The same Commands walk derives the Finalized fact
         //◆               and its stable post-row extent, independent of later operational tail.

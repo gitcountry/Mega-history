@@ -1,4 +1,4 @@
-//◆ Scope: Offers activation discovery, authenticated source and release reads, and bounded forward-only cursors.
+//◆ Scope: Offers activation discovery, folder keys, authenticated source and release reads, and forward-only cursors.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
@@ -14,6 +14,13 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         //◆   Excludes:   Creating a header or source.
         ActivationRead DiscoverActivation(StorageRoot root, string executionId, MonotonicCut cut,
             CancellationToken cancellation);
+        //◆ Scope:
+        //◆   Covers:     The canonical folder key Record names a valid execution ID by, as an ordering and display
+        //◆               value.
+        //◆   Excludes:   Any read. A key is no read capability and no proof of whether or how a directory is spelled
+        //◆               on disk.
+        //◆ Invariant:    Null exactly when the ID is not a valid execution ID. A key is ASCII.
+        string ExecutionFolderKey(string executionId);
         ActivationRead ReadActivation(StorageRoot readRoot,
             ExecutionBinding binding,
             MonotonicCut cut,
