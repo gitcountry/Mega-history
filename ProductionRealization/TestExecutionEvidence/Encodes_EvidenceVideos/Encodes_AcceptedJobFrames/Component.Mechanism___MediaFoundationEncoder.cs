@@ -25,9 +25,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //◆               native object, including for a verification-only owner. Retirement shuts down the context on its
     //◆               owner thread.
     //◆ Invariant:    Each body except retirement runs with the process at Below-Normal when it was Normal or higher.
-    //◆               The owner restores the class it read before publishing the body's answer and never raises the
-    //◆               process. A failed restore keeps that class and is retried before the next body and at
-    //◆               retirement. One encoder per process is assumed.
+    //◆               The owner returns the process to the class it read before publishing the body's answer and never
+    //◆               sets a class above the one it read. A failed restore keeps that class and is retried before the
+    //◆               next body and at retirement. One encoder per process is assumed.
     //◆ Duty:
     //◆   Actor:      The native owner.
     //◆   Do:         Check the original cut and token before each new submission, including native preparation and

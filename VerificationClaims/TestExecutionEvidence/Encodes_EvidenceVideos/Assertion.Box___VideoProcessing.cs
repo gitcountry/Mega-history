@@ -516,6 +516,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
 
     //◆ Precondition: A quiet machine. The sampler runs at the class it observes, so under load it can miss a body
     //◆               window.
+    //◆ Precondition: Each case runs by exact selection in its own test host. Any other case's native work lowers a
+    //◆               shared host, so a case observed beside others establishes nothing about its own call.
     [Collection(EncoderPriorityCollection.Name)]
     public sealed class VideoProcessingPriorityBoxTest
     {
@@ -572,8 +574,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
 
         //◆ BoundInference:
         //◆   From:       The case sets its own host to Above-Normal before one verifying call.
-        //◆   Warrants:   Native work ran with the host at Below-Normal, and the call returned it to Above-Normal, not
-        //◆               to Normal.
+        //◆   Warrants:   Native work ran with the host at Below-Normal, and the call returned it to its captured
+        //◆               class, Above-Normal, not to Normal.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Set the host's class through the managed process object and put it back in a finally.
         //◇   Because:    The class the call starts from is the condition under test, and no launcher option sets it.
@@ -610,12 +612,13 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
 
         //◆ BoundInference:
         //◆   From:       The case sets its own host to Below-Normal before one verifying call.
-        //◆   Warrants:   No sample during or after the call saw any class but Below-Normal.
+        //◆   Warrants:   The host stayed at its captured class: no sample during or after the call saw any class but
+        //◆               Below-Normal.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Set the host's class through the managed process object and put it back in a finally.
         //◇   Because:    The class the call starts from is the condition under test, and no launcher option sets it.
         [Fact]
-        public void ProcessVideo_NeverRaisesABelowNormalHost()
+        public void ProcessVideo_KeepsABelowNormalHostAtItsCapturedClass()
         {
             ProcessPriorityClass original = CurrentClass();
             EncodesEvidenceVideosSetup.NativeJob job =
