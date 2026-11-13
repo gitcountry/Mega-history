@@ -1114,7 +1114,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             ExecutionBinding binding = ExecutionIdentity.BindInvocation(root, "invocation-cut-" + Token());
             var producers = new List<IRecordControl>();
             IHostObservation lost = new BoxHostReading(StagedHost(binding), ProcessState.NotPresent);
-            CountedEvidenceOpens read;
             IRecovery finishing = null;
             IRecovery fresh = null;
             try
@@ -1122,7 +1121,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 ExecutionFactsOffer record = DepartedAfterTerminal(root, binding, producers, closeCapture: false);
                 long windowEnd = record.Read.ReadSources(root, binding, Cut(), CancellationToken.None).Evidence.End;
                 finishing = Worker(root, rootPath, destination, new EndsOneAttemptThenEncodes(),
-                    new AssessedCompleteness(), lost, out read);
+                    new AssessedCompleteness(), lost, out _);
                 ReconcileAnswer pass = null;
                 for (int at = 0; at < 8 && (pass == null || pass.Status == ReconcileStatus.Pending); at++)
                     pass = finishing.ReconcileExecution(new ReconcileRequest(binding, Cut()), CancellationToken.None);
@@ -1140,7 +1139,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                     shortened.SetLength(windowEnd);
 
                 fresh = Worker(root, rootPath, destination, new EndsOneAttemptThenEncodes(),
-                    new AssessedCompleteness(), lost, out read);
+                    new AssessedCompleteness(), lost, out _);
                 ReconcileAnswer refused = fresh.ReconcileExecution(new ReconcileRequest(binding, Cut()),
                     CancellationToken.None);
                 Assert.True(refused.Status == ReconcileStatus.Refused, refused.Status + ": " + refused.Reason);
@@ -1261,7 +1260,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         //◆   Covers:     The supplied-media composition with the supplied assessor and host reading, over the real
         //◆               Record read counted at its Evidence opens, so a case can observe the cursors and
         //◆               assessments its passes ask for.
-        //◆   Excludes:   Everything the supplied-media overload already excludes. No production hook is added.
+        //◆   Excludes:   Real encoding beyond what the supplied media port answers, qualification, native video and
+        //◆               qualification retirement, and real process observation. A supplied host reading answers
+        //◆               only the process state it was given. No production hook is added.
         private static IRecovery Worker(StorageRoot root, string rootPath, string destination,
             IVideoProcessing media, AssessedCompleteness assessor, IHostObservation host,
             out CountedEvidenceOpens read)
