@@ -414,8 +414,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆   Actor:      Fixture endpoint.
         //◆   Do:         Send End once under the release cut. Return a decoded Expired or Cancelled with any terminal
         //◆               it carries. Otherwise ask AwaitRelease with End's observed terminal ID or null. Pause and
-        //◆               retry only decoded Owed under the same cut. On non-release send Retire then Close and keep the
-        //◆               primary answer and visible blockers.
+        //◆               retry only decoded Owed under the same cut. On Released close the channel and return. On
+        //◆               non-release send Retire, close and observe launch retirement, and keep the primary answer
+        //◆               and visible blockers.
         //◆ BoundInference:
         //◆   From:       An observed End terminal and a separate release answer.
         //◆   Warrants:   End's terminal alone establishes OutcomeKnown. A later failed release reply leaves that
@@ -434,10 +435,15 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             ScriptEndAnswer answer = _activated == null
                 ? new ScriptEndAnswer(ScriptEndStatus.ReleaseOwed, default(TerminalOutcome), false, "no activated execution to end")
                 : EndAndRelease(_activated, cut, cancellation);
-            if (answer.Status != ScriptEndStatus.Released) SendRetireFrame(cut, cancellation);
+            bool released = answer.Status == ScriptEndStatus.Released;
+            if (!released) SendRetireFrame(cut, cancellation);
             _channel.Close(cut, cancellation);
-            _launch.Retire(cut, cancellation);
-            if (stoppedBeforeEnd && answer.Status == ScriptEndStatus.Released
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Leave launch retirement unobserved after this activation's confirmed release.
+            //◇   Because:    The host's exit cannot change Released or the gate it opened, and the launch keeps
+            //◇               passive exact-pin release after Started. Retire still observes it and may say Owed.
+            if (!released) _launch.Retire(cut, cancellation);
+            if (stoppedBeforeEnd && released
                 && answer.OutcomeKnown && answer.Outcome == TerminalOutcome.Succeeded)
                 return new ScriptEndAnswer(answer.Status, answer.Outcome, answer.OutcomeKnown,
                     _rowStop == RowStopOrigin.Entry ? "entry refused an authored row before dispatch" : "fixture rows stopped before End");
