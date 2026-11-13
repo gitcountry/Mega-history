@@ -133,11 +133,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
         //◆               that one folder, read through Record discovery under the request's cut, so no other folder
         //◆               is read or disclosed.
         //◆   Excludes:   Directory enumeration.
-        //◆ Invariant:    The folder is examined only when Record gives the ID a folder key, After does not already
-        //◆               pass that key and the key fits the request's first byte ask. Otherwise it is not read: an ID
-        //◆               with no key stops Partial listing the requested text; a passed folder completes the
-        //◆               traversal with no item; an unfitting key stops Partial with no item and the request's
-        //◆               continuation.
+        //◆ Invariant:    The folder is examined only when Record gives the ID a folder key, After is not excluding
+        //◆               it and the key fits the request's first byte ask. Otherwise it is not read: an ID with no
+        //◆               key stops Partial listing the requested text; an excluded target completes the traversal
+        //◆               with no item; an unfitting key stops Partial with no item and the request's continuation.
         //◆ BoundInference:
         //◆   From:       Record giving the ID no folder key.
         //◆   Warrants:   The ID is not a valid execution ID. The listed text is the request's, not an observed folder.
@@ -158,10 +157,13 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
                     ImmutableArray.Create(requested));
             List<LocatedExecution> matched = new List<LocatedExecution>();
             List<string> unreadable = new List<string>();
-            //◆ Invariant:    After passes the target when it orders at or beyond the key, or when Record gives an ASCII
-            //◆               After the same key: a folder walk keeps the spelling the directory displays, so a cursor
-            //◆               at the same folder in another ASCII case has already passed it. A non-ASCII After keeps
-            //◆               only its ordinal meaning, and order against any other name is unchanged.
+            //◆ Invariant:    After excludes the target when it orders at or beyond the key, or when Record gives an
+            //◆               ASCII After the same key: a folder walk keeps the spelling the directory displays, so a
+            //◆               cursor at the same folder in another ASCII case has already passed it. A non-ASCII After
+            //◆               keeps only its ordinal meaning, and order against any other name is unchanged.
+            //◆ BoundInference:
+            //◆   From:       A walk's After past a target displayed in another spelling, ordering before its key.
+            //◆   Warrants:   The target is read again and its match repeated, never skipped.
             bool passed = afterFolder != null
                 && (string.Compare(key, afterFolder, StringComparison.Ordinal) <= 0
                     || ExecutionIdentity.IsAsciiExecutionId(afterFolder)

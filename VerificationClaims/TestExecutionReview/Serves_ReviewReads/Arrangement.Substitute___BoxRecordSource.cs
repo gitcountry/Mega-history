@@ -48,7 +48,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         private static readonly Dictionary<string, string> ScriptedKeys = new Dictionary<string, string>
         {
             { "exec-good", "exec-good" }, { "exec-never", "exec-never" },
-            { "exec-b", "exec-b" }, { "EXEC-B", "exec-b" },
+            { "exec-b", "exec-b" }, { "EXEC-B", "exec-b" }, { "EXEC-C", "exec-c" },
         };
         public string ExecutionFolderKey(string executionId)
         {

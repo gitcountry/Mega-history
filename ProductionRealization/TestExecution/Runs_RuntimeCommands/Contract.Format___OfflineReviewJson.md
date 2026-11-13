@@ -87,7 +87,10 @@ terms omit `failureTailTicks` when zero and emit it as a tick string when positi
   `Expired` or `Cancelled` means discovery of
   that record was interrupted, keeping `after` as requested. An interruption
   while deriving readiness leaves the item in place with its readiness
-  unavailable.
+  unavailable. The cursor is compared with the execution's canonical key. If the
+  execution's folder is displayed under another spelling, which Record itself
+  never creates, a continuation issued by a whole-root traversal that had
+  already passed it may repeat the match; the match is never skipped.
 - **overview:** request is `{binding}`. Answer is
   `{status,fault,reason,readiness,overview,failureItems,final}`.
   Overview is `{activation,terminal,completeness,counts,source,localPublication,configuredPublication}`.
