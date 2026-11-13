@@ -24,6 +24,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         private const uint BelowNormalPriorityClass = 0x4000;
         private const uint NormalPriorityClass = 0x0020;
         private const uint CreateUnicodeEnvironment = 0x00000400;
+        private const uint DetachedProcess = 0x00000008;
         private const uint WaitObject0 = 0;
         private const uint WaitTimeout = 0x102;
         private const uint WaitFailed = 0xFFFFFFFF;
@@ -64,7 +65,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             NativeLaunchOutcome stopped = NotSubmitted(Ended(cut, cancellation));
             if (stopped != null) return stopped;
             if (spec.Stdio != StdioInheritance.Disabled) return new NativeLaunchOutcome(NativeLaunchStatus.Failed, null, ErrorNotSupported);
-            if (string.IsNullOrEmpty(spec.Image) || spec.Arguments.IsDefault || !ValidEnvironment(spec.Environment)) return new NativeLaunchOutcome(NativeLaunchStatus.Failed, null, ErrorInvalidParameter);
+            if (string.IsNullOrEmpty(spec.Image) || spec.Arguments.IsDefault || !ValidEnvironment(spec.Environment) || !KnownConsole(spec.Console)) return new NativeLaunchOutcome(NativeLaunchStatus.Failed, null, ErrorInvalidParameter);
             string environment = null;
             if (!spec.Environment.IsEmpty)
             {
@@ -90,7 +91,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 {
                     stopped = NotSubmitted(Ended(cut, cancellation));
                     if (stopped != null) return stopped;
-                    started = CreateProcess(spec.Image, commandLine, IntPtr.Zero, IntPtr.Zero, false, environment == null ? 0 : CreateUnicodeEnvironment, block, null, ref startup, out created);
+                    started = CreateProcess(spec.Image, commandLine, IntPtr.Zero, IntPtr.Zero, false, ConsoleFlags(spec.Console) | (environment == null ? 0 : CreateUnicodeEnvironment), block, null, ref startup, out created);
                     error = Marshal.GetLastWin32Error();
                 }
                 finally
@@ -356,7 +357,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             NativeContainedLaunch stopped = ContainedNotSubmitted(Ended(cut, cancellation));
             if (stopped != null) return stopped;
             if (spec.Stdio != StdioInheritance.Disabled) return ContainedFailed(ErrorNotSupported);
-            if (string.IsNullOrEmpty(spec.Image) || spec.Arguments.IsDefault || !ValidEnvironment(spec.Environment)) return ContainedFailed(ErrorInvalidParameter);
+            if (string.IsNullOrEmpty(spec.Image) || spec.Arguments.IsDefault || !ValidEnvironment(spec.Environment) || !KnownConsole(spec.Console)) return ContainedFailed(ErrorInvalidParameter);
             string environment = null;
             if (!spec.Environment.IsEmpty)
             {
@@ -386,7 +387,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 limits.BasicLimitInformation.LimitFlags = KillOnJobClose;
                 if (!SetInformationJobObject(job, JobExtendedLimits, ref limits, (uint)Marshal.SizeOf(typeof(ExtendedLimitInformation)))) return ContainedFailed(Marshal.GetLastWin32Error());
                 CutEnd beforeCreation;
-                bool started = StartInJob(job, spec.Image, commandLine, environment, cut, cancellation, out created, out error, out beforeCreation);
+                bool started = StartInJob(job, spec.Image, commandLine, environment, ConsoleFlags(spec.Console), cut, cancellation, out created, out error, out beforeCreation);
                 if (beforeCreation != CutEnd.None) return ContainedNotSubmitted(beforeCreation);
                 if (!started) return ContainedFailed(error);
                 CloseHandle(created.hThread);
@@ -551,7 +552,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 
         //◆ Invariant:    Keep the Job handle referenced until CreateProcess returns. Check the original cut again after
         //◆               attribute setup and before submission, then free setup on every path.
-        private bool StartInJob(SafeWaitHandle job, string image, StringBuilder commandLine, string environment, MonotonicCut cut, CancellationToken cancellation, out ProcessInformation created, out int error, out CutEnd beforeCreation)
+        private bool StartInJob(SafeWaitHandle job, string image, StringBuilder commandLine, string environment, uint consoleFlags, MonotonicCut cut, CancellationToken cancellation, out ProcessInformation created, out int error, out CutEnd beforeCreation)
         {
             created = default(ProcessInformation);
             error = 0;
@@ -589,7 +590,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 if (environment != null) block = Marshal.StringToHGlobalUni(environment);
                 beforeCreation = Ended(cut, cancellation);
                 if (beforeCreation != CutEnd.None) return false;
-                bool started = CreateProcessInJob(image, commandLine, IntPtr.Zero, IntPtr.Zero, false, ExtendedStartupInfoPresent | (environment == null ? 0 : CreateUnicodeEnvironment), block, null, ref startup, out created);
+                bool started = CreateProcessInJob(image, commandLine, IntPtr.Zero, IntPtr.Zero, false, ExtendedStartupInfoPresent | consoleFlags | (environment == null ? 0 : CreateUnicodeEnvironment), block, null, ref startup, out created);
                 error = started ? 0 : Marshal.GetLastWin32Error();
                 return started;
             }
@@ -601,6 +602,16 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 if (jobList != IntPtr.Zero) Marshal.FreeHGlobal(jobList);
                 if (jobHeld) job.DangerousRelease();
             }
+        }
+
+        private static uint ConsoleFlags(ConsoleAttachment console)
+        {
+            return console == ConsoleAttachment.Detached ? DetachedProcess : 0;
+        }
+
+        private static bool KnownConsole(ConsoleAttachment console)
+        {
+            return console == ConsoleAttachment.Ordinary || console == ConsoleAttachment.Detached;
         }
 
         private enum MemberRead { Pinned, Gone, Outside, Unestablished, Stopped }

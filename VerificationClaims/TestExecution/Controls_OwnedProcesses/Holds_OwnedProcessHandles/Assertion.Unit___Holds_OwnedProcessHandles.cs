@@ -58,7 +58,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
                 witness.Arm();
                 var host = new NativeProcessHost(TimeProvider.System);
-                var spec = new NativeLaunchSpec(LaunchedChild.Executable, ImmutableArray.Create("inherit-probe", witness.Value, created), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled);
+                var spec = new NativeLaunchSpec(LaunchedChild.Executable, ImmutableArray.Create("inherit-probe", witness.Value, created), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, ConsoleAttachment.Ordinary);
                 NativeLaunchOutcome outcome = host.Create(spec, SystemCut(), CancellationToken.None);
                 Assert.Equal(NativeLaunchStatus.Created, outcome.Status);
                 PinnedProcess pin = Track(host, outcome.Process, SystemCut);
@@ -121,6 +121,18 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
 
         [Fact]
+        public void Launch_ADetachedConsoleChild_StartsOnNoConsole()
+        {
+            Assert.Equal("none 6", LaunchedConsole(ProcessContainment.None, ConsoleAttachment.Detached).Describe());
+        }
+
+        [Fact]
+        public void Launch_ADetachedOwnedJobConsoleRoot_StartsOnNoConsole()
+        {
+            Assert.Equal("none 6", LaunchedConsole(ProcessContainment.OwnedJob, ConsoleAttachment.Detached).Describe());
+        }
+
+        [Fact]
         public void LaunchIndependent_StartsTheConsoleWorkerOnNoConsole()
         {
             RequireOwnConsole();
@@ -140,14 +152,23 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
         private ConsoleStanding LaunchedConsole(ProcessContainment containment)
         {
+            return LaunchedConsole((scope, arguments) => new LaunchRequest(scope, IsolatedConsole.ExecutablePath, arguments, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, containment, SystemCut()));
+        }
+
+        private ConsoleStanding LaunchedConsole(ProcessContainment containment, ConsoleAttachment console)
+        {
+            return LaunchedConsole((scope, arguments) => new LaunchRequest(scope, IsolatedConsole.ExecutablePath, arguments, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, containment, console, SystemCut()));
+        }
+
+        private ConsoleStanding LaunchedConsole(Func<OwnedScope, ImmutableArray<string>, LaunchRequest> requested)
+        {
             RequireOwnConsole();
             ChildRoot root = Root("console-");
             string report = Path.Combine(root.Path, "standing.txt");
             var composed = new ComposedOwnedProcesses(new NativeProcessHost(TimeProvider.System), TimeProvider.System);
             var scope = new OwnedScope("exec-console", OwnedScopeKind.Execution);
-            var request = new LaunchRequest(scope, IsolatedConsole.ExecutablePath, ImmutableArray.Create("report", report), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, containment, SystemCut());
 
-            LaunchResult launched = composed.Processes.Launch(request, CancellationToken.None);
+            LaunchResult launched = composed.Processes.Launch(requested(scope, ImmutableArray.Create("report", report)), CancellationToken.None);
 
             Assert.Equal(LaunchStatus.Launched, launched.Status);
             using (Microsoft.Win32.SafeHandles.SafeWaitHandle watched = LaunchedChild.OpenWithoutTerminate(launched.Process.Pid))
@@ -529,7 +550,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             string[] given = { "plain", "with space", "", "quote\"inside", "trailing\\", "trailing space\\", "\\\\server\\share", "tab\there", "\\\"", "a\\\\\"b" };
             var host = new NativeProcessHost(TimeProvider.System);
 
-            PinnedProcess probe = Created(host, new NativeLaunchSpec(LaunchedChild.Executable, ImmutableArray.Create("args-probe", result).AddRange(given), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled));
+            PinnedProcess probe = Created(host, new NativeLaunchSpec(LaunchedChild.Executable, ImmutableArray.Create("args-probe", result).AddRange(given), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, ConsoleAttachment.Ordinary));
 
             Assert.Equal(NativeExitStatus.Exited, AwaitExit(host, probe, SystemCut).Status);
             Assert.Equal(given.Select(LaunchedChild.Hex).ToArray(), File.ReadAllLines(result));
@@ -608,7 +629,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Dictionary<string, string> report = LaunchedChild.ReadReport(LaunchedChild.ReportOf(launcher));
             Assert.True(job.NormalCompletion, job.Describe());
             Assert.Equal(1, job.TotalProcesses);
-            foreach (string request in new[] { "missingEnvironment", "missingArguments", "duplicate", "equalsInName", "emptyName", "nullValue", "nullEntry" })
+            foreach (string request in new[] { "missingEnvironment", "missingArguments", "duplicate", "equalsInName", "emptyName", "nullValue", "nullEntry", "unknownConsole" })
                 Assert.Equal(request + "=Failed 87 none", request + "=" + report[request]);
             Assert.Equal("Failed 50 none", report["ownedPipes"]);
         }
@@ -623,7 +644,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             ImmutableArray<string> plain = ImmutableArray.Create("env-probe", Path.Combine(root.Path, "plain.txt"), "SystemRoot", "MEGA_B1_ADDED", "TEMP");
 
             PinnedProcess overlaid = Created(host, LaunchedChild.Overlay(probe, new EnvironmentEntry("MEGA_B1_ADDED", "added"), new EnvironmentEntry("temp", replaced)));
-            PinnedProcess inherited = Created(host, new NativeLaunchSpec(LaunchedChild.Executable, plain, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled));
+            PinnedProcess inherited = Created(host, new NativeLaunchSpec(LaunchedChild.Executable, plain, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, ConsoleAttachment.Ordinary));
             Assert.Equal(NativeExitStatus.Exited, AwaitExit(host, overlaid, SystemCut).Status);
             Assert.Equal(NativeExitStatus.Exited, AwaitExit(host, inherited, SystemCut).Status);
 

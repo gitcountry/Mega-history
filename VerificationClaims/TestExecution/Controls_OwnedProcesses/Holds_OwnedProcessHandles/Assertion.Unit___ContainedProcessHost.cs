@@ -401,14 +401,17 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             var host = new NativeProcessHost(TimeProvider.System);
             ImmutableArray<string> arguments = ImmutableArray.Create("tree-worker", tree.Path);
 
-            NativeContainedLaunch pipes = host.CreateContained(new NativeLaunchSpec(LaunchedChild.Executable, arguments, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.OwnedPipes), SystemCut(), CancellationToken.None);
+            NativeContainedLaunch pipes = host.CreateContained(new NativeLaunchSpec(LaunchedChild.Executable, arguments, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.OwnedPipes, ConsoleAttachment.Ordinary), SystemCut(), CancellationToken.None);
             NativeContainedLaunch malformed = host.CreateContained(LaunchedChild.Overlay(arguments, new EnvironmentEntry("", "x")), SystemCut(), CancellationToken.None);
-            NativeContainedLaunch missing = host.CreateContained(new NativeLaunchSpec(System.IO.Path.Combine(tree.Path, "absent.exe"), ImmutableArray.Create("x"), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled), SystemCut(), CancellationToken.None);
+            NativeContainedLaunch unknownConsole = host.CreateContained(new NativeLaunchSpec(LaunchedChild.Executable, arguments, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, (ConsoleAttachment)7), SystemCut(), CancellationToken.None);
+            NativeContainedLaunch missing = host.CreateContained(new NativeLaunchSpec(System.IO.Path.Combine(tree.Path, "absent.exe"), ImmutableArray.Create("x"), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, ConsoleAttachment.Ordinary), SystemCut(), CancellationToken.None);
 
             AssertNothingIssued(pipes, NativeLaunchStatus.Failed);
             Assert.Equal(50, pipes.Win32Error);
             AssertNothingIssued(malformed, NativeLaunchStatus.Failed);
             Assert.Equal(87, malformed.Win32Error);
+            AssertNothingIssued(unknownConsole, NativeLaunchStatus.Failed);
+            Assert.Equal(87, unknownConsole.Win32Error);
             AssertNothingIssued(missing, NativeLaunchStatus.Failed);
             Assert.Equal(2, missing.Win32Error);
         }
