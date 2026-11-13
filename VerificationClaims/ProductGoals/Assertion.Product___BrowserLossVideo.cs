@@ -17,8 +17,9 @@ namespace Mega.Tests.ProductGoals
     //◆   Covers:     The shipped footage obligations over a real stock runner: one exact driver or browser root
     //◆               ended while a held navigation request was observed unanswered, a healthy peer beside the driver
     //◆               loss, and an ordinary blocking failure.
-    //◆   Excludes:   Runner or host loss, exact physical death time beyond one clock quantum, and decoding the
-    //◆               encoded video.
+    //◆   Excludes:   Runner or host loss, exact physical death time beyond one clock quantum, decoding the encoded
+    //◆               video, and a window's missing extents, which no review row or overview projects; the Capture
+    //◆               and frame-buffer owners' Unit cases prove those.
     public sealed class BrowserLossVideoProductTest
     {
         private const string PassedRow = "Passed: ";
@@ -233,10 +234,12 @@ namespace Mega.Tests.ProductGoals
         //◆               original boundary, one of them execution-level; the held navigation either attributed to
         //◆               the loss or ended uncertain before it; one completed job with one loss window per loss
         //◆               trigger, plus the navigation's blocking window only when it ended first; no retained
-        //◆               frame after the earliest loss observation; one MP4-signed output whose length and
-        //◆               SHA-256 match its record, in the data root and in the verified configured publication; and
-        //◆               required footage items that count every owed window as present with no missing extent.
-        //◆   Excludes:   Decoding the video, and exact physical death time beyond the clock quantum.
+        //◆               frame after its own window's cutoff; one MP4-signed output whose length and SHA-256
+        //◆               match its record, in the data root and in the verified configured publication; required
+        //◆               footage items that count every owed window as present; and no recorded gap on a job window.
+        //◆   Excludes:   Decoding the video, exact physical death time beyond the clock quantum, and a window's
+        //◆               missing extents. The review rows and overview do not project them, so this case cannot see
+        //◆               them; the Capture and frame-buffer owners' Unit cases prove them.
         private static void ProveLossVideo(StockRunnerCase runner, LossRun loss, string killedImage)
         {
             SlimRun run = loss.Run;
@@ -268,7 +271,7 @@ namespace Mega.Tests.ProductGoals
             JsonElement[] triggers = all.Where(trigger => trigger.GetProperty("class").GetString() == LossClass)
                 .ToArray();
             //◆ Invariant:    Besides loss, only evidence degradation may trigger, such as a load-missed resource
-            //◆               interval. The gap check below keeps it off the loss video's windows.
+            //◆               interval. The gap check below keeps any recorded gap off the loss video's windows.
             Assert.All(all.Where(trigger => trigger.GetProperty("class").GetString() != LossClass), trigger =>
                 Assert.Equal("EvidenceDegradation", trigger.GetProperty("class").GetString()));
             Assert.Contains(triggers, trigger => trigger.GetProperty("command").ValueKind == JsonValueKind.Null);
@@ -291,21 +294,27 @@ namespace Mega.Tests.ProductGoals
             long cutoff = triggers.Min(trigger => Receipt(trigger.GetProperty("observed")));
 
             //◆ Invariant:    The provider attributes a failed call to loss only when the loss is already observed.
-            //◆               Otherwise the held navigation ends uncertain before any loss and keeps its own
-            //◆               blocking-failure window, merged into the same job as the loss windows.
+            //◆               Otherwise the held navigation, still pending when the member ended, settles uncertain
+            //◆               after that exit and before the loss callback is observed. It keeps its own
+            //◆               blocking-failure window, merged into the same job as the loss windows. A settlement
+            //◆               earlier than the exit by more than one clock quantum is not this case and fails.
             JsonElement pending = Group(published.Rows, "timeline").Select(entry => entry.GetProperty("command"))
                 .Where(command => command.ValueKind != JsonValueKind.Null && command.GetProperty("admission")
                     .GetProperty("meaning").GetProperty("intent").GetString() == "Navigate").Last();
             string navigation = pending.GetProperty("admission").GetProperty("reference")
                 .GetProperty("admissionId").GetString();
+            JsonElement settled = pending.GetProperty("observations").GetProperty("observed");
             bool attributed = triggers.Any(trigger => trigger.GetProperty("command").ValueKind != JsonValueKind.Null
                 && trigger.GetProperty("command").GetProperty("admissionId").GetString() == navigation);
             if (!attributed)
             {
                 Assert.Equal("Uncertain", pending.GetProperty("stage").GetString());
                 Assert.Equal(JsonValueKind.Null, pending.GetProperty("result").ValueKind);
-                Assert.True(Receipt(pending.GetProperty("observations").GetProperty("observed")) < cutoff,
-                    "the navigation ended uncertain only after the loss was observed");
+                Assert.Equal("Observed", settled.GetProperty("utcDisposition").GetString());
+                Assert.True(settled.GetProperty("utcAfter").GetDateTimeOffset() + ClockQuantum >= exit,
+                    "the navigation settled at " + settled.GetProperty("utcAfter").GetString()
+                    + ", before the member exited at " + exit.ToString("o"));
+                Assert.True(Receipt(settled) < cutoff, "the navigation ended uncertain only after the loss was observed");
             }
             JsonElement jobEntry = Assert.Single(Group(published.Rows, "jobs"));
             Assert.Equal("Completed", jobEntry.GetProperty("progress").GetProperty("standing").GetString());
@@ -332,8 +341,20 @@ namespace Mega.Tests.ProductGoals
             if (attributed) Assert.Contains("window-" + navigation + "-" + LossClass, lossWindows);
             Assert.Equal(attributed ? new string[0] : new[] { "window-" + navigation + "-BlockingFailure" },
                 jobWindows.Except(lossWindows).ToArray());
+            //◆ Invariant:    Each window has its own cutoff. A boundary window ends where its loss was observed; the
+            //◆               navigation's window ends where its ending was observed, which can follow the loss.
+            foreach (JsonElement input in inputs)
+                foreach (string window in input.GetProperty("windowIds").EnumerateArray().Select(id => id.GetString()))
+                {
+                    long represented = Receipt(input.GetProperty("rawFrame").GetProperty("represented"));
+                    long windowCutoff = window.StartsWith("window-" + navigation + "-", StringComparison.Ordinal)
+                        ? Receipt(settled)
+                        : Receipt(Assert.Single(lifecycle, fact => window == "window-boundary-"
+                            + fact.GetProperty("identity").GetString() + "-" + LossClass).GetProperty("observed"));
+                    Assert.True(represented <= windowCutoff,
+                        "frame at " + represented + " follows the cutoff " + windowCutoff + " of " + window);
+                }
             JsonElement[] frames = inputs.Select(input => input.GetProperty("rawFrame")).ToArray();
-            Assert.DoesNotContain(frames, frame => Receipt(frame.GetProperty("represented")) > cutoff);
             VerifiedVideo(runner, published, jobEntry);
 
             JsonElement owed = Assert.Single(Footage(published.Overview),
