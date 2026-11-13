@@ -305,7 +305,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 : !clockQuiet ? BrowserRetirementPrerequisite.RetirementClock
                 : containment != BrowserLaunchContainment.None && containment != BrowserLaunchContainment.Contained ? BrowserRetirementPrerequisite.Membership
                 : BrowserRetirementPrerequisite.Profiles;
-            bool eligible = false;
+            //◆ Invariant:    Latch release eligibility only when this one pass saw the provider done and quiet with the
+            //◆               exact driver exit, an accepted stop of the scope's exact Job holding every remaining owned
+            //◆               resource, operations retired, no page use, a quiet clock and a contained launch.
+            bool eligible = provider != null && provider.Status == ProviderStatus.Done && provider.CallbacksStillRunning == 0
+                && owned != null && owned.Status == RetireOwnedStatus.Owed && owned.StopAccepted
+                && operations == BrowserRetireStatus.Retired && uses == 0 && clockQuiet
+                && containment == BrowserLaunchContainment.Contained;
             lock (_gate)
             {
                 _currentPrerequisite = new BrowserRetirementObservation(first);
