@@ -44,7 +44,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
             CutEnd before = Ended(request.Cut, cancellation);
             if (before != CutEnd.None) return Independent(Decided(before, IndependentLaunchDisposition.Expired), IndependentCreation.NotCreated, null, 0, OwnedRefusal.None);
-            var spec = new NativeLaunchSpec(_independentImage, request.Arguments, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, ConsoleAttachment.Ordinary);
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Start the worker on no console rather than on a console without a window.
+            //◇   Because:    A launcher on no console would otherwise give it a new console with a visible window,
+            //◇               and the worker needs no console.
+            var spec = new NativeLaunchSpec(_independentImage, request.Arguments, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, ConsoleAttachment.Detached);
             AcquisitionStart start = _slot.BeginIndependent(spec, request.Cut, cancellation);
             if (start.Status != AcquisitionStartStatus.Started) return Independent(IndependentLaunchDisposition.Refused, IndependentCreation.NotCreated, null, 0, Unadmitted(start));
             AcquisitionHandoff handoff = _slot.Await(start.Ticket);
