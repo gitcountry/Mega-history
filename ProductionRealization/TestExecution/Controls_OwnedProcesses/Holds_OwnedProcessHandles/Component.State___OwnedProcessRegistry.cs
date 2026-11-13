@@ -186,6 +186,21 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
         }
 
+        //◆ Invariant:    Latch an accepted stop only for this closed scope's exact owned Job with nothing pending.
+        //◆               After closure that Job cannot change. True only when this call set the latch. It never means
+        //◆               empty.
+        internal bool NoteContainmentStop(OwnedScope scope, ContainmentJob job)
+        {
+            return false;
+        }
+
+        //◆ Invariant:    True only for a pin of an entry outside the Job its scope still owns. Any other pin, or none,
+        //◆               is false.
+        internal bool OutsideOwnedJob(PinnedProcess pin)
+        {
+            return false;
+        }
+
         //◆ Invariant:    A pending reservation precedes submission and stays owed through settlement. It grants no
         //◆               native access.
         internal Reservation BeginAcquisition(OwnedScope scope)
@@ -316,21 +331,24 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 
         //◆ Invariant:    StillOwned lists established identities only; an unidentified retained capability is owed with
         //◆               no reference. Retired only when the scope has no entry at all (no pending acquisition, no
-        //◆               capability, no claim) and no Job pending or owned.
+        //◆               capability, no claim) and no Job pending or owned. StopAccepted needs Owed, the latch and
+        //◆               every remaining entry contained and not pending.
         internal RetireOwnedResult ReadRetirement(OwnedScope scope)
         {
             lock (_gate)
             {
                 Containment containment = FindContainment(scope);
                 bool owed = containment != null && (containment.Pending != null || containment.Job != null);
+                bool inJob = containment != null && containment.StopAccepted;
                 var stillOwned = new List<ProcessRef>();
                 foreach (Entry entry in _entries)
                 {
                     if (!SameScope(entry.Scope, scope)) continue;
                     owed = true;
+                    if (!entry.Contained || entry.Pending) inJob = false;
                     if (entry.Process != null && entry.Process.StartTime != null) stillOwned.Add(Reference(entry));
                 }
-                return new RetireOwnedResult(owed ? RetireOwnedStatus.Owed : RetireOwnedStatus.Retired, ImmutableArray.Create(stillOwned.ToArray()));
+                return new RetireOwnedResult(owed ? RetireOwnedStatus.Owed : RetireOwnedStatus.Retired, ImmutableArray.Create(stillOwned.ToArray()), owed && inJob);
             }
         }
 
@@ -401,7 +419,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //◆ Invariant:    A scope's one containment record, kept once an OwnedJob launch was reserved in it: the pending
         //◆               reservation, else the owned Job (never both), whether one native use claims that Job, and
         //◆               whether that use is a membership round (which lends the Job to retirement for stop requests
-        //◆               and readings only).
+        //◆               and readings only). StopAccepted latches a stop Windows accepted after closure.
         private sealed class Containment
         {
             internal Containment(OwnedScope scope) { Scope = scope; }
@@ -410,6 +428,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             internal ContainmentJob Job { get; set; }
             internal bool Claimed { get; set; }
             internal bool Observing { get; set; }
+            internal bool StopAccepted { get; set; }
         }
 
         private Containment FindContainment(OwnedScope scope)
