@@ -2049,20 +2049,27 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Committed, capture.RecordSample(arrangement.Sample("tick-EC", 12.5),
                     arrangement.Cut(), CancellationToken.None).Status);
 
-                ports.HoldNextCloseOwed();
-                RecordCloseAnswer owed = control.Close(arrangement.Cut(), CancellationToken.None);
-                Assert.False(owed.CommandsClosed);
-                Assert.False(owed.EvidenceClosed);
-                Assert.Equal(RecordFault.IoFailure, owed.Fault);
-
                 arrangement.Course(out IRecordControl contender, out IRecordCommands contenderCommands,
                     out IRecordRead contenderRead);
-                RecordOpenAnswer excluded = contender.Open(arrangement.Binding, RecordOpenPurpose.Live,
-                    arrangement.Cut(), CancellationToken.None);
-                Assert.Equal(RecordOpenStatus.Busy, excluded.Status);
-                Assert.Equal(RecordFault.Busy, excluded.Fault);
+                ports.HoldNextCloseOwed();
+                try
+                {
+                    RecordCloseAnswer owed = control.Close(arrangement.Cut(), CancellationToken.None);
+                    Assert.False(owed.CommandsClosed);
+                    Assert.False(owed.EvidenceClosed);
+                    Assert.Equal(RecordFault.IoFailure, owed.Fault);
 
-                ports.ReleaseHeldClose();
+                    RecordOpenAnswer excluded = contender.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                        arrangement.Cut(), CancellationToken.None);
+                    Assert.True(excluded.Status == RecordOpenStatus.Busy, "Commands was released before its"
+                        + " Evidence retirement was acknowledged; the competing open answered " + excluded.Status);
+                    Assert.Equal(RecordFault.Busy, excluded.Fault);
+                }
+                finally
+                {
+                    ports.ReleaseHeldClose();
+                }
+
                 RecordCloseAnswer retired = control.Close(arrangement.Cut(), CancellationToken.None);
                 Assert.True(retired.CommandsClosed);
                 Assert.True(retired.EvidenceClosed);
