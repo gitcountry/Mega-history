@@ -216,8 +216,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                 Assert.True(ControlledOwnedProcesses.Same(root.Process, early.StillOwned.Single()));
                 Assert.Equal(0, releasedDuringHold);
                 Assert.Equal(0, jobsReleasedDuringHold);
+                Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
             }
-            Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
             Assert.Single(o.Host.ReleasedJobs);
             Assert.Equal(root.Process.Pid, o.Host.Released.Single().Pid);
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);

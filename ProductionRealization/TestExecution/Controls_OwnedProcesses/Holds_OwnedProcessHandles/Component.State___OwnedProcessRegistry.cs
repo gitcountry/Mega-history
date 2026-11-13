@@ -191,14 +191,31 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //◆               empty.
         internal bool NoteContainmentStop(OwnedScope scope, ContainmentJob job)
         {
-            return false;
+            lock (_gate)
+            {
+                Containment containment = FindContainment(scope);
+                if (containment == null || job == null || !IsClosed(scope) || containment.Pending != null) return false;
+                if (containment.Job != job || containment.StopAccepted) return false;
+                containment.StopAccepted = true;
+                return true;
+            }
         }
 
         //◆ Invariant:    True only for a pin of an entry outside the Job its scope still owns. Any other pin, or none,
         //◆               is false.
         internal bool OutsideOwnedJob(PinnedProcess pin)
         {
-            return false;
+            lock (_gate)
+            {
+                if (pin == null) return false;
+                foreach (Entry entry in _entries)
+                {
+                    if (entry.Process != pin) continue;
+                    Containment containment = FindContainment(entry.Scope);
+                    return !entry.Contained && containment != null && containment.Job != null;
+                }
+                return false;
+            }
         }
 
         //◆ Invariant:    A pending reservation precedes submission and stays owed through settlement. It grants no
