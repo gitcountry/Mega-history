@@ -133,8 +133,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             try
             {
                 TimeSpan remaining = Remaining(bound);
+                ScriptRetireAnswer retired;
                 using (var watchdog = new CancellationTokenSource(remaining))
-                    fixtureRetired = Fixture.Retire(new ScriptRetireRequest(remaining), watchdog.Token) == ScriptRetireAnswer.Retired;
+                    retired = Fixture.Retire(new ScriptRetireRequest(remaining), watchdog.Token);
+                fixtureRetired = retired == ScriptRetireAnswer.Retired || retired == ScriptRetireAnswer.Released;
                 if (!fixtureRetired) errors.Add(new InvalidOperationException("Fixture channel retirement remains owed"));
             }
             catch (Exception error) { errors.Add(error); }

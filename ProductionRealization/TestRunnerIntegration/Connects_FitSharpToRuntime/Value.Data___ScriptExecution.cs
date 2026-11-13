@@ -180,7 +180,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
         public TimeSpan Budget { get; }
     }
 
-    public enum ScriptRetireAnswer { Retired, Owed }
+    public enum ScriptRetireAnswer { Retired, Owed, Released }
 
     public sealed class ServeRequest
     {

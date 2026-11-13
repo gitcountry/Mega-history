@@ -86,7 +86,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                 Assert.Equal("box-t1", pairing.Run.Releases.Single().TerminalIdentity);
                 Assert.True(pairing.Run.BoundaryReported.Wait(Budget));
                 Assert.Equal(ServeRetireAnswer.Retired, pairing.RetireServer());
-                Assert.Equal(ScriptRetireAnswer.Retired, pairing.Fixture.Retire(new ScriptRetireRequest(Budget), CancellationToken.None));
+                Assert.Equal(ScriptRetireAnswer.Released, pairing.Fixture.Retire(new ScriptRetireRequest(Budget), CancellationToken.None));
                 Assert.Equal(1, pairing.Processes.LaunchCalls);
 
                 var next = pairings.Create(runner);

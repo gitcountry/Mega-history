@@ -441,7 +441,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             //◇ JustifyNonobviousChoice:
             //◇   Choice:     Leave launch retirement unobserved after this activation's confirmed release.
             //◇   Because:    The host's exit cannot change Released or the gate it opened, and the launch keeps
-            //◇               passive exact-pin release after Started. Retire still observes it and may say Owed.
+            //◇               passive exact-pin release after Started. A later Retire leaves it unobserved too.
             if (!released) _launch.Retire(cut, cancellation);
             if (stoppedBeforeEnd && released
                 && answer.OutcomeKnown && answer.Outcome == TerminalOutcome.Succeeded)
@@ -453,14 +453,21 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆ Duty:
         //◆   Actor:      Fixture endpoint.
         //◆   Do:         Use a new cut for serial abandonment. Send Retire only if neither release nor a prior Retire
-        //◆               was reached. Observe channel and launch joins under the same cut and return Owed unless both
-        //◆               joined. Leave the gate unchanged.
+        //◆               was reached. Observe the channel join under that cut. When this fixture's acknowledged
+        //◆               activation was confirmed released, leave launch retirement unobserved and return Released
+        //◆               if the channel joined. Otherwise observe the launch join too. Return Owed unless every
+        //◆               observed join completed. Leave the gate unchanged.
         public ScriptRetireAnswer Retire(ScriptRetireRequest request, CancellationToken cancellation)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
             MonotonicCut cut = Stamp(request.Budget);
             if (!_released) SendRetireFrame(cut, cancellation);
             ChannelCloseAnswer closed = _channel.Close(cut, cancellation);
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Require the acknowledged activation as well as confirmed release.
+            //◇   Because:    Startup-failure cleanup can confirm release while no activation was acknowledged.
+            if (_released && _activated != null)
+                return closed == ChannelCloseAnswer.Closed ? ScriptRetireAnswer.Released : ScriptRetireAnswer.Owed;
             RuntimeLaunchRetireAnswer launch = _launch.Retire(cut, cancellation);
             return closed == ChannelCloseAnswer.Closed && launch == RuntimeLaunchRetireAnswer.Retired ? ScriptRetireAnswer.Retired : ScriptRetireAnswer.Owed;
         }
