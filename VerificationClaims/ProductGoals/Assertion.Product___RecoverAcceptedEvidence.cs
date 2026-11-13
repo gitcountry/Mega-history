@@ -75,6 +75,12 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(CompleteProcessObservation(kicked), kicked.Describe());
 
                 WatchedMember worker = SharedWorkerMember(kicked);
+                //◆ BoundInference:
+                //◆   From:       The root on its launcher's console and a complete count whose one watched member is
+                //◆               the worker.
+                //◆   Warrants:   The Job held the root, the recovery and this worker only, and no console host.
+                Assert.True(kicked.RootConsoleAttached, kicked.Describe());
+                Assert.True(kicked.Members.Length == 1 && kicked.Members[0].Pid == worker.Pid, kicked.Describe());
                 //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Compare the entire actual worker argument vector position by position.
                 //◇   Because:    An extra idle argument or mismatched root or execution identity would otherwise pass.
@@ -256,10 +262,14 @@ namespace Mega.Tests.ProductGoals
             Assert.False(successor.Pid == killed.Pid && successor.CreatedTicks == killed.CreatedTicks,
                 "the recovery ran in the very process this case ended: " + replacement.Describe());
             //◆ BoundInference:
-            //◆   From:       Complete recovery-cohort accounting with the replacement as its sole runtime member.
-            //◆   Warrants:   No pinned browser or second runtime member. Incomplete sightings cannot establish absence.
-            Assert.DoesNotContain(recovered.Members, member => NamesBrowser(member));
-            Assert.Single(recovered.Members.Where(member => member.StartedImage));
+            //◆   From:       The root on its launcher's console and complete recovery-cohort accounting with the
+            //◆               replacement as its one watched member.
+            //◆   Warrants:   No pinned browser, second runtime member or console host. Incomplete sightings cannot
+            //◆               establish absence.
+            Assert.True(recovered.RootConsoleAttached, recovered.Describe());
+            Assert.True(recovered.Members.Length == 1 && recovered.Members[0].Pid == replacement.Pid,
+                recovered.Describe());
+            Assert.False(NamesBrowser(replacement), replacement.Describe());
 
             string relativePath;
             string recordedLength;
