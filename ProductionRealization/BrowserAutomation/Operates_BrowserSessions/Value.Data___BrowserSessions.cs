@@ -166,10 +166,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 
     public sealed class RetireBrowserRequest
     {
-        public RetireBrowserRequest(ExecutionBinding binding, OwnedScope scope, MonotonicCut cut) { Binding = binding; Scope = scope; Cut = cut; }
+        public RetireBrowserRequest(ExecutionBinding binding, OwnedScope scope, MonotonicCut cut, bool releaseEligibilityEndsWait = false)
+        { Binding = binding; Scope = scope; Cut = cut; ReleaseEligibilityEndsWait = releaseEligibilityEndsWait; }
         public ExecutionBinding Binding { get; }
         public OwnedScope Scope { get; }
         public MonotonicCut Cut { get; }
+        //◆ Invariant:    Only an ending caller sets it. It may end that caller's wait Owed at ReleaseEligible. Default
+        //◆               off keeps the wait for an actual join, the first requested attempt or the cut.
+        public bool ReleaseEligibilityEndsWait { get; }
     }
 
     public enum BrowserRetireStatus { Retired, Owed, Expired, Cancelled }
@@ -178,8 +182,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
     {
         public BrowserRetireAnswer(BrowserRetireStatus status, ImmutableArray<ProcessRef> stillOwned, int pageUsesActing, int outstandingOperations, BrowserRetirementObservation currentPrerequisite, BrowserRetirementFaultObservation lastFault)
             : this(status, stillOwned, pageUsesActing, outstandingOperations, default(ImmutableArray<BrowserProfileCleanup>), currentPrerequisite, lastFault) { }
-        public BrowserRetireAnswer(BrowserRetireStatus status, ImmutableArray<ProcessRef> stillOwned, int pageUsesActing, int outstandingOperations, ImmutableArray<BrowserProfileCleanup> profiles, BrowserRetirementObservation currentPrerequisite, BrowserRetirementFaultObservation lastFault)
-        { Status = status; StillOwned = stillOwned; PageUsesActing = pageUsesActing; OutstandingOperations = outstandingOperations; Profiles = profiles; CurrentPrerequisite = currentPrerequisite; LastFault = lastFault; }
+        public BrowserRetireAnswer(BrowserRetireStatus status, ImmutableArray<ProcessRef> stillOwned, int pageUsesActing, int outstandingOperations, ImmutableArray<BrowserProfileCleanup> profiles, BrowserRetirementObservation currentPrerequisite, BrowserRetirementFaultObservation lastFault, bool releaseEligible = false)
+        { Status = status; StillOwned = stillOwned; PageUsesActing = pageUsesActing; OutstandingOperations = outstandingOperations; Profiles = profiles; CurrentPrerequisite = currentPrerequisite; LastFault = lastFault; ReleaseEligible = releaseEligible; }
         public BrowserRetireStatus Status { get; }
         public ImmutableArray<ProcessRef> StillOwned { get; }
         public int PageUsesActing { get; }
@@ -195,5 +199,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public ImmutableArray<BrowserProfileCleanup> Profiles { get; }
         public BrowserRetirementObservation CurrentPrerequisite { get; }
         public BrowserRetirementFaultObservation LastFault { get; }
+        //◆ BoundInference:
+        //◆   From:       ReleaseEligible on Owed
+        //◆   Warrants:   One activity pass saw the provider done and quiet with the exact driver's exit, operations
+        //◆               retired, no page use, a quiet retirement clock, a contained launch, and an accepted stop of
+        //◆               the scope's exact Job that holds every remaining owned resource.
+        //◆   LeavesOpen: Chrome exit, Job emptiness, pin and Job release, profile removal and the activity join.
+        //◆ Invariant:    Retired, Expired and Cancelled carry false.
+        public bool ReleaseEligible { get; }
     }
 }

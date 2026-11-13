@@ -26,7 +26,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆   Actor:      Cleanup owner
         //◆   Do:         Call B1 once with the caller’s original cut and token, then observe the owned activity. Report
         //◆               an actual join first, else lapse before cancellation. The caller’s token cannot cancel
-        //◆               cleanup.
-        BrowserRetireAnswer Await(long ticket, MonotonicCut cut, CancellationToken cancellation);
+        //◆               cleanup. Only releaseEligibilityEndsWait passes B1 its ending flag and ends the wait Owed at
+        //◆               release eligibility. Once that is latched, it skips the page join, B1 and the activity join.
+        BrowserRetireAnswer Await(long ticket, MonotonicCut cut, CancellationToken cancellation, bool releaseEligibilityEndsWait);
     }
 }

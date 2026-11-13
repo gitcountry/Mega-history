@@ -36,7 +36,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     };
                     long ticket = world.Cleanup.Request(world.Binding, world.Scope);
                     world.Clock.AwaitArmed(TimeSpan.FromMilliseconds(100), 1);
-                    BrowserRetireAnswer provider = world.Cleanup.Await(ticket, world.Cut(PageLifecycleWorld.Budget), CancellationToken.None);
+                    BrowserRetireAnswer provider = world.Cleanup.Await(ticket, world.Cut(PageLifecycleWorld.Budget), CancellationToken.None, false);
                     BrowserRetireAnswer peerRetired = peer.Cleanup.Retire(peer.Cut(PageLifecycleWorld.Budget), CancellationToken.None);
                     Assert.Equal(BrowserRetireStatus.Owed, provider.Status);
                     Assert.Empty(provider.StillOwned);
@@ -53,7 +53,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     world.Chrome.RetireOutcome = new ProviderCloseOutcome(ProviderStatus.Done, 0);
                     world.Clock.Advance(TimeSpan.FromMilliseconds(100));
                     world.Clock.AwaitArmed(TimeSpan.FromMilliseconds(100), 2);
-                    BrowserRetireAnswer membership = world.Cleanup.Await(ticket, world.Cut(PageLifecycleWorld.Budget), CancellationToken.None);
+                    BrowserRetireAnswer membership = world.Cleanup.Await(ticket, world.Cut(PageLifecycleWorld.Budget), CancellationToken.None, false);
                     Assert.Equal(BrowserRetireStatus.Owed, membership.Status);
                     Assert.NotNull(membership.CurrentPrerequisite);
                     Assert.Equal(BrowserRetirementPrerequisite.Membership, membership.CurrentPrerequisite.FirstUnmet);
@@ -118,7 +118,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                         };
                         long ticket = world.Cleanup.Request(world.Binding, world.Scope);
                         world.Clock.AwaitArmed(TimeSpan.FromMilliseconds(100), 1);
-                        BrowserRetireAnswer owed = world.Cleanup.Await(ticket, world.Cut(PageLifecycleWorld.Budget), CancellationToken.None);
+                        BrowserRetireAnswer owed = world.Cleanup.Await(ticket, world.Cut(PageLifecycleWorld.Budget), CancellationToken.None, false);
                         Assert.Equal(BrowserRetireStatus.Owed, owed.Status);
                         Assert.NotNull(owed.CurrentPrerequisite);
                         Assert.Equal(BrowserRetirementPrerequisite.Provider, owed.CurrentPrerequisite.FirstUnmet);
@@ -174,7 +174,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     world.Chrome.RetireOutcome = new ProviderCloseOutcome(ProviderStatus.Expired, 0);
                     long ticket = world.Cleanup.Request(world.Binding, world.Scope);
                     world.Clock.AwaitArmed(TimeSpan.FromMilliseconds(100), 1);
-                    BrowserRetireAnswer earlier = world.Cleanup.Await(ticket, world.Cut(PageLifecycleWorld.Budget), CancellationToken.None);
+                    BrowserRetireAnswer earlier = world.Cleanup.Await(ticket, world.Cut(PageLifecycleWorld.Budget), CancellationToken.None, false);
                     Assert.NotNull(earlier.CurrentPrerequisite);
                     Assert.Equal(BrowserRetirementPrerequisite.Provider, earlier.CurrentPrerequisite.FirstUnmet);
                     var before = world.Host.Now();
@@ -190,7 +190,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     };
                     world.Clock.Advance(TimeSpan.FromMilliseconds(100));
                     world.Clock.AwaitArmed(TimeSpan.FromMilliseconds(100), 2);
-                    BrowserRetireAnswer incomplete = world.Cleanup.Await(ticket, world.Cut(PageLifecycleWorld.Budget), CancellationToken.None);
+                    BrowserRetireAnswer incomplete = world.Cleanup.Await(ticket, world.Cut(PageLifecycleWorld.Budget), CancellationToken.None, false);
                     Assert.Equal(BrowserRetireStatus.Owed, incomplete.Status);
                     Assert.Null(incomplete.CurrentPrerequisite);
                     Assert.NotNull(incomplete.LastFault);
@@ -260,7 +260,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     //◇   Choice:     Await the pause arming.
                     //◇   Because:    Only an unfinished completed pass reaches Pause.
                     world.Clock.AwaitArmed(TimeSpan.FromMilliseconds(100), 1);
-                    BrowserRetireAnswer owed = world.Cleanup.Await(ticket, world.Cut(PageLifecycleWorld.Budget), CancellationToken.None);
+                    BrowserRetireAnswer owed = world.Cleanup.Await(ticket, world.Cut(PageLifecycleWorld.Budget), CancellationToken.None, false);
                     Assert.Equal(BrowserRetireStatus.Owed, owed.Status);
                     Assert.NotNull(owed.CurrentPrerequisite);
                     Assert.Equal(BrowserRetirementPrerequisite.Membership, owed.CurrentPrerequisite.FirstUnmet);
@@ -277,7 +277,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     Thread retained = Volatile.Read(ref activity);
                     Assert.NotNull(retained);
                     Assert.True(retained.Join(ArmedTimerClock.Watchdog), "the retirement activity did not end after its terminal pass");
-                    BrowserRetireAnswer retired = world.Cleanup.Await(ticket, world.Cut(PageLifecycleWorld.Budget), CancellationToken.None);
+                    BrowserRetireAnswer retired = world.Cleanup.Await(ticket, world.Cut(PageLifecycleWorld.Budget), CancellationToken.None, false);
                     Assert.Equal(BrowserRetireStatus.Retired, retired.Status);
                     Assert.NotNull(retired.CurrentPrerequisite);
                     Assert.Equal(BrowserRetirementPrerequisite.None, retired.CurrentPrerequisite.FirstUnmet);
@@ -317,7 +317,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                         };
                         long ticket = world.Cleanup.Request(world.Binding, world.Scope);
                         world.Clock.AwaitArmed(TimeSpan.FromMilliseconds(100), 1);
-                        BrowserRetireAnswer owed = world.Cleanup.Await(ticket, world.Cut(PageLifecycleWorld.Budget), CancellationToken.None);
+                        BrowserRetireAnswer owed = world.Cleanup.Await(ticket, world.Cut(PageLifecycleWorld.Budget), CancellationToken.None, false);
                         Assert.Equal(BrowserRetireStatus.Owed, owed.Status);
                         Assert.NotNull(owed.CurrentPrerequisite);
                         Assert.Equal(BrowserRetirementPrerequisite.Provider, owed.CurrentPrerequisite.FirstUnmet);
@@ -329,7 +329,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                         Thread retained = Volatile.Read(ref activity);
                         Assert.NotNull(retained);
                         Assert.True(retained.Join(ArmedTimerClock.Watchdog), "the retirement activity did not end after its terminal pass");
-                        BrowserRetireAnswer retired = world.Cleanup.Await(ticket, world.Cut(PageLifecycleWorld.Budget), CancellationToken.None);
+                        BrowserRetireAnswer retired = world.Cleanup.Await(ticket, world.Cut(PageLifecycleWorld.Budget), CancellationToken.None, false);
                         Assert.Equal(BrowserRetireStatus.Retired, retired.Status);
                         Assert.Equal(BrowserRetirementPrerequisite.None, retired.CurrentPrerequisite.FirstUnmet);
                     }
@@ -361,7 +361,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 var answered = new RetireOwnedResult(RetireOwnedStatus.Retired, ImmutableArray<ProcessRef>.Empty);
                 world.Processes.RetireResult = answered;
                 long ticket = world.Cleanup.Request(world.Binding, world.Scope);
-                BrowserRetireAnswer retired = world.Cleanup.Await(ticket, world.Cut(PageLifecycleWorld.Budget), CancellationToken.None);
+                BrowserRetireAnswer retired = world.Cleanup.Await(ticket, world.Cut(PageLifecycleWorld.Budget), CancellationToken.None, false);
                 Assert.Equal(BrowserRetireStatus.Retired, retired.Status);
                 Assert.Same(answered, world.Chrome.LastRelayedResult);
                 Assert.Same(world.Scope, world.Chrome.LastRelayedScope);
@@ -387,7 +387,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 scopeless.Processes.OnRetire = (request, token) => { throw new InvalidOperationException("the owned scope could not be retired"); };
                 long ticket = scopeless.Cleanup.Request(scopeless.Binding, scopeless.Scope);
                 scopeless.Clock.AwaitArmed(TimeSpan.FromMilliseconds(100), 1);
-                BrowserRetireAnswer owed = scopeless.Cleanup.Await(ticket, scopeless.Cut(PageLifecycleWorld.Budget), CancellationToken.None);
+                BrowserRetireAnswer owed = scopeless.Cleanup.Await(ticket, scopeless.Cut(PageLifecycleWorld.Budget), CancellationToken.None, false);
                 Assert.Equal(BrowserRetireStatus.Owed, owed.Status);
                 Assert.NotNull(owed.LastFault);
                 Assert.Equal(BrowserRetirementFaultStep.OwnedProcessRetirement, owed.LastFault.Step);
@@ -430,7 +430,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     };
                     long ticket = world.Cleanup.Request(world.Binding, world.Scope);
                     world.Clock.AwaitArmed(TimeSpan.FromMilliseconds(100), 1);
-                    BrowserRetireAnswer owed = world.Cleanup.Await(ticket, world.Cut(PageLifecycleWorld.Budget), CancellationToken.None);
+                    BrowserRetireAnswer owed = world.Cleanup.Await(ticket, world.Cut(PageLifecycleWorld.Budget), CancellationToken.None, false);
                     Assert.Equal(BrowserRetireStatus.Owed, owed.Status);
                     Assert.NotNull(owed.CurrentPrerequisite);
                     Assert.Equal(BrowserRetirementPrerequisite.OwnedProcesses, owed.CurrentPrerequisite.FirstUnmet);
@@ -443,7 +443,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     Thread retained = Volatile.Read(ref activity);
                     Assert.NotNull(retained);
                     Assert.True(retained.Join(ArmedTimerClock.Watchdog), "the retirement activity did not end after its terminal pass");
-                    BrowserRetireAnswer retired = world.Cleanup.Await(ticket, world.Cut(PageLifecycleWorld.Budget), CancellationToken.None);
+                    BrowserRetireAnswer retired = world.Cleanup.Await(ticket, world.Cut(PageLifecycleWorld.Budget), CancellationToken.None, false);
                     Assert.Equal(BrowserRetireStatus.Retired, retired.Status);
                     Assert.NotNull(retired.CurrentPrerequisite);
                     Assert.Equal(BrowserRetirementPrerequisite.None, retired.CurrentPrerequisite.FirstUnmet);
@@ -479,7 +479,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 };
                 long ticket = world.Cleanup.Request(world.Binding, world.Scope);
                 removal.AwaitEntered();
-                BrowserRetireAnswer pending = world.Cleanup.Await(ticket, world.Cut(TimeSpan.Zero), CancellationToken.None);
+                BrowserRetireAnswer pending = world.Cleanup.Await(ticket, world.Cut(TimeSpan.Zero), CancellationToken.None, false);
                 Assert.Equal(BrowserRetireStatus.Expired, pending.Status);
                 Assert.NotNull(pending.CurrentPrerequisite);
                 Assert.Equal(BrowserRetirementPrerequisite.Profiles, pending.CurrentPrerequisite.FirstUnmet);
@@ -489,7 +489,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.NotNull(retained);
                 Assert.True(retained.IsAlive);
                 removal.Release();
-                BrowserRetireAnswer retired = world.Cleanup.Await(ticket, world.Cut(PageLifecycleWorld.Budget), CancellationToken.None);
+                BrowserRetireAnswer retired = world.Cleanup.Await(ticket, world.Cut(PageLifecycleWorld.Budget), CancellationToken.None, false);
                 Assert.Equal(BrowserRetireStatus.Retired, retired.Status);
                 Assert.False(retained.IsAlive);
                 Assert.NotNull(retired.CurrentPrerequisite);

@@ -95,7 +95,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆ BoundInference:
         //◆   From:       Not yet joined
         //◆   Warrants:   Elapsed-first Expired, Cancelled or Owed. An operation tail may remain with zero page uses and
-        //◆               empty StillOwned.
+        //◆               empty StillOwned. Only ReleaseEligibilityEndsWait may end the wait Owed at ReleaseEligible,
+        //◆               which a later ending call repeats without joining again.
         BrowserRetireAnswer RetireBrowser(RetireBrowserRequest request, CancellationToken cancellation);
     }
 }
