@@ -194,9 +194,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(ExitPinRelease.Owed, passive);
             Assert.Equal(InterventionStatus.Unknown, intervened);
             Assert.Equal(0, releasedDuringUse);
-            Assert.Equal(1, o.Host.Count("AwaitExit"));
+            Assert.Equal(new[] { "ObserveExit", "AwaitExit" }, o.Host.Calls.Select(call => call.Name).Where(name => name == "ObserveExit" || name == "AwaitExit").ToArray());
             Assert.Equal(0, o.Host.Count("Terminate"));
-            Assert.Equal(0, o.Host.Count("ObserveExit"));
             Assert.Equal(RetireOwnedStatus.Retired, retired.Status);
             Assert.Equal(launched.Process.Pid, o.Host.Released.Single().Pid);
         }

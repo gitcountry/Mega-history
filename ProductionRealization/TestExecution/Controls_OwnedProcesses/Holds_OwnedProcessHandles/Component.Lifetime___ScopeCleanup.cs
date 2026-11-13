@@ -9,10 +9,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
     //◆ Invariant:    One background activity per box owns requested scopes until their ledger is Retired. Each attempt
     //◆               uses its own cut. Claim resources, request every Job and pin stop, note each accepted Job stop,
-    //◆               poll pins outside an owned Job once, then wait. A lent Job can be stopped and read. Release
-    //◆               requires the observation to return it and retirement to claim it. Keep any throwing, stalled or
-    //◆               unobserved resource owed. Pause on the supplied clock after a pass that released nothing. Root
-    //◆               retirement joins this activity without refusing a later request.
+    //◆               look at every pin once, end the Jobs, then wait on pins outside an owned Job first. Each pin
+    //◆               release wakes the waiters. A lent Job can be stopped and read. Release requires the observation
+    //◆               to return it and retirement to claim it. Keep any throwing, stalled or unobserved resource owed.
+    //◆               Pause on the supplied clock after a pass that released nothing. Root retirement joins this
+    //◆               activity without refusing a later request.
     internal sealed class ScopeCleanup : IScopeCleanup
     {
         private static readonly TimeSpan CleanupAttemptBudget = TimeSpan.FromSeconds(5);
@@ -250,36 +251,32 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 }
             }
             //◇ JustifyNonobviousChoice:
-            //◇   Choice:     Poll each pin outside an owned Job once, without waiting, before the Job-empty wait.
-            //◇   Because:    The exact driver witness need not wait for Chrome's exit. A driver that never signals
-            //◇               costs one poll, so the Job duty keeps the rest of the cut on every attempt.
-            var settledEarly = new bool[held.Length];
-            for (int at = 0; at < held.Length; at++)
+            //◇   Choice:     Look at every claimed pin once without waiting, and note each pin outside an owned Job
+            //◇               while the registry still owns it. End the Jobs, then await the noted pins first.
+            //◇   Because:    The exact driver witness need not wait for Chrome's exit. A driver that signals late is
+            //◇               awaited ahead of Chrome's pins, and a later attempt's look finds it after the Job's
+            //◇               release. Every blocking await follows the Job duty, so a driver that never signals costs
+            //◇               only what remains of the cut.
+            var awaited = new List<PinnedProcess>();
+            var others = new List<PinnedProcess>();
+            foreach (PinnedProcess pin in held)
             {
-                PinnedProcess pin = held[at];
+                bool exited = false;
                 try
                 {
-                    if (!_registry.OutsideOwnedJob(pin) || _host.ObserveExit(pin, cut, CancellationToken.None).Status != NativeExitStatus.Exited) continue;
-                }
-                catch (Exception)
-                {
-                    continue;
-                }
-                settledEarly[at] = true;
-                bool released = false;
-                try
-                {
-                    _host.Release(pin);
-                    released = true;
+                    exited = _host.ObserveExit(pin, cut, CancellationToken.None).Status == NativeExitStatus.Exited;
                 }
                 catch (Exception)
                 {
                 }
-                _registry.FinishRetirement(pin, released);
-                lock (_gate) Drop(pin);
-                Wake(null);
-                if (released) finished++;
+                if (exited)
+                {
+                    if (Settle(pin)) finished++;
+                }
+                else if (_registry.OutsideOwnedJob(pin)) awaited.Add(pin);
+                else others.Add(pin);
             }
+            foreach (PinnedProcess pin in others) awaited.Add(pin);
             foreach (HeldJob job in jobs)
             {
                 if (EndJob(job, cut)) finished++;
@@ -294,10 +291,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 {
                 }
             }
-            for (int at = 0; at < held.Length; at++)
+            foreach (PinnedProcess pin in awaited)
             {
-                if (settledEarly[at]) continue;
-                PinnedProcess pin = held[at];
                 NativeExitOutcome observed;
                 try
                 {
@@ -307,21 +302,28 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 {
                     continue;
                 }
-                if (observed.Status != NativeExitStatus.Exited) continue;
-                bool released = false;
-                try
-                {
-                    _host.Release(pin);
-                    released = true;
-                }
-                catch (Exception)
-                {
-                }
-                _registry.FinishRetirement(pin, released);
-                lock (_gate) Drop(pin);
-                if (released) finished++;
+                if (observed.Status == NativeExitStatus.Exited && Settle(pin)) finished++;
             }
             return finished;
+        }
+
+        //◆ Invariant:    Release one pin observed exited, publish the outcome to the registry and wake every waiter.
+        //◆               True only when the native release returned.
+        private bool Settle(PinnedProcess pin)
+        {
+            bool released = false;
+            try
+            {
+                _host.Release(pin);
+                released = true;
+            }
+            catch (Exception)
+            {
+            }
+            _registry.FinishRetirement(pin, released);
+            lock (_gate) Drop(pin);
+            Wake(null);
+            return released;
         }
 
         private bool EndJob(HeldJob job, MonotonicCut cut)

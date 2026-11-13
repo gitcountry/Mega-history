@@ -189,7 +189,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(child.Pid, processes.ReadMembers(_scope).Members.Single().Pid);
             RetireOwnedResult retired = processes.Retire(new RetireOwnedRequest(_scope, Cut()), CancellationToken.None);
             Assert.Equal(RetireOwnedStatus.Retired, retired.Status);
-            Assert.Equal(new[] { "ObserveExit", "RequestKill", "AwaitExit", "Release" }, recorder.Order.ToArray());
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Accept either answer of retirement's own look after the kill request.
+            //◇   Because:    The killed child may already have exited when the look runs. The await is then skipped.
+            Assert.Contains(string.Join(",", recorder.Order), new[] { "ObserveExit,RequestKill,ObserveExit,Release", "ObserveExit,RequestKill,ObserveExit,AwaitExit,Release" });
             Assert.True(recorder.Released.Single().Handle.IsClosed);
             JobLaunchResult job = child.Join();
             Assert.True(job.NormalCompletion, job.Describe());
