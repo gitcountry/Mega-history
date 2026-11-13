@@ -230,10 +230,11 @@ namespace Mega.Tests.ProductGoals
         //◆ Scope:
         //◆   Covers:     The failed outcome; the exact member ended after the held request arrived and before the
         //◆               loss was observed, within one clock quantum; every loss trigger naming its published
-        //◆               original boundary; one completed job over every loss window; no retained frame after the
-        //◆               earliest loss observation; one MP4-signed output whose length and SHA-256 match its record,
-        //◆               in the data root and in the verified configured publication; and a required loss-footage
-        //◆               item that counts every loss window as present and states no missing extent.
+        //◆               original boundary, one of them execution-level; the held navigation either attributed to
+        //◆               the loss or ended uncertain before it; one completed job over exactly those windows; no
+        //◆               retained frame after the earliest loss observation; one MP4-signed output whose length and
+        //◆               SHA-256 match its record, in the data root and in the verified configured publication; and
+        //◆               required footage items that count every owed window as present with no missing extent.
         //◆   Excludes:   Decoding the video, and exact physical death time beyond the clock quantum.
         private static void ProveLossVideo(StockRunnerCase runner, LossRun loss, string killedImage)
         {
@@ -262,9 +263,14 @@ namespace Mega.Tests.ProductGoals
                 + loss.RequestArrivedUtc.Value.ToString("o"));
 
             Published published = Publish(runner, run.Answers[2]);
-            JsonElement[] triggers = Group(published.Rows, "triggers");
-            Assert.NotEmpty(triggers);
-            Assert.All(triggers, trigger => Assert.Equal(LossClass, trigger.GetProperty("class").GetString()));
+            JsonElement[] all = Group(published.Rows, "triggers");
+            JsonElement[] triggers = all.Where(trigger => trigger.GetProperty("class").GetString() == LossClass)
+                .ToArray();
+            //◆ Invariant:    Besides loss, only evidence degradation may trigger, such as a load-missed resource
+            //◆               interval. The gap check below keeps it off the loss video's windows.
+            Assert.All(all.Where(trigger => trigger.GetProperty("class").GetString() != LossClass), trigger =>
+                Assert.Equal("EvidenceDegradation", trigger.GetProperty("class").GetString()));
+            Assert.Contains(triggers, trigger => trigger.GetProperty("command").ValueKind == JsonValueKind.Null);
             JsonElement[] lifecycle = Group(published.Rows, "timeline").Select(entry => entry.GetProperty("lifecycle"))
                 .Where(fact => fact.ValueKind != JsonValueKind.Null).ToArray();
             foreach (JsonElement trigger in triggers)
@@ -283,6 +289,35 @@ namespace Mega.Tests.ProductGoals
             }
             long cutoff = triggers.Min(trigger => Receipt(trigger.GetProperty("observed")));
 
+            //◆ Invariant:    The provider attributes a failed call to loss only when the loss is already observed.
+            //◆               Otherwise the held navigation ends uncertain before any loss and keeps its own
+            //◆               blocking-failure window, merged into the same job as the loss windows.
+            JsonElement pending = Group(published.Rows, "timeline").Select(entry => entry.GetProperty("command"))
+                .Where(command => command.ValueKind != JsonValueKind.Null && command.GetProperty("admission")
+                    .GetProperty("meaning").GetProperty("intent").GetString() == "Navigate").Last();
+            string navigation = pending.GetProperty("admission").GetProperty("reference")
+                .GetProperty("admissionId").GetString();
+            bool attributed = triggers.Any(trigger => trigger.GetProperty("command").ValueKind != JsonValueKind.Null
+                && trigger.GetProperty("command").GetProperty("admissionId").GetString() == navigation);
+            if (!attributed)
+            {
+                Assert.Equal("Uncertain", pending.GetProperty("stage").GetString());
+                Assert.Equal(JsonValueKind.Null, pending.GetProperty("result").ValueKind);
+                Assert.True(Receipt(pending.GetProperty("observations").GetProperty("observed")) < cutoff,
+                    "the navigation ended uncertain only after the loss was observed");
+            }
+            //◇ CiteReliedOnFact:
+            //◇   Source:     CaptureLifecycle WindowId and BoundaryWindowId, as published in the review rows.
+            //◇   Fact:       A command window is window-<admission>-<class>; a boundary window is
+            //◇               window-boundary-<lifecycle identity>-<class>.
+            string[] expectedWindows = triggers.Select(trigger => trigger.GetProperty("command").ValueKind
+                    == JsonValueKind.Null
+                    ? "window-boundary-" + trigger.GetProperty("lifecycleIdentity").GetString() + "-" + LossClass
+                    : "window-" + trigger.GetProperty("command").GetProperty("admissionId").GetString() + "-" + LossClass)
+                .Concat(attributed ? new string[0] : new[] { "window-" + navigation + "-BlockingFailure" })
+                .Distinct().OrderBy(id => id, StringComparer.Ordinal).ToArray();
+            int lossWindows = expectedWindows.Count(id => id.EndsWith("-" + LossClass, StringComparison.Ordinal));
+
             JsonElement jobEntry = Assert.Single(Group(published.Rows, "jobs"));
             Assert.Equal("Completed", jobEntry.GetProperty("progress").GetProperty("standing").GetString());
             string[] jobWindows = jobEntry.GetProperty("job").GetProperty("windowIds").EnumerateArray()
@@ -293,6 +328,7 @@ namespace Mega.Tests.ProductGoals
             string[] inputWindows = inputs.SelectMany(input => input.GetProperty("windowIds").EnumerateArray())
                 .Select(window => window.GetString()).Distinct().OrderBy(id => id, StringComparer.Ordinal).ToArray();
             Assert.Equal(jobWindows, inputWindows);
+            Assert.Equal(expectedWindows, jobWindows);
             Assert.True(jobWindows.Length >= 2, "the course should merge a command and a boundary window");
             JsonElement[] frames = inputs.Select(input => input.GetProperty("rawFrame")).ToArray();
             Assert.DoesNotContain(frames, frame => Receipt(frame.GetProperty("represented")) > cutoff);
@@ -300,13 +336,10 @@ namespace Mega.Tests.ProductGoals
 
             JsonElement owed = Assert.Single(Footage(published.Overview),
                 item => item.GetProperty("triggerClass").GetString() == LossClass);
-            Assert.Equal("Required", owed.GetProperty("requirement").GetString());
-            Assert.Equal(jobWindows.Length, Count(owed, "expected"));
-            Assert.Equal(jobWindows.Length, Count(owed, "present"));
-            Assert.Equal(0, Count(owed, "missing"));
-            Assert.Equal(0, Count(owed, "pending"));
-            Assert.Equal(0, Count(owed, "unknown"));
-            Assert.Equal("Complete", owed.GetProperty("standing").GetString());
+            CompleteItem(owed, lossWindows);
+            if (!attributed)
+                CompleteItem(Assert.Single(Footage(published.Overview),
+                    item => item.GetProperty("triggerClass").GetString() == "BlockingFailure"), 1);
             Assert.DoesNotContain(Group(published.Rows, "gaps"), gap => gap.GetProperty("windowId").ValueKind
                 == JsonValueKind.String && jobWindows.Contains(gap.GetProperty("windowId").GetString()));
 
@@ -319,6 +352,7 @@ namespace Mega.Tests.ProductGoals
                     .OrderBy(Receipt).First().GetProperty("utcAfter").GetString(),
                 "last frame represented: " + Receipt(lastFrame.GetProperty("represented")) + " at "
                     + lastFrame.GetProperty("represented").GetProperty("utcAfter").GetString(),
+                "navigation: " + (attributed ? "attributed to the loss" : "ended uncertain before the loss"),
                 "loss triggers: " + triggers.Length, "job windows: " + string.Join(",", jobWindows),
                 "frames: " + frames.Length, "owed: " + owed.GetRawText() });
         }
@@ -420,6 +454,17 @@ namespace Mega.Tests.ProductGoals
         {
             return overview.GetProperty("completeness").GetProperty("items").EnumerateArray()
                 .Where(item => item.GetProperty("source").GetString() == "FailureVideo").ToArray();
+        }
+
+        private static void CompleteItem(JsonElement item, long windows)
+        {
+            Assert.Equal("Required", item.GetProperty("requirement").GetString());
+            Assert.Equal(windows, Count(item, "expected"));
+            Assert.Equal(windows, Count(item, "present"));
+            Assert.Equal(0, Count(item, "missing"));
+            Assert.Equal(0, Count(item, "pending"));
+            Assert.Equal(0, Count(item, "unknown"));
+            Assert.Equal("Complete", item.GetProperty("standing").GetString());
         }
 
         private static long Count(JsonElement item, string name)
