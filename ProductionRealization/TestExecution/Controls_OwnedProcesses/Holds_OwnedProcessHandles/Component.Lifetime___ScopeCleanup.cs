@@ -9,11 +9,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
     //◆ Invariant:    One background activity per box owns requested scopes until their ledger is Retired. Each attempt
     //◆               uses its own cut. Claim resources, request every Job and pin stop, note each accepted Job stop,
-    //◆               look at every pin once, end the Jobs, then wait on pins outside an owned Job first. Each pin
-    //◆               release wakes the waiters. A lent Job can be stopped and read. Release requires the observation
-    //◆               to return it and retirement to claim it. Keep any throwing, stalled or unobserved resource owed.
-    //◆               Pause on the supplied clock after a pass that released nothing. Root retirement joins this
-    //◆               activity without refusing a later request.
+    //◆               look at every pin once, end the Jobs, then wait on pins outside an owned Job first. Each
+    //◆               successful pin release wakes the waiters. A lent Job can be stopped and read. Release requires
+    //◆               the observation to return it and retirement to claim it. Keep any throwing, stalled or
+    //◆               unobserved resource owed. Pause on the supplied clock after a pass that released nothing. Root
+    //◆               retirement joins this activity without refusing a later request.
     internal sealed class ScopeCleanup : IScopeCleanup
     {
         private static readonly TimeSpan CleanupAttemptBudget = TimeSpan.FromSeconds(5);
@@ -307,8 +307,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return finished;
         }
 
-        //◆ Invariant:    Release one pin observed exited, publish the outcome to the registry and wake every waiter.
-        //◆               True only when the native release returned.
+        //◆ Invariant:    Release one pin observed exited and publish the outcome to the registry. A successful release
+        //◆               is published, then wakes every waiter. An unsuccessful one is published as still owed and
+        //◆               wakes nobody, so it cannot skip the no-progress pause. True only when the native release
+        //◆               returned.
         private bool Settle(PinnedProcess pin)
         {
             bool released = false;
@@ -322,7 +324,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
             _registry.FinishRetirement(pin, released);
             lock (_gate) Drop(pin);
-            Wake(null);
+            if (released) Wake(null);
             return released;
         }
 
