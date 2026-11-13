@@ -1,4 +1,4 @@
-//◆ Scope: Owns Media Foundation encoding and verification, the held media resources and bounded scratch cleanup.
+//◆ Scope: Owns Media Foundation encoding and verification, held media resources, scratch cleanup and body priority.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -24,6 +24,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //◆ Invariant:    One dedicated MTA thread owns this instance's Media Foundation calls. MFStartup precedes the first
     //◆               native object, including for a verification-only owner. Retirement shuts down the context on its
     //◆               owner thread.
+    //◆ Invariant:    Each body except retirement runs with the process at Below-Normal when it was Normal or higher.
+    //◆               The owner restores the class it read before publishing the body's answer and never raises the
+    //◆               process. A failed restore keeps that class and is retried before the next body and at
+    //◆               retirement. One encoder per process is assumed.
     //◆ Duty:
     //◆   Actor:      The native owner.
     //◆   Do:         Check the original cut and token before each new submission, including native preparation and
@@ -61,6 +65,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         private bool _retiring;
         private bool _tornDown;
         private bool _started;
+        //◆ Invariant:    Only the owner thread reads or writes it. Nonzero is the class read before a lowering whose
+        //◆               restore has not yet succeeded.
+        private uint _restoreClass;
         private string _decodePath = null;
         private FileStream _decodeFile;
         private SHA256Managed _decodeHash;
@@ -593,8 +600,14 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 }
                 object result = null;
                 Exception failure = null;
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Lower the process class, not the owner thread's priority.
+                //◇   Because:    Media Foundation encodes on its own threads inside the body window, where a thread
+                //◇               priority would not reach them.
+                if (work.Step != NativeStep.Retire) Lower();
                 try { result = work.Body(); }
                 catch (Exception thrown) { failure = thrown; }
+                finally { Restore(); }
                 lock (_gate)
                 {
                     work.Body = null;
@@ -614,6 +627,21 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 }
             }
         }
+        private void Lower()
+        {
+            Restore();
+            if (_restoreClass != 0) return;
+            IntPtr self = Native.GetCurrentProcess();
+            uint read = Native.GetPriorityClass(self);
+            if (read == 0 || read == Native.IdlePriorityClass || read == Native.BelowNormalPriorityClass) return;
+            if (Native.SetPriorityClass(self, Native.BelowNormalPriorityClass)) _restoreClass = read;
+        }
+
+        private void Restore()
+        {
+            if (_restoreClass != 0 && Native.SetPriorityClass(Native.GetCurrentProcess(), _restoreClass)) _restoreClass = 0;
+        }
+
         private void StartContext()
         {
             if (_started) return;
@@ -2140,6 +2168,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             internal const uint AllStreams = 0xFFFFFFFE;
             internal const uint StreamError = 0x1;
             internal const uint EndOfStream = 0x2;
+            internal const uint IdlePriorityClass = 0x0040;
+            internal const uint BelowNormalPriorityClass = 0x4000;
             internal static readonly Guid MtMajorType = new Guid("48eba18e-f8c9-4687-bf11-0a74c9f96a8f");
             internal static readonly Guid MtSubtype = new Guid("f7e34c9a-42e8-4714-b74b-cb29d72c35e5");
             internal static readonly Guid MtAvgBitrate = new Guid("20332624-fb0d-4d9e-bd0d-cbf6786c102e");
@@ -2166,6 +2196,16 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
             [return: MarshalAs(UnmanagedType.Bool)]
             internal static extern bool CreateDirectoryW(string path, IntPtr securityAttributes);
+
+            [DllImport("kernel32.dll", ExactSpelling = true)]
+            internal static extern IntPtr GetCurrentProcess();
+
+            [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+            internal static extern uint GetPriorityClass(IntPtr process);
+
+            [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+            [return: MarshalAs(UnmanagedType.Bool)]
+            internal static extern bool SetPriorityClass(IntPtr process, uint priorityClass);
 
             [DllImport("mfplat.dll", ExactSpelling = true)]
             internal static extern int MFStartup(int version, int flags);

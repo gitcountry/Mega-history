@@ -33,7 +33,7 @@ Numbers are plain decimal digits: no sign, exponent, separator or unit. `-ms` ke
 | `max-owed-records` | window, still and sample records held at once | at least 1 |
 | `video-width`, `video-height`, `video-fps`, `video-target-bits-per-second` | MP4 encoding | at least 1 |
 | `max-video-bytes` | video bounds | at least 1 |
-| `admission-start-below-cpu-percent`, `admission-pause-at-cpu-percent` | background encoding admission | 0 to 100, start at most pause |
+| `admission-start-below-cpu-percent`, `admission-pause-at-cpu-percent` | background encoding admission; exactly 100 never holds encoding for CPU | 0 to 100, start at most pause |
 | `admission-exclusion-scope` | encoder exclusion scope | text |
 | `admission-worker-idle-bound-ms` | how long the background worker lingers after finding nothing owed, before it checks once more and exits | at least 0 (0: no linger) |
 
@@ -86,8 +86,8 @@ video-height=600
 video-fps=4
 video-target-bits-per-second=700000
 max-video-bytes=100663296
-admission-start-below-cpu-percent=60
-admission-pause-at-cpu-percent=85
+admission-start-below-cpu-percent=100
+admission-pause-at-cpu-percent=100
 admission-exclusion-scope=machine
 admission-worker-idle-bound-ms=30000
 obligation=ResourceSeries,Required,run
@@ -100,3 +100,5 @@ end
 ```
 
 The numbers are an example profile, not product constants; set the values your deployment needs within the rules above.
+
+A CPU threshold of exactly 100 never holds encoding for CPU: the start threshold then never defers and the pause threshold never pauses. An unknown CPU or disk reading and low disk still defer. A lower threshold works as before: encoding starts only strictly below the start value and pauses at or above the pause value. Encoding runs at below-normal process priority, so with 100 it yields to tests instead of waiting for an idle machine. Before this rule a threshold of 100 still held at a reading of exactly 100; a Record frozen with 100 by an earlier build is now processed without that boundary. Records frozen with lower thresholds, 60 and 85 included, keep their behaviour. An existing active settings file is never overwritten: to adopt 100 for new executions, edit its two admission lines.
