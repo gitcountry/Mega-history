@@ -135,8 +135,9 @@ namespace Mega.Automation.RunnerIntegration
         //◆ Scope:
         //◆   Covers:     The public Begin, End and Dispose mapping to StartOwnedRuntime, Activate, EndExecution and
         //◆               Retire.
-        //◆   Excludes:   Relying on stock FitSharp to call Dispose after an ended path. The provider's Dispose behavior
-        //◆               remains unobserved.
+        //◆   Excludes:   Relying on stock FitSharp to call Dispose. Pinned FitSharp 2022.11.13 never disposes the
+        //◆               fixture. Dispose runs only when a script authors it, as an explicit retirement that still
+        //◆               waits for host retirement.
         public Mega BeginExecution(string requestIdentity, string meaningFingerprint, string scriptInvocationIdentity, string runnerIdentity, string scriptIdentity, string requiredEvidenceSchema, string evidenceCapabilityFingerprint, string decisionProvenance)
         {
             return Begun(Began(Terms(requestIdentity, meaningFingerprint, scriptInvocationIdentity, runnerIdentity, scriptIdentity, requiredEvidenceSchema, evidenceCapabilityFingerprint, decisionProvenance), null));
@@ -184,7 +185,7 @@ namespace Mega.Automation.RunnerIntegration
         //◆               non-successes on an unreleased answer still throw. The endpoint alone confirms release.
         public string EndExecution()
         {
-            string text = Ended(out bool reportFailure, showReleasedTimeout: false);
+            string text = Ended(out bool reportFailure, out _, showReleasedTimeout: false);
             if (reportFailure) throw new ArgumentException(NotReleased + text);
             return text;
         }
@@ -192,11 +193,11 @@ namespace Mega.Automation.RunnerIntegration
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Build one display from the typed End answer for the method and table.
         //◇   Because:    Both expose the same observed end facts independently of an exception.
-        private string Ended(out bool reportFailure, bool showReleasedTimeout)
+        private string Ended(out bool reportFailure, out bool released, bool showReleasedTimeout)
         {
             TimeSpan budget = ReleaseBudget;
             ScriptEndAnswer end = Execution.EndExecution(new ScriptEndRequest(budget), CancellationToken.None);
-            bool released = end.Status == ScriptEndStatus.Released;
+            released = end.Status == ScriptEndStatus.Released;
             bool reportsKnownSuccess = end.OutcomeKnown && end.Outcome == TerminalOutcome.Succeeded
                 && (end.Status == ScriptEndStatus.Expired || end.Status == ScriptEndStatus.ReleaseOwed
                     || end.Status == ScriptEndStatus.RuntimeGone);
@@ -265,7 +266,7 @@ namespace Mega.Automation.RunnerIntegration
         //◆   Do:         Use typed continuation to report failed count, undispatched count and first stop in the End
         //◆               row.
         //◆ Duty:
-        //◆   When:       Begin was attempted.
+        //◆   When:       Begin was attempted and End did not confirm Released.
         //◆   Actor:      Table adapter.
         //◆   Do:         Retire once and append any Owed as an extra failing row. Leave a released gate unchanged.
         //◆ Scope:
@@ -279,6 +280,7 @@ namespace Mega.Automation.RunnerIntegration
             int last = Lifecycle(rows);
             string[][] results = new string[rows.Length][];
             bool attempted = false;
+            bool released = false;
             string owed = null;
             try
             {
@@ -294,11 +296,15 @@ namespace Mega.Automation.RunnerIntegration
                     results[at] = Coloured(rows[at].Length, answer.Status == ScriptRowStatus.Passed ? PassCode
                         : (answer.Status == ScriptRowStatus.Neutral ? ReportCode : FailCode) + answer.Message);
                 }
-                results[last] = Coloured(rows[last].Length, EndCode(failed, notSent, firstStop));
+                results[last] = Coloured(rows[last].Length, EndCode(failed, notSent, firstStop, out released));
             }
             finally
             {
-                if (attempted)
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Skip automatic retirement when End confirmed Released.
+                //◇   Because:    The host's exit cannot change that answer or the opened gate, and the launch keeps
+                //◇               passive exact-pin release. Joining it here would turn a late exit into a failing row.
+                if (attempted && !released)
                 {
                     ScriptRetireAnswer retired = Execution.Retire(new ScriptRetireRequest(_budgets.Retire), CancellationToken.None);
                     if (retired != ScriptRetireAnswer.Retired) owed = FailCode + RetirementOwed + retired;
@@ -307,9 +313,9 @@ namespace Mega.Automation.RunnerIntegration
             return owed == null ? results : WithOwedRetirement(results, owed);
         }
 
-        private string EndCode(int failed, int notSent, int firstStop)
+        private string EndCode(int failed, int notSent, int firstStop, out bool released)
         {
-            string text = Ended(out bool reportFailure, showReleasedTimeout: true);
+            string text = Ended(out bool reportFailure, out released, showReleasedTimeout: true);
             string summary = "; failed " + Number(failed) + ", not sent " + Number(notSent)
                 + ", first stop " + (firstStop < 0 ? "none" : "row " + Number(firstStop));
             return (reportFailure ? FailCode + NotReleased : ReportCode) + text + summary;
