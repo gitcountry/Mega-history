@@ -37,8 +37,9 @@ namespace Mega.TestExecution.Controls_LiveExecution
         EndAnswer End(EndRequest request, CancellationToken cancellation);
         //◆ BoundInference:
         //◆   From:       Released.
-        //◆   Warrants:   The handoff is bound and foreground handles and native custody actually closed. A terminal or
-        //◆               video standing alone establishes no release.
+        //◆   Warrants:   The handoff is bound, both Record streams closed and foreground handles joined. Native browser
+        //◆               custody closed too unless BrowserCleanupPending says browser retirement work was still
+        //◆               outstanding at release. A terminal or video standing alone establishes no release.
         ReleaseAnswer AwaitRelease(AwaitReleaseRequest request, CancellationToken cancellation);
         RunRetireAnswer Retire(RunRetireRequest request, CancellationToken cancellation);
     }
