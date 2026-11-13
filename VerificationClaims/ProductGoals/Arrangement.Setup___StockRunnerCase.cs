@@ -91,6 +91,15 @@ namespace Mega.Tests.ProductGoals
         private static readonly Dictionary<string, string> StagedHostPackages =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+        //◆ Invariant:    A shared stage keeps the exact policy bytes it published and has no stage fixture settings
+        //◆               file. Every later case on that stage checks both before it starts.
+        private static readonly Dictionary<string, byte[]> PublishedPolicies =
+            new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Record the published policy bytes inside the staging lock, before any case gets the stage.
+        //◇   Because:    No case can write the policy between its publication and its record, so first creation
+        //◇               never trips the check and every later case compares against what was actually published.
         private static string SharedDeploymentRootFor(string hostImage)
         {
             string source = Path.GetDirectoryName(Path.GetFullPath(hostImage));
@@ -100,10 +109,38 @@ namespace Mega.Tests.ProductGoals
                 if (!StagedHostPackages.TryGetValue(source, out staged))
                 {
                     staged = StageHostPackage(source, hostImage);
+                    byte[] published = File.ReadAllBytes(SettingsFileFor(staged));
                     StagedHostPackages.Add(source, staged);
+                    PublishedPolicies.Add(source, published);
                 }
+                else RequireUnchanged(staged, PublishedPolicies[source]);
                 return staged;
             }
+        }
+
+        //◆ Precondition:
+        //◆   Requires:   The shared stage still deploys its published policy bytes and no stage fixture settings.
+        //◆   By:         Refuse the new case with the stage-ownership rule, naming the changed file.
+        private static void RequireUnchanged(string stage, byte[] published)
+        {
+            string policy = SettingsFileFor(stage);
+            string fixture = stage.TrimEnd('\\') + ".fixture.settings";
+            string changed = null;
+            if (!File.Exists(policy) || !SameBytes(File.ReadAllBytes(policy), published))
+                changed = "its policy " + policy + " no longer holds the bytes it published";
+            else if (File.Exists(fixture))
+                changed = "a stage fixture settings file appeared at " + fixture;
+            if (changed == null) return;
+            throw new InvalidOperationException("the shared stage " + stage + " was changed after other cases began"
+                + " using it: " + changed + ". A case that edits the deployed policy or fixture settings must own its"
+                + " stage: use StockRunnerCase.OwnStage() or ConcurrentRunnerIsolationCase.OwnStages().");
+        }
+
+        private static bool SameBytes(byte[] left, byte[] right)
+        {
+            if (left.Length != right.Length) return false;
+            for (int i = 0; i < left.Length; i++) if (left[i] != right[i]) return false;
+            return true;
         }
 
         private static string OwnDeploymentRootFor(string hostImage)
