@@ -59,6 +59,11 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
+        internal static ConcurrentRunnerIsolationCase OwnStages(int runners, bool sharedPublicationRoot)
+        {
+            return new ConcurrentRunnerIsolationCase(runners, sharedPublicationRoot);
+        }
+
         internal string SharedDataRoot { get { return _shared; } }
 
         internal string SharedPublicationRoot { get { return _sharedPublication; } }
