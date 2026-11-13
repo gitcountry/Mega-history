@@ -181,14 +181,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         private readonly List<string> _cursors = new List<string>();
         private readonly List<int> _bounds = new List<int>();
 
-        private int _runCloses;
         private int _waiterCloses;
 
         internal WorkerExclusionStanding Run { get; set; }
         internal WorkerExclusionStanding Waiter { get; set; }
         internal ReaderCloseStatus WaiterClose { get; set; }
         internal int Reads { get { lock (_gate) return _cursors.Count; } }
-        internal int RunCloses { get { lock (_gate) return _runCloses; } }
         internal int WaiterCloses { get { lock (_gate) return _waiterCloses; } }
         internal IReadOnlyList<string> Cursors { get { lock (_gate) return _cursors.ToArray(); } }
         internal IReadOnlyList<int> Bounds { get { lock (_gate) return _bounds.ToArray(); } }
@@ -223,12 +221,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
 
         public WorkerExclusionStanding AcquireWaiter(MonotonicCut cut, CancellationToken cancellation)
         { return Waiter; }
-
-        public ReaderCloseAnswer CloseRun(MonotonicCut cut, CancellationToken cancellation)
-        {
-            lock (_gate) _runCloses++;
-            return new ReaderCloseAnswer(ReaderCloseStatus.Retired, RecordFault.None);
-        }
 
         public ReaderCloseAnswer CloseWaiter(MonotonicCut cut, CancellationToken cancellation)
         {

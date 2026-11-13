@@ -23,7 +23,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
         //◆               An unobserved close leaves the handle retained and owed.
         WorkerExclusionStanding AcquireRun(MonotonicCut cut, CancellationToken cancellation);
         WorkerExclusionStanding AcquireWaiter(MonotonicCut cut, CancellationToken cancellation);
-        ReaderCloseAnswer CloseRun(MonotonicCut cut, CancellationToken cancellation);
         //◆ BoundInference:
         //◆   From:       closing a place this owner does not hold
         //◆   Warrants:   Retired, and nothing is touched, so a caller may release its queued place
