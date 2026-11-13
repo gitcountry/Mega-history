@@ -42,9 +42,21 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         internal void SetEvidenceRows(RecordPrefix prefix, params RecordedEvidence[] rows)
         { evidenceRows[prefix] = ImmutableArray.Create(rows); }
 
-        //◆ Invariant:    Script Record's key as the ID lowercased, which these cases' ASCII IDs share with Record;
-        //◆               it is not evidence of Record's key, proved at Record.
-        public string ExecutionFolderKey(string executionId) { return executionId.ToLowerInvariant(); }
+        //◆ Invariant:    Folder keys are scripted only for the exact selectors and continuation these cases pass;
+        //◆               any other input fails the case. The script is not evidence of Record's key, proved at
+        //◆               Record.
+        private static readonly Dictionary<string, string> ScriptedKeys = new Dictionary<string, string>
+        {
+            { "exec-good", "exec-good" }, { "exec-never", "exec-never" },
+            { "exec-b", "exec-b" }, { "EXEC-B", "exec-b" },
+        };
+        public string ExecutionFolderKey(string executionId)
+        {
+            string key;
+            if (executionId == null || !ScriptedKeys.TryGetValue(executionId, out key))
+                throw new InvalidOperationException("no folder key is scripted for " + (executionId ?? "null"));
+            return key;
+        }
         public ActivationRead DiscoverActivation(StorageRoot root, string executionId, MonotonicCut cut, CancellationToken cancellation)
         {
             DiscoverCalls = DiscoverCalls + 1;

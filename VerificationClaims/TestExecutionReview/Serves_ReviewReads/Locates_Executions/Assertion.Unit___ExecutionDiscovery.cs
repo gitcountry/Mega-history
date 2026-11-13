@@ -367,7 +367,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             foreach (LocateContinuation after in new[] { null, new LocateContinuation("a", true) })
             {
                 CannedActivationRecord record = new CannedActivationRecord();
-                record.SetKey("Bad Id", null);
                 record.Set("bad id", Activated(Activation("bad id", "run-1", "test-1", "attempt-1")));
                 CannedReadiness review = new CannedReadiness();
                 ExecutionDiscovery discovery = new ExecutionDiscovery(Root(), new CountedExecutionFolders(),
