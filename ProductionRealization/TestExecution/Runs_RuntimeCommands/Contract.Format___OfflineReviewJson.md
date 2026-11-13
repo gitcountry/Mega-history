@@ -72,6 +72,13 @@ terms omit `failureTailTicks` when zero and emit it as a tick string when positi
   Root is the physical selection; each returned binding preserves original
   logical source provenance. Runner and iteration CI context belongs to the actual per-run manifest;
   process identity remains in the recorded participant facts. A clean traversal is not a snapshot.
+  With an exact `executionId`, the traversal is that execution's one folder; no
+  other folder is read or listed. `traversalComplete` then means that folder was
+  examined, or `after` already passes it. `Page` returns the match, or no item
+  when no execution record has that ID. `Partial` means the folder was unreadable
+  or foreign (listed), its name did not fit `maximumBytes` (not read), or `after`
+  was not clean so far. `Expired` means the read cut ended before the folder's
+  answer, keeping `after` as requested.
 - **overview:** request is `{binding}`. Answer is
   `{status,fault,reason,readiness,overview,failureItems,final}`.
   Overview is `{activation,terminal,completeness,counts,source,localPublication,configuredPublication}`.
