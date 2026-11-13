@@ -240,6 +240,47 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             });
         }
 
+        //◆ Scope:
+        //◆   Covers:     A continuation a real traversal emits for a folder displayed in uppercase, replayed to an
+        //◆               exact selector spelled in lowercase.
+        //◆   Excludes:   Real Record name folding, owned by Record's own read cases; the seam answers both spellings.
+        [Fact]
+        public void LocateExecutions_ReturnsNoExactItemAgain_WhenATraversalCursorNamesTheTargetInAnotherCase()
+        {
+            new LocateWaitRoot("locate-exact-displayed-case").Run(root =>
+            {
+                root.Folder("EXEC-B");
+                root.Folder("exec-c");
+                BoxRecordSource record = new BoxRecordSource();
+                ActivationSnapshot target = Activation(root.Physical, "exec-b", "run-1", "test-1", "attempt-1");
+                ActivationRead targetRead = new ActivationRead(RecordReadStatus.Read, RecordFault.None, target, null);
+                record.SetDiscovered("EXEC-B", targetRead);
+                record.SetDiscovered("exec-b", targetRead);
+                record.SetDiscovered("exec-c", new ActivationRead(RecordReadStatus.Read, RecordFault.None,
+                    Activation(root.Physical, "exec-c", "run-1", "test-1", "attempt-2"), null));
+                ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, Limits(16), TimeProvider.System);
+                root.RegisterRetirements(offer.Retirements);
+
+                ExecutionSelector byRun = new ExecutionSelector(null, new ExternalReferences("run-1", "test-1", null));
+                LocateAnswer traversed = offer.Locate.LocateExecutions(
+                    new LocateRequest(root.Physical, byRun, 1, 65536, null, Cut()), CancellationToken.None);
+                Assert.Equal(1, traversed.Items.Length);
+                Assert.Same(target.Binding, traversed.Items[0].Binding);
+                Assert.NotNull(traversed.After);
+                Assert.Equal("EXEC-B", traversed.After.AfterFolder);
+                Assert.True(traversed.After.CleanSoFar);
+                int asked = record.DiscoverCalls;
+
+                LocateAnswer replayed = offer.Locate.LocateExecutions(new LocateRequest(root.Physical,
+                    new ExecutionSelector("exec-b", null), 10, 65536, traversed.After, Cut()), CancellationToken.None);
+                Assert.True(replayed.Items.Length == 0, "after EXEC-B returned exec-b again");
+                Assert.Equal(LocateStatus.Page, replayed.Status);
+                Assert.True(replayed.TraversalComplete);
+                Assert.Null(replayed.After);
+                Assert.Equal(asked, record.DiscoverCalls);
+            });
+        }
+
         //◆ Scope:        Distinguish a valid never-activated execution from an unreadable header and a matching test
         //◆               name.
         [Fact]

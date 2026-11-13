@@ -321,7 +321,11 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             Assert.DoesNotContain("exec-a", record.Asked());
         }
 
-        //◆ Scope:        The exact target's own torn, foreign, damaged and missing header answers.
+        //◆ Scope:
+        //◆   Covers:     The exact target's own torn, foreign, damaged and missing header answers, and the scripted
+        //◆               answers Record gives an invalid execution ID and an unreachable data root.
+        //◆   Excludes:   The real invalid-ID and missing-root paths. The invalid ID runs through the shipping entry
+        //◆               in ReviewTimeline; a root removed after startup admission has no arrangement.
         [Fact]
         public void LocateExecutions_DisclosesAnUnreadableOrForeignExactTargetAsPartial()
         {
@@ -330,6 +334,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
                 new ActivationRead(RecordReadStatus.Incomplete, RecordFault.IncompleteTail, null, null),
                 new ActivationRead(RecordReadStatus.Refused, RecordFault.ForeignBinding, null, null),
                 new ActivationRead(RecordReadStatus.Unavailable, RecordFault.Corrupt, null, null),
+                new ActivationRead(RecordReadStatus.Refused, RecordFault.Invalid, null, null),
+                new ActivationRead(RecordReadStatus.Unavailable, RecordFault.Unestablished, null, null),
                 null,
             };
             foreach (ActivationRead targetAnswer in targetAnswers)
@@ -434,6 +440,42 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             Assert.Equal(LocateStatus.Page, stillAhead.Status);
             Assert.Equal(1, stillAhead.Items.Length);
             Assert.Equal("exec-c", stillAhead.Items[0].Binding.ExecutionId);
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Continuations that name the target in another ASCII case, as a traversal over a folder
+        //◆               displayed in that case emits them, against lowercase, uppercase and mixed-case selectors.
+        //◆   Excludes:   Ordering against a different name, covered by the continuation case above.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Pair each continuation with a selector spelled in a different case.
+        //◇   Because:    Ordinal order puts lowercase after uppercase, so a cursor check by order alone reads the
+        //◇               passed target again.
+        [Fact]
+        public void LocateExecutions_ReturnsNoExactItemAgain_WhenTheContinuationNamesTheTargetInAnotherCase()
+        {
+            string[][] pairs =
+            {
+                new[] { "EXEC-B", "exec-b" }, new[] { "Exec-b", "EXEC-B" }, new[] { "EXEC-B", "eXeC-b" },
+            };
+            foreach (string[] pair in pairs)
+            {
+                CannedActivationRecord record = new CannedActivationRecord();
+                record.Set("exec-b", Activated(Activation("exec-b", "run-1", "test-1", "attempt-1")));
+                CannedReadiness review = new CannedReadiness();
+                ExecutionDiscovery discovery = new ExecutionDiscovery(Root(), new CountedExecutionFolders(),
+                    record, review, Limits());
+
+                LocateAnswer answer = discovery.LocateExecutions(new LocateRequest(Root(),
+                    new ExecutionSelector(pair[1], null), 10, 65536, new LocateContinuation(pair[0], true), Cut()),
+                    CancellationToken.None);
+
+                Assert.True(answer.Items.Length == 0, "after " + pair[0] + " returned " + pair[1] + " again");
+                Assert.Equal(LocateStatus.Page, answer.Status);
+                Assert.True(answer.TraversalComplete);
+                Assert.Null(answer.After);
+                Assert.Empty(record.Asked());
+                Assert.Equal(0, review.OpenReviewCalls);
+            }
         }
 
         //◆ Scope:        Cut end and withdrawal during the exact target's own header read, with and without a prior
