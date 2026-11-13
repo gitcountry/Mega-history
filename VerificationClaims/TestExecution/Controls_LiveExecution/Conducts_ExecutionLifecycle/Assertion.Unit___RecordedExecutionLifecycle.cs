@@ -3497,6 +3497,67 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
+        //◆ BoundInference:
+        //◆   From:       An owned diagnostics pass held inside its session read, before any batch is pending, while
+        //◆               End runs.
+        //◆   Warrants:   End answers without waiting for that pass and seals nothing while its drain is unfinished.
+        //◆               The batch is accepted once the read resumes, and release follows.
+        //◆   LeavesOpen: Native collection and real Evidence persistence.
+        [Fact]
+        public void End_NeitherWaitsForNorSealsPastAnOwnedDiagnosticsReadInFlight()
+        {
+            using (LifecycleUnderTest arranged = new LifecycleUnderTest())
+            {
+                Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
+                arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                    LifecycleValues.Summary(0, false, 0),
+                    LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 800, BasisKind.Lifecycle, "end"));
+                const string message = "read while End runs";
+                arranged.Cleanup.SessionDiagnostics.Add(LifecycleValues.Diagnostic(1, "session-1", 1,
+                    "console.error", message, 700));
+
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Hold the read, not the append.
+                //◇   Because:    A held append already leaves a pending batch, which blocks sealing by itself.
+                arranged.Cleanup.ReadHeld.Reset();
+                System.Threading.Tasks.Task<bool> pass = System.Threading.Tasks.Task.Run(
+                    () => arranged.Time.TimerAt(1).Fire());
+                System.Threading.Tasks.Task<EndAnswer> ending = null;
+                try
+                {
+                    Assert.True(arranged.Cleanup.ReadEntered.Wait(TimeSpan.FromSeconds(5)),
+                        "the owned pass never entered its diagnostics read");
+                    ending = System.Threading.Tasks.Task.Run(() => arranged.Subject.End(new EndRequest(
+                        arranged.Activation.Binding, "end-1", arranged.CallerCut(CallerBound), false),
+                        CancellationToken.None));
+                    Assert.True(ending.Wait(TimeSpan.FromSeconds(5)), "End waited for the owned diagnostics read");
+                    Assert.Equal(EndStatus.TerminalReported, ending.Result.Status);
+                    Assert.True(ending.Result.ReleaseOwed, "End released past an unfinished diagnostics drain");
+                    Assert.True(arranged.Record.Closures.Count == 0,
+                        "End sealed the recording while the owned diagnostics drain was unfinished");
+                    Assert.Equal(0, arranged.Record.CloseCalls);
+                }
+                finally
+                {
+                    arranged.Cleanup.ReadHeld.Set();
+                    Assert.True(pass.Wait(TimeSpan.FromSeconds(5)));
+                    if (ending != null) Assert.True(ending.Wait(TimeSpan.FromSeconds(5)));
+                }
+
+                int carried = 0;
+                foreach (UnassignedDiagnostics row in arranged.Evidence.Accepted)
+                    if (!row.Diagnostics.IsDefault)
+                        foreach (ResultDiagnostic each in row.Diagnostics)
+                            if (each.Message == message) carried++;
+                Assert.Equal(1, carried);
+                Assert.Equal(1L, arranged.Standing.ReadDiagnosticsCursor());
+                ReleaseAnswer released = arranged.Subject.AwaitRelease(new AwaitReleaseRequest(
+                    arranged.Activation.Binding, null, arranged.CallerCut(CallerBound)), CancellationToken.None);
+                Assert.Equal(ReleaseStatus.Released, released.Status);
+                Assert.Single(arranged.Record.Closures);
+            }
+        }
+
         [Fact]
         public void ProgressRetire_ClosesAdmissionAndKeepsAnActingAppendOwed_WhenLapseAndWithdrawalCoincide()
         {
