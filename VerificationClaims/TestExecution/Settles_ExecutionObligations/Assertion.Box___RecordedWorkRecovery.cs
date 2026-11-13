@@ -636,7 +636,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             SettlementAnswer answer = observer.ReadSettlement(request, CancellationToken.None);
             Assert.True(answer.Status == SettlementStatus.Settled && answer.Basis == SettlementBasis.Discharged,
                 "the release observer answered " + answer.Status + "/" + answer.Basis + " "
-                    + string.Join(",", answer.Blockers.IsDefault ? new SettlementBlocker[0] : answer.Blockers.ToArray()));
+                    + (answer.Blockers.IsDefault ? string.Empty : string.Join(",", answer.Blockers)));
         }
 
         //◆ Scope:
