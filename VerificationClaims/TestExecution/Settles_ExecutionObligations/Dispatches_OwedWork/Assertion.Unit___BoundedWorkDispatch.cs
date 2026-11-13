@@ -61,7 +61,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.False(busy.NativeCustodyOwed);
             Assert.Empty(recovery.Asked);
 
-            Assert.Equal(ReaderCloseStatus.Retired, contender.CloseRun(Cut(), CancellationToken.None).Status);
+            Assert.Equal(ReaderCloseStatus.Retired, contender.Retire(Cut(), CancellationToken.None).Status);
 
             DispatchSummary healthy = dispatch.RunDispatch(new RunDispatchRequest(binding, Cut()),
                 CancellationToken.None);
@@ -161,7 +161,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(WorkerExclusionStanding.Busy, contender.AcquireRun(Cut(), CancellationToken.None));
             Assert.Equal(ReaderCloseStatus.Retired, retirement.Retire(Cut(), CancellationToken.None).Status);
             Assert.Equal(WorkerExclusionStanding.Held, contender.AcquireRun(Cut(), CancellationToken.None));
-            Assert.Equal(ReaderCloseStatus.Retired, contender.CloseRun(Cut(), CancellationToken.None).Status);
+            Assert.Equal(ReaderCloseStatus.Retired, contender.Retire(Cut(), CancellationToken.None).Status);
         }
 
         //◆ Scope:        Observe the actual discovery arguments, bounded page, reused continuation and disclosed read
@@ -188,7 +188,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(2, first.Settled);
             Assert.False(first.TraversalComplete);
             Assert.False(first.Partial);
-            Assert.Equal(0, ports.RunCloses);
             Assert.Equal(1, ports.WaiterCloses);
 
             ports.Pages(ImmutableArray.Create("c"), "c", false, true);
@@ -473,7 +472,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(DispatchStanding.Idle, summary.Standing);
             Assert.True(summary.TraversalComplete);
             Assert.Equal(1, ports.WaiterCloses);
-            Assert.Equal(0, ports.RunCloses);
         }
 
         //◇ JustifyNonobviousChoice:
@@ -513,7 +511,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 Assert.True(recovery.AwaitEntered());
                 Assert.Equal(ReaderCloseStatus.Retired, retirement.Retire(Cut(), CancellationToken.None).Status);
                 Assert.Equal(WorkerExclusionStanding.Held, contender.AcquireRun(Cut(), CancellationToken.None));
-                Assert.Equal(ReaderCloseStatus.Retired, contender.CloseRun(Cut(), CancellationToken.None).Status);
+                Assert.Equal(ReaderCloseStatus.Retired, contender.Retire(Cut(), CancellationToken.None).Status);
             }
             catch (Exception primary)
             {

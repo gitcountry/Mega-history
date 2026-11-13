@@ -16,7 +16,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             IRecordRead
     {
         private readonly IRecordFiles _files;
-        private readonly IRecordRetirement _retirement;
         private readonly RecordCourseState _state;
         private readonly TimeProvider _time;
         private readonly long _maximumRowBytes;
@@ -34,11 +33,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆               format and live admission.
         private RecordFormat _commandsFormat = RecordFactPayloads.WriteFormat;
 
-        internal ExecutionFactRecord(IRecordFiles files, IRecordRetirement retirement, RecordCourseState state,
-            TimeProvider time, long maximumRowBytes)
+        internal ExecutionFactRecord(IRecordFiles files, RecordCourseState state, TimeProvider time,
+            long maximumRowBytes)
         {
             _files = files;
-            _retirement = retirement;
             _state = state;
             _time = time;
             _maximumRowBytes = maximumRowBytes;
@@ -74,7 +72,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     ReaderCloseAnswer owed = Drain(cut, cancellation);
                     if (owed.Status != ReaderCloseStatus.Retired)
                         return new RecordCloseAnswer(false, false, owed.Fault);
-                    RecordCloseAnswer answer = _retirement.Close(_commandsFile, _evidenceFile, cut, cancellation);
+                    RecordCloseAnswer answer = Retire(_commandsFile, _evidenceFile, cut, cancellation);
                     if (!answer.CommandsClosed || !answer.EvidenceClosed) return answer;
                     _commandsFile = null;
                     _evidenceFile = null;
@@ -87,6 +85,30 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 finally { _state.EndOperation(RecordStream.Evidence); }
             }
             finally { _state.EndOperation(RecordStream.Commands); }
+        }
+
+        //◆ Duty:
+        //◆   Actor:      The Record course.
+        //◆   Do:         Close Evidence and establish the end of its native custody before releasing Commands
+        //◆               exclusion.
+        //◆ BoundInference:
+        //◆   From:       Owed native work.
+        //◆   Warrants:   The still-acting file remains owned and no further handle is released. A file never opened
+        //◆               needs no close.
+        private RecordCloseAnswer Retire(IRecordFile commands, IRecordFile evidence, MonotonicCut cut,
+            CancellationToken cancellation)
+        {
+            ReaderCloseAnswer evidenceClose = evidence == null
+                ? new ReaderCloseAnswer(ReaderCloseStatus.Retired, RecordFault.None)
+                : evidence.Close(cut, cancellation);
+            if (evidenceClose.Status != ReaderCloseStatus.Retired)
+                return new RecordCloseAnswer(false, false, evidenceClose.Fault);
+            ReaderCloseAnswer commandsClose = commands == null
+                ? new ReaderCloseAnswer(ReaderCloseStatus.Retired, RecordFault.None)
+                : commands.Close(cut, cancellation);
+            bool commandsClosed = commandsClose.Status == ReaderCloseStatus.Retired;
+            return new RecordCloseAnswer(commandsClosed, true,
+                commandsClosed ? RecordFault.None : commandsClose.Fault);
         }
 
         public FactWriteAnswer Activate(ActivationSnapshot activation, MonotonicCut cut, CancellationToken cancellation)

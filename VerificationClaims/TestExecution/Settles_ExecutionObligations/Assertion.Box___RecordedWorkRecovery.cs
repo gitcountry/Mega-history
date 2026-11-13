@@ -31,7 +31,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
     //◆               synchronous media call, a retained media attempt crossing that reopen, and publication,
     //◆               settlement and discharge of a record finalized before its first publication row, including
     //◆               one whose retained video is published without a re-encode. The torn Evidence case checks
-    //◆               repair against the exact accepted prefix and later release.
+    //◆               repair against the exact accepted prefix and later release. The cut-back case checks the
+    //◆               finalized Record's refusal of a recovered capture closure its visible Evidence lost.
     //◆   Excludes:   Missed or Busy kick discovery, native encoder ending and the killed-owner Product course.
     public sealed class RecordedWorkRecoveryTest
     {
@@ -1053,7 +1054,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 var media = new EndsOneAttemptThenEncodes();
                 var assessor = new AssessedCompleteness();
                 CountedEvidenceOpens read;
-                publishing = Worker(root, rootPath, destination, media, assessor, out read);
+                publishing = Worker(root, rootPath, destination, media, assessor, new NoHostReading(), out read);
                 ReconcileAnswer published = publishing.ReconcileExecution(new ReconcileRequest(binding, Cut()),
                     CancellationToken.None);
                 Assert.True(published.Status == ReconcileStatus.Settled,
@@ -1100,6 +1101,76 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 List<string> owed = Cleanup(null, new Task[0], publishingRetired ? null : publishing,
                     new List<IRecordControl>());
                 owed.AddRange(Cleanup(null, new Task[0], finalizingRetired ? null : finalizing, producers));
+                if (owed.Count > 0) errors.Add(new InvalidOperationException(string.Join("; ", owed)));
+                throw new AggregateException("the case failed; its owned inputs are retained at " + owned, errors);
+            }
+            Removed(owned, Cleanup(null, new Task[0], null, producers));
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Recovery closes the capture its lost owner left open, then finalizes and publishes the
+        //◆               record. After the origin Evidence is cut back to the row boundary before that closure, a
+        //◆               fresh pass folds the shorter visible prefix, asks the real finalized Record for the
+        //◆               closure again and reports its refusal. Neither stream grows.
+        //◆   Excludes:   A real encode. The media answers are scripted known bytes.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Read the owner's recorded host as not present.
+        //◇   Because:    Only an exact durable host loss lets recovery close a capture its owner left open.
+        [Fact]
+        public void Recovery_ReportsTheFinalizedRecordsRefusal_WhenOriginEvidenceIsCutBackBeforeTheRecoveredClosure()
+        {
+            string owned = Path.Combine(Path.GetTempPath(), "w" + Token().Substring(0, 6));
+            string rootPath = Path.Combine(owned, "o");
+            string destination = Path.Combine(owned, "p");
+            Directory.CreateDirectory(rootPath);
+            Directory.CreateDirectory(destination);
+            var root = new StorageRoot(rootPath);
+            ExecutionBinding binding = ExecutionIdentity.BindInvocation(root, "invocation-cut-" + Token());
+            var producers = new List<IRecordControl>();
+            IHostObservation lost = new BoxHostReading(StagedHost(binding), ProcessState.NotPresent);
+            CountedEvidenceOpens read;
+            IRecovery finishing = null;
+            IRecovery fresh = null;
+            try
+            {
+                ExecutionFactsOffer record = DepartedAfterTerminal(root, binding, producers, closeCapture: false);
+                long windowEnd = record.Read.ReadSources(root, binding, Cut(), CancellationToken.None).Evidence.End;
+                finishing = Worker(root, rootPath, destination, new EndsOneAttemptThenEncodes(),
+                    new AssessedCompleteness(), lost, out read);
+                ReconcileAnswer pass = null;
+                for (int at = 0; at < 8 && (pass == null || pass.Status == ReconcileStatus.Pending); at++)
+                    pass = finishing.ReconcileExecution(new ReconcileRequest(binding, Cut()), CancellationToken.None);
+                Assert.True(pass.Status == ReconcileStatus.Settled, "the passes ended " + pass.Status + ": "
+                    + pass.Reason);
+                CaptureClosure recovered = Assert.Single(EvidenceRows(record, root, binding).FindAll(
+                    row => row.Kind == EvidenceFactKind.CaptureClosed)).CaptureClosed;
+                Assert.Equal(CaptureClosureReason.LostOwner, recovered.Reason);
+                Assert.Equal(ReconcileStatus.Settled, finishing.Retire(Cut(), CancellationToken.None).Status);
+                finishing = null;
+
+                SourceRead published = record.Read.ReadSources(root, binding, Cut(), CancellationToken.None);
+                string evidencePath = SoleFileOfLength(rootPath, published.Evidence.End);
+                using (var shortened = new FileStream(evidencePath, FileMode.Open, FileAccess.Write, FileShare.None))
+                    shortened.SetLength(windowEnd);
+
+                fresh = Worker(root, rootPath, destination, new EndsOneAttemptThenEncodes(),
+                    new AssessedCompleteness(), lost, out read);
+                ReconcileAnswer refused = fresh.ReconcileExecution(new ReconcileRequest(binding, Cut()),
+                    CancellationToken.None);
+                Assert.True(refused.Status == ReconcileStatus.Refused, refused.Status + ": " + refused.Reason);
+                Assert.True(refused.NativeCustodyOwed);
+                Assert.Contains("did not accept the recovered capture closure", refused.Reason);
+                Assert.Equal(windowEnd, new FileInfo(evidencePath).Length);
+                Assert.Equal(published.Commands.End,
+                    record.Read.ReadSources(root, binding, Cut(), CancellationToken.None).Commands.End);
+                Assert.Equal(ReconcileStatus.Settled, fresh.Retire(Cut(), CancellationToken.None).Status);
+                fresh = null;
+            }
+            catch (Exception primary)
+            {
+                var errors = new List<Exception> { primary };
+                List<string> owed = Cleanup(null, new Task[0], fresh, new List<IRecordControl>());
+                owed.AddRange(Cleanup(null, new Task[0], finishing, producers));
                 if (owed.Count > 0) errors.Add(new InvalidOperationException(string.Join("; ", owed)));
                 throw new AggregateException("the case failed; its owned inputs are retained at " + owned, errors);
             }
@@ -1196,16 +1267,18 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             IVideoProcessing media)
         {
             CountedEvidenceOpens read;
-            return Worker(root, rootPath, destination, media, new AssessedCompleteness(), out read);
+            return Worker(root, rootPath, destination, media, new AssessedCompleteness(), new NoHostReading(),
+                out read);
         }
 
         //◆ Scope:
-        //◆   Covers:     The supplied-media composition with the supplied assessor, over the real Record read
-        //◆               counted at its Evidence opens, so a case can observe the cursors and assessments its
-        //◆               passes ask for.
+        //◆   Covers:     The supplied-media composition with the supplied assessor and host reading, over the real
+        //◆               Record read counted at its Evidence opens, so a case can observe the cursors and
+        //◆               assessments its passes ask for.
         //◆   Excludes:   Everything the supplied-media overload already excludes. No production hook is added.
         private static IRecovery Worker(StorageRoot root, string rootPath, string destination,
-            IVideoProcessing media, AssessedCompleteness assessor, out CountedEvidenceOpens read)
+            IVideoProcessing media, AssessedCompleteness assessor, IHostObservation host,
+            out CountedEvidenceOpens read)
         {
             ExecutionFactsOffer facts = ExecutionFactsBox.Create(TimeProvider.System, MaximumRowBytes);
             read = new CountedEvidenceOpens(facts.Read);
@@ -1215,7 +1288,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 CaptureBox.CreateCleanup(new CaptureOptions(root, TimeProvider.System)), media,
                 new UnstartedVideoRetirement(), new UnstartedQualification(),
                 new UnstartedQualificationRetirement(), assessor,
-                new OwnedSelf(), new NoHostReading());
+                new OwnedSelf(), host);
             Assert.NotNull(worker.Recovery);
             return worker.Recovery;
         }
@@ -1489,12 +1562,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 
         //◆ Scope:
         //◆   Covers:     Build, through the public Record offers alone, an owner that latched its own terminal,
-        //◆               accepted one window, closed its capture over it and departed before any job. A live
-        //◆               ending also closes its recording and binds its own handoff on the same basis, with its
-        //◆               foreground cleanup observed, as a live host does before its Record close.
+        //◆               accepted one window, closed its capture over it unless asked to leave it open, and departed
+        //◆               before any job. A live ending also closes its recording and binds its own handoff on the
+        //◆               same basis, with its foreground cleanup observed, as a live host does before its Record
+        //◆               close.
         //◆   Excludes:   Jobs, recovery rows and fault injection.
         private static ExecutionFactsOffer DepartedAfterTerminal(StorageRoot root, ExecutionBinding binding,
-            List<IRecordControl> producers, bool liveEnding = false)
+            List<IRecordControl> producers, bool liveEnding = false, bool closeCapture = true)
         {
             ExecutionFactsOffer producer = ExecutionFactsBox.Create(TimeProvider.System, MaximumRowBytes);
             producers.Add(producer.Control);
@@ -1510,7 +1584,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 CancellationToken.None));
             var captured = new CaptureClosure("cc-payload", 1L, Observed(700L), CaptureClosureReason.Deadline,
                 ImmutableArray.Create(WindowId), ImmutableArray<string>.Empty, ImmutableArray<string>.Empty);
-            Committed("close capture", producer.Capture.CloseCapture(captured, Cut(), CancellationToken.None));
+            if (closeCapture)
+                Committed("close capture", producer.Capture.CloseCapture(captured, Cut(), CancellationToken.None));
             if (liveEnding)
             {
                 Committed("close recording", producer.Commands.CloseRecording(

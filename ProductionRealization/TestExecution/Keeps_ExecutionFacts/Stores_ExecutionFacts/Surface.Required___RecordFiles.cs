@@ -6,12 +6,6 @@ using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 {
-    internal interface IRecordRetirement
-    {
-        RecordCloseAnswer Close(IRecordFile commands, IRecordFile evidence, MonotonicCut cut,
-            CancellationToken cancellation);
-    }
-
     internal interface IRecordFiles
     {
         //◆ Precondition: Only createMissing may create the execution directory or the stream file. An existing-only

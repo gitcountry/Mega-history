@@ -102,8 +102,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         internal void InstrumentedCourse(RecordFilePorts ports, out IRecordControl control,
             out IRecordCommands commands, out IRecordCapture capture, out IRecordWork work, out IRecordRead read)
         {
-            var course = new ExecutionFactRecord(ports, new RecordRetirement(), new RecordCourseState(), Clock,
-                MaximumRowBytes);
+            var course = new ExecutionFactRecord(ports, new RecordCourseState(), Clock, MaximumRowBytes);
             control = course;
             commands = course;
             capture = course;

@@ -11,8 +11,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         public static void Create(TimeProvider time, long maximumRowBytes, out IRecordControl control,
             out IRecordCommands commands, out IRecordCapture capture, out IRecordWork work, out IRecordRead read)
         {
-            var course = new ExecutionFactRecord(new RecordFiles(time), new RecordRetirement(),
-                new RecordCourseState(), time, maximumRowBytes);
+            var course = new ExecutionFactRecord(new RecordFiles(time), new RecordCourseState(), time,
+                maximumRowBytes);
             control = course;
             commands = course;
             capture = course;
