@@ -174,6 +174,72 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             });
         }
 
+        //◆ Scope:
+        //◆   Covers:     Exact execution lookup over real folders beside an unrelated torn header, an unrelated
+        //◆               folder the Record seam answers Absent, and a folder name that is no execution ID.
+        //◆   Excludes:   Real Record header decoding, owned by Record's own read cases.
+        [Fact]
+        public void LocateExecutions_AnswersExactExecutionAsAPage_WhenUnrelatedFoldersAreUnreadable()
+        {
+            new LocateWaitRoot("locate-exact-beside-unreadable").Run(root =>
+            {
+                root.Folder("bad folder");
+                root.Folder("exec-damaged");
+                root.Folder("exec-good");
+                root.Folder("exec-unregistered");
+                BoxRecordSource record = new BoxRecordSource();
+                ActivationSnapshot good = Activation(root.Physical, "exec-good", "run-1", "test-1", "attempt-1");
+                record.SetDiscovered("exec-good", new ActivationRead(RecordReadStatus.Read, RecordFault.None, good, null));
+                record.SetDiscovered("exec-damaged",
+                    new ActivationRead(RecordReadStatus.Incomplete, RecordFault.IncompleteTail, null, null));
+
+                ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, Limits(16), TimeProvider.System);
+                root.RegisterRetirements(offer.Retirements);
+                LocateAnswer answer = offer.Locate.LocateExecutions(new LocateRequest(root.Physical,
+                    new ExecutionSelector("exec-good", null), 10, 65536, null, Cut()), CancellationToken.None);
+
+                Assert.Equal(LocateStatus.Page, answer.Status);
+                Assert.Equal(1, answer.Items.Length);
+                Assert.Same(good.Binding, answer.Items[0].Binding);
+                Assert.True(answer.UnreadableFolders.IsDefaultOrEmpty);
+                Assert.True(answer.TraversalComplete);
+                Assert.Null(answer.After);
+                Assert.Equal(1, record.DiscoverCalls);
+            });
+        }
+
+        //◆ Scope:        Exact execution lookup whose target name exceeds, then exactly fits, the caller's byte
+        //◆               allowance.
+        [Fact]
+        public void LocateExecutions_ReadsAnExactTargetOnlyWhenItsNameFitsTheByteAllowance()
+        {
+            new LocateWaitRoot("locate-exact-bytes").Run(root =>
+            {
+                root.Folder("exec-good");
+                BoxRecordSource record = new BoxRecordSource();
+                record.SetDiscovered("exec-good", new ActivationRead(RecordReadStatus.Read, RecordFault.None,
+                    Activation(root.Physical, "exec-good", "run-1", "test-1", "attempt-1"), null));
+                ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, Limits(16), TimeProvider.System);
+                root.RegisterRetirements(offer.Retirements);
+                ExecutionSelector exact = new ExecutionSelector("exec-good", null);
+
+                LocateAnswer tooSmall = offer.Locate.LocateExecutions(
+                    new LocateRequest(root.Physical, exact, 10, 8, null, Cut()), CancellationToken.None);
+                Assert.Equal(LocateStatus.Partial, tooSmall.Status);
+                Assert.Equal(0, tooSmall.Items.Length);
+                Assert.False(tooSmall.TraversalComplete);
+                Assert.Null(tooSmall.After);
+                Assert.Equal(0, record.DiscoverCalls);
+
+                LocateAnswer fits = offer.Locate.LocateExecutions(
+                    new LocateRequest(root.Physical, exact, 10, 9, null, Cut()), CancellationToken.None);
+                Assert.Equal(LocateStatus.Page, fits.Status);
+                Assert.Equal(1, fits.Items.Length);
+                Assert.Equal("exec-good", fits.Items[0].Binding.ExecutionId);
+                Assert.True(fits.TraversalComplete);
+            });
+        }
+
         //◆ Scope:        Distinguish a valid never-activated execution from an unreadable header and a matching test
         //◆               name.
         [Fact]

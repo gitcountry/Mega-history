@@ -1,7 +1,8 @@
-//◆ Scope: Checks bounded folder discovery and partial-read observations.
+//◆ Scope: Checks bounded folder discovery, exact-execution lookup and partial-read observations.
 using System;
 using System.IO;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Collections.Immutable;
 using Xunit;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -28,6 +29,24 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             return new ActivationSnapshot(binding, "invocation-1", new ExternalReferences(run, test, attempt),
                 new LifecycleSettings(TimeSpan.FromMinutes(5), false, 3, false), null, null, null, null, At(1), 1L, "meaning-1");
         }
+        private static Readiness Ready()
+        {
+            return new Readiness(ReadinessKind.Published, ImmutableArray<PendingWorkReason>.Empty,
+                ImmutableArray<PendingJob>.Empty, ReadinessUnavailable.None, null, null);
+        }
+        private static ReviewReadLimits Limits() { return new ReviewReadLimits(2, 16, 64, 65536, 16, 4096); }
+        private static FolderPage Whole(params string[] names)
+        {
+            return new FolderPage(RecordReadStatus.Read, ImmutableArray.Create(names), names[names.Length - 1], true,
+                ImmutableArray<string>.Empty);
+        }
+        private static ActivationRead Activated(ActivationSnapshot activation)
+        {
+            return new ActivationRead(RecordReadStatus.Read, RecordFault.None, activation, null);
+        }
+        //◆ Invariant:    A lookup that does not wait on the held read returns well inside this bound, and the bound
+        //◆               stays below CannedActivationRecord.HoldBound so a waiting lookup is observed still held.
+        private static readonly TimeSpan ProgressBound = TimeSpan.FromSeconds(10);
 
         //◆ Scope:        Count the folder and header asks through controlled ports, including a refusal before any ask.
         [Fact]
@@ -216,6 +235,269 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             Assert.Equal(LocateStatus.Expired, answer.Status);
             Assert.Equal(0, answer.Items.Length);
             Assert.Null(answer.After);
+        }
+
+        //◆ Scope:
+        //◆   Covers:     An exact execution selector with unrelated torn and damaged folders on both sides of the
+        //◆               healthy target in one complete native page.
+        //◆   Excludes:   Native enumeration, exercised by the Box locate cases.
+        [Fact]
+        public void LocateExecutions_AnswersAnExactSelectorAsAPage_WhenUnrelatedFoldersAreUnreadable()
+        {
+            CountedExecutionFolders folders = new CountedExecutionFolders(Whole("exec-a", "exec-b", "exec-c"));
+            CannedActivationRecord record = new CannedActivationRecord();
+            ActivationSnapshot target = Activation("exec-b", "run-1", "test-1", "attempt-1");
+            record.Set("exec-a", new ActivationRead(RecordReadStatus.Incomplete, RecordFault.IncompleteTail, null, null));
+            record.Set("exec-b", Activated(target));
+            record.Set("exec-c", new ActivationRead(RecordReadStatus.Unavailable, RecordFault.Corrupt, null, null));
+            CannedReadiness review = new CannedReadiness();
+            Readiness ready = Ready();
+            review.Set("exec-b", ready);
+            ExecutionDiscovery discovery = new ExecutionDiscovery(Root(), folders, record, review, Limits());
+
+            LocateAnswer answer = discovery.LocateExecutions(new LocateRequest(Root(),
+                new ExecutionSelector("exec-b", null), 10, 65536, null, Cut()), CancellationToken.None);
+
+            Assert.Equal(LocateStatus.Page, answer.Status);
+            Assert.Equal(1, answer.Items.Length);
+            Assert.Same(target.Binding, answer.Items[0].Binding);
+            Assert.Same(target, answer.Items[0].Activation);
+            Assert.Same(ready, answer.Items[0].Readiness);
+            Assert.True(answer.UnreadableFolders.IsDefaultOrEmpty);
+            Assert.True(answer.TraversalComplete);
+            Assert.Null(answer.After);
+            Assert.Equal(new[] { "exec-b" }, record.Asked());
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Two exact requests, one after the other, while an unrelated folder's header read sorts
+        //◆               before the target and stays held.
+        //◆   Excludes:   A held read of the target itself, which spends the target's own cut.
+        //◆ Invariant:    The hold is released in finally, so a lookup that waits on it still ends.
+        [Fact]
+        public void LocateExecutions_ReturnsExactSelectors_WhileAnUnrelatedHeaderReadIsHeld()
+        {
+            CountedExecutionFolders folders = new CountedExecutionFolders(Whole("exec-a", "exec-b"), Whole("exec-a", "exec-b"));
+            CannedActivationRecord record = new CannedActivationRecord();
+            record.Set("exec-a", Activated(Activation("exec-a", "run-1", "test-1", "attempt-1")));
+            record.Set("exec-b", Activated(Activation("exec-b", "run-1", "test-1", "attempt-2")));
+            CannedReadiness review = new CannedReadiness();
+            review.Set("exec-b", Ready());
+            ExecutionDiscovery discovery = new ExecutionDiscovery(Root(), folders, record, review, Limits());
+            LocateRequest request = new LocateRequest(Root(), new ExecutionSelector("exec-b", null), 10, 65536, null,
+                Cut());
+
+            Task<LocateAnswer> first;
+            Task<LocateAnswer> second = null;
+            bool firstReturned;
+            bool secondReturned = false;
+            using (ManualResetEventSlim release = new ManualResetEventSlim(false))
+            {
+                record.Hold("exec-a", release);
+                first = Task.Run(() => discovery.LocateExecutions(request, CancellationToken.None));
+                try
+                {
+                    firstReturned = first.Wait(ProgressBound);
+                    if (firstReturned)
+                    {
+                        second = Task.Run(() => discovery.LocateExecutions(request, CancellationToken.None));
+                        secondReturned = second.Wait(ProgressBound);
+                    }
+                }
+                finally { release.Set(); }
+                first.Wait(CannedActivationRecord.HoldBound);
+                if (second != null) second.Wait(CannedActivationRecord.HoldBound);
+            }
+
+            Assert.True(firstReturned, "the exact lookup did not return while an unrelated header read was held");
+            Assert.True(secondReturned, "a later exact lookup did not return while an unrelated header read was held");
+            foreach (LocateAnswer answer in new[] { first.Result, second.Result })
+            {
+                Assert.Equal(LocateStatus.Page, answer.Status);
+                Assert.Equal(1, answer.Items.Length);
+                Assert.Equal("exec-b", answer.Items[0].Binding.ExecutionId);
+                Assert.True(answer.TraversalComplete);
+            }
+            Assert.DoesNotContain("exec-a", record.Asked());
+        }
+
+        //◆ Scope:        The exact target's own torn, foreign, damaged and missing header answers.
+        [Fact]
+        public void LocateExecutions_DisclosesAnUnreadableOrForeignExactTargetAsPartial()
+        {
+            ActivationRead[] targetAnswers =
+            {
+                new ActivationRead(RecordReadStatus.Incomplete, RecordFault.IncompleteTail, null, null),
+                new ActivationRead(RecordReadStatus.Refused, RecordFault.ForeignBinding, null, null),
+                new ActivationRead(RecordReadStatus.Unavailable, RecordFault.Corrupt, null, null),
+                null,
+            };
+            foreach (ActivationRead targetAnswer in targetAnswers)
+            {
+                CountedExecutionFolders folders = new CountedExecutionFolders(Whole("exec-b"));
+                CannedActivationRecord record = new CannedActivationRecord();
+                record.Set("exec-b", targetAnswer);
+                CannedReadiness review = new CannedReadiness();
+                ExecutionDiscovery discovery = new ExecutionDiscovery(Root(), folders, record, review, Limits());
+
+                LocateAnswer answer = discovery.LocateExecutions(new LocateRequest(Root(),
+                    new ExecutionSelector("exec-b", null), 10, 65536, null, Cut()), CancellationToken.None);
+
+                Assert.Equal(LocateStatus.Partial, answer.Status);
+                Assert.Equal(0, answer.Items.Length);
+                Assert.Equal(new[] { "exec-b" }, answer.UnreadableFolders);
+                Assert.True(answer.TraversalComplete);
+                Assert.Null(answer.After);
+                Assert.Equal(0, review.OpenReviewCalls);
+            }
+        }
+
+        //◆ Scope:
+        //◆   Covers:     A valid never-activated exact target selected through an ASCII case alias, and an exact
+        //◆               target with no folder beside a healthy unrelated one.
+        //◆   Excludes:   A folder whose Commands stream is missing, which Record also answers Absent.
+        [Fact]
+        public void LocateExecutions_KeepsTheNoActivationAndNotFoundAnswersForAnExactTarget()
+        {
+            StorageRoot root = Root();
+            CannedActivationRecord record = new CannedActivationRecord();
+            record.Set("exec-never", new ActivationRead(RecordReadStatus.NoActivation, RecordFault.None, null, null));
+            record.Set("exec-a", Activated(Activation("exec-a", "run-1", "test-1", "attempt-1")));
+            CannedReadiness review = new CannedReadiness();
+            Readiness ready = Ready();
+            review.Set("exec-never", ready);
+
+            ExecutionDiscovery never = new ExecutionDiscovery(root, new CountedExecutionFolders(Whole("exec-never")),
+                record, review, Limits());
+            LocateAnswer found = never.LocateExecutions(new LocateRequest(root,
+                new ExecutionSelector("EXEC-NEVER", null), 10, 65536, null, Cut()), CancellationToken.None);
+            Assert.Equal(LocateStatus.Page, found.Status);
+            Assert.Equal(1, found.Items.Length);
+            Assert.Same(root, found.Items[0].Binding.Root);
+            Assert.Equal("exec-never", found.Items[0].Binding.ExecutionId);
+            Assert.Null(found.Items[0].Binding.ActivationId);
+            Assert.Null(found.Items[0].Activation);
+            Assert.Same(ready, found.Items[0].Readiness);
+            Assert.True(found.UnreadableFolders.IsDefaultOrEmpty);
+            Assert.True(found.TraversalComplete);
+            Assert.Null(found.After);
+
+            ExecutionDiscovery absent = new ExecutionDiscovery(root, new CountedExecutionFolders(Whole("exec-a")),
+                record, review, Limits());
+            LocateAnswer notFound = absent.LocateExecutions(new LocateRequest(root,
+                new ExecutionSelector("exec-z", null), 10, 65536, null, Cut()), CancellationToken.None);
+            Assert.Equal(LocateStatus.Page, notFound.Status);
+            Assert.Equal(0, notFound.Items.Length);
+            Assert.True(notFound.UnreadableFolders.IsDefaultOrEmpty);
+            Assert.True(notFound.TraversalComplete);
+            Assert.Null(notFound.After);
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Continuations at the exact target, clean and not clean so far, and a case-aliased target
+        //◆               that still sorts after the continuation.
+        //◆   Excludes:   A continuation emitted by a cut-ended exact read, covered below.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Serve only names after the continuation, as the native folder page does.
+        //◇   Because:    A canned page holding the target would let a whole-root walk return it again.
+        [Fact]
+        public void LocateExecutions_ReturnsNoExactItemAgain_WhenTheContinuationIsAtTheTarget()
+        {
+            foreach (bool clean in new[] { true, false })
+            {
+                CannedActivationRecord record = new CannedActivationRecord();
+                record.Set("exec-b", Activated(Activation("exec-b", "run-1", "test-1", "attempt-1")));
+                record.Set("exec-c", Activated(Activation("exec-c", "run-1", "test-1", "attempt-2")));
+                CannedReadiness review = new CannedReadiness();
+                ExecutionDiscovery discovery = new ExecutionDiscovery(Root(), new CountedExecutionFolders(Whole("exec-c")),
+                    record, review, Limits());
+
+                LocateAnswer answer = discovery.LocateExecutions(new LocateRequest(Root(),
+                    new ExecutionSelector("exec-b", null), 10, 65536, new LocateContinuation("exec-b", clean), Cut()),
+                    CancellationToken.None);
+
+                Assert.Equal(clean ? LocateStatus.Page : LocateStatus.Partial, answer.Status);
+                Assert.Equal(0, answer.Items.Length);
+                Assert.True(answer.UnreadableFolders.IsDefaultOrEmpty);
+                Assert.True(answer.TraversalComplete);
+                Assert.Null(answer.After);
+                Assert.DoesNotContain("exec-b", record.Asked());
+            }
+
+            CannedActivationRecord later = new CannedActivationRecord();
+            later.Set("exec-c", Activated(Activation("exec-c", "run-1", "test-1", "attempt-2")));
+            ExecutionDiscovery afterCursor = new ExecutionDiscovery(Root(), new CountedExecutionFolders(Whole("exec-c")),
+                later, new CannedReadiness(), Limits());
+            LocateAnswer stillAhead = afterCursor.LocateExecutions(new LocateRequest(Root(),
+                new ExecutionSelector("EXEC-C", null), 10, 65536, new LocateContinuation("exec-b", true), Cut()),
+                CancellationToken.None);
+            Assert.Equal(LocateStatus.Page, stillAhead.Status);
+            Assert.Equal(1, stillAhead.Items.Length);
+            Assert.Equal("exec-c", stillAhead.Items[0].Binding.ExecutionId);
+        }
+
+        //◆ Scope:        Cut end and withdrawal during the exact target's own header read, with and without a prior
+        //◆               continuation.
+        [Fact]
+        public void LocateExecutions_KeepsThePriorContinuation_WhenTheExactTargetReadEnds()
+        {
+            CannedActivationRecord expiring = new CannedActivationRecord();
+            expiring.Set("exec-b", new ActivationRead(RecordReadStatus.Expired, RecordFault.None, null, null));
+            ExecutionDiscovery expired = new ExecutionDiscovery(Root(), new CountedExecutionFolders(Whole("exec-b")),
+                expiring, new CannedReadiness(), Limits());
+            LocateAnswer ended = expired.LocateExecutions(new LocateRequest(Root(),
+                new ExecutionSelector("exec-b", null), 10, 65536, new LocateContinuation("exec-a", true), Cut()),
+                CancellationToken.None);
+            Assert.Equal(LocateStatus.Expired, ended.Status);
+            Assert.Equal(0, ended.Items.Length);
+            Assert.False(ended.TraversalComplete);
+            Assert.NotNull(ended.After);
+            Assert.Equal("exec-a", ended.After.AfterFolder);
+            Assert.True(ended.After.CleanSoFar);
+
+            CannedActivationRecord withdrawing = new CannedActivationRecord();
+            withdrawing.Set("exec-b", new ActivationRead(RecordReadStatus.Cancelled, RecordFault.None, null, null));
+            ExecutionDiscovery cancelled = new ExecutionDiscovery(Root(), new CountedExecutionFolders(Whole("exec-b")),
+                withdrawing, new CannedReadiness(), Limits());
+            LocateAnswer withdrawn = cancelled.LocateExecutions(new LocateRequest(Root(),
+                new ExecutionSelector("exec-b", null), 10, 65536, null, Cut()), CancellationToken.None);
+            Assert.Equal(LocateStatus.Cancelled, withdrawn.Status);
+            Assert.Equal(0, withdrawn.Items.Length);
+            Assert.False(withdrawn.TraversalComplete);
+            Assert.Null(withdrawn.After);
+        }
+
+        //◆ Scope:        Run-only, test-only and attempt-only selectors over one page holding an unreadable folder.
+        [Fact]
+        public void LocateExecutions_TraversesAndDisclosesUnreadableFolders_ForEachExternalReferenceSelector()
+        {
+            ExternalReferences[] selectors =
+            {
+                new ExternalReferences("run-1", null, null),
+                new ExternalReferences(null, "test-1", null),
+                new ExternalReferences(null, null, "attempt-2"),
+            };
+            string[][] expected = { new[] { "exec-a", "exec-c" }, new[] { "exec-a", "exec-c" }, new[] { "exec-c" } };
+            for (int s = 0; s < selectors.Length; s++)
+            {
+                CannedActivationRecord record = new CannedActivationRecord();
+                record.Set("exec-a", Activated(Activation("exec-a", "run-1", "test-1", "attempt-1")));
+                record.Set("exec-b", new ActivationRead(RecordReadStatus.Incomplete, RecordFault.IncompleteTail, null, null));
+                record.Set("exec-c", Activated(Activation("exec-c", "run-1", "test-1", "attempt-2")));
+                ExecutionDiscovery discovery = new ExecutionDiscovery(Root(),
+                    new CountedExecutionFolders(Whole("exec-a", "exec-b", "exec-c")), record, new CannedReadiness(), Limits());
+
+                LocateAnswer answer = discovery.LocateExecutions(new LocateRequest(Root(),
+                    new ExecutionSelector(null, selectors[s]), 10, 65536, null, Cut()), CancellationToken.None);
+
+                Assert.Equal(LocateStatus.Partial, answer.Status);
+                Assert.Equal(expected[s].Length, answer.Items.Length);
+                for (int i = 0; i < expected[s].Length; i++)
+                    Assert.Equal(expected[s][i], answer.Items[i].Binding.ExecutionId);
+                Assert.Equal(new[] { "exec-b" }, answer.UnreadableFolders);
+                Assert.True(answer.TraversalComplete);
+                Assert.Equal(new[] { "exec-a", "exec-b", "exec-c" }, record.Asked());
+            }
         }
 
         //◆ Scope:

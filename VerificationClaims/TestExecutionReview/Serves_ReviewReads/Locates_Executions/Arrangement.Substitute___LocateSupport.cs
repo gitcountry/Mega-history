@@ -1,4 +1,4 @@
-//◆ Scope: Control folder, record and review answers while counting the Locate protocol's asks.
+//◆ Scope: Control folder, record and review answers, count the Locate protocol's asks and hold one header read.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -44,18 +44,37 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
         }
     }
 
-    //◆ Scope:        Supply a predetermined activation answer for each folder name.
+    //◆ Scope:        Supply a predetermined activation answer for each folder name, record each asked name, and
+    //◆               optionally hold one name's header read until released.
+    //◆ Invariant:    A held read ends at its release or after HoldBound, so a case that never releases still ends.
     internal sealed class CannedActivationRecord : IRecordRead
     {
+        internal static readonly TimeSpan HoldBound = TimeSpan.FromSeconds(30);
         private readonly Dictionary<string, ActivationRead> byName = new Dictionary<string, ActivationRead>();
+        private readonly object gate = new object();
+        private readonly List<string> asked = new List<string>();
+        private string heldName;
+        private ManualResetEventSlim heldRelease;
         internal int DiscoverCalls;
 
         internal void Set(string executionId, ActivationRead answer) { byName[executionId] = answer; }
+        internal void Hold(string executionId, ManualResetEventSlim release)
+        {
+            heldName = executionId;
+            heldRelease = release;
+        }
+        internal string[] Asked() { lock (gate) { return asked.ToArray(); } }
 
         public ActivationRead DiscoverActivation(StorageRoot root, string executionId, MonotonicCut cut,
             CancellationToken cancellation)
         {
-            DiscoverCalls = DiscoverCalls + 1;
+            lock (gate)
+            {
+                DiscoverCalls = DiscoverCalls + 1;
+                asked.Add(executionId);
+            }
+            if (heldRelease != null && string.Equals(executionId, heldName, StringComparison.Ordinal))
+                heldRelease.Wait(HoldBound);
             ActivationRead found;
             return byName.TryGetValue(executionId, out found) ? found
                 : new ActivationRead(RecordReadStatus.Absent, RecordFault.Missing, null, null);
