@@ -1701,6 +1701,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             if (retired) return Withdrawn(opened, "provider-retired", ProviderStatus.Failed, ref providerCode, out diagnostics);
             if (ended != Ended.Completed) return Withdrawn(opened, "viewport:" + ended.ToString(), ended == Ended.Expired ? ProviderStatus.Expired : ProviderStatus.Unknown, ref providerCode, out diagnostics);
             if (viewport.Status != TaskStatus.RanToCompletion) return Withdrawn(opened, "viewport:" + Describe(viewport.Exception), Disconnected() ? ProviderStatus.Closed : ProviderStatus.Failed, ref providerCode, out diagnostics);
+            string fit;
+            ended = FitContents(context.Result, created.Result, launch.ViewportWidth, launch.ViewportHeight, cut, cancellation, out _, out fit);
+            lock (_gate) retired = _retired;
+            if (retired) return Withdrawn(opened, "provider-retired", ProviderStatus.Failed, ref providerCode, out diagnostics);
+            if (ended != Ended.Completed) return Withdrawn(opened, fit + ":" + ended.ToString(), ended == Ended.Expired ? ProviderStatus.Expired : ProviderStatus.Unknown, ref providerCode, out diagnostics);
+            if (fit != null) return Withdrawn(opened, fit, Disconnected() ? ProviderStatus.Closed : ProviderStatus.Failed, ref providerCode, out diagnostics);
             diagnostics = opened.OpeningDiagnostics();
             page = opened;
             providerCode = "opened";
@@ -1729,6 +1735,77 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             if (end == CutEnd.Expired) return Ended.Expired;
             if (end == CutEnd.Withdrawn) return Ended.Cancelled;
             return Ended.Completed;
+        }
+
+        //◆ Invariant:    A task ends Completed only if it completed and the original cut and withdrawal still admit
+        //◆               the caller afterwards; Await alone lets a completed task outrank a lapsed cut.
+        private Ended Confirmed(Task task, MonotonicCut cut, CancellationToken cancellation)
+        {
+            Ended ended = Await(task, cut, cancellation);
+            return ended == Ended.Completed ? Admitted(cut, cancellation) : ended;
+        }
+
+        //◆ Invariant:    Make the page window's contents size the viewport: look up the window, then set its contents
+        //◆               size, each owned, confirmed under the original cut and admitted again before the next
+        //◆               submission. Code is null only when the size is set; nothing restores an earlier size.
+        //◆               The temporary session is detached only after its last submitted call settles, also when
+        //◆               that call or the session itself arrives after the helper returned.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     A contents size that cannot be confirmed fails the open or the viewport change.
+        //◇   Because:    Evidence that silently lacks part of the page is worse than a session that says why it
+        //◇               could not start. The price is that a browser without this method cannot run.
+        //◇ CiteReliedOnFact:
+        //◇   Source:     Chrome DevTools Protocol, Browser domain (experimental), observed on Chrome for Testing
+        //◇               149 and Chrome 157.
+        //◇   Fact:       In new headless the content view follows the window's content area after a relayout;
+        //◇               Browser.setContentsSize sizes that area exactly, whatever the window furniture.
+        private Ended FitContents(IBrowserContext context, IPage page, int width, int height, MonotonicCut cut,
+            CancellationToken cancellation, out Task pending, out string code)
+        {
+            pending = null;
+            code = "contents-session";
+            Ended ended = Admitted(cut, cancellation);
+            if (ended != Ended.Completed) return ended;
+            Task<ICDPSession> session = Run(() => context.NewCDPSessionAsync(page));
+            pending = session;
+            try
+            {
+                ended = Confirmed(session, cut, cancellation);
+                if (session.Status != TaskStatus.RanToCompletion || session.Result == null)
+                {
+                    if (ended == Ended.Completed) code += ":" + Describe(session.Exception);
+                    return ended;
+                }
+                if (ended != Ended.Completed) return ended;
+                code = "contents-window";
+                Task<JsonElement?> window = Run(() => session.Result.SendAsync("Browser.getWindowForTarget"));
+                pending = window;
+                ended = Confirmed(window, cut, cancellation);
+                if (ended != Ended.Completed) return ended;
+                JsonElement id;
+                int windowId;
+                if (window.Status != TaskStatus.RanToCompletion || !window.Result.HasValue || window.Result.Value.ValueKind != JsonValueKind.Object
+                    || !window.Result.Value.TryGetProperty("windowId", out id) || id.ValueKind != JsonValueKind.Number || !id.TryGetInt32(out windowId))
+                {
+                    code += ":" + (window.Status == TaskStatus.RanToCompletion ? "no-window-id" : Describe(window.Exception));
+                    return ended;
+                }
+                code = "contents-size";
+                var size = new Dictionary<string, object> { { "windowId", windowId }, { "width", width }, { "height", height } };
+                Task<JsonElement?> sized = Run(() => session.Result.SendAsync("Browser.setContentsSize", size));
+                pending = sized;
+                ended = Confirmed(sized, cut, cancellation);
+                if (ended == Ended.Completed) code = sized.Status == TaskStatus.RanToCompletion ? null : code + ":" + Describe(sized.Exception);
+                return ended;
+            }
+            finally
+            {
+                Own(pending.ContinueWith(last =>
+                {
+                    lock (_gate) if (_retired) return;
+                    if (session.Status == TaskStatus.RanToCompletion && session.Result != null) Run(() => session.Result.DetachAsync());
+                }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default));
+            }
         }
 
         private static ProviderStatus Unsettled(Ended ended, string stage, ref string providerCode)
@@ -2265,6 +2342,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (admitted != ProviderOperationStatus.Completed) return Outcome(admitted, false, "not-admitted");
                 int timeout = _owner.Milliseconds(cut);
                 Task call;
+                int width = 0;
+                int height = 0;
                 switch (intent)
                 {
                     case CommandIntent.Navigate:
@@ -2291,8 +2370,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         else call = _owner.Run(() => Target(authoredTarget).SelectOptionAsync(new[] { value ?? "" }, new LocatorSelectOptionOptions { Timeout = timeout }));
                         break;
                     case CommandIntent.ConfigureViewport:
-                        int width;
-                        int height;
                         if (!Viewport(value, out width, out height)) return Outcome(ProviderOperationStatus.Failed, false, "viewport:invalid");
                         call = _owner.Run(() => _page.SetViewportSizeAsync(width, height));
                         break;
@@ -2308,6 +2385,17 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (call.Status == TaskStatus.RanToCompletion)
                 {
                     if (intent == CommandIntent.Navigate) _owner.ObserveContained(cut);
+                    if (intent == CommandIntent.ConfigureViewport)
+                    {
+                        Task fitting;
+                        string fit;
+                        ended = _owner.FitContents(_context, _page, width, height, cut, cancellation, out fitting, out fit);
+                        if (ended != Ended.Completed && fitting != null) Unsettled(fitting);
+                        if (ended == Ended.Expired) return Outcome(ProviderOperationStatus.Expired, false, fit + ":Expired");
+                        if (ended == Ended.Cancelled) return Outcome(ProviderOperationStatus.CompletionUnknown, false, fit + ":Cancelled");
+                        lost = Lost();
+                        if (fit != null) return Outcome(lost != ProviderOperationStatus.Completed ? lost : ProviderOperationStatus.Failed, false, fit);
+                    }
                     return Outcome(ProviderOperationStatus.Completed, true, "completed");
                 }
                 return Outcome(Classify(call.Exception, cut), false, "call:" + Describe(call.Exception));
