@@ -2128,7 +2128,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         //◇   Because:    Only a case that checks frames kept or reclaimed needs real promised inputs.
         private static TwoJobRoot Prepared(IEvidenceCompleteness assessed = null,
             Func<IRecordCourseFactory, IRecordCourseFactory> courses = null,
-            Func<IRecordRead, IRecordRead> reads = null, bool framed = false)
+            Func<IRecordRead, IRecordRead> reads = null, bool framed = false, IVideoProcessing video = null,
+            IVideoRetirement videoRetirement = null)
         {
             string owned = Path.Combine(Path.GetTempPath(), "mi31-box", "sibling-" + Token());
             string rootPath = Path.Combine(owned, "origin");
@@ -2154,7 +2155,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 ExecutionFactsOffer facts = ExecutionFactsBox.Create(TimeProvider.System, MaximumRowBytes);
                 WorkerObligationsOffer worker = Composed(root, owned, facts,
                     courses == null ? facts.Courses : courses(facts.Courses),
-                    reads == null ? facts.Read : reads(facts.Read), media, assessed ?? new UnassessedCompleteness());
+                    reads == null ? facts.Read : reads(facts.Read), video ?? media,
+                    assessed ?? new UnassessedCompleteness(), videoRetirement);
                 Assert.NotNull(worker.Recovery);
                 Assert.NotNull(worker.Dispatch);
                 return new TwoJobRoot(owned, rootPath, root, target, laterPage, targetRecord, laterRecord,
@@ -2183,13 +2185,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         //◆ Scope:        Compose one worker through the public worker factory over the shared root, with the
         //◆               exclusion directory beside it.
         private static WorkerObligationsOffer Composed(StorageRoot root, string owned, ExecutionFactsOffer facts,
-            IRecordCourseFactory courses, IRecordRead read, EndsOneAttemptThenEncodes media,
-            IEvidenceCompleteness assessed)
+            IRecordCourseFactory courses, IRecordRead read, IVideoProcessing media,
+            IEvidenceCompleteness assessed, IVideoRetirement retirement = null)
         {
             var options = new WorkerOptions(root, Path.Combine(owned, "exclusion"), 1, null, TimeProvider.System);
             return ExecutionObligationsBox.CreateWorker(options, courses, read, facts.Outcome,
                 CaptureBox.CreateWindowUnion(), CaptureBox.CreateCleanup(new CaptureOptions(root, TimeProvider.System)),
-                media, new UnstartedVideoRetirement(), new UnstartedQualification(),
+                media, retirement ?? new UnstartedVideoRetirement(), new UnstartedQualification(),
                 new UnstartedQualificationRetirement(), assessed, new OwnedSelf(), new NoHostReading());
         }
 

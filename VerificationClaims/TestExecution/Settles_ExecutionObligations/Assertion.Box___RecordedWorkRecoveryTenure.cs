@@ -8,13 +8,15 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecution.Settles_ExecutionObligations;
+using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
 using Xunit;
 
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 {
     //◆ Scope:        Checks what a recovery pass does with its record course through the real Record: it gives the
     //◆               course back at each pass boundary, asks media only with no course held, writes a lost
-    //◆               acknowledgement again, and leaves an owed read cursor to retirement.
+    //◆               acknowledgement again, and leaves an owed read cursor, or a verification its encoder refused
+    //◆               and may keep, to retirement.
     public sealed partial class RecordedWorkRecoveryTest
     {
         //◇ JustifyNonobviousChoice:
@@ -354,6 +356,278 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             }
             seen = string.Join(" ", told);
             return false;
+        }
+
+        //◆ Scope:
+        //◆   Covers:     One worker whose encoder refuses the later execution's verification of its completed output
+        //◆               and keeps that verification until retirement, beside the kicked execution's healthy encodes.
+        //◆               That verification is asked once, the kicked execution's media then meets Busy, and the
+        //◆               censuses end blocked with nothing pending. Retirement retires the encoder and leaves both
+        //◆               writers closed, the later execution's frame kept with no absence, and no completion beyond
+        //◆               the encodes made. A later worker composed the supported way then completes every job and
+        //◆               reclaims every frame.
+        //◆   Excludes:   The worker's process, its exit code and its pacing, as for the owed read cursor. A real
+        //◆               encoder keeping a mismatched request: the refusal and its kept slot are the substitute's. A
+        //◆               marked course whose own pass then ends before its reclaim loop for a lasting reason, a corrupt
+        //◆               or unauthenticated accepted prefix: it keeps its mark and the encoder keeps its delivery, so
+        //◆               other executions' media answers Busy while that worker lives. Such a pass answers Unavailable
+        //◆               naming nothing, which dispatch counts as partial, so that worker takes no blocked exit.
+        [Fact]
+        public void Recovery_LeavesARefusedHeldVerificationToRetirement_ThenALaterWorkerVerifiesAndReclaims()
+        {
+            var media = new OneSlotEncoder();
+            TwoJobRoot prepared = Prepared(framed: true, video: media, videoRetirement: media);
+            media.Refuses(prepared.LaterPage, true);
+            bool retired = false;
+            WorkerObligationsOffer successor = null;
+            bool successorRetired = false;
+            try
+            {
+                string seen;
+                Assert.True(Blocked(prepared, 12, out seen), "the first worker's censuses never ended blocked with"
+                    + " nothing pending: " + seen + " media: " + media.Seen());
+                Assert.Equal(1, media.Count(prepared.LaterPage, "Refused"));
+                Assert.True(media.Count(prepared.Target, "Busy") > 0, "the kicked execution's media never met the"
+                    + " kept verification: " + media.Seen());
+                Assert.Equal(prepared.LaterPage.ExecutionId, media.Holder);
+                Kept(prepared, media);
+
+                Assert.Equal(ReaderCloseStatus.Retired,
+                    prepared.Worker.DispatchRetirement.Retire(Cut(), CancellationToken.None).Status);
+                ReconcileAnswer closed = prepared.Worker.Recovery.Retire(Cut(), CancellationToken.None);
+                retired = true;
+                Assert.True(closed.Status == ReconcileStatus.Settled && !closed.NativeCustodyOwed,
+                    "the first worker's retirement answered " + closed.Status + ": " + closed.Reason);
+                Assert.Equal(1, media.Retirements);
+                Assert.Null(media.Holder);
+                Assert.Equal(ReleaseReadStatus.WriterExcluded, Exclusion(prepared).Status);
+                Assert.Equal(ReleaseReadStatus.WriterExcluded,
+                    Exclusion(prepared, prepared.LaterPage, prepared.LaterRecord).Status);
+                Kept(prepared, media);
+
+                var fresh = new OneSlotEncoder();
+                ExecutionFactsOffer facts = ExecutionFactsBox.Create(TimeProvider.System, MaximumRowBytes);
+                successor = Composed(prepared.Root, prepared.Owned, facts, facts.Courses, facts.Read, fresh,
+                    new UnassessedCompleteness(), fresh);
+                for (int at = 0; at < 32 && (Completed(prepared) < 3 || Frames(prepared, prepared.Target).Length > 0
+                    || Frames(prepared, prepared.LaterPage).Length > 0); at++)
+                    successor.Dispatch.RunDispatch(new RunDispatchRequest(prepared.Target, Cut()),
+                        CancellationToken.None);
+                Assert.Equal(3, Completed(prepared));
+                Assert.Empty(Frames(prepared, prepared.Target));
+                Assert.Empty(Frames(prepared, prepared.LaterPage));
+                Assert.Equal(2, AbsencesOf(prepared.TargetRecord, prepared.Root, prepared.Target).Length);
+                Assert.Single(AbsencesOf(prepared.LaterRecord, prepared.Root, prepared.LaterPage));
+                Assert.Equal(1, fresh.Count(prepared.LaterPage, "Verified"));
+
+                List<string> ended = Retired(successor);
+                successorRetired = true;
+                Assert.True(ended.Count == 0, string.Join("; ", ended));
+            }
+            catch (Exception primary)
+            {
+                if (successor != null && !successorRetired) Retired(successor);
+                throw Reported(prepared, retired, primary);
+            }
+            Discarded(prepared, retired);
+        }
+
+        //◆ Invariant:    The later execution keeps its frame with no absence and its one completion. Each of the
+        //◆               kicked execution's completions follows an encode made, and each of its absences a
+        //◆               verification that answered Verified.
+        private static void Kept(TwoJobRoot prepared, OneSlotEncoder media)
+        {
+            Assert.Single(Frames(prepared, prepared.LaterPage));
+            Assert.Empty(AbsencesOf(prepared.LaterRecord, prepared.Root, prepared.LaterPage));
+            Assert.Equal(1, Array.FindAll(ProgressOf(prepared.LaterRecord, prepared.Root, prepared.LaterPage),
+                row => row.Standing == JobStanding.Completed).Length);
+            Assert.Equal(media.Count(prepared.Target, "Encoded"), CompletedOf(prepared));
+            int absent = AbsencesOf(prepared.TargetRecord, prepared.Root, prepared.Target).Length;
+            Assert.Equal(media.Count(prepared.Target, "Verified"), absent);
+            Assert.Equal(2, absent + Frames(prepared, prepared.Target).Length);
+        }
+
+        //◆ Scope:
+        //◆   Covers:     One worker over three executions. The encoder refuses the later execution's verification
+        //◆               and leaves its slot free, as a request refused for its own inputs would. A third execution's
+        //◆               encode then holds the slot on a native tail across one census. In the next census the kicked
+        //◆               execution's encode meets Busy before that holder's next ask releases the slot. That census
+        //◆               still counts pending work, so it does not end blocked, and the kicked execution's encode
+        //◆               proceeds once the slot is free.
+        //◆   Excludes:   A real native tail and a real refusal, which are the substitute's. Whether the kicked
+        //◆               execution's own pass was counted blocked in that census: the dispatcher reports counts only.
+        [Fact]
+        public void Recovery_KeepsACensusPending_WhenTheBusyItsKickedEncodeMetIsReleasedInThatCensus()
+        {
+            var media = new OneSlotEncoder();
+            TwoJobRoot prepared = Prepared(framed: true, video: media, videoRetirement: media);
+            bool retired = false;
+            try
+            {
+                ExecutionBinding third = ExecutionIdentity.BindInvocation(prepared.Root, "invocation-third-" + Token());
+                DepartedWithWindows(prepared.Root, third, prepared.Producers,
+                    Framed(prepared.RootPath, third, FirstWindowId, 100L, 600L, 1L));
+                media.Refuses(prepared.LaterPage, false);
+                media.Delay(prepared.Target);
+                media.Delay(third);
+                var seen = new List<string>();
+                for (int census = 0; census < 12 && media.Count(prepared.LaterPage, "Refused") == 0; census++)
+                    Census(prepared, seen);
+                Assert.True(media.Count(prepared.LaterPage, "Refused") == 1, "the later execution's verification was"
+                    + " not refused: " + string.Join(" ", seen) + " media: " + media.Seen());
+                media.HoldNext(third);
+                media.Undelay(third);
+                Census(prepared, seen);
+                Assert.Equal(third.ExecutionId, media.Holder);
+
+                media.Undelay(prepared.Target);
+                int busy = media.Count(prepared.Target, "Busy");
+                int encoded = media.Count(prepared.Target, "Encoded");
+                int pending = Census(prepared, seen);
+                Assert.True(media.Count(prepared.Target, "Busy") > busy, "the kicked execution's encode did not meet"
+                    + " the held slot: " + media.Seen());
+                Assert.Null(media.Holder);
+                Assert.True(pending > 0, "the census in which the holder released its slot ended with no pending"
+                    + " work or untrusted: " + string.Join(" ", seen));
+                for (int census = 0; census < 4 && media.Count(prepared.Target, "Encoded") == encoded; census++)
+                    Census(prepared, seen);
+                Assert.True(media.Count(prepared.Target, "Encoded") > encoded, "the kicked execution's encode did"
+                    + " not proceed once the slot was free: " + media.Seen());
+            }
+            catch (Exception primary)
+            {
+                throw Reported(prepared, retired, primary);
+            }
+            Discarded(prepared, retired);
+        }
+
+        //◆ Duty:
+        //◆   Actor:      The case.
+        //◆   Do:         Sweep one whole census as WorkerCourse does, note each page, and answer its pending count,
+        //◆               or -1 when a page was partial or expired.
+        private static int Census(TwoJobRoot prepared, List<string> seen)
+        {
+            int pending = 0;
+            bool untrusted = false;
+            for (int page = 0; page < 8; page++)
+            {
+                DispatchSummary pass = Swept(prepared);
+                seen.Add(pass.Standing + "/" + pass.Pending + (pass.Partial ? "/partial" : ""));
+                if (pass.Partial || pass.Standing == DispatchStanding.Expired) untrusted = true;
+                pending += pass.Pending;
+                if (pass.TraversalComplete) break;
+            }
+            seen.Add("|");
+            return untrusted ? -1 : pending;
+        }
+
+        //◆ Scope:
+        //◆   Covers:     One encoder slot the case scripts. An encode writes known bytes to the real scratch locator
+        //◆               and answers Verified, and a verification answers Verified for those bytes. The named
+        //◆               execution's verification answers Refused, with the slot kept for it until retirement or left
+        //◆               free. A delayed execution answers Pending on an I/O failure. The execution named next takes
+        //◆               the slot on a native tail at its next ask and releases it at the ask after. While the slot is
+        //◆               kept, another execution's ask answers Busy. Each answer is noted by execution.
+        //◆   Excludes:   Reading frames, encoding or decoding a media timeline.
+        private sealed class OneSlotEncoder : IVideoProcessing, IVideoRetirement
+        {
+            private readonly List<string> _delayed = new List<string>();
+            private readonly List<string> _answered = new List<string>();
+            private string _refused;
+            private bool _keeps;
+            private string _next;
+
+            internal string Holder { get; private set; }
+
+            internal int Retirements { get; private set; }
+
+            internal void Refuses(ExecutionBinding binding, bool keeps)
+            {
+                _refused = binding.ExecutionId;
+                _keeps = keeps;
+            }
+
+            internal void Delay(ExecutionBinding binding) { _delayed.Add(binding.ExecutionId); }
+
+            internal void Undelay(ExecutionBinding binding) { _delayed.Remove(binding.ExecutionId); }
+
+            internal void HoldNext(ExecutionBinding binding) { _next = binding.ExecutionId; }
+
+            internal int Count(ExecutionBinding binding, string answer)
+            {
+                return _answered.FindAll(noted => noted == binding.ExecutionId + ":" + answer).Count;
+            }
+
+            internal string Seen() { return string.Join(" ", _answered); }
+
+            public VideoProcessingAnswer ProcessVideo(ProcessVideoRequest request, CancellationToken cancellation)
+            {
+                VideoProcessingAnswer held = Slot(request.Binding.ExecutionId, false);
+                if (held != null) return held;
+                File.WriteAllBytes(request.ScratchLocator, KnownBytes);
+                _answered.Add(request.Binding.ExecutionId + ":Encoded");
+                return new VideoProcessingAnswer(VideoProcessingStatus.Verified,
+                    new VerifiedVideoCandidate(request.ScratchLocator, Bound(KnownBytes)), VideoPendingReason.None,
+                    null, null);
+            }
+
+            public VideoProcessingAnswer VerifyExisting(VideoVerificationRequest request,
+                CancellationToken cancellation)
+            {
+                VideoProcessingAnswer held = Slot(request.Binding.ExecutionId, true);
+                if (held != null) return held;
+                _answered.Add(request.Binding.ExecutionId + ":Verified");
+                return new VideoProcessingAnswer(VideoProcessingStatus.Verified,
+                    new VerifiedVideoCandidate(request.OutputRelativePath, Bound(KnownBytes)),
+                    VideoPendingReason.None, null, null);
+            }
+
+            public VideoRetirement Retire(MonotonicCut cut, CancellationToken cancellation)
+            {
+                Retirements++;
+                Holder = null;
+                return new VideoRetirement(VideoRetirementStatus.Retired, null, null, null);
+            }
+
+            //◆ Invariant:    A delay outranks the slot, the slot outranks the refusal, and the refusal outranks the
+            //◆               scripted native tail. Null lets the ask proceed.
+            private VideoProcessingAnswer Slot(string asker, bool verifying)
+            {
+                VideoProcessingStatus status;
+                VideoPendingReason reason = VideoPendingReason.None;
+                if (_delayed.Contains(asker))
+                {
+                    status = VideoProcessingStatus.Pending;
+                    reason = VideoPendingReason.IoFailure;
+                }
+                else if (Holder != null && Holder != asker)
+                {
+                    status = VideoProcessingStatus.Busy;
+                    reason = VideoPendingReason.EncoderBusy;
+                }
+                else if (verifying && asker == _refused)
+                {
+                    status = VideoProcessingStatus.Refused;
+                    if (_keeps) Holder = asker;
+                }
+                else if (asker == _next && Holder == null)
+                {
+                    status = VideoProcessingStatus.Pending;
+                    reason = VideoPendingReason.NativeTail;
+                    Holder = asker;
+                }
+                else
+                {
+                    if (asker == _next)
+                    {
+                        Holder = null;
+                        _next = null;
+                    }
+                    return null;
+                }
+                _answered.Add(asker + ":" + status);
+                return new VideoProcessingAnswer(status, null, reason, null, null);
+            }
         }
 
         //◆ Scope:
