@@ -414,12 +414,15 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 + "<tr><td>Shown</td><td><span style=display:none>Pair</span><span>Pair</span></td><td>e</td></tr>"
                 + "<tr><td>Twice</td><td><span>Twin</span><span>Twin</span></td><td>f</td></tr>"
                 + "<tr><td>First</td><td><span>Grace</span></td><td>g</td></tr>"
-                + "<tr><td>Second</td><td><span>Grace</span></td><td>h</td></tr></table>"
+                + "<tr><td>Second</td><td><span>Grace</span></td><td>h</td></tr>"
+                + "<tr><td>Shadowed</td><td><span id=host></span></td><td>i</td></tr></table>"
                 + "<table id=other><tr><th>Name</th><th>Result</th></tr><tr><td><span>Elsewhere</span></td>"
                 + "<td>Other</td></tr></table>"
                 + "<table class=pair><tr><th>Name</th></tr></table><table class=pair><tr><th>Name</th></tr></table>"
                 + "<table id=live><tr><th>Name</th><th>Result</th></tr><tr><td><span>Bob</span></td><td>Other</td></tr>"
                 + "<tr><td><span>Ada</span></td><td>Current</td></tr></table>"
+                + "<script>document.getElementById('host').attachShadow({ mode: 'open' }).innerHTML ="
+                + " '<span>Shadow Name</span>';</script>"
                 + "<script>setInterval(() => { const live = document.getElementById('live');"
                 + " live.replaceWith(live.cloneNode(true)); }, 0);</script>";
             WithReadPage(html, page =>
@@ -463,6 +466,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ProviderObservation twoTables = Keyed(page, ".pair", "Name", "text=\"Ada\"", "Name");
                 Assert.Equal(ProviderOperationStatus.Failed, twoTables.Status);
                 Assert.Equal("read:target-duplicate", twoTables.ProviderCode);
+                ProviderObservation shadowed = Keyed(page, "#t", "Name", "text=\"Shadow Name\"", "Result");
+                Assert.Equal(ProviderOperationStatus.CompletionUnknown, shadowed.Status);
+                Assert.Equal("read:snapshot-unstable", shadowed.ProviderCode);
+                Assert.Empty(Assert.Single(shadowed.Details).Cells);
 
                 int unstable = 0;
                 for (int attempt = 0; attempt < 20; attempt++)
