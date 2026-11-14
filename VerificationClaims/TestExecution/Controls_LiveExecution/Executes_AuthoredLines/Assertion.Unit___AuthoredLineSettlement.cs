@@ -220,6 +220,64 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal("verification failed; see the recorded row for details", answer.Message);
         }
 
+        [Fact]
+        public void PresentAcknowledgedLine_ExplainsOnlyBoundHttpFailureFacts()
+        {
+            string fallback = "the operation failed; see the recorded row for details";
+            (bool Watching, string Stage, Disposition Disposition, string Observed, bool SameOperation, string Message)[] cases =
+            {
+                (true, "status-differs", Disposition.Observed, "500", true,
+                    "Expected HTTP status 201, observed 500."),
+                (true, "not-observed", Disposition.Absent, null, true,
+                    "No matching request was observed before the window closed."),
+                (true, "not-attributable", Disposition.Unavailable, null, true,
+                    "More than one request matched before the window closed."),
+                (true, "no-response", Disposition.Unavailable, null, true,
+                    "The matching request had no response before the window closed."),
+                (true, "not-closed", Disposition.Unavailable, null, true,
+                    "The request observation window was not confirmed closed."),
+                (false, "no-status", Disposition.Unavailable, null, true,
+                    "The GET did not establish an HTTP status."),
+                (true, "status-differs", Disposition.Observed, "private-header=500", true, fallback),
+                (true, "status-differs", Disposition.Observed, "500", false, fallback)
+            };
+            foreach (var scenario in cases)
+            {
+                LineAnswer reply = RenderHttpFailure(scenario.Watching, scenario.Stage,
+                    scenario.Disposition, scenario.Observed, scenario.SameOperation);
+                Assert.Equal(scenario.Disposition == Disposition.Unavailable
+                    ? LineStatus.Unestablished : LineStatus.FailedStop, reply.Status);
+                Assert.Equal(scenario.Message, reply.Message);
+            }
+        }
+
+        private static LineAnswer RenderHttpFailure(bool watching, string stage, Disposition disposition,
+            string observed, bool sameOperation)
+        {
+            const string Origin = "https://local.example";
+            const string Path = "/private-path";
+            var declaration = watching ? new ExpectedRequest("POST", Origin, Path, 201, TimeSpan.FromSeconds(1)) : null;
+            CommandIntent intent = watching ? CommandIntent.ActivateTarget : CommandIntent.CheckHttpStatus;
+            var meaning = new ProtectedCommandMeaning("1", 1, intent, intent.ToString(), watching ? "#save" : Path,
+                "group", "S1", "digest", WaitIntent.NotAWait, "page",
+                ImmutableArray.Create(intent.ToString(), Path, "201"), null, TimeSpan.FromSeconds(10),
+                "product-default", null, expectedRequest: declaration);
+            var admission = new CommandAdmission(new CommandReference(ExecutionId, "r-1", 1), meaning,
+                watching ? EffectiveClassification.Blocking : EffectiveClassification.ContinuationPermitted, At(40), 0);
+            string identity = (watching ? "observed-request:POST " + Origin : "api-request:GET ")
+                + (sameOperation ? Path : "/other-path");
+            var cell = new ComparisonCell(0, "httpStatus", "201", disposition, observed, "ordinal-equals", false);
+            var detail = new CommandDetail(identity, null, stage, disposition, null, ImmutableArray.Create(cell));
+            var observations = new CommandObservations(null, ImmutableArray.Create(detail),
+                ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.NotApplicable,
+                ImmutableArray<ResultPoll>.Empty, null, At(40), false, true, TimeSpan.Zero, At(50));
+            bool unknown = disposition == Disposition.Unavailable;
+            var fact = new CommandFact(admission, CommandStage.Completed, null,
+                new ObjectiveResult(unknown ? ObjectiveResultKind.Unobservable : ObjectiveResultKind.Failed, observations),
+                UncertaintyKind.None, observations, watching ? ContinuationKind.Stop : ContinuationKind.Continue, 1, 0);
+            return NewWorld().Subject.PresentAcknowledgedLine(
+                new CommandWriteAnswer(new FactWriteAnswer(FactWriteStatus.Committed, RecordFault.None, null), fact, null));
+        }
         private static CommandDetail Compared(params ComparisonCell[] cells)
         {
             return new CommandDetail("read", null, "Completed", Disposition.Observed, At(50),
