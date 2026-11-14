@@ -2484,7 +2484,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 return Answer(before == CutEnd.Expired ? ReconcileStatus.Expired : ReconcileStatus.Cancelled,
                     true, "this execution's stills were not qualified: the cut ended first");
             //◆ Precondition: Own the course's one attempt slot under this still's artifact before qualifying it. A
-            //◆               settling answer frees the slot once read; any other is asked again.
+            //◆               settling answer frees the slot once read; any other is asked again with the receipt it
+            //◆               carried.
             if (!Holds(binding, control, artifactId, artifactId))
             {
                 owed = "a media attempt of this execution is still held, so this retained still was not qualified"
@@ -2499,7 +2500,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             else
                 tenure.Defer(new MediaStep(artifactId, artifactId, locator, null, null, new QualificationRequest(
                     locator, still.Frame.Content, new RepresentationBounds(frozen.MaxJpegBytes, frozen.FrameWidth,
-                        frozen.FrameHeight), cut)));
+                        frozen.FrameHeight), cut, result == null ? null : result.Receipt)));
             if (result == null)
             {
                 owed = "this execution's retained still candidate has no qualification answer yet; it is asked once"

@@ -1,5 +1,6 @@
 //◆ Scope: Owns one outstanding platform JPEG decode on its native thread.
 using System;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Mega.SharedPrimitives.Binds_ContentBytes;
@@ -22,7 +23,12 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
         private readonly object _gate = new object();
         private Thread _owner;
         private Work _pending;
-        private Work _held;
+        private Work _acting;
+        //◆ Invariant:    Each issued receipt names one kept entry: its verified identity and, once its decode
+        //◆               finished, that decode's facts. The table holds receipts weakly and no entry refers to a
+        //◆               receipt, so an entry lasts only while its caller holds the receipt.
+        private readonly ConditionalWeakTable<QualificationReceipt, Kept> _kept =
+            new ConditionalWeakTable<QualificationReceipt, Kept>();
         private bool _retiring = false;
         private bool _joined;
         //◆ Invariant:    An unestablished release leaves the owner holding its startup token and any surviving image or
@@ -37,47 +43,48 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             _time = time;
         }
 
-        //◆ Invariant:    The held work keeps its own copy of the bytes it decodes. Only a call with equal
-        //◆               bytes collects its answer. Only an admitted call frees a finished slot.
+        //◆ Invariant:    The acting work keeps its own copy of the bytes until it finishes, and its finish frees the
+        //◆               slot. Only an admitted call presenting this decoder's receipt for the same length and SHA-256
+        //◆               collects, and collecting does not consume the receipt.
         public ImageDecodeFacts Decode(byte[] bytes, ContentBinding verified, QualificationReceipt presented,
             MonotonicCut cut, CancellationToken cancellation)
         {
             lock (_gate)
             {
-                if (_retiring || _strandedToken != IntPtr.Zero) return Facts(ImageDecodeStatus.Unavailable);
+                if (_retiring || _strandedToken != IntPtr.Zero) return Facts(ImageDecodeStatus.Unavailable, presented);
+                Kept kept = Issued(presented, verified);
+                if (kept != null && kept.Facts == null) return Facts(ImageDecodeStatus.Unfinished, presented);
+                if (kept == null && _acting != null) return Facts(ImageDecodeStatus.Busy, presented);
                 CutEnd admitted = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
-                if (_held != null)
-                {
-                    bool same = Same(_held.Bytes, bytes);
-                    if (!_held.Done) return Facts(same ? ImageDecodeStatus.Unfinished : ImageDecodeStatus.Busy);
-                    if (admitted == CutEnd.None)
-                    {
-                        Work done = _held;
-                        _held = null;
-                        if (same) return done.Result;
-                    }
-                }
-                if (admitted == CutEnd.Expired) return Facts(ImageDecodeStatus.Expired);
-                if (admitted == CutEnd.Withdrawn || bytes == null) return Facts(ImageDecodeStatus.Unavailable);
+                if (admitted == CutEnd.Expired) return Facts(ImageDecodeStatus.Expired, presented);
+                if (admitted == CutEnd.Withdrawn) return Facts(ImageDecodeStatus.Unavailable, presented);
+                if (kept != null) return new ImageDecodeFacts(kept.Facts.Status, kept.Facts.Width, kept.Facts.Height, kept.Facts.Format, presented);
+                if (bytes == null || verified == null) return Facts(ImageDecodeStatus.Unavailable, presented);
                 if (_owner == null)
                 {
                     _owner = new Thread(Own) { IsBackground = true, Name = "Mega decoded image owner" };
                     _owner.Start();
                 }
-                var work = new Work((byte[])bytes.Clone(), cut, cancellation);
-                _held = work;
+                var receipt = new QualificationReceipt();
+                var work = new Work((byte[])bytes.Clone(), cut, cancellation, new Kept(verified));
+                _kept.Add(receipt, work.Kept);
+                _acting = work;
                 _pending = work;
                 Monitor.PulseAll(_gate);
-                return Facts(ImageDecodeStatus.Unfinished);
+                return Facts(ImageDecodeStatus.Unfinished, receipt);
             }
         }
 
-        private static bool Same(byte[] held, byte[] asked)
+        //◆ BoundInference:
+        //◆   From:       A receipt this decoder issued, not void, for the same length and SHA-256.
+        //◆   Warrants:   Its kept entry. Any other receipt, or none, is answered as no receipt and changes nothing.
+        private Kept Issued(QualificationReceipt presented, ContentBinding verified)
         {
-            if (asked == null || held.Length != asked.Length) return false;
-            for (int at = 0; at < held.Length; at++)
-                if (held[at] != asked[at]) return false;
-            return true;
+            Kept kept;
+            if (presented == null || verified == null || !_kept.TryGetValue(presented, out kept)) return null;
+            if (kept.Void || kept.Identity.Length != verified.Length
+                || !string.Equals(kept.Identity.Sha256, verified.Sha256, StringComparison.Ordinal)) return null;
+            return kept;
         }
 
         //◆ Duty:
@@ -162,7 +169,9 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
                 }
                 lock (_gate)
                 {
-                    work.Finish(facts);
+                    if (facts.Status == ImageDecodeStatus.Decoded || facts.Status == ImageDecodeStatus.Undecodable) work.Kept.Facts = facts;
+                    else work.Kept.Void = true;
+                    _acting = null;
                     Monitor.PulseAll(_gate);
                 }
             }
@@ -326,30 +335,35 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             return "other";
         }
 
-        private static ImageDecodeFacts Facts(ImageDecodeStatus status)
+        private static ImageDecodeFacts Facts(ImageDecodeStatus status, QualificationReceipt receipt = null)
         {
-            return new ImageDecodeFacts(status, 0, 0, null);
+            return new ImageDecodeFacts(status, 0, 0, null, receipt);
         }
 
         private sealed class Work
         {
-            internal Work(byte[] bytes, MonotonicCut cut, CancellationToken cancellation)
+            internal Work(byte[] bytes, MonotonicCut cut, CancellationToken cancellation, Kept kept)
             {
                 Bytes = bytes;
                 Cut = cut;
                 Cancellation = cancellation;
+                Kept = kept;
             }
             internal byte[] Bytes { get; }
             internal MonotonicCut Cut { get; }
             internal CancellationToken Cancellation { get; }
-            internal bool Done { get; private set; }
-            internal ImageDecodeFacts Result { get; private set; }
+            internal Kept Kept { get; }
+        }
 
-            internal void Finish(ImageDecodeFacts result)
-            {
-                Result = result;
-                Done = true;
-            }
+        //◆ Invariant:    Keeps the verified identity and, once the decode finished, only a Decoded or Undecodable
+        //◆               measurement. Any other ending voids it, so its receipt is answered as none and a later ask
+        //◆               submits again.
+        private sealed class Kept
+        {
+            internal Kept(ContentBinding identity) { Identity = identity; }
+            internal ContentBinding Identity { get; }
+            internal ImageDecodeFacts Facts { get; set; }
+            internal bool Void { get; set; }
         }
 
         [StructLayout(LayoutKind.Sequential)]

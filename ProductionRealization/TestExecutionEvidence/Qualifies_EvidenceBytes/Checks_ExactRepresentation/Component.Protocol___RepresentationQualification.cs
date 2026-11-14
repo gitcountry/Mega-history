@@ -21,9 +21,17 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             _time = time;
         }
 
+        //◆ Invariant:    Every answer carries the receipt its caller presents next: the one the decoder returned,
+        //◆               else the one presented. A spent cut therefore never loses a decode this caller submitted.
         public QualificationResult QualifyRepresentation(QualificationRequest request, CancellationToken cancellation)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
+            QualificationResult answer = Answered(request, cancellation);
+            return answer.Receipt != null ? answer : Carried(answer, request.Receipt);
+        }
+
+        private QualificationResult Answered(QualificationRequest request, CancellationToken cancellation)
+        {
             if (_retiring) return QualificationAnswer.Unestablished(QualificationStatus.Unavailable, QualificationRefusal.None);
             QualificationResult refused = RequestShape.Check(request);
             if (refused != null) return refused;
@@ -64,7 +72,7 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
                 return QualificationAnswer.Unestablished(QualificationStatus.Unavailable, QualificationRefusal.None);
             ImageDecodeFacts decoded = _images.Decode(read.Bytes, request.Binding, request.Receipt, request.Cut,
                 cancellation);
-            return JpegFacts.Decide(read, decoded, request, framing);
+            return Carried(JpegFacts.Decide(read, decoded, request, framing), decoded == null ? null : decoded.Receipt);
         }
 
         //◆ Duty:
@@ -75,9 +83,14 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
         private QualificationResult Final(MonotonicCut cut, CancellationToken cancellation, QualificationResult answer)
         {
             CutEnd end = Ended(cut, cancellation);
-            if (end == CutEnd.Expired) return QualificationAnswer.Unestablished(QualificationStatus.Expired, QualificationRefusal.None);
-            if (end == CutEnd.Withdrawn) return QualificationAnswer.Unestablished(QualificationStatus.Cancelled, QualificationRefusal.None);
+            if (end == CutEnd.Expired) return Carried(QualificationAnswer.Unestablished(QualificationStatus.Expired, QualificationRefusal.None), answer.Receipt);
+            if (end == CutEnd.Withdrawn) return Carried(QualificationAnswer.Unestablished(QualificationStatus.Cancelled, QualificationRefusal.None), answer.Receipt);
             return answer;
+        }
+
+        private static QualificationResult Carried(QualificationResult answer, QualificationReceipt receipt)
+        {
+            return new QualificationResult(answer.Status, answer.Refusal, receipt);
         }
 
         private CutEnd Ended(MonotonicCut cut, CancellationToken cancellation)
