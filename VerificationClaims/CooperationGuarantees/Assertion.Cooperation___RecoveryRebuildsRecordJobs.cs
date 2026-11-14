@@ -227,7 +227,8 @@ namespace Mega.Tests.CooperationGuarantees
                     PassedUntil(recovery, course, () => Completed(ReadAcceptedEvidence(course, facts)), course.Cut);
                     //◆ BoundInference:
                     //◆   From:       One Verified encode answer delivered through the seam across the whole case.
-                    //◆   Warrants:   Recovery completed one encode and reused it for the held and resumed verification.
+                    //◆   Warrants:   Recovery completed one encode and reused it for the held and the resumed
+                    //◆               verification.
                     //◆   LeavesOpen: A native encode that ran without delivering Verified; the loaded and shipping
                     //◆               witnesses keep native work.
                     Assert.Equal(1, observed.VerifiedEncodes);
