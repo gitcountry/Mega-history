@@ -23,13 +23,10 @@ namespace Mega.Automation.RunnerIntegration
         private const string RuntimeImage = "Mega.TestExecution.Runs_RuntimeCommands.Entry.exe";
         private const string FixtureSettingsSuffix = ".fixture.settings";
         private const string FixtureSettingsHeader = "MEGA-FIXTURE-SETTINGS-V1";
-        private const string LoginStepTimeoutKey = "login-step-timeout-ms=";
         private const string ReleaseTimeoutKey = "release-timeout-ms=";
         private const int MaximumSettingsBytes = 256;
         private const int MinimumReleaseMilliseconds = 5000;
         private const int MaximumReleaseMilliseconds = 600000;
-        private const int MinimumOperationMilliseconds = 100;
-        private const int MaximumOperationMilliseconds = 90000;
 
         //◆ Scope:
         //◆   Covers:     Location derivation and its absent answer.
@@ -40,9 +37,8 @@ namespace Mega.Automation.RunnerIntegration
             return stage == null ? null : Path.Combine(stage, RuntimePackage, RuntimeImage);
         }
 
-        public bool TryReadTiming(out TimeSpan? loginStepTimeout, out TimeSpan? releaseTimeout)
+        public bool TryReadTiming(out TimeSpan? releaseTimeout)
         {
-            loginStepTimeout = null;
             releaseTimeout = null;
             string stage = OwnStage();
             if (stage == null) return false;
@@ -56,7 +52,7 @@ namespace Mega.Automation.RunnerIntegration
                     while (length < bytes.Length)
                     {
                         int count = input.Read(bytes, length, bytes.Length - length);
-                        if (count == 0) return ParseTiming(bytes, length, out loginStepTimeout, out releaseTimeout);
+                        if (count == 0) return ParseTiming(bytes, length, out releaseTimeout);
                         length += count;
                     }
                     return false;
@@ -69,35 +65,21 @@ namespace Mega.Automation.RunnerIntegration
             catch (DecoderFallbackException) { return false; }
         }
 
-        private static bool ParseTiming(byte[] bytes, int length, out TimeSpan? loginStepTimeout,
-            out TimeSpan? releaseTimeout)
+        private static bool ParseTiming(byte[] bytes, int length, out TimeSpan? releaseTimeout)
         {
-            loginStepTimeout = null;
             releaseTimeout = null;
             string text = new UTF8Encoding(false, true).GetString(bytes, 0, length);
             string[] lines = text.Replace("\r\n", "\n").Split('\n');
             int end = lines.Length - 1;
             if (lines[end].Length == 0) end--;
-            if (end < 2 || end > 3 || lines[end] != "end") return false;
+            if (end != 2 || lines[end] != "end") return false;
             if (lines[0].Length != 0 && lines[0][0] == '\uFEFF') lines[0] = lines[0].Substring(1);
             if (lines[0] != FixtureSettingsHeader) return false;
 
-            for (int at = 1; at < end; at++)
-            {
-                string line = lines[at];
-                if (line.StartsWith(LoginStepTimeoutKey, StringComparison.Ordinal))
-                {
-                    if (loginStepTimeout.HasValue || !TryReadDuration(line, LoginStepTimeoutKey.Length,
-                        MinimumOperationMilliseconds, MaximumOperationMilliseconds, out loginStepTimeout)) return false;
-                }
-                else if (line.StartsWith(ReleaseTimeoutKey, StringComparison.Ordinal))
-                {
-                    if (releaseTimeout.HasValue || !TryReadDuration(line, ReleaseTimeoutKey.Length,
-                        MinimumReleaseMilliseconds, MaximumReleaseMilliseconds, out releaseTimeout)) return false;
-                }
-                else return false;
-            }
-            return true;
+            string line = lines[1];
+            return line.StartsWith(ReleaseTimeoutKey, StringComparison.Ordinal)
+                && TryReadDuration(line, ReleaseTimeoutKey.Length, MinimumReleaseMilliseconds,
+                    MaximumReleaseMilliseconds, out releaseTimeout);
         }
 
         private static bool TryReadDuration(string line, int valueStart, int minimum, int maximum,

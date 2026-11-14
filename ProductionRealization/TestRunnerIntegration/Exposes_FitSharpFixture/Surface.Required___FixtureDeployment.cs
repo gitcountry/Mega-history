@@ -20,6 +20,6 @@ namespace Mega.Automation.RunnerIntegration
         //◆ Duty:
         //◆   Actor:      Fixture entry.
         //◆   Do:         Read once before launch and refuse Begin on false.
-        bool TryReadTiming(out TimeSpan? loginStepTimeout, out TimeSpan? releaseTimeout);
+        bool TryReadTiming(out TimeSpan? releaseTimeout);
     }
 }

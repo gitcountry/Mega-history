@@ -39,18 +39,16 @@ Final unchanged-candidate reviews, the combined media/process/performance and 18
 Keep editable settings beside the stage folder. For a folder named `stage`, use `stage.evidence.settings` for evidence and `stage.fixture.settings` for fixture timing. Edits take effect on the next test. No rebuild is needed.
 
 - In [evidence settings](ProductionRealization/TestExecutionEvidence/Resolves_EvidenceSettings/Validates_DeployedSettingsFile/Contract.Format___EvidenceSettingsFile.md), `frame-cadence-ms` is the sampling interval in milliseconds. `video-fps` is the playback frame rate of the encoded video. To request 1.5 seconds of footage after a qualifying failure, add `failure-tail-ms=1500` before `end`. Use 0 or omit the line to turn the tail off. The allowed range is 0 to 10000 milliseconds. A normal End can hold the browser open for the rest of the requested tail. The run deadline or an urgent stop can end capture sooner.
-- To set the operation timeout for each of the first seven company Login steps, create this optional UTF-8 file. Use a whole number from 100 to 90000. The example sets 30 seconds. With the file absent, those steps use the usual operation timeout. The final toolbar readiness wait keeps its 60-second limit. An unreadable or malformed file refuses Begin before launching the host.
 
 ```text
 MEGA-FIXTURE-SETTINGS-V1
-login-step-timeout-ms=30000
 release-timeout-ms=60000
 end
 ```
 
-The optional `release-timeout-ms` key sets the fixture budget for End and AwaitRelease together. It accepts 5000–600000 ms and defaults to 60000 ms. Begin freezes the value. The table End row shows the effective budget and its source. Direct End shows it when release is owed or the key is set. A known test outcome and confirmation of release are separate.
+Set `release-timeout-ms` to control the fixture budget for End and AwaitRelease together. It accepts 5000–600000 ms and defaults to 60000 ms. Begin freezes the value. The table End row shows the effective budget and its source. Direct End shows it when release is owed or the key is set. A known test outcome and confirmation of release are separate.
 
-Review output shows the effective timeout on each reached line. For the configured Login steps, `timeoutSource` is the normalized line's authored ID. The staged settings file holds the configured value.
+When reusing a settings file from an earlier stage, remove the retired `login-step-timeout-ms` line. If you only used that key, remove the fixture settings file to use the release default.
 
 ## Develop Mega
 

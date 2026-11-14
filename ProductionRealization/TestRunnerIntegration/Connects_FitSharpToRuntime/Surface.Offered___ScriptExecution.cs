@@ -34,13 +34,13 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
         //◆               hold until a later Activate for the same invocation names its binding.
         ScriptActivateAnswer Activate(ScriptActivateRequest request, CancellationToken cancellation);
 
-        //◆ ExecuteRow [REQ-024, REQ-041, REQ-022]
+        //◆ ExecuteRow [REQ-024, REQ-022]
         //◆ Duty:
         //◆   Actor:      Fixture execution.
-        //◆   Do:         Translate one FitSharp row at the compatibility boundary and preserve the distinct runtime
+        //◆   Do:         Translate one FitSharp row at the fixture boundary and preserve the distinct runtime
         //◆               result in ScriptRowAnswer.Status, independently of the diagnostic text.
         //◆ Scope:
-        //◆   Covers:     Translation through Mega's own compatibility boundary.
+        //◆   Covers:     Translation of Mega vocabulary at the FitSharp boundary.
         //◆   Excludes:   Reuse of PFBN execution mechanisms.
         ScriptRowAnswer Execute(ScriptRowRequest request, CancellationToken cancellation);
 

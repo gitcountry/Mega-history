@@ -26,7 +26,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private ProcessRef _runner;
         private bool _activateAttempted;
         private ExecutionBinding _activated;
-        private TimeSpan? _loginStepTimeout;
         private RowStopOrigin _rowStop;
         private ScriptRowStatus _stoppingStatus;
         private long _rowCalls;
@@ -237,7 +236,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                             message = "the runtime answered activated without naming its execution";
                             break;
                         }
-                        _loginStepTimeout = request.LoginStepTimeout;
                         _activated = named;
                         _gate.RecordActivationAcknowledged(named);
                         return new ScriptActivateAnswer(ScriptActivateStatus.Activated, named.ExecutionId, null);
@@ -270,8 +268,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆               answer strictly. Malformed, lost or Undelivered is Unestablished and Stop. Local or OverBound
         //◆               refusal is Refused and Stop. A valid deadline notice is Expired and Stop. After Stop refuse
         //◆               later rows locally without replay.
-        //◆ Invariant:    Only the company login spelling takes a bounded multi-frame course. Other rows use the
-        //◆               single-line path.
         public ScriptRowAnswer Execute(ScriptRowRequest request, CancellationToken cancellation)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
@@ -284,7 +280,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             string refusal = FitSharpVocabulary.Refusal(request);
             ScriptRowAnswer answer;
             if (refusal != null) answer = Stop(LineStatus.Refused, refusal);
-            else if (CompanyRowVocabulary.IsLoginCourse(request)) answer = ExecuteLoginCourse(request, cancellation);
             else
             {
                 MonotonicCut cut = Stamp(request.Budget);
@@ -326,43 +321,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             ? "; source row " + Decimal(sourceRow.Value) : "";
 
         //◆ Duty:
-        //◆   Actor:      Fixture endpoint.
-        //◆   Do:         Send the fixed login steps with a fresh cut from the row budget for each frame and leave each
-        //◆               step's operation timeout unchanged. Check the cut and cancellation before each dispatch. Stop
-        //◆               at the first non-Passed result, name that step and force continuation false if the result
-        //◆               still permitted it.
-        //◆ Scope:
-        //◆   Covers:     Sequencing the fixed login steps and preserving their typed answers.
-        //◆   Excludes:   A shared cut across the whole course or a synthetic setting/reset or cleanup effect. The
-        //◆               vocabulary owns the toolbar wait's fixed operation timeout.
-        private ScriptRowAnswer ExecuteLoginCourse(ScriptRowRequest request, CancellationToken cancellation)
-        {
-            ImmutableArray<LoginCourseStep> steps = CompanyRowVocabulary.TranslateLoginCourse(request, _loginStepTimeout);
-            ScriptRowAnswer result = null;
-            for (int at = 0; at < steps.Length; at++)
-            {
-                LoginCourseStep step = steps[at];
-                ScriptRowAnswer answer = SendLine(step.Line, Stamp(request.Budget), cancellation);
-                result = NameStep(answer, step.Label);
-                if (at == steps.Length - 1 || !answer.Passed) break;
-            }
-            if (!result.Passed && result.ContinueScript)
-            {
-                RememberStop(result.Status);
-                result = new ScriptRowAnswer(result.Status, false, result.Message, result.ObservedValue);
-            }
-            return result;
-        }
-
-        //◆ Invariant:    Passed is unchanged. Otherwise prefix the message with this step's fixed label.
-        private static ScriptRowAnswer NameStep(ScriptRowAnswer answer, string label)
-        {
-            if (answer.Passed) return answer;
-            return new ScriptRowAnswer(answer.Status, answer.ContinueScript, label + ": " + answer.Message, answer.ObservedValue);
-        }
-
-        //◆ Duty:
-        //◆   When:       Before dispatching an ordinary line or a login step.
+        //◆   When:       Before dispatching an authored line.
         //◆   Actor:      Fixture endpoint.
         //◆   Do:         Check the cut and caller token. Answer Expired or Cancelled without sending if either ended.
         //◆               Do not mark that as a supported-completion failure.
