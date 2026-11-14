@@ -234,7 +234,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     {
         internal ProviderOperationOutcome(ProviderOperationStatus status, bool deliveryObserved, string providerCode, ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection collection, RequestObservationFacts requests = null, HttpStatusCheckFacts checkedStatus = null) { Status = status; DeliveryObserved = deliveryObserved; ProviderCode = providerCode; Diagnostics = diagnostics; Collection = collection; Requests = requests; Checked = checkedStatus; }
         internal ProviderOperationStatus Status { get; }
-        //◆ Invariant:    The sealed window's facts when a watch was supplied, otherwise null.
+        //◆ Invariant:    The sealed window's facts for a completed watched action, otherwise null.
         internal RequestObservationFacts Requests { get; }
         //◆ Invariant:    A completed status check's origin and status, otherwise null.
         internal HttpStatusCheckFacts Checked { get; }

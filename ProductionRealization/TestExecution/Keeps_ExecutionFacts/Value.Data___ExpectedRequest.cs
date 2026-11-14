@@ -7,9 +7,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
     //◆   From:       Method, Origin and Path.
     //◆   Warrants:   The only request facts compared, each exactly: an upper-case method token, an http or https
     //◆               origin of scheme, host and optional port, and a path from its leading slash without a query.
-    //◆               A request's query, headers and body are never read or recorded.
-    //◆   LeavesOpen: Which of several matching requests the action started. With no per-invocation discriminator,
-    //◆               a path the page also polls or sends twice inside the window cannot be attributed.
+    //◆               A request's query, headers and body are not compared, extracted or recorded.
+    //◆   LeavesOpen: Whether the action started a matching request. With no per-invocation discriminator, one
+    //◆               unrelated match inside the window satisfies the declaration, and a path the page also polls
+    //◆               or sends twice inside the window cannot be attributed.
     //◆ BoundInference:
     //◆   From:       CloseAfter.
     //◆   Warrants:   The offset from the line cut's entry at which the observation window closes. Uniqueness is

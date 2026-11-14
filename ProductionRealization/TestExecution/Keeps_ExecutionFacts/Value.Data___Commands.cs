@@ -145,9 +145,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         public ImmutableArray<bool> ExpectedPatternFlags { get; }
         //◆ BoundInference:
         //◆   From:       ExpectedRequest.
-        //◆   Warrants:   The frozen declaration of one browser request this action must cause. It is meaning, not a
-        //◆               consumed value, so it stays out of the input digest and distinguishes otherwise equal
-        //◆               requests. Null in older records and on rows that declare none.
+        //◆   Warrants:   The frozen declaration of one browser request this action's window must observe. It is
+        //◆               meaning, not a consumed value, so it stays out of the input digest and distinguishes
+        //◆               otherwise equal requests. Null in older records and on rows that declare none.
         public ExpectedRequest ExpectedRequest { get; }
     }
 

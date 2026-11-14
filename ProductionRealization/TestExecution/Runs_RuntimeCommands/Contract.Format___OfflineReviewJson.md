@@ -182,13 +182,15 @@ without a pattern vector omits the first, and a row that declares no request
 omits the second. They are additive passive members and state no new schema
 version.
 
-A declared request's command detail is named
+A completed activation that declared a request carries one command detail named
 `observed-request:METHOD origin/path` from the declared values, never from an
-observed address. A status check's detail is named `api-request:GET origin/path`
-with the origin it was sent to, and `api-request:GET /path` when the check gave
-no status. Each carries one `httpStatus` cell with the expected status and, only
-when a status was observed, the observed one; for a declared request that is
-only a single answered match in a window that reached its close point.
+observed address. A completed status check carries one named
+`api-request:GET origin/path` with the origin it was sent to, or
+`api-request:GET /path` if it completed without a status. Each has one
+`httpStatus` cell with the expected status and, only when a status was observed,
+the observed one; for a declared request that is only a single answered match in
+a window that reached its close point. An activation or a check that did not
+complete carries neither detail.
 
 `ReviewFilter` is `{fromSequence,toSequence,roles,gapsOnly,representedFrom,
 representedTo,availability,windowIds,triggerIds,sessionIds}`.
