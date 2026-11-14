@@ -647,10 +647,10 @@ namespace Mega.Tests.CooperationGuarantees
                 "the record's own source read answered " + sources.Status + "/" + sources.Fault);
             ReleaseRead exclusion = facts.Read.ReadReleasedHandoff(course.Binding, sources.Commands,
                 course.Cut(), CancellationToken.None);
-            Assert.True((exclusion.Status == ReleaseReadStatus.Busy) == held, held ? "the course was given back"
-                + " while its still write stood unacknowledged: the origin's deny-writer read answered "
-                + exclusion.Status : "the course was kept after its still write was rejected: the origin's"
-                + " deny-writer read answered Busy");
+            ReleaseReadStatus expected = held ? ReleaseReadStatus.Busy : ReleaseReadStatus.WriterExcluded;
+            Assert.True(exclusion.Status == expected, (held ? "the course was given back while its still write stood"
+                + " unacknowledged" : "the course was not shown given back after its still write was rejected")
+                + ": the origin's deny-writer read answered " + exclusion.Status);
         }
 
         private static bool SameObservation(ObservationTime first, ObservationTime other)
