@@ -165,17 +165,30 @@ other member, not suppressed by comparing the two prefixes. Only the stable
 
 A command admission's `meaning` continues
 `{...,readSelection,singleObservation,match,negated}` and then carries
-`expectedPatternFlags` only when the row states a pattern vector, and
-`readSelection` is
+`expectedPatternFlags` only when the row states a pattern vector and, after it,
+`expectedRequest` only when the row declares a request, and `readSelection` is
 `{kind,keyColumn,rowKey,keyElement,columns,attributeName,probeValue,probeText}`.
 `keyElement` is the selector text of a table row keyed by element and null for
-every other selection. These name the query the row actually asked and the
+every other selection. `expectedRequest` is
+`{method,origin,path,status,closeAfterTicks}`: the declared method, origin and
+path, the expected status, and the close point in 100-nanosecond ticks from the
+entry of the line's budget. These name the query the row actually asked and the
 comparison its verdict was reached under, so a reviewed failure is attributable
 to a predicate rather than to a kind alone. Each is written always, null included,
 by the retained-null rule above: null is that row's own absence of the field, and
 a field a row's kind does not carry is null rather than suppressed.
-`expectedPatternFlags` is the one exception: a row without a pattern vector omits
-it. They are additive passive members and state no new schema version.
+`expectedPatternFlags` and `expectedRequest` are the two exceptions: a row
+without a pattern vector omits the first, and a row that declares no request
+omits the second. They are additive passive members and state no new schema
+version.
+
+A declared request's command detail is named
+`observed-request:METHOD origin/path` from the declared values, never from an
+observed address. A status check's detail is named `api-request:GET origin/path`
+with the origin it was sent to, and `api-request:GET /path` when the check gave
+no status. Each carries one `httpStatus` cell with the expected status and, only
+when a status was observed, the observed one; for a declared request that is
+only a single answered match in a window that reached its close point.
 
 `ReviewFilter` is `{fromSequence,toSequence,roles,gapsOnly,representedFrom,
 representedTo,availability,windowIds,triggerIds,sessionIds}`.

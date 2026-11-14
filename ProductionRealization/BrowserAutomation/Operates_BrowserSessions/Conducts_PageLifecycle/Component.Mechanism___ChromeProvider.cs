@@ -3363,9 +3363,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
 
             //◆ Invariant:    A response callback crossing a snapshot belongs to the next HTTP window; the prior window
-            //◆               discloses it. Draft wording, owed to the lead: the SDK exposes no stable request id, so
-            //◆               the diagnostic entry keeps an explicit null requestId. An open request window takes the
-            //◆               status only of its first match's own request object, never by URL or status.
+            //◆               discloses it. The SDK exposes no stable request id, so the diagnostic entry keeps an
+            //◆               explicit null requestId. An open request window takes a status only from the response
+            //◆               whose Request is its first match's own request object, never by URL.
             private void OnResponse(object sender, IResponse args)
             {
                 lock (_owner._gate) { if (!_diagnosticsAttached || !_owner.EnterEvidenceCallback()) return; _httpCallbacks++; }
