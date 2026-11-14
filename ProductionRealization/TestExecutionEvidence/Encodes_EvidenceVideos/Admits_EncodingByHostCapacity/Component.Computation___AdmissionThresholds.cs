@@ -17,8 +17,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHos
             double percent = cpu.Value;
             if (!(percent >= 0.0 && percent <= 100.0) || disk.Value < 0) return Defer(VideoPendingReason.Unknown);
             if (disk.Value < maxOutputBytes) return Defer(VideoPendingReason.Disk);
-            if (running) return percent < terms.PauseAtCpuPercent ? new AdmissionDecision(AdmissionDecisionKind.Continue, VideoPendingReason.None) : new AdmissionDecision(AdmissionDecisionKind.Pause, VideoPendingReason.Cpu);
-            return percent < terms.StartBelowCpuPercent ? new AdmissionDecision(AdmissionDecisionKind.Start, VideoPendingReason.None) : Defer(VideoPendingReason.Cpu);
+            if (running) return terms.PauseAtCpuPercent == 100 || percent < terms.PauseAtCpuPercent ? new AdmissionDecision(AdmissionDecisionKind.Continue, VideoPendingReason.None) : new AdmissionDecision(AdmissionDecisionKind.Pause, VideoPendingReason.Cpu);
+            return terms.StartBelowCpuPercent == 100 || percent < terms.StartBelowCpuPercent ? new AdmissionDecision(AdmissionDecisionKind.Start, VideoPendingReason.None) : Defer(VideoPendingReason.Cpu);
         }
 
         private static AdmissionDecision Defer(VideoPendingReason reason)

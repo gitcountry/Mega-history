@@ -1,5 +1,7 @@
-//◆ Scope: Verifies encoding, existing outputs and native retirement through public offers.
+//◆ Scope: Verifies encoding, existing outputs, native retirement and the host's class while encoding via public offers.
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
 using System.Threading;
@@ -502,6 +504,183 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
             Assert.Equal(length, answer.VerifiedOutput.Content.Length);
             Assert.Equal(digest, answer.VerifiedOutput.Content.Sha256.ToLowerInvariant());
             Assert.True(length <= maxVideoBytes);
+        }
+    }
+
+    //◆ Invariant:    Process-class cases run alone in their test host, after its parallel cases.
+    [CollectionDefinition(Name, DisableParallelization = true)]
+    public sealed class EncoderPriorityCollection
+    {
+        internal const string Name = "encoder process priority";
+    }
+
+    //◆ Precondition: A quiet machine. The sampler runs at the class it observes, so under load it can miss a body
+    //◆               window.
+    //◆ Precondition: Each case runs by exact selection in its own test host. Any other case's native work lowers a
+    //◆               shared host, so a case observed beside others establishes nothing about its own call.
+    [Collection(EncoderPriorityCollection.Name)]
+    public sealed class VideoProcessingPriorityBoxTest
+    {
+        //◆ BoundInference:
+        //◆   From:       An Above-Normal test host, a paused call that keeps its session, then a call that verifies on
+        //◆               it.
+        //◆   Warrants:   Native work ran with the host at Below-Normal during each call, and each call returned it to
+        //◆               its captured class, Above-Normal, not to Normal, including between the two calls on the kept
+        //◆               session.
+        //◆   LeavesOpen: The class inside a real worker process under load.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Set the host's class through the managed process object and put it back in a finally.
+        //◇   Because:    The class the calls start from is the condition under test, and no launcher option sets it.
+        [Fact]
+        public void ProcessVideo_LowersAnAboveNormalHostDuringNativeWork_AndReturnsItToAboveNormalAroundAKeptSession()
+        {
+            ProcessPriorityClass original = CurrentClass();
+            EncodesEvidenceVideosSetup.NativeJob job = EncodesEvidenceVideosSetup.StartNativeJob(
+                TimeProvider.System,
+                EncodesEvidenceVideosSetup.Sequenced(EncodesEvidenceVideosSetup.ReadingAt(7.0),
+                    EncodesEvidenceVideosSetup.ReadingAt(96.0), EncodesEvidenceVideosSetup.ReadingAt(7.0)),
+                TimeSpan.FromTicks(1));
+            VideoProcessingAnswer paused = null;
+            VideoProcessingAnswer finished = null;
+            Samples first = null;
+            Samples second = null;
+            ProcessPriorityClass between = 0;
+            ProcessPriorityClass after = 0;
+            bool sessionKept = false;
+            VideoRetirementStatus retirement;
+            try
+            {
+                SetClass(ProcessPriorityClass.AboveNormal);
+                first = Sampled(() => paused = job.Offer.Processing.ProcessVideo(job.Request, CancellationToken.None));
+                between = CurrentClass();
+                sessionKept = File.Exists(job.Request.ScratchLocator);
+                second = Sampled(() => finished = job.Offer.Processing.ProcessVideo(job.Request,
+                    CancellationToken.None));
+                after = CurrentClass();
+            }
+            finally
+            {
+                try { SetClass(original); }
+                finally { retirement = job.RetireAndRelease(); }
+            }
+
+            Assert.NotNull(paused);
+            Assert.Equal(VideoProcessingStatus.Pending, paused.Status);
+            Assert.Equal(VideoPendingReason.Cpu, paused.Pending);
+            Assert.True(sessionKept, "the paused call kept no native session");
+            Assert.NotNull(finished);
+            Assert.Equal(VideoProcessingStatus.Verified, finished.Status);
+            AssertLoweredOnly(first, ProcessPriorityClass.AboveNormal);
+            AssertLoweredOnly(second, ProcessPriorityClass.AboveNormal);
+            Assert.Equal(ProcessPriorityClass.AboveNormal, between);
+            Assert.Equal(ProcessPriorityClass.AboveNormal, after);
+            Assert.Equal(VideoRetirementStatus.Retired, retirement);
+            Assert.True(job.TemporaryFilesRemoved);
+            Assert.Equal(original, CurrentClass());
+        }
+
+        //◆ BoundInference:
+        //◆   From:       The case sets its own host to Below-Normal before one verifying call.
+        //◆   Warrants:   The host stayed at its captured class: no sample during or after the call saw any class but
+        //◆               Below-Normal.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Set the host's class through the managed process object and put it back in a finally.
+        //◇   Because:    The class the call starts from is the condition under test, and no launcher option sets it.
+        [Fact]
+        public void ProcessVideo_KeepsABelowNormalHostAtItsCapturedClass()
+        {
+            ProcessPriorityClass original = CurrentClass();
+            EncodesEvidenceVideosSetup.NativeJob job =
+                EncodesEvidenceVideosSetup.StartNativeJob(TimeProvider.System);
+            VideoProcessingAnswer answer = null;
+            Samples samples = null;
+            ProcessPriorityClass after = 0;
+            VideoRetirementStatus retirement;
+            try
+            {
+                SetClass(ProcessPriorityClass.BelowNormal);
+                samples = Sampled(() => answer = job.Offer.Processing.ProcessVideo(job.Request,
+                    CancellationToken.None));
+                after = CurrentClass();
+            }
+            finally
+            {
+                try { SetClass(original); }
+                finally { retirement = job.RetireAndRelease(); }
+            }
+
+            Assert.NotNull(answer);
+            Assert.Equal(VideoProcessingStatus.Verified, answer.Status);
+            Assert.True(samples.Joined, "the class sampler did not stop");
+            Assert.True(samples.Count > 0, "the class sampler took no sample");
+            Assert.Equal(new[] { ProcessPriorityClass.BelowNormal }, samples.Seen);
+            Assert.Equal(ProcessPriorityClass.BelowNormal, after);
+            Assert.Equal(VideoRetirementStatus.Retired, retirement);
+            Assert.Equal(original, CurrentClass());
+        }
+
+        private sealed class Samples
+        {
+            internal ProcessPriorityClass[] Seen;
+            internal int Count;
+            internal int BelowNormal;
+            internal bool Joined;
+        }
+
+        //◆ Duty:
+        //◆   Actor:      The case.
+        //◆   Do:         Sample the host's class from a separate thread for the whole call, and stop the sampler
+        //◆               before reading what it saw.
+        private static Samples Sampled(Action call)
+        {
+            var result = new Samples();
+            var seen = new List<ProcessPriorityClass>();
+            using (var done = new ManualResetEventSlim(false))
+            {
+                var sampler = new Thread(() =>
+                {
+                    using (Process self = Process.GetCurrentProcess())
+                    {
+                        while (!done.IsSet)
+                        {
+                            self.Refresh();
+                            ProcessPriorityClass now = self.PriorityClass;
+                            result.Count++;
+                            if (now == ProcessPriorityClass.BelowNormal) result.BelowNormal++;
+                            if (!seen.Contains(now)) seen.Add(now);
+                        }
+                    }
+                });
+                sampler.IsBackground = true;
+                sampler.Start();
+                try { call(); }
+                finally
+                {
+                    done.Set();
+                    result.Joined = sampler.Join(TimeSpan.FromSeconds(30));
+                }
+            }
+            result.Seen = seen.ToArray();
+            return result;
+        }
+
+        private static void AssertLoweredOnly(Samples samples, ProcessPriorityClass starting)
+        {
+            Assert.NotNull(samples);
+            Assert.True(samples.Joined, "the class sampler did not stop");
+            Assert.True(samples.BelowNormal > 0, "no sample saw Below-Normal during the call");
+            foreach (ProcessPriorityClass seen in samples.Seen)
+                Assert.True(seen == starting || seen == ProcessPriorityClass.BelowNormal, "the call ran at " + seen);
+        }
+
+        private static ProcessPriorityClass CurrentClass()
+        {
+            using (Process self = Process.GetCurrentProcess()) return self.PriorityClass;
+        }
+
+        private static void SetClass(ProcessPriorityClass value)
+        {
+            using (Process self = Process.GetCurrentProcess()) self.PriorityClass = value;
         }
     }
 }
