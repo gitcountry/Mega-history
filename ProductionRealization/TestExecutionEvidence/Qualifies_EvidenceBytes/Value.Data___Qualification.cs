@@ -30,8 +30,9 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
     //◆   Excludes:   Caller selection or variation of the representation rule.
     public sealed class QualificationRequest
     {
-        public QualificationRequest(string locator, ContentBinding binding, RepresentationBounds bounds, MonotonicCut cut)
-        { Locator = locator; Binding = binding; Bounds = bounds; Cut = cut; }
+        public QualificationRequest(string locator, ContentBinding binding, RepresentationBounds bounds, MonotonicCut cut,
+            QualificationReceipt receipt = null)
+        { Locator = locator; Binding = binding; Bounds = bounds; Cut = cut; Receipt = receipt; }
         public string Locator { get; }
         //◆ BoundInference:
         //◆   From:       The supplied producer binding.
@@ -40,6 +41,16 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
         public ContentBinding Binding { get; }
         public RepresentationBounds Bounds { get; }
         public MonotonicCut Cut { get; }
+        //◆ BoundInference:
+        //◆   From:       The receipt of the last answer for this same candidate, or none.
+        //◆   Warrants:   Nothing about the bytes. Only an ask whose exact binding is checked again collects with it.
+        public QualificationReceipt Receipt { get; }
+    }
+
+    //◆ Invariant:    An identity only, with no state of its own. The qualifier that issued it keeps the completed
+    //◆               decode it names only while a caller still holds it, and answers no other receipt from it.
+    public sealed class QualificationReceipt
+    {
     }
 
     public enum QualificationStatus { Qualified, Refused, Unavailable, Expired, Cancelled, Pending }
@@ -47,8 +58,15 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
 
     public sealed class QualificationResult
     {
-        public QualificationResult(QualificationStatus status, QualificationRefusal refusal) { Status = status; Refusal = refusal; }
+        public QualificationResult(QualificationStatus status, QualificationRefusal refusal,
+            QualificationReceipt receipt = null)
+        { Status = status; Refusal = refusal; Receipt = receipt; }
         public QualificationStatus Status { get; }
         public QualificationRefusal Refusal { get; }
+        //◆ BoundInference:
+        //◆   From:       A receipt on an answer.
+        //◆   Warrants:   The caller presents it on its next ask for the same candidate, so a decode this ask
+        //◆               submitted or still awaits is collected there and nowhere else.
+        public QualificationReceipt Receipt { get; }
     }
 }
